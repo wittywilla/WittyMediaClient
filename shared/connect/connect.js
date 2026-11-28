@@ -672,7 +672,12 @@
     if (r.check) { checkScreen(r.check, retry); return null }
     const words = wordsOf(r)
     if (words === null) return r
-    // The step it stopped on, with the words, and Try again and Back in place of Cancel.
+    // The step it stopped on, with the words, and Try again and Back in place of Cancel. A join that ended before the
+    // first answer about it (a server close by, answering at once) is asked once more, for its steps.
+    if (!last && bridge.joinProgress) {
+      try { last = await bridge.joinProgress() } catch (e) { last = null }
+      if (turn !== screen || stopped) return null
+    }
     const p = last || { steps: [] }
     const at = (p.steps || []).findIndex((x) => x.state === 'now')
     draw({ ...p, doing: '', slow: '', clock: '', steps: (p.steps || []).map((x, i) => ({ ...x, state: i === at ? 'fail' : x.state === 'wait' ? 'skip' : x.state })) }, words)

@@ -132,3 +132,18 @@ for (const [width, height] of [[1280, 720], [390, 844]]) {
     await page.screenshot({ path: `${process.env.SHOTS}/connecting-${width}x${height}.png` })
   })
 }
+
+test('a join that ends before the first answer about it still marks the step it stopped at', async ({ page }) => {
+  await page.addInitScript(bridge({ steps: [0, 99999, 99999, 99999], named: 99999, slowAt: 99999, ends: 0, result: { error: 'invite-refused', message: 'That invite was used.' } }))
+  await page.addInitScript(() => {
+    // The first answer about the join comes only after the join has ended.
+    const slow = window.wittyClient.joinProgress
+    let first = true
+    window.wittyClient.joinProgress = async () => {
+      if (first) { first = false; await new Promise((r) => setTimeout(r, 400)); return null }
+      return slow()
+    }
+  })
+  await giveLink(page)
+  await expect(page.locator('.connecting .check-step.fail')).toContainText('That invite was used.')
+})
