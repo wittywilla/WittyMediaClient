@@ -78,6 +78,19 @@
   const JOIN_LINK = 'join-link'
   const ENTER_CODE = 'enter-code'
   // What a code from a server's Connect a device looks like, typed loosely: eight of its symbols.
+  // Whether it can be a code at all, read as the app reads one (desktop code.js, cleanCode: O for 0, I and L for 1,
+  // spaces and dashes left out): one that can't is said on the form at once, without the connecting screen.
+  const codeShaped = (text) => {
+    let out = ''
+    for (let ch of String(text || '').toUpperCase()) {
+      if (ch === ' ' || ch === '-' || ch === '	') continue
+      if (ch === 'O') ch = '0'
+      else if (ch === 'I' || ch === 'L') ch = '1'
+      if (!'0123456789ABCDEFGHJKMNPQRSTVWXYZ'.includes(ch)) return false
+      out += ch
+    }
+    return out.length === 8
+  }
   const looksLikeCode = (text) => /^\s*[0-9A-HJ-NP-TV-Z]{4}[\s-]?[0-9A-HJ-NP-TV-Z]{4}\s*$/i.test(String(text || ''))
   let toast = null // what was just removed, to say so on the list with a way to take it back
   const canForget = typeof bridge.forget === 'function'
@@ -565,6 +578,11 @@
       setBusy(go, false, label)
       if (r.error === 'changed') { choose(only, S.identityChanged); return }
       say(r.message || errorWords(r) || S.errCodeNotFound)
+      input.focus()
+      return
+    }
+    if (!codeShaped(value)) {
+      say(S.errCodeFormat)
       input.focus()
       return
     }
