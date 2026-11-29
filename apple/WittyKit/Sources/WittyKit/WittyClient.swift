@@ -136,8 +136,8 @@ private final class SessionGuard: NSObject, URLSessionDataDelegate, @unchecked S
 /// One connection to one server. The token goes in a header, so it stays out
 /// of URLs and logs.
 public final class WittyClient: @unchecked Sendable {
-    /// The oldest API revision this app was written for. A server below it is told to update.
-    public static let minimumAPIRevision = 5
+    /// The oldest API revision this app was written for: 20, WittyMediaServer 0.9's. A server below it is told to update.
+    public static let minimumAPIRevision = 20
     /// This family's name in `minClientVersions`.
     public static let platform = "apple"
 
