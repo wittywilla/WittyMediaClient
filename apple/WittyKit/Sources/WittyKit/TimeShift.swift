@@ -55,10 +55,11 @@ public enum TimeShiftRules {
         now.timeIntervalSince(pausedAt) > max(30, bufferSec - 30)
     }
 
-    /// Whether Start over is worth offering: a programme that began more than a moment ago.
+    /// Whether Start over is worth offering: a programme on now that began more than a moment ago. Not one that has
+    /// ended while what's on was still to be asked again.
     public static func canStartOver(_ tuned: Tuned?, now: Double) -> Bool {
         guard let tuned, tuned.startOver == true, let p = tuned.now, p.kind != "slate", p.end > p.start else { return false }
-        return now - Double(p.start) > liveEdge
+        return now - Double(p.start) > liveEdge && now < Double(p.end)
     }
 
     /// GET /tv/{key}/startover, with a pass in the stream's address as tune has it.
