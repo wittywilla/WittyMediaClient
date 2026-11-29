@@ -378,7 +378,7 @@
   "inviteLabel": "Invite link",
   "joinAway": "Join from away",
   "joinAwayTitle": "Join your server from away",
-  "joinAwayHint": "For a device that has never been at home with your server. On a phone or computer signed in to it, open Settings, Remote Access, find “A TV that shows a code”, and type this in:",
+  "joinAwayHint": "For a device that has never been at home with your server. On a phone signed in to it, open WittyMediaClient, then You, From away, A TV that shows a code, and type this in:",
   "joinAwayWaiting": "Waiting for your server…",
   "joinAwayFinding": "Found your server. Connecting…",
   "joinAwayExpired": "Nobody typed that code in before it ran out. Get a new one.",
