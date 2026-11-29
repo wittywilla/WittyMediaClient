@@ -773,6 +773,13 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
             if (server?.url == base) {
                 if (caps != null) {
                     features = caps.features.toSet()
+                    // A server this app can't use, though it was signed in to before (an app updated to 0.7.0 against
+                    // a 0.8 server, say): back to the list of servers, saying why, rather than screens that half work.
+                    val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+                    when (com.wittywilla.wittymediaclient.net.Compat.problem(caps, version)) {
+                        "server-old" -> { reset(Route.Connect(s["errServerOld"].orEmpty())); return@launch }
+                        "app-old" -> { reset(Route.Connect(s["errAppOld"].orEmpty())); return@launch }
+                    }
                     // Signed in to a server an admin has yet to finish setting up after its update: that page, over all.
                     if (signedIn && caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) {
                         postUpdate = com.wittywilla.wittymediaclient.net.PostUpdate.Blocked(caps.serverName)
