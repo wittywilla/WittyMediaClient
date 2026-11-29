@@ -117,6 +117,8 @@ fun ChannelScreen(nav: Nav, start: String) {
     var lookOpen by remember { mutableStateOf(false) }
     var lineup by remember { mutableStateOf<List<GuideChannel>>(emptyList()) }
     var bannerShown by remember { mutableIntStateOf(0) }
+    // When Play/Pause was last pressed, for twice-for-live (PlayPause.kt).
+    var lastPlayPause by remember { mutableStateOf<Long?>(null) }
     var now by remember { mutableLongStateOf(nowSeconds()) }
     val screen = remember { FocusRequester() }
     val channel = lineup.firstOrNull { it.key == key } ?: TvChannels.list.firstOrNull { it.key == key }
@@ -279,8 +281,14 @@ fun ChannelScreen(nav: Nav, start: String) {
                         }
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { showBanner(); true }
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                            // From the start, Play/Pause only pauses: live is a choice of its own, under Select.
-                            if (LiveTv.playing) LiveTv.pause() else if (fromStart == null && LiveTv.behind > 20 && bannerShown > 0) LiveTv.goLive() else LiveTv.resume()
+                            // One press pauses or carries on; twice close together goes live (PlayPause.kt). From the start,
+                            // Play/Pause only pauses: live is a choice of its own, under Select.
+                            val at = android.os.SystemClock.elapsedRealtime()
+                            when (PlayPause.press(LiveTv.playing, fromStart != null, LiveTv.behind, lastPlayPause, at)) {
+                                PlayPause.Do.Live -> { LiveTv.goLive(); lastPlayPause = null }
+                                PlayPause.Do.Pause -> { LiveTv.pause(); lastPlayPause = at }
+                                PlayPause.Do.Resume -> { LiveTv.resume(); lastPlayPause = at }
+                            }
                             showBanner()
                             true
                         }

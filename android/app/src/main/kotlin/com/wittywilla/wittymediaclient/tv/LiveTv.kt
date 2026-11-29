@@ -21,6 +21,11 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
+import com.wittywilla.wittymediaclient.diag.ClientLog
+import com.wittywilla.wittymediaclient.net.LiveAuto
 import androidx.media3.ui.PlayerView
 import com.wittywilla.wittymediaclient.R
 import com.wittywilla.wittymediaclient.net.Api
@@ -79,6 +84,10 @@ object LiveTv {
     var behind by mutableDoubleStateOf(0.0)
         private set
 
+    // The channel is being tuned again at another quality step for the connection (LiveAuto.kt), not zapped to.
+    var changing by mutableStateOf(false)
+        private set
+
     // The programme being watched from its start (catch-up), or null for the channel as it is now.
     var fromStart by mutableStateOf<GuideProgramme?>(null)
         private set
@@ -106,6 +115,19 @@ object LiveTv {
     private var clock: Job? = null
     private var quiet = false
 
+    // Auto quality (LiveAuto.kt): the step the stream was tuned with, the fragments as they came and the stalls since.
+    private var tunedQuality = ""
+    private val frags = ArrayDeque<Pair<Long, LiveAuto.Frag>>()
+    private val stalls = ArrayDeque<Long>()
+    private var changedAt = 0L
+    private var hasPlayed = false
+    private var seeking = false
+    private var auto: Job? = null
+
+    // The picture's guard (LiveGuard.kt): the sound silenced while the picture stands still, or before it first comes.
+    private var guard: Job? = null
+    private var silenced = false
+
     val isFailed: Boolean get() = state == State.Failed
 
     fun use(context: Context) {
@@ -122,7 +144,21 @@ object LiveTv {
             p.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
-                    if (isPlaying && state == State.Tuning) state = State.Playing
+                    if (isPlaying) hasPlayed = true
+                    if (isPlaying && state == State.Tuning) { state = State.Playing; changing = false }
+                }
+
+                // A wait for data after the channel has played, not one a seek makes: a stall, for Auto quality.
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_BUFFERING && hasPlayed && !seeking && p.playWhenReady) {
+                        stalls.addLast(android.os.SystemClock.elapsedRealtime())
+                        while (stalls.size > 20) stalls.removeFirst()
+                    }
+                    if (playbackState == Player.STATE_READY) seeking = false
+                }
+
+                override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) seeking = true
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
@@ -132,8 +168,24 @@ object LiveTv {
                     state = State.Failed
                 }
             })
+            // Each piece of the stream as it comes: its size, its length in time, and how long it took.
+            p.addAnalyticsListener(object : AnalyticsListener {
+                override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                    if (mediaLoadData.dataType != C.DATA_TYPE_MEDIA) return
+                    val start = mediaLoadData.mediaStartTimeMs
+                    val end = mediaLoadData.mediaEndTimeMs
+                    if (start == C.TIME_UNSET || end == C.TIME_UNSET || end <= start || loadEventInfo.bytesLoaded <= 0) return
+                    frags.addLast(android.os.SystemClock.elapsedRealtime() to LiveAuto.Frag(loadEventInfo.bytesLoaded, (end - start) / 1000.0, maxOf(1L, loadEventInfo.loadDurationMs)))
+                    while (frags.size > 20) frags.removeFirst()
+                }
+            })
             exo = p
         }
+    }
+
+    // The sound as it should be now: off for a muted preview, and while the guard holds it back.
+    private fun applyVolume() {
+        exo?.volume = if (quiet || silenced) 0f else 1f
     }
 
     // A muted preview doesn't take the sound from anything else playing.
@@ -142,7 +194,7 @@ object LiveTv {
         set(value) {
             quiet = value
             exo?.let {
-                it.volume = if (value) 0f else 1f
+                applyVolume()
                 it.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !value)
             }
         }
@@ -164,14 +216,23 @@ object LiveTv {
         begin(key, programme, shift)
     }
 
-    private fun begin(key: String, programme: GuideProgramme?, shift: Long? = null) {
+    private fun begin(key: String, programme: GuideProgramme?, shift: Long? = null, changingStep: Boolean = false) {
         // The same channel another way (live after catch-up, or the other way round) is left first, and waited for,
         // so the server can't stop the new stream for the old one.
         val leaving = this.key.takeIf { it.isNotEmpty() && (it != key || fromStart != programme || shiftFrom != shift) }
         val sameKey = leaving == key
         val wasShift = shiftFrom != null
+        val leftQuality = tunedQuality
+        // Auto's new step on the same channel is another stream: the one at the old step is left first.
+        val leaveOld = changingStep && leaving == null && this.key == key
         if (leaving != null && !sameKey) leave(leaving, wasShift)
         this.key = key
+        changing = changingStep
+        frags.clear()
+        stalls.clear()
+        hasPlayed = false
+        seeking = false
+        changedAt = android.os.SystemClock.elapsedRealtime()
         fromStart = programme
         shiftFrom = shift
         timeline = null
@@ -189,10 +250,13 @@ object LiveTv {
         val using = api
         tuning = tvScope.launch {
             // A start-over stream replaced by one from a new moment is replaced by the server itself.
-            if (sameKey && !(wasShift && shift != null)) runCatching { using.leaveChannel(key, viewer, wasShift) }
+            if (sameKey && !(wasShift && shift != null)) runCatching { using.leaveChannel(key, viewer, wasShift, leftQuality) }
+            if (leaveOld) runCatching { using.leaveChannel(key, viewer, false, leftQuality) }
             tune(key, programme)
         }
         measure()
+        watchPicture()
+        watchQuality()
     }
 
     // Tries the channel again after it failed.
@@ -218,6 +282,13 @@ object LiveTv {
             it.clearMediaItems()
         }
         if (key.isNotEmpty()) leave(key, shiftFrom != null)
+        auto?.cancel()
+        auto = null
+        guard?.cancel()
+        guard = null
+        silenced = false
+        applyVolume()
+        changing = false
         key = ""
         fromStart = null
         shiftFrom = null
@@ -333,7 +404,89 @@ object LiveTv {
     private fun leave(key: String, shift: Boolean = false) {
         val leaving = api
         val name = viewer
-        tvScope.launch { runCatching { leaving.leaveChannel(key, name, shift) } }
+        val quality = tunedQuality
+        tvScope.launch { runCatching { leaving.leaveChannel(key, name, shift, quality) } }
+    }
+
+    // MARK: Auto quality (LiveAuto.kt)
+
+    private fun prefs() = context?.getSharedPreferences("wittytv", Context.MODE_PRIVATE)
+
+    // Kept for each server, as the page's are (the browser keeps them for each address).
+    private fun tagged(name: String): String {
+        val tag = (context as? com.wittywilla.wittymediaclient.WittyApp)?.store?.currentTag.orEmpty()
+        return if (tag.isEmpty()) name else "$name.$tag"
+    }
+
+    private fun lastLink(): String = LiveAuto.lastLink(prefs()?.getString(tagged(LINK_KEY), null))
+    private fun currentStep(): Int { val link = lastLink(); return LiveAuto.startStep(LiveAuto.savedStep(prefs()?.getString(tagged(AUTO_KEY), null), link), link) }
+    private fun autoChoice(): String = LiveAuto.stepChoice(currentStep())
+    private fun saveStep(step: Int) {
+        val p = prefs() ?: return
+        p.edit().putString(tagged(AUTO_KEY), LiveAuto.withStep(p.getString(tagged(AUTO_KEY), null), lastLink(), step)).apply()
+    }
+    private fun noteLink(link: String) { prefs()?.edit()?.putString(tagged(LINK_KEY), link)?.apply() }
+
+    // Every few seconds while a live channel plays: down when the stream needs more than the link gives or keeps
+    // stalling, up once the link has had room for a while, within the server's own limits for this viewer. A change is
+    // the channel tuned again at the new step, said as a change of quality, not a channel that broke.
+    private fun watchQuality() {
+        if (auto?.isActive == true) return
+        auto = tvScope.launch {
+            while (isActive) {
+                delay(LiveAuto.LOOK_EVERY_MS)
+                if (key.isEmpty() || fromStart != null || shiftFrom != null || state != State.Playing) continue
+                val now = android.os.SystemClock.elapsedRealtime()
+                val recent = frags.filter { it.first >= changedAt }.takeLast(LiveAuto.FRAGS).map { it.second }
+                val look = LiveAuto.Look(recent, stalls.count { it > now - LiveAuto.STALL_WINDOW_MS && it >= changedAt }, (now - changedAt) / 1000.0)
+                val step = currentStep()
+                val lim = info?.quality?.limits
+                val to = LiveAuto.autoStep(step, look, LiveAuto.Limits(lim?.maxHeight ?: 0, lim?.maxKbps ?: 0))
+                if (to == step) continue
+                ClientLog.info("tv", "Auto quality: step $step to $to (${LiveAuto.autoWhy(step, to, look)}) over ${lastLink()}")
+                saveStep(to)
+                begin(key, null, changingStep = true)
+            }
+        }
+    }
+
+    // MARK: the picture's guard (LiveGuard.kt)
+
+    // Four times a second while a channel is on: a picture standing still while its sound plays on silences the sound
+    // and seeks to where the clock is, which starts both decoders again together; a first picture that comes late
+    // after its sound is lined up once. A new stream is heard from its first picture: the sound waits for it, a few
+    // seconds at most.
+    private fun watchPicture() {
+        guard?.cancel()
+        guard = tvScope.launch {
+            var st = LiveGuard.State()
+            var prev: LiveGuard.Sample? = null
+            val started = android.os.SystemClock.elapsedRealtime()
+            var holding = !quiet
+            if (holding) { silenced = true; st = st.copy(silenced = true); applyVolume() }
+            while (isActive) {
+                delay(LiveGuard.LOOK_EVERY_MS)
+                val p = exo ?: continue
+                if (holding && android.os.SystemClock.elapsedRealtime() - started > LiveGuard.HOLD_SOUND_MS) {
+                    // Still waiting for its first picture after a few seconds: the sound comes back whatever happens.
+                    holding = false
+                    if (st.silenced) { st = st.copy(silenced = false); silenced = false; applyVolume() }
+                }
+                val counters = p.videoDecoderCounters?.also { it.ensureUpdated() }
+                val shown = counters?.let { it.renderedOutputBufferCount.toLong() + it.skippedOutputBufferCount + it.droppedBufferCount } ?: 0L
+                val now = LiveGuard.Sample(p.currentPosition / 1000.0, shown, paused = !p.playWhenReady || seeking, ready = p.playbackState == Player.STATE_READY)
+                val (step, next) = LiveGuard.step(prev, now, st)
+                st = next
+                prev = now
+                when (step) {
+                    LiveGuard.Step.Silence -> { silenced = true; applyVolume() }
+                    LiveGuard.Step.Seek -> { seeking = true; p.seekTo(p.currentPosition) }
+                    LiveGuard.Step.Restore -> { silenced = false; applyVolume() }
+                    LiveGuard.Step.None -> Unit
+                }
+                if (!st.silenced && silenced) { silenced = false; applyVolume() }
+            }
+        }
     }
 
     // How far behind the live edge it is, once a second while a channel is on.
@@ -366,15 +519,28 @@ object LiveTv {
     }
 
     private suspend fun tune(key: String, programme: GuideProgramme?) {
+        var again = false
         repeat(TUNE_TRIES) {
             try {
                 val shift = shiftFrom
+                val quality = autoChoice()
+                tunedQuality = quality
                 val tuned = when {
-                    programme != null && shift != null -> api.startOver(key, shift, viewer)
-                    programme != null -> api.catchup(key, programme, viewer)
-                    else -> api.tune(key, viewer)
+                    programme != null && shift != null -> api.startOver(key, shift, viewer, quality)
+                    programme != null -> api.catchup(key, programme, viewer, quality)
+                    else -> api.tune(key, viewer, quality)
                 }
                 if (key != this.key || programme != fromStart || shift != shiftFrom) return
+                // Auto keeps a step for each way this device reaches the server, and which way it is now is only known
+                // once the server says. When it isn't the way it came last time (a new device, or home and now away),
+                // the step asked for was the other link's: it asks again, once, with this link's.
+                tuned.quality?.let { q -> noteLink(LiveAuto.linkOf(q.via, q.away, q.local)) }
+                if (!again && autoChoice() != quality) {
+                    again = true
+                    runCatching { api.leaveChannel(key, viewer, shift != null, quality) }
+                    if (key != this.key) return
+                    return@repeat
+                }
                 val address = tuned.streamUrl ?: tuned.url
                 val url = address?.let { runCatching { api.mediaUrl(it) }.getOrNull() }
                 if (url == null) {
@@ -425,6 +591,9 @@ object LiveTv {
         why = "This channel didn't start in time. Try it again in a moment."
         state = State.Failed
     }
+
+    private const val AUTO_KEY = "wms.tv.auto"
+    private const val LINK_KEY = "wms.tv.link"
 
     // Asks again what's on, when the programme on the banner has ended.
     suspend fun refreshInfo() {
