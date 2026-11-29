@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -157,6 +161,15 @@ private fun isTopPage(route: Route, menu: List<MenuEntry>, bar: List<Route> = em
         (route is Route.Library && menu.any { (it.route as? Route.Library)?.library?.id == route.library.id }) ||
         (route as? Route.Page)?.path?.substringBefore('?')?.let { it == GUIDE_PATH || it == "/settings" } == true
 
+// A phone on its side has the camera's cutout at one side, and with buttons for navigation, the system's bar at the
+// other: a page keeps clear of both, as the bars over it already do. Its first line was under the camera (#211).
+@Composable
+private fun ClearOfSides(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))) {
+        content()
+    }
+}
+
 @Composable
 fun PhoneShell(nav: Nav, content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -205,7 +218,7 @@ fun PhoneShell(nav: Nav, content: @Composable () -> Unit) {
             val startRoom = if (!side) 0.dp else if (railOpen) (nav.sduiNav?.shell?.open?.takeIf { it > 0 } ?: 240).dp else size
             Box(Modifier.fillMaxSize().padding(start = startRoom)) {
                 CompositionLocalProvider(LocalShellScroll provides scroll, LocalBottomRoom provides sideRoom, LocalTopRoom provides (if (top) tabsRoom else topRoom), LocalOverShell provides over) {
-                    content()
+                    ClearOfSides(content)
                 }
                 if (!top) TopBar(nav, scroll, status, false)
                 else if (!side) TopTabs(nav, size, status, solid = !overlay || scroll.under)
@@ -220,7 +233,7 @@ fun PhoneShell(nav: Nav, content: @Composable () -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(scheme.background).scene(LocalLook.current.sceneFor(LocalReduceMotion.current)).scanlines()) {
         CompositionLocalProvider(LocalShellScroll provides scroll, LocalBottomRoom provides bottomRoom, LocalTopRoom provides topRoom, LocalOverShell provides over) {
-            content()
+            ClearOfSides(content)
         }
         TopBar(nav, scroll, status, top)
 
