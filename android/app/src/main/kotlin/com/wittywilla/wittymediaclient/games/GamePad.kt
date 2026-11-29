@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 
 // Controllers into the server's controller states, the way the website's player does it (the server's
 // docs/GAMING-API.md, "Controller states" and "The controller as data"): a pad read in the W3C standard layout,
-// the console's default mapping with the account's saved layout and profile over it, their dead zone, press
+// the console's default mapping with the controller's profile over it, their dead zone, press
 // point, stick-as-D-pad and turbo, then the shortcuts held with Select. The same rules as the Apple player's.
 
 // The buttons of libretro's RetroPad, by bit. Numbers 16 to 23 are one direction of a stick.

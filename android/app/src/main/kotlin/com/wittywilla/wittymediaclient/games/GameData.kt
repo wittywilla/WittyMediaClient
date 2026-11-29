@@ -290,8 +290,6 @@ data class ControlsDefaults(
 
 @Serializable
 data class ControlsSaved(
-    // Layouts by the pad's model name.
-    val gamepad: Map<String, Map<String, PadSource?>> = emptyMap(),
     val keyboard: Map<String, String>? = null,
     val touch: Map<String, Map<String, Placement>> = emptyMap(),
 )
