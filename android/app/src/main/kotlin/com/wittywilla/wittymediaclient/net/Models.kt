@@ -366,6 +366,8 @@ data class Tuned(
     // its programme and breaks are (TimeShiftRules).
     val startOver: Boolean? = null,
     val timeline: Timeline? = null,
+    // What the stream was made to, and how this viewer reaches the server (LiveAuto.kt).
+    val quality: TunedQuality? = null,
 )
 
 // What GET /update says, for administrators: only what Home's notice of a newer server uses.

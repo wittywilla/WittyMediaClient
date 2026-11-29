@@ -21,18 +21,25 @@ private suspend inline fun <reified T> Api.read(path: String): T = json.decodeFr
 private suspend inline fun <reified T> Api.readList(path: String): List<T> = json.decodeFromString<List<T>?>(call("GET", path)).orEmpty()
 
 // A channel to watch. `streamToken` puts a short-lived pass in the stream's address, as the page's player has it.
-suspend fun Api.tune(key: String, viewer: String): Tuned =
-    read("/tv/${GuideRules.pathPart(key)}/tune?streamToken=1&viewer=${GuideRules.pathPart(viewer)}")
+// `quality` is the step Auto asks for (LiveAuto.kt), "" for the channel as the profile has it.
+suspend fun Api.tune(key: String, viewer: String, quality: String = ""): Tuned =
+    read(withQuality("/tv/${GuideRules.pathPart(key)}/tune?streamToken=1&viewer=${GuideRules.pathPart(viewer)}", quality))
 
 // This player has left the channel, so the server can stop a stream nobody watches. A start-over stream (shift) is
-// this viewer's alone, so it stops at once.
-suspend fun Api.leaveChannel(key: String, viewer: String, shift: Boolean = false) {
-    call("POST", TimeShiftRules.leavePath(key, viewer, shift), "{}")
+// this viewer's alone, so it stops at once. `quality` names the stream left, as it may be one of its own.
+suspend fun Api.leaveChannel(key: String, viewer: String, shift: Boolean = false, quality: String = "") {
+    call("POST", withQuality(TimeShiftRules.leavePath(key, viewer, shift), quality), "{}")
 }
+
+// A request that starts or leaves a stream, with the viewer's choice of size and rate (?quality=, as the server reads
+// it from a player that sends no X-WMS-Quality header).
+fun withQuality(path: String, quality: String): String =
+    if (quality.isEmpty()) path else path + (if ('?' in path) "&" else "?") + "quality=" + GuideRules.queryValue(quality)
 
 // A library channel from a moment (from, Unix seconds; null for the start of the programme on now), on a stream of
 // this viewer's own; a tuner channel from its archive. 409: that moment is live.
-suspend fun Api.startOver(key: String, from: Long?, viewer: String): Tuned = read(TimeShiftRules.path(key, from, viewer))
+suspend fun Api.startOver(key: String, from: Long?, viewer: String, quality: String = ""): Tuned =
+    read(withQuality(TimeShiftRules.path(key, from, viewer), quality))
 
 // A library channel's programme and breaks at a moment. Starts nothing.
 suspend fun Api.timeline(key: String, at: Long): Timeline = read("/tv/${GuideRules.pathPart(key)}/timeline?at=$at")
@@ -204,7 +211,8 @@ suspend fun Api.locateChannel(set: String?, q: String, wanted: String): Int =
     read<Guide>(GuidePaging.liteQuery(set, q, limit = 1, locate = wanted)).located ?: -1
 
 // A programme from its start, on a channel that keeps an archive: the same answer as tune.
-suspend fun Api.catchup(key: String, programme: GuideProgramme, viewer: String): Tuned = read(CatchupRules.path(key, programme, viewer))
+suspend fun Api.catchup(key: String, programme: GuideProgramme, viewer: String, quality: String = ""): Tuned =
+    read(withQuality(CatchupRules.path(key, programme, viewer), quality))
 
 @Serializable
 private data class LogoAnswer(val logos: List<LogoInfo>? = null)
