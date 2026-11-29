@@ -227,7 +227,7 @@ fun ServerCard(
     trailing: (@Composable () -> Unit)? = null,
     // Design 2's Choose a server: a round avatar (the logo, or the name's first letter) in place of the mark, a small
     // icon before the line (home, from anywhere, found here), and for a server reached peer to peer a blue dot and
-    // a "Peer to peer" chip ([peerChip]).
+    // a "Private connection" chip ([peerChip]).
     avatar: Boolean = false,
     lineIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     peerChip: String = "",

@@ -129,7 +129,7 @@ function showHelpMenu(at) {
   const { width, height } = win.getContentBounds()
   Menu.buildFromTemplate([
     ...(server ? [{ label: 'Manage servers…', click: manageServers }] : []),
-    ...(awayState() ? [{ label: 'From away…', click: showAwaySettings }] : []),
+    ...(awayState() ? [{ label: 'Away from home…', click: showAwaySettings }] : []),
     ...(server ? [{ type: 'separator' }] : []),
     { label: 'Open logs folder', click: openLogs },
     { label: 'Copy diagnostic info', click: copyDiagnostics },
@@ -757,7 +757,7 @@ async function awayInfo() {
   const key = p2p.loadKey(keyFile(), safeStorage)
   return {
     available, server: true, name: entry.name || '',
-    now: away ? (p2p.pathWords(tunnel.run.state) || 'Peer to peer') : 'home',
+    now: away ? (p2p.pathWords(tunnel.run.state) || 'Private connection') : 'home',
     state: entry.awayOff ? 'off' : entry.p2p ? 'ready' : 'not-set-up',
     device: entry.p2p && key ? `${deviceName()} · …${key.deviceId.slice(-6)}` : '',
   }
