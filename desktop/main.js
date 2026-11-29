@@ -62,6 +62,8 @@ const TV = tv.wanted(process.argv, process.env)
 // FreeBSD's Electron is the system's own and starts this app from the outside, so it
 // never counts as packaged. Being inside its archive is what says this is an installed copy.
 const INSTALLED = app.isPackaged || __dirname.includes('.asar')
+// This app's own version, from its package.json: app.getVersion() is Electron's when the app is started from a test.
+const APP_VERSION = require('./package.json').version
 // On a Mac, the system's window buttons and menu bar. A TV is the same everywhere.
 const MAC = process.platform === 'darwin' && !TV
 
@@ -73,7 +75,7 @@ let lastServer = ''
 let stopDiscovery = null
 let foundNow = [] // what discovery last found, for Enter a code to ask
 let shown = null // what the connect screen last showed about a server, to hold it to that
-let pairing = null // a code on show for someone to approve: { url, at, secret }, and the secret stays here
+let pairing = null // a code on show for someone to approve: { url, at, secret, session }, and the secret stays here
 // The connection to a server away from home, while there is one: { run, id, origin, port, deviceId }.
 // `origin` is the address on this computer that the helper answers at (p2p.js).
 let tunnel = null
@@ -327,11 +329,28 @@ async function check(url) {
     first = await statusOf(at)
   }
   if (first.error) return { error: first.error }
+  const fits = await compatibleAt(at)
+  if (fits !== 'ok') return { error: fits }
   const { data } = first
   const name = entry && away ? entry.url : r.url
   return {
     url: name, at, version: guards.cleanText(data.version, 40), name: guards.cleanName(data.brandName || data.name),
     brandLogo: guards.logoVersion(data.brandLogo), setupRequired: data.setupRequired === true, identity: await identify(name, at),
+  }
+}
+
+// Whether the server there works with this app (guards.compatibility). Asked before anything is
+// sent to it, so a server too old for this app is never signed in to.
+async function compatibleAt(at) {
+  try {
+    const res = await fetchJson(at + '/api/capabilities')
+    const caps = res.ok ? await guards.readJson(res) : (res.body?.cancel().catch(() => {}), null)
+    const fits = guards.compatibility(caps, APP_VERSION)
+    if (fits !== 'ok') log.info('network', `A server does not work with this app: ${fits}, API revision ${caps && Number.isInteger(caps.apiRevision) ? caps.apiRevision : 'none'}`, { where: at })
+    return fits
+  } catch (err) {
+    log.noteError('warn', 'network', 'A server could not be asked what it can do', err, { where: at })
+    return guards.whyFailed(err)
   }
 }
 
@@ -504,7 +523,6 @@ async function learnP2P() {
     const key = await deviceKey(program)
     const auth = { Authorization: `Bearer ${to.token}` }
     const res = await fetchJson(`${origin}${API}/p2p?device=${encodeURIComponent(key.deviceId)}`, { headers: auth })
-    if (res.status === 404) { res.body?.cancel().catch(() => {}); return } // an older server
     const info = await guards.readJson(res)
     if (server !== origin) return
     if (!res.ok || !info || info.enabled !== true || !p2p.validId(info.serverId)) {
@@ -1134,53 +1152,33 @@ async function keepSignIn(found, token) {
 
 const deviceName = () => `${os.hostname()} (WittyMediaClient)`.slice(0, 60)
 
-// A code shown on this screen, which someone already signed in approves on a phone or a computer:
-// docs/CLIENT-API.md in the server's repository. The page gets the code and the address to show;
-// the secret that collects the sign-in never leaves this process.
+// A code shown on this screen, which someone already signed in approves on a phone or a computer,
+// with a QR code and a PIN that changes every 30 seconds: docs/CLIENT-API.md in the server's
+// repository. The page gets the code and the address to show; the secret that collects the
+// sign-in never leaves this process.
 async function pairStart(url) {
   pairing = null
   const found = await admitted(url, false)
   if (found.error) return { error: found.error }
   let res, answer
-  // Secure pairing first: a QR code and a PIN that changes every 30 seconds. An older server
-  // without it (404) gets the code alone, as before.
   try {
-    const v2 = await postJson(found.at + API + '/auth/pair', { device: deviceName(), platform: OS_NAME })
-    if (v2.status !== 404 && v2.status !== 405) {
-      const data = await guards.readJson(v2)
-      const d = data && typeof data === 'object' ? data : {}
-      if (v2.ok && guards.validPairSession(d.sessionId) && guards.validDeviceSecret(d.deviceSecret) && guards.validPin(d.pin) && guards.validPairCode(d.code)) {
-        pairing = { url: found.url, at: found.at, secret: d.deviceSecret, session: d.sessionId }
-        return {
-          ok: true, code: d.code, intervalSec: guards.pollSeconds(d.intervalSec),
-          pin: d.pin, pinSec: pinSeconds(d.pinExpiresAt, d.period),
-          approveAt: guards.serverPage(found.url, d.approvePath, '/pair'),
-          scan: guards.serverPage(found.url, d.approveUrl, `/pair?code=${encodeURIComponent(d.code)}`),
-        }
-      }
-      log.warn('network', `Asking for a PIN to show was refused: ${v2.status}`, { where: found.url })
-      if (!v2.ok) return { message: guards.cleanMessage(d.error) }
-    } else v2.body?.cancel().catch(() => {})
-  } catch (err) {
-    log.noteError('info', 'network', 'Secure pairing could not be asked for; the code alone is used', err, { where: found.url })
-  }
-  try {
-    res = await postJson(found.at + API + '/pair/start', { device: deviceName(), platform: OS_NAME })
+    res = await postJson(found.at + API + '/auth/pair', { device: deviceName(), platform: OS_NAME })
     answer = await guards.readJson(res)
   } catch (err) {
     log.noteError('warn', 'network', 'Asking for a code to show failed', err, { where: found.url })
     return { error: guards.whyFailed(err) === 'certificate' ? 'certificate' : 'unreachable' }
   }
-  const data = answer && typeof answer === 'object' ? answer : {}
-  if (!res.ok || !guards.validPairCode(data.code) || !guards.validDeviceSecret(data.deviceSecret)) {
+  const d = answer && typeof answer === 'object' ? answer : {}
+  if (!res.ok || !guards.validPairSession(d.sessionId) || !guards.validDeviceSecret(d.deviceSecret) || !guards.validPin(d.pin) || !guards.validPairCode(d.code)) {
     log.warn('network', `Asking for a code to show was refused: ${res.status}`, { where: found.url })
-    return { message: guards.cleanMessage(data.error) }
+    return { message: guards.cleanMessage(d.error) }
   }
-  pairing = { url: found.url, at: found.at, secret: data.deviceSecret }
+  pairing = { url: found.url, at: found.at, secret: d.deviceSecret, session: d.sessionId }
   return {
-    ok: true, code: data.code, intervalSec: guards.pollSeconds(data.intervalSec),
-    approveAt: guards.serverPage(found.url, data.approvePath, '/pair'),
-    scan: guards.serverPage(found.url, data.approveUrl, `/pair?code=${encodeURIComponent(data.code)}`),
+    ok: true, code: d.code, intervalSec: guards.pollSeconds(d.intervalSec),
+    pin: d.pin, pinSec: pinSeconds(d.pinExpiresAt, d.period),
+    approveAt: guards.serverPage(found.url, d.approvePath, '/pair'),
+    scan: guards.serverPage(found.url, d.approveUrl, `/pair?code=${encodeURIComponent(d.code)}`),
   }
 }
 
@@ -1195,7 +1193,7 @@ function pinSeconds(expiresAt, period) {
 // The PIN to show now, for a secure pairing.
 async function pairPin() {
   const asked = pairing
-  if (!asked || !asked.session) return { error: 'expired' }
+  if (!asked) return { error: 'expired' }
   try {
     const res = await fetchJson(`${asked.at}${API}/auth/pair/${encodeURIComponent(asked.session)}/pin`, { headers: { 'X-WMS-Pair-Secret': asked.secret } })
     const d = await guards.readJson(res)
@@ -1214,9 +1212,7 @@ async function pairPoll() {
   if (!asked) return { status: 'expired' }
   let res, answer
   try {
-    res = asked.session
-      ? await fetchJson(`${asked.at}${API}/auth/pair/${encodeURIComponent(asked.session)}`, { headers: { 'X-WMS-Pair-Secret': asked.secret } })
-      : await postJson(asked.at + API + '/pair/poll', { deviceSecret: asked.secret })
+    res = await fetchJson(`${asked.at}${API}/auth/pair/${encodeURIComponent(asked.session)}`, { headers: { 'X-WMS-Pair-Secret': asked.secret } })
     answer = await guards.readJson(res)
   } catch (err) {
     log.noteError('info', 'network', 'Asking whether a code was approved failed', err, { where: asked.url })
@@ -1349,7 +1345,7 @@ async function startUp() {
       return showConnect(identity.state === 'unreachable' ? { 'away-failed': '1' } : { mismatch: via.entry.url })
     }
     await dropUnfitSignIn(via.entry.url, identity, at)
-    return showServer(at)
+    return openIfCompatible(at)
   }
   if (identity.state === 'unreachable') return showConnect(identity.why === 'certificate' ? { certificate: '1' } : { lost: '1' })
   if (identity.state === 'different' || identity.state === 'bad') return showConnect({ mismatch: url })
@@ -1358,7 +1354,16 @@ async function startUp() {
     const known = (saved.recent || []).find((s) => s.url === url)
     await rememberServer(url, known ? known.name : 'WittyMediaServer', identity)
   }
-  return showServer(at)
+  return openIfCompatible(at)
+}
+
+// The server the last run was using, once it is known to work with this app; if it doesn't (it was
+// never updated to 0.9, or it wants a newer app) the server list says so instead.
+async function openIfCompatible(at) {
+  const fits = await compatibleAt(at)
+  if (fits === 'ok') return showServer(at)
+  if (tunnel && tunnel.origin === at) closeTunnel()
+  return showConnect(fits === 'server-old' || fits === 'app-old' || fits === 'certificate' ? { [fits]: '1' } : { lost: '1' })
 }
 
 function guardContent(wc) {

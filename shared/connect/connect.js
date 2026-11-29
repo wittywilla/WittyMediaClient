@@ -18,6 +18,8 @@
     empty: S.errEmpty, scheme: S.errScheme, credentials: S.errCredentials, invalid: S.errInvalid,
     'public-http': S.errPublicHttp, unreachable: S.errUnreachable, 'not-server': S.errNotServer,
     identity: S.identityBad, certificate: S.errCertificate,
+    // A server this app doesn't work with: older than 0.9, or asking for a newer app.
+    'server-old': S.errServerOld, 'app-old': S.errAppOld,
     // Reaching a server from away, peer to peer (the desktop app; see its p2p.js).
     invite: S.errInvite, 'invite-refused': S.errInviteRefused, 'p2p-missing': S.errAwayMissing, 'p2p-failed': S.errAwayFailed,
     // A code from a server's Connect a device (the desktop app; see its code.js).
@@ -1207,5 +1209,8 @@
   else if (bridge.awayInfo && params.get('from-away')) fromAwayScreen()
   else if (bridge.connectCheck && params.get('away-failed')) {
     bridge.connectCheck().then((c) => (c ? checkScreen(c, null) : listScreen(S.errAwayFailed)), () => listScreen(S.errAwayFailed))
-  } else listScreen(params.get('certificate') ? S.errCertificate : params.get('lost') ? S.errLost : params.get('away-failed') ? S.errAwayFailed : '')
+  } else {
+    listScreen(params.get('certificate') ? S.errCertificate : params.get('server-old') ? S.errServerOld : params.get('app-old') ? S.errAppOld
+      : params.get('lost') ? S.errLost : params.get('away-failed') ? S.errAwayFailed : '')
+  }
 })()

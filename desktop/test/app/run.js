@@ -63,6 +63,8 @@ const SEEDS = {
   same: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   other: (url) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: rawKey(newKeys()), serverId: SERVER_ID }] }),
   lost: (url) => ({ server: url, recent: [{ url, name: 'Remembered' }] }),
+  // A server still on 0.8, remembered from before this app needed 0.9.
+  old: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // Valid JSON, and none of it usable: this used to stop the app from starting.
   damaged: () => ({ server: 7, window: { width: 'wide', height: null }, recent: [null, 7, { url: 'javascript:alert(1)' }] }),
   certificate: (url) => ({ server: url.replace('http:', 'https:'), recent: [] }),
@@ -114,6 +116,12 @@ const PAIR_CODE = 'BCDF-GHJK'
 // The server's own logo, a picture the app fetches once the server has proved who it is.
 const LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#2e7d3c"/></svg>'
 const DEVICE_SECRET = '5ec7e7'.repeat(10) + 'beef'
+const PAIR_SESSION = 'pair-session-0001'
+// What a 0.9 server says it is (GET /api/capabilities); `stand.capabilities` stands in for another.
+const CAPABILITIES = {
+  server: 'WittyMediaServer', version: '0.9.0-alpha', apiVersion: 1, apiRevision: 20, apiVersions: [1], apiBase: '/api/v1',
+  setupRequired: false, setupState: 'done', features: [], minClientVersions: { android: '0.7.0', apple: '0.7.0', desktop: '0.7.0' },
+}
 const SERVER_PAGE = `<!doctype html><html><head><title>Stand-in</title>
 <style>:root { --bg-2: #fafafa; --fg: #111111; --border: #cccccc; }</style></head>
 <body><a id="out" href="https://example.invalid/linked">a link</a><h1>Stand-in server</h1></body></html>`
@@ -170,6 +178,7 @@ function answerRequest(req, res) {
     if (req.headers.cookie) stand.cookies.push(req.headers.cookie)
     const route = req.url.split('?')[0]
     if (route === '/api/status') return send(200, { name: 'WittyMediaServer', version: '0.0.1', brandName: 'Test\u0007 home', brandLogo: 'v1' })
+    if (route === '/api/capabilities') return send(200, stand.capabilities || CAPABILITIES)
     if (route === '/api/branding/logo') {
       stand.logos = (stand.logos || 0) + 1
       return send(200, LOGO, 'image/svg+xml')
@@ -201,11 +210,17 @@ function answerRequest(req, res) {
       const want = codeKit.webProof(standCode.proof, 'device', Buffer.from(b.nonce, 'base64'), Buffer.from(b.serverNonce, 'base64'), key).toString('base64')
       return b.proof === want ? send(200, { status: 'approved', token: TOKEN, serverName: 'Test home' }) : send(401, { error: 'That code is not right.', reason: 'wrong-code' })
     }
-    if (route === '/api/v1/pair/start') {
-      return send(200, { code: PAIR_CODE, deviceSecret: DEVICE_SECRET, expiresInSec: 600, intervalSec: 1, approvePath: '/pair', approveUrl: `/pair?code=${PAIR_CODE}` })
+    if (route === '/api/v1/auth/pair' && req.method === 'POST') {
+      return send(200, {
+        sessionId: PAIR_SESSION, deviceSecret: DEVICE_SECRET, pin: '482913', pinExpiresAt: Math.floor(Date.now() / 1000) + 30, period: 30,
+        code: PAIR_CODE, expiresInSec: 600, intervalSec: 1, approvePath: '/pair', approveUrl: `/pair?code=${PAIR_CODE}`,
+      })
     }
-    if (route === '/api/v1/pair/poll') {
-      stand.polled.push(JSON.parse(body).deviceSecret)
+    if (route === `/api/v1/auth/pair/${PAIR_SESSION}/pin`) {
+      return send(200, { pin: '482913', pinExpiresAt: Math.floor(Date.now() / 1000) + 30, period: 30 })
+    }
+    if (route === `/api/v1/auth/pair/${PAIR_SESSION}`) {
+      stand.polled.push(req.headers['x-wms-pair-secret'])
       const answer = stand.pairAnswers.shift() || 'pending'
       if (answer === 'approved') return send(200, { status: 'approved', token: TOKEN, user: { name: 'test' } })
       if (answer === 'denied') return send(403, { status: 'denied', error: 'the sign-in was refused' })
@@ -354,6 +369,35 @@ async function seeded(url) {
         throw new Error(`${e.message} (window visible ${win.isVisible()}, minimised ${win.isMinimized()}, focused ${win.isFocused()}, page says ${await inPage('document.visibilityState')})`)
       })
       win.setAlwaysOnTop(false)
+    })
+  }
+  if (scenario === 'old') {
+    await step('a remembered server older than 0.9 says it needs updating, and nothing is sent to it', async () => {
+      await onConnect()
+      await onHeading(S.addTitle)
+      assert.ok((await pageText()).includes(S.errServerOld))
+      assert.ok((await pageText()).includes('Remembered'))
+      assert.deepStrictEqual(stand.cookies, [], 'no sign-in went to it')
+    })
+    await step('typing its address says the same', async () => {
+      await typeAddress(url)
+      await until('the words', async () => (await pageText()).includes(S.errServerOld))
+      assert.deepStrictEqual(stand.redeemed, [])
+    })
+    // The address screen, with what went wrong under the address: Connect again.
+    const connectAgain = async (to) => {
+      await inPage(`document.getElementById('address').value = ${JSON.stringify(to)}`)
+      await clickText(S.connect)
+    }
+    await step('a server that wants a newer app says that instead', async () => {
+      stand.capabilities = { ...CAPABILITIES, minClientVersions: { desktop: '99.0.0' } }
+      await connectAgain(url)
+      await until('the words', async () => (await pageText()).includes(S.errAppOld))
+    })
+    await step('once it is updated, it opens', async () => {
+      stand.capabilities = null
+      await connectAgain(url)
+      await until('the server page', () => views().page.getURL().startsWith(url))
     })
   }
   if (scenario === 'other') {
@@ -1106,6 +1150,7 @@ function start() {
     return scenario === 'pair' ? approved() : scenario === 'code' ? byCode() : onTv()
   }
   const url = `http://127.0.0.1:${PORT}`
+  if (scenario === 'old') stand.capabilities = { ...CAPABILITIES, version: '0.8.5-alpha', apiRevision: 16, minClientVersions: { desktop: '0.1.0' } }
   fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify(SEEDS[scenario](url, rawKey(stand.keys))))
   if (scenario === 'certificate') {
     const tls = selfSigned()
