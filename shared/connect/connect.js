@@ -869,6 +869,7 @@
     const state = server.identity ? server.identity.state : 'none'
     if (state === 'different') return identityScreen(server, message)
     if (state === 'bad') return addressScreen(S.identityBad, server.url)
+    if (server.updating) return updatedScreen(server)
     if (state === 'new' && !server.setupRequired) {
       // A TV keeps its number pad and its code to approve on a phone; everywhere else one screen takes the code.
       if (bridge.enterCode && !bridge.tv) return signInScreen(server, message)
@@ -1122,6 +1123,57 @@
     begin()
   }
 
+  // Just updated, and waiting for an admin to finish setting it up (docs/CLIENT-API.md "Post-update setup").
+  // It asks again every 15 seconds and opens the server by itself once it is ready. An admin signed in
+  // here can finish in the server view, or on another computer from the address or the QR code. On a TV
+  // there are two buttons only, Check again and Choose another server, and the QR code.
+  const UPDATED_EVERY_MS = 15000
+  function updatedScreen(server) {
+    const name = server.name || hostOf(server.url)
+    const u = server.updating || {}
+    const status = el('p', { className: 'lead', role: 'status' })
+    const words = [el('h1', { textContent: fill(S.postUpdateTitle, { name }) }), el('p', { className: 'lead', textContent: S.postUpdateLead }), status]
+    const actions = []
+    let asking = false
+    const again = async () => {
+      if (asking) return
+      asking = true
+      const turn = screen
+      let now
+      try { now = await ask(server.url) } catch (e) { now = { error: 'unreachable' } }
+      asking = false
+      if (turn !== screen) return
+      if (now.error) { status.textContent = errorWords(now) || S.errUnreachable; return }
+      if (now.updating) { status.textContent = ''; return }
+      next(now)
+    }
+    // On a TV, Check again comes first and has the focus.
+    const check = bridge.tv ? button(S.postUpdateCheck, again, { kind: 'primary' }) : null
+    if (check) actions.push(check)
+    if (u.admin && u.finishAt) {
+      // Where this app can't open it itself, the words say what to do; here the button below says it.
+      const opensHere = !bridge.tv && !!bridge.finishSetup
+      if (!opensHere) words.push(el('h2', { textContent: S.postUpdateFinish }))
+      words.push(el('p', { textContent: S.postUpdateFinishHint }),
+        el('p', { className: 'approve-at', textContent: u.finishAt, 'aria-label': fill(S.postUpdateFinishAt, { address: u.finishAt }) }))
+      const picture = qrCode(u.finishAt)
+      if (picture) actions.push(el('figure', { className: 'qr' }, el('div', { className: 'qr-card' }, picture)))
+      // The desktop app is that computer: its own server view opens the page.
+      if (opensHere) {
+        actions.push(button(S.postUpdateFinish, async () => {
+          let r
+          try { r = await bridge.finishSetup(server.url) } catch (e) { r = { error: 'unreachable' } }
+          if (r && r.error) status.textContent = errorWords(r) || S.errUnreachable
+        }, { kind: 'primary' }))
+      }
+    }
+    actions.push(button(S.postUpdateOther, () => listScreen(), { kind: 'secondary' }))
+    show({ back: () => listScreen(), className: 'compact updated', lockup: lockup(server), words, actions, focus: check || undefined })
+    const timer = setInterval(again, UPDATED_EVERY_MS)
+    onLeave = () => clearInterval(timer)
+  }
+
+
   // From away, for the server in use, opened from Help: how it is reached now, whether this device
   // is on its list and what the list calls it, then Stop (which asks first) or Connect again.
   async function fromAwayScreen() {
@@ -1206,6 +1258,8 @@
   if (mismatch) choose(mismatch)
   else if (self.wittyClient && params.get('away')) waitScreen(S.awayConnecting, () => { if (bridge.awayStop) bridge.awayStop() })
   else if (self.wittyClient && params.get('manage')) refreshManaged().then(() => listScreen())
+  // The server the app was using was just updated, and an admin has to finish setting it up.
+  else if (self.wittyClient && params.get('updated')) choose(params.get('updated'))
   else if (bridge.awayInfo && params.get('from-away')) fromAwayScreen()
   else if (bridge.connectCheck && params.get('away-failed')) {
     bridge.connectCheck().then((c) => (c ? checkScreen(c, null) : listScreen(S.errAwayFailed)), () => listScreen(S.errAwayFailed))

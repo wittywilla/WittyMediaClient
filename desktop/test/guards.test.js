@@ -199,3 +199,13 @@ test('only a 0.9 server or newer is used, and one that needs a newer app says so
   assert.ok(!isOlder('0.10.0', '0.9.9'))
   assert.ok(!isOlder('nonsense', '0.7.0'))
 })
+
+test('a server says whether it waits for an admin after an update, and saying nothing is done', () => {
+  const { setupState } = require('../guards')
+  assert.strictEqual(setupState({ setupState: 'post-update' }), 'post-update')
+  assert.strictEqual(setupState({ setupState: 'first-run' }), 'first-run')
+  assert.strictEqual(setupState({ setupState: 'done' }), 'done')
+  assert.strictEqual(setupState({ setupState: 'nonsense' }), 'done')
+  assert.strictEqual(setupState({}), 'done')
+  assert.strictEqual(setupState(null), 'done')
+})

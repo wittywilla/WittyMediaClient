@@ -334,34 +334,59 @@ async function check(url) {
     first = await statusOf(at)
   }
   if (first.error) return { error: first.error }
-  const fits = await compatibleAt(at)
+  const { fits, setupState } = await capabilitiesAt(at)
   if (fits !== 'ok') return { error: fits }
   const { data } = first
   const name = entry && away ? entry.url : r.url
   return {
     url: name, at, version: guards.cleanText(data.version, 40), name: guards.cleanName(data.brandName || data.name),
-    brandLogo: guards.logoVersion(data.brandLogo), setupRequired: data.setupRequired === true, identity: await identify(name, at),
+    brandLogo: guards.logoVersion(data.brandLogo), setupRequired: data.setupRequired === true, setupState, identity: await identify(name, at),
   }
 }
 
 // Whether the server there works with this app (guards.compatibility). Asked before anything is
 // sent to it, so a server too old for this app is never signed in to.
 async function compatibleAt(at) {
+  return (await capabilitiesAt(at)).fits
+}
+
+// What /api/capabilities says that the app uses: whether the server fits (compatibleAt), and
+// its setupState ('done', 'first-run' or 'post-update', docs/CLIENT-API.md "Post-update setup").
+async function capabilitiesAt(at) {
   try {
     const res = await fetchJson(at + '/api/capabilities')
     // A server or its proxy that is restarting answers 5xx: that's not reached, not too old.
     if (res.status >= 500) {
       res.body?.cancel().catch(() => {})
       log.info('network', `A server could not say what it can do: ${res.status}`, { where: at })
-      return 'unreachable'
+      return { fits: 'unreachable', setupState: 'done' }
     }
     const caps = res.ok ? await guards.readJson(res) : (res.body?.cancel().catch(() => {}), null)
     const fits = guards.compatibility(caps, APP_VERSION)
     if (fits !== 'ok') log.info('network', `A server does not work with this app: ${fits}, API revision ${caps && Number.isInteger(caps.apiRevision) ? caps.apiRevision : 'none'}`, { where: at })
-    return fits
+    return { fits, setupState: guards.setupState(caps) }
   } catch (err) {
     log.noteError('warn', 'network', 'A server could not be asked what it can do', err, { where: at })
-    return guards.whyFailed(err)
+    return { fits: guards.whyFailed(err), setupState: 'done' }
+  }
+}
+
+// While a server waits for an admin to finish setting it up after an update: whether the person
+// signed in to it on this computer is that admin. Only /api/me is asked, which such a server still answers.
+async function signedInAdmin(at) {
+  try {
+    // The cookie is kept by the machine, not the port: one that is another server's there is never sent here.
+    const { origin, hostname } = new URL(at)
+    const owner = (saved.signedIn || {})[hostname]
+    if (owner && owner !== origin) return false
+    const [cookie] = await session.defaultSession.cookies.get({ url: at, name: SESSION_COOKIE })
+    if (!cookie) return false
+    const res = await fetchJson(at + API + '/me', { headers: { Authorization: `Bearer ${cookie.value}` } })
+    const me = res.ok ? await guards.readJson(res) : (res.body?.cancel().catch(() => {}), null)
+    return !!me && me.isAdmin === true
+  } catch (err) {
+    log.noteError('info', 'network', 'Whether this is an admin could not be asked', err, { where: at })
+    return false
   }
 }
 
@@ -813,8 +838,12 @@ async function probe(url) {
   // What a server says about itself only counts once it has proved who it is.
   const logo = identity.state === 'new' || identity.state === 'same' ? await logoOf(found.url, found.brandLogo, found.at) : null
   shown.set(found.url, { url: found.url, state: identity.state, publicKey: identity.publicKey || '', logo })
+  // Just updated, and waiting for an admin: who is signed in here decides what the page offers.
+  const updating = found.setupState === 'post-update' && (identity.state === 'same' || identity.state === 'none')
+    ? { admin: await signedInAdmin(found.at), finishAt: guards.serverPage(found.url, '/setup/update', '/setup/update') }
+    : null
   return {
-    ok: true, url: found.url, version: found.version, name: found.name, setupRequired: found.setupRequired,
+    ok: true, url: found.url, version: found.version, name: found.name, setupRequired: found.setupRequired, updating,
     logo: logo ? logo.data : '', identity: { state: identity.state, fingerprint: identity.fingerprint || '', old: identity.state === 'different' ? oldEntryFor(found.url, identity) : '' },
   }
 }
@@ -1044,6 +1073,17 @@ async function openServer(request) {
   }
   await rememberServer(found.url, found.name, found.identity, shownLogo(found.url))
   showServer(found.at)
+  return { ok: true }
+}
+
+// An admin finishing a server's setup after an update: its own page for that, /setup/update, in the
+// server view. Only for a server that has just proved who it is, as opening it would.
+async function finishSetup(url) {
+  pairing = null
+  const found = await admitted(String(url), false)
+  if (found.error) return { error: found.error }
+  await dropUnfitSignIn(found.url, found.identity, found.at)
+  showServer(new URL('/setup/update', found.at).href)
   return { ok: true }
 }
 
@@ -1372,7 +1412,7 @@ async function startUp() {
       return showConnect(identity.state === 'unreachable' ? { 'away-failed': '1' } : { mismatch: via.entry.url })
     }
     await dropUnfitSignIn(via.entry.url, identity, at)
-    return openIfCompatible(at)
+    return openIfCompatible(at, via.entry.url)
   }
   if (identity.state === 'unreachable') return showConnect(identity.why === 'certificate' ? { certificate: '1' } : { lost: '1' })
   if (identity.state === 'different' || identity.state === 'bad') return showConnect({ mismatch: url })
@@ -1381,16 +1421,17 @@ async function startUp() {
     const known = (saved.recent || []).find((s) => s.url === url)
     await rememberServer(url, known ? known.name : 'WittyMediaServer', identity)
   }
-  return openIfCompatible(at)
+  return openIfCompatible(at, url)
 }
 
 // The server the last run was using, once it is known to work with this app; if it doesn't (it was
 // never updated to 0.9, or it wants a newer app) the server list says so instead.
-async function openIfCompatible(at) {
+async function openIfCompatible(at, url = at) {
   const away = viaTunnel(at + '/')
-  const fits = await compatibleAt(at)
+  const { fits, setupState } = await capabilitiesAt(at)
   // Reached from away and given up on while it was asked: they are choosing something else by now.
   if (away && (!tunnel || tunnel.origin !== at)) return undefined
+  if (fits === 'ok' && setupState === 'post-update') return showConnect({ updated: url })
   if (fits === 'ok') return showServer(at)
   if (tunnel && tunnel.origin === at) closeTunnel()
   return showConnect(fits === 'server-old' || fits === 'app-old' || fits === 'certificate' ? { [fits]: '1' } : { lost: '1' })
@@ -1591,6 +1632,7 @@ ipcMain.handle('redeem', (e, url, code) => (fromConnect(e) ? redeem(String(url),
 ipcMain.handle('enter-code', (e, code, only) => (fromConnect(e) ? enterCode(String(code).slice(0, 40), only ? String(only).slice(0, 2048) : '') : { error: 'invalid' }))
 ipcMain.on('enter-code-stop', (e) => { if (fromConnect(e)) codeTurn++ })
 ipcMain.handle('open-server', (e, request) => (fromConnect(e) ? openServer(request) : { error: 'invalid' }))
+ipcMain.handle('finish-setup', (e, url) => (fromConnect(e) ? finishSetup(String(url)) : { error: 'invalid' }))
 ipcMain.handle('pair-start', (e, url) => (fromConnect(e) ? pairStart(String(url)) : { error: 'invalid' }))
 ipcMain.handle('pair-poll', (e) => (fromConnect(e) ? pairPoll() : { status: 'expired' }))
 ipcMain.handle('pair-pin', (e) => (fromConnect(e) ? pairPin() : { error: 'expired' }))

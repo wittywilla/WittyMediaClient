@@ -191,6 +191,13 @@ function compatibility(caps, appVersion) {
   return isOlder(appVersion, min) ? 'app-old' : 'ok'
 }
 
+// A server's setupState: 'first-run', 'post-update' (an admin has to finish setting it up after an
+// update), or 'done', which is also what a server that doesn't say is taken to be.
+function setupState(caps) {
+  const v = caps && typeof caps === 'object' ? caps.setupState : ''
+  return v === 'first-run' || v === 'post-update' ? v : 'done'
+}
+
 // Where the title bar asked for its menu: a point in the window, or wherever the pointer is.
 function menuPoint(at, width, height) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {}
@@ -200,6 +207,6 @@ function menuPoint(at, width, height) {
 module.exports = {
   PAGE_SCHEME, CONNECT_PAGE, BAR_PAGE, TV_MENU_PAGE, isConnectUrl, pageFile, navigation, outsideAddress, budget, downloadAllowed, readJson, whyFailed, isCertificateCode,
   cleanText, cleanName, cleanMessage, validCode, validToken, validPairCode, validPairSession, validPin, validDeviceSecret, serverPage, pollSeconds, menuPoint,
-  compatibility, isOlder, MINIMUM_API_REVISION,
+  compatibility, isOlder, setupState, MINIMUM_API_REVISION,
   readBytes, logoType, logoVersion, MAX_ANSWER_BYTES, MAX_NAME, MAX_LOGO_BYTES,
 }
