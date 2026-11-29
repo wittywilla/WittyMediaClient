@@ -344,6 +344,12 @@ async function check(url) {
 async function compatibleAt(at) {
   try {
     const res = await fetchJson(at + '/api/capabilities')
+    // A server or its proxy that is restarting answers 5xx: that's not reached, not too old.
+    if (res.status >= 500) {
+      res.body?.cancel().catch(() => {})
+      log.info('network', `A server could not say what it can do: ${res.status}`, { where: at })
+      return 'unreachable'
+    }
     const caps = res.ok ? await guards.readJson(res) : (res.body?.cancel().catch(() => {}), null)
     const fits = guards.compatibility(caps, APP_VERSION)
     if (fits !== 'ok') log.info('network', `A server does not work with this app: ${fits}, API revision ${caps && Number.isInteger(caps.apiRevision) ? caps.apiRevision : 'none'}`, { where: at })

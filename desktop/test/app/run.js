@@ -178,7 +178,7 @@ function answerRequest(req, res) {
     if (req.headers.cookie) stand.cookies.push(req.headers.cookie)
     const route = req.url.split('?')[0]
     if (route === '/api/status') return send(200, { name: 'WittyMediaServer', version: '0.0.1', brandName: 'Test\u0007 home', brandLogo: 'v1' })
-    if (route === '/api/capabilities') return send(200, stand.capabilities || CAPABILITIES)
+    if (route === '/api/capabilities') return stand.capabilities === 'restarting' ? send(502, 'Bad gateway', 'text/plain') : send(200, stand.capabilities || CAPABILITIES)
     if (route === '/api/branding/logo') {
       stand.logos = (stand.logos || 0) + 1
       return send(200, LOGO, 'image/svg+xml')
@@ -393,6 +393,12 @@ async function seeded(url) {
       stand.capabilities = { ...CAPABILITIES, minClientVersions: { desktop: '99.0.0' } }
       await connectAgain(url)
       await until('the words', async () => (await pageText()).includes(S.errAppOld))
+    })
+    await step('one restarting behind its proxy (502) is said to be unreachable, not too old', async () => {
+      stand.capabilities = 'restarting'
+      await connectAgain(url)
+      await until('the words', async () => (await pageText()).includes(S.errUnreachable))
+      assert.ok(!(await pageText()).includes(S.errServerOld))
     })
     await step('once it is updated, it opens', async () => {
       stand.capabilities = null
