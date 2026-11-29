@@ -27,7 +27,7 @@
   window.wittyBar.onMenu(({ hasServer, away }) => {
     const awayButton = document.getElementById('away')
     awayButton.hidden = !away
-    awayButton.textContent = away === 'off' ? 'Connect from away again' : 'Stop connecting from away'
+    awayButton.textContent = away === 'off' ? 'Connect away from home again' : 'Stop connecting away from home'
     document.getElementById('change').hidden = !hasServer
     document.getElementById('manage').hidden = !hasServer
     document.getElementById('stay').focus()

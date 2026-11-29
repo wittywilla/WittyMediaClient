@@ -247,15 +247,15 @@ data class PeerState(
     // smaller picture has its reason in sight.
     val words: String
         get() = when (path) {
-            "local" -> "Peer to peer · same network"
-            "direct" -> "Peer to peer · direct"
+            "local" -> "Private connection · same network"
+            "direct" -> "Private connection · direct"
             "relayed" -> when {
-                !community -> "Peer to peer · connecting directly…"
-                relayLimits.isNotEmpty() -> "Peer to peer · through a relay · $relayLimits"
-                else -> "Peer to peer · through a relay"
+                !community -> "Private connection · connecting directly…"
+                relayLimits.isNotEmpty() -> "Private connection · through a relay · $relayLimits"
+                else -> "Private connection · through a relay"
             }
-            "offline" -> "Peer to peer · reconnecting…"
-            else -> "Peer to peer · connecting…"
+            "offline" -> "Private connection · reconnecting…"
+            else -> "Private connection · connecting…"
         }
 }
 

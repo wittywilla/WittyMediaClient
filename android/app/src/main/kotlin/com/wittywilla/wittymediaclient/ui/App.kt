@@ -130,6 +130,8 @@ sealed interface Route {
     data object Notes : Route { override val key = "notes" }
     // A device that has never been at home with its server shows a code for it (ui/AwayScreens.kt).
     data object JoinAway : Route { override val key = "join-away" }
+    // Enter a code (at home): a Connect a device code, asked of the servers on this network (ui/AwayScreens.kt).
+    data object EnterCode : Route { override val key = "enter-code" }
     // A connection from away that didn't work: each step, and what to do (ConnectCheckScreen.kt).
     class ConnectCheck(val run: com.wittywilla.wittymediaclient.net.ConnectRun, val retry: (() -> Unit)? = null) : Route { override val key = "connect-check-${System.identityHashCode(run)}" }
     // Joining from a QR code, a code or a link, while it goes on (ConnectingScreen.kt).
@@ -1686,6 +1688,7 @@ fun AppRoot(app: WittyApp) {
                         Route.Notices -> NoticesScreen(nav)
                         Route.Notes -> NotesScreen(nav)
                         Route.JoinAway -> JoinAwayScreen(nav, strings)
+                        Route.EnterCode -> EnterCodeScreen(nav, strings)
                         is Route.ConnectCheck -> ConnectCheckScreen(nav, strings, route.run, route.retry)
                         is Route.Connecting -> ConnectingScreen(nav, strings, route.joining)
                         is Route.ModuleSettings -> ModuleSettingsScreen(nav, strings, route.url, route.title, route.page)
