@@ -48,7 +48,7 @@ This is alpha software. WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.0-
 - **Plays your films and shows,** with resume, on the native apps. The desktop app is a frameless window around the server's web interface, so it has everything the server has.
 - **Works with a remote, a keyboard or a touch screen.** In the phone players a tap shows the controls and never pauses, and a double tap skips. A phone turns to landscape for a video, and **Rotate** in the player turns it back for that video.
 - **Live TV** has WittyTV's guide on a phone as well as a TV. On Android TV and Apple TV, +30 goes on 30 seconds, up to live.
-- **Plays games on someone's own PC** through the server's page where it can, with the separately installed Moonlight app as the fallback. No part of that has reached a real PC from these apps yet. The server's own games (WittyPlay) are changing in WittyMediaServer 0.9, so nothing here says how far they work from the apps yet.
+- **Plays games on someone's own PC** through the server's page where it can, with the separately installed Moonlight app as the fallback. No part of that has reached a real PC from these apps yet. The server's own games (WittyPlay 0.8.1) start and stream in a browser with a 0.9 server. They haven't been run from these apps with one: if an app can't start a game, a browser plays it.
 
 The native apps have their own screens for video, music, audiobooks and podcasts. On Android the music visualizer shows whether or not the server has the WittyVisualizer module. Everything else opens the server's own page inside the app, signed in. Apple TV has no web view, so it says plainly what it can't do: [Platform status](docs/PLATFORMS.md#features) has the list.
 
@@ -158,7 +158,7 @@ A device refuses an APK it can't run when installing it, and nothing changes. Al
 | iPhone | Run in the iOS 27 simulator: connected, signed in, Home, a library, an item, and a film played. Never on a real iPhone |
 | Apple TV | Compiled by Xcode 27 on a Mac, unsigned, and run in the tvOS 27 simulator against a real server: the server's pages, reaching it away from home, forgetting servers. Never on a real Apple TV |
 | iPad, Apple Vision Pro | Compiled by Xcode 27 on a Mac, unsigned, for the devices and their simulators. Never run |
-| The server's own games (WittyPlay), every app | Changing in WittyMediaServer 0.9. Not checked from the apps with a 0.9 server |
+| The server's own games (WittyPlay), every app | Play in a browser with a 0.9 server (WittyPlay 0.8.1). Not run from the apps with a 0.9 server |
 
 **No real device or remote has touched any of the Android builds,** and finding servers hasn't been tried on a real network anywhere. [Platform status](docs/PLATFORMS.md) says exactly what was seen and what wasn't.
 
