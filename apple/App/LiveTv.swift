@@ -144,9 +144,15 @@ final class LiveTv: ObservableObject {
     func watch(_ key: String, client: WittyClient) {
         self.client = client
         if key == self.key, state != .idle, !isFailed { return }
-        if !self.key.isEmpty, self.key != key { leave(self.key) }
+        // A channel started over is the viewer's own stream: it is left as one, and nothing of it carries on to the next.
+        if !self.key.isEmpty, self.key != key { leave(self.key, shift: shiftFrom != nil) }
         self.key = key
         fromStart = nil
+        shiftFrom = nil
+        timeline = nil
+        inBreak = nil
+        sched = nil
+        pausedAt = nil
         info = nil
         state = .tuning
         tuning?.cancel()

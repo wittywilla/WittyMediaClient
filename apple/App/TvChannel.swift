@@ -15,6 +15,8 @@ struct ChannelPlayer: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.client) private var client
     @Environment(\.scenePhase) private var scenePhase
+    /// Whether the channel was playing when the app went to the background.
+    @State private var playingWhenLeft = false
     @ObservedObject private var live = LiveTv.shared
     @ObservedObject private var looks = TvLookStore.shared
     @State private var key: String
@@ -80,7 +82,7 @@ struct ChannelPlayer: View {
                     .background(Capsule().fill(.black.opacity(0.6)))
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, 60)
             } else if live.behind > 20, !mini, !dockOpen {
-                Text("\(Int((live.behind / 60).rounded())) min behind live · Play/Pause twice for live")
+                Text("\(Int((live.behind / 60).rounded())) min behind live · Right, then Back to live")
                     .font(.wmLabel).foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.6)))
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, 60)
@@ -102,7 +104,8 @@ struct ChannelPlayer: View {
             }
         })
         .onPlayPauseCommand {
-            if live.playing { live.pause() } else if live.fromStart == nil, live.behind > 20, bannerShown > 0 { live.goLive() } else { live.resume() }
+            // Play/Pause pauses and plays on from there, as on the website: Back to live is in the Dock (Right).
+            if live.playing { live.pause() } else { live.resume() }
             showBanner()
         }
         // OK shows what's on (the banner); the mini guide is a press to the left.
@@ -155,7 +158,14 @@ struct ChannelPlayer: View {
             DispatchQueue.main.async { if failed { failureFocused = true } else { focused = true } }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { live.resume() } else { live.pause() }
+            // Back in the app, it plays on only if it was playing when the app was left: a pause stays a pause.
+            if phase == .active {
+                if playingWhenLeft { live.resume() }
+                playingWhenLeft = false
+            } else if live.playing {
+                playingWhenLeft = true
+                live.pause()
+            }
         }
         .onDisappear {
             live.muted = !looks.look.previewSound
