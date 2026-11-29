@@ -33,7 +33,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).fi
 const PAGES = [
   { id: 'choose', go: async () => {}, ready: 'Add a server', tv: true },
   { id: 'address', go: (p) => click(p, 'Type an address'), ready: 'Server address', tv: true },
-  { id: 'enter-code', go: (p) => click(p, 'Enter a code'), ready: 'Connect' },
+  { id: 'enter-code', go: (p) => click(p, 'Enter a code (at home)'), ready: 'Connect' },
   { id: 'sign-in-code', go: (p) => p.locator('.server', { hasText: '192.168.1.20' }).first().click(), ready: 'Sign in with a password instead' },
   { id: 'tv-code', go: (p) => p.locator('.server', { hasText: '192.168.1.20' }).first().click(), ready: 'Use a password instead', tvOnly: true },
   { id: 'tv-pair', go: async (p) => { await p.locator('.server', { hasText: '192.168.1.20' }).first().click(); await click(p, 'Show a code on this screen instead') }, ready: 'QDLJ-SKDB', tvOnly: true },
