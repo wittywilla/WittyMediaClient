@@ -225,7 +225,7 @@ Swift 6.1 on Linux (749 pass). The apps were only compiled, by CI's macOS runner
 | `apple/App/SDUI/SDUICenter.swift` | The strip of sections: of what's placed in More, only the libraries and Collections |
 | `apple/App/TvWordsView.swift` | Apple TV's karaoke screen uses the new bar |
 
-Reference pictures (the website after each change) are in `docs/mac-081/ui/`, with more on the PC under
+The reference pictures for karaoke, the hero's edges and the phone's menu were removed: they showed titles that aren't in the demo media. Retake them from a server whose only libraries are `D:\WittyDemoMedia`, with online lookups off. What is left is in `docs/mac-081/ui/`, with more on the PC under
 `D:\projects-0.8.0\_status\082-fixes\` (`karaoke\`, `hero-edges\`, `layout\`).
 
 ### Steps
@@ -241,7 +241,7 @@ Reference pictures (the website after each change) are in `docs/mac-081/ui/`, wi
   `apple/build-logs/report.txt` says `ok`.
 - [ ] **4. iPhone (simulator), karaoke.** Play a song from the album, open the player, **Karaoke**.
   - [ ] The first screen is the words, **Previous line**, **Play**, **Next line**, **Guide voice** and **Mix**, with
-    nothing else on the bar. Compare `docs/mac-081/ui/karaoke-phone-kar-first-screen.jpg`.
+    nothing else on the bar.
   - [ ] **The singer is out** as it starts, on the quick version and the separated one, even if the Voice slider was
     left at 100% last time. **Guide voice** brings them back quietly (20%), and a second press takes them out again.
   - [ ] **Mix** opens a sheet from the bottom (it can be dragged taller): Voice, Background Music and Track, **Voice
@@ -262,8 +262,7 @@ Reference pictures (the website after each change) are in `docs/mac-081/ui/`, wi
     never drops out and never clips while the parts play, seek, pause and change song. If the dynamics processor
     (`kAudioUnitSubType_DynamicsProcessor`) misbehaves, say so and bypass it rather than ship silence.
 - [ ] **5. iPad (simulator), on its side.**
-  - [ ] Karaoke's **Mix** and **Voice settings** open as a panel at the right, with the words still showing. Compare
-    `karaoke-desktop-kar-mix.jpg` and `karaoke-desktop-kar-first-screen.jpg`. Voice settings is on the bar here.
+  - [ ] Karaoke's **Mix** and **Voice settings** open as a panel at the right, with the words still showing. Voice settings is on the bar here.
     Advanced lists every control in four groups, with its value ("+3 dB", "320 ms", "Centre").
   - [ ] **The music bar** (the wide one along the bottom): after the queue and the volume there is **⋯ More** with
     Lyrics, Karaoke and Visualizer. Each opens the full player at that part. Compare
@@ -271,12 +270,11 @@ Reference pictures (the website after each change) are in `docs/mac-081/ui/`, wi
   - [ ] In **Aero Day** or another glass theme, no page text reads through the bar.
 - [ ] **6. Backdrops (#545)**, on iPhone and iPad, in Witty, Light, Aero Sunset and Aero Aurora (scene themes):
   - [ ] Open a film. The picture at the top fades into the page with no straight line where it ends, and on an iPad
-    no hard edges at the sides. The title's words still read where they overlap it. Compare
-    `docs/mac-081/ui/hero-edges-real-phone.jpg` and `hero-edges-after-widths.jpg`.
+    no hard edges at the sides. The title's words still read where they overlap it.
   - [ ] An SDUI title page (a show, a game) the same.
 - [ ] **7. The strip of sections (#538)**, on iPhone: with WittyIntegratedFileBrowser or another module that places
   itself in More, and an administrator signed in: the strip along the top lists the libraries and Collections, not
-  Server folders. Server folders is in Menu. Compare `537-nav-after-phone.jpg`.
+  Server folders. Server folders is in Menu.
 - [ ] **8. Apple TV (simulator), with the remote only.**
   - [ ] Now Playing → **Karaoke**: the bar shows **Guide voice**, **Mix** and **Voice settings**. Each opens below; Up
     and Down move between rows, Left and Right a slider 5% at a time. Voice settings' presets are reached with the
@@ -406,7 +404,7 @@ below (all of them, desktop included, are in `D:\projects-0.8.0\_status\082-fixe
     **Skip credits** goes to **2:30**, the scene after them, not to the next episode.
   - [ ] **Karaoke:** play a song of the album, open the player, **Karaoke**. While it's made it says "Preparing
     karaoke…"; then the bar has **Voice** (a slider), **Sing** and **Mix**. Mix shows Voice, Background Music and
-    Track at 100%, "Quick version" and Reset. Compare `docs/mac-081/android-phone-11-karaoke-mix.png`. Background Music to 0: the
+    Track at 100%, "Quick version" and Reset. Background Music to 0: the
     music goes and the voice stays. On the quick version the music can't go below the voice on Apple (the gain stops
     at nothing; Android and the website take the music out of the whole song): say whether that is good enough.
   - [ ] **Theme contrast:** You → Theme, try Witty, Light, High contrast, Teletext and Aero Day. The Skip buttons,
@@ -423,7 +421,7 @@ below (all of them, desktop included, are in `D:\projects-0.8.0\_status\082-fixe
     `docs/mac-081/android-tv-05-libraries-card.png`. A page the table doesn't list (one of a module's) still shows the old "Open this
     on a phone or computer" card. If no route on Apple TV reaches such an editor, say so in the PR.
   - [ ] **Karaoke with the remote:** Down from the bar reaches the Mix; Up and Down move between Voice, Background
-    Music, Track and Reset; Left and Right move a level 5% at a time. Compare `docs/mac-081/android-tv-07-karaoke-remote.png`.
+    Music, Track and Reset; Left and Right move a level 5% at a time.
   - [ ] **10-foot contrast and focus:** in Witty, Light, High contrast and Teletext, the focus ring shows on every
     row, slider and button of these screens.
 
