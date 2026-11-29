@@ -102,7 +102,7 @@ enum ServerReach {
     var chip: String {
         switch self {
         case .home: return "Home network"
-        case .peer: return "Peer to peer"
+        case .peer: return "Private connection"
         case .found: return "Connect"
         case .saved: return ""
         }
@@ -278,11 +278,11 @@ struct ConnectAnywherePanel<Buttons: View>: View {
                     .background(RoundedRectangle(cornerRadius: Tokens.Radius.md, style: .continuous).fill(palette.accent.opacity(0.16)))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Connect from anywhere")
+                    Text("Connect away from home")
                         .font(.system(size: sizes.body * 1.15, weight: .heavy))
                         .foregroundStyle(palette.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Reach your server over the internet with a private peer to peer connection, with nothing to set up on your router.")
+                    Text("Reach your server away from home over a private, encrypted connection, with nothing to set up on your router.")
                         .font(.system(size: sizes.small))
                         .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
