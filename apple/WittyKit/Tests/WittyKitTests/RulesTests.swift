@@ -79,7 +79,9 @@ final class RulesTests: XCTestCase {
 
     func testOptionalNamesAreNotInTheBaseline() {
         for name in ["p2p", "p2p-join", "live-tv", "dvd", "bluray", "audio-cd", "karaoke-stems", "karaoke-auto",
-                     "stems-separate", "stems-approximate", "standalone-emulators", "intro-detection", "canvas-generate"] {
+                     "stems-separate", "stems-approximate", "standalone-emulators", "intro-detection", "canvas-generate",
+                     "disc-ranking", "game-controller-profiles", "game-settings", "tv-favourites", "tv-reminders", "recordings",
+                     "remote-protocol", "syncplay", "custom-game-cores", "game-metadata", "lyrics"] {
             XCTAssertFalse(Capabilities.baseline.contains(name), name)
         }
     }

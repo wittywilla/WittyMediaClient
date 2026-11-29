@@ -558,22 +558,24 @@ public struct Capabilities: Decodable, Equatable {
     /// The names every WittyMediaServer 0.9 has, whether it lists them or not (the server's
     /// `internal/server/api_capabilities.go`, `serverFeatures`, as of 0.8.5). What isn't here depends on a module,
     /// hardware, a service on the internet or an admin's switch, and is offered only when the server sends it:
-    /// discs (`dvd`, `bluray`, `audio-cd` and their menus), live TV from a tuner (`live-tv`, `live-tv-stream-tokens`),
-    /// connecting away from home (`p2p`, `p2p-join`), karaoke from separated stems (`karaoke-stems`, `karaoke-auto`,
-    /// `stems-*`), finding intros, making canvases, games' own emulators and cores, and the internet directories.
+    /// discs (`dvd`, `bluray`, `audio-cd`, their menus, `disc-ranking`), live TV (`live-tv`, its stream tokens,
+    /// favourites, reminders, `recordings`), games (`game-*`, emulators and cores), karaoke from separated stems,
+    /// finding intros, making canvases, the internet services, and the switches for peer to peer (`p2p`, `p2p-join`),
+    /// remote control (`remote-protocol`) and watch parties (`syncplay`). The server keeps the same list optional
+    /// (WittyMediaServer #851).
     public static let baseline: Set<String> = [
         "profiles", "pairing", "pair-invite", "pair-totp", "pair-qr", "server-identity", "lan-discovery", "stream-tokens",
         "direct-play", "hls", "hls-remux", "hls-fmp4", "transcode", "playback-profiles", "subtitles-webvtt", "subtitles-burn-in",
-        "disc-ranking", "shows", "next-up", "recommendations", "skip-intro",
+        "shows", "next-up", "recommendations", "skip-intro",
         "music", "audiobooks", "podcasts", "books", "annotations", "radio",
         "themes", "theme-tokens", "modules", "system-tasks", "system-metrics", "module-pages",
-        "game-controller-profiles", "game-settings", "library-transcoding",
-        "channels", "tv-favourites", "tv-reminders", "recordings",
+        "library-transcoding",
+        "channels",
         "browse", "saved-views", "metadata-editing", "logos",
         "music-home", "music-radio", "min-client-versions", "robust-streaming",
         "sdui", "sdui-diff", "theme-engine", "theme-module-overrides",
         "sdui-pages", "sdui-catalog", "sdui-navigation", "sdui-personal", "sdui-editor",
-        "canvas", "skip-markers", "module-identity", "remote-protocol", "syncplay",
+        "canvas", "skip-markers", "module-identity",
         "sdui-data", "sdui-form-factors", "sdui-topshelf", "pair-admin-confirm", "pair-session-info", "theme-variants",
         "profile-switching", "profile-avatars", "parental-controls", "screen-time",
         "parental-feature-switches", "sdui-limits", "session-end-streams",
