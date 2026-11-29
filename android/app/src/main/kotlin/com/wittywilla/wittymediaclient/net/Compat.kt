@@ -51,6 +51,6 @@ val BASELINE_FEATURES = setOf(
     "screen-time", "sdui-topshelf", "sdui-experiences", "module-settings", "remote-protocol", "syncplay",
 )
 
-fun hasFeature(listed: Collection<String>, feature: String) = feature in BASELINE_FEATURES || feature in listed
+fun hasFeature(listed: kotlin.collections.Collection<String>, feature: String) = feature in BASELINE_FEATURES || feature in listed
 
 fun Capabilities.has(feature: String) = hasFeature(features, feature)
