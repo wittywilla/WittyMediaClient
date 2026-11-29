@@ -805,14 +805,21 @@ public final class WittyClient: @unchecked Sendable {
         return choices.tvLook
     }
 
-    /// Starts a channel's shared stream. A 503 means it's still starting: wait and ask again.
-    public func tune(_ key: String, viewer: String) async throws -> Tuned {
-        try await get("/tv/\(WittyClient.pathPart(key))/tune?streamToken=1&viewer=\(WittyClient.pathPart(viewer))")
+    /// Starts a channel's shared stream. A 503 means it's still starting: wait and ask again. `quality` is the
+    /// viewer's choice or Auto's step (`LiveAuto.choice`), "" for none.
+    public func tune(_ key: String, viewer: String, quality: String = "") async throws -> Tuned {
+        try await get(Self.tunePath(key, viewer: viewer, quality: quality))
+    }
+
+    static func tunePath(_ key: String, viewer: String, quality: String) -> String {
+        var path = "/tv/\(WittyClient.pathPart(key))/tune?streamToken=1&viewer=\(WittyClient.pathPart(viewer))"
+        if !quality.isEmpty { path += "&quality=\(WittyClient.pathPart(quality))" }
+        return path
     }
 
     /// A start-over stream (`shift`) is this viewer's alone, so leaving stops it at once.
-    public func leaveChannel(_ key: String, viewer: String, shift: Bool = false) async throws {
-        _ = try await call("POST", TimeShiftRules.leaveQuery(key: key, viewer: viewer, shift: shift), body: Data("{}".utf8))
+    public func leaveChannel(_ key: String, viewer: String, shift: Bool = false, quality: String = "") async throws {
+        _ = try await call("POST", TimeShiftRules.leaveQuery(key: key, viewer: viewer, shift: shift, quality: quality), body: Data("{}".utf8))
     }
 
     /// A library channel from a moment (nil: the start of the programme on now), on a stream of this viewer's own;

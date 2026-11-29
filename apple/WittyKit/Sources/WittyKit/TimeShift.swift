@@ -66,7 +66,9 @@ public enum TimeShiftRules {
         "/tv/\(WittyClient.pathPart(key))/startover?viewer=\(WittyClient.pathPart(viewer))&streamToken=1" + (from.map { "&from=\($0)" } ?? "")
     }
 
-    public static func leaveQuery(key: String, viewer: String, shift: Bool) -> String {
+    /// `quality`: the choice a live stream was tuned with (`LiveAuto`), as it may be a stream of its own.
+    public static func leaveQuery(key: String, viewer: String, shift: Bool, quality: String = "") -> String {
         "/tv/\(WittyClient.pathPart(key))/leave?viewer=\(WittyClient.pathPart(viewer))" + (shift ? "&shift=1" : "")
+            + (quality.isEmpty ? "" : "&quality=\(WittyClient.pathPart(quality))")
     }
 }
