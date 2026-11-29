@@ -298,6 +298,10 @@ public final class WittyClient: @unchecked Sendable {
             if let setup = SetupRequired.from(status: http.statusCode, body: data), !token.isEmpty {
                 NotificationCenter.default.post(name: .wittySetupRequired, object: nil, userInfo: ["url": setup.url, "base": base])
             }
+            // Waiting for an administrator after an update: the app's page for it says so (PostUpdate.swift).
+            if let wait = PostUpdate.from(status: http.statusCode, body: data) {
+                NotificationCenter.default.post(name: .wittyPostUpdate, object: nil, userInfo: ["server": wait.server, "finishAt": wait.finishAt, "base": base])
+            }
             let failure = try? decoder.decode(Failure.self, from: data)
             let words = failure?.error.map { PlainWords.clean($0) } ?? ""
             let message = words.isEmpty ? "The server answered with an error (\(http.statusCode))." : words
@@ -1245,7 +1249,8 @@ public final class WittyClient: @unchecked Sendable {
         guard caps.apiVersions?.contains(1) == true else { return "app-old" }
         guard (caps.apiRevision ?? 0) >= minimumAPIRevision else { return "server-old" }
         if let lowest = caps.minClientVersions?[platform], Version.isOlder(appVersion, than: lowest) { return "app-old" }
-        if caps.setupRequired == true { return "not-set-up" }
+        // Waiting for an administrator after an update isn't "not set up": the app connects, and waits on its own page.
+        if caps.setupRequired == true, caps.setupState != PostUpdate.state { return "not-set-up" }
         return nil
     }
 
