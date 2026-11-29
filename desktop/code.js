@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// Enter a code: the code a server shows under Connect a device (Settings, Remote Access), typed here.
+// Enter a code: the code a server shows under Connect a device (Settings, Connect a device), typed here.
 // The app doesn't know which server on the network made it, so it asks each one it finds, and none of
 // them learns the code: as WittyMediaServer's internal/server/api_connect.go says, both ends turn the
 // code into two keys with scrypt (Electron has no Argon2); the app sends the first, which only says which code it means; the
