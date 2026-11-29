@@ -259,10 +259,9 @@ final class GameInput {
     private func loadProfile(for id: ObjectIdentifier) async {
         guard let pad = pads[id], let client, let setup else { return }
         let key = PadIdentity.key(productCategory: pad.controller.productCategory, vendorName: pad.controller.vendorName)
-        let saved = setup.controls?.saved?.gamepad?[pad.controller.vendorName ?? ""]
         let resolved = try? await client.resolvePad(controller: key, console: setup.console, game: setup.game)
         guard let pad = pads[id] else { return }
-        pad.mapper = PadMapper(defaults: setup.controls?.defaults?.gamepad, layers: [saved, resolved?.map],
+        pad.mapper = PadMapper(defaults: setup.controls?.defaults?.gamepad, layers: [resolved?.map],
                                options: resolved?.options, defaultOptions: setup.controls?.defaults?.options)
         pad.profile = resolved?.profile?.name ?? ""
         if !pad.profile.isEmpty { onNotice?("Player \(pad.port + 1): \(pad.profile)") }

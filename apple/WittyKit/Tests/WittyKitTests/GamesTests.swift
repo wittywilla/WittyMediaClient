@@ -70,6 +70,7 @@ final class GamesTests: XCTestCase {
         XCTAssertEqual(mapper.map[8], .button(1))
         XCTAssertEqual(mapper.options.turbo, [0])
         XCTAssertEqual(mapper.options.deadzone, 0.15)
+        XCTAssertNotNil(controls.saved, "a WittyPlay still sending saved gamepad maps decodes, and the maps are left out")
     }
 
     func testSettingsValues() throws {
