@@ -64,7 +64,11 @@ cd apple && swift test --package-path WittyKit && xcodegen generate && open Witt
   QR code scans from across the room. Choose another server goes to the list of servers.
 - [ ] **10. Touch in the iPhone and iPad player (#209, PR #210).** Play a film: one tap shows the controls, the next
   hides them, and neither pauses; a quick double tap on the left third goes back 10 s, on the right third on 10 s; with
-  the audio or subtitle panel open a tap closes it. VoiceOver: the play button still plays and pauses.
+  the audio or subtitle panel open a tap closes it. With the controls showing, tap the dark band at the top (between
+  Back and the buttons) and the one above the seek bar: the controls hide, nothing pauses (#221). VoiceOver: the
+  play button still plays and pauses. On an iPad with a keyboard, Space and K still pause. On Apple TV (the system's
+  film player) nothing changed: the Siri Remote's Play/Pause button pauses and plays, a touch on its surface shows the
+  bar, and a click on its centre does what Apple's player always does.
 - [ ] **11. A call during a film (#209).** On a real iPhone, play, then call it from another phone and hang up: the film
   plays on. Pause, call, hang up: it stays paused. Play, press Home (no picture in picture), call, hang up: no sound
   until the app is opened. Same in a watch party: the others follow.
