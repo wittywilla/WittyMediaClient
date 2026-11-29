@@ -24,12 +24,13 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 const TV = process.argv.includes('--wittymedia-tv')
 // What has its own idea of Back in the server's page, so it isn't this app's to answer. The page says
-// in <html data-own-back>. A server older than that gets this list, as it was when it stopped changing.
-const OLDER_OWN_BACK = '[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .view-settings, .audio-bar.full, .reader, .player:not(.mini):not(.inline)'
+// in <html data-own-back>. A page that doesn't say (a module's own page, or one still loading) has
+// only what any page can open: a dialog or a menu.
+const ANY_PAGE_OWN_BACK = '[role=dialog], [role=alertdialog], [role=menu]'
 
 function pageHasOwnBack() {
   try {
-    return !!document.querySelector(document.documentElement.dataset.ownBack || OLDER_OWN_BACK)
+    return !!document.querySelector(document.documentElement.dataset.ownBack || ANY_PAGE_OWN_BACK)
   } catch {
     return false // the page's own selector, and not one a browser can read
   }
@@ -120,7 +121,7 @@ if (location.protocol === 'wittymedia-app:') {
     })
   }
   // "Keep playing when this tab is in the background": the website marks it turned off as
-  // <html data-background-play="off">. Missing, as on older servers, it's on.
+  // <html data-background-play="off">, and leaves it out when it's on.
   let backgroundPlay = null
   const reportBackgroundPlay = () => {
     const on = document.documentElement.dataset.backgroundPlay !== 'off'

@@ -181,3 +181,21 @@ test('secure pairing: a session ID and a PIN are only ever what the server would
   assert.ok(!validPin('12a456'))
   assert.ok(!validPin(123456))
 })
+
+test('only a 0.9 server or newer is used, and one that needs a newer app says so', () => {
+  const { compatibility, isOlder } = require('../guards')
+  const caps = { server: 'WittyMediaServer', apiVersions: [1], apiRevision: 20, minClientVersions: { desktop: '0.7.0' } }
+  assert.strictEqual(compatibility(caps, '0.7.0'), 'ok')
+  assert.strictEqual(compatibility({ ...caps, apiRevision: 21 }, '0.7.2'), 'ok')
+  assert.strictEqual(compatibility({ ...caps, apiRevision: 16 }, '0.7.0'), 'server-old', 'a 0.8 server')
+  assert.strictEqual(compatibility({ ...caps, apiRevision: '20' }, '0.7.0'), 'server-old')
+  assert.strictEqual(compatibility(null, '0.7.0'), 'server-old', 'no answer at all')
+  assert.strictEqual(compatibility({ ...caps, server: 'something else' }, '0.7.0'), 'server-old')
+  assert.strictEqual(compatibility({ ...caps, minClientVersions: { desktop: '0.8.0' } }, '0.7.9'), 'app-old')
+  assert.strictEqual(compatibility({ ...caps, apiVersions: [2] }, '0.7.0'), 'app-old')
+  assert.strictEqual(compatibility({ ...caps, minClientVersions: { android: '9.0.0' } }, '0.7.0'), 'ok', 'another app\'s minimum')
+  assert.ok(isOlder('0.6.9', '0.7.0'))
+  assert.ok(!isOlder('0.7.0-alpha', '0.7.0'))
+  assert.ok(!isOlder('0.10.0', '0.9.9'))
+  assert.ok(!isOlder('nonsense', '0.7.0'))
+})

@@ -163,6 +163,34 @@ function pollSeconds(value, fallback = 3) {
   return Number.isInteger(value) && value >= 1 ? Math.min(value, 60) : fallback
 }
 
+// The server this app works with: 0.9 or newer, which is API revision 20 (docs/CLIENT-API.md).
+const API_VERSION = 1
+const MINIMUM_API_REVISION = 20
+
+// A version's first three numbers ("0.7.0-alpha" is 0.7.0), or null when it isn't one.
+function versionParts(v) {
+  const m = typeof v === 'string' && /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})/.exec(v.trim())
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
+}
+
+function isOlder(version, than) {
+  const a = versionParts(version)
+  const b = versionParts(than)
+  if (!a || !b) return false // nothing to go on, so nothing to refuse
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i]
+  return false
+}
+
+// Whether this app and the server that answered /api/capabilities work together: 'ok', 'server-old'
+// (it needs updating) or 'app-old' (it needs a newer app). A server with no answer to give is too old.
+function compatibility(caps, appVersion) {
+  if (!caps || typeof caps !== 'object' || caps.server !== 'WittyMediaServer') return 'server-old'
+  if (Array.isArray(caps.apiVersions) && !caps.apiVersions.includes(API_VERSION)) return 'app-old'
+  if (!Number.isInteger(caps.apiRevision) || caps.apiRevision < MINIMUM_API_REVISION) return 'server-old'
+  const min = caps.minClientVersions && typeof caps.minClientVersions === 'object' ? caps.minClientVersions.desktop : ''
+  return isOlder(appVersion, min) ? 'app-old' : 'ok'
+}
+
 // Where the title bar asked for its menu: a point in the window, or wherever the pointer is.
 function menuPoint(at, width, height) {
   if (!at || !Number.isInteger(at.x) || !Number.isInteger(at.y)) return {}
@@ -172,5 +200,6 @@ function menuPoint(at, width, height) {
 module.exports = {
   PAGE_SCHEME, CONNECT_PAGE, BAR_PAGE, TV_MENU_PAGE, isConnectUrl, pageFile, navigation, outsideAddress, budget, downloadAllowed, readJson, whyFailed, isCertificateCode,
   cleanText, cleanName, cleanMessage, validCode, validToken, validPairCode, validPairSession, validPin, validDeviceSecret, serverPage, pollSeconds, menuPoint,
+  compatibility, isOlder, MINIMUM_API_REVISION,
   readBytes, logoType, logoVersion, MAX_ANSWER_BYTES, MAX_NAME, MAX_LOGO_BYTES,
 }
