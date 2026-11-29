@@ -217,6 +217,25 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     init {
         // Home and away swap while the app is open: requests follow (p2p/PeerManager.kt).
         app.peers.onMoved = ::movedTo
+        // Any request a just-updated server refuses until an admin finishes its setup puts up that page.
+        com.wittywilla.wittymediaclient.net.PostUpdateTap.listener = { blocked -> app.scope.launch { if (server != null) postUpdate = blocked } }
+    }
+
+    // A server just updated that an admin has to finish setting up (ui/PostUpdateScreen.kt), or null.
+    var postUpdate by mutableStateOf<com.wittywilla.wittymediaclient.net.PostUpdate.Blocked?>(null)
+        private set
+
+    // Asks the server whether setup is finished; once it is, the app carries on where it was, read afresh.
+    suspend fun checkPostUpdate() {
+        val base = server?.url ?: return
+        val caps = runCatching { app.api.capabilities() }.getOrNull() ?: return
+        if (server?.url != base) return
+        if (caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) return
+        postUpdate = null
+        features = caps.features.toSet()
+        forgetScreens()
+        loadThemes(signedIn = me != null)
+        reset(Route.Home)
     }
 
     // The server's own name and logo for the sign-in screens, once it has been chosen. Empty for the app's own.
@@ -389,7 +408,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     var featuresRead by mutableStateOf(false)
         private set
 
-    fun has(feature: String) = feature in features
+    fun has(feature: String) = com.wittywilla.wittymediaclient.net.hasFeature(features, feature)
 
     // MARK: the server's own pages (ui/Sdui*.kt, net/Sdui*.kt)
 
@@ -403,7 +422,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     // How much of each screen a TV offers, from the server's catalogue (net/TvLevels.kt).
     var tvLevels by mutableStateOf<com.wittywilla.wittymediaclient.net.TvLevelTable?>(null)
 
-    // The server's settings menu (net/SettingsMenu.kt), or null until read and from a server older than it.
+    // The server's settings menu (net/SettingsMenu.kt), or null until read or when it couldn't be: the app's copy then.
     var settingsMenu by mutableStateOf<com.wittywilla.wittymediaclient.net.SettingsMenu?>(null)
         private set
 
@@ -684,7 +703,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     fun go(target: SduiTarget, layer: Boolean = false) {
         // A server page this app draws itself keeps to the server's TV levels too: an editor a TV doesn't offer
         // (Libraries with its folder paths to type, the menu's pages, channels...) is the card that sends it to a
-        // computer, as the server's own TV mode does. With no table (an older server) everything opens, as before.
+        // computer, as the server's own TV mode does. With no table yet (the catalogue not read) everything opens.
         tvCardFor(target)?.let { push(it); return }
         if (layer && target is SduiTarget.Page) { this.layer = target; return }
         if (target is SduiTarget.Native) {
@@ -756,6 +775,17 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
             if (server?.url == base) {
                 if (caps != null) {
                     features = caps.features.toSet()
+                    // A server this app can't use, though it was signed in to before (an app updated to 0.7.0 against
+                    // a 0.8 server, say): back to the list of servers, saying why, rather than screens that half work.
+                    val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
+                    when (com.wittywilla.wittymediaclient.net.Compat.problem(caps, version)) {
+                        "server-old" -> { reset(Route.Connect(s["errServerOld"].orEmpty())); return@launch }
+                        "app-old" -> { reset(Route.Connect(s["errAppOld"].orEmpty())); return@launch }
+                    }
+                    // A server an admin has yet to finish setting up after its update, signed in or not: that page, over all.
+                    if (caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) {
+                        postUpdate = com.wittywilla.wittymediaclient.net.PostUpdate.fromCapabilities(caps.serverName, caps.setupURL)
+                    }
                 }
                 featuresRead = true
             }
@@ -1287,8 +1317,10 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     // What the last run was using, if it still is who it was. Its token goes
     // nowhere until then.
     suspend fun startUp() {
-        // A list from an older version, or one with leftovers, is put right before anything reads it.
+        // ONE-TIME (0.7.0, delete in 0.7.1): a list from an older version is put right, and what was kept for
+        // reaching each server away from home moves to its ID, before anything reads them.
         app.store.tidy()
+        app.peers.moveOldKeys(app.store.recent)
         val url = app.store.server
         if (url.isEmpty()) { reset(Route.Connect()); return }
         var saved = app.store.find(url) ?: SavedServer(url, "WittyMediaServer")
@@ -1456,6 +1488,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     }
 
     fun changeServer() {
+        postUpdate = null
         app.peers.leave()
         endSession()
         server = null
@@ -1720,6 +1753,8 @@ fun AppRoot(app: WittyApp) {
         ProfileGuard(nav, app.api, strings)
         // News from remote control and watch parties, and invitations, over whatever is showing.
         if (route.signedIn) RemoteOverlay(nav)
+        // A server just updated, until an admin finishes setting it up: over everything, with nothing behind it to use.
+        if (nav.postUpdate != null && nav.server != null && route !is Route.Connect && route !is Route.Connecting && route !is Route.ConnectCheck) PostUpdateScreen(nav, strings)
     }
 }
 

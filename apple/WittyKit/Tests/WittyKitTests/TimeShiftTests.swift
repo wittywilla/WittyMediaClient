@@ -42,6 +42,7 @@ final class TimeShiftTests: XCTestCase {
         XCTAssertEqual(t.bufferSec, 300)
         XCTAssertTrue(TimeShiftRules.canStartOver(t, now: 1100))
         XCTAssertFalse(TimeShiftRules.canStartOver(t, now: 1010))
+        XCTAssertFalse(TimeShiftRules.canStartOver(t, now: 2900), "the programme ended before what is on was asked again")
     }
 
     func testAddresses() {

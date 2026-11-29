@@ -161,10 +161,16 @@ class SessionStore(context: Context) {
         LogoCache.move(app, from, to)
     }
 
-    // Once, as the app starts: a list from an older version is made one entry per server, what each kept is
-    // brought along, and what was left behind under addresses no remembered server has is deleted. Doing it
-    // again changes nothing.
+    // ONE-TIME (0.7.0, delete in 0.7.1): once, the first time 0.7.0 starts, a list from an older version is made one
+    // entry per server, what each kept is brought along, and what was left behind under addresses no remembered server
+    // has is deleted. Doing it again would change nothing, so it isn't.
     fun tidy() {
+        if (prefs.getBoolean(KEY_TIDIED, false)) return
+        tidyNow()
+        prefs.edit().putBoolean(KEY_TIDIED, true).apply()
+    }
+
+    private fun tidyNow() {
         val stored = recent
         val merged = mergeServers(stored, server)
         val edit = prefs.edit()
@@ -274,6 +280,8 @@ class SessionStore(context: Context) {
         const val KEY_RECENT_SINCE = "recentSince"
         const val KEY_TOKEN = "signin"
         const val KEY_RECENT = "recent"
+        // ONE-TIME (0.7.0, delete in 0.7.1): set once tidy() has run.
+        const val KEY_TIDIED = "tidied-070"
         const val KEY_THEME = ServerKeys.THEME
         const val KEY_TOP_MENU = ServerKeys.TOP_MENU
         const val KEY_TOKENS = ServerKeys.TOKENS

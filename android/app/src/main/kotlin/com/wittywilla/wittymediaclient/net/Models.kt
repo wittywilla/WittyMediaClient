@@ -366,6 +366,8 @@ data class Tuned(
     // its programme and breaks are (TimeShiftRules).
     val startOver: Boolean? = null,
     val timeline: Timeline? = null,
+    // What the stream was made to, and how this viewer reaches the server (LiveAuto.kt).
+    val quality: TunedQuality? = null,
 )
 
 // What GET /update says, for administrators: only what Home's notice of a newer server uses.
@@ -536,6 +538,11 @@ data class Capabilities(
     val apiRevision: Int = 0,
     val apiVersions: List<Int> = emptyList(),
     val setupRequired: Boolean = false,
+    // "done", "first-run" or "post-update" (PostUpdate.kt): setupRequired is true for both that aren't done.
+    val setupState: String = "",
+    val serverName: String = "",
+    // Where the server is set up in a web browser (its /setup page); post-update setup is at /setup/update there.
+    val setupURL: String = "",
     val features: List<String> = emptyList(),
     val minClientVersions: Map<String, String> = emptyMap(),
 )

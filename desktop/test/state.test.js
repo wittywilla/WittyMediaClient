@@ -106,3 +106,18 @@ test('a server whose connecting from away was stopped stays stopped when it is r
   assert.strictEqual(st.recent[0].awayOff, true)
   assert.strictEqual(clean({ recent: [{ url: 'http://10.0.0.2:9797', awayOff: 'yes' }] }).recent[0].awayOff, undefined)
 })
+
+test('whose sign-in each machine\'s cookie is: kept only when it is an address on that machine', () => {
+  const s = clean({ signedIn: { '127.0.0.1': 'http://127.0.0.1:8096', 'nas.local': 'http://other.local:8096', x: 'javascript:alert(1)', 'h.test': 'https://h.test:9443/path' } })
+  assert.deepStrictEqual(s.signedIn, { '127.0.0.1': 'http://127.0.0.1:8096' })
+  assert.strictEqual(clean({ signedIn: [1] }).signedIn, undefined)
+})
+
+test('a state file damaged while written in place is read from the copy kept before', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wmc-state-'))
+  const file = path.join(dir, 'state.json')
+  fs.writeFileSync(`${file}.bak`, JSON.stringify({ server: '', recent: [{ url: 'http://192.168.1.20:8096', name: 'Home' }] }))
+  fs.writeFileSync(file, '{"server": "http://192.168.1.2')
+  assert.strictEqual(load(file).recent[0].name, 'Home')
+  fs.rmSync(dir, { recursive: true, force: true })
+})

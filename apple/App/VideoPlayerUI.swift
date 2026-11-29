@@ -190,19 +190,27 @@ struct VideoPlayerView: View {
                 VideoSurface(player: playback.player, fill: view.picture == "fill", playback: playback)
                     .ignoresSafeArea()
                     .accessibilityHidden(true)
-                // A tap shows the controls and plays or pauses, as a click on the website's player does, at once. A
-                // second tap straight after fills the screen, as its double click does (having played and paused).
+                // A tap shows the controls, or hides them; a quick second tap on the left or right third goes back or on
+                // 10 seconds, as streaming apps do (WittyKit's PlayerTap). Pausing is the play button's, never the picture's.
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        let second = Date().timeIntervalSince(lastTap) < 0.3
-                        lastTap = second ? .distantPast : Date()
-                        touched()
-                        if panel == nil { togglePlay() } else { panel = nil }
-                        #if os(iOS)
-                        if second, panel == nil { toggleLandscape() }
-                        #endif
-                    }
+                    .gesture(SpatialTapGesture().onEnded { tap in
+                        let double = Date().timeIntervalSince(lastTap) < PlayerTap.doubleWithinSec
+                        lastTap = double ? .distantPast : Date()
+                        switch PlayerTap.action(double: double, x: Double(tap.location.x), width: Double(geo.size.width),
+                                                controlsShown: shown, panelOpen: panel != nil) {
+                        case .closePanel:
+                            touched()
+                            panel = nil
+                        case .show:
+                            touched()
+                        case .hide:
+                            withAnimation(.easeOut(duration: Tokens.Motion.appear)) { shown = false }
+                        case .seek(let by):
+                            touched()
+                            if playback.error.isEmpty { playback.seek(toFilm: max(0, clock.time + by)) }
+                        }
+                    })
                     .accessibilityHidden(true)
                 if clock.waiting && playback.error.isEmpty { PlayerSpinner() }
                 if !playback.error.isEmpty { failure }

@@ -136,8 +136,8 @@ private final class SessionGuard: NSObject, URLSessionDataDelegate, @unchecked S
 /// One connection to one server. The token goes in a header, so it stays out
 /// of URLs and logs.
 public final class WittyClient: @unchecked Sendable {
-    /// The oldest API revision this app was written for. A server below it is told to update.
-    public static let minimumAPIRevision = 5
+    /// The oldest API revision this app was written for: 20, WittyMediaServer 0.9's. A server below it is told to update.
+    public static let minimumAPIRevision = 20
     /// This family's name in `minClientVersions`.
     public static let platform = "apple"
 
@@ -297,6 +297,10 @@ public final class WittyClient: @unchecked Sendable {
             // A server still being set up answers every route with 503 setup_required: the app says so, on every route.
             if let setup = SetupRequired.from(status: http.statusCode, body: data), !token.isEmpty {
                 NotificationCenter.default.post(name: .wittySetupRequired, object: nil, userInfo: ["url": setup.url, "base": base])
+            }
+            // Waiting for an administrator after an update: the app's page for it says so (PostUpdate.swift).
+            if let wait = PostUpdate.from(status: http.statusCode, body: data) {
+                NotificationCenter.default.post(name: .wittyPostUpdate, object: nil, userInfo: ["server": wait.server, "finishAt": wait.finishAt, "base": base])
             }
             let failure = try? decoder.decode(Failure.self, from: data)
             let words = failure?.error.map { PlainWords.clean($0) } ?? ""
@@ -801,14 +805,24 @@ public final class WittyClient: @unchecked Sendable {
         return choices.tvLook
     }
 
-    /// Starts a channel's shared stream. A 503 means it's still starting: wait and ask again.
-    public func tune(_ key: String, viewer: String) async throws -> Tuned {
-        try await get("/tv/\(WittyClient.pathPart(key))/tune?streamToken=1&viewer=\(WittyClient.pathPart(viewer))")
+    /// Starts a channel's shared stream. A 503 means it's still starting: wait and ask again. `quality` is the
+    /// viewer's choice or Auto's step (`LiveAuto.choice`), "" for none.
+    public func tune(_ key: String, viewer: String, quality: String = "") async throws -> Tuned {
+        try await get(Self.tunePath(key, viewer: viewer, quality: quality))
     }
 
+    static func tunePath(_ key: String, viewer: String, quality: String) -> String {
+        var path = "/tv/\(WittyClient.pathPart(key))/tune?streamToken=1&viewer=\(WittyClient.pathPart(viewer))"
+        if !quality.isEmpty { path += "&quality=\(WittyClient.pathPart(quality))" }
+        return path
+    }
+
+    /// Enter a code's two steps (`WebJoin.ask`): the body sent as it is, the answer given back as it is. No token goes.
+    public func connectStep(_ path: String, _ body: Data) async throws -> Data { try await call("POST", path, body: body) }
+
     /// A start-over stream (`shift`) is this viewer's alone, so leaving stops it at once.
-    public func leaveChannel(_ key: String, viewer: String, shift: Bool = false) async throws {
-        _ = try await call("POST", TimeShiftRules.leaveQuery(key: key, viewer: viewer, shift: shift), body: Data("{}".utf8))
+    public func leaveChannel(_ key: String, viewer: String, shift: Bool = false, quality: String = "") async throws {
+        _ = try await call("POST", TimeShiftRules.leaveQuery(key: key, viewer: viewer, shift: shift, quality: quality), body: Data("{}".utf8))
     }
 
     /// A library channel from a moment (nil: the start of the programme on now), on a stream of this viewer's own;
@@ -1245,7 +1259,8 @@ public final class WittyClient: @unchecked Sendable {
         guard caps.apiVersions?.contains(1) == true else { return "app-old" }
         guard (caps.apiRevision ?? 0) >= minimumAPIRevision else { return "server-old" }
         if let lowest = caps.minClientVersions?[platform], Version.isOlder(appVersion, than: lowest) { return "app-old" }
-        if caps.setupRequired == true { return "not-set-up" }
+        // Waiting for an administrator after an update isn't "not set up": the app connects, and waits on its own page.
+        if caps.setupRequired == true, caps.setupState != PostUpdate.state { return "not-set-up" }
         return nil
     }
 

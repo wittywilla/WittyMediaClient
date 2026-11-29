@@ -35,14 +35,14 @@ class SkipRulesTest {
 
     @Test
     fun theServersAnswerIsReadWithNothingMarkedAsNothing() {
-        val spans = SkipRules.spans(markers(detected), null)
+        val spans = SkipRules.spans(markers(detected))
         assertEquals(listOf(SkipSpan(SkipKind.Intro, 0.0, 20.1, "detected")), spans)
-        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(markers("""{"intro":null,"recap":null,"credits":null,"commercials":null,"source":"none","sources":{}}"""), null))
+        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(markers("""{"intro":null,"recap":null,"credits":null,"commercials":null,"source":"none","sources":{}}""")))
     }
 
     @Test
     fun everyKindAndSourceBecomesAStretch() {
-        val spans = SkipRules.spans(full, null)
+        val spans = SkipRules.spans(full)
         assertEquals(listOf(SkipKind.Recap, SkipKind.Intro, SkipKind.Commercial, SkipKind.Commercial, SkipKind.Credits), spans.map { it.kind })
         assertEquals(listOf("skip.json", "chapters", "edl", "edl", "manual"), spans.map { it.source })
         // Adverts come in the order they play, whatever order the file listed them in.
@@ -52,23 +52,19 @@ class SkipRulesTest {
     @Test
     fun aStretchThatIsNoStretchIsLeftOut() {
         val odd = MediaMarkers(intro = SkipRange(30.0, 30.0), recap = SkipRange(50.0, 10.0), credits = SkipRange(-5.0, 10.0), commercials = listOf(SkipRange(Double.NaN, 5.0)))
-        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(odd, null))
+        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(odd))
     }
 
     @Test
-    fun anOlderServersIntroStillSkips() {
-        // No /media/{id}/markers: the intro that came with the stream stands in, as the app always did.
-        val spans = SkipRules.spans(null, SkipRange(5.0, 65.0))
-        assertEquals(listOf(SkipSpan(SkipKind.Intro, 5.0, 65.0, "playback")), spans)
-        assertEquals(65.0, SkipRules.skipAt(spans, 10.0, 1800.0)?.toSec)
-        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(null, null))
-        // Once the server has answered, its answer is the whole truth: an intro it no longer marks isn't offered.
-        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(MediaMarkers(), SkipRange(5.0, 65.0)))
+    fun noAnswerIsNothingToSkip() {
+        // No /media/{id}/markers (the request failed): nothing is offered. An empty answer is the whole truth too.
+        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(null))
+        assertEquals(emptyList<SkipSpan>(), SkipRules.spans(MediaMarkers()))
     }
 
     @Test
     fun theButtonIsUpForTheStretchAndGoesBeforeItsLastSecond() {
-        val spans = SkipRules.spans(full, null)
+        val spans = SkipRules.spans(full)
         assertNull(SkipRules.skipAt(spans, 599.0, 2700.0))
         assertEquals("Skip adverts", SkipRules.skipAt(spans, 600.0, 2700.0)?.label)
         assertEquals(690.0, SkipRules.skipAt(spans, 688.9, 2700.0)?.toSec)
@@ -81,7 +77,7 @@ class SkipRulesTest {
 
     @Test
     fun aRecapComesBeforeAnIntroItOverlaps() {
-        val spans = SkipRules.spans(MediaMarkers(intro = SkipRange(0.0, 90.0), recap = SkipRange(20.0, 50.0)), null)
+        val spans = SkipRules.spans(MediaMarkers(intro = SkipRange(0.0, 90.0), recap = SkipRange(20.0, 50.0)))
         assertEquals(SkipKind.Recap, SkipRules.skipAt(spans, 30.0, 1800.0)?.span?.kind)
         assertEquals(SkipKind.Intro, SkipRules.skipAt(spans, 60.0, 1800.0)?.span?.kind)
     }
@@ -89,20 +85,20 @@ class SkipRulesTest {
     @Test
     fun creditsWithSomethingAfterThemAreSkippedAndCreditsToTheEndBringUpNext() {
         // A scene after the credits: the button goes to it.
-        val before = SkipRules.spans(MediaMarkers(credits = SkipRange(2500.0, 2640.0)), null)
+        val before = SkipRules.spans(MediaMarkers(credits = SkipRange(2500.0, 2640.0)))
         assertEquals(2640.0, SkipRules.skipAt(before, 2550.0, 2700.0)?.toSec)
         assertNull(SkipRules.upNextFrom(before, 2700.0))
         // Credits to the end: nothing to skip to, so no button, and "next episode" comes up as they start.
-        val toEnd = SkipRules.spans(MediaMarkers(credits = SkipRange(2500.0, 2700.0)), null)
+        val toEnd = SkipRules.spans(MediaMarkers(credits = SkipRange(2500.0, 2700.0)))
         assertNull(SkipRules.skipAt(toEnd, 2550.0, 2700.0))
         assertEquals(2500.0, SkipRules.upNextFrom(toEnd, 2700.0))
         assertEquals(SkipKind.Credits, SkipRules.endCreditsAt(toEnd, 2550.0, 2700.0)?.kind)
         assertNull(SkipRules.endCreditsAt(toEnd, 2400.0, 2700.0))
         // Credits shorter than the usual half minute change nothing: the usual rule already covers them.
-        val short = SkipRules.spans(MediaMarkers(credits = SkipRange(2685.0, 2700.0)), null)
+        val short = SkipRules.spans(MediaMarkers(credits = SkipRange(2685.0, 2700.0)))
         assertNull(SkipRules.upNextFrom(short, 2700.0))
         // "Credits" marked in the first half are a mistake, and never end an episode early.
-        val wrong = SkipRules.spans(MediaMarkers(credits = SkipRange(100.0, 2700.0)), null)
+        val wrong = SkipRules.spans(MediaMarkers(credits = SkipRange(100.0, 2700.0)))
         assertNull(SkipRules.upNextFrom(wrong, 2700.0))
         assertNull(SkipRules.endCreditsAt(wrong, 200.0, 2700.0))
         // With no length known there's no telling what follows, so nothing is offered.
@@ -119,7 +115,7 @@ class SkipRulesTest {
     @Test
     fun aConversionThatStartsPartWayStillHasItsIntroWhereTheFilmHasIt() {
         // An HLS conversion asked for from 12 s into the film: the player's clock starts at 0, the film's doesn't.
-        val spans = SkipRules.spans(markers(detected), null)
+        val spans = SkipRules.spans(markers(detected))
         val clock = PlaybackClock()
         clock.ready()
         clock.tick(playerSec = 2.0, offsetSec = 12.0, playing = true)
@@ -187,7 +183,7 @@ class SkipRulesTest {
 
     @Test
     fun aWittyinfosPartsComeFromItsSegments() {
-        val spans = SkipRules.spans(markers(wittyinfo), null)
+        val spans = SkipRules.spans(markers(wittyinfo))
         // The scene after the credits, a part only marked and a kind this app doesn't know have no button.
         assertEquals(listOf(SkipKind.Intro, SkipKind.Custom, SkipKind.Credits), spans.map { it.kind })
         val custom = spans.single { it.kind == SkipKind.Custom }
@@ -200,7 +196,7 @@ class SkipRulesTest {
 
     @Test
     fun creditsStopWhereASceneAfterThemStarts() {
-        val spans = SkipRules.spans(markers(wittyinfo), null)
+        val spans = SkipRules.spans(markers(wittyinfo))
         val credits = spans.single { it.kind == SkipKind.Credits }
         assertEquals(5580.0, credits.endSec, 0.0)
         assertTrue(credits.toScene)
@@ -218,7 +214,7 @@ class SkipRulesTest {
             preview = SkipRange(100.0, 160.0), custom = listOf(SkipRange(300.0, 360.0, "Opening song")),
             credits = SkipRange(500.0, 600.0, action = "mark"),
         )
-        val spans = SkipRules.spans(noSegments, null)
+        val spans = SkipRules.spans(noSegments)
         assertEquals(listOf(SkipKind.Custom, SkipKind.Preview), spans.map { it.kind })
         assertEquals("Skip opening song", SkipRules.skipAt(spans, 310.0, 900.0)?.label)
         assertEquals("Skip preview", SkipRules.skipAt(spans, 110.0, 900.0)?.label)
@@ -226,7 +222,7 @@ class SkipRulesTest {
 
     @Test
     fun aFileSaysWhatSkipsItselfUnlessTurnedOff() {
-        val spans = SkipRules.spans(markers(wittyinfo), null)
+        val spans = SkipRules.spans(markers(wittyinfo))
         val custom = spans.single { it.kind == SkipKind.Custom }
         val intro = spans.single { it.kind == SkipKind.Intro }
         assertTrue(AutoSkip().wants(custom))

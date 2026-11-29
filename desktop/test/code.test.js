@@ -76,3 +76,18 @@ test('asking servers about a code', async () => {
   assert.strictEqual(refused.error, 'refused')
   assert.strictEqual(refused.reason, 'expired')
 })
+
+test('what an unrelated server answers says nothing about a code; a server\'s own refusal does', async () => {
+  const keys = code.derive('K7QM2XHD')
+  const ask = (post) => code.askServer({ post, identityKey: 'server-key', keys, device: 'Desk', platform: 'Linux' })
+  // A proxy in front of a server that is restarting, a sign-in page, a limit on something else.
+  assert.deepStrictEqual(await ask(async () => ({ status: 502, data: null })), { here: false })
+  assert.deepStrictEqual(await ask(async () => ({ status: 401, data: { error: 'Sign in first.' } })), { here: false })
+  assert.deepStrictEqual(await ask(async () => ({ status: 503, data: { error: 'busy', reason: 'post_update_required' } })), { here: false })
+  // A server's own refusal before its proof says why.
+  const early = await ask(async () => ({ status: 429, data: { error: 'Too many tries.', reason: 'slow-down' } }))
+  assert.deepStrictEqual(early, { error: 'refused', message: 'Too many tries.', reason: 'slow-down' })
+  // After its proof it is the server that made the code, and says so.
+  const proven = await ask(standIn({ made: 'K7QM2XHD', refuse: 'expired' }).post)
+  assert.strictEqual(proven.proven, true)
+})

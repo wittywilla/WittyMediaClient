@@ -353,3 +353,13 @@ test('a server\'s page gets nothing new: the logs link is for the connect screen
     assert.ok(!serverPage.includes(name), `a server's page can't reach ${name}`)
   }
 })
+
+test('this device\'s own key stays hidden however many other secrets come after it', async (t) => {
+  const { log } = withServer(t)
+  log.addSecret('the-device-key-itself-0123456789', true)
+  for (let i = 0; i < 100; i++) log.addSecret(`a-code-or-a-token-${i}`)
+  log.warn('p2p', 'helper said the-device-key-itself-0123456789 and a-code-or-a-token-99 and a-code-or-a-token-0')
+  await log.idle()
+  assert.ok(!fileText(log).includes('the-device-key-itself'))
+  assert.ok(!fileText(log).includes('a-code-or-a-token-99'))
+})

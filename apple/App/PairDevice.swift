@@ -20,7 +20,7 @@ final class DevicePairing: ObservableObject {
     private func start(_ client: WittyClient, model: AppModel) async throws -> PairShown {
         // What the server can do may not have been heard yet when this is the first screen.
         var features = model.features
-        if features.isEmpty { features = Set((try? await client.capabilities())?.features ?? []) }
+        if features.isEmpty { features = (try? await client.capabilities())?.offered ?? [] }
         func secure() async throws -> PairShown {
             PairShown(try await client.securePairStart(device: model.deviceName, platform: model.platformName),
                       base: client.base, now: Int64(Date().timeIntervalSince1970))

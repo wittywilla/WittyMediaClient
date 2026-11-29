@@ -96,6 +96,7 @@ class Api(val base: String, val token: String, private val quick: Boolean = fals
             res
         })
         .addInterceptor(ScreenTimeTap) // screen time left and parental refusals, heard in one place
+        .addInterceptor(PostUpdateTap) // a server just updated, waiting for an admin to finish setting it up
         .build()
 
     private fun errorText(status: Int, text: String) =

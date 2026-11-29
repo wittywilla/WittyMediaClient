@@ -134,15 +134,17 @@ extension AppModel {
 
     // MARK: What is kept
 
-    private func awayKey(_ server: SavedServer) -> String { "peer." + (server.serverId.isEmpty ? server.url : server.serverId) }
+    private func awayKey(_ server: SavedServer) -> String { ServerKeys.peerKey(server) }
 
     func awayInfo(for server: SavedServer) -> PeerInfo? {
-        guard PeerLibrary.available, let data = defaults.data(forKey: awayKey(server)),
+        guard PeerLibrary.available, !server.serverId.isEmpty, let data = defaults.data(forKey: awayKey(server)),
               let info = try? JSONDecoder().decode(PeerInfo.self, from: data), info.usable else { return nil }
         return info
     }
 
     func keepAway(_ info: PeerInfo?, for server: SavedServer) {
+        // A server that hasn't proved who it is has no way from away to keep.
+        guard !server.serverId.isEmpty else { return }
         if let info, let data = try? JSONEncoder().encode(info) {
             defaults.set(data, forKey: awayKey(server))
         } else {
@@ -154,9 +156,9 @@ extension AppModel {
     /// "Stop connecting from away" is this device's own choice for this server, and stays until it
     /// is taken back: otherwise the app would put the device on the list again the next time it
     /// was at home.
-    private func awayOffKey(_ server: SavedServer) -> String { "peer.off." + (server.serverId.isEmpty ? server.url : server.serverId) }
+    private func awayOffKey(_ server: SavedServer) -> String { "peer.off." + server.serverId }
 
-    func awayIsOff(for server: SavedServer) -> Bool { defaults.bool(forKey: awayOffKey(server)) }
+    func awayIsOff(for server: SavedServer) -> Bool { !server.serverId.isEmpty && defaults.bool(forKey: awayOffKey(server)) }
 
     /// Whether the person turned it off for the server in use.
     var awayOff: Bool { current.map(awayIsOff(for:)) ?? false }
