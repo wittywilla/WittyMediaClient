@@ -68,6 +68,8 @@ class PeerManager(private val app: WittyApp) {
     private val prefs = app.getSharedPreferences("peer", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
     private val lock = Mutex()
+    // The device key's own lock: it is read both under `lock` and outside it, and two first reads mustn't each make one.
+    private val keyLock = Mutex()
     private var link: PeerLink? = null
     private var linkInfo: PeerInfo? = null
     private var homeUrl = ""
@@ -102,16 +104,45 @@ class PeerManager(private val app: WittyApp) {
 
     // This device's key: made the first time it is needed, kept sealed with the Keystore, and the same for every
     // server. Null when it can't be kept, as a key that would be lost is no use to the server's list.
-    private suspend fun deviceKey(): String? = withContext(Dispatchers.IO) {
-        val native = PeerLibrary.native ?: return@withContext null
-        val stored = prefs.getString(KEY, "").orEmpty()
-        val had = app.store.unseal(stored)
-        if (had.isNotEmpty() && runCatching { native.deviceId(had) }.isSuccess) return@withContext had
-        val made = runCatching { native.newKey() }.getOrNull() ?: return@withContext null
-        val sealed = app.store.seal(made) ?: return@withContext null
-        prefs.edit().putString(KEY, sealed).apply()
-        cachedId = null
-        made
+    private suspend fun deviceKey(): String? = keyLock.withLock {
+        withContext(Dispatchers.IO) {
+            val native = PeerLibrary.native ?: return@withContext null
+            val stored = prefs.getString(KEY, "").orEmpty()
+            val had = app.store.unseal(stored)
+            if (had.isNotEmpty() && runCatching { native.deviceId(had) }.isSuccess) return@withContext had
+            val made = runCatching { native.newKey() }.getOrNull() ?: return@withContext null
+            val sealed = app.store.seal(made) ?: return@withContext null
+            val edit = prefs.edit().putString(KEY, sealed)
+            // A key there was, and it can't be opened any more (the Keystore's was remade): every server knows this
+            // device by the old one, so what was kept for reaching them from away is no use. It's dropped, and the
+            // next time at home puts this device on each server's list again (learnAway).
+            if (stored.isNotEmpty()) {
+                val kept = prefs.all.keys.filter { it.startsWith("peer.") && !it.startsWith("peer.off.") }
+                kept.forEach { edit.remove(it) }
+                ClientLog.warn("p2p", "This device's connection key couldn't be opened and was made again: connect at home once to use away from home again (${kept.size} servers)", session = logSession)
+            }
+            edit.apply()
+            cachedId = null
+            made
+        }
+    }
+
+    // ONE-TIME (0.7.0, delete in 0.7.1): what an earlier version kept under a server's address moves to its ID, once.
+    fun moveOldKeys(servers: List<SavedServer>) {
+        if (prefs.getBoolean(MOVED, false)) return
+        val moves = PeerRules.keyMoves(prefs.all.keys, servers.map { it.url to it.serverId })
+        val edit = prefs.edit()
+        for ((from, to) in moves) {
+            if (to.isNotEmpty()) {
+                when (val value = prefs.all[from]) {
+                    is String -> edit.putString(to, value)
+                    is Boolean -> edit.putBoolean(to, value)
+                }
+            }
+            edit.remove(from)
+        }
+        edit.putBoolean(MOVED, true).apply()
+        if (moves.isNotEmpty()) ClientLog.info("p2p", "Moved ${moves.size} kept connections to their servers' IDs")
     }
 
     // This device's connection ID, the name it has on servers' lists; empty without a key.
@@ -498,6 +529,8 @@ class PeerManager(private val app: WittyApp) {
 
     private companion object {
         const val KEY = "key"
+        // ONE-TIME (0.7.0, delete in 0.7.1): set once moveOldKeys has run.
+        const val MOVED = "moved-070"
         const val POLL_MS = 250L
         const val FORGET_MS = 5000L
     }

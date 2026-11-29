@@ -169,6 +169,9 @@ class ConnectOverHttpTest {
 
     private fun fixture(name: String) = File("../../shared/fixtures/$name.json").readText()
 
+    // The shared fixture as a 0.9 server answers it: API revision 20, which this app needs (net/Compat.kt).
+    private fun nineCapabilities() = fixture("capabilities").replace(Regex(""""apiRevision"\s*:\s*\d+"""), "\"apiRevision\": 20")
+
     private fun capabilitiesServer(capabilities: String) = stub { asked ->
         when (asked.path) {
             "/api/v1/capabilities" -> Answer(200, capabilities)
@@ -179,7 +182,8 @@ class ConnectOverHttpTest {
 
     @Test
     fun probeFollowsTheGuide() = runBlocking {
-        assertTrue(probeServer(capabilitiesServer(fixture("capabilities")).url) is Probe.Found)
+        assertTrue(probeServer(capabilitiesServer(nineCapabilities()).url) is Probe.Found)
+        assertEquals(Probe.Failed("server-old"), probeServer(capabilitiesServer(fixture("capabilities")).url))
         assertEquals(Probe.Failed("not-server"), probeServer(capabilitiesServer("""{"server":"Something else"}""").url))
         assertEquals(Probe.Failed("app-old"), probeServer(capabilitiesServer("""{"server":"WittyMediaServer","apiVersions":[2]}""").url))
         assertEquals(Probe.Failed("not-set-up"), probeServer(capabilitiesServer("""{"server":"WittyMediaServer","apiVersions":[1],"setupRequired":true}""").url))

@@ -52,8 +52,8 @@ fun TvLevelTable.screenFor(path: String): TvScreenLevel? = screens.firstOrNull {
 
 fun TvLevelTable.partLevel(id: String): String = parts.firstOrNull { it.id == id }?.level ?: TV_FULL
 
-// Whether a TV shows the QR card for a server page instead of opening it. With no table (a server older
-// than tvLevels) every server page is the card, as this app always did on a TV.
+// Whether a TV shows the QR card for a server page instead of opening it. With no table (not read yet, or the
+// catalogue couldn't be read) every server page is the card, the safe side on a TV.
 fun tvShowsCard(table: TvLevelTable?, path: String): Boolean =
     table == null || table.screenFor(path)?.level == TV_DESKTOP_ONLY
 
