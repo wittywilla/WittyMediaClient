@@ -18,7 +18,7 @@ Steps, in order (name some to run only those):
   away       the server's address stops answering (the emulator's firewall): the app comes back
              peer to peer, still signed in
   game       from away, WittyPlay's Adjustris starts and the server sends this device its frames
-  link       a fresh app, still away: Join with a link or code, the invite link pasted, signed in
+  link       a fresh app, still away: Paste an invite link, the invite link pasted, signed in
   connecting the same on a slow network: from the link to signing in the app stays on the connecting screen and
              never shows the list of servers or the link's screen in between (#173)
 
@@ -628,9 +628,10 @@ def link():
     link = inv['link']
     log('link for', link.split('?')[0])
     launch(clear=True)
-    tap('Join with a link or code|Connect from anywhere', 60)
-    if find('Connect from anywhere') and not find('Invite link'):
-        tap('Join with a link or code')
+    # A phone's Connect away from home has Paste an invite link (a code is Enter a code (at home), apart from it).
+    tap('Paste an invite link|Join with a link or code', 60)
+    if not any('EditText' in x['cls'] for x in nodes()):
+        tap('Paste an invite link|Join with a link or code')
     type_into('Invite link|link', link)
     sh('input keyevent KEYCODE_ENTER', check=False)
     if find('^(Join|Connect)$'):
@@ -645,9 +646,10 @@ def connecting():
     inv = api('POST', '/api/v1/p2p/invite', {'password': env['WMS_PASS']})
     link = inv['link']
     launch(clear=True)
-    tap('Join with a link or code|Connect from anywhere', 60)
-    if find('Connect from anywhere') and not find('Invite link'):
-        tap('Join with a link or code')
+    # A phone's Connect away from home has Paste an invite link (a code is Enter a code (at home), apart from it).
+    tap('Paste an invite link|Join with a link or code', 60)
+    if not any('EditText' in x['cls'] for x in nodes()):
+        tap('Paste an invite link|Join with a link or code')
     type_into('Invite link|link', link)
     adb('emu', 'network', 'delay', 'gprs', check=False)
     adb('emu', 'network', 'speed', 'edge', check=False)
@@ -662,7 +664,7 @@ def connecting():
                 done.append(sum(1 for x in t if x == 'Done'))
             elif seen:
                 # Gone from the connecting screen: to the server's own screens, never back to where it came from.
-                back = [x for x in t if re.search(r'Choose a server|On your network|Used before|Join with a link or code|^Invite link', x)]
+                back = [x for x in t if re.search(r'Choose a server|On your network|Used before|Join with a link or code|Paste an invite link|^Invite link', x)]
                 if back:
                     raise RuntimeError(f'left the connecting screen for {back} before signing in; on screen: {t[:30]}')
                 break
