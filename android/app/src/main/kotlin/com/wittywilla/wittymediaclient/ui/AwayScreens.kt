@@ -121,13 +121,21 @@ fun AwayScreen(nav: Nav, s: Map<String, String>) {
     }
 }
 
-// "Join with a link or code", from the list of servers. A phone, tablet or Chromebook types the code a server shows
-// under Connect a device, or pastes its invite link (its QR code is Scan a QR code, beside this). A TV has no
-// keyboard to speak of: it shows a code of its own, which someone signed in types on a phone (You, From away).
+// Under Connect away from home, from the list of servers. A phone, tablet or Chromebook pastes its invite link (its
+// QR code is Scan a QR code, beside this). A TV has no keyboard to speak of: it shows a code of its own, which
+// someone signed in types on a phone (You, Away from home).
 @Composable
 fun JoinAwayScreen(nav: Nav, s: Map<String, String>) {
-    if (LocalMetrics.current.tv) JoinAwayTvScreen(nav, s) else JoinWithCodeOrLinkScreen(nav, s)
+    if (LocalMetrics.current.tv) JoinAwayTvScreen(nav, s) else JoinWithCodeOrLinkScreen(nav, s, CodeOrLink.Link)
 }
+
+// Enter a code (at home), from the list of servers: the code a server shows under Connect a device. It is asked of
+// the servers on this network, so it works only at home and sits apart from Connect away from home.
+@Composable
+fun EnterCodeScreen(nav: Nav, s: Map<String, String>) = JoinWithCodeOrLinkScreen(nav, s, CodeOrLink.Code)
+
+// Which half of the code-or-link screen is shown: a code works at home only, a link anywhere.
+enum class CodeOrLink { Code, Link }
 
 // How long Enter a code waits for this network's servers to be found, when none have been yet.
 private const val FIND_FOR_CODE_MS = 10_000L
@@ -148,7 +156,7 @@ suspend fun serversForCode(context: android.content.Context, have: List<String>)
 }
 
 @Composable
-private fun JoinWithCodeOrLinkScreen(nav: Nav, s: Map<String, String>) {
+private fun JoinWithCodeOrLinkScreen(nav: Nav, s: Map<String, String>, part: CodeOrLink) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // The servers on this network, which a code is asked of: looked for only while this screen is open.
@@ -201,11 +209,13 @@ private fun JoinWithCodeOrLinkScreen(nav: Nav, s: Map<String, String>) {
         linkProblem = ""
         nav.joinShown(invite)
     }
+    val codePart = part == CodeOrLink.Code
     DesignScreen(
-        s["inviteTitle"].orEmpty(), nav::pop, eyebrow = s["remoteTitle"].orEmpty(), tag = "join-code-or-link",
+        s[if (codePart) "codeEnterTitle" else "joinPasteTitle"].orEmpty(), nav::pop,
+        eyebrow = if (codePart) s["addWays"].orEmpty() else s["remoteTitle"].orEmpty(), tag = if (codePart) "enter-code" else "join-link",
         actions = { WittyButton(s["back"].orEmpty(), nav::pop, kind = ButtonKind.Secondary, tall = true, focusKey = "join-back") },
     ) {
-        DesignSection(s["codeEnterTitle"].orEmpty()) {
+        if (codePart) DesignSection("") {
             DesignNote(s["codeEnterHint"].orEmpty())
             // Long enough for a link pasted here instead (askCode takes it as one).
             WittyField(code, { code = it.take(4096); codeProblem = "" }, s["codeEnterLabel"].orEmpty(), imeAction = ImeAction.Go, onAction = ::askCode, isError = codeProblem.isNotEmpty())
@@ -215,7 +225,7 @@ private fun JoinWithCodeOrLinkScreen(nav: Nav, s: Map<String, String>) {
                 WittyButton(s["connect"].orEmpty(), ::askCode, kind = ButtonKind.Primary, busy = asking, enabled = code.isNotBlank(), focusKey = "join-code")
             }
         }
-        DesignSection(s["joinPasteTitle"].orEmpty()) {
+        if (!codePart) DesignSection("") {
             DesignNote(s["linkHint"].orEmpty())
             WittyField(link, { link = it; linkProblem = "" }, s["joinPasteField"].orEmpty(), kind = FieldKind.Address, imeAction = ImeAction.Go, onAction = ::joinLink, isError = linkProblem.isNotEmpty())
             DesignNote(if (joining) s["awayConnecting"].orEmpty() else linkProblem, busy = joining, error = !joining && linkProblem.isNotEmpty())
@@ -227,7 +237,7 @@ private fun JoinWithCodeOrLinkScreen(nav: Nav, s: Map<String, String>) {
 }
 
 // On a TV: for a device that has never been at home with its server. It shows a code; someone signed in types it
-// on a phone (You, From away, A TV that shows a code); the server is found, connected to, and signed in to.
+// on a phone (You, Away from home, A TV that shows a code); the server is found, connected to, and signed in to.
 @Composable
 private fun JoinAwayTvScreen(nav: Nav, s: Map<String, String>) {
     val peers = nav.app.peers
