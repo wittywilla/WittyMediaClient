@@ -380,17 +380,17 @@ async function seeded(url) {
   if (scenario === 'updated') {
     await step('a server just updated says an admin has to finish, and does not open', async () => {
       await onConnect()
-      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
-      assert.ok((await pageText()).includes(S.updatedLead))
-      assert.ok(!(await pageText()).includes(S.updatedFinish), 'nobody is signed in here, so there is nothing to finish')
-      assert.ok((await pageText()).includes(S.updatedOther))
+      await onHeading(S.postUpdateTitle.replace('{name}', 'Test home'))
+      assert.ok((await pageText()).includes(S.postUpdateLead))
+      assert.ok(!(await pageText()).includes(S.postUpdateFinish), 'nobody is signed in here, so there is nothing to finish')
+      assert.ok((await pageText()).includes(S.postUpdateOther))
     })
     await step('an admin signed in here gets Finish setup, the address and a QR code', async () => {
       await session.defaultSession.cookies.set({ url, name: 'wms_token', value: TOKEN, httpOnly: true })
-      await clickText(S.updatedOther)
+      await clickText(S.postUpdateOther)
       await onHeading(S.addTitle)
       await inPage(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes(${JSON.stringify(new URL(url).host)})).click()`)
-      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
+      await onHeading(S.postUpdateTitle.replace('{name}', 'Test home'))
       assert.ok((await pageText()).includes(`${url}/setup/update`))
       assert.strictEqual(await inPage("!!document.querySelector('.qr-card svg')"), true)
       await shot('updated-admin')
@@ -407,8 +407,8 @@ async function seeded(url) {
       // Changing server signed this computer out there: signed in again, as an admin.
       await session.defaultSession.cookies.set({ url, name: 'wms_token', value: TOKEN, httpOnly: true })
       await inPage(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes(${JSON.stringify(new URL(url).host)})).click()`)
-      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
-      await clickText(S.updatedFinish)
+      await onHeading(S.postUpdateTitle.replace('{name}', 'Test home'))
+      await clickText(S.postUpdateFinish)
       await until('the setup page', () => views().page.getURL() === `${url}/setup/update`)
     })
   }

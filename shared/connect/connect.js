@@ -1132,20 +1132,8 @@
     const name = server.name || hostOf(server.url)
     const u = server.updating || {}
     const status = el('p', { className: 'lead', role: 'status' })
-    const words = [el('h1', { textContent: fill(S.updatedTitle, { server: name }) }), el('p', { className: 'lead', textContent: S.updatedLead }), status]
+    const words = [el('h1', { textContent: fill(S.postUpdateTitle, { name }) }), el('p', { className: 'lead', textContent: S.postUpdateLead }), status]
     const actions = []
-    if (u.admin && u.finishAt) {
-      words.push(el('p', { textContent: S.updatedAdmin }), el('p', { className: 'approve-at', textContent: u.finishAt }))
-      const picture = qrCode(u.finishAt)
-      if (picture) actions.push(el('figure', { className: 'qr' }, el('div', { className: 'qr-card' }, picture), el('figcaption', { className: 'caption', textContent: S.updatedScan })))
-      if (!bridge.tv && bridge.finishSetup) {
-        actions.push(button(S.updatedFinish, async () => {
-          let r
-          try { r = await bridge.finishSetup(server.url) } catch (e) { r = { error: 'unreachable' } }
-          if (r && r.error) status.textContent = errorWords(r) || S.errUnreachable
-        }, { kind: 'primary' }))
-      }
-    }
     let asking = false
     const again = async () => {
       if (asking) return
@@ -1159,12 +1147,32 @@
       if (now.updating) { status.textContent = ''; return }
       next(now)
     }
-    if (bridge.tv) actions.push(button(S.setupNeededRetry, again, { kind: 'primary' }))
-    actions.push(button(S.updatedOther, () => listScreen(), { kind: 'secondary' }))
-    show({ back: () => listScreen(), className: 'compact', lockup: lockup(server), words, actions })
+    // On a TV, Check again comes first and has the focus.
+    const check = bridge.tv ? button(S.postUpdateCheck, again, { kind: 'primary' }) : null
+    if (check) actions.push(check)
+    if (u.admin && u.finishAt) {
+      // Where this app can't open it itself, the words say what to do; here the button below says it.
+      const opensHere = !bridge.tv && !!bridge.finishSetup
+      if (!opensHere) words.push(el('h2', { textContent: S.postUpdateFinish }))
+      words.push(el('p', { textContent: S.postUpdateFinishHint }),
+        el('p', { className: 'approve-at', textContent: u.finishAt, 'aria-label': fill(S.postUpdateFinishAt, { address: u.finishAt }) }))
+      const picture = qrCode(u.finishAt)
+      if (picture) actions.push(el('figure', { className: 'qr' }, el('div', { className: 'qr-card' }, picture)))
+      // The desktop app is that computer: its own server view opens the page.
+      if (opensHere) {
+        actions.push(button(S.postUpdateFinish, async () => {
+          let r
+          try { r = await bridge.finishSetup(server.url) } catch (e) { r = { error: 'unreachable' } }
+          if (r && r.error) status.textContent = errorWords(r) || S.errUnreachable
+        }, { kind: 'primary' }))
+      }
+    }
+    actions.push(button(S.postUpdateOther, () => listScreen(), { kind: 'secondary' }))
+    show({ back: () => listScreen(), className: 'compact updated', lockup: lockup(server), words, actions, focus: check || undefined })
     const timer = setInterval(again, UPDATED_EVERY_MS)
     onLeave = () => clearInterval(timer)
   }
+
 
   // From away, for the server in use, opened from Help: how it is reached now, whether this device
   // is on its list and what the list calls it, then Stop (which asks first) or Connect again.
