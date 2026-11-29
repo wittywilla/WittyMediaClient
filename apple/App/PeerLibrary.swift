@@ -67,7 +67,7 @@ enum PeerLibrary {
     static func newKey() -> String? { nil }
     static func deviceID(of key: String) -> String? { nil }
     static func open(_ peer: PeerInfo, key: String, onState: @escaping @Sendable (PeerConnect.State) -> Void) throws -> PeerLink {
-        throw NSError(domain: "PeerLibrary", code: 1, userInfo: [NSLocalizedDescriptionKey: "This device can't connect from away."])
+        throw NSError(domain: "PeerLibrary", code: 1, userInfo: [NSLocalizedDescriptionKey: "This device can't connect away from home."])
     }
     static func newJoinCode() -> String? { nil }
     static func join(key: String, code: String, name: String, platform: String) -> PeerJoining? { nil }
@@ -114,7 +114,7 @@ final class PeerConnector: NSObject, PeerLink, @unchecked Sendable {
         var error: NSError?
         let config = PeerConnect.configuration(key: key, serverID: peer.serverID, hints: peer.hints, port: peer.port)
         guard let session = WittyMobileStart(config, ears, &error) else {
-            throw error ?? NSError(domain: "PeerLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "The connection from away couldn't be started."])
+            throw error ?? NSError(domain: "PeerLibrary", code: 2, userInfo: [NSLocalizedDescriptionKey: "The connection away from home couldn't be started."])
         }
         self.session = session
         port = session.port()
