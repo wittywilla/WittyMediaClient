@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-// The steps of connecting from away and why one fails: the server's file (shared/data/connect-steps.json), and its
+// The steps of connecting away from home and why one fails: the server's file (shared/data/connect-steps.json), and its
 // cases, which the server and every app answer the same way.
 class ConnectStepsTest {
     private val text = File("../../shared/data/connect-steps.json").readText()
