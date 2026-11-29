@@ -135,7 +135,7 @@ fun ServerAvatar(name: String, logo: Any?, size: Dp, peer: Boolean) {
     }
 }
 
-/** "Peer to peer" at the end of a server's card. */
+/** "Private connection" at the end of a server's card. */
 @Composable
 fun PeerChip(text: String) {
     val s = LocalDesignSizes.current

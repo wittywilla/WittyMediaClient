@@ -84,12 +84,12 @@ struct AwayView: View {
     }
 
     var body: some View {
-        DesignPage(eyebrow: "You · From away", title: "Reach your server from anywhere",
+        DesignPage(eyebrow: "You · Away from home", title: "Reach your server away from home",
                    lead: "A private, peer-to-peer connection between your devices. Nothing is opened on your router.",
                    identifier: "away") {
             DesignSection(title: "Connection") {
                 DesignRows {
-                    DesignRow(title: "Peer to peer", value: peerValue, on: model.awayReady,
+                    DesignRow(title: "Private connection", value: peerValue, on: model.awayReady,
                               detail: "Between your devices, end to end encrypted")
                     // A row to press: it looks again at how the server can be reached. It also gives a remote
                     // somewhere to land on a screen that may have nothing else to press.
@@ -140,7 +140,7 @@ struct AwayView: View {
                             .action()
                         #endif
                         if showQR, let image = QRImage.make(for: invite.link) {
-                            QRCard(image: image, caption: "Scan it with the WittyMediaClient camera, under Connect to a remote server.")
+                            QRCard(image: image, caption: "Scan it with the WittyMediaClient camera, under Connect away from home.")
                         }
                     }
                 }
@@ -227,7 +227,7 @@ struct JoinAwayPanel: View {
     }
 
     var body: some View {
-        DesignPage(eyebrow: "Connect to a remote server", title: "Join with a code",
+        DesignPage(eyebrow: "Connect away from home", title: "Join with a code",
                    lead: code.isEmpty ? "" : say("joinAwayHint"), identifier: "joinAway") {
             if !code.isEmpty {
                 DesignSection(title: "") {
@@ -248,7 +248,7 @@ struct JoinAwayPanel: View {
             }
             if !problem.isEmpty { DesignSection(title: "") { ProblemLine(problem) } }
             DesignSection(title: "") {
-                DesignNote(text: "Peer to peer connects this device straight to your server from anywhere, end to end encrypted. Nothing is opened on your router.", tone: true)
+                DesignNote(text: "This device connects straight to your server, at home or away from home, end to end encrypted. Nothing is opened on your router.", tone: true)
                 LegalNote()
             }
         } actions: {

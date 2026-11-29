@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Reaching a server from away (net/PeerRules.kt): the same rules as Apple's PeerConnect.swift.
+// Reaching a server away from home (net/PeerRules.kt): the same rules as Apple's PeerConnect.swift.
 class PeerRulesTest {
     private val id = "12D3KooWHeHn5nGucGC7AMeiXHmEugreQUmXSmSoUsLdnCz2J8UR"
 
@@ -78,9 +78,9 @@ class PeerRulesTest {
     @Test
     fun theStateIsReadAndSaidPlainly() {
         assertTrue(PeerRules.state("""{"path":"direct","transport":"quic"}""").connected)
-        assertEquals("Peer to peer · direct", PeerRules.state("""{"path":"direct"}""").words)
-        assertEquals("Peer to peer · through a relay", PeerRules.state("""{"path":"relayed","community":true}""").words)
-        assertEquals("Peer to peer · connecting directly…", PeerRules.state("""{"path":"relayed"}""").words)
+        assertEquals("Private connection · direct", PeerRules.state("""{"path":"direct"}""").words)
+        assertEquals("Private connection · through a relay", PeerRules.state("""{"path":"relayed","community":true}""").words)
+        assertEquals("Private connection · connecting directly…", PeerRules.state("""{"path":"relayed"}""").words)
         assertFalse(PeerRules.state("""{"path":"offline","error":"gone\u0007"}""").connected)
         assertEquals("gone", PeerRules.state("""{"path":"offline","error":"gone\u0007"}""").error)
         // Anything else is still connecting, not connected.
@@ -93,9 +93,9 @@ class PeerRulesTest {
         val s = PeerRules.state("""{"path":"relayed","community":true,"relayKbps":4000,"relayMaxHeight":720,"relayAllows":"Up to 4 Mbit/s per connection,\u0007 pictures up to 720p."}""")
         assertEquals(4000, s.relayKbps)
         assertEquals(720, s.relayMaxHeight)
-        assertEquals("Peer to peer · through a relay · 4 Mbit/s, 720p", s.words)
+        assertEquals("Private connection · through a relay · 4 Mbit/s, 720p", s.words)
         assertTrue(s.relayAllows.none { it.isISOControl() })
-        assertEquals("Peer to peer · through a relay · 1.5 Mbit/s", PeerRules.state("""{"path":"relayed","community":true,"relayKbps":1500}""").words)
+        assertEquals("Private connection · through a relay · 1.5 Mbit/s", PeerRules.state("""{"path":"relayed","community":true,"relayKbps":1500}""").words)
         // Nonsense, a relay that only introduces, or a direct path, says no limits.
         val odd = PeerRules.state("""{"path":"relayed","community":true,"relayKbps":"4000","relayMaxHeight":99999}""")
         assertEquals(0, odd.relayKbps)
