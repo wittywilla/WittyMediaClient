@@ -56,6 +56,12 @@ cd apple && swift test --package-path WittyKit && xcodegen generate && open Witt
 - [ ] **7. Numbers from a server that used to stop the app (#183, PR #197).** Nothing to see when it works. To check:
   a stand-in server (or the real one with a patched answer) sending `intervalSec: 1e12` on `/pair/start`: the Apple TV
   pairing screen stays up and asks again at most a day later, instead of closing.
+- [ ] **9. "{Server} was just updated" (#199, PR #200).** Build the server from WittyMediaServer#849 as #154 says
+  (`lastRunVersion` set to `0.8.5-alpha`). Signed in as a non-admin on the iPhone simulator: the page shows the
+  server's name, the lead and the two buttons, nothing behind it can be reached, and it goes by itself within 15 s of
+  an admin finishing at `/setup/update`. As an admin: also "Finish setup on a computer", a QR code a phone can scan,
+  and the address. On Apple TV: focus starts on Check again, the remote reaches both buttons and nothing else, and the
+  QR code scans from across the room. Choose another server goes to the list of servers.
 - [ ] **8. Found by reading, not fixed (#183): check on a device and fix in WittyKit where the logic can go there.**
   (a) Play a film on an iPhone, press Home at once, turn on Airplane Mode before the app is suspended, open it again
   later: is the place kept? `PlayerScreen.swift` `sceneChanged` sends it without asking for background time and keeps
