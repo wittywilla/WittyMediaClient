@@ -46,11 +46,11 @@ object Compat {
 
 // What every server this app works with has (API revision 20 and later), so a 0.9 server no longer lists it: a check
 // for one of these is always true. Only the optional names (a module, hardware or an admin's switch: p2p,
-// karaoke-auto, karaoke-stems, stems-separate, canvas-generate, intro-detection, disc-ranking, where-to-watch-xref)
-// are still looked up in the server's list.
+// karaoke-auto, karaoke-stems, stems-separate, canvas-generate, intro-detection, where-to-watch-xref) are still looked
+// up in the server's list, as Apple's WittyKit does (Capabilities.baseline).
 val BASELINE_FEATURES = setOf(
     "skip-markers", "canvas", "system-tasks", "pair-qr", "profile-switching", "profile-avatars", "parental-controls",
-    "screen-time", "sdui-topshelf", "sdui-experiences", "module-settings", "remote-protocol", "syncplay",
+    "screen-time", "sdui-topshelf", "sdui-experiences", "module-settings", "remote-protocol", "syncplay", "disc-ranking",
 )
 
 fun hasFeature(listed: kotlin.collections.Collection<String>, feature: String) = feature in BASELINE_FEATURES || feature in listed
