@@ -508,7 +508,8 @@ fun ChannelBanner(dress: TvDress, channel: GuideChannel?, info: Tuned?, now: Lon
             (if (slate) null else upcoming)?.let { Text("Next: ${it.title} · ${GuideRules.span(it.start, it.end)}", style = dress.font(16.25f), color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             info?.playing?.let { Text("Playing now: ${it.title}", style = dress.font(16.25f), color = p.soft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             (info?.notices ?: channel?.notices).orEmpty().forEach { Text(it, style = dress.font(16.25f), color = p.accent, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            Text("Select: now and next · ▲▼ channel · Back: the guide", style = dress.font(15f), color = p.soft, modifier = Modifier.padding(top = dress.pt(4)))
+            // What the remote does here (the keys in TvChannel's onKeyEvent): Left the mini guide, Right the options.
+            Text("◀ now and next · ▶ options · ▲▼ channel · Back: the guide", style = dress.font(15f), color = p.soft, modifier = Modifier.padding(top = dress.pt(4)))
         }
         Text(tvClock(now), style = dress.font(25f, W.Bold, digits = shape == TvShape.Receiver, tabular = true), color = p.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
