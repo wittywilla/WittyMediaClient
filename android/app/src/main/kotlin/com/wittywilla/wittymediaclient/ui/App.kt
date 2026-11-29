@@ -387,7 +387,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     var featuresRead by mutableStateOf(false)
         private set
 
-    fun has(feature: String) = feature in features
+    fun has(feature: String) = com.wittywilla.wittymediaclient.net.hasFeature(features, feature)
 
     // MARK: the server's own pages (ui/Sdui*.kt, net/Sdui*.kt)
 
@@ -401,7 +401,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     // How much of each screen a TV offers, from the server's catalogue (net/TvLevels.kt).
     var tvLevels by mutableStateOf<com.wittywilla.wittymediaclient.net.TvLevelTable?>(null)
 
-    // The server's settings menu (net/SettingsMenu.kt), or null until read and from a server older than it.
+    // The server's settings menu (net/SettingsMenu.kt), or null until read or when it couldn't be: the app's copy then.
     var settingsMenu by mutableStateOf<com.wittywilla.wittymediaclient.net.SettingsMenu?>(null)
         private set
 
@@ -682,7 +682,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     fun go(target: SduiTarget, layer: Boolean = false) {
         // A server page this app draws itself keeps to the server's TV levels too: an editor a TV doesn't offer
         // (Libraries with its folder paths to type, the menu's pages, channels...) is the card that sends it to a
-        // computer, as the server's own TV mode does. With no table (an older server) everything opens, as before.
+        // computer, as the server's own TV mode does. With no table yet (the catalogue not read) everything opens.
         tvCardFor(target)?.let { push(it); return }
         if (layer && target is SduiTarget.Page) { this.layer = target; return }
         if (target is SduiTarget.Native) {
@@ -1285,8 +1285,10 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     // What the last run was using, if it still is who it was. Its token goes
     // nowhere until then.
     suspend fun startUp() {
-        // A list from an older version, or one with leftovers, is put right before anything reads it.
+        // ONE-TIME (0.7.0, delete in 0.7.1): a list from an older version is put right, and what was kept for
+        // reaching each server away from home moves to its ID, before anything reads them.
         app.store.tidy()
+        app.peers.moveOldKeys(app.store.recent)
         val url = app.store.server
         if (url.isEmpty()) { reset(Route.Connect()); return }
         var saved = app.store.find(url) ?: SavedServer(url, "WittyMediaServer")

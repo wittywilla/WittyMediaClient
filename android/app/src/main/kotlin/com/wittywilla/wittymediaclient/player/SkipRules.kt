@@ -39,7 +39,7 @@ enum class SkipKind(val key: String, val label: String, val done: String, val se
 }
 
 // One stretch that can be skipped. `source` is where the server found it (wittyinfo, manual, skip.json, edl, chapters,
-// detected, show), or "playback" for the intro an older server sends with the stream. `name` is what someone called a
+// detected, show). `name` is what someone called a
 // custom part; `fileAuto` that the video's .wittyinfo says to skip it by itself; `toScene` that these credits stop
 // where a scene after them starts, so they never count as running to the end.
 data class SkipSpan(
@@ -127,13 +127,11 @@ object SkipRules {
     }
 
     // Every stretch the server marked that can have a button, of every kind and from every source. With no answer from
-    // /media/{id}/markers (an older server, or the request failed) the intro that came with the item or the stream
-    // stands in, as before. A part that is only marked ("mark") and a scene after the credits never have a button, and
-    // credits with such a scene after them stop where it starts, so skipping them doesn't skip it.
-    fun spans(markers: MediaMarkers?, fallbackIntro: SkipRange?): List<SkipSpan> {
-        if (markers == null) {
-            return if (usable(fallbackIntro)) listOf(SkipSpan(SkipKind.Intro, fallbackIntro!!.startSec, fallbackIntro.endSec, "playback")) else emptyList()
-        }
+    // /media/{id}/markers (the request failed) there is nothing to skip. A part that is only marked ("mark") and a scene
+    // after the credits never have a button, and credits with such a scene after them stop where it starts, so skipping
+    // them doesn't skip it.
+    fun spans(markers: MediaMarkers?): List<SkipSpan> {
+        if (markers == null) return emptyList()
         fun span(kind: SkipKind, start: Double, end: Double, source: String, label: String, action: String): SkipSpan? {
             if (action == "mark" || !usable(start, end)) return null
             val scene = if (kind == SkipKind.Credits) sceneAfter(markers, start, end) else null

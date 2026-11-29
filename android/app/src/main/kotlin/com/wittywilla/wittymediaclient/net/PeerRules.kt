@@ -197,6 +197,24 @@ object PeerRules {
 
     private fun plain(text: String, limit: Int): String =
         text.filter { !it.isISOControl() }.trim().take(limit)
+
+    // ONE-TIME (0.7.0, delete in 0.7.1): what was kept under a server's address before its ID was known, "peer.<url>"
+    // and "peer.off.<url>", moves to "peer.<serverId>" once the saved server has one. What its ID already has stays,
+    // and the old key goes either way. `servers` is each saved server's address and ID. From key to key, or to "" to
+    // remove.
+    fun keyMoves(keys: Set<String>, servers: List<Pair<String, String>>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for ((url, id) in servers) {
+            if (url.isEmpty() || id.isEmpty() || url == id) continue
+            for (prefix in listOf("peer.off.", "peer.")) {
+                val old = prefix + url
+                if (old !in keys) continue
+                val new = prefix + id
+                out[old] = if (new in keys || new in out.values) "" else new
+            }
+        }
+        return out
+    }
 }
 
 // How the server is being reached right now, as the library reports it.

@@ -25,13 +25,8 @@ internal fun PlayingHereScreen(nav: Nav, s: Map<String, String>) {
     }
     val on = s["on"].orEmpty()
     val off = s["off"].orEmpty()
-    // Recaps, adverts and credits are only marked by a server that names skip-markers; an older one knows intros alone.
-    val kinds = if (nav.has(ExtrasFeature.MARKERS)) listOf(SkipKind.Intro, SkipKind.Recap, SkipKind.Credits, SkipKind.Commercial) else listOf(SkipKind.Intro)
-    // A server that reads .wittyinfo files (0.8.1) also marks previews and parts people named, and a file can say to
-    // skip a part by itself. It doesn't name that as a feature of its own, so any server with markers shows the rows:
-    // on an older one there is just nothing for them to skip.
-    val wittyinfo = nav.has(ExtrasFeature.MARKERS)
-    val shown = if (wittyinfo) kinds + listOf(SkipKind.Preview, SkipKind.Custom) else kinds
+    // Every kind the server marks, previews and parts people named (from .wittyinfo files) included.
+    val shown = listOf(SkipKind.Intro, SkipKind.Recap, SkipKind.Credits, SkipKind.Commercial, SkipKind.Preview, SkipKind.Custom)
     val names = mapOf(
         SkipKind.Intro to "skipIntros", SkipKind.Recap to "skipRecaps", SkipKind.Credits to "skipCredits", SkipKind.Commercial to "skipAdverts",
         SkipKind.Preview to "skipPreviews", SkipKind.Custom to "skipCustom",
@@ -58,7 +53,7 @@ internal fun PlayingHereScreen(nav: Nav, s: Map<String, String>) {
                 )
             } else emptyList(),
         )
-        Hint(s["skipAutoHint"].orEmpty() + if (SkipKind.Credits in kinds) " " + s["skipCreditsHint"].orEmpty() else "")
+        Hint(s["skipAutoHint"].orEmpty() + " " + s["skipCreditsHint"].orEmpty())
         if (nav.has(ExtrasFeature.CANVAS)) {
             GroupedList(
                 s["canvasCaption"].orEmpty(),

@@ -221,15 +221,11 @@ class VideoSession(private val nav: Nav, val id: Long, private val startAt: Doub
         app.remote.adopt(this)
         scope.launch {
             skipping.run(
-                app, id, { nav.has(ExtrasFeature.MARKERS) }, { introFallback() }, { filmSec }, { durationSec }, { playing && problem.isEmpty() }, { nextId },
+                app, id, { filmSec }, { durationSec }, { playing && problem.isEmpty() }, { nextId },
                 seek = ::seekFilm, playNext = { if (steering?.ended() != true && !mini) nav.playVideoInstead(it) }, said = { note(it) },
             )
         }
     }
-
-    // The intro an older server sends with the stream or the item, for when it marks nothing else.
-    private fun introFallback(): SkipRange? =
-        stream?.intro?.let { SkipRange(it.startSec, it.endSec) } ?: item?.introEnd?.let { SkipRange(item?.introStart ?: 0.0, it) }
 
     // From where Watch next is due: the last half minute, or the start of credits that run to the end.
     private val nextFromSec: Double get() = skipping.upNextFromSec ?: (durationSec - WATCH_NEXT_BEFORE_END_SEC)
