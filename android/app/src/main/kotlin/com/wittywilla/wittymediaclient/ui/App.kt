@@ -216,7 +216,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
         // Home and away swap while the app is open: requests follow (p2p/PeerManager.kt).
         app.peers.onMoved = ::movedTo
         // Any request a just-updated server refuses until an admin finishes its setup puts up that page.
-        com.wittywilla.wittymediaclient.net.PostUpdateTap.listener = { blocked -> app.scope.launch { if (server != null && me != null) postUpdate = blocked } }
+        com.wittywilla.wittymediaclient.net.PostUpdateTap.listener = { blocked -> app.scope.launch { if (server != null) postUpdate = blocked } }
     }
 
     // A server just updated that an admin has to finish setting up (ui/PostUpdateScreen.kt), or null.
@@ -780,9 +780,9 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
                         "server-old" -> { reset(Route.Connect(s["errServerOld"].orEmpty())); return@launch }
                         "app-old" -> { reset(Route.Connect(s["errAppOld"].orEmpty())); return@launch }
                     }
-                    // Signed in to a server an admin has yet to finish setting up after its update: that page, over all.
-                    if (signedIn && caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) {
-                        postUpdate = com.wittywilla.wittymediaclient.net.PostUpdate.Blocked(caps.serverName)
+                    // A server an admin has yet to finish setting up after its update, signed in or not: that page, over all.
+                    if (caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) {
+                        postUpdate = com.wittywilla.wittymediaclient.net.PostUpdate.fromCapabilities(caps.serverName, caps.setupURL)
                     }
                 }
                 featuresRead = true
@@ -1751,7 +1751,7 @@ fun AppRoot(app: WittyApp) {
         // News from remote control and watch parties, and invitations, over whatever is showing.
         if (route.signedIn) RemoteOverlay(nav)
         // A server just updated, until an admin finishes setting it up: over everything, with nothing behind it to use.
-        if (route.signedIn && nav.postUpdate != null) PostUpdateScreen(nav, strings)
+        if (nav.postUpdate != null && nav.server != null && route !is Route.Connect && route !is Route.Connecting && route !is Route.ConnectCheck) PostUpdateScreen(nav, strings)
     }
 }
 

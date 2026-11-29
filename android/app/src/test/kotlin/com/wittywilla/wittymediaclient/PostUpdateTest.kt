@@ -29,8 +29,18 @@ class PostUpdateTest {
         // None given, or one that isn't a web address: where this app reaches it.
         assertEquals("http://wms.local:8096/setup/update", PostUpdate.finishAddress("http://wms.local:8096", "", emptyList()))
         assertEquals("http://wms.local:8096/setup/update", PostUpdate.finishAddress("http://wms.local:8096", "javascript:alert(1)", emptyList()))
+        // A server that calls itself 127.0.0.1: the address this app reaches it at.
+        assertEquals("http://192.168.40.150:19870/setup/update", PostUpdate.finishAddress("http://192.168.40.150:19870", "http://127.0.0.1:19870/setup/update", emptyList()))
         // Reached away from home through this device's own local address: the server's address at home instead.
         assertEquals("http://192.168.1.20:8096/setup/update", PostUpdate.finishAddress("http://127.0.0.1:41000", "", listOf("http://192.168.1.20:8096")))
+    }
+
+    @Test fun theCapabilitiesSayWhereToFinish() {
+        // As WittyMediaServer#849 answers.
+        assertEquals(PostUpdate.Blocked("Riverside Media", "http://192.168.1.20:9797/setup/update"), PostUpdate.fromCapabilities("Riverside Media", "http://192.168.1.20:9797/setup"))
+        assertEquals(PostUpdate.Blocked("Riverside Media", ""), PostUpdate.fromCapabilities("Riverside Media", ""))
+        val full = """{"error":"post_update_required","code":"post_update_required","server":"Riverside Media","message":"Riverside Media was just updated. An admin needs to finish setting it up before you can use it.","finishAt":"http://192.168.1.20:9797/setup/update"}"""
+        assertEquals(PostUpdate.Blocked("Riverside Media", "http://192.168.1.20:9797/setup/update"), PostUpdate.read(503, "application/json") { full })
     }
 
     @Test fun aServerJustUpdatedCanStillBeSignedInTo() {

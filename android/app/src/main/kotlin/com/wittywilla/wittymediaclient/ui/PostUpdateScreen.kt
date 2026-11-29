@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 fun PostUpdateScreen(nav: Nav, s: Map<String, String>) {
     val blocked = nav.postUpdate ?: return
     val admin = nav.me?.isAdmin == true
+    val tv = LocalMetrics.current.tv
     val name = blocked.server.ifEmpty { nav.brandName }.ifEmpty { "Your server" }
     var round by remember { mutableIntStateOf(0) }
     var checking by remember { mutableStateOf(false) }
@@ -56,8 +57,9 @@ fun PostUpdateScreen(nav: Nav, s: Map<String, String>) {
             lead = say("postUpdateLead", "An admin needs to finish setting it up before you can use it. This page will carry on by itself once they have."),
             tag = "post-update", centred = true, top = { Lockup(nav.brandName, nav.brandLogo) },
             actions = {
-                WittyButton(say("postUpdateCheck", "Check again"), { round++ }, kind = ButtonKind.Primary, tall = true, busy = checking, requestFocus = true, focusKey = "post-update-check")
-                WittyButton(say("postUpdateOther", "Choose another server"), { nav.changeServer() }, kind = ButtonKind.Secondary, tall = true, focusKey = "post-update-other")
+                // A TV has Check again (focused first) beside the way out; a phone checks by itself and has the way out.
+                if (tv) WittyButton(say("postUpdateCheck", "Check again"), { round++ }, kind = ButtonKind.Primary, tall = true, busy = checking, requestFocus = true, focusKey = "post-update-check")
+                WittyButton(say("postUpdateOther", "Choose another server"), { nav.changeServer() }, kind = if (tv) ButtonKind.Secondary else ButtonKind.Primary, tall = true, requestFocus = !tv, focusKey = "post-update-other")
             },
         ) {
             if (admin && finish.isNotEmpty()) {

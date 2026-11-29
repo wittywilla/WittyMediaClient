@@ -22,6 +22,13 @@ object PostUpdate {
     // What the page shows: the server's name, and where an admin finishes.
     data class Blocked(val server: String = "", val finishAt: String = "")
 
+    // From capabilities: the name, and /setup/update beside the setupURL it gives (http://host:port/setup).
+    fun fromCapabilities(serverName: String, setupURL: String): Blocked {
+        val url = setupURL.trim()
+        val finish = if (url.startsWith("http://") || url.startsWith("https://")) url.trimEnd('/').removeSuffix("/setup") + PATH else ""
+        return Blocked(serverName.filterNot { it.isISOControl() }.trim().take(NAME_MOST), finish)
+    }
+
     // From a refused request's answer: the block, or null for any other answer.
     fun read(status: Int, contentType: String?, body: () -> String): Blocked? {
         if (status != 503 || contentType?.startsWith("application/json") != true) return null
@@ -36,13 +43,16 @@ object PostUpdate {
     // open (the connection away from home's local address) becomes the server's first address at home.
     fun finishAddress(base: String, finishAt: String, home: List<String>): String {
         val given = finishAt.trim().toHttpUrlOrNull()?.takeIf { it.scheme == "http" || it.scheme == "https" }
-        if (given != null) {
+        // One the server only knows itself by (127.0.0.1, localhost) is no use to anyone else: this app's own then.
+        if (given != null && !isLocalHost(given.host)) {
             val root = given.newBuilder().encodedPath("/").query(null).fragment(null).build().toString().trimEnd('/')
             val path = given.encodedPath.takeIf { it != "/" } ?: PATH
             return tvCardAddress(root, path + (given.encodedQuery?.let { "?$it" } ?: ""), home)
         }
         return tvCardAddress(base, PATH, home)
     }
+
+    private fun isLocalHost(host: String) = host == "localhost" || host.endsWith(".localhost") || host == "127.0.0.1" || host == "::1" || host == "[::1]"
 
     private const val NAME_MOST = 80
 }
