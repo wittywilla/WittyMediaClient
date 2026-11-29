@@ -74,6 +74,8 @@ if (location.protocol === 'wittymedia-app:') {
       ipcRenderer.on('forget-ask', (_e, url) => ask(url))
     },
     open: (server) => ipcRenderer.invoke('open-server', server),
+    // A server just updated and waiting for an admin: its setup page, opened in the server view.
+    finishSetup: (url) => ipcRenderer.invoke('finish-setup', url),
     redeem: (url, code) => ipcRenderer.invoke('redeem', url, code),
     // Enter a code: one from a server's Connect a device, asked of the servers this app can reach (code.js).
     enterCode: (code, only) => ipcRenderer.invoke('enter-code', code, only),

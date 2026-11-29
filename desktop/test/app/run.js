@@ -63,6 +63,8 @@ const SEEDS = {
   same: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   other: (url) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: rawKey(newKeys()), serverId: SERVER_ID }] }),
   lost: (url) => ({ server: url, recent: [{ url, name: 'Remembered' }] }),
+  // A server just updated, waiting for an admin to finish setting it up.
+  updated: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // A server still on 0.8, remembered from before this app needed 0.9.
   old: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // Valid JSON, and none of it usable: this used to stop the app from starting.
@@ -226,6 +228,10 @@ function answerRequest(req, res) {
       if (answer === 'denied') return send(403, { status: 'denied', error: 'the sign-in was refused' })
       return send(200, { status: 'pending', intervalSec: 1 })
     }
+    if (route === '/api/v1/me') {
+      stand.meAsked = (stand.meAsked || 0) + 1
+      return req.headers.authorization === `Bearer ${TOKEN}` ? send(200, { id: 1, name: 'admin', isAdmin: stand.admin !== false }) : send(401, { error: 'Sign in first.' })
+    }
     if (route === '/api/v1/logout') {
       stand.loggedOut.push(req.headers.authorization)
       return send(200, { ok: true })
@@ -369,6 +375,41 @@ async function seeded(url) {
         throw new Error(`${e.message} (window visible ${win.isVisible()}, minimised ${win.isMinimized()}, focused ${win.isFocused()}, page says ${await inPage('document.visibilityState')})`)
       })
       win.setAlwaysOnTop(false)
+    })
+  }
+  if (scenario === 'updated') {
+    await step('a server just updated says an admin has to finish, and does not open', async () => {
+      await onConnect()
+      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
+      assert.ok((await pageText()).includes(S.updatedLead))
+      assert.ok(!(await pageText()).includes(S.updatedFinish), 'nobody is signed in here, so there is nothing to finish')
+      assert.ok((await pageText()).includes(S.updatedOther))
+    })
+    await step('an admin signed in here gets Finish setup, the address and a QR code', async () => {
+      await session.defaultSession.cookies.set({ url, name: 'wms_token', value: TOKEN, httpOnly: true })
+      await clickText(S.updatedOther)
+      await onHeading(S.addTitle)
+      await inPage(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes(${JSON.stringify(new URL(url).host)})).click()`)
+      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
+      assert.ok((await pageText()).includes(`${url}/setup/update`))
+      assert.strictEqual(await inPage("!!document.querySelector('.qr-card svg')"), true)
+      await shot('updated-admin')
+    })
+    await step('it carries on by itself once the admin has finished', async () => {
+      stand.capabilities = null
+      await until('the server page', () => views().page.getURL().startsWith(url), 25000)
+    })
+    await step('Finish setup opens the server\'s setup page in the app', async () => {
+      stand.capabilities = { ...CAPABILITIES, setupState: 'post-update', setupRequired: true }
+      await until('the button to change server', async () => (await inBar("document.getElementById('change').hidden")) === false)
+      await inBar("document.getElementById('change').click()")
+      await onHeading(S.addTitle)
+      // Changing server signed this computer out there: signed in again, as an admin.
+      await session.defaultSession.cookies.set({ url, name: 'wms_token', value: TOKEN, httpOnly: true })
+      await inPage(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes(${JSON.stringify(new URL(url).host)})).click()`)
+      await onHeading(S.updatedTitle.replace('{server}', 'Test home'))
+      await clickText(S.updatedFinish)
+      await until('the setup page', () => views().page.getURL() === `${url}/setup/update`)
     })
   }
   if (scenario === 'old') {
@@ -1150,6 +1191,7 @@ function start() {
     return scenario === 'pair' ? approved() : scenario === 'code' ? byCode() : onTv()
   }
   const url = `http://127.0.0.1:${PORT}`
+  if (scenario === 'updated') stand.capabilities = { ...CAPABILITIES, setupState: 'post-update', setupRequired: true }
   if (scenario === 'old') stand.capabilities = { ...CAPABILITIES, version: '0.8.5-alpha', apiRevision: 16, minClientVersions: { desktop: '0.1.0' } }
   fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify(SEEDS[scenario](url, rawKey(stand.keys))))
   if (scenario === 'certificate') {
