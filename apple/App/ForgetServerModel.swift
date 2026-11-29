@@ -154,8 +154,6 @@ extension AppModel {
             recent = tidy.list
         }
         for move in tidy.moves { follow(move) }
-        // Kept by an earlier version, which counted a server never reached from that day; nothing uses it now.
-        defaults.removeObject(forKey: "recentSince")
         sweep()
     }
 

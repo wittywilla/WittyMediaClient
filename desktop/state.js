@@ -68,13 +68,33 @@ function clean(s) {
     if (waiting.length) out.forgetting = waiting
   }
   if (s.window && windowSide(s.window.width) && windowSide(s.window.height)) out.window = { width: s.window.width, height: s.window.height }
+  const owners = cleanOwners(s.signedIn)
+  if (owners) out.signedIn = owners
   return out
 }
 
+// Whose sign-in the cookie on each machine is. Cookies are kept by a machine's name and not by its
+// port, so two servers on one machine share one: { hostname: the origin that set it }.
+function cleanOwners(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null
+  const out = {}
+  for (const [host, origin] of Object.entries(o).slice(0, MAX_RECENT * 4)) {
+    try {
+      const u = new URL(origin)
+      if ((u.protocol === 'http:' || u.protocol === 'https:') && u.origin === origin && u.hostname === host) out[host] = origin
+    } catch { /* not an address: dropped */ }
+  }
+  return Object.keys(out).length ? out : null
+}
+
+// The file, or, when it is damaged, the copy kept before it was last written in place.
 function load(file) {
-  try {
-    return clean(JSON.parse(fs.readFileSync(file, 'utf8')))
-  } catch { return {} }
+  for (const name of [file, `${file}.bak`]) {
+    try {
+      return clean(JSON.parse(fs.readFileSync(name, 'utf8')))
+    } catch { /* the next, then */ }
+  }
+  return {}
 }
 
 // Written beside the file and moved over it, so a crash leaves the old one whole,
@@ -92,14 +112,30 @@ function save(file, state) {
     } finally {
       fs.closeSync(fd)
     }
-    fs.renameSync(temporary, file)
+    renameSoon(temporary, file)
     return true
   } catch {
     try { fs.rmSync(temporary, { force: true }) } catch { /* nothing more can be done */ }
+    // In place, then: the file as it was is copied aside first, so a crash during the write
+    // leaves that copy for load() to read.
+    try { fs.copyFileSync(file, `${file}.bak`) } catch { /* there was none, or it can't be copied */ }
     try {
       fs.writeFileSync(file, text, { mode: 0o600 })
       return true
     } catch { return false }
+  }
+}
+
+// A scanner holding the file usually lets go within a moment, so the move is tried a few times.
+function renameSoon(from, to, tries = 5) {
+  for (let i = 1; ; i++) {
+    try {
+      fs.renameSync(from, to)
+      return
+    } catch (err) {
+      if (i >= tries || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * i)
+    }
   }
 }
 

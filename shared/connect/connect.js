@@ -24,7 +24,7 @@
     invite: S.errInvite, 'invite-refused': S.errInviteRefused, 'p2p-missing': S.errAwayMissing, 'p2p-failed': S.errAwayFailed,
     // A code from a server's Connect a device (the desktop app; see its code.js).
     'code-format': S.errCodeFormat, 'code-not-found': S.errCodeNotFound, 'code-none': S.errCodeNone,
-    'code-used': S.errCodeUsed, 'code-liar': S.errCodeLiar,
+    'code-used': S.errCodeUsed, 'code-liar': S.errCodeLiar, 'code-refused': S.errCodeRefused,
     // Which step of joining by an invite failed; {why} is the connection's own words (errorWords).
     'join-invite': S.joinStepInvite, 'join-connect': S.joinStepConnect, 'join-signin': S.joinStepSignIn,
   }

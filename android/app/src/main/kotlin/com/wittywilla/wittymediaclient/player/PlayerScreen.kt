@@ -544,7 +544,7 @@ fun PlayerScreen(nav: Nav, id: Long, startOver: Boolean) {
     // A seek as the viewer's: a watch party sends it to the room, which moves everyone.
     fun seekFilm(targetSec: Double) = remoteTarget.seekFilm(targetSec)
     // Where the intro, recap, adverts or credits end, while one is on, from every source the server marks (SkipTracker.kt).
-    val skipping = rememberTvSkipping(nav, id, { stream?.intro }, { filmSec }, { stream?.durationSec ?: 0.0 }, { playing && problem.isEmpty() }, { stream?.nextId }, ::seekFilm)
+    val skipping = rememberTvSkipping(nav, id, { filmSec }, { stream?.durationSec ?: 0.0 }, { playing && problem.isEmpty() }, { stream?.nextId }, ::seekFilm)
     fun introEnd(): Double? = skipping.now?.toSec
     fun playPause() = remoteTarget.togglePlay()
     // In a watch party Next episode is the party's Next: it moves everyone.

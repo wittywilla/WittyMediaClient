@@ -324,9 +324,10 @@ data class SduiCatalog(
     val routes: List<SduiRouteSpec> = emptyList(),
     val commands: List<SduiCommandSpec> = emptyList(),
     val cardStyles: List<SduiCardStyleSpec> = emptyList(),
-    // How much of each screen a TV offers (TvLevels.kt). Null from a server older than it.
+    // How much of each screen a TV offers (TvLevels.kt). Every server this app works with sends it.
     val tvLevels: TvLevelTable? = null,
-    // The settings menu every client draws (SettingsMenu.kt). Null from a server older than it: the app's copy then.
+    // The settings menu every client draws (SettingsMenu.kt). Every server this app works with sends it; until it is
+    // read, or when it can't be, the app's own copy stands in.
     val settingsMenu: SettingsMenu? = null,
 )
 

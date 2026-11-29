@@ -25,7 +25,6 @@ data class IdentityAnswer(
 )
 
 // Unreachable  nothing answered
-// None         a server older than this check, and no key was remembered for it
 // Bad          the answer proves nothing, so nothing about it can be believed
 // New          never seen before
 // Same         a key we remembered

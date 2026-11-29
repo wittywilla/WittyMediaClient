@@ -656,105 +656,6 @@ fun CodeScreen(nav: Nav, s: Map<String, String>, server: SavedServer) {
     }
 }
 
-// 8. The TV shows a code; someone already signed in on a phone or computer approves it, so nobody
-// has to type a password with a remote. See docs/CLIENT-API.md.
-@Composable
-private fun PairScreen(nav: Nav, s: Map<String, String>, onBack: () -> Unit, onUsePassword: () -> Unit) {
-    var round by remember { mutableIntStateOf(0) }
-    var code by remember { mutableStateOf("") }
-    var approveAt by remember { mutableStateOf("") }
-    var scan by remember { mutableStateOf("") }
-    var problem by remember { mutableStateOf("") }
-    var waiting by remember { mutableStateOf(false) }
-    // The server has given this device a lot of codes lately: a password is the way in for now.
-    var limited by remember { mutableStateOf(false) }
-
-    LaunchedEffect(round) {
-        code = ""
-        problem = ""
-        waiting = false
-        limited = false
-        try {
-            val start = try {
-                nav.app.api.pairStart(nav.app.deviceName, nav.app.platformName)
-            } catch (e: ApiError) {
-                if (e.status != 429) throw e
-                limited = true
-                problem = s["pairBusy"].orEmpty()
-                return@LaunchedEffect
-            }
-            code = start.code
-            approveAt = nav.app.api.mediaUrl(start.approvePath)
-            scan = start.approveUrl.ifEmpty { start.approvePath }.let { nav.app.api.mediaUrl(it) }
-            var wait = start.intervalSec.coerceAtLeast(1)
-            while (true) {
-                delay(wait * 1000L)
-                // A network that blinks is no reason to give up on a code that's still good.
-                val poll = try {
-                    nav.app.api.pairPoll(start.deviceSecret).also { waiting = false }
-                } catch (_: IOException) {
-                    waiting = true
-                    continue
-                }
-                when (poll.status) {
-                    "approved" -> {
-                        if (poll.token.isEmpty()) {
-                            problem = s["errInvalid"].orEmpty()
-                            code = ""
-                        } else {
-                            nav.signedIn(poll.token)
-                        }
-                        return@LaunchedEffect
-                    }
-                    "denied" -> { problem = s["pairDenied"].orEmpty(); code = ""; return@LaunchedEffect }
-                    "expired" -> { problem = s["pairExpired"].orEmpty(); code = ""; return@LaunchedEffect }
-                    "slow-down" -> wait = (poll.intervalSec.coerceAtLeast(wait)) + 1
-                }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            code = ""
-            problem = problemWords(e, s["errLost"].orEmpty())
-        }
-    }
-
-    val ended = code.isEmpty() && problem.isNotEmpty()
-    DesignScreen(
-        s["pairTitle"].orEmpty(), onBack, lead = if (code.isNotEmpty()) s["pairHint"].orEmpty() else "", tag = "pair", centred = true,
-        top = { ServerLockup(nav) },
-        actions = {
-            if (ended) {
-                if (limited) WittyButton(s["usePassword"].orEmpty(), onUsePassword, kind = ButtonKind.Primary, tall = true, takeFocus = true, focusKey = "pair-password")
-                else WittyButton(s["pairNew"].orEmpty(), { round++ }, kind = ButtonKind.Primary, tall = true, takeFocus = true, focusKey = "pair-new")
-            }
-            val server = nav.server
-            if (server != null && server.publicKey.isNotEmpty()) {
-                WittyButton(s["codeTitle"].orEmpty(), { nav.push(Route.Code(server)) }, kind = ButtonKind.Secondary, focusKey = "typed-code")
-            }
-            if (!limited) WittyButton(s["usePassword"].orEmpty(), onUsePassword, kind = ButtonKind.Secondary, requestFocus = code.isNotEmpty(), focusKey = "use-password")
-            WittyButton(s["changeServer"].orEmpty(), nav::changeServer, kind = ButtonKind.Secondary, focusKey = "change-server")
-        },
-    ) {
-        val ds = LocalDesignSizes.current
-        DesignSection("") {
-            if (code.isNotEmpty()) {
-                SelectionContainer {
-                    Text(approveAt, color = LocalExtraColours.current.accentText, fontSize = ds.body, fontWeight = FontWeight.Bold)
-                }
-                BigCode(code)
-                DesignNote(if (waiting) s["errLost"].orEmpty() else s["pairWaiting"].orEmpty(), busy = true)
-            } else if (!ended) {
-                Spinner(MaterialTheme.colorScheme.onSurfaceVariant, LocalMetrics.current.u(if (LocalMetrics.current.tv) 40 else 24))
-            }
-            DesignNote(problem, error = true)
-        }
-        if (code.isNotEmpty() && scan.isNotEmpty()) {
-            DesignSection("") { QrCard(scan, s["pairScan"].orEmpty()) }
-        }
-    }
-}
-
 private enum class Step { Usual, Form, Password, Pair }
 
 // Where a password was typed, for the words when it's refused.
@@ -861,10 +762,8 @@ fun SignInScreen(nav: Nav, s: Map<String, String>, way: SignInWay) {
     val memory = nav.focusFor("signin-step-" + if (secondStep) "two-factor" else step.name)
     CompositionLocalProvider(LocalFocusMemory provides memory) {
         when {
-            // With a QR code and a PIN where the server has them; the code alone on an older one.
-            step == Step.Pair -> PairWithQr(nav, s, onBack = { back(pairFrom ?: Step.Usual) }, onUsePassword = { back(pairFrom ?: Step.Usual) }) {
-                PairScreen(nav, s, onBack = { back(pairFrom ?: Step.Usual) }) { back(pairFrom ?: Step.Usual) }
-            }
+            // With a QR code and a PIN, which every server this app works with has.
+            step == Step.Pair -> PairWithQr(nav, s, onBack = { back(pairFrom ?: Step.Usual) }, onUsePassword = { back(pairFrom ?: Step.Usual) })
             list == null -> Screen { Loading() }
             secondStep -> TwoFactorStep(
                 nav, s, chosen, code,

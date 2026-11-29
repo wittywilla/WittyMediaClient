@@ -10,7 +10,7 @@ import FoundationNetworking
 // the plan out (apple/App/ForgetServerModel.swift); every way of removing a server goes through it.
 
 /// The names the app keeps a server's settings under, in its preferences. Most are by the server's
-/// address; how to reach it from away is by its ID, so that it follows the server when it moves.
+/// address; how to reach it from away is by its ID alone, so that it follows the server when it moves.
 public enum ServerKeys {
     static let theme = "theme."
     static let themeTokens = "themeTokens|"
@@ -19,15 +19,17 @@ public enum ServerKeys {
     /// Whether the server has its own pages, remembered so the first screen draws at once: SDUI/SDUICenter.swift.
     static let sduiAvailable = "sdui.available|"
 
-    /// Where the way to a server from away is kept: apple/App/AwayModel.swift.
+    /// Where the way to a server from away is kept: apple/App/AwayModel.swift. By the server's ID: one that hasn't
+    /// proved who it is has no way from away, and "" names nothing kept. (No version of this app keeping it by
+    /// address was ever published, so there is nothing to move.)
     public static func peerKey(_ server: SavedServer) -> String {
-        peer + (server.serverId.isEmpty ? server.url : server.serverId)
+        server.serverId.isEmpty ? "" : peer + server.serverId
     }
 
     public enum Owner: Equatable {
         /// Kept by address. An address nobody knows comes back as it was written.
         case address(String)
-        /// How to reach a server from away, by the server's ID (or its address, with no ID).
+        /// How to reach a server from away, by the server's ID.
         case peer(String)
     }
 
@@ -67,7 +69,7 @@ public enum ServerKeys {
             }
         }
         let peerOld = peerKey(move.from), peerNew = peerKey(move.to)
-        if peerOld != peerNew, keys.contains(peerOld) { out.append((peerOld, peerNew)) }
+        if !peerOld.isEmpty, !peerNew.isEmpty, peerOld != peerNew, keys.contains(peerOld) { out.append((peerOld, peerNew)) }
         return out
     }
 

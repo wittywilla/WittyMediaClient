@@ -8,14 +8,17 @@ package com.wittywilla.wittymediaclient.net
 object Compat {
     const val API_VERSION = 1
 
-    // The API additions this app can't do without.
-    const val MINIMUM_API_REVISION = 5
+    // The API this app can't do without: 20 is WittyMediaServer 0.9.0-alpha's, the first this app works with. An
+    // older server is "server-old", and the connect screen says it needs updating.
+    const val MINIMUM_API_REVISION = 20
     const val APP_KIND = "android"
 
     // Why this server can't be used by this app, as a reason the connect screen has words for.
     fun problem(caps: Capabilities, appVersion: String): String? = when {
         API_VERSION !in caps.apiVersions -> "app-old"
-        caps.setupRequired -> "not-set-up"
+        // Just updated, and an admin is to finish setting it up: signing in still works, and the app then says so
+        // (PostUpdate.kt). Only a server never set up is refused here.
+        caps.setupRequired && caps.setupState != PostUpdate.STATE -> "not-set-up"
         caps.apiRevision < MINIMUM_API_REVISION -> "server-old"
         isOlder(appVersion, caps.minClientVersions[APP_KIND].orEmpty()) -> "app-old"
         else -> null
@@ -41,4 +44,15 @@ object Compat {
     }
 }
 
-fun Capabilities.has(feature: String) = feature in features
+// What every server this app works with has (API revision 20 and later), so a 0.9 server no longer lists it: a check
+// for one of these is always true. Only the optional names (a module, hardware or an admin's switch: p2p,
+// karaoke-auto, karaoke-stems, stems-separate, canvas-generate, intro-detection, where-to-watch-xref) are still looked
+// up in the server's list, as Apple's WittyKit does (Capabilities.baseline).
+val BASELINE_FEATURES = setOf(
+    "skip-markers", "canvas", "system-tasks", "pair-qr", "profile-switching", "profile-avatars", "parental-controls",
+    "screen-time", "sdui-topshelf", "sdui-experiences", "module-settings", "remote-protocol", "syncplay", "disc-ranking",
+)
+
+fun hasFeature(listed: kotlin.collections.Collection<String>, feature: String) = feature in BASELINE_FEATURES || feature in listed
+
+fun Capabilities.has(feature: String) = hasFeature(features, feature)

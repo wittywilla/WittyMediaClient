@@ -257,4 +257,15 @@ public struct Tuned: Decodable, Equatable {
     /// where its programme and breaks are (`TimeShiftRules`).
     public let startOver: Bool?
     public let timeline: Timeline?
+    /// How this device reaches the server, and the quality the stream was made to (the server's qualityView).
+    public let quality: TunedQuality?
+}
+
+/// The part of a tune answer's `quality` that live TV's Auto quality uses (`LiveAuto`).
+public struct TunedQuality: Decodable, Equatable {
+    /// p2p, p2p-relay, proxy, https or http.
+    public let via: String?
+    public let away: Bool?
+    /// What the stream was made to, in the form of `LiveAuto.choice` ("" = no cap of the viewer's own).
+    public let choice: String?
 }

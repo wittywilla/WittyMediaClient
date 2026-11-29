@@ -45,7 +45,6 @@ class TvSkipping(val tracker: SkipTracker) {
 fun rememberTvSkipping(
     nav: Nav,
     id: Long,
-    intro: () -> Intro?,
     filmSec: () -> Double,
     durationSec: () -> Double,
     live: () -> Boolean,
@@ -57,8 +56,6 @@ fun rememberTvSkipping(
     LaunchedEffect(skipping) {
         skipping.tracker.run(
             nav.app, id,
-            hasMarkers = { nav.has(ExtrasFeature.MARKERS) },
-            fallbackIntro = { intro()?.let { SkipRange(it.startSec, it.endSec) } },
             filmSec = filmSec, durationSec = durationSec, live = live, nextId = nextId,
             seek = { seekNow(it) }, playNext = nav::playInstead, said = { skipping.said = it },
         )

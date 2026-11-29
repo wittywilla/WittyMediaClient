@@ -2,6 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 package com.wittywilla.wittymediaclient.player
 
+import com.wittywilla.wittymediaclient.net.hasFeature
 import android.app.Activity
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -92,8 +93,8 @@ class RemoteHub(internal val app: WittyApp) {
         private set
     private var followerGone: Job? = null
 
-    val hasRemote: Boolean get() = REMOTE_FEATURE in features && remoteOn
-    val hasParties: Boolean get() = SYNCPLAY_FEATURE in features && party.info?.let { it.enabled && it.canJoin } == true
+    val hasRemote: Boolean get() = hasFeature(features, REMOTE_FEATURE) && remoteOn
+    val hasParties: Boolean get() = hasFeature(features, SYNCPLAY_FEATURE) && party.info?.let { it.enabled && it.canJoin } == true
 
     // This device's id as a device, while it is one and connected: what a hand-over names as where it comes from.
     val deviceId: String get() = if (device.online) device.deviceId else ""
@@ -145,7 +146,7 @@ class RemoteHub(internal val app: WittyApp) {
 
     private suspend fun learn(asking: String) {
         val api = app.api
-        if (REMOTE_FEATURE in features && info == null) {
+        if (hasFeature(features, REMOTE_FEATURE) && info == null) {
             val found = runCatching { api.remoteInfo() }.getOrNull()
             if (token != asking) return
             info = found
@@ -153,7 +154,7 @@ class RemoteHub(internal val app: WittyApp) {
             canControl = remoteOn && found?.canControl != false
         }
         syncDevice()
-        if (SYNCPLAY_FEATURE in features && party.info == null) {
+        if (hasFeature(features, SYNCPLAY_FEATURE) && party.info == null) {
             val found = runCatching { api.syncInfo() }.getOrNull()
             if (token != asking) return
             party.info = found
@@ -167,7 +168,7 @@ class RemoteHub(internal val app: WittyApp) {
 
     // The server's word on watch parties, asked again as a screen about them opens: the rooms change.
     suspend fun refreshParties(): SyncInfo? {
-        if (SYNCPLAY_FEATURE !in features || token.isEmpty()) return null
+        if (!hasFeature(features, SYNCPLAY_FEATURE) || token.isEmpty()) return null
         runCatching { app.api.syncInfo() }.getOrNull()?.let {
             party.info = it
             noticeInvitations(it)
@@ -355,7 +356,7 @@ class RemoteHub(internal val app: WittyApp) {
 
     // Looked for every half minute while the app is on screen, as the server has no stream of them.
     private fun watchInvitations() {
-        val wanted = token.isNotEmpty() && inFront && SYNCPLAY_FEATURE in features
+        val wanted = token.isNotEmpty() && inFront && hasFeature(features, SYNCPLAY_FEATURE)
         if (!wanted) {
             invitesJob?.cancel()
             invitesJob = null

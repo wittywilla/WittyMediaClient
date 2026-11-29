@@ -72,7 +72,6 @@ import com.wittywilla.wittymediaclient.net.levelOf
 import com.wittywilla.wittymediaclient.net.summaryOf
 import com.wittywilla.wittymediaclient.net.ApiError
 import com.wittywilla.wittymediaclient.net.DeviceSession
-import com.wittywilla.wittymediaclient.net.PairInfo
 import com.wittywilla.wittymediaclient.net.PairInvite
 import com.wittywilla.wittymediaclient.net.Profile
 import com.wittywilla.wittymediaclient.net.ProfileUpdate
@@ -359,7 +358,7 @@ fun YouSettingScreen(nav: Nav, s: Map<String, String>, screen: YouNative) {
         YouNative.Password -> PasswordScreen(nav, s)
         YouNative.TwoStep -> TwoStepScreen(nav, s)
         YouNative.Devices -> DevicesScreen(nav, s)
-        YouNative.SignInTv -> if (nav.has(com.wittywilla.wittymediaclient.net.PAIR_QR_FEATURE)) ApproveDeviceScreen(nav, s) else SignInTvScreen(nav, s)
+        YouNative.SignInTv -> ApproveDeviceScreen(nav, s)
         YouNative.Profiles -> ProfilesScreen(nav, s)
         YouNative.Look -> LookScreen(nav, s)
         YouNative.Theme -> ThemeScreen(nav, s)
@@ -964,140 +963,6 @@ internal fun Confirm(question: String, yes: String, no: String, onYes: () -> Uni
         confirmButton = { WittyButton(yes, onYes, kind = ButtonKind.Destructive) },
         dismissButton = { WittyButton(no, onNo, requestFocus = true, takeFocus = title.isNotEmpty()) },
     )
-}
-
-// Sign in a TV: the code the TV shows (eight letters), then what's asking, then yes or no. Or a code for
-// the TV to type instead.
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SignInTvScreen(nav: Nav, s: Map<String, String>) {
-    val metrics = LocalMetrics.current
-    val scope = rememberCoroutineScope()
-    val api = nav.app.api
-    val me = nav.me ?: run { Screen { Loading() }; return }
-    val adult = me.isAdmin || me.kind == "adult"
-    var code by remember { mutableStateOf("") }
-    var info by remember { mutableStateOf<PairInfo?>(null) }
-    var chosen by remember { mutableStateOf<Long?>(null) }
-    var names by remember { mutableStateOf(emptyMap<Long, Profile>()) }
-    var invite by remember { mutableStateOf<PairInvite?>(null) }
-    var outcome by remember { mutableStateOf("") }
-    var good by remember { mutableStateOf(false) }
-    var wrong by remember { mutableIntStateOf(0) }
-    var problem by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    // The pairing answer has usernames only; the profile list has the names people chose.
-    LaunchedEffect(Unit) {
-        runCatching { api.profiles().profiles }.getOrNull()?.let { list -> names = list.associateBy { it.id } }
-    }
-    fun run(block: suspend () -> Unit) {
-        if (busy) return
-        busy = true
-        problem = ""
-        scope.launch {
-            try {
-                block()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                problem = words(e, s)
-            } finally {
-                busy = false
-            }
-        }
-    }
-    fun look(typed: String) {
-        run {
-            try {
-                val found = api.pairInfo(typed)
-                info = found
-                chosen = found.profiles.firstOrNull()?.id ?: me.id
-            } catch (e: ApiError) {
-                wrong++
-                code = ""
-                throw e
-            }
-        }
-    }
-    fun reset() {
-        code = ""
-        info = null
-        invite = null
-        outcome = ""
-        problem = ""
-    }
-    SettingsPage(nav, s["rowSignInTv"].orEmpty(), if (info == null && invite == null && outcome.isEmpty()) s["signInTvHint"].orEmpty() else "") {
-        val asking = info
-        val made = invite
-        when {
-            !adult -> Note(s["signInTvAdultOnly"].orEmpty())
-            outcome.isNotEmpty() -> {
-                if (good) Done(outcome) else Text(outcome, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.body)
-                WittyButton(s["signInTvAnother"].orEmpty(), ::reset, Modifier.fillMaxWidth(), tall = true, takeFocus = true)
-            }
-            made != null -> {
-                PanelCard {
-                    Text(
-                        made.code, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.display.copy(fontFamily = FontFamily.Monospace, letterSpacing = MaterialTheme.typography.display.fontSize * 0.25f),
-                    )
-                }
-                Text(
-                    s["signInTvInviteHint"].orEmpty().replace("{minutes}", (made.expiresInSec / 60).coerceAtLeast(1).toString()),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.secondary,
-                )
-                WittyButton(s["signInTvAnother"].orEmpty(), ::reset, Modifier.fillMaxWidth(), tall = true)
-            }
-            asking != null -> {
-                PanelCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.u(12))) {
-                        IconTile(Symbols.Tv, Color(0xFFBD2F85))
-                        Column {
-                            Text(asking.device, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.label.copy(fontWeight = FontWeight.SemiBold))
-                            val facts = listOf(asking.platform, asking.ip).filter { it.isNotEmpty() }.factsLine()
-                            if (facts.isNotEmpty()) Text(facts, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.secondary)
-                        }
-                    }
-                }
-                Text(s["signInTvAs"].orEmpty(), color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.section)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(metrics.u(24)), verticalArrangement = Arrangement.spacedBy(metrics.u(16))) {
-                    asking.profiles.forEach { choice ->
-                        val known = names[choice.id] ?: Profile(choice.id, choice.name, "", choice.kind)
-                        Box(
-                            Modifier.then(
-                                if (chosen == choice.id) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, metrics.corner(14)).padding(metrics.u(6)) else Modifier.padding(metrics.u(6)),
-                            ),
-                        ) {
-                            ProfileTile(known, metrics.u(72), { chosen = choice.id }, focusKey = "as-${choice.id}")
-                        }
-                    }
-                }
-                Problem(problem, Modifier.fillMaxWidth())
-                WittyButton(
-                    s["signInTvApprove"].orEmpty(),
-                    { run { api.pairApprove(code, chosen ?: me.id); good = true; outcome = s["signInTvDone"].orEmpty() } },
-                    Modifier.fillMaxWidth(), kind = ButtonKind.Primary, busy = busy, tall = true, takeFocus = true,
-                )
-                WittyButton(
-                    s["signInTvDeny"].orEmpty(),
-                    { run { api.pairDeny(code); good = false; outcome = s["signInTvDenied"].orEmpty() } },
-                    if (metrics.tv) Modifier else Modifier.align(Alignment.CenterHorizontally), kind = ButtonKind.Quiet,
-                )
-            }
-            else -> {
-                TvCodeEntry(code, busy, wrong, if (metrics.tv) Modifier else Modifier.align(Alignment.CenterHorizontally)) { typed ->
-                    code = tvCodeTyped(typed)
-                    problem = ""
-                    if (code.length == TV_CODE_LENGTH) look(code)
-                }
-                Problem(problem, Modifier.fillMaxWidth())
-                WittyButton(
-                    s["signInTvInvite"].orEmpty(), { run { invite = api.pairInvite(me.id) } },
-                    if (metrics.tv) Modifier else Modifier.align(Alignment.CenterHorizontally), kind = ButtonKind.Quiet,
-                )
-            }
-        }
-    }
 }
 
 // A TV's code: eight boxes, four, a dash, four, over a capitals keyboard. The server's own letters only.
