@@ -277,13 +277,13 @@ final class AwayCheck: XCTestCase {
         remote.press(.select)
         try await Task.sleep(nanoseconds: 2_000_000_000)
         picture("you")
-        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'From away'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "You has no From away row")
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Away from home'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "You has no Away from home row")
         for _ in 0..<30 where !row.hasFocus { remote.press(.down) }
         picture("you-from-away-row")
-        XCTAssertTrue(row.label.contains("Peer to peer"), "the row doesn't say how the server is reached: \(row.label)")
+        XCTAssertTrue(row.label.contains("Private connection"), "the row doesn't say how the server is reached: \(row.label)")
         remote.press(.select)
-        let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Stop connecting from away'")).firstMatch
+        let stop = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Stop connecting away from home'")).firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 20), "From away didn't open")
         picture("from-away")
     }
