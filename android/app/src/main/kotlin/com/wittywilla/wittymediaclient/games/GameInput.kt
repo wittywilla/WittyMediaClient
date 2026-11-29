@@ -121,7 +121,7 @@ class GameInput(context: Context, private val scope: CoroutineScope, private val
                 if (name.isNotEmpty() && !keyboard.knows(name)) put(name, s)
             }
         }
-        for (pad in pads.values) pad.mapper = mapperFor(pad.name, null)
+        for (pad in pads.values) pad.mapper = mapperFor(null)
         if (!started) {
             started = true
             inputManager.registerInputDeviceListener(this, main)
@@ -167,9 +167,9 @@ class GameInput(context: Context, private val scope: CoroutineScope, private val
         return !device.isVirtual && (s and InputDevice.SOURCE_GAMEPAD == InputDevice.SOURCE_GAMEPAD || s and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK)
     }
 
-    private fun mapperFor(name: String, resolved: ResolvedPad?): PadMapper {
+    private fun mapperFor(resolved: ResolvedPad?): PadMapper {
         val controls = setup?.controls ?: GameControls()
-        return PadMapper(controls.defaults.gamepad, listOf(controls.saved.gamepad[name], resolved?.map), resolved?.options, controls.defaults.options)
+        return PadMapper(controls.defaults.gamepad, listOf(resolved?.map), resolved?.options, controls.defaults.options)
     }
 
     private fun freePort(): Int {
@@ -182,14 +182,14 @@ class GameInput(context: Context, private val scope: CoroutineScope, private val
         val name = device?.name?.takeIf { it.isNotBlank() } ?: "Controller"
         val key = AndroidPad.profileKey(device?.vendorId ?: 0, device?.productId ?: 0, name)
         val consoleButtons = setup?.controls?.pad?.buttons?.map { it.id }?.toSet().orEmpty()
-        val pad = Pad(deviceId, freePort(), name, key, mapperFor(name, null), PadShortcuts(setup?.settings, consoleButtons))
+        val pad = Pad(deviceId, freePort(), name, key, mapperFor(null), PadShortcuts(setup?.settings, consoleButtons))
         pads[deviceId] = pad
         refreshPlayers()
         if (announce) onNotice("$name is player ${pad.port + 1}")
         scope.launch {
             val resolved = runCatching { loadProfile(key) }.getOrNull()
             if (pads[deviceId] === pad && resolved != null) {
-                pad.mapper = mapperFor(name, resolved)
+                pad.mapper = mapperFor(resolved)
                 pad.profile = resolved.profile?.name.orEmpty()
                 refreshPlayers()
                 updateTurbo()
