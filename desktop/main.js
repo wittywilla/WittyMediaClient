@@ -1402,7 +1402,10 @@ async function startUp() {
 // The server the last run was using, once it is known to work with this app; if it doesn't (it was
 // never updated to 0.9, or it wants a newer app) the server list says so instead.
 async function openIfCompatible(at, url = at) {
+  const away = viaTunnel(at + '/')
   const { fits, setupState } = await capabilitiesAt(at)
+  // Reached from away and given up on while it was asked: they are choosing something else by now.
+  if (away && (!tunnel || tunnel.origin !== at)) return undefined
   if (fits === 'ok' && setupState === 'post-update') return showConnect({ updated: url })
   if (fits === 'ok') return showServer(at)
   if (tunnel && tunnel.origin === at) closeTunnel()
