@@ -16,7 +16,9 @@ object Compat {
     // Why this server can't be used by this app, as a reason the connect screen has words for.
     fun problem(caps: Capabilities, appVersion: String): String? = when {
         API_VERSION !in caps.apiVersions -> "app-old"
-        caps.setupRequired -> "not-set-up"
+        // Just updated, and an admin is to finish setting it up: signing in still works, and the app then says so
+        // (PostUpdate.kt). Only a server never set up is refused here.
+        caps.setupRequired && caps.setupState != PostUpdate.STATE -> "not-set-up"
         caps.apiRevision < MINIMUM_API_REVISION -> "server-old"
         isOlder(appVersion, caps.minClientVersions[APP_KIND].orEmpty()) -> "app-old"
         else -> null

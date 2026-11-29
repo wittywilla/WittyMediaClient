@@ -536,6 +536,9 @@ data class Capabilities(
     val apiRevision: Int = 0,
     val apiVersions: List<Int> = emptyList(),
     val setupRequired: Boolean = false,
+    // "done", "first-run" or "post-update" (PostUpdate.kt): setupRequired is true for both that aren't done.
+    val setupState: String = "",
+    val serverName: String = "",
     val features: List<String> = emptyList(),
     val minClientVersions: Map<String, String> = emptyMap(),
 )
