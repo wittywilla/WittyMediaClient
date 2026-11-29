@@ -347,15 +347,15 @@ function relayLimits(s) {
 // what the relay allows is said too, so a smaller picture has its reason in sight.
 function pathWords(s) {
   switch (s && s.path) {
-    case 'local': return 'Peer to peer · same network'
-    case 'direct': return 'Peer to peer · direct'
+    case 'local': return 'Private connection · same network'
+    case 'direct': return 'Private connection · direct'
     case 'relayed': {
-      if (!s.community) return 'Peer to peer · connecting directly…'
+      if (!s.community) return 'Private connection · connecting directly…'
       const limits = relayLimits(s)
-      return limits ? `Peer to peer · through a relay · ${limits}` : 'Peer to peer · through a relay'
+      return limits ? `Private connection · through a relay · ${limits}` : 'Private connection · through a relay'
     }
-    case 'offline': return 'Peer to peer · reconnecting…'
-    case 'connecting': return 'Peer to peer · connecting…'
+    case 'offline': return 'Private connection · reconnecting…'
+    case 'connecting': return 'Private connection · connecting…'
     default: return ''
   }
 }

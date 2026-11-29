@@ -277,7 +277,7 @@ test('a helper that fails to start, or dies, is noticed', async () => {
 })
 
 test('the path is said in words', () => {
-  assert.strictEqual(p2p.pathWords({ path: 'direct' }), 'Peer to peer · direct')
+  assert.strictEqual(p2p.pathWords({ path: 'direct' }), 'Private connection · direct')
   assert.match(p2p.pathWords({ path: 'relayed', community: true }), /relay/)
   assert.match(p2p.pathWords({ path: 'relayed', community: false }), /connecting directly/)
   assert.match(p2p.pathWords({ path: 'offline' }), /reconnecting/)
@@ -289,10 +289,10 @@ test('through a relay, what the relay allows is kept and said, and nothing else 
   assert.strictEqual(s.relayKbps, 4000)
   assert.strictEqual(s.relayMaxHeight, 720)
   assert.ok(!/\u0000/.test(s.relayAllows) && s.relayAllows.length === 300)
-  assert.strictEqual(p2p.pathWords(s), 'Peer to peer · through a relay · 4 Mbit/s, 720p')
+  assert.strictEqual(p2p.pathWords(s), 'Private connection · through a relay · 4 Mbit/s, 720p')
   assert.ok(p2p.pathWords(s).length <= 60, 'fits the title bar')
-  assert.strictEqual(p2p.pathWords(p2p.cleanState({ path: 'relayed', community: true, relayKbps: 1500 })), 'Peer to peer · through a relay · 1.5 Mbit/s')
-  assert.strictEqual(p2p.pathWords(p2p.cleanState({ path: 'relayed', community: true })), 'Peer to peer · through a relay')
+  assert.strictEqual(p2p.pathWords(p2p.cleanState({ path: 'relayed', community: true, relayKbps: 1500 })), 'Private connection · through a relay · 1.5 Mbit/s')
+  assert.strictEqual(p2p.pathWords(p2p.cleanState({ path: 'relayed', community: true })), 'Private connection · through a relay')
   // Nonsense, or a relay that only introduces, says no limits.
   assert.deepStrictEqual(p2p.cleanState({ path: 'relayed', community: true, relayKbps: '4000', relayMaxHeight: 99999 }), { path: 'relayed', community: true })
   assert.deepStrictEqual(p2p.cleanState({ path: 'relayed', community: false, relayKbps: 4000 }), { path: 'relayed', community: false })

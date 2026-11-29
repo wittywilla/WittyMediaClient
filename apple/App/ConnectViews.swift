@@ -202,7 +202,7 @@ struct ConnectView: View {
 
     /// A saved server's line: where it is and when it was last reached.
     private func line(_ server: SavedServer, _ how: ServerReach) -> String {
-        if how == .peer { return "From anywhere · " + ServerWords.reached(server) }
+        if how == .peer { return "Away from home · " + ServerWords.reached(server) }
         let place = ServerCard.place(ServerBook.address(of: server, found: found))
         return ServerBook.isStale(server, now: ServerBook.now()) ? "\(place) · \(say("staleServer"))" : "\(place) · \(ServerWords.reached(server))"
     }
@@ -242,7 +242,7 @@ struct ConnectView: View {
         }
     }
 
-    /// The canvas's "Connect from anywhere" panel: peer to peer, made obvious, with the ways in as real buttons. On a TV:
+    /// The canvas's "Connect away from home" panel: peer to peer, made obvious, with the ways in as real buttons. On a TV:
     /// a code to type in on a phone, or an address, the first focused.
     private func remoteWays(_ none: Bool) -> some View {
         ConnectAnywherePanel {
@@ -315,12 +315,12 @@ struct ConnectView: View {
 
     /// Enter an address, or (`formForInvite`) paste an invite: one field, Connect, and the way back.
     private var addressPage: some View {
-        DesignPage(eyebrow: formForInvite ? "Connect to a remote server" : "Welcome",
+        DesignPage(eyebrow: formForInvite ? "Connect away from home" : "Welcome",
                    title: formForInvite ? "Join with a link or code" : say("addressTitle"),
                    lead: formForInvite
                        ? (PeerLibrary.available
-                           ? "Paste the invite link your server’s owner sent you. It works once, for a short time, and connects peer to peer from anywhere."
-                           : "This copy of WittyMediaClient was built without peer to peer, so an invite can’t be used here. Enter your server’s address instead, or install a copy built with it.")
+                           ? "Paste the invite link your server’s owner sent you. It works once, for a short time, at home or away from home."
+                           : "This copy of WittyMediaClient was built without connections away from home, so an invite can’t be used here. Enter your server’s address instead, or install a copy built with it.")
                        : say("addressHint") + (PeerLibrary.available ? " " + say("inviteHint") : ""),
                    identifier: "connect.form") {
             DesignSection(title: "") {
