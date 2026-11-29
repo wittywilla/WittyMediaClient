@@ -266,8 +266,8 @@ final class AppModel: ObservableObject {
         if notice.hasPrefix("This copy of the app isn't signed") { UserDefaults.standard.set(true, forKey: Self.keychainNoticeClosed) }
         notice = ""
     }
-    /// What this server can do, by the names in its `/capabilities`. Everything newer than the app's first
-    /// version is offered only when its name is here, so an older server just doesn't show it.
+    /// What this server can do: the names in its `/capabilities` and what every 0.9 server has
+    /// (`Capabilities.offered`). What is optional (a module, a tuner, an admin's switch) shows only when named.
     @Published private(set) var features: Set<String> = []
     /// Whether this server has been asked what it can do yet, and has answered or failed to.
     @Published private(set) var featuresKnown = false
@@ -289,7 +289,7 @@ final class AppModel: ObservableObject {
             let caps = try? await asking.capabilities()
             guard client.base == asking.base else { return }
             if let caps {
-                let found = Set(caps.features ?? [])
+                let found = caps.offered
                 if found != features {
                     let newTheme = found.contains("theme-derived") && !features.contains("theme-derived")
                     features = found

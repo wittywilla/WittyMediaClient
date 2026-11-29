@@ -514,7 +514,7 @@ public struct Capabilities: Decodable, Equatable {
     public let server: String?
     public let version: String?
     public let apiVersion: Int?
-    /// Counts additions within the version. `features` names them.
+    /// Counts additions within the version. 20 is the 0.9 baseline: see `baseline`.
     public let apiRevision: Int?
     public let apiVersions: [Int]?
     public let setupRequired: Bool?
@@ -545,8 +545,44 @@ public struct Capabilities: Decodable, Equatable {
         remoteStreaming = (try? values.decodeIfPresent(PlaybackFacts.self, forKey: .playback))??.remoteStreaming
     }
 
+    /// What this server offers: the names it sends, and on a 0.9 server (API revision 20 or newer) every name in
+    /// `Capabilities.baseline` too, which a 0.9 server stops sending because every one of them has it.
+    public var offered: Set<String> {
+        let sent = Set(features ?? [])
+        return (apiRevision ?? 0) >= WittyClient.minimumAPIRevision ? sent.union(Capabilities.baseline) : sent
+    }
+
     /// Optional abilities go by name, never by comparing server versions.
-    public func has(_ feature: String) -> Bool { features?.contains(feature) == true }
+    public func has(_ feature: String) -> Bool { offered.contains(feature) }
+
+    /// The names every WittyMediaServer 0.9 has, whether it lists them or not (the server's
+    /// `internal/server/api_capabilities.go`, `serverFeatures`, as of 0.8.5). What isn't here depends on a module,
+    /// hardware, a service on the internet or an admin's switch, and is offered only when the server sends it:
+    /// discs (`dvd`, `bluray`, `audio-cd` and their menus), live TV from a tuner (`live-tv`, `live-tv-stream-tokens`),
+    /// connecting away from home (`p2p`, `p2p-join`), karaoke from separated stems (`karaoke-stems`, `karaoke-auto`,
+    /// `stems-*`), finding intros, making canvases, games' own emulators and cores, and the internet directories.
+    public static let baseline: Set<String> = [
+        "profiles", "pairing", "pair-invite", "pair-totp", "pair-qr", "server-identity", "lan-discovery", "stream-tokens",
+        "direct-play", "hls", "hls-remux", "hls-fmp4", "transcode", "playback-profiles", "subtitles-webvtt", "subtitles-burn-in",
+        "disc-ranking", "shows", "next-up", "recommendations", "skip-intro",
+        "music", "audiobooks", "podcasts", "books", "annotations", "radio",
+        "themes", "theme-tokens", "modules", "system-tasks", "system-metrics", "module-pages",
+        "game-controller-profiles", "game-settings", "library-transcoding",
+        "channels", "tv-favourites", "tv-reminders", "recordings",
+        "browse", "saved-views", "metadata-editing", "logos",
+        "music-home", "music-radio", "min-client-versions", "robust-streaming",
+        "sdui", "sdui-diff", "theme-engine", "theme-module-overrides",
+        "sdui-pages", "sdui-catalog", "sdui-navigation", "sdui-personal", "sdui-editor",
+        "canvas", "skip-markers", "module-identity", "remote-protocol", "syncplay",
+        "sdui-data", "sdui-form-factors", "sdui-topshelf", "pair-admin-confirm", "pair-session-info", "theme-variants",
+        "profile-switching", "profile-avatars", "parental-controls", "screen-time",
+        "parental-feature-switches", "sdui-limits", "session-end-streams",
+        "tv-sets", "tv-guide-paging", "tv-catchup", "tv-channel-health", "tv-duplicates", "tv-dvr-rules-2",
+        "tv-programme-info", "tv-recording-refs",
+        "sdui-modules", "module-settings", "theme-shape-type", "sdui-tokens", "theme-derived", "theme-personal",
+        "sdui-experiences", "sdui-book-rows", "sdui-statistics", "sdui-liked", "sdui-topshelf-modules", "books-series",
+        "module-overrides", "module-upload", "module-audit", "module-store-kinds", "credits", "people", "sdui-credits",
+    ]
 }
 
 public struct PairStart: Decodable, Equatable {
