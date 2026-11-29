@@ -6,7 +6,7 @@ import XCTest
 final class ForgetServerTests: XCTestCase {
     private let a = SavedServer(url: "http://nas:9797", name: "Home", serverId: "ida", publicKey: "KA")
     private let b = SavedServer(url: "http://nas.local:9797", name: "Flat", serverId: "idb", publicKey: "KB")
-    private let c = SavedServer(url: "http://nas:9798", name: "Shed")
+    private let c = SavedServer(url: "http://nas:9798", name: "Shed", serverId: "idc")
 
     /// Everything two servers and the device keep, as the app's preferences name it.
     private var keys: [String] {
@@ -14,7 +14,7 @@ final class ForgetServerTests: XCTestCase {
          "theme.http://nas:9797", "themeTokens|http://nas:9797|midnight", "themeTokens|http://nas:9797|default",
          "topMenu.http://nas:9797.willow", "topMenu.http://nas:9797.guest.one", "peer.ida",
          "theme.http://nas.local:9797", "themeTokens|http://nas.local:9797|paper", "topMenu.http://nas.local:9797.willow", "peer.idb",
-         "theme.http://nas:9798", "topMenu.http://nas:9798.willow", "peer.http://nas:9798"]
+         "theme.http://nas:9798", "topMenu.http://nas:9798.willow", "peer.idc"]
     }
 
     private func holding(current: String = "", signedIn: Bool = false, pin: String = "", keys: [String]? = nil) -> ForgetServer.Holding {
@@ -58,7 +58,7 @@ final class ForgetServerTests: XCTestCase {
         let left = Set(keys).subtracting(plan.keys)
         XCTAssertEqual(left, ["recent", "server", "wms.sound", "wittyplay.device", "listening.bookSpeed", "recentSince",
                               "theme.http://nas.local:9797", "themeTokens|http://nas.local:9797|paper", "topMenu.http://nas.local:9797.willow", "peer.idb",
-                              "theme.http://nas:9798", "topMenu.http://nas:9798.willow", "peer.http://nas:9798"],
+                              "theme.http://nas:9798", "topMenu.http://nas:9798.willow", "peer.idc"],
                        "the other servers' and the device's own are all still there")
         XCTAssertEqual(plan.logos, ["http://nas:9797"])
         XCTAssertEqual(plan.hosts, [], "another server is at the same host, and cookies don't know ports")
@@ -109,7 +109,7 @@ final class ForgetServerTests: XCTestCase {
         XCTAssertEqual(all.hosts, ["nas", "nas.local"])
         XCTAssertTrue(all.remaining.isEmpty)
         // Only a has a way from away: removing b has nothing to say about the key.
-        let onlyA = keys.filter { !["peer.idb", "peer.http://nas:9798"].contains($0) }
+        let onlyA = keys.filter { !["peer.idb", "peer.idc"].contains($0) }
         let plan = ForgetServer.plan(removing: [b], holding: holding(keys: onlyA))
         XCTAssertEqual(plan.peers, [])
         XCTAssertFalse(plan.clearsDeviceKey)
@@ -137,9 +137,18 @@ final class ForgetServerTests: XCTestCase {
             "topMenu.http://nas:9797.willow > topMenu.https://media.example.willow",
             "topMenu.http://nas:9797.guest.one > topMenu.https://media.example.guest.one",
         ], "the way from away is kept by ID, and stays where it is")
-        // With no ID, the way from away is by address and moves too.
+        // A way from away goes only from one ID to another: never to a name that means nothing.
         let noId = SavedServer(url: "http://10.0.0.3:9798", name: "Shed")
-        XCTAssertEqual(ServerKeys.renames(ServerMove(from: c, to: noId), in: keys, addresses: [a.url, b.url, c.url]).last?.to, "peer.http://10.0.0.3:9798")
+        XCTAssertFalse(ServerKeys.renames(ServerMove(from: c, to: noId), in: keys, addresses: [a.url, b.url, c.url]).contains { $0.from.hasPrefix("peer.") })
+    }
+
+    func testAServerWithNoIDHasNoWayFromAway() {
+        let unproved = SavedServer(url: "http://10.0.0.9:9797", name: "New")
+        XCTAssertEqual(ServerKeys.peerKey(unproved), "")
+        XCTAssertEqual(ServerKeys.peerKey(a), "peer.ida")
+        let plan = ForgetServer.plan(removing: [unproved], holding: ForgetServer.Holding(recent: [a, unproved], keys: keys + ["peer.http://10.0.0.9:9797"]))
+        XCTAssertEqual(plan.peers, [], "an address is never taken for a way from away")
+        XCTAssertFalse(plan.keys.contains { $0.hasPrefix("peer.") })
     }
 
     func testKeysNobodyOwnsAreFound() {
