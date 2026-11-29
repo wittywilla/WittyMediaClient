@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -139,7 +140,6 @@ private object Dark {
 
 private val TOP_GRADIENT = Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))
 private const val FADE_MS = 240
-private const val DOUBLE_TAP_MS = 300L
 // How long a pause has to last before it brings the controls back.
 private const val PAUSE_SETTLE_MS = 500L
 // How far two taps at the side of the picture go back or on.
@@ -315,7 +315,7 @@ private fun SeekBar(session: VideoSession, marks: Boolean, modifier: Modifier = 
 @Composable
 fun VideoPlayerScreen(nav: Nav, route: Route.Player) {
     val session = remember(route) { nav.attachVideo(route.id, if (route.startOver) 0.0 else null) }
-    LaunchedEffect(session) { session.mini = false }
+    LaunchedEffect(session) { session.mini = false; nav.app.traceForTests("full player") }
     val view = LocalView.current
     var full by remember { mutableStateOf(false) }
     DisposableEffect(full) {
@@ -362,6 +362,7 @@ fun VideoPlayerScreen(nav: Nav, route: Route.Player) {
     }
     // Whether the controls were up when the finger came down: a tap then hides them, as other players do.
     var shownAtPress by remember { mutableStateOf(false) }
+    LaunchedEffect(shown) { nav.app.traceForTests("controls ${if (shown) "shown" else "hidden"}") }
     // The watch party's panel, down the side (PartyScreens.kt). It has its own Back.
     var partyOpen by remember { mutableStateOf(false) }
     BackHandler { if (open != Open.None) open = Open.None else nav.minimizeVideo() }
@@ -1016,11 +1017,11 @@ private fun KeysSheet(close: () -> Unit) {
 
 // The mini player dock (player.css, .player.mini): on a phone a 64-high bar 8 from the sides and 16 above the
 // floating bar, the picture 114 wide at its start; Play or Pause, Expand and Stop. On a wide screen, a 16:9
-// card in the bottom corner.
+// card in the bottom corner. A tap on the picture opens the player, as in other streaming apps; it never pauses
+// (#220): Play and Pause are the dock's own button.
 @Composable
 fun VideoDock(nav: Nav, session: VideoSession, aboveBar: Dp, modifier: Modifier = Modifier) {
-    LaunchedEffect(session) { session.mini = true }
-    var lastTap by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(session) { session.mini = true; nav.app.traceForTests("mini player") }
     val item = session.item
     BoxWithConstraints(modifier.fillMaxSize()) {
         if (maxWidth <= 700.dp) {
@@ -1030,13 +1031,7 @@ fun VideoDock(nav: Nav, session: VideoSession, aboveBar: Dp, modifier: Modifier 
             ) {
                 VideoSurface(
                     session,
-                    Modifier.width(114.dp).height(64.dp).pointerInput(Unit) {
-                        detectTapGestures(onTap = {
-                            val now = System.currentTimeMillis()
-                            if (now - lastTap < DOUBLE_TAP_MS) nav.expandVideo() else session.playPause()
-                            lastTap = now
-                        })
-                    },
+                    Modifier.width(114.dp).height(64.dp).pointerInput(Unit) { detectTapGestures(onTap = { nav.expandVideo() }) },
                     subtitles = false,
                 )
                 Row(
@@ -1058,16 +1053,14 @@ fun VideoDock(nav: Nav, session: VideoSession, aboveBar: Dp, modifier: Modifier 
         } else {
             val width = minOf(400.dp, maxWidth - 40.dp)
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp).width(width).aspectRatio(16f / 9f)
+                // Above the floating bar or the system's taskbar and clear of a side cutout, as the phone's bar is: 20 from
+                // the corner alone put its buttons under a tablet's taskbar (#220).
+                Modifier.align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                    .padding(end = 20.dp, bottom = maxOf(20.dp, aboveBar)).width(width).aspectRatio(16f / 9f)
                     .cssShadow(10.dp, 30.dp, Color(0x73000000), 10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black),
             ) {
-                VideoSurface(session, Modifier.fillMaxSize().pointerInput(Unit) {
-                    detectTapGestures(onTap = {
-                        val now = System.currentTimeMillis()
-                        if (now - lastTap < DOUBLE_TAP_MS) nav.expandVideo() else session.playPause()
-                        lastTap = now
-                    })
-                }, subtitles = false)
+                VideoSurface(session, Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { nav.expandVideo() }) }, subtitles = false)
                 Column(
                     Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000))))
                         .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 6.dp),
@@ -1097,4 +1090,10 @@ private fun DockProblem(words: String) {
         words, color = Dark.fg2, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
     )
+}
+
+// In a debug build only: what the video player does, in the system log (`adb logcat -s WittyPlayer`). The smoke tests
+// read it, since a screen dump can't be taken while the picture plays.
+internal fun android.content.Context.traceForTests(what: String) {
+    if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.i("WittyPlayer", what)
 }
