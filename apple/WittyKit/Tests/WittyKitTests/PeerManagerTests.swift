@@ -128,7 +128,7 @@ final class PeerManagerTests: XCTestCase {
         XCTAssertEqual(world.opened.first?.key, "key")
         XCTAssertEqual(manager.route.current, PeerRoute(port: 40_000, secret: "secret-1"))
         XCTAssertEqual(manager.route.current?.origin, "http://127.0.0.1:40000")
-        XCTAssertEqual(way.words, "Peer to peer · direct")
+        XCTAssertEqual(way.words, "Private connection · direct")
         // The port is kept, to be asked for again.
         XCTAssertEqual(world.learnt.last?.port, 40_000)
     }
