@@ -21,7 +21,7 @@ Android there accepts the Android SDK licence terms on your behalf: they're at <
 
 ## Try Android (free, no account)
 
-The Android apps have only run on emulators. **Games don't work with a 0.8.x server, and the app crashes if one is started**, so leave
+The Android apps have only run on emulators. The server's own games (WittyPlay) are changing in WittyMediaServer 0.9, so leave
 games out of these checks.
 
 1. From the [releases page](https://github.com/wittywilla/WittyMediaClient/releases), download an APK: the README's Android section
@@ -70,8 +70,8 @@ The music player needs a real device too, as emulators make no sound:
 ## Try Apple (needs a Mac)
 
 Apple only allows building and installing from a Mac. The apps compile with Xcode 27, CI builds them on every pull request, and the
-iPhone and Apple TV apps have run in their simulators against a real server. None has run on a real device. As on Android, **games don't
-work with a 0.8.x server, and the app crashes if one is started**.
+iPhone and Apple TV apps have run in their simulators against a real server. None has run on a real device. As on Android, leave the server's own games
+out of these checks.
 
 **The quick check, which needs no Apple account.** It takes about 20 minutes, most of it Xcode building, and touches nothing but the
 folder it runs in. With Xcode installed from the Mac App Store and opened once, and XcodeGen (`brew install xcodegen`, which needs
@@ -89,7 +89,7 @@ It runs WittyKit's tests, builds for Apple TV, iPhone and iPad, opens each in a 
 1. Install **Xcode** from the Mac App Store (free), and open it once.
 2. In Terminal, install the tool that creates the Xcode project: `brew install xcodegen`. This needs
    [Homebrew](https://brew.sh).
-3. To reach your server from away, peer to peer, build the library that does it, with Go installed (`brew install go`) and a checkout
+3. To reach your server away from home, build the library that does it, with Go installed (`brew install go`) and a checkout
    of WittyMediaServer beside this repository: `bash apple/scripts/build-wittyconnect.sh`. Without it the apps build and work at home.
 4. In the `apple` folder, run `xcodegen generate`, then open
    `WittyMedia.xcodeproj`.
@@ -99,7 +99,7 @@ It runs WittyKit's tests, builds for Apple TV, iPhone and iPad, opens each in a 
    In Xcode, open Window, Devices and Simulators.
 8. Choose the device at the top of the window and press Run.
 
-**On an Apple TV, try reaching your server from away.** No Apple TV was to hand when that was built, so everything about it has only been
+**On an Apple TV, try reaching your server away from home.** No Apple TV was to hand when that was built, so everything about it has only been
 seen in a simulator: [PLATFORMS.md](PLATFORMS.md#on-apple-tv-iphone-and-ipad) lists what to try, in order, and what each would show.
 
 A free Apple ID should be enough to run your own builds, but they expire after about a week. The first
