@@ -1186,6 +1186,39 @@ async function tvFullScreen() {
     await press(menu(), 'Escape')
     await until('the page to have the keys again', () => connect().isFocused(), 8000)
   })
+  await step('a controller works the TV menu, and the page under it gets nothing of it', async () => {
+    const win = BaseWindow.getAllWindows()[0]
+    const shown = () => win.contentView.children.some((v) => v.webContents === menu())
+    // A pad as the Gamepad API gives one, with B held: the B that opened the menu.
+    await menu().executeJavaScript(`(() => {
+      window.__pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 1, touched: i === 1, value: i === 1 ? 1 : 0 })) }
+      navigator.getGamepads = () => [window.__pad, null, null, null]
+    })()`)
+    const set = (i, down) => menu().executeJavaScript(`(() => { window.__pad.buttons[${i}] = { pressed: ${down}, touched: ${down}, value: ${down ? 1 : 0} }; window.__pad.timestamp++ })()`)
+    const padPress = async (i) => { await set(i, true); await wait(300); await set(i, false); await wait(150) }
+    // What the page hears: a key made on the page, as the server's page makes one for each press on a pad.
+    await connect().executeJavaScript("window.__heard = []; addEventListener('keydown', (e) => window.__heard.push(e.key))")
+    const pageMakesDown = () => connect().executeJavaScript("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))")
+    connect().sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+    connect().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    await until('the TV menu', () => menu().isFocused() && shown(), 8000)
+    await wait(300)
+    assert.ok(shown(), 'the B that opened it, still held, does not close it')
+    await set(1, false)
+    await connect().executeJavaScript('window.__heard = []') // the Escape that opened it was a real key
+    await pageMakesDown()
+    assert.deepStrictEqual(await connect().executeJavaScript('window.__heard'), [], 'a key the page makes is held back while the menu is open')
+    assert.strictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay')
+    await padPress(13)
+    assert.notStrictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay', 'Down on the pad moves in the menu')
+    await padPress(12)
+    assert.strictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay', 'and Up moves back')
+    await padPress(1)
+    await until('B to close the menu', () => !shown() && connect().isFocused(), 8000)
+    await pageMakesDown()
+    assert.deepStrictEqual(await connect().executeJavaScript('window.__heard'), ['ArrowDown'], 'once it is closed, the page hears its own keys again')
+  })
 }
 
 // Started in this order because Electron must have the app's file before it is ready, and

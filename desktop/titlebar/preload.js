@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('wittyBar', {
   send: (action, at) => ipcRenderer.send('window', action, at),
   menu: (action) => ipcRenderer.send('tv-menu', action),
   onMenu: (fn) => ipcRenderer.on('tv-menu-open', (_e, details) => fn(details)),
+  onMenuClosed: (fn) => ipcRenderer.on('tv-menu-closed', () => fn()),
   onServer: (fn) => ipcRenderer.on('server', (_e, url) => fn(url)),
   onPath: (fn) => ipcRenderer.on('p2p', (_e, words) => fn(words)),
   onMaximized: (fn) => ipcRenderer.on('maximized', (_e, on) => fn(on)),
