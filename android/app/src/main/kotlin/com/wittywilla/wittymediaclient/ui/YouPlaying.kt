@@ -42,8 +42,7 @@ internal fun PlayingHereScreen(nav: Nav, s: Map<String, String>) {
                     chevron = false, selected = chosen, focusKey = "skip-${kind.key}", requestFocus = index == 0,
                     trailing = { Toggle(chosen) },
                 )
-            } + if (wittyinfo) {
-                val follow = choices.fileAuto
+            } + choices.fileAuto.let { follow ->
                 listOf(
                     GroupRow(
                         s["skipFileAuto"].orEmpty(), onClick = { keep(choices.copy(fileAuto = !follow)) },
@@ -51,7 +50,7 @@ internal fun PlayingHereScreen(nav: Nav, s: Map<String, String>) {
                         chevron = false, selected = follow, focusKey = "skip-file", trailing = { Toggle(follow) },
                     ),
                 )
-            } else emptyList(),
+            },
         )
         Hint(s["skipAutoHint"].orEmpty() + " " + s["skipCreditsHint"].orEmpty())
         if (nav.has(ExtrasFeature.CANVAS)) {
