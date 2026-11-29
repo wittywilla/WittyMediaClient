@@ -410,6 +410,12 @@ async function statusOf(at) {
 const keyFile = () => path.join(app.getPath('userData'), 'p2p-key.json')
 const helperProgram = () => p2p.helperPath({ resourcesPath: process.resourcesPath, packaged: INSTALLED })
 const entryFor = (url) => (saved.recent || []).find((s) => s.url === url)
+// Lost at home: the saved server, so the connect screen can keep asking it and open it again once it answers.
+// From away (or one never saved) it is only said: starting a connection every few seconds is heavy.
+const lostQuery = (url) => {
+  const entry = url && !viaTunnel(url + '/') && (entryFor(url) || entryFor(url + '/'))
+  return { lost: entry ? entry.url : '1' }
+}
 const sayPath = (words) => { if (bar && !bar.webContents.isDestroyed()) bar.webContents.send('p2p', words) }
 
 // This device's key, made the first time it is wanted.
@@ -1414,7 +1420,7 @@ async function startUp() {
     await dropUnfitSignIn(via.entry.url, identity, at)
     return openIfCompatible(at, via.entry.url)
   }
-  if (identity.state === 'unreachable') return showConnect(identity.why === 'certificate' ? { certificate: '1' } : { lost: '1' })
+  if (identity.state === 'unreachable') return showConnect(identity.why === 'certificate' ? { certificate: '1' } : lostQuery(url))
   if (identity.state === 'different' || identity.state === 'bad') return showConnect({ mismatch: url })
   await dropUnfitSignIn(url, identity)
   if (identity.state !== 'none') {
@@ -1434,7 +1440,7 @@ async function openIfCompatible(at, url = at) {
   if (fits === 'ok' && setupState === 'post-update') return showConnect({ updated: url })
   if (fits === 'ok') return showServer(at)
   if (tunnel && tunnel.origin === at) closeTunnel()
-  return showConnect(fits === 'server-old' || fits === 'app-old' || fits === 'certificate' ? { [fits]: '1' } : { lost: '1' })
+  return showConnect(fits === 'server-old' || fits === 'app-old' || fits === 'certificate' ? { [fits]: '1' } : away ? { lost: '1' } : lostQuery(url))
 }
 
 function guardContent(wc) {
@@ -1453,7 +1459,7 @@ function guardContent(wc) {
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3) return
     log.warn('network', `A page failed to load: ${desc} (${code})`, { where: url })
-    if (server) showConnect(guards.isCertificateCode(code) ? { certificate: '1' } : { lost: '1' })
+    if (server) showConnect(guards.isCertificateCode(code) ? { certificate: '1' } : lostQuery(server))
   })
   wc.on('enter-html-full-screen', () => { htmlFullScreen = true; layout() })
   wc.on('leave-html-full-screen', () => { htmlFullScreen = false; layout() })

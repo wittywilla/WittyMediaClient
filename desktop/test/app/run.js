@@ -62,7 +62,8 @@ const OTHER_URL = `http://localhost:${PORT + 1}`
 const SEEDS = {
   same: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   other: (url) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: rawKey(newKeys()), serverId: SERVER_ID }] }),
-  lost: (url) => ({ server: url, recent: [{ url, name: 'Remembered' }] }),
+  // Gone when the app starts, back a little later.
+  lost: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // A server just updated, waiting for an admin to finish setting it up.
   updated: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // A server still on 0.8, remembered from before this app needed 0.9.
@@ -469,9 +470,14 @@ async function seeded(url) {
     await step('a server that has gone says so, and the list is still there', async () => {
       await onConnect()
       await onHeading(S.addTitle)
-      assert.ok((await pageText()).includes(S.errLost))
+      assert.ok((await pageText()).includes(S.errLostWatching))
       assert.ok((await pageText()).includes('Remembered'))
       assert.strictEqual(stateFile().server, url, 'it is still the one to try next time')
+    })
+    await step('once it answers again, it opens by itself', async () => {
+      await wait(1000)
+      http.createServer(answerRequest).listen(PORT, '127.0.0.1')
+      await until('the server page', () => views().page.getURL().startsWith(url), 20000)
     })
   }
   if (scenario === 'damaged') {
