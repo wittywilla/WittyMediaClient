@@ -477,12 +477,16 @@ def film():
     sh('input keyevent KEYCODE_BACK', check=False)
 
 
+WATCH_FULL = '^(Watch full screen|Watch)$'
+
+
 def wittytv():
     """Live TV on a phone (WittyMediaClient#160): the website's guide in the shell's web view, laid out round the app's
     bars, and its Watch full screen over them. Measured from the screen dump, in dp."""
     launch()
     tap('^Live TV$', 30)
-    wait('^Watch full screen$', 90, "Live TV's guide")
+    # On a phone the guide's Watch full screen button says just Watch (the server's tv.css, .only-narrow).
+    wait(WATCH_FULL, 90, "Live TV's guide")
     dp = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160
     tall = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][1])
 
@@ -500,12 +504,14 @@ def wittytv():
     if b[3] >= tall - 8 * dp:
         raise RuntimeError('the guide runs under the navigation bar')
     # The programme's buttons wrap instead of scrolling out of sight.
-    for label in ('Channel up', 'More about this programme', 'The whole day on this channel'):
+    # A phone's guide (WittyMediaServer #904, #933) leaves Channel up and Day to the player and the list; what is
+    # left must be whole.
+    for label in ('More about this programme',):
         x = find('^' + label + '$')
         if not x or x['b'][2] - x['b'][0] < 40 * dp or x['b'][3] - x['b'][1] < 40 * dp:
             raise RuntimeError(f'{label!r} is not on screen at its full size: {x and x["b"]}')
     # Watch full screen has the whole screen, over the shell's top strip and floating bar.
-    tap('^Watch full screen$', 30)
+    tap(WATCH_FULL, 30)
     time.sleep(4)
     if find('^Got it$'):
         tap('^Got it$', 10)
@@ -520,7 +526,7 @@ def wittytv():
     log('full screen: system bars hidden, landscape')
     # Back comes back to the guide, not out of the app.
     sh('input keyevent KEYCODE_BACK', check=False)
-    wait('^Watch full screen$', 30, 'the guide again after Back')
+    wait(WATCH_FULL, 30, 'the guide again after Back')
 
 
 def rotation():
