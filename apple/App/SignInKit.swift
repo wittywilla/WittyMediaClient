@@ -532,7 +532,7 @@ struct ServerCard: View {
     let action: () -> Void
 
     /// A saved server this device reaches peer to peer, from anywhere (the canvas's connect page).
-    static let peerRemote = "Peer to peer · remote"
+    static let peerRemote = "Away from home"
 
     /// What a found server is called here: where it is, host and port.
     static func place(_ url: String) -> String {
