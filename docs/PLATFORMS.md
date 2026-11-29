@@ -12,8 +12,8 @@ stay honest: **written** does not mean **works**.
 | **Not started** | Nothing exists yet. |
 | **Blocked** | Needs something only the owner can get. |
 
-**The server's own games (WittyPlay) are changing in WittyMediaServer 0.9.** Nothing on this page says how far they work from the apps
-with a 0.9 server: what it records about games was seen with older servers.
+**The server's own games (WittyPlay 0.8.1) play in a browser with a 0.9 server.** They haven't been run from the apps with one:
+what this page records about games was seen with older servers.
 
 **Android has run on emulators and on nothing else.** [Features](#features) has what each client does, and how far each was seen.
 [Android, as of 0.2.1](#android-as-of-021) lists more of what was seen and what wasn't. Using it for the first time found real bugs that nothing before it could, so anything on that list marked as not run

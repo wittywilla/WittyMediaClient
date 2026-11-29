@@ -21,8 +21,8 @@ Android there accepts the Android SDK licence terms on your behalf: they're at <
 
 ## Try Android (free, no account)
 
-The Android apps have only run on emulators. The server's own games (WittyPlay) are changing in WittyMediaServer 0.9, so leave
-games out of these checks.
+The Android apps have only run on emulators. The server's own games (WittyPlay 0.8.1) haven't been run from the apps with a
+0.9 server, so a game is worth trying in each check, and noting whether it starts.
 
 1. From the [releases page](https://github.com/wittywilla/WittyMediaClient/releases), download an APK: the README's Android section
    says which. `wittymediaclient-<version>-android-universal.apk` works on any device. A build that isn't released yet is under
