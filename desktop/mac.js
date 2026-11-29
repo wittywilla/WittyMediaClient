@@ -60,7 +60,7 @@ function menu({ connected, changeServer, manageServers, away, fromAway, zoom, op
         { id: 'manage-servers', label: 'Manage Servers…', click: manageServers },
         // Reaching the server in use from away (peer to peer), as the Apple apps' You, From away.
         // Its screen says how, and is where Stop and Connect again are, as on every platform.
-        ...(away ? [{ type: 'separator' }, { id: 'away', label: 'From Away…', click: fromAway }] : []),
+        ...(away ? [{ type: 'separator' }, { id: 'away', label: 'Away from Home…', click: fromAway }] : []),
       ],
     },
     { role: 'windowMenu' },

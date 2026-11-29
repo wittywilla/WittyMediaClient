@@ -365,7 +365,7 @@
   "awayStop": "Stop connecting away from home",
   "awayStopConfirm": "This device comes off your server's list and stops adding itself to it. You can turn it back on here.",
   "awayReadyHint": "This device is on your server's list. Away from home it finds the server by itself, and you stay signed in. A connection through a relay is always said to be one.",
-  "awaySetUpHint": "Turn on peer-to-peer connections on your server, under Remote access. This device adds itself to the list the next time it is at home and signed in.",
+  "awaySetUpHint": "On your server, turn on Use this server away from home, under Remote access. This device adds itself to the list the next time it is at home and signed in.",
   "awayOnly": "Reached away from home",
   "awayAtHome": "That server is on this network. Choose it from the list instead.",
   "awayNotHere": "This device can't connect away from home.",
@@ -765,5 +765,5 @@
   "joinStepInvite": "This device couldn't show your server the invite: {why}",
   "joinStepConnect": "Your server added this device to its list, but this device can't reach it from here: {why}",
   "joinStepSignIn": "Your server added this device to its list, but signing in didn't work: {why}",
-  "joinNoPath": "no way through to it was found. If your server runs in Docker, its peer-to-peer port has to be published too (its Connect a device card says which). On the same network as the server, its QR code works without that."
+  "joinNoPath": "no way through to it was found. If your server runs in Docker, its port for connections away from home has to be published too (its Connect a device card says which). On the same network as the server, its QR code works without that."
 }
