@@ -82,7 +82,7 @@ struct SDUIPageScreen: View {
             .task(id: "\(store.refreshAfter)|\(store.answeredAt.timeIntervalSince1970)|\(scenePhase == .active)") {
                 guard scenePhase == .active, store.refreshAfter > 0 else { return }
                 let wait = max(0, store.answeredAt.addingTimeInterval(TimeInterval(store.refreshAfter)).timeIntervalSinceNow)
-                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                if wait > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait)) }
                 guard !Task.isCancelled, scenePhase == .active else { return }
                 await store.refresh(center, quietly: true)
             }

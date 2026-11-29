@@ -523,7 +523,7 @@ public enum GameWords {
 
     /// "2 h 5 min", or "12 min", as the website says it.
     public static func played(_ seconds: Double) -> String {
-        let total = max(0, Int(seconds))
+        let total = max(0, Pause.whole(seconds) ?? 0)
         let hours = total / 3600
         let minutes = Int((Double(total % 3600) / 60).rounded())
         return hours > 0 ? "\(hours) h \(minutes) min" : "\(max(1, minutes)) min"

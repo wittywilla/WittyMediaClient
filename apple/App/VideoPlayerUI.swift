@@ -259,7 +259,7 @@ struct VideoPlayerView: View {
         .task(id: "\(shown)|\(lastTouch.timeIntervalSince1970)|\(clock.playing)|\(panel == nil)|\(view.hideAfter)") {
             // The website hides them after the chosen time while playing, and not while paused.
             guard shown, clock.playing, panel == nil, view.hideAfter > 0 else { return }
-            try? await Task.sleep(nanoseconds: UInt64(view.hideAfter * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(view.hideAfter))
             guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : .easeOut(duration: Tokens.Motion.appear)) { shown = false }
         }

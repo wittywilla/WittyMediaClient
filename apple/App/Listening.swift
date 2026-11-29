@@ -404,7 +404,7 @@ final class Listening: ObservableObject {
         sleepTask = nil
         guard case .at(let when) = sleep else { return }
         sleepTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(max(0, when.timeIntervalSinceNow) * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(max(0, when.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
             self.pause()
             self.sleep = nil
@@ -520,7 +520,7 @@ final class Listening: ObservableObject {
         if handoffTask == nil, left <= crossing + 1.5, ready.item.status == .readyToPlay {
             let wait = max(0, left - crossing - 0.025)
             handoffTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
                 guard !Task.isCancelled, let self else { return }
                 self.handoffTask = nil
                 self.handOff(crossing)
@@ -857,7 +857,7 @@ final class Listening: ObservableObject {
             let play = wantsToPlay
             retryTask?.cancel()
             retryTask = Task { [weak self] in
-                if recovery == .waitThenNewStream { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                if recovery == .waitThenNewStream { try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait)) }
                 guard !Task.isCancelled, let self, run == self.generation else { return }
                 self.open(startSec: place, play: play)
             }
@@ -951,7 +951,7 @@ final class Listening: ObservableObject {
         savingTask?.cancel()
         savingTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(PlaybackClock.saveEverySeconds * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(PlaybackClock.saveEverySeconds))
                 guard !Task.isCancelled, let self else { return }
                 self.budget.played(seconds: PlaybackClock.saveEverySeconds)
                 if let track = self.queue.now, track.keepsPlace { _ = self.report(track, positionSec: self.positionSec(), reachedEnd: false) }

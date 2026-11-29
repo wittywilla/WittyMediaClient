@@ -75,7 +75,7 @@ final class DevicePairing: ObservableObject {
         while !Task.isCancelled {
             let until = shown?.pinExpiresAt ?? 0
             let wait = max(0.3, Double(until) - Date().timeIntervalSince1970 + 0.3)
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
             guard !Task.isCancelled, shown?.sessionId == session else { return }
             if let next = try? await client.securePairPin(session: session, secret: secret), shown?.sessionId == session {
                 shown?.pin = PairRules.digits(next.pin)
@@ -91,7 +91,7 @@ final class DevicePairing: ObservableObject {
         var wait = started.intervalSec
         while !Task.isCancelled {
             do {
-                try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                try await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
                 let state: PairPollState
                 if let session = started.sessionId {
                     state = try await client.securePairPoll(session: session, secret: started.deviceSecret)

@@ -188,8 +188,8 @@ public struct ActivityTasks: Decodable, Equatable {
                 return total > 0 ? "\(ActivityWords.bytes(done)) of \(ActivityWords.bytes(total))" : done > 0 ? ActivityWords.bytes(done) : ""
             }
             let unit = (self.unit ?? "").isEmpty ? "" : " \(self.unit!)"
-            if total > 0 { return "\(Int(done).formatted()) of \(Int(total).formatted())\(unit)" }
-            return done > 0 ? "\(Int(done).formatted())\(unit)" : ""
+            if total > 0 { return "\((Pause.whole(Double(done)) ?? 0).formatted()) of \((Pause.whole(Double(total)) ?? 0).formatted())\(unit)" }
+            return done > 0 ? "\((Pause.whole(Double(done)) ?? 0).formatted())\(unit)" : ""
         }
     }
     public let access: Access?
@@ -209,7 +209,7 @@ public struct ActivityTasks: Decodable, Equatable {
         if going > 0 { parts.append("\(going) running") }
         if paused > 0 { parts.append("\(paused) paused") }
         if queued > 0 { parts.append("\(queued) waiting") }
-        if percent >= 0, going > 0 { parts.append("\(Int(percent.rounded()))% done") }
+        if percent >= 0, going > 0 { parts.append("\(min(100, Pause.whole(percent.rounded()) ?? 0))% done") }
         if unseenProblems > 0 { parts.append("\(unseenProblems) failed") }
         return parts.isEmpty ? "Activity: nothing going on" : "Activity: \(parts.joined(separator: ", "))"
     }
