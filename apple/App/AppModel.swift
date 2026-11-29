@@ -609,6 +609,14 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// A code that server showed signed this device in there (EnterCode.swift): the server, with the key it proved, is
+    /// opened and the sign-in kept as every other is.
+    func signedIn(byCode checked: SavedServer, token: String) {
+        forgetSignIn()
+        openServer(checked)
+        signedIn(token: token)
+    }
+
     /// On to signing in, for a server that has been checked.
     func signIn(to opening: SavedServer, way: SignInWay = .usual) {
         forgetSignIn()
