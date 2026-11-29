@@ -28,6 +28,9 @@ concurrency:
 env:
   SMOKE_MODULE_REF: ${{ github.base_ref || github.ref_name }}
 
+# A pull request runs a light set: each app's unit tests, the desktop checks and one phone smoke. The rest (other systems'
+# packages, FreeBSD, Flatpak and Snap, the TV smoke, installing over the last release) runs after the merge, by hand,
+# or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -73,6 +76,7 @@ jobs:
 
   desktop:
     needs: server
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -149,22 +153,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - kind: phone
-            image: google_apis
-            arch: x86_64
-            profile: pixel_6
-            # Off, a never-ending animation redraws every frame, and uiautomator never sees the phone's Home settle.
-            animations: true
-            # SwiftShader through ANGLE: plain swiftshader_indirect took the emulator down when the games web view
-            # opened, and guest drawing was too slow to use.
-            gpu: swangle_indirect
-          - kind: tv
-            image: android-tv
-            arch: x86
-            profile: tv_1080p
-            animations: false
-            gpu: swiftshader_indirect
+        # The phone on a pull request; the TV as well after the merge. Phone: SwiftShader through ANGLE (plain
+        # swiftshader_indirect took the emulator down when the games web view opened), and animations on (off, a
+        # never-ending animation redraws every frame and uiautomator never sees the phone's Home settle).
+        include: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) && '[{"kind":"phone","image":"google_apis","arch":"x86_64","profile":"pixel_6","animations":true,"gpu":"swangle_indirect"},{"kind":"tv","image":"android-tv","arch":"x86","profile":"tv_1080p","animations":false,"gpu":"swiftshader_indirect"}]' || '[{"kind":"phone","image":"google_apis","arch":"x86_64","profile":"pixel_6","animations":true,"gpu":"swangle_indirect"}]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
