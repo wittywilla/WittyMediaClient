@@ -62,6 +62,27 @@ cd apple && swift test --package-path WittyKit && xcodegen generate && open Witt
   an admin finishing at `/setup/update`. As an admin: also "Finish setup on a computer", a QR code a phone can scan,
   and the address. On Apple TV: focus starts on Check again, the remote reaches both buttons and nothing else, and the
   QR code scans from across the room. Choose another server goes to the list of servers.
+- [ ] **10. Touch in the iPhone and iPad player (#209, PR #210).** Play a film: one tap shows the controls, the next
+  hides them, and neither pauses; a quick double tap on the left third goes back 10 s, on the right third on 10 s; with
+  the audio or subtitle panel open a tap closes it. VoiceOver: the play button still plays and pauses.
+- [ ] **11. A call during a film (#209).** On a real iPhone, play, then call it from another phone and hang up: the film
+  plays on. Pause, call, hang up: it stays paused. Play, press Home (no picture in picture), call, hang up: no sound
+  until the app is opened. Same in a watch party: the others follow.
+- [ ] **12. Apple TV live TV (#209).** Start over a programme on a library channel, press Up: the next channel plays live,
+  On 30 and Back 10 work, and the server's dashboard shows no leftover start-over stream. Pause a tuner channel for a
+  minute, press Play/Pause: it plays on from where it paused (not live). Pause, press Home, come back: still paused.
+  Near a programme's end, open the Dock after it ends: Start over isn't offered until the banner shows the next one.
+- [ ] **13. Found by reading on the iPhone, iPad and Apple TV, not fixed (#209): confirm on a device, then fix.**
+  (a) Picture in picture: start it from the full player, then press Back or Mini player: does the floating window close?
+  Tapping its "back to app" after leaving the player: does it reopen the player? (b) Music from the mini player while
+  a video plays in the dock: are both heard, and which does the lock screen show? (c) Video in the dock: does Control
+  Center still show it and do AirPods' presses work? (d) A server page's own player: does a left-edge drag on its scrub
+  bar go back out of the page? Does the screen stay awake on a paused page or on settings? (e) Away from home, play a
+  video on a server page, press Home and come back: does the page reload and lose its place? (f) Turn the phone by
+  hand during a film, then press Rotate: does it ask for the way it already is? (g) iPad: upside-down and Split View.
+  (h) Apple TV with a TV remote's channel buttons (HDMI-CEC): do they change channel? (i) On a lineup of more than 500
+  channels, on channel 600 press Left: does the list open on it? (j) Choose a Filter in the guide, watch, change
+  channel, press Back: is the channel watched highlighted?
 - [ ] **8. Found by reading, not fixed (#183): check on a device and fix in WittyKit where the logic can go there.**
   (a) Play a film on an iPhone, press Home at once, turn on Airplane Mode before the app is suspended, open it again
   later: is the place kept? `PlayerScreen.swift` `sceneChanged` sends it without asking for background time and keeps
