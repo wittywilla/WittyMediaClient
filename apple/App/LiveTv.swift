@@ -45,6 +45,22 @@ final class LiveTv: ObservableObject {
     private var watchers: [NSKeyValueObservation] = []
     private var clock: Timer?
 
+    // Auto quality and the tune-in fix, as the website's (WittyKit's LiveAuto.swift).
+    /// The quality the live channel on now was tuned with: leaving it names it, as it may be a stream of its own.
+    private var tunedQuality = ""
+    private var autoChangedAt = Date()
+    private var stallTimes: [Date] = []
+    private var played = false
+    private var autoTimer: Timer?
+    private var guardTimer: Timer?
+    private var guardPrev: StallGuard.Sample?
+    private var guardState = StallGuard.State()
+    private var mutedBeforeGuard = false
+    /// New pictures seen, counted from the item's video output.
+    private var frames = 0
+    private var videoOutput: AVPlayerItemVideoOutput?
+    private var stallObserver: NSObjectProtocol?
+
     private init() {
         player.automaticallyWaitsToMinimizeStalling = true
         watchers.append(player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
@@ -52,11 +68,96 @@ final class LiveTv: ObservableObject {
             Task { @MainActor in
                 guard let self else { return }
                 self.playing = on
+                if on { self.played = true }
                 if on, self.state == .tuning { self.state = .playing }
             }
         })
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.measure() }
+        }
+        autoTimer = Timer.scheduledTimer(withTimeInterval: LiveAuto.lookEverySec, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.lookAuto() }
+        }
+        guardTimer = Timer.scheduledTimer(withTimeInterval: StallGuard.lookEverySec, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.lookGuard() }
+        }
+    }
+
+    /// A new stream: its pictures are counted, its stalls noted, and the guard starts again.
+    private func attach(_ item: AVPlayerItem) {
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        item.add(output)
+        videoOutput = output
+        frames = 0
+        guardPrev = nil
+        if guardState.silenced { player.isMuted = mutedBeforeGuard }
+        guardState = StallGuard.State()
+        played = false
+        stallTimes = []
+        autoChangedAt = Date()
+        if let stallObserver { NotificationCenter.default.removeObserver(stallObserver) }
+        stallObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.played else { return }
+                self.stallTimes.append(Date())
+            }
+        }
+    }
+
+    /// Auto quality: a step down when the stream needs more than the link gives or keeps stalling, up a step once the
+    /// link has had room for a while. Live only: a programme from its start is a stream of the viewer's own.
+    private func lookAuto() {
+        guard fromStart == nil, shiftFrom == nil, !key.isEmpty, state == .playing,
+              let event = player.currentItem?.accessLog()?.events.last else { return }
+        let now = Date()
+        stallTimes.removeAll { now.timeIntervalSince($0) > LiveAuto.stallWindowSec }
+        let stream = event.indicatedBitrate > 0 ? event.indicatedBitrate : max(0, event.averageVideoBitrate) + max(0, event.averageAudioBitrate)
+        let look = LiveAuto.Look(streamBps: stream, linkBps: max(0, event.observedBitrate), samples: event.numberOfMediaRequests,
+                                 stalls: stallTimes.count, sinceChangeSec: now.timeIntervalSince(autoChangedAt))
+        let defaults = UserDefaults.standard
+        let step = LiveAuto.startStep(saved: LiveAuto.savedStep(defaults), via: LiveAuto.lastVia(defaults))
+        let say = LiveAuto.say(step: step, look)
+        guard say != .keep else { return }
+        let to = LiveAuto.next(step, say)
+        let why = say == .up ? "room on the link" : look.stalls >= LiveAuto.stalls ? "stalls" : "the link"
+        ClientLog.shared.info("tv", "Auto quality: \(LiveAuto.words(step)) to \(LiveAuto.words(to)), for \(why)")
+        LiveAuto.save(step: to, defaults)
+        autoChangedAt = now
+        let channel = key, was = tunedQuality
+        tuning?.cancel()
+        tuning = Task {
+            await tune(channel)
+            // The stream it was on was one of its own: left once the new one is asked for.
+            if channel == self.key, self.tunedQuality != was { try? await self.client.leaveChannel(channel, viewer: self.viewer, quality: was) }
+        }
+    }
+
+    /// The tune-in fix: a picture standing still while the sound plays on is silenced, then sought to where the
+    /// clock is, which starts both again together. Only on a stream with a picture.
+    private func lookGuard() {
+        guard let item = player.currentItem, let output = videoOutput, !key.isEmpty else {
+            guardPrev = nil
+            return
+        }
+        let time = item.currentTime()
+        if output.hasNewPixelBuffer(forItemTime: time), output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil { frames += 1 }
+        let t = CMTimeGetSeconds(time)
+        guard t.isFinite else { return }
+        let ready = item.status == .readyToPlay && player.timeControlStatus == .playing && item.presentationSize.width > 0
+        let now = StallGuard.Sample(t: t, frames: frames, paused: player.timeControlStatus == .paused, ready: ready)
+        let r = StallGuard.step(guardPrev, now, guardState)
+        guardPrev = now
+        guardState = r.state
+        switch r.step {
+        case .none: break
+        case .silence:
+            mutedBeforeGuard = player.isMuted
+            player.isMuted = true
+        case .seek:
+            ClientLog.shared.info("tv", "The picture stood still with the sound playing: sought to put it right (\(guardState.fixes) of \(StallGuard.maxFixes))")
+            player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        case .restore:
+            player.isMuted = mutedBeforeGuard
         }
     }
 
@@ -173,7 +274,8 @@ final class LiveTv: ObservableObject {
     /// On a library channel it is this viewer's own stream of the channel from `from` (the programme's start if nil).
     func watchFromStart(_ key: String, _ programme: GuideProgramme, client: WittyClient, from: Int64? = nil) {
         self.client = client
-        let was = self.key, wasShift = shiftFrom != nil
+        let was = self.key, wasShift = shiftFrom != nil, wasQuality = wasShift ? "" : tunedQuality
+        tunedQuality = ""
         let shift = TimeShiftRules.isLibrary(key) ? (from ?? programme.start) : nil
         self.key = key
         fromStart = programme
@@ -188,7 +290,7 @@ final class LiveTv: ObservableObject {
         player.replaceCurrentItem(with: nil)
         tuning = Task {
             // A start-over stream replaced by one from a new moment is replaced by the server itself.
-            if !was.isEmpty, !(wasShift && shift != nil && was == key) { try? await client.leaveChannel(was, viewer: viewer, shift: wasShift) }
+            if !was.isEmpty, !(wasShift && shift != nil && was == key) { try? await client.leaveChannel(was, viewer: viewer, shift: wasShift, quality: wasQuality) }
             await tune(key, from: programme)
         }
     }
@@ -218,6 +320,7 @@ final class LiveTv: ObservableObject {
         player.pause()
         player.replaceCurrentItem(with: nil)
         if !key.isEmpty { leave(key, shift: shiftFrom != nil) }
+        tunedQuality = ""
         key = ""
         fromStart = nil
         shiftFrom = nil
@@ -264,8 +367,8 @@ final class LiveTv: ObservableObject {
     }
 
     private func leave(_ key: String, shift: Bool = false) {
-        let leaving = client, name = viewer
-        Task { try? await leaving.leaveChannel(key, viewer: name, shift: shift) }
+        let leaving = client, name = viewer, quality = shift ? "" : tunedQuality
+        Task { try? await leaving.leaveChannel(key, viewer: name, shift: shift, quality: quality) }
     }
 
     private func tune(_ key: String, from programme: GuideProgramme? = nil) async {
@@ -278,7 +381,17 @@ final class LiveTv: ObservableObject {
                 } else if let programme {
                     tuned = try await client.catchup(key, start: programme.start, end: programme.end, viewer: viewer)
                 } else {
-                    tuned = try await client.tune(key, viewer: viewer)
+                    let quality = LiveAuto.choice(UserDefaults.standard)
+                    tuned = try await client.tune(key, viewer: viewer, quality: quality)
+                    if Task.isCancelled || key != self.key || programme != fromStart || shift != shiftFrom { return }
+                    // A first tune on a device that has learnt nothing: reached peer to peer, it starts lower. The
+                    // server only says so in its answer, so it is asked again once, at that step.
+                    LiveAuto.note(via: tuned.quality?.via, UserDefaults.standard)
+                    if LiveAuto.retuneLower(via: tuned.quality?.via ?? "", asked: quality, UserDefaults.standard) {
+                        try? await client.leaveChannel(key, viewer: viewer, quality: quality)
+                        continue
+                    }
+                    tunedQuality = quality
                 }
                 if Task.isCancelled || key != self.key || programme != fromStart || shift != shiftFrom { return }
                 guard let address = tuned.streamUrl ?? tuned.url, let url = client.mediaURL(address) else {
@@ -288,7 +401,9 @@ final class LiveTv: ObservableObject {
                 info = tuned
                 heardAt = Date()
                 timeline = tuned.timeline
-                player.replaceCurrentItem(with: AwayCookie.playerItem(url))
+                let item = AwayCookie.playerItem(url)
+                attach(item)
+                player.replaceCurrentItem(with: item)
                 player.play()
                 return
             } catch let problem as APIError where problem.status == 503 {
@@ -321,7 +436,7 @@ final class LiveTv: ObservableObject {
     /// Asks again what's on, when the programme on the banner has ended.
     func refreshInfo() async {
         // From the start, what's on is the programme chosen: asking would start the live stream instead.
-        guard fromStart == nil, !key.isEmpty, let fresh = try? await client.tune(key, viewer: viewer) else { return }
+        guard fromStart == nil, !key.isEmpty, let fresh = try? await client.tune(key, viewer: viewer, quality: tunedQuality) else { return }
         if fresh.key == nil || fresh.key == key { info = fresh }
     }
 }
