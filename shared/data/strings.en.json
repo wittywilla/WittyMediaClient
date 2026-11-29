@@ -21,6 +21,7 @@
   "errUnreachable": "Can't reach a server there. Check the address, and that WittyMediaServer is running and this device is on the same network.",
   "errNotServer": "Something answered at that address, but it isn't WittyMediaServer.",
   "errLost": "Lost contact with your server. Check that it is running, then try again.",
+  "errLostWatching": "Lost contact with your server. It opens again by itself as soon as it answers.",
   "changeServer": "Change server",
   "openLogs": "Open logs folder",
   "setupNeededTitle": "This server isn't set up yet",
