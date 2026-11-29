@@ -164,6 +164,9 @@ object LiveTv {
                 override fun onPlayerError(error: PlaybackException) {
                     if (key.isEmpty()) return
                     if (com.wittywilla.wittymediaclient.player.ScreenTimeWatch.playbackFailed(error)) return // this profile's time is up: the notice says so
+                    // A live channel whose pieces don't come in time over this link: Auto goes a step down and tunes
+                    // again, as a stall would have it, rather than give up while there is a lower step to try.
+                    if (stepDownAfter(error)) return
                     why = "This channel can't be played right now."
                     state = State.Failed
                 }
@@ -448,6 +451,18 @@ object LiveTv {
                 begin(key, null, changingStep = true)
             }
         }
+    }
+
+    // True when a network error on a live channel was taken as a reason for a lower step (and the channel tuned again).
+    private fun stepDownAfter(error: PlaybackException): Boolean {
+        if (key.isEmpty() || fromStart != null || shiftFrom != null) return false
+        if (error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT && error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) return false
+        val step = currentStep()
+        if (step >= LiveAuto.LADDER.size - 1) return false
+        ClientLog.info("tv", "Auto quality: step $step to ${step + 1} (the link: a piece didn't come in time) over ${lastLink()}")
+        saveStep(step + 1)
+        begin(key, null, changingStep = true)
+        return true
     }
 
     // MARK: the picture's guard (LiveGuard.kt)
