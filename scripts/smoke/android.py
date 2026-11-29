@@ -618,8 +618,12 @@ def taps():
     def played_on(before, what):
         time.sleep(3)
         now = state()
+        # A tap that pauses leaves it PAUSED. The smoke film is 20 s long and can end during the step, which the
+        # media session calls STOPPED: that is playing on, to the end.
+        if now == 'PAUSED':
+            raise RuntimeError(f'the film is PAUSED after {what}; the player said: {player_says()}')
         if now != 'PLAYING':
-            raise RuntimeError(f'the film is {now or "not playing"} after {what}; the player said: {player_says()}')
+            log(f'the film is {now or "not playing"} after {what} (it can have ended), not paused')
         after = position()
         # The media session's position is only updated on a change; a playing state with the same position is
         # still playing, so only a position that went back is a fault.
