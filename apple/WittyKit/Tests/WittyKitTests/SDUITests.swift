@@ -647,6 +647,15 @@ final class SDUITests: XCTestCase {
         return SDUICache(folder: folder)
     }
 
+    func testAKeptAnswerIsDecodedOrIsNothing() {
+        let cache = tempCache()
+        XCTAssertNil(cache.decoded("catalog", as: [String].self), "nothing kept")
+        cache.write("catalog", etag: "e1", body: Data(#"["a","b"]"#.utf8))
+        XCTAssertEqual(cache.decoded("catalog", as: [String].self), ["a", "b"])
+        cache.write("catalog", etag: "e2", body: Data("not json".utf8))
+        XCTAssertNil(cache.decoded("catalog", as: [String].self), "kept but unreadable")
+    }
+
     func testAPageIsAskedForWithTheDeviceAndKeptWithItsETag() async throws {
         let body = Self.page.replacingOccurrences(of: "\n", with: " ")
         let server = try stand { request in

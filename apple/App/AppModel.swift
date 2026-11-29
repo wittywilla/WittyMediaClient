@@ -685,6 +685,9 @@ final class AppModel: ObservableObject {
     func start() async {
         guard !started else { return }
         started = true
+        // Woken before the first unlock after a restart, the sign-in can't be read yet: wait for it, rather than
+        // taking "nothing read" for "signed out".
+        await Keychain.readable()
         #if DEBUG
         if await startForTests() { return }
         #endif

@@ -3,6 +3,9 @@
 import Foundation
 import Security
 import WittyKit
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// The sign-in, and the key of the server it belongs to. Keeping the two together here means that
 /// rewriting the app's plain settings can't point the token at another server.
@@ -64,6 +67,27 @@ enum Keychain {
         return status
     }
 
+    /// Before the first unlock after a restart, an app woken in the background can't read the keychain. What it reads
+    /// then is nothing, which isn't the same as no sign-in.
+    static var locked: Bool {
+        var q = query(tokenAccount, modern: kinds[0])
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: AnyObject?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecInteractionNotAllowed
+    }
+
+    /// Waits until the keychain can be read: at once, nearly always; after a restart, until the first unlock.
+    @MainActor static func readable() async {
+        #if canImport(UIKit)
+        guard locked else { return }
+        ClientLog.shared.info("keychain", "Waiting for the first unlock to read the sign-in")
+        for await _ in NotificationCenter.default.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification) {
+            if !locked { return }
+        }
+        #endif
+    }
+
     /// The status of the last save that failed (errSecSuccess after one that didn't), for the words to show.
     private(set) static var lastFailure: OSStatus = errSecSuccess
 
@@ -105,7 +129,10 @@ enum Keychain {
                 let status = SecItemDelete(query(account, modern: modern) as CFDictionary)
                 // Asking a Mac's modern keychain with no entitlement fails too, and has nothing in it.
                 if status != errSecSuccess, status != errSecItemNotFound, status != errSecMissingEntitlement {
-                    ClientLog.shared.warn("keychain", "\(what) couldn't be removed: \(status)")
+                    // Left as it was, a sign-out would sign in again next time: it is written over with nothing
+                    // instead, which reads as no sign-in.
+                    let wiped = SecItemUpdate(query(account, modern: modern) as CFDictionary, [kSecValueData as String: Data()] as CFDictionary)
+                    ClientLog.shared.warn("keychain", "\(what) couldn't be removed: \(status); written over: \(wiped)")
                 }
             }
         }

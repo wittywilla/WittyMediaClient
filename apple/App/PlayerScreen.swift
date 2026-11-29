@@ -591,10 +591,19 @@ final class PlaybackModel: ObservableObject {
     }
 
     /// In its own task: the last save happens as the screen is leaving.
-    private func save() {
+    /// `leaving`: the app is going to the background, so the system is asked for the time to send it first.
+    private func save(leaving: Bool = false) {
         guard let client, let at = clock.saveable, let duration = stream?.durationSec ?? item?.runtimeSec else { return }
         let id = id
+        #if canImport(UIKit)
+        let time = leaving ? BackgroundTime("Keep the place in the film") : nil
+        Task {
+            try? await client.saveProgress(id, positionSec: at, durationSec: duration)
+            time?.end()
+        }
+        #else
         Task.detached { try? await client.saveProgress(id, positionSec: at, durationSec: duration) }
+        #endif
     }
 
     /// Past the end, which is what makes it count as watched.
@@ -613,7 +622,7 @@ final class PlaybackModel: ObservableObject {
     func sceneChanged(_ phase: ScenePhase) {
         guard active, phase != .active else { return }
         clock.tick(playerSeconds: player.currentTime().seconds, offset: stream?.offset ?? 0, playing: false)
-        save()
+        save(leaving: true)
         #if !os(macOS)
         if phase == .background, !inPictureInPicture { player.pause() }
         #endif
