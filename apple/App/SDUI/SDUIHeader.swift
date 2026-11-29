@@ -119,7 +119,7 @@ struct SDUIHeroView: View {
         .task(id: "\(seconds)|\(held)|\(onScreen)|\(still)|\(slides.count)") {
             guard seconds > 0, !held, onScreen, !still, slides.count > 1 else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(seconds))
                 if Task.isCancelled { return }
                 step(1)
             }

@@ -50,7 +50,7 @@ final class ServerRemovals: ObservableObject {
         held = removal
         let wait = seconds
         clock = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
             guard !Task.isCancelled else { return }
             self?.finish()
         }
@@ -154,8 +154,6 @@ extension AppModel {
             recent = tidy.list
         }
         for move in tidy.moves { follow(move) }
-        // Kept by an earlier version, which counted a server never reached from that day; nothing uses it now.
-        defaults.removeObject(forKey: "recentSince")
         sweep()
     }
 

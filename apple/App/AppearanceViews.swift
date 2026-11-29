@@ -253,10 +253,11 @@ struct LookChooserView: View {
     }
 }
 
-/// The first-connect chooser and the "setup required" screen, over the whole app.
+/// The first-connect chooser, the "setup required" screen and the wait after an update, over the whole app.
 struct FirstRunLayers: ViewModifier {
     @EnvironmentObject private var model: AppModel
     @State private var setup: SetupRequired?
+    @State private var postUpdate: PostUpdate?
     @State private var seenTick = 0
 
     private var seenKey: String { "lookSeen|\(model.client.base)|\(model.user?.id ?? 0)" }
@@ -270,7 +271,11 @@ struct FirstRunLayers: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                if let setup {
+                if let postUpdate {
+                    PostUpdateView(wait: postUpdate, done: { self.postUpdate = nil },
+                                   other: { self.postUpdate = nil; model.stage = .connect(message: "") })
+                        .transition(.opacity)
+                } else if let setup {
                     SetupRequiredView(address: setup.url.isEmpty ? model.client.base + "/setup" : setup.url,
                                       retry: { Task { await recheck() } }, back: { self.setup = nil; model.stage = .connect(message: "") },
                                       backTitle: "Choose another server")
@@ -286,6 +291,17 @@ struct FirstRunLayers: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .wittySetupRequired)) { note in
                 guard (note.userInfo?["base"] as? String) == model.client.base else { return }
                 setup = SetupRequired(url: (note.userInfo?["url"] as? String) ?? "")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .wittyPostUpdate)) { note in
+                guard (note.userInfo?["base"] as? String) == model.client.base, postUpdate == nil else { return }
+                postUpdate = PostUpdate(server: (note.userInfo?["server"] as? String) ?? "", finishAt: (note.userInfo?["finishAt"] as? String) ?? "")
+            }
+            // On opening a server, and on signing in to it: whether it is waiting after an update.
+            .task(id: "\(model.client.base)|\(model.stage == .browsing)") {
+                let asking = model.client
+                guard !asking.base.isEmpty, postUpdate == nil, let caps = try? await asking.capabilities(),
+                      asking.base == model.client.base else { return }
+                postUpdate = PostUpdate.from(caps)
             }
     }
 

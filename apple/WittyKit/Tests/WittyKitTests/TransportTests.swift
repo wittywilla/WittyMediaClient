@@ -9,7 +9,7 @@ import XCTest
 
 /// What the client does over real connections, against a stand-in server on this machine.
 final class TransportTests: XCTestCase {
-    private let goodCaps = #"{"server":"WittyMediaServer","version":"0.6.0-alpha","apiVersion":1,"apiRevision":5,"apiVersions":[1],"setupRequired":false,"features":["pairing"]}"#
+    private let goodCaps = #"{"server":"WittyMediaServer","version":"0.6.0-alpha","apiVersion":1,"apiRevision":20,"apiVersions":[1],"setupRequired":false,"features":["pairing"]}"#
     private let goodStatus = #"{"name":"WittyMediaServer","version":"0.6.0-alpha","setupRequired":false,"theme":"dark"}"#
 
     private func server(_ respond: @escaping @Sendable (StandInServer.Request) -> Data) throws -> StandInServer {
@@ -33,7 +33,7 @@ final class TransportTests: XCTestCase {
     }
 
     func testAServerBelowTheRevisionIsToldToUpdate() async throws {
-        let old = goodCaps.replacingOccurrences(of: #""apiRevision":5"#, with: #""apiRevision":4"#)
+        let old = goodCaps.replacingOccurrences(of: #""apiRevision":20"#, with: #""apiRevision":19"#)
         let stand = try serving(caps: old)
         let result = await WittyClient.probe(stand.address, appVersion: "0.2.0")
         XCTAssertEqual(result, .failed("server-old"))

@@ -26,13 +26,31 @@ public enum PeerConnect {
         return text.allSatisfy { base58.contains($0) }
     }
 
-    /// An invite link: `wittymedia://p2p/<server ID>?s=<secret>&n=<name>&a=<address>…`.
-    /// Nothing in it is believed further than this: the ID is what gets dialled and proved.
+    /// An invite link: `wittymedia://p2p/<server ID>?s=<secret>&n=<name>&a=<address>…&h=<home>&c=<code>`.
+    /// Nothing in it is believed further than this: the ID is what gets dialled and proved. `h` and `c` (from 0.8.5,
+    /// in the QR code under Connect a device) are the web address the server's page was opened at and the code beside
+    /// the QR code: a device at home asks there with the code first (`WebJoin`), where the server has to prove it made
+    /// the code. Both or neither.
     public struct Invite: Equatable, Sendable {
         public let serverID: String
         public let secret: String
         public let name: String
         public let hints: [String]
+        /// "" when the link has none.
+        public var home: String = ""
+        /// The code, cleaned (`WebJoin.clean`); "" when the link has none.
+        public var code: String = ""
+    }
+
+    /// A web address fit for an invite's `h`: http or https, a host and maybe a port, nothing else (the server's
+    /// p2p.InviteHome). "" when it isn't one.
+    public static func inviteHome(_ text: String) -> String {
+        guard text.count <= 200, let u = URLComponents(string: text), let scheme = u.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", let host = u.host, !host.isEmpty,
+              u.user == nil, u.password == nil, u.query == nil, u.fragment == nil,
+              u.percentEncodedPath.isEmpty || u.percentEncodedPath == "/" else { return "" }
+        let shownHost = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
+        return scheme + "://" + shownHost + (u.port.map { ":\($0)" } ?? "")
     }
 
     public static func invite(from text: String) -> Invite? {
@@ -44,7 +62,15 @@ public enum PeerConnect {
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
         guard isID(id), (16...64).contains(secret.count), secret.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
         let name = shownName(items.first { $0.name == "n" }?.value ?? "", limit: 80)
-        return Invite(serverID: id, secret: secret, name: name, hints: hints(items.filter { $0.name == "a" }.compactMap(\.value)))
+        var invite = Invite(serverID: id, secret: secret, name: name, hints: hints(items.filter { $0.name == "a" }.compactMap(\.value)))
+        // Both or neither: an address with no code, or a code with nowhere to use it, is no use.
+        let home = inviteHome(items.first { $0.name == "h" }?.value ?? "")
+        let code = WebJoin.clean(items.first { $0.name == "c" }?.value ?? "")
+        if !home.isEmpty, !code.isEmpty {
+            invite.home = home
+            invite.code = code
+        }
+        return invite
     }
 
     /// A name that came in a link, fit to show: no control characters, and none of the invisible
@@ -149,13 +175,13 @@ public enum PeerConnect {
         /// with what it allows, so a smaller picture has its reason in sight.
         public var words: String {
             switch path {
-            case .local: return "Peer to peer · same network"
-            case .direct: return "Peer to peer · direct"
+            case .local: return "Private connection · same network"
+            case .direct: return "Private connection · direct"
             case .relayed:
-                guard community == true else { return "Peer to peer · connecting directly…" }
-                return relayLimits.isEmpty ? "Peer to peer · through a relay" : "Peer to peer · through a relay · \(relayLimits)"
-            case .offline: return "Peer to peer · reconnecting…"
-            case .connecting: return "Peer to peer · connecting…"
+                guard community == true else { return "Private connection · connecting directly…" }
+                return relayLimits.isEmpty ? "Private connection · through a relay" : "Private connection · through a relay · \(relayLimits)"
+            case .offline: return "Private connection · reconnecting…"
+            case .connecting: return "Private connection · connecting…"
             }
         }
     }

@@ -18,7 +18,7 @@ Steps, in order (name some to run only those):
   away       the server's address stops answering (the emulator's firewall): the app comes back
              peer to peer, still signed in
   game       from away, WittyPlay's Adjustris starts and the server sends this device its frames
-  link       a fresh app, still away: Join with a link or code, the invite link pasted, signed in
+  link       a fresh app, still away: Paste an invite link, the invite link pasted, signed in
   connecting the same on a slow network: from the link to signing in the app stays on the connecting screen and
              never shows the list of servers or the link's screen in between (#173)
 
@@ -333,6 +333,23 @@ def game_frames(since):
     log('game', sid, seen)
     return seen if all(seen.values()) else None
 
+def save_logcat(path):
+    """The device's log and what has the focus, kept beside a failed step's picture (WittyMediaClient#218)."""
+    try:
+        with open(path, 'w', errors='replace') as f:
+            f.write(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; dumpsys activity top | head -40', check=False))
+            f.write('\n----- logcat -----\n')
+            f.write(subprocess.run(['adb', 'logcat', '-d', '-t', '3000'], capture_output=True, text=True, errors='replace', timeout=60).stdout)
+    except Exception as e:  # noqa: BLE001
+        log('no logcat:', e)
+
+
+def routes():
+    """The screens the app has shown since the log was last cleared, in order (a debug build logs them: App.kt)."""
+    out = subprocess.run(['adb', 'logcat', '-d', '-s', 'WittyRoute:I'], capture_output=True, text=True, errors='replace', timeout=60).stdout
+    return [l.rsplit(': ', 1)[-1].strip() for l in out.splitlines() if 'WittyRoute' in l and ': ' in l]
+
+
 def step(name, fn):
     global n, log_file
     if only and name.split(':')[0] not in only:
@@ -353,6 +370,7 @@ def step(name, fn):
                 f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
         except Exception:  # noqa: BLE001
             pass
+        save_logcat(base + '-first-try-logcat.txt')
         print(f'android {kind}: {name}: failed once ({str(e)[:160]}); trying again', flush=True)
         try:
             fn()
@@ -367,6 +385,7 @@ def step(name, fn):
     log('on screen:', texts()[:40])
     print('::endgroup::', flush=True)
     if err:
+        save_logcat(base + '-logcat.txt')
         log('FAILED:', err)
         print(f'FAIL  android {kind}: {name}: {err}', flush=True)
         print(f'::error title=Smoke Android {kind}: {name}::{str(err)[:300]} (picture: {os.path.basename(base)}.png)', flush=True)
@@ -628,9 +647,12 @@ def link():
     link = inv['link']
     log('link for', link.split('?')[0])
     launch(clear=True)
-    tap('Join with a link or code|Connect from anywhere', 60)
-    if find('Connect from anywhere') and not find('Invite link'):
-        tap('Join with a link or code')
+    # A phone's Connect away from home has Paste an invite link (a code is Enter a code (at home), apart from it).
+    # Just after its data is cleared, the app can sit on its starting mark for over a minute on a busy runner, every
+    # screen dump empty meanwhile ("null root node"), so the first screen is given three minutes.
+    tap('Paste an invite link|Join with a link or code', 180)
+    if not any('EditText' in x['cls'] for x in nodes()):
+        tap('Paste an invite link|Join with a link or code')
     type_into('Invite link|link', link)
     sh('input keyevent KEYCODE_ENTER', check=False)
     if find('^(Join|Connect)$'):
@@ -645,12 +667,16 @@ def connecting():
     inv = api('POST', '/api/v1/p2p/invite', {'password': env['WMS_PASS']})
     link = inv['link']
     launch(clear=True)
-    tap('Join with a link or code|Connect from anywhere', 60)
-    if find('Connect from anywhere') and not find('Invite link'):
-        tap('Join with a link or code')
+    # A phone's Connect away from home has Paste an invite link (a code is Enter a code (at home), apart from it).
+    # Just after its data is cleared, the app can sit on its starting mark for over a minute on a busy runner, every
+    # screen dump empty meanwhile ("null root node"), so the first screen is given three minutes.
+    tap('Paste an invite link|Join with a link or code', 180)
+    if not any('EditText' in x['cls'] for x in nodes()):
+        tap('Paste an invite link|Join with a link or code')
     type_into('Invite link|link', link)
     adb('emu', 'network', 'delay', 'gprs', check=False)
     adb('emu', 'network', 'speed', 'edge', check=False)
+    sh('logcat -c', check=False)
     since = time.time()
     try:
         sh('input keyevent KEYCODE_ENTER', check=False)
@@ -662,9 +688,13 @@ def connecting():
                 done.append(sum(1 for x in t if x == 'Done'))
             elif seen:
                 # Gone from the connecting screen: to the server's own screens, never back to where it came from.
-                back = [x for x in t if re.search(r'Choose a server|On your network|Used before|Join with a link or code|^Invite link', x)]
+                back = [x for x in t if re.search(r'Choose a server|On your network|Used before|Join with a link or code|Paste an invite link|^Invite link', x)]
                 if back:
                     raise RuntimeError(f'left the connecting screen for {back} before signing in; on screen: {t[:30]}')
+                break
+            elif any(x in t for x in ('Choose a layout', 'Choose colours', 'Smoke Film')) or new_session(since):
+                # Signed in already. The emulator's slowed network doesn't slow a direct peer-to-peer link much, so
+                # the connecting screen can come and go between two dumps (each a second or more): seen in neither.
                 break
             elif find('^(Join|Connect)$') and time.time() - since > 10:
                 tap('^(Join|Connect)$')
@@ -672,11 +702,24 @@ def connecting():
                 raise RuntimeError(f'still connecting after 180s; seen {seen} times; on screen: {t[:30]}')
             time.sleep(0.5)
         log('the connecting screen, seen', seen, 'times; steps done each time:', done)
-        if not seen:
-            raise RuntimeError('the connecting screen never showed')
         # Steps can finish between two pictures of the screen (each takes a second or more), so how far they ticked
         # is only logged; shared/connect/e2e/connecting.spec.js holds them to advancing (pairing lab, 2026-11-25).
         signed_in(180, 'signed in from the connecting screen', since=since)
+        # What proves it: the app's own record of its screens since the link was given (a dump can miss a screen
+        # that a direct link passes in a second). Connecting, then on to the server's screens, never back to the list.
+        shown = routes()
+        log('screens since the link was given:', shown)
+        if not shown:
+            if not seen:
+                raise RuntimeError('the connecting screen never showed, and this build keeps no record of its screens')
+            log('no record of the screens (not a debug build): the screen dumps above are all there is')
+            return
+        if 'Connecting' not in shown:
+            raise RuntimeError(f'the connecting screen never showed; screens: {shown}')
+        after = shown[shown.index('Connecting') + 1:]
+        back = [r for r in after if r in ('Connect', 'JoinAway', 'EnterCode', 'Starting')]
+        if back:
+            raise RuntimeError(f'went back to {back} after the connecting screen; screens: {shown}')
     finally:
         adb('emu', 'network', 'delay', 'none', check=False)
         adb('emu', 'network', 'speed', 'full', check=False)

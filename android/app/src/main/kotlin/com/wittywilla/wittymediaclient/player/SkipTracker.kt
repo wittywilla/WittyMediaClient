@@ -39,15 +39,11 @@ class SkipTracker {
         now?.let { auto.pressed(it.span) }
     }
 
-    // Runs for as long as the video does. Everything it's given is read again whenever it changes: `hasMarkers` (the
-    // server names skip-markers), `fallbackIntro` (the intro an older server sends with the stream or the item),
-    // `filmSec` and `durationSec` (the film's own time, offset included), `live` (really playing, with no problem up).
+    // Runs for as long as the video does. Everything it's given is read again whenever it changes: `filmSec` and `durationSec` (the film's own time, offset included), `live` (really playing, with no problem up).
     // `seek` goes to a place in the film; `playNext` starts the next episode; `said` is told what was skipped.
     suspend fun run(
         app: WittyApp,
         id: Long,
-        hasMarkers: () -> Boolean,
-        fallbackIntro: () -> SkipRange?,
         filmSec: () -> Double,
         durationSec: () -> Double,
         live: () -> Boolean,
@@ -56,11 +52,9 @@ class SkipTracker {
         playNext: (Long) -> Unit,
         said: (String) -> Unit,
     ) = coroutineScope {
+        launch { markers = ask(app.api, id) }
         launch {
-            snapshotFlow { hasMarkers() }.collectLatest { has -> markers = if (has) ask(app.api, id) else null }
-        }
-        launch {
-            snapshotFlow { SkipRules.spans(markers, fallbackIntro()) }.collect { spans = it }
+            snapshotFlow { SkipRules.spans(markers) }.collect { spans = it }
         }
         launch {
             snapshotFlow {

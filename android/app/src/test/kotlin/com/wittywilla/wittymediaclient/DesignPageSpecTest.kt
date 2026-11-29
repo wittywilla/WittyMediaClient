@@ -21,9 +21,9 @@ class DesignPageSpecTest {
     private val connect = DesignPageSpec.mk(
         "Welcome", "Choose your server", "Saved servers come first. Servers found on your network are below.",
         listOf(
-            secR("Saved", listOf(R("WittyMediaServer", "Last used", true, "Living room"), R("Gran’s server", "", false, "From away"))),
+            secR("Saved", listOf(R("WittyMediaServer", "Last used", true, "Living room"), R("Gran’s server", "", false, "Away from home"))),
             secR("Found on this network", listOf(R("Basement NAS", "", false, "192.168.1.31"))),
-            secP("", listOf(Cc("Enter an address"), Cc("Join from away"), Cc("Scan a QR code"))),
+            secP("", listOf(Cc("Enter an address"), Cc("Join away from home"), Cc("Scan a QR code"))),
             secN("", "Notes are not stops for focus.", true),
             secR("On this device", listOf(R("Show saved servers first", "On", true), R("Version", "0.8", pressable = false))),
         ),
@@ -39,7 +39,7 @@ class DesignPageSpecTest {
 
     @Test fun focusRunsTopToBottomAndSkipsWhatOnlySaysSomething() {
         assertEquals(
-            listOf("wittymediaserver", "gran-s-server", "basement-nas", "enter-an-address", "join-from-away", "scan-a-qr-code", "show-saved-servers-first", "connect", "cancel"),
+            listOf("wittymediaserver", "gran-s-server", "basement-nas", "enter-an-address", "join-away-from-home", "scan-a-qr-code", "show-saved-servers-first", "connect", "cancel"),
             connect.focusOrder,
         )
         assertEquals("wittymediaserver", connect.startFocus)

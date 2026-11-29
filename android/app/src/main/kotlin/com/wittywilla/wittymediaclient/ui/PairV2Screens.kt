@@ -52,7 +52,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.em
 import com.wittywilla.wittymediaclient.net.ApiError
-import com.wittywilla.wittymediaclient.net.PAIR_QR_FEATURE
 import com.wittywilla.wittymediaclient.net.PairApproval
 import com.wittywilla.wittymediaclient.net.PairAsk
 import com.wittywilla.wittymediaclient.net.PairInvite
@@ -101,17 +100,11 @@ fun readScanned(text: String, serverId: String, base: String): Scanned {
     return if (code.length == TV_CODE_LENGTH) Scanned.Letters(code) else Scanned.NotACode
 }
 
-// The device's side. `older` is the screen for a server without the QR code and PIN.
+// The device's side.
 @Composable
-fun PairWithQr(nav: Nav, s: Map<String, String>, onBack: () -> Unit, onUsePassword: () -> Unit, older: @Composable () -> Unit) {
+fun PairWithQr(nav: Nav, s: Map<String, String>, onBack: () -> Unit, onUsePassword: () -> Unit) {
     val metrics = LocalMetrics.current
     val scheme = MaterialTheme.colorScheme
-    var useOlder by remember { mutableStateOf(false) }
-    // The server's features, once read, say which; until then it's tried, and a server that has no such route says so.
-    if (useOlder || (nav.features.isNotEmpty() && !nav.has(PAIR_QR_FEATURE))) {
-        older()
-        return
-    }
     var round by remember { mutableIntStateOf(0) }
     var session by remember { mutableStateOf<PairSession?>(null) }
     var pin by remember { mutableStateOf("") }
@@ -140,7 +133,6 @@ fun PairWithQr(nav: Nav, s: Map<String, String>, onBack: () -> Unit, onUsePasswo
                 api.pairV2Start(nav.app.deviceName, nav.app.platformName)
             } catch (e: ApiError) {
                 when (e.status) {
-                    404, 405 -> { useOlder = true; return@LaunchedEffect }
                     429 -> { phase = PairPhase.Busy; problem = s["pairBusy"].orEmpty(); return@LaunchedEffect }
                     else -> throw e
                 }

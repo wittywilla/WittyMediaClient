@@ -95,6 +95,7 @@ function createClientLog(options) {
 
   const file = path.join(dir, FILE)
   const secrets = []
+  const kept = [] // secrets never let go: this device's own key
   const recent = []
 
   // ------------------------------------------------------------ the file
@@ -113,7 +114,7 @@ function createClientLog(options) {
 
   function clean(text, limit) {
     if (text === undefined || text === null || text === '') return ''
-    let s = redact(text, secrets)
+    let s = redact(text, kept.concat(secrets))
     if (home) s = s.split(home).join('~').split(home.replace(/\\/g, '/')).join('~')
     return s.length > limit ? s.slice(0, limit) + '…' : s
   }
@@ -312,9 +313,12 @@ function createClientLog(options) {
 
   // ------------------------------------------------------------ what the app calls
 
-  function addSecret(value) {
-    if (typeof value !== 'string' || value.length < 6 || secrets.includes(value)) return
-    if (secrets.length >= 8) secrets.shift()
+  // keep: never let it go (this device's own key); the rest are the most recent 32.
+  function addSecret(value, keep = false) {
+    if (typeof value !== 'string' || value.length < 6) return
+    if (keep) { if (!kept.includes(value)) kept.push(value); return }
+    if (secrets.includes(value) || kept.includes(value)) return
+    if (secrets.length >= 32) secrets.shift()
     secrets.push(value)
   }
 

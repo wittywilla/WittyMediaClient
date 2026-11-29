@@ -11,6 +11,88 @@ Newest first. Each section is one pass that needs a Mac: Xcode, the iPhone and A
 app. Work through the newest first, tick each box here as you go, commit the ticks, and say in the PR what ran and what
 didn't. The GitHub issues labelled `mac` point at these sections.
 
+## 0.7.0 apps on Apple: what CI built and what nobody ran (2026-11-29)
+
+Written on the Windows PC overnight for the 0.9.0-alpha line. Nothing Apple was built or run there: WittyKit's tests
+ran on Linux (the `swift:6.1-noble` container CI uses), and the App code was compiled only by each PR's macOS CI job.
+No iPhone, iPad, Apple TV or simulator has run any of this. Apple apps 0.7.0 are not to be released yet (the owner's
+answer 1 in `0.FuturePlans/0.9.0/README.md`). Use the client's `v0.9.0-alpha` branch and a server from WittyMediaServer's
+`v0.9.0-alpha` (it must answer `apiRevision` 20 or more: until WittyMediaServer#705 lands it answers 16, and these apps
+say "This server needs updating"; for the checks below build the server from #705's branch, or set its `apiRevision` to
+20 locally and don't commit it).
+
+```bash
+cd ~/<where the repos are>/WittyMediaClient
+git fetch origin && git switch v0.9.0-alpha && git pull
+cd apple && swift test --package-path WittyKit && xcodegen generate && open WittyMedia.xcodeproj
+```
+
+- [ ] **1. A 0.9 server and a 0.8 server (#180, PR #184).** On the iPhone simulator, connect to the 0.9 server: it
+  connects, and You shows Profiles, Looks and layout, Module settings and a profile picture as before (those gates now
+  come from `Capabilities.baseline`). Connect to a 0.8.5 server: the app says it needs updating and goes no further.
+- [ ] **2. Enter a code at home (#181, PR #192).** On the server open Settings, Remote Access, Connect a device, Show a code.
+  On the iPhone simulator (same network) choose Enter a code on the first screen, type the code: within a few seconds
+  it is signed in, and the server's list of devices has it. Then type a wrong code (`K7QM-2XHD`): it says no server on
+  this network made it. Type the right code again after restarting the server: it says the server doesn't know it any
+  more. Time how long the step before the first request takes on an iPhone (scrypt, 32 MiB): over 2 seconds on a
+  recent iPhone in a Release build is worth an issue. Also on Apple TV with the remote: the button is there and the
+  field takes the code.
+- [ ] **3. The QR code's home address and code (#181, PR #192).** On a real iPhone at home, scan the QR code under Connect a
+  device: it signs in at home straight away (Console: "A code signed this device in"), without starting a connection
+  away from home. Away from home (phone on mobile data) the same QR code still joins away from home as before.
+- [ ] **4. Live TV Auto quality on Apple TV (#182, PR #191).** Play a tuner channel at home: Console shows the tune with
+  no `quality=` and the picture is as before. Limit the Mac's network to the Apple TV to ~4 Mbit/s (Network Link
+  Conditioner on a shared connection, or the router): within about a minute Console says "Auto quality: no cap to 1080p
+  6000 kbit/s" and then lower, the picture keeps playing, and the server's dashboard shows one stream for the device
+  (the old one left). Lift the limit: after 90 s or more it steps back up one step at a time. Change channel: the next
+  one starts at the step it settled on.
+- [ ] **5. The tune-in fix on Apple TV (#182, PR #191).** Change channels quickly twenty times, and join a programme mid-way:
+  no channel plays sound under a still picture for more than about a second; if Console says "The picture stood still
+  with the sound playing", the picture comes back after it. Play a radio-only channel: it is never silenced. Watch for
+  frame drops or heat on an Apple TV HD with the extra video output (Instruments, Core Animation FPS).
+- [ ] **6. Ways from away kept by ID only (#150, PR #193).** Set up connecting away from home on the Apple TV, quit the app,
+  open it: it still reaches the server away from home. Forget the server: `defaults read` on the app's container shows
+  no `peer.` key left for it.
+- [ ] **7. Numbers from a server that used to stop the app (#183, PR #197).** Nothing to see when it works. To check:
+  a stand-in server (or the real one with a patched answer) sending `intervalSec: 1e12` on `/pair/start`: the Apple TV
+  pairing screen stays up and asks again at most a day later, instead of closing.
+- [ ] **9. "{Server} was just updated" (#199, PR #200).** Build the server from WittyMediaServer#849 as #154 says
+  (`lastRunVersion` set to `0.8.5-alpha`). Signed in as a non-admin on the iPhone simulator: the page shows the
+  server's name, the lead and the two buttons, nothing behind it can be reached, and it goes by itself within 15 s of
+  an admin finishing at `/setup/update`. As an admin: also "Finish setup on a computer", a QR code a phone can scan,
+  and the address. On Apple TV: focus starts on Check again, the remote reaches both buttons and nothing else, and the
+  QR code scans from across the room. Choose another server goes to the list of servers.
+- [ ] **10. Touch in the iPhone and iPad player (#209, PR #210).** Play a film: one tap shows the controls, the next
+  hides them, and neither pauses; a quick double tap on the left third goes back 10 s, on the right third on 10 s; with
+  the audio or subtitle panel open a tap closes it. VoiceOver: the play button still plays and pauses.
+- [ ] **11. A call during a film (#209).** On a real iPhone, play, then call it from another phone and hang up: the film
+  plays on. Pause, call, hang up: it stays paused. Play, press Home (no picture in picture), call, hang up: no sound
+  until the app is opened. Same in a watch party: the others follow.
+- [ ] **12. Apple TV live TV (#209).** Start over a programme on a library channel, press Up: the next channel plays live,
+  On 30 and Back 10 work, and the server's dashboard shows no leftover start-over stream. Pause a tuner channel for a
+  minute, press Play/Pause: it plays on from where it paused (not live). Pause, press Home, come back: still paused.
+  Near a programme's end, open the Dock after it ends: Start over isn't offered until the banner shows the next one.
+- [ ] **13. Found by reading on the iPhone, iPad and Apple TV, not fixed (#209): confirm on a device, then fix.**
+  (a) Picture in picture: start it from the full player, then press Back or Mini player: does the floating window close?
+  Tapping its "back to app" after leaving the player: does it reopen the player? (b) Music from the mini player while
+  a video plays in the dock: are both heard, and which does the lock screen show? (c) Video in the dock: does Control
+  Center still show it and do AirPods' presses work? (d) A server page's own player: does a left-edge drag on its scrub
+  bar go back out of the page? Does the screen stay awake on a paused page or on settings? (e) Away from home, play a
+  video on a server page, press Home and come back: does the page reload and lose its place? (f) Turn the phone by
+  hand during a film, then press Rotate: does it ask for the way it already is? (g) iPad: upside-down and Split View.
+  (h) Apple TV with a TV remote's channel buttons (HDMI-CEC): do they change channel? (i) On a lineup of more than 500
+  channels, on channel 600 press Left: does the list open on it? (j) Choose a Filter in the guide, watch, change
+  channel, press Back: is the channel watched highlighted?
+- [ ] **8. Found by reading, not fixed (#183): check on a device and fix in WittyKit where the logic can go there.**
+  (a) Play a film on an iPhone, press Home at once, turn on Airplane Mode before the app is suspended, open it again
+  later: is the place kept? `PlayerScreen.swift` `sceneChanged` sends it without asking for background time and keeps
+  nothing on the device. (b) Switch between two servers with large home pages in Instruments (Time Profiler): the
+  SDUI cache files are read and decoded on the main thread (`SDUI/SDUICenter.swift` 120-134). (c) Pick a 200 MB
+  picture as a logo in Name and logo: the app reads and decodes all of it before saying it's too big
+  (`BrandEditor.swift` 330, also `AppearanceViews.swift` 137). (d) With a passcode set, restart the iPhone and let the
+  app start before the first unlock (background refresh): does it show sign-in? `Keychain.read` takes
+  `errSecInteractionNotAllowed` for no sign-in; and a failed Keychain delete at sign-out is only logged.
+
 ## 0.8.2-alpha: security checks that need Apple devices (2026-11-23)
 
 Written on the Windows PC during the 0.8.2 security pass. The code was read there; these need a Mac, a simulator or a

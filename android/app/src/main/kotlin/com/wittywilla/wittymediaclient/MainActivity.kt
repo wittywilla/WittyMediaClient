@@ -55,6 +55,17 @@ class MainActivity : ComponentActivity() {
         setContent { AppRoot(application as WittyApp) }
     }
 
+    // Going Home or to another app while a film plays full screen: it carries on in a small window (ui/Pip.kt).
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!(application as WittyApp).isTv) com.wittywilla.wittymediaclient.ui.Pip.leaving(this)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        com.wittywilla.wittymediaclient.ui.Pip.active = isInPictureInPictureMode
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         noticeTap(intent)

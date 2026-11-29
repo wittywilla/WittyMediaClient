@@ -445,7 +445,7 @@ private struct DiscThumb: View {
         failed = false
         let pixels = Int(420 * displayScale)
         for retry in 0...DiscPage.thumbRetries.count {
-            if retry > 0 { try? await Task.sleep(nanoseconds: UInt64(DiscPage.thumbRetries[retry - 1] * 1_000_000_000)) }
+            if retry > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(DiscPage.thumbRetries[retry - 1])) }
             if Task.isCancelled { return }
             if let picture = await titlePicture(client, client.discThumbURL(item, ttn: ttn, scene: scene, retry: retry), pixels: pixels) {
                 image = picture

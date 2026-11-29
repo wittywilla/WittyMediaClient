@@ -329,7 +329,7 @@ enum TitleDecoding {
     /// A whole number sent as one or with a fraction.
     static func whole<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> Int64? {
         if let whole = try? c.decodeIfPresent(Int64.self, forKey: key) { return whole }
-        if let number = try? c.decodeIfPresent(Double.self, forKey: key), number.isFinite { return Int64(number) }
+        if let number = try? c.decodeIfPresent(Double.self, forKey: key) { return Pause.whole64(number) }
         return nil
     }
 }

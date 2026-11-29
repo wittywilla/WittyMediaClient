@@ -71,7 +71,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
-            android:supportsPictureInPicture="false"
+            android:supportsPictureInPicture="true"
             android:theme="@style/AppTheme.Launch"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -140,6 +140,10 @@ private object Dark {
 private val TOP_GRADIENT = Brush.verticalGradient(listOf(Color(0xB8000000), Color.Transparent))
 private const val FADE_MS = 240
 private const val DOUBLE_TAP_MS = 300L
+// How long a pause has to last before it brings the controls back.
+private const val PAUSE_SETTLE_MS = 500L
+// How far two taps at the side of the picture go back or on.
+private const val SKIP_SEC = 10.0
 
 // The widths the website's player changes at: ≤560 compact, ≤700 no volume or labels, wider the full layout.
 private enum class Fit { Compact, Narrow, Wide }
@@ -182,6 +186,16 @@ private fun fullScreen(view: android.view.View, on: Boolean) {
 @Composable
 fun VideoSurface(session: VideoSession, modifier: Modifier = Modifier, cover: Boolean = false, subtitles: Boolean = true) {
     val density = LocalDensity.current
+    // The screen stays on while the picture plays, here or in the mini player, and may sleep again when it stops:
+    // PlayerView doesn't do this by itself.
+    var playing by remember(session) { mutableStateOf(session.player.isPlaying) }
+    DisposableEffect(session) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+        }
+        session.player.addListener(listener)
+        onDispose { session.player.removeListener(listener) }
+    }
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
@@ -198,6 +212,7 @@ fun VideoSurface(session: VideoSession, modifier: Modifier = Modifier, cover: Bo
         },
         update = { view ->
             view.player = session.player
+            view.keepScreenOn = playing
             view.resizeMode = if (cover) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
             view.subtitleView?.visibility = if (subtitles) android.view.View.VISIBLE else android.view.View.GONE
             val heightDp = with(density) { view.height.toDp().value }
@@ -330,13 +345,23 @@ fun VideoPlayerScreen(nav: Nav, route: Route.Player) {
     var shown by remember { mutableStateOf(true) }
     var touched by remember { mutableLongStateOf(0L) }
     val hideAfter = session.prefs.hideAfter
+    // A pause or a panel opening shows them, and a touch where it comes in (below). Waiting for data isn't a pause:
+    // a stream that rebuffers doesn't keep putting them back over the picture.
+    val paused = !session.playing && !session.waiting
+    LaunchedEffect(paused, open) {
+        if (open != Open.None) { shown = true; return@LaunchedEffect }
+        if (!paused) return@LaunchedEffect
+        // Playing and waiting change a moment apart as a stream rebuffers: only a pause that lasts is one.
+        delay(PAUSE_SETTLE_MS)
+        if (!session.playing && !session.waiting) shown = true
+    }
     LaunchedEffect(touched, session.activity, session.playing, hideAfter, open) {
-        shown = true
         if (hideAfter <= 0 || !session.playing || open == Open.Scenes) return@LaunchedEffect
         delay((hideAfter * 1000).toLong())
         if (session.playing) shown = false
     }
-    var lastTap by remember { mutableLongStateOf(0L) }
+    // Whether the controls were up when the finger came down: a tap then hides them, as other players do.
+    var shownAtPress by remember { mutableStateOf(false) }
     // The watch party's panel, down the side (PartyScreens.kt). It has its own Back.
     var partyOpen by remember { mutableStateOf(false) }
     BackHandler { if (open != Open.None) open = Open.None else nav.minimizeVideo() }
@@ -352,15 +377,31 @@ fun VideoPlayerScreen(nav: Nav, route: Route.Player) {
         }
     }
 
+    // Full screen and playing, on a phone or tablet: leaving the app goes into a small window (Pip.kt).
+    DisposableEffect(session, phone) {
+        Pip.shape = if (nav.app.isTv) null else ({
+            val size = session.player.videoSize
+            if (!session.mini && session.player.isPlaying && size.width > 0 && size.height > 0) size.width to size.height else null
+        })
+        onDispose { Pip.shape = null }
+    }
+    // In the small window: the picture alone, nothing to press.
+    if (Pip.active) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) { VideoSurface(session, Modifier.fillMaxSize()) }
+        return
+    }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
             .pointerInput(Unit) {
+                // Any touch shows the controls and keeps them up a while longer.
                 awaitPointerEventScope {
                     while (true) {
-                        awaitPointerEvent(PointerEventPass.Initial)
-                        touched = System.nanoTime()
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        if (e.type == androidx.compose.ui.input.pointer.PointerEventType.Press) { shownAtPress = shown; shown = true }
+                        if (e.type != androidx.compose.ui.input.pointer.PointerEventType.Release) touched = System.nanoTime()
                     }
                 }
             },
@@ -370,15 +411,26 @@ fun VideoPlayerScreen(nav: Nav, route: Route.Player) {
         val item = session.item
         VideoSurface(
             session,
-            Modifier.fillMaxSize().pointerInput(Unit) {
-                // A tap plays or pauses; two quick taps also go full screen, as a double click does on the website.
-                detectTapGestures(onTap = {
-                    val now = System.currentTimeMillis()
-                    session.playPause()
-                    if (now - lastTap < DOUBLE_TAP_MS) { full = !full; lastTap = 0 } else lastTap = now
-                })
-            },
+            Modifier.fillMaxSize(),
             cover = session.prefs.fit == "cover",
+        )
+        // Over the picture and under the controls, as other streaming apps on a phone: a tap shows the controls, or
+        // hides them when they were up (Play and Pause are the controls' own). Two quick taps at the left or right go
+        // back or on 10 seconds; in the middle they go full screen, as a double click does on the website.
+        Box(
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { if (shownAtPress) shown = false },
+                    onDoubleTap = { at ->
+                        val third = size.width / 3f
+                        when {
+                            at.x < third -> session.seekFilm(session.filmSec - SKIP_SEC)
+                            at.x > size.width - third -> session.seekFilm(session.filmSec + SKIP_SEC)
+                            else -> full = !full
+                        }
+                    },
+                )
+            },
         )
         if (session.waiting && session.problem.isEmpty()) Spinner(Modifier.align(Alignment.Center))
 

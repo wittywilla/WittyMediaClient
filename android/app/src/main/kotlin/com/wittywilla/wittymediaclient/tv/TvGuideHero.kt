@@ -550,6 +550,7 @@ fun GuidePreview(nav: Nav, dress: TvDress, channel: String, name: String, onWatc
                     LiveTv.key != channel -> name
                     LiveTv.state == LiveTv.State.Failed -> if (LiveTv.why.length > 90) "Not available" else LiveTv.why
                     // Only before the channel first plays: a moment of buffering later left "Tuning…" over a moving picture.
+                    LiveTv.changing && !LiveTv.playing -> "Changing the quality for your connection…"
                     else -> if (LiveTv.state == LiveTv.State.Tuning && !LiveTv.playing) "Tuning…" else null
                 }
                 if (words != null) {

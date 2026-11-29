@@ -181,14 +181,14 @@ public enum ListeningRules {
 
     /// "3:07", "1:02:03".
     public static func clock(_ seconds: Double) -> String {
-        let total = seconds.isFinite ? max(Int(seconds), 0) : 0
+        let total = max(Pause.whole(seconds) ?? 0, 0)
         let h = total / 3600, m = (total % 3600) / 60, s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
     /// The same clock for a screen reader: "1 hour 2 minutes 3 seconds".
     public static func spokenClock(_ seconds: Double) -> String {
-        let total = seconds.isFinite ? max(Int(seconds), 0) : 0
+        let total = max(Pause.whole(seconds) ?? 0, 0)
         var parts: [String] = []
         func add(_ n: Int, _ word: String) { if n > 0 { parts.append("\(n) \(word)\(n == 1 ? "" : "s")") } }
         add(total / 3600, "hour")

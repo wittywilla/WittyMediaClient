@@ -306,7 +306,7 @@ final class TvReminders: ObservableObject {
         guard let at = ReminderRules.nextCheck(list, shown: shown, now: now) else { return }
         waiting = Task { [weak self] in
             let wait = max(1, at - Int64(Date().timeIntervalSince1970))
-            try? await Task.sleep(nanoseconds: UInt64(min(wait, 3600)) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(min(wait, 3600)))
             if Task.isCancelled { return }
             self?.watch()
         }

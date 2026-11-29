@@ -149,7 +149,7 @@ final class RemoteDeviceHost: ObservableObject {
                 beat = nil
                 return
             case .again(let wait):
-                if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+                if wait > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait)) }
             }
         }
     }

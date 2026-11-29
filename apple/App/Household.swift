@@ -85,7 +85,7 @@ final class Household: ObservableObject {
         watch = Task { [weak self] in
             while !Task.isCancelled {
                 let wait = ScreenTimeRules.nextAsk(after: self?.time, now: Date().timeIntervalSince1970)
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
                 guard !Task.isCancelled, let self else { return }
                 await self.askNow()
             }
@@ -133,7 +133,7 @@ final class Household: ObservableObject {
         announce(words)
         noticeEnds?.cancel()
         noticeEnds = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(ScreenTimeRules.noticeSeconds * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(ScreenTimeRules.noticeSeconds))
             guard !Task.isCancelled else { return }
             self?.notice = ""
         }

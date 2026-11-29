@@ -65,7 +65,12 @@ async function askServer({ post, identityKey, keys, device, platform }) {
   }
   if (hello.status === 404 || hello.status === 405) return { here: false }
   const h = hello.data && typeof hello.data === 'object' ? hello.data : {}
-  if (hello.status !== 200) return { error: 'refused', message: typeof h.error === 'string' ? h.error : '', reason: typeof h.reason === 'string' ? h.reason : '' }
+  if (hello.status !== 200) {
+    // A server's own refusal says why in its JSON. Anything else (a proxy's 502, a sign-in page, a
+    // limit on something unrelated) says nothing about the code, so it is a server that didn't make it.
+    if (hello.status >= 500 || typeof h.reason !== 'string' || !h.reason) return { here: false }
+    return { error: 'refused', message: typeof h.error === 'string' ? h.error : '', reason: h.reason }
+  }
   const serverNonce = fromB64(h.nonce)
   const said = fromB64(h.proof)
   const expected = webProof(keys.proof, 'server', deviceNonce, serverNonce, identityKey)
@@ -79,7 +84,8 @@ async function askServer({ post, identityKey, keys, device, platform }) {
   })
   const a = answer.data && typeof answer.data === 'object' ? answer.data : {}
   if (answer.status !== 200 || typeof a.token !== 'string') {
-    return { error: 'refused', message: typeof a.error === 'string' ? a.error : '', reason: typeof a.reason === 'string' ? a.reason : '' }
+    // After its proof: this is the server that made the code, so its refusal is the one to say.
+    return { error: 'refused', proven: true, message: typeof a.error === 'string' ? a.error : '', reason: typeof a.reason === 'string' ? a.reason : '' }
   }
   return { ok: true, token: a.token, name: typeof a.serverName === 'string' ? a.serverName : '' }
 }

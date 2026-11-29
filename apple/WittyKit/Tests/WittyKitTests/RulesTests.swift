@@ -34,13 +34,14 @@ final class RulesTests: XCTestCase {
         try JSONDecoder().decode(Capabilities.self, from: Data(json.utf8))
     }
 
-    private let ok = #""server":"WittyMediaServer","apiVersions":[1],"apiRevision":5"#
+    private let ok = #""server":"WittyMediaServer","apiVersions":[1],"apiRevision":20"#
 
     func testWhatMakesAServerUnusable() throws {
         XCTAssertNil(WittyClient.judge(try caps("{\(ok)}"), appVersion: "0.2.0"))
-        XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"Other","apiVersions":[1],"apiRevision":5}"#), appVersion: "0.2.0"), "not-server")
-        XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"WittyMediaServer","apiVersions":[2],"apiRevision":5}"#), appVersion: "0.2.0"), "app-old")
+        XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"Other","apiVersions":[1],"apiRevision":20}"#), appVersion: "0.2.0"), "not-server")
+        XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"WittyMediaServer","apiVersions":[2],"apiRevision":20}"#), appVersion: "0.2.0"), "app-old")
         XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"WittyMediaServer","apiVersions":[1],"apiRevision":4}"#), appVersion: "0.2.0"), "server-old")
+        XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"WittyMediaServer","apiVersions":[1],"apiRevision":19}"#), appVersion: "0.2.0"), "server-old", "a 0.8 server is told to update")
         XCTAssertEqual(WittyClient.judge(try caps(#"{"server":"WittyMediaServer","apiVersions":[1]}"#), appVersion: "0.2.0"), "server-old", "no revision is from before they were counted")
         XCTAssertEqual(WittyClient.judge(try caps("{\(ok),\"setupRequired\":true}"), appVersion: "0.2.0"), "not-set-up")
     }
@@ -57,7 +58,32 @@ final class RulesTests: XCTestCase {
         let capabilities = try caps("{\(ok),\"features\":[\"pairing\",\"something-new\"]}")
         XCTAssertTrue(capabilities.has("pairing"))
         XCTAssertFalse(capabilities.has("pair"))
-        XCTAssertFalse(try caps("{\(ok)}").has("pairing"))
+        XCTAssertTrue(capabilities.has("something-new"))
+    }
+
+    func testA09ServerHasTheBaselineWithoutListingIt() throws {
+        // A 0.9 server leaves out what every 0.9 server has: the gates on those names stay open.
+        let bare = try caps("{\(ok),\"features\":[\"p2p\"]}")
+        XCTAssertTrue(bare.has("pairing"))
+        XCTAssertTrue(bare.has("pair-totp"))
+        XCTAssertTrue(bare.has("theme-derived"))
+        XCTAssertTrue(bare.has("p2p"), "an optional name it sends")
+        XCTAssertFalse(bare.has("live-tv"), "an optional name it doesn't send")
+        XCTAssertFalse(bare.has("karaoke-auto"))
+        XCTAssertTrue(try caps("{\(ok)}").has("profile-switching"), "no features at all is still the baseline")
+        // Below the revision nothing is assumed: such a server is refused anyway.
+        let old = try caps(#"{"server":"WittyMediaServer","apiVersions":[1],"apiRevision":16,"features":["p2p"]}"#)
+        XCTAssertFalse(old.has("pairing"))
+        XCTAssertEqual(old.offered, ["p2p"])
+    }
+
+    func testOptionalNamesAreNotInTheBaseline() {
+        for name in ["p2p", "p2p-join", "live-tv", "dvd", "bluray", "audio-cd", "karaoke-stems", "karaoke-auto",
+                     "stems-separate", "stems-approximate", "standalone-emulators", "intro-detection", "canvas-generate",
+                     "disc-ranking", "game-controller-profiles", "game-settings", "tv-favourites", "tv-reminders", "recordings",
+                     "remote-protocol", "syncplay", "custom-game-cores", "game-metadata", "lyrics"] {
+            XCTAssertFalse(Capabilities.baseline.contains(name), name)
+        }
     }
 
     // MARK: Addresses

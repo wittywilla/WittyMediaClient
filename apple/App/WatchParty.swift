@@ -195,7 +195,7 @@ final class PartySession: ObservableObject {
         var count = 0
         while !Task.isCancelled {
             let wait = SyncTime.wait(beforePing: count, everySec: limits.pingEverySec)
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            if wait > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait)) }
             guard !Task.isCancelled, let room, let client else { return }
             count += 1
             let sent = Self.steadyMs()
@@ -240,7 +240,7 @@ final class PartySession: ObservableObject {
                 return
             case .rejoin(let wait):
                 // The seat is kept for two minutes: take it again, with the same `device`.
-                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
                 guard !Task.isCancelled, room != nil else { return }
                 do {
                     let again = try await client.syncJoin(room: current.id, device: device)

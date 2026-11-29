@@ -108,7 +108,7 @@ final class SkipDriver: ObservableObject {
         guard let next else { return }
         announce(next.words)
         hiding = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(SkipTracker.noticeSeconds * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(SkipTracker.noticeSeconds))
             guard !Task.isCancelled, let self else { return }
             self.tracker.clearNotice()
             self.notice = nil

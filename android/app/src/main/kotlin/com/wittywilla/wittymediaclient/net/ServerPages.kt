@@ -118,8 +118,9 @@ private val FILLS_THE_SCREEN = listOf("/play/", "/cd/", "/read/", "/tv/watch/", 
 // A player, a book or a game has the whole screen, and keeps it awake. The rest sits between the system's bars.
 fun pageFillsScreen(path: String) = FILLS_THE_SCREEN.any { path.startsWith(it) } || (path.startsWith("/couch/") && "/play/" in path)
 
-// What has its own idea of Back in the page. It says so itself in <html data-own-back>. A server older
-// than that gets this list, as it was when it stopped changing.
+// What has its own idea of Back in the page. It says so itself in <html data-own-back> once its TV input has
+// started. A page that doesn't say (on a phone, or a module's own page) gets this list, as it was when it stopped
+// changing.
 private const val OLDER_OWN_BACK = "[role=dialog], [role=alertdialog], [role=menu], .modal, .picker-backdrop, .view-settings, .audio-bar.full, .reader, .player:not(.mini):not(.inline)"
 const val ASK_OWN_BACK = "(function(){try{return !!document.querySelector(document.documentElement.dataset.ownBack||'$OLDER_OWN_BACK')}catch(e){return false}})()"
 

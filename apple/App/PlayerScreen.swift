@@ -44,6 +44,10 @@ final class PlaybackModel: ObservableObject {
     @Published var countdown: Int?
     /// While the video floats over other apps, going to the background isn't a reason to pause.
     var inPictureInPicture = false
+    /// The person paused it (the play button), as against the system pausing it for a call: a call that ends plays on
+    /// only what was playing (WittyKit's InterruptionRule).
+    private var pausedByPerson = false
+    private var playingBeforeCall = false
     var onFinished: (@MainActor (Int64?) -> Void)?
     /// Another device or a watch party steering this player: see RemoteHub.swift. Nil, it plays by itself.
     weak var steering: PlaybackSteering?
@@ -185,8 +189,10 @@ final class PlaybackModel: ObservableObject {
                 ended = false
                 seek(toFilm: 0)
             }
+            pausedByPerson = false
             player.play()
         } else {
+            pausedByPerson = true
             player.pause()
         }
     }
@@ -479,7 +485,7 @@ final class PlaybackModel: ObservableObject {
         let run = generation
         retryTask?.cancel()
         retryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
             guard !Task.isCancelled, let self, run == self.generation else { return }
             await self.open(startSec: at, replace: true)
         }
@@ -729,13 +735,25 @@ final class PlaybackModel: ObservableObject {
         } catch {
             ClientLog.shared.warn("player", "The audio session couldn't start: \((error as NSError).code)")
         }
-        // The player pauses itself for a phone call. Only the system knows if it should carry on after.
+        // The player pauses itself for a phone call. After it, the video plays on only if it was playing, the system says
+        // it may, and the app is on screen or floating: never sound behind the lock screen, never a film paused by hand.
         if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, AVAudioSession.InterruptionType(rawValue: raw) == .ended,
-                  let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
-                  AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) else { return }
-            Task { @MainActor [weak self] in self?.player.play() }
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let kind = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let options = AVAudioSession.InterruptionOptions(rawValue: (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if kind == .began {
+                    self.playingBeforeCall = !self.pausedByPerson && !self.ended
+                    return
+                }
+                let resume = InterruptionRule.resumes(playingAtBegin: self.playingBeforeCall, shouldResume: options.contains(.shouldResume),
+                                                      onScreen: UIApplication.shared.applicationState == .active,
+                                                      pictureInPicture: self.inPictureInPicture)
+                self.playingBeforeCall = false
+                // Through togglePlay, so a watch party steering this player hears of it.
+                if resume, self.active, self.player.timeControlStatus == .paused { self.togglePlay() }
+            }
         }
         #endif
     }

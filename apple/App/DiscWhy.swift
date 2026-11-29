@@ -61,7 +61,7 @@ struct DiscWhy: View {
         guard model.has(DiscRanking.feature) else { return }
         gaveUp = false
         for attempt in 0..<DiscRanking.pendingTries {
-            if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(DiscRanking.pendingWait * 1_000_000_000)) }
+            if attempt > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(DiscRanking.pendingWait)) }
             if Task.isCancelled { return }
             guard let fresh = try? await client.discAnalysis(item, kind: kind) else { return }
             take(fresh)

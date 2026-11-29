@@ -126,7 +126,7 @@ final class RemoteWatcher: ObservableObject {
                 if !Task.isCancelled, devices == nil { problem = plainWords(Problem.of(error)) }
             }
             guard !Task.isCancelled else { return }
-            try? await Task.sleep(nanoseconds: UInt64(backoff.next() * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(backoff.next()))
         }
     }
 }
