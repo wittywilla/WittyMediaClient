@@ -115,7 +115,7 @@ async function reachedPeerToPeer() {
   assert.ok(secret && secret.httpOnly, 'the secret is kept where no script can read it')
   assert.strictEqual(await inPage("document.cookie.includes('wittyconnect')"), false)
   const words = await until('the path in the title bar', () => bar().executeJavaScript("document.getElementById('path').textContent"))
-  assert.match(words, /^Peer to peer/, words)
+  assert.match(words, /^Private connection/, words)
   return { origin, words, us }
 }
 
