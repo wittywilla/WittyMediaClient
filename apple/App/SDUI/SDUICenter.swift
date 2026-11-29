@@ -109,20 +109,26 @@ final class SDUICenter: ObservableObject {
             navigation = nil
             catalog = .builtIn
         }
-        restoreMenu()
-        Task { await loadMenu() }
+        Task {
+            await restoreMenu()
+            await loadMenu()
+        }
     }
 
     private var menuKey: String { "navigation|" + device.cacheName }
 
-    /// The menu and the catalogue kept from before, so the bar is there before the server answers and without it.
-    private func restoreMenu() {
-        if navigation == nil, let kept = cache?.read(menuKey), let menu = try? JSONDecoder().decode(SDUINavigation.self, from: kept.body) {
-            navigation = menu
-        }
-        if let kept = cache?.read("catalog"), let known = try? JSONDecoder().decode(SDUICatalog.self, from: kept.body) {
-            catalog = known
-        }
+    /// The menu and the catalogue kept from before, so the bar is there before the server answers and without it. Read
+    /// and decoded off the main thread, so a large one doesn't hold up the screen; the server is asked only after.
+    private func restoreMenu() async {
+        guard let cache else { return }
+        let key = menuKey, wantMenu = navigation == nil
+        let (menu, known) = await Task.detached(priority: .userInitiated) {
+            (wantMenu ? cache.decoded(key, as: SDUINavigation.self) : nil, cache.decoded("catalog", as: SDUICatalog.self))
+        }.value
+        // Another server or person since: what was read is theirs no more.
+        guard cache === self.cache else { return }
+        if navigation == nil, let menu { navigation = menu }
+        if let known { catalog = known }
     }
 
     /// The app's frame as the server's navigation says it, where it says one.

@@ -327,8 +327,18 @@ struct BrandEditorView: View {
         guard case .success(let url) = result else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { problem = "That picture can't be read."; return }
-        guard data.count <= WittyClient.maxLogoBytes else { problem = "The logo must be 2 MB or smaller."; return }
+        // The size first: a huge picture is refused before it is read and decoded (WittyKit's PickedFile).
+        let data: Data
+        do {
+            data = try PickedFile.read(url, upTo: WittyClient.maxLogoBytes)
+        } catch PickedFile.Problem.tooBig {
+            problem = "The logo must be 2 MB or smaller."
+            return
+        } catch {
+            problem = "That picture can't be read."
+            return
+        }
+        guard let image = UIImage(data: data) else { problem = "That picture can't be read."; return }
         let ratio = image.size.width / max(1, image.size.height)
         guard abs(ratio - 1) < 0.05 else { problem = "A logo is square. This one is \(Int(image.size.width)) by \(Int(image.size.height))."; return }
         guard min(image.size.width, image.size.height) >= 16 else { problem = "The logo must be at least 16 pixels on a side."; return }

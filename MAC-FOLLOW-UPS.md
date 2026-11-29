@@ -87,15 +87,21 @@ cd apple && swift test --package-path WittyKit && xcodegen generate && open Witt
   (h) Apple TV with a TV remote's channel buttons (HDMI-CEC): do they change channel? (i) On a lineup of more than 500
   channels, on channel 600 press Left: does the list open on it? (j) Choose a Filter in the guide, watch, change
   channel, press Back: is the channel watched highlighted?
-- [ ] **8. Found by reading, not fixed (#183): check on a device and fix in WittyKit where the logic can go there.**
-  (a) Play a film on an iPhone, press Home at once, turn on Airplane Mode before the app is suspended, open it again
-  later: is the place kept? `PlayerScreen.swift` `sceneChanged` sends it without asking for background time and keeps
-  nothing on the device. (b) Switch between two servers with large home pages in Instruments (Time Profiler): the
-  SDUI cache files are read and decoded on the main thread (`SDUI/SDUICenter.swift` 120-134). (c) Pick a 200 MB
-  picture as a logo in Name and logo: the app reads and decodes all of it before saying it's too big
-  (`BrandEditor.swift` 330, also `AppearanceViews.swift` 137). (d) With a passcode set, restart the iPhone and let the
-  app start before the first unlock (background refresh): does it show sign-in? `Keychain.read` takes
-  `errSecInteractionNotAllowed` for no sign-in; and a failed Keychain delete at sign-out is only logged.
+- [ ] **8. Fixed from reading (#183): check on a real device.**
+  (a) The place in a film: play a film on an iPhone, press Home at once, and turn on Airplane Mode a few seconds later.
+  Open the app on another device: the film resumes where the iPhone left it (the app asks the system for time to send
+  it, `BackgroundTime.swift`). Still not done: if the network is already gone when Home is pressed, the place is lost.
+  Nothing is kept on the device to send later; that would be a new issue.
+  (b) Switch between two servers with large menus in Instruments (Time Profiler): the kept menu and catalogue are now
+  decoded off the main thread (`SDUICenter.restoreMenu`). The bar still shows before the server answers, a moment later
+  than before at most.
+  (c) Pick a 200 MB picture as a logo in Name and logo: "The logo must be 2 MB or smaller" appears at once, and the
+  memory gauge in Xcode doesn't jump. Import a 30 MB file as a theme in Appearance: "That file is too big to be a
+  theme" appears at once.
+  (d) With a passcode set, restart the iPhone and don't unlock it. Let background refresh start the app (or start it
+  from Xcode with "Wait for the executable to be launched"), then unlock: it's still signed in, not on the sign-in page.
+  Console shows "Waiting for the first unlock to read the sign-in". Sign out: if the keychain refuses the delete,
+  Console says "written over", and the next start is signed out.
 
 ## 0.8.2-alpha: security checks that need Apple devices (2026-11-23)
 

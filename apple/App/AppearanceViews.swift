@@ -134,7 +134,8 @@ final class AppearanceModel: ObservableObject {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         do {
-            let data = try Data(contentsOf: url)
+            // The size first: a file bigger than the server takes is refused before it is read (WittyKit's PickedFile).
+            let data = try PickedFile.read(url, upTo: PickedFile.maxThemeBytes)
             let made = try await model.client.importTheme(data, name: url.deletingPathExtension().lastPathComponent, forServer: false)
             await model.loadThemes()
             pendingTheme = made.id
@@ -144,6 +145,8 @@ final class AppearanceModel: ObservableObject {
             // The server names the rule or the limit that refused it.
             message = error.message
             announce(error.message)
+        } catch PickedFile.Problem.tooBig {
+            message = "That file is too big to be a theme: the server takes up to 26 MB."
         } catch {
             message = "That file couldn’t be read."
         }
