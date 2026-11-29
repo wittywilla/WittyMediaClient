@@ -354,7 +354,7 @@ async function capabilitiesAt(at) {
     if (res.status >= 500) {
       res.body?.cancel().catch(() => {})
       log.info('network', `A server could not say what it can do: ${res.status}`, { where: at })
-      return 'unreachable'
+      return { fits: 'unreachable', setupState: 'done' }
     }
     const caps = res.ok ? await guards.readJson(res) : (res.body?.cancel().catch(() => {}), null)
     const fits = guards.compatibility(caps, APP_VERSION)
