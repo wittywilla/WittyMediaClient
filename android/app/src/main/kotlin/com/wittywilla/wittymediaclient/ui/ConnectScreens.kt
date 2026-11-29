@@ -419,12 +419,28 @@ fun ConnectScreen(nav: Nav, s: Map<String, String>, message: String) {
                 }
                 if (savedFirst) { savedBlock(); foundBlock() } else { foundBlock(); savedBlock() }
             }
-            // Connecting from anywhere, peer to peer, made obvious: Design 2's panel with its picture of the connection
-            // and the ways in as real buttons (apple/App/ConnectParts.swift, ConnectAnywherePanel). Always shown: a copy
-            // without the peer-to-peer library says so when Join is chosen.
+            // The ways that need this network: a Connect a device code is asked of the servers found here, and an
+            // address is typed for one that isn't found. They sit apart from Connect away from home, which they aren't.
+            DesignSection(s["addWays"].orEmpty()) {
+                if (!tv) {
+                    WittyButton(
+                        s["wayCode"].orEmpty(), { problem = ""; nav.push(Route.EnterCode) }, Modifier.fillMaxWidth(),
+                        icon = Symbols.Address, focusKey = "enter-code", takeFocus = focusOn == "enter-code",
+                    )
+                }
+                WittyButton(
+                    s["enterAddress"].orEmpty(), { showForm = true; problem = "" }, Modifier.fillMaxWidth(), icon = Symbols.Address,
+                    requestFocus = firstKey == "enter-address", takeFocus = focusOn == "enter-address", focusKey = "enter-address",
+                )
+            }
+            // Connecting away from home made obvious: Design 2's panel with its picture of the connection and the ways
+            // in as real buttons (apple/App/ConnectParts.swift, ConnectAnywherePanel). A phone pastes an invite link or
+            // scans its QR code; a TV shows a code to type on a phone. Always shown: a copy without the connection
+            // library says so when Join is chosen.
             ConnectAnywherePanel(s) {
                 WittyButton(
-                    s["anywhereJoinLink"].orEmpty(), { if (nav.app.peers.available) nav.push(Route.JoinAway) else problem = s["errAwayMissing"].orEmpty() },
+                    s[if (tv) "anywhereJoinLink" else "joinPasteTitle"].orEmpty(),
+                    { if (nav.app.peers.available) nav.push(Route.JoinAway) else problem = s["errAwayMissing"].orEmpty() },
                     Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = Symbols.Address, focusKey = "join-away", takeFocus = focusOn == "join-away",
                 )
                 if (canScan) {
@@ -433,10 +449,6 @@ fun ConnectScreen(nav: Nav, s: Map<String, String>, message: String) {
                         Modifier.fillMaxWidth(), icon = Symbols.Qr, focusKey = "scan-code",
                     )
                 }
-                WittyButton(
-                    s["enterAddress"].orEmpty(), { showForm = true; problem = "" }, Modifier.fillMaxWidth(), icon = Symbols.Address,
-                    requestFocus = firstKey == "enter-address", takeFocus = focusOn == "enter-address", focusKey = "enter-address",
-                )
             }
             // Where every remembered server can be removed: one, all, or those not reached for a while.
             if (recent.isNotEmpty()) {

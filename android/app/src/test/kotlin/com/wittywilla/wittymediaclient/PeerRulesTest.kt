@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// Reaching a server from away (net/PeerRules.kt): the same rules as Apple's PeerConnect.swift.
+// Reaching a server away from home (net/PeerRules.kt): the same rules as Apple's PeerConnect.swift.
 class PeerRulesTest {
     private val id = "12D3KooWHeHn5nGucGC7AMeiXHmEugreQUmXSmSoUsLdnCz2J8UR"
 
