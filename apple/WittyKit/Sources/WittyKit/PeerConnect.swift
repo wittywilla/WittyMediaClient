@@ -175,13 +175,13 @@ public enum PeerConnect {
         /// with what it allows, so a smaller picture has its reason in sight.
         public var words: String {
             switch path {
-            case .local: return "Peer to peer · same network"
-            case .direct: return "Peer to peer · direct"
+            case .local: return "Private connection · same network"
+            case .direct: return "Private connection · direct"
             case .relayed:
-                guard community == true else { return "Peer to peer · connecting directly…" }
-                return relayLimits.isEmpty ? "Peer to peer · through a relay" : "Peer to peer · through a relay · \(relayLimits)"
-            case .offline: return "Peer to peer · reconnecting…"
-            case .connecting: return "Peer to peer · connecting…"
+                guard community == true else { return "Private connection · connecting directly…" }
+                return relayLimits.isEmpty ? "Private connection · through a relay" : "Private connection · through a relay · \(relayLimits)"
+            case .offline: return "Private connection · reconnecting…"
+            case .connecting: return "Private connection · connecting…"
             }
         }
     }
