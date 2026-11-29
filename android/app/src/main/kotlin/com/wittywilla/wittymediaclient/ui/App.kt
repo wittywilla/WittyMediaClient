@@ -217,6 +217,25 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     init {
         // Home and away swap while the app is open: requests follow (p2p/PeerManager.kt).
         app.peers.onMoved = ::movedTo
+        // Any request a just-updated server refuses until an admin finishes its setup puts up that page.
+        com.wittywilla.wittymediaclient.net.PostUpdateTap.listener = { blocked -> app.scope.launch { if (server != null) postUpdate = blocked } }
+    }
+
+    // A server just updated that an admin has to finish setting up (ui/PostUpdateScreen.kt), or null.
+    var postUpdate by mutableStateOf<com.wittywilla.wittymediaclient.net.PostUpdate.Blocked?>(null)
+        private set
+
+    // Asks the server whether setup is finished; once it is, the app carries on where it was, read afresh.
+    suspend fun checkPostUpdate() {
+        val base = server?.url ?: return
+        val caps = runCatching { app.api.capabilities() }.getOrNull() ?: return
+        if (server?.url != base) return
+        if (caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) return
+        postUpdate = null
+        features = caps.features.toSet()
+        forgetScreens()
+        loadThemes(signedIn = me != null)
+        reset(Route.Home)
     }
 
     // The server's own name and logo for the sign-in screens, once it has been chosen. Empty for the app's own.
@@ -762,6 +781,10 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
                     when (com.wittywilla.wittymediaclient.net.Compat.problem(caps, version)) {
                         "server-old" -> { reset(Route.Connect(s["errServerOld"].orEmpty())); return@launch }
                         "app-old" -> { reset(Route.Connect(s["errAppOld"].orEmpty())); return@launch }
+                    }
+                    // A server an admin has yet to finish setting up after its update, signed in or not: that page, over all.
+                    if (caps.setupState == com.wittywilla.wittymediaclient.net.PostUpdate.STATE) {
+                        postUpdate = com.wittywilla.wittymediaclient.net.PostUpdate.fromCapabilities(caps.serverName, caps.setupURL)
                     }
                 }
                 featuresRead = true
@@ -1465,6 +1488,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
     }
 
     fun changeServer() {
+        postUpdate = null
         app.peers.leave()
         endSession()
         server = null
@@ -1729,6 +1753,8 @@ fun AppRoot(app: WittyApp) {
         ProfileGuard(nav, app.api, strings)
         // News from remote control and watch parties, and invitations, over whatever is showing.
         if (route.signedIn) RemoteOverlay(nav)
+        // A server just updated, until an admin finishes setting it up: over everything, with nothing behind it to use.
+        if (nav.postUpdate != null && nav.server != null && route !is Route.Connect && route !is Route.Connecting && route !is Route.ConnectCheck) PostUpdateScreen(nav, strings)
     }
 }
 

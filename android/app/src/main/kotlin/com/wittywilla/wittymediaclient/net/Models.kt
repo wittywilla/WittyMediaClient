@@ -538,6 +538,11 @@ data class Capabilities(
     val apiRevision: Int = 0,
     val apiVersions: List<Int> = emptyList(),
     val setupRequired: Boolean = false,
+    // "done", "first-run" or "post-update" (PostUpdate.kt): setupRequired is true for both that aren't done.
+    val setupState: String = "",
+    val serverName: String = "",
+    // Where the server is set up in a web browser (its /setup page); post-update setup is at /setup/update there.
+    val setupURL: String = "",
     val features: List<String> = emptyList(),
     val minClientVersions: Map<String, String> = emptyMap(),
 )
