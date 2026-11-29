@@ -201,6 +201,8 @@ function openTvMenu() {
   }
   const details = { hasServer: Boolean(server), away: awayState() }
   const show = () => {
+    // The page under it reads a controller too: what it makes of one is held back while the menu is open (preload.js).
+    content.webContents.send('tv-menu-shown', true)
     tvMenu.webContents.focus()
     tvMenu.webContents.send('tv-menu-open', details)
   }
@@ -221,6 +223,8 @@ function openTvMenu() {
 function closeTvMenu() {
   if (!tvMenu) return
   win.contentView.removeChildView(tvMenu)
+  if (!tvMenu.webContents.isDestroyed()) tvMenu.webContents.send('tv-menu-closed')
+  content.webContents.send('tv-menu-shown', false)
   content.webContents.focus()
 }
 

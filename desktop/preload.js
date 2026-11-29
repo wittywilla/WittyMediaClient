@@ -51,6 +51,24 @@ function listenForBack() {
   }, true)
 }
 
+// While the app's TV menu is open over the page, the page keeps reading a controller (the server's tv.ts) and
+// turns each press into a key of its own, made in the page (not trusted). Those would move and press things
+// under the menu, and Back would ask for the menu again instead of closing it. The menu reads the controller
+// itself, so here they are held back until it closes. Keys from the keyboard or a remote go to the menu anyway.
+function holdPadKeysUnderMenu() {
+  let menuOpen = false
+  ipcRenderer.on('tv-menu-shown', (_e, open) => { menuOpen = open === true })
+  const hold = (e) => {
+    if (!menuOpen || e.isTrusted) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
+  // Registered before any page script, in the capture phase: nothing on the page hears them first.
+  window.addEventListener('keydown', hold, true)
+  window.addEventListener('keyup', hold, true)
+}
+if (TV) holdPadKeysUnderMenu()
+
 if (location.protocol === 'wittymedia-app:') {
   contextBridge.exposeInMainWorld('wittyClient', {
     supportsDiscovery: true,
