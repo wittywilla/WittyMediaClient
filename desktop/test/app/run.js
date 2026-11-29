@@ -628,7 +628,8 @@ async function run() {
     await typeCode('hello')
     await until('the refusal', async () => (await inPage("document.getElementById('code-error').textContent")) === S.errCodeFormat)
     await typeCode('ABCD-1234') // a code this server didn't make: on the connecting screen, the step it stopped at
-    await until('the refusal', async () => (await inPage(STOPPED_AT)) === S.errCodeNotFound)
+    // The server is asked several things in turn, each allowed 5 seconds (STATUS_TIMEOUT_MS): a slow runner takes more than 8.
+    await until('the refusal', async () => (await inPage(STOPPED_AT)) === S.errCodeNotFound, 25000)
     await shot('code-refused')
     await clickText(S.back)
     await until('the code screen again', () => inPage("!!document.getElementById('code')"))
