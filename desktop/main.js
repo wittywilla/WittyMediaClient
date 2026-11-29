@@ -32,6 +32,7 @@ const moonlight = require('./moonlight.js')
 const { createClientLog } = require('./clientlog.js')
 const state = require('./state.js')
 const servers = require('./servers.js')
+const { signIns } = require('./signins.js')
 const tv = require('./tv.js')
 const playback = require('./playback.js')
 const mac = require('./mac.js')
@@ -72,7 +73,9 @@ let server = '' // the origin the content view may show
 let lastServer = ''
 let stopDiscovery = null
 let foundNow = [] // what discovery last found, for Enter a code to ask
-let shown = null // what the connect screen last showed about a server, to hold it to that
+// What the connect screen last showed about each server, to hold it to that. One per address, so a
+// late answer about one server never stands in for another chosen since.
+const shown = new Map()
 let pairing = null // a code on show for someone to approve: { url, at, secret }, and the secret stays here
 // The connection to a server away from home, while there is one: { run, id, origin, port, deviceId }.
 // `origin` is the address on this computer that the helper answers at (p2p.js).
@@ -202,8 +205,10 @@ function openTvMenu() {
   // In the window first: a view that isn't in one never finishes loading, so the menu never opened the first time.
   win.contentView.addChildView(tvMenu)
   layout()
-  if (tvMenu.webContents.getURL() && !tvMenu.webContents.isLoading()) show()
-  else if (!tvMenu.webContents.getURL()) {
+  // A menu whose page crashed would cover the window and answer nothing, Back included: it loads again.
+  const crashed = tvMenu.webContents.isCrashed()
+  if (tvMenu.webContents.getURL() && !tvMenu.webContents.isLoading() && !crashed) show()
+  else if (!tvMenu.webContents.getURL() || crashed) {
     tvMenu.webContents.loadURL(TV_MENU_PAGE).then(show).catch((err) => {
       log.noteError('error', 'app', 'The TV menu could not be opened', err)
       closeTvMenu()
@@ -250,7 +255,7 @@ function showServer(url) {
   managing = ''
   server = new URL(url).origin
   lastServer = server
-  shown = null
+  shown.clear()
   pairing = null
   startedAfresh = true
   bar.webContents.send('server', url)
@@ -365,11 +370,14 @@ async function deviceKey(program) {
     key = await p2p.makeKey(program)
     p2p.saveKey(keyFile(), safeStorage, key)
   }
-  log.addSecret(key.key)
+  log.addSecret(key.key, true)
   return key
 }
 
+// Each open and close moves this on: a tunnel that finishes starting on an older turn isn't wanted.
+let tunnelTurn = 0
 function closeTunnel() {
+  tunnelTurn++
   if (!tunnel) return
   const { run, origin } = tunnel
   tunnel = null
@@ -398,6 +406,7 @@ function p2pSession(deviceId) {
 // Starts the helper for a server and waits for its address on this computer.
 async function openTunnel(info) {
   closeTunnel()
+  const turn = tunnelTurn
   const program = helperProgram()
   if (!program) {
     log.warn('p2p', 'The connection helper is not installed with this app')
@@ -408,10 +417,12 @@ async function openTunnel(info) {
     key = await deviceKey(program)
     run = new p2p.Tunnel(program, { key: key.key, serverId: info.id, hints: info.hints || [], port: info.port || 0 }, { log: (line) => log.info('p2p', line) })
     ready = await run.ready
+    if (turn !== tunnelTurn) { run.stop(); return { error: 'stopped' } }
     log.addSecret(ready.secret)
     const origin = p2p.originFor(info.id, ready.port)
     // The secret every request to the helper must carry, where no page's script can read it.
     await session.defaultSession.cookies.set({ url: origin, name: p2p.COOKIE, value: ready.secret, httpOnly: true, sameSite: 'strict' })
+    if (turn !== tunnelTurn) { run.stop(); return { error: 'stopped' } }
     tunnel = { run, id: info.id, origin, port: ready.port, deviceId: ready.deviceId }
   } catch (err) {
     if (run) run.stop()
@@ -486,7 +497,7 @@ async function carrySignIn(from, to) {
   if ((await jar.get({ url: to, name: SESSION_COOKIE })).length) return
   const [kept] = await jar.get({ url: from, name: SESSION_COOKIE })
   if (!kept) return
-  await jar.set({ url: to, name: SESSION_COOKIE, value: kept.value, httpOnly: true, sameSite: 'lax', secure: false, expirationDate: kept.expirationDate || Date.now() / 1000 + SESSION_DAYS * 86400 })
+  await setSignIn(new URL(to).origin, kept.value, kept.expirationDate || Date.now() / 1000 + SESSION_DAYS * 86400)
 }
 
 // While a server is on screen and signed in: asks whether it takes connections from away,
@@ -701,10 +712,7 @@ async function finishJoining(mine, where, answer, offeredName, how, run) {
       const data = await guards.readJson(res)
       if (res.ok && data && guards.validToken(data.token)) {
         log.addSecret(data.token)
-        await session.defaultSession.cookies.set({
-          url: mine.origin, name: SESSION_COOKIE, value: data.token, httpOnly: true, sameSite: 'lax', secure: false,
-          expirationDate: Date.now() / 1000 + SESSION_DAYS * 86400,
-        })
+        await setSignIn(mine.origin, data.token, Date.now() / 1000 + SESSION_DAYS * 86400)
       } else {
         log.warn('p2p', `The sign-in code that came with ${how} was refused: ${res.status}`) // they sign in by hand
       }
@@ -780,7 +788,7 @@ async function probe(url) {
   const { identity } = found
   // What a server says about itself only counts once it has proved who it is.
   const logo = identity.state === 'new' || identity.state === 'same' ? await logoOf(found.url, found.brandLogo, found.at) : null
-  shown = { url: found.url, state: identity.state, publicKey: identity.publicKey || '', logo }
+  shown.set(found.url, { url: found.url, state: identity.state, publicKey: identity.publicKey || '', logo })
   return {
     ok: true, url: found.url, version: found.version, name: found.name, setupRequired: found.setupRequired,
     logo: logo ? logo.data : '', identity: { state: identity.state, fingerprint: identity.fingerprint || '', old: identity.state === 'different' ? oldEntryFor(found.url, identity) : '' },
@@ -816,21 +824,36 @@ async function logoOf(url, version, at = url) {
 }
 
 // The logo the person was shown with this server, to keep with it.
-const shownLogo = (url) => (shown && shown.url === url ? shown.logo : undefined)
+const shownLogo = (url) => (shown.has(url) ? shown.get(url).logo : undefined)
 
 // Asks the server again, and holds the answer to what the person was shown.
 async function admitted(url, trust) {
   const found = await check(url)
   if (found.error) return found
-  const verdict = admit(found.url, found.identity, shown, trust)
+  const verdict = admit(found.url, found.identity, shown.get(found.url) || null, trust)
   if (verdict === 'ok') return found
   log.warn('network', `A server was not let in: ${verdict}`, { where: found.url })
   return { error: { changed: 'changed', refused: 'identity', unreachable: 'unreachable' }[verdict] }
 }
 
+// Whose sign-in the one cookie on each machine is, when two servers share it (signins.js).
+const signIn = signIns({
+  // Electron's session only exists once the app is ready, so it is looked up each time.
+  jar: {
+    get: (q) => session.defaultSession.cookies.get(q),
+    set: (c) => session.defaultSession.cookies.set(c),
+    remove: (url, n) => session.defaultSession.cookies.remove(url, n),
+  },
+  name: SESSION_COOKIE,
+  owners: () => saved.signedIn || {},
+  setOwners: (list) => { saved.signedIn = list; saveState() },
+})
+const setSignIn = (origin, value, expirationDate) => signIn.set(origin, value, expirationDate)
+
 // Sign-ins made for the old key must never reach whoever holds the new one.
 async function forgetSignIn(url) {
   const { origin } = new URL(url)
+  signIn.forget(origin)
   await session.defaultSession.cookies.remove(origin, SESSION_COOKIE)
   await session.defaultSession.clearStorageData({ origin, storages: ['cookies', 'localstorage'] })
 }
@@ -838,6 +861,7 @@ async function forgetSignIn(url) {
 // `at` is where it is reached, when that isn't the address it is remembered by: a sign-in
 // kept for either goes when it no longer fits, and one that fits is good at both.
 async function dropUnfitSignIn(url, identity, at = url) {
+  await signIn.takeTurn(new URL(at).origin)
   if (!signInFits(url, identity, saved.recent)) {
     await forgetSignIn(url)
     if (at !== url) await session.defaultSession.cookies.remove(at, SESSION_COOKIE)
@@ -1086,7 +1110,7 @@ async function enterCode(typed, only) {
       return null
     }
     if (answer.error === 'liar') log.warn('network', 'A server answered about a code without proving it made it, and was told nothing', { where: url })
-    if (answer.error === 'refused') refused = answer
+    if (answer.error === 'refused' && (!refused || answer.proven)) refused = answer
     // Said only if no other server takes the code: one server's restart doesn't end another's code.
     if (answer.here === false && answer.restarted !== undefined) restarted = answer.restarted
     if (!answer.ok) return null
@@ -1119,10 +1143,7 @@ async function keepSignIn(found, token) {
   log.addSecret(token)
   try {
     await dropUnfitSignIn(found.url, found.identity, found.at)
-    await session.defaultSession.cookies.set({
-      url: found.at, name: SESSION_COOKIE, value: token, httpOnly: true, sameSite: 'lax',
-      secure: found.at.startsWith('https:'), expirationDate: Date.now() / 1000 + SESSION_DAYS * 86400,
-    })
+    await setSignIn(new URL(found.at).origin, token, Date.now() / 1000 + SESSION_DAYS * 86400)
   } catch (err) {
     log.noteError('error', 'app', 'The sign-in could not be kept', err, { where: found.url })
     return { error: 'unreachable' }
@@ -1701,7 +1722,11 @@ else {
     session.defaultSession.setPermissionRequestHandler((_wc, perm, done, details) => done(allowed(perm, details.requestingUrl)))
     session.defaultSession.setPermissionCheckHandler((_wc, perm, origin) => allowed(perm, origin))
     // Someone signed in through the server's page: reports waiting can go now.
-    session.defaultSession.cookies.on('changed', (_e, cookie, _cause, removed) => { if (!removed && cookie.name === SESSION_COOKIE) log.kick() })
+    session.defaultSession.cookies.on('changed', (_e, cookie, _cause, removed) => {
+      if (removed || cookie.name !== SESSION_COOKIE) return
+      log.kick()
+      signIn.changed(cookie, removed, server)
+    })
     // A server's page can save what the server sends. Nothing else can ask for a save.
     const maySave = guards.budget()
     session.defaultSession.on('will-download', (e, item) => {
