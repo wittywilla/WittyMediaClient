@@ -425,7 +425,7 @@ fun ConnectScreen(nav: Nav, s: Map<String, String>, message: String) {
                 if (!tv) {
                     WittyButton(
                         s["wayCode"].orEmpty(), { problem = ""; nav.push(Route.EnterCode) }, Modifier.fillMaxWidth(),
-                        icon = Symbols.Address, focusKey = "enter-code", takeFocus = focusOn == "enter-code",
+                        icon = Symbols.Key, focusKey = "enter-code", takeFocus = focusOn == "enter-code",
                     )
                 }
                 WittyButton(
