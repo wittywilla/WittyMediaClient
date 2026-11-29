@@ -485,7 +485,7 @@ final class PlaybackModel: ObservableObject {
         let run = generation
         retryTask?.cancel()
         retryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
             guard !Task.isCancelled, let self, run == self.generation else { return }
             await self.open(startSec: at, replace: true)
         }

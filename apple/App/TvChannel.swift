@@ -148,7 +148,7 @@ struct ChannelPlayer: View {
         .task(id: live.info?.now?.end) {
             guard let end = live.info?.now?.end else { return }
             let wait = end - Int64(Date().timeIntervalSince1970)
-            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait + 2) * 1_000_000_000) }
+            if wait > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait + 2)) }
             if Task.isCancelled { return }
             await live.refreshInfo()
             showBanner()

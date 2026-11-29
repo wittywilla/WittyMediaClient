@@ -142,7 +142,7 @@ final class KaraokeStems: ObservableObject {
         asking?.cancel()
         guard let client, let song = machine.song else { return }
         asking = Task { [weak self] in
-            if after > 0 { try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000)) }
+            if after > 0 { try? await Task.sleep(nanoseconds: Pause.nanoseconds(after)) }
             guard !Task.isCancelled else { return }
             do {
                 let answer = try await (first ? client.prepareKaraoke(item: song) : client.karaoke(item: song))

@@ -644,7 +644,7 @@ struct PhoneNowPlaying: View {
             shownStyle = ""
             guard store.show == .viz, viz.shuffleEvery > 0 else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(viz.shuffleEvery) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: Pause.nanoseconds(viz.shuffleEvery))
                 guard !Task.isCancelled else { return }
                 let others = vizChoices.effects.map(\.id).filter { $0 != (shownStyle.isEmpty ? viz.style : shownStyle) }
                 shownStyle = others.randomElement() ?? shownStyle

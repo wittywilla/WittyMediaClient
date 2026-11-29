@@ -50,7 +50,7 @@ final class ServerRemovals: ObservableObject {
         held = removal
         let wait = seconds
         clock = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: Pause.nanoseconds(wait))
             guard !Task.isCancelled else { return }
             self?.finish()
         }
