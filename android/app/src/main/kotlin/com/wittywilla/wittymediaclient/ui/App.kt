@@ -1627,6 +1627,13 @@ fun AppRoot(app: WittyApp) {
         }
         BackHandler(enabled = nav.backStaysInApp) { nav.back() }
         val route = nav.current
+        // In a debug build only: each screen as it's shown, by name, in the system log (`adb logcat -s WittyRoute`).
+        // The smoke tests read it to know the screens' order even when one comes and goes between two screen dumps.
+        LaunchedEffect(route) {
+            if (app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                android.util.Log.i("WittyRoute", route::class.simpleName ?: "?")
+            }
+        }
         // What this device is, for the server's pages: the window, the language, what it can draw. A new window size
         // makes a new one, and the pages ask again.
         val config = LocalConfiguration.current

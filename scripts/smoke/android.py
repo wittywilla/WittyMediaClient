@@ -333,6 +333,23 @@ def game_frames(since):
     log('game', sid, seen)
     return seen if all(seen.values()) else None
 
+def save_logcat(path):
+    """The device's log and what has the focus, kept beside a failed step's picture (WittyMediaClient#218)."""
+    try:
+        with open(path, 'w', errors='replace') as f:
+            f.write(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; dumpsys activity top | head -40', check=False))
+            f.write('\n----- logcat -----\n')
+            f.write(subprocess.run(['adb', 'logcat', '-d', '-t', '3000'], capture_output=True, text=True, errors='replace', timeout=60).stdout)
+    except Exception as e:  # noqa: BLE001
+        log('no logcat:', e)
+
+
+def routes():
+    """The screens the app has shown since the log was last cleared, in order (a debug build logs them: App.kt)."""
+    out = subprocess.run(['adb', 'logcat', '-d', '-s', 'WittyRoute:I'], capture_output=True, text=True, errors='replace', timeout=60).stdout
+    return [l.rsplit(': ', 1)[-1].strip() for l in out.splitlines() if 'WittyRoute' in l and ': ' in l]
+
+
 def step(name, fn):
     global n, log_file
     if only and name.split(':')[0] not in only:
@@ -353,6 +370,7 @@ def step(name, fn):
                 f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=30).stdout)
         except Exception:  # noqa: BLE001
             pass
+        save_logcat(base + '-first-try-logcat.txt')
         print(f'android {kind}: {name}: failed once ({str(e)[:160]}); trying again', flush=True)
         try:
             fn()
@@ -367,6 +385,7 @@ def step(name, fn):
     log('on screen:', texts()[:40])
     print('::endgroup::', flush=True)
     if err:
+        save_logcat(base + '-logcat.txt')
         log('FAILED:', err)
         print(f'FAIL  android {kind}: {name}: {err}', flush=True)
         print(f'::error title=Smoke Android {kind}: {name}::{str(err)[:300]} (picture: {os.path.basename(base)}.png)', flush=True)
@@ -657,6 +676,7 @@ def connecting():
     type_into('Invite link|link', link)
     adb('emu', 'network', 'delay', 'gprs', check=False)
     adb('emu', 'network', 'speed', 'edge', check=False)
+    sh('logcat -c', check=False)
     since = time.time()
     try:
         sh('input keyevent KEYCODE_ENTER', check=False)
@@ -682,13 +702,24 @@ def connecting():
                 raise RuntimeError(f'still connecting after 180s; seen {seen} times; on screen: {t[:30]}')
             time.sleep(0.5)
         log('the connecting screen, seen', seen, 'times; steps done each time:', done)
-        if not seen:
-            # Not a fault of the app: it signed in faster than a dump. shared/connect/e2e/connecting.spec.js holds
-            # the screen itself; here the list never coming back is what's checked whenever the screen is caught.
-            log('the connecting screen came and went between two pictures of the screen')
         # Steps can finish between two pictures of the screen (each takes a second or more), so how far they ticked
         # is only logged; shared/connect/e2e/connecting.spec.js holds them to advancing (pairing lab, 2026-11-25).
         signed_in(180, 'signed in from the connecting screen', since=since)
+        # What proves it: the app's own record of its screens since the link was given (a dump can miss a screen
+        # that a direct link passes in a second). Connecting, then on to the server's screens, never back to the list.
+        shown = routes()
+        log('screens since the link was given:', shown)
+        if not shown:
+            if not seen:
+                raise RuntimeError('the connecting screen never showed, and this build keeps no record of its screens')
+            log('no record of the screens (not a debug build): the screen dumps above are all there is')
+            return
+        if 'Connecting' not in shown:
+            raise RuntimeError(f'the connecting screen never showed; screens: {shown}')
+        after = shown[shown.index('Connecting') + 1:]
+        back = [r for r in after if r in ('Connect', 'JoinAway', 'EnterCode', 'Starting')]
+        if back:
+            raise RuntimeError(f'went back to {back} after the connecting screen; screens: {shown}')
     finally:
         adb('emu', 'network', 'delay', 'none', check=False)
         adb('emu', 'network', 'speed', 'full', check=False)
