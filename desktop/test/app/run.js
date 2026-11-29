@@ -62,7 +62,8 @@ const OTHER_URL = `http://localhost:${PORT + 1}`
 const SEEDS = {
   same: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   other: (url) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: rawKey(newKeys()), serverId: SERVER_ID }] }),
-  lost: (url) => ({ server: url, recent: [{ url, name: 'Remembered' }] }),
+  // Gone when the app starts, back a little later.
+  lost: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // A server just updated, waiting for an admin to finish setting it up.
   updated: (url, key) => ({ server: url, recent: [{ url, name: 'Remembered', publicKey: key, serverId: SERVER_ID }] }),
   // A server still on 0.8, remembered from before this app needed 0.9.
@@ -469,9 +470,14 @@ async function seeded(url) {
     await step('a server that has gone says so, and the list is still there', async () => {
       await onConnect()
       await onHeading(S.addTitle)
-      assert.ok((await pageText()).includes(S.errLost))
+      assert.ok((await pageText()).includes(S.errLostWatching))
       assert.ok((await pageText()).includes('Remembered'))
       assert.strictEqual(stateFile().server, url, 'it is still the one to try next time')
+    })
+    await step('once it answers again, it opens by itself', async () => {
+      await wait(1000)
+      http.createServer(answerRequest).listen(PORT, '127.0.0.1')
+      await until('the server page', () => views().page.getURL().startsWith(url), 20000)
     })
   }
   if (scenario === 'damaged') {
@@ -622,7 +628,8 @@ async function run() {
     await typeCode('hello')
     await until('the refusal', async () => (await inPage("document.getElementById('code-error').textContent")) === S.errCodeFormat)
     await typeCode('ABCD-1234') // a code this server didn't make: on the connecting screen, the step it stopped at
-    await until('the refusal', async () => (await inPage(STOPPED_AT)) === S.errCodeNotFound)
+    // The server is asked several things in turn, each allowed 5 seconds (STATUS_TIMEOUT_MS): a slow runner takes more than 8.
+    await until('the refusal', async () => (await inPage(STOPPED_AT)) === S.errCodeNotFound, 25000)
     await shot('code-refused')
     await clickText(S.back)
     await until('the code screen again', () => inPage("!!document.getElementById('code')"))
@@ -1178,6 +1185,39 @@ async function tvFullScreen() {
     await until('the TV menu', () => menu() && !menu().isLoading() && menu().isFocused(), 8000)
     await press(menu(), 'Escape')
     await until('the page to have the keys again', () => connect().isFocused(), 8000)
+  })
+  await step('a controller works the TV menu, and the page under it gets nothing of it', async () => {
+    const win = BaseWindow.getAllWindows()[0]
+    const shown = () => win.contentView.children.some((v) => v.webContents === menu())
+    // A pad as the Gamepad API gives one, with B held: the B that opened the menu.
+    await menu().executeJavaScript(`(() => {
+      window.__pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 1, touched: i === 1, value: i === 1 ? 1 : 0 })) }
+      navigator.getGamepads = () => [window.__pad, null, null, null]
+    })()`)
+    const set = (i, down) => menu().executeJavaScript(`(() => { window.__pad.buttons[${i}] = { pressed: ${down}, touched: ${down}, value: ${down ? 1 : 0} }; window.__pad.timestamp++ })()`)
+    const padPress = async (i) => { await set(i, true); await wait(300); await set(i, false); await wait(150) }
+    // What the page hears: a key made on the page, as the server's page makes one for each press on a pad.
+    await connect().executeJavaScript("window.__heard = []; addEventListener('keydown', (e) => window.__heard.push(e.key))")
+    const pageMakesDown = () => connect().executeJavaScript("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))")
+    connect().sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+    connect().sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    await until('the TV menu', () => menu().isFocused() && shown(), 8000)
+    await wait(300)
+    assert.ok(shown(), 'the B that opened it, still held, does not close it')
+    await set(1, false)
+    await connect().executeJavaScript('window.__heard = []') // the Escape that opened it was a real key
+    await pageMakesDown()
+    assert.deepStrictEqual(await connect().executeJavaScript('window.__heard'), [], 'a key the page makes is held back while the menu is open')
+    assert.strictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay')
+    await padPress(13)
+    assert.notStrictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay', 'Down on the pad moves in the menu')
+    await padPress(12)
+    assert.strictEqual(await menu().executeJavaScript('document.activeElement.id'), 'stay', 'and Up moves back')
+    await padPress(1)
+    await until('B to close the menu', () => !shown() && connect().isFocused(), 8000)
+    await pageMakesDown()
+    assert.deepStrictEqual(await connect().executeJavaScript('window.__heard'), ['ArrowDown'], 'once it is closed, the page hears its own keys again')
   })
 }
 

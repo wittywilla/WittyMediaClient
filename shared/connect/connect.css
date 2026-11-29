@@ -492,6 +492,8 @@ main.compact { padding-top: var(--sp-6); padding-bottom: var(--sp-6); }
 .waiting { display: flex; align-items: center; justify-content: center; margin: 0 0 var(--sp-2); color: var(--fg-2); }
 .waiting .spinner { margin-right: var(--sp-3); color: var(--accent-text); }
 .qr { display: flex; flex-direction: column; align-items: center; margin: 0 0 var(--sp-2); }
+/* Under a button (Check again, first on a TV), with room for that button's focus ring. */
+.actions > button + .qr { margin-top: var(--sp-4); }
 .qr figcaption { order: -1; margin: 0 0 var(--sp-3); }
 .qr-card { padding: var(--sp-4); border-radius: var(--r-lg); background: var(--qr-light); }
 .qr-card svg { display: block; width: var(--qr); height: var(--qr); }

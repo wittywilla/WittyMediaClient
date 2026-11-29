@@ -1128,6 +1128,32 @@
   // here can finish in the server view, or on another computer from the address or the QR code. On a TV
   // there are two buttons only, Check again and Choose another server, and the QR code.
   const UPDATED_EVERY_MS = 15000
+  // Lost at home (a restart, a computer waking before its network): the list says so and keeps asking that server,
+  // quietly, while the list is showing; once it answers it is opened as if chosen. Often at first, then less.
+  const LOST_FIRST_MS = 5000
+  const LOST_LATER_MS = 15000
+  const LOST_OFTEN_FOR_MS = 60000
+  function watchLost(url) {
+    const onList = screen
+    const since = Date.now()
+    let timer = 0
+    let asking = false
+    const stop = () => { clearTimeout(timer); timer = 0 }
+    const later = () => { timer = setTimeout(again, Date.now() - since < LOST_OFTEN_FOR_MS ? LOST_FIRST_MS : LOST_LATER_MS) }
+    async function again() {
+      if (screen !== onList || connecting || asking) { if (screen === onList) later(); return }
+      asking = true
+      let now
+      try { now = await bridge.probe(url) } catch (e) { now = { error: 'unreachable' } }
+      asking = false
+      if (screen !== onList || connecting) { if (screen === onList) later(); return }
+      if (now && !now.error && !now.check) { stop(); next(now); return }
+      later()
+    }
+    const left = onLeave
+    onLeave = () => { stop(); if (left) left() }
+    later()
+  }
   function updatedScreen(server) {
     const name = server.name || hostOf(server.url)
     const u = server.updating || {}
@@ -1264,7 +1290,9 @@
   else if (bridge.connectCheck && params.get('away-failed')) {
     bridge.connectCheck().then((c) => (c ? checkScreen(c, null) : listScreen(S.errAwayFailed)), () => listScreen(S.errAwayFailed))
   } else {
+    const lost = self.wittyClient ? params.get('lost') : ''
+    const again = lost && lost !== '1' && bridge.probe ? lost : ''
     listScreen(params.get('certificate') ? S.errCertificate : params.get('server-old') ? S.errServerOld : params.get('app-old') ? S.errAppOld
-      : params.get('lost') ? S.errLost : params.get('away-failed') ? S.errAwayFailed : '')
+      : again ? S.errLostWatching : lost ? S.errLost : params.get('away-failed') ? S.errAwayFailed : '').then(() => { if (again) watchLost(again) })
   }
 })()

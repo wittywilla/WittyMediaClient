@@ -12,8 +12,8 @@ stay honest: **written** does not mean **works**.
 | **Not started** | Nothing exists yet. |
 | **Blocked** | Needs something only the owner can get. |
 
-**Games don't work with a 0.8.x server.** WittyPlay's emulation isn't working in WittyMediaServer 0.8.x, and the apps crash if a game is
-started.
+**The server's own games (WittyPlay) are changing in WittyMediaServer 0.9.** Nothing on this page says how far they work from the apps
+with a 0.9 server: what it records about games was seen with older servers.
 
 **Android has run on emulators and on nothing else.** [Features](#features) has what each client does, and how far each was seen.
 [Android, as of 0.2.1](#android-as-of-021) lists more of what was seen and what wasn't. Using it for the first time found real bugs that nothing before it could, so anything on that list marked as not run
@@ -39,7 +39,7 @@ should be expected to have some too.
 | Fire TV | **Compiled** | Not run: no image for it here. Needs Fire OS 6 or later: the first Fire TV Sticks are too old for Compose. |
 | Android phones | **Ran on an emulator** | Android 16 in full, and Android 6 (API 23, the oldest it supports) for connecting, playing and a network drop. No real phone yet. |
 | Android tablets | **Ran on an emulator** | Android 16, 2560×1600, sideways: signing in, Home, a library, an item, and the server's pages. They use the phone's screens with wider margins. |
-| Apple TV | **Ran in the simulator** | Compiled by Xcode 27 on macOS 27, unsigned, for the device and the simulator. Run in the tvOS 27 simulator against a real server: [the server's pages](#server-driven-pages-on-apple), [from away](#from-away-peer-to-peer) and [forgetting servers](#removing-remembered-servers-what-was-run). Never on a real Apple TV: [the owner's checks](OWNER-STEPS.md#try-apple-needs-a-mac). |
+| Apple TV | **Ran in the simulator** | Compiled by Xcode 27 on macOS 27, unsigned, for the device and the simulator. Run in the tvOS 27 simulator against a real server: [the server's pages](#server-driven-pages-on-apple), [away from home](#away-from-home) and [forgetting servers](#removing-remembered-servers-what-was-run). Never on a real Apple TV: [the owner's checks](OWNER-STEPS.md#try-apple-needs-a-mac). |
 | iPhone | **Ran in the simulator** | iPhone 17, iOS 27: connected by address, signed in with a password, Home, a library, an item page, and a film played. Never on a real iPhone. |
 | iPad | **Compiled** | The same app as the iPhone, with the tablet's wider margins and cards. |
 | Apple Vision Pro | **Compiled** | The iPhone and iPad app, built for visionOS 2 and later as an app of its own, with the iPad's layout: the floating bar, the server's pages in a web view, and picture in picture. Never run, not even in the simulator. |
@@ -200,25 +200,25 @@ Android is the next step. On Android, an `http://` address that redirects to `ht
 server, and needs the `https://` address typed. The Apple apps try the `https://` address when it's the same host, and prove it
 again from the start, without following the redirect.
 
-## From away, peer to peer
+## Away from home
 
-A server with peer-to-peer connections on (WittyMediaServer 0.8.0-alpha) can be reached from away with nothing set up on its
-router. The design is `docs/P2P.md` in the server's repository. The connecting is a Go library from the server's source, under
+A server with **Use this server away from home** turned on can be reached away from home with nothing set up on its
+router. The apps call the result a **Private connection**. The design is `docs/P2P.md` in the server's repository. The connecting is a Go library from the server's source, under
 the AGPL-3.0-or-later; each app has to get it its own way.
 
 | App | Where it stands |
 |---|---|
-| **Desktop**, macOS | **Ran.** `test/app/p2p-real.js` drives the real app with the real helper against a real server: pairing itself at home, then finding the server peer to peer once its address stops answering, still signed in; and joining by invite link. On one network only: never across two routers, never through a relay |
-| **Desktop**, Windows | **Ran** 2026-11-16, Windows 11 x64: the same `test/app/p2p-real.js`, all three runs passed (home, away with the home address gone, invite by Connect from anywhere's Join with a link or code). On one machine only: never across two routers, never through a relay |
-| **Desktop**, Windows and Linux | **Compiled.** The helper cross-compiles and the app's own tests pass. On Windows 11 the helper was built and its join mode started (unit tests with a stand-in helper); never connected to a server from away there |
-| **Desktop**, the From away design | **Built, not run against a server.** As on Android and Apple (`docs/APP-DESIGN.md`, From away): Join from away on the connect screen (`wittyconnect join`, helper protocol 2), the From away screen from Help (or the Mac's menu bar) with Stop, which asks first, and Connect again, and "From away" on a card for a server only reached that way. Seen in a browser with a stand-in bridge; the real app with a real server joining by a code has not been tried |
-| **Desktop**, FreeBSD | **Compiled.** Since 0.5.2 the package carries the helper beside `app.asar` (`/usr/local/share/wittymediaclient/wittyconnect`), where `p2p.js` looks when it runs from an archive; CI builds the package on FreeBSD 15.1 with it. Never connected from away on FreeBSD |
+| **Desktop**, macOS | **Ran.** `test/app/p2p-real.js` drives the real app with the real helper against a real server: pairing itself at home, then finding the server by a private connection once its address stops answering, still signed in; and joining by invite link. On one network only: never across two routers, never through a relay |
+| **Desktop**, Windows | **Ran** 2026-11-16, Windows 11 x64: the same `test/app/p2p-real.js`, all three runs passed (home, away with the home address gone, invite by Connect away from home's Join with a link or code). On one machine only: never across two routers, never through a relay |
+| **Desktop**, Windows and Linux | **Compiled.** The helper cross-compiles and the app's own tests pass. On Windows 11 the helper was built and its join mode started (unit tests with a stand-in helper); never connected to a server away from home there |
+| **Desktop**, the Away from home design | **Built, not run against a server.** As on Android and Apple (`docs/APP-DESIGN.md`, Away from home): Join away from home on the connect screen (`wittyconnect join`, helper protocol 2), the Away from home screen from Help (or the Mac's menu bar) with Stop, which asks first, and Connect again, and "Away from home" on a card for a server only reached that way. Seen in a browser with a stand-in bridge; the real app with a real server joining by a code has not been tried |
+| **Desktop**, FreeBSD | **Compiled.** Since 0.5.2 the package carries the helper beside `app.asar` (`/usr/local/share/wittymediaclient/wittyconnect`), where `p2p.js` looks when it runs from an archive; CI builds the package on FreeBSD 15.1 with it. Never connected away from home on FreeBSD |
 | **Desktop packages** | **Checked in every build.** Since 0.5.2 (0.5.1's packages had no helper: the release never built it) every desktop job in `build.yml`, `ci.yml` and `release.yml` builds the helper from the server's source, and `scripts/test/helper-packaged.sh` fails a Windows, Linux or macOS app without it and its notices. An unpacked Windows app was made and checked on 2026-11-16 |
-| **Apple TV** | **Simulator.** `apple/scripts/p2p-check.sh` runs the real app with the real library against a real server: a code shown on the TV is approved, and the app puts the device on the server's list by itself; with the home address taken away the app finds the server peer to peer, still signed in, and plays a film through the connection, which the server counts as from the internet; it leaves the screen and comes back, and the film goes on; and a TV that never met the server joins by a code it shows. **Never on a real Apple TV**, and never across two routers: [below](#on-apple-tv-iphone-and-ipad) |
-| **iPhone, iPad** | **Simulator**, iPhone. The same code and the same check (`p2p-check.sh ios`): paired at home, found peer to peer with the home address gone, a film played through the connection, and the app heard from again over it after leaving the screen (a phone pauses a film when its app leaves the screen). **Not looked at:** the server's own pages in the web view from away, music carrying on with the screen off, an iPad. Never on a real one |
+| **Apple TV** | **Simulator.** `apple/scripts/p2p-check.sh` runs the real app with the real library against a real server: a code shown on the TV is approved, and the app puts the device on the server's list by itself; with the home address taken away the app finds the server by a private connection, still signed in, and plays a film through the connection, which the server counts as from the internet; it leaves the screen and comes back, and the film goes on; and a TV that never met the server joins by a code it shows. **Never on a real Apple TV**, and never across two routers: [below](#on-apple-tv-iphone-and-ipad) |
+| **iPhone, iPad** | **Simulator**, iPhone. The same code and the same check (`p2p-check.sh ios`): paired at home, found by a private connection with the home address gone, a film played through the connection, and the app heard from again over it after leaving the screen (a phone pauses a film when its app leaves the screen). **Not looked at:** the server's own pages in the web view away from home, music carrying on with the screen off, an iPad. Never on a real one |
 | **Apple Vision Pro** | **Not there.** The library has no visionOS build, so the app builds without the feature and is as it was |
-| **Android**, phone, tablet, TV | **Emulator**, phone. With the library built in (`android/scripts/build-wittyconnect.sh`), against a real server: signed in at home, the phone put itself on the server's list; the server's address was then taken away (it listened on 127.0.0.1 only, which also stops its network announcement) and the app, started again, reached it peer to peer and played a film through the connection. Not tried: a TV or tablet emulator from away, Join from away by a code, an invite link, Stop and Connect again, leaving the screen while away, two real routers On 2026-11-16 (0.5.2's Choose a server, API 36 phone emulator, a server with local layers only): **Join with a link or code**, an invite link pasted, and the server put the phone on its list by invite, connected directly, and the app went on signed in as owner. The code it shows was made, but joining by it needs the server's address book, which that test kept off |
-| **A web browser** | **Can't.** A page can't open the connections this needs. From away it takes an app |
+| **Android**, phone, tablet, TV | **Emulator**, phone. With the library built in (`android/scripts/build-wittyconnect.sh`), against a real server: signed in at home, the phone put itself on the server's list; the server's address was then taken away (it listened on 127.0.0.1 only, which also stops its network announcement) and the app, started again, reached it by a private connection and played a film through the connection. Not tried: a TV or tablet emulator away from home, Join away from home by a code, an invite link, Stop and Connect again, leaving the screen while away, two real routers On 2026-11-16 (0.5.2's Choose a server, API 36 phone emulator, a server with local layers only): **Join with a link or code**, an invite link pasted, and the server put the phone on its list by invite, connected directly, and the app went on signed in as owner. The code it shows was made, but joining by it needs the server's address book, which that test kept off |
+| **A web browser** | **Can't.** A page can't open the connections this needs. Away from home it takes an app |
 
 ### On Android phones, tablets and Android TV
 
@@ -227,19 +227,19 @@ checkout beside this repository) with the Go project's gomobile into `android/ap
 library for each processor the APKs are split by (arm64, 32-bit ARM, x86-64 and x86), and its licences, which go into the app beside
 the others. It needs Go, the Android SDK and its NDK (`sdkmanager 'ndk;27.2.12479018'`). The build finds it by itself: with it, the
 bridge in `src/p2p` is compiled; without it, the one in `src/nop2p` that says it isn't there, and the app builds and runs the same with
-nothing about connecting from away shown. R8 keeps the library's Java side whole (`app/proguard-rules.pro`), as its Go side calls it
+nothing about connecting away from home shown. R8 keeps the library's Java side whole (`app/proguard-rules.pro`), as its Go side calls it
 by name. Its library, `libgojni.so`, is 27 MB uncompressed for arm64; the arm64 APK with it is 44 MB.
 
-**How the app uses it**, as Apple's apps do: `p2p/PeerManager.kt` chooses the way, the server's own address first; peer to peer when
-that doesn't answer and this device is on the server's list (`net/PeerRules.kt` has the rules and their tests). From away the app's
+**How the app uses it**, as Apple's apps do: `p2p/PeerManager.kt` chooses the way, the server's own address first; by a private connection when
+that doesn't answer and this device is on the server's list (`net/PeerRules.kt` has the rules and their tests). Away from home the app's
 requests go to `http://127.0.0.1:<port>` (`net/PeerRoute.kt`): its own requests and pictures with the secret in a header, the players
 (Android's own HTTP) with the secret as a cookie the app hands to every request for that address, and nowhere else. Home again by
 itself when the address answers, tried every 45 seconds and at once when the library says the server is on this network or Android
 says the network changed (Android 7 and later). Off the screen the connection closes unless music is playing, and opens again on the
-same port on coming back. The key is sealed with the Android Keystore, as the sign-in is. **You → On this device → From away** has the
-same rows as Apple's: Now, From away (Ready, Off, Not set up), This device, and Stop connecting from away or Connect from away again.
-The server picker takes an invite link in its address box and has **Join from away**, which shows a code for someone signed in to type
-into the server. Removing a server takes its part too: what was kept, and this device's place on its list.
+same port on coming back. The key is sealed with the Android Keystore, as the sign-in is. **You → On this device → Away from home** has the
+same rows as Apple's: Now, Away from home (Ready, Off, Not set up), This device, and Stop connecting away from home or Connect away from home again.
+The server picker takes an invite link in its address box and has **Join away from home**, which shows a code for someone signed in to type
+into the app on their phone (**You → Away from home → A TV that shows a code**). Removing a server takes its part too: what was kept, and this device's place on its list.
 
 ### On Apple TV, iPhone and iPad
 
@@ -253,9 +253,9 @@ built it still builds the apps, without the feature (`PeerLibrary.available` is 
 extension doesn't link it.
 
 **How the app uses it.** `PeerManager` in WittyKit chooses the way, as the desktop app does: the server's own address first, proved by its
-key; peer to peer when that doesn't answer and this device is on the server's list; home again by itself when the address answers
+key; by a private connection when that doesn't answer and this device is on the server's list; home again by itself when the address answers
 (asked every 45 seconds while away, and at once when the library says it is on the server's network). Every `WittyClient` shares one
-route, so requests, pictures and the players follow a change of way without being made again. From away the server is at
+route, so requests, pictures and the players follow a change of way without being made again. Away from home the server is at
 `http://127.0.0.1:<port>` on the device, which answers only with a secret that is new each time the library starts: the app's own
 requests carry it in a header, and the video player and the web view get it as a cookie for that address. Plain `http` to that address
 is allowed by `NSAllowsLocalNetworking`, which the apps already had; nothing new is asked of the person. The server counts all of it
@@ -264,11 +264,11 @@ as from the internet, whatever the address.
 | | |
 |---|---|
 | **Off the screen** | Apple TV stops an app that is off the screen and takes its sockets. The app ends the connection itself as it leaves (`scenePhase`), and starts it again on coming back, on the same port, so the film that was playing finds its address still there; the player asks again and carries on. An iPhone keeps the connection while sound or a film is playing, and looks at it again on coming back |
-| **Memory** | The Go part is told to keep to 48 MB on Apple TV and 64 MB on iPhone and iPad, collects sooner than Go does by itself, and gives back what it can when the system warns. The node is the server's "app" kind: at most 24 connections, 48 MB by libp2p's own count. Measured in the Apple TV 4K simulator (a debug build, the app's node with the address book, relays and hole punching on): the whole app was 33 MB at the connect screen with no connection; 50 MB signed in from away on Home, level over five and a half minutes (53 MB at most), of which the Go part was 17 to 18 MB; and 98 MB playing a film through the connection, of which the Go part was 19 MB and most of the rest was the simulator decoding video in software. So the connection costs about 15 to 20 MB. At rest it used under 1% of one processor core. A simulator has the Mac's memory and is never ended for using it: what an Apple TV HD, with 2 GB, makes of this is not known |
+| **Memory** | The Go part is told to keep to 48 MB on Apple TV and 64 MB on iPhone and iPad, collects sooner than Go does by itself, and gives back what it can when the system warns. The node is the server's "app" kind: at most 24 connections, 48 MB by libp2p's own count. Measured in the Apple TV 4K simulator (a debug build, the app's node with the address book, relays and hole punching on): the whole app was 33 MB at the connect screen with no connection; 50 MB signed in away from home on Home, level over five and a half minutes (53 MB at most), of which the Go part was 17 to 18 MB; and 98 MB playing a film through the connection, of which the Go part was 19 MB and most of the rest was the simulator decoding video in software. So the connection costs about 15 to 20 MB. At rest it used under 1% of one processor core. A simulator has the Mac's memory and is never ended for using it: what an Apple TV HD, with 2 GB, makes of this is not known |
 | **Size** | From unsigned release archives, with and without the library: the Apple TV app goes from 22.3 MB to 46.1 MB installed, and its IPA from 10.1 MB to 19.4 MB; the iPhone and iPad app from 20.7 MB to 44.5 MB, and its IPA from 9.5 MB to 18.7 MB. About 24 MB more installed and 9 MB more to download, nearly all of it the Go library (libp2p, QUIC and the Go runtime) |
 | **The key** | This device's key is in the Keychain (`peer-key`, this device only, never in iCloud), not in a file tvOS may clear. One key for the device, kept through signing out; taken away with the last server that knew it. What isn't secret (the server's ID and last addresses) is in the app's settings |
-| **Leaving** | **You → From away → Stop connecting from away** takes this device off the server's list and forgets how to reach it, and the app stops adding the device by itself until **Connect from away again** is pressed there. **Change server** takes it off the list too, without that choice: choosing the server again adds it again. An owner can remove the device from the server's Remote Access page at any time, which cuts it off at once |
-| **A device never at home** | The connect screen's address box takes an invite link (`wittymedia://p2p/…`), typed or pasted (on Apple TV, from an iPhone's keyboard). **Join from away** is for a TV with nobody to paste anything: it shows a code of eight letters and digits, someone signed in types it into the server's Remote Access page, and the two find each other through the public address book. Needs a server with `p2p-join` and its address book on |
+| **Leaving** | **You → Away from home → Stop connecting away from home** takes this device off the server's list and forgets how to reach it, and the app stops adding the device by itself until **Connect away from home again** is pressed there. **Change server** takes it off the list too, without that choice: choosing the server again adds it again. An owner can remove the device from the server's Remote Access page at any time, which cuts it off at once |
+| **A device never at home** | The connect screen's address box takes an invite link (`wittymedia://p2p/…`), typed or pasted (on Apple TV, from an iPhone's keyboard). **Join away from home** is for a TV with nobody to paste anything: it shows a code of eight letters and digits, someone signed in types it into the Android app on their phone (**You → Away from home → A TV that shows a code**), and the two find each other through the public address book. Needs a server with `p2p-join` and its address book on |
 
 **What the check doesn't show, and only a real Apple TV can.** No Apple TV was to hand, and a simulator is this Mac: it has the Mac's
 memory, the Mac's network and no router between it and the server. On a real one, try these, in this order:
@@ -276,9 +276,9 @@ memory, the Mac's network and no router between it and the server. On a real one
 1. **It installs and starts.** Sideload the `-tvos.ipa` (built with the library: the build log says "Wittyconnect for Apple TV") and open
    it. A library the system refuses would stop the app at launch.
 2. **At home:** sign in with a code shown on the TV. Within a minute the TV is under **Devices that may connect** on the server's
-   Remote Access page, and **You → From away** on the TV says **Ready**.
+   Remote Access page, and **You → Away from home** on the TV says **Ready**.
 3. **Away:** put the TV on another network (a phone's hotspot will do) and open the app. It should say how it is connected under
-   **You → From away** within half a minute or so, and play. This is the first time the connection crosses two real routers: if it says
+   **You → Away from home** within half a minute or so, and play. This is the first time the connection crosses two real routers: if it says
    it found the server but couldn't connect directly, that is hole punching failing on one of them, not the app.
 4. **Play a whole film**, and watch for the app being closed by the system part-way (it would start again at the Home screen): that
    would be memory. An Apple TV HD, with 2 GB, is the one to try.
@@ -286,9 +286,9 @@ memory, the Mac's network and no router between it and the server. On a real one
    sleep.
 6. **Restart the Apple TV** and open the app while still away: it should still be signed in and connect, which shows the key and the
    sign-in survived in the Keychain. (A sideloaded app that was re-signed with another Apple ID gets a new keychain, and starts again.)
-7. **Join from away** on a TV that has never met the server, with the server's address book on: type the code into the Remote Access
-   page. Expect a minute or two.
-8. **Back home**, it should go back to the server's own address by itself within a minute: **You → From away** says **At home**.
+7. **Join away from home** on a TV that has never met the server, with the server's address book on: type the code into the Android app on a
+   phone signed in to it (**You → Away from home → A TV that shows a code**). Expect a minute or two.
+8. **Back home**, it should go back to the server's own address by itself within a minute: **You → Away from home** says **At home**.
 
 ## Features
 
@@ -410,11 +410,11 @@ Nor the network dropping and coming back, a film pausing the music, signing out 
 
 ### Server-driven pages on Apple
 
-On a server with `sdui-pages`, `sdui-catalog`, `sdui-navigation` and `sdui-personal` (WittyMediaServer 0.8.0-alpha), the Apple apps draw the
+The Apple apps draw the
 server's own pages (its `docs/SDUI.md`) in place of their hand-built Home, Search, library, title, show and album screens, and build their menus
 from `GET /sdui/navigation`. The logic is in `apple/WittyKit/Sources/WittyKit/SDUI` (models, the screen model the views draw from, the patch
 protocol, the router driven by the catalogue's routes, the ETag cache on disk, Customise, theme scopes); the views are in `apple/App/SDUI`.
-Against a server without those features nothing changes.
+Every server the apps work with (0.9 and later) has these pages.
 
 **Run:** `swift test` in `apple/WittyKit` on macOS 27: all 57 of the server's conformance fixtures (56 pages laid out, 1 not-found case), every
 `expected.more` page of items, patches, the router, focus, Customise, the cache and the requests against a stand-in server. The fixtures are read
@@ -516,9 +516,9 @@ conflict, so that needs thinking through first. Moonlight's code never goes insi
 
 ## Server-driven pages on Android
 
-A server with the features `sdui-pages`, `sdui-catalog`, `sdui-navigation` and `sdui-personal` (WittyMediaServer 0.8.0-alpha) describes
-its pages as data, and the Android app draws them (the server's `docs/SDUI.md` is the contract). A server without them gets the app's
-own screens, as before; which it is, is decided once the server's features have been read, and only one of the two is ever drawn.
+The server describes
+its pages as data, and the Android app draws them (the server's `docs/SDUI.md` is the contract). Every server the app works with
+(0.9 and later) does.
 
 **What is the server's.** Home, Search, Libraries, a library, the page of a film, show, episode, album or collection, Live TV,
 Collections, Music, Photos, Books, Games and any page of an administrator's own. The floating bar, the strip along the top and the drawer
@@ -763,10 +763,10 @@ Each app has one operation that forgets a server (`desktop/servers.js`, `android
 
 | | What was run | Not run |
 |---|---|---|
-| Desktop | Unit tests of the rules (`test/servers.test.js`), and the real app on macOS against stand-in servers (`npm run test:app`, the `forget` run): a duplicated list merged, Delete with Undo, the bin, the right-click menu, the old-servers question, Remove all, the cookie and the session on the server going only once Undo has | Windows, Linux and FreeBSD; a server with peer-to-peer on; a TV (the bin is reached with the arrows there, but that was not driven) |
+| Desktop | Unit tests of the rules (`test/servers.test.js`), and the real app on macOS against stand-in servers (`npm run test:app`, the `forget` run): a duplicated list merged, Delete with Undo, the bin, the right-click menu, the old-servers question, Remove all, the cookie and the session on the server going only once Undo has | Windows, Linux and FreeBSD; a server with away from home on; a TV (the bin is reached with the arrows there, but that was not driven) |
 | Android phone | Unit tests (`ServerRulesTest`), and an emulator against two real servers: swipe and Undo, the long-press menu, Edit, Manage servers, Remove all, an old duplicated list merged on start | TalkBack by ear, a tablet, a keyboard or gamepad |
 | Android TV | An emulator against two real servers: hold OK and Menu, focus after removing, Manage servers from the list and from You | A real TV |
-| iPhone | WittyKit tests (`ServerBookTests`, `ForgetServerTests`) and `apple/scripts/forget-check.sh ios` in a simulator against two real servers | iPad, VoiceOver by ear, peer-to-peer, a server with a logo |
+| iPhone | WittyKit tests (`ServerBookTests`, `ForgetServerTests`) and `apple/scripts/forget-check.sh ios` in a simulator against two real servers | iPad, VoiceOver by ear, away from home, a server with a logo |
 | Apple TV | `apple/scripts/forget-check.sh tvos` in a simulator | A real Apple TV, a game controller |
 
 A server whose last time isn't known (remembered by a version before this one) is never picked by "Remove servers not

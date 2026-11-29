@@ -6,10 +6,7 @@
 
 Apps that connect to a [WittyMediaServer](https://github.com/wittywilla/WittyMediaServer), for TV boxes, phones, tablets and desktops: a desktop app (Electron) for Windows, macOS, Linux, FreeBSD and KDE Plasma Bigscreen, and native apps for Android, Android TV, iPhone, iPad and Apple TV. You need one if you'd rather not use a browser on that device. They are client apps only: your media stays on your own server, and the apps contact nothing except the server you choose.
 
-This is alpha software. WittyMediaClient 0.5.x goes with WittyMediaServer 0.8.0-alpha. Most of it is early, and [Platforms](#platforms) says how far each app has been run. More about the server is at <https://wittymediaserver.com>.
-
-> **Known problem in 0.8.x: don't start a game from the apps.** Game emulation doesn't work with WittyMediaServer 0.8.x, and the
-> apps crash if a game is started. Films, shows, music and the rest are not affected.
+This is alpha software. WittyMediaClient 0.7.0 goes with WittyMediaServer 0.9.0-alpha, and each needs the other: the apps tell you when a server is too old for them, and a 0.9 server tells an app older than 0.7.0 that it needs a newer version. Most of it is early, and [Platforms](#platforms) says how far each app has been run. More about the server is at <https://wittymediaserver.com>.
 
 <!-- pictures -->
 
@@ -46,11 +43,14 @@ This is alpha software. WittyMediaClient 0.5.x goes with WittyMediaServer 0.8.0-
 ## What it does
 
 - **Finds your server** on the network, or takes its address, and signs in with a code or a password. It checks the server's identity first.
+- **Connects with a QR code, a code or a link.** On the server, **Settings → Remote access → Connect a device** shows a QR code to scan with a phone or tablet. **Enter a code (at home)** takes the code the server shows there, on the same network as the server. An invite link works at home and away from home. While it connects, the app shows each step as it's done, with Cancel.
+- **Reaches your server away from home** over a private, encrypted connection, with nothing to set up on your router. The app says **Private connection** while it uses one. [Platform status](docs/PLATFORMS.md#away-from-home) says how far each app has been run that way.
 - **Plays your films and shows,** with resume, on the native apps. The desktop app is a frameless window around the server's web interface, so it has everything the server has.
-- **Works with a remote, a keyboard or a touch screen.**
-- **Plays games on someone's own PC** through the server's page where it can, with the separately installed Moonlight app as the fallback. No part of that has reached a real PC from these apps yet. The server's own games (WittyPlay) don't work in 0.8.x: see the known problem above.
+- **Works with a remote, a keyboard or a touch screen.** In the phone players a tap shows the controls and never pauses, and a double tap skips. A phone turns to landscape for a video, and **Rotate** in the player turns it back for that video.
+- **Live TV** has WittyTV's guide on a phone as well as a TV. On Android TV and Apple TV, +30 goes on 30 seconds, up to live.
+- **Plays games on someone's own PC** through the server's page where it can, with the separately installed Moonlight app as the fallback. No part of that has reached a real PC from these apps yet. The server's own games (WittyPlay) are changing in WittyMediaServer 0.9, so nothing here says how far they work from the apps yet.
 
-Native apps say plainly that an item can't play yet, rather than failing, for anything but video and games on someone's own PC. Music and books need the desktop app or a browser for now.
+The native apps have their own screens for video, music, audiobooks and podcasts. On Android the music visualizer shows whether or not the server has the WittyVisualizer module. Everything else opens the server's own page inside the app, signed in. Apple TV has no web view, so it says plainly what it can't do: [Platform status](docs/PLATFORMS.md#features) has the list.
 
 | Folder | What it is |
 |---|---|
@@ -156,15 +156,15 @@ A device refuses an APK it can't run when installing it, and nothing changes. Al
 | Android on x86 and ARM | An APK for each of the four, and a universal one. The emulators were 64-bit x86, and the other three are compiled, never run |
 | Google TV, Fire TV, tablets | Compiled, never run |
 | iPhone | Run in the iOS 27 simulator: connected, signed in, Home, a library, an item, and a film played. Never on a real iPhone |
-| Apple TV | Compiled by Xcode 27 on a Mac, unsigned, and run in the tvOS 27 simulator against a real server: the server's pages, reaching it from away, forgetting servers. Never on a real Apple TV |
+| Apple TV | Compiled by Xcode 27 on a Mac, unsigned, and run in the tvOS 27 simulator against a real server: the server's pages, reaching it away from home, forgetting servers. Never on a real Apple TV |
 | iPad, Apple Vision Pro | Compiled by Xcode 27 on a Mac, unsigned, for the devices and their simulators. Never run |
-| Games, every app | **Don't work with a 0.8.x server**, and the apps crash if a game is started |
+| The server's own games (WittyPlay), every app | Changing in WittyMediaServer 0.9. Not checked from the apps with a 0.9 server |
 
 **No real device or remote has touched any of the Android builds,** and finding servers hasn't been tried on a real network anywhere. [Platform status](docs/PLATFORMS.md) says exactly what was seen and what wasn't.
 
 ## Building and testing
 
-**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.8.1-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order. The apps' are parts 4 to 6, with the long steps in [MAC-FOLLOW-UPS.md](MAC-FOLLOW-UPS.md). What each app has of the server's 0.8.1 features is in [docs/PARITY-0.8.1.md](docs/PARITY-0.8.1.md).
+**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order. The apps' are parts 4 to 6, with the long steps in [MAC-FOLLOW-UPS.md](MAC-FOLLOW-UPS.md). What each app has of the server's 0.8.1 features is in [docs/PARITY-0.8.1.md](docs/PARITY-0.8.1.md).
 
 **Desktop.** You need [Node.js](https://nodejs.org) 22.12 or newer.
 

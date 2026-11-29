@@ -399,7 +399,9 @@ struct VideoPlayerView: View {
         .padding(.horizontal, 10)
         .padding(.top, 10)
         .padding(.bottom, 10)
-        .background(LinearGradient(colors: [Color.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top))
+        // The shade only darkens: a tap on it, between the buttons, reaches the picture and hides the controls.
+        .background(LinearGradient(colors: [Color.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false))
     }
 
     private func bottom(width: CGFloat) -> some View {
@@ -483,6 +485,7 @@ struct VideoPlayerView: View {
         .background(
             LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: Color.black.opacity(0.82), location: 0.7)], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
         )
     }
 

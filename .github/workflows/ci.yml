@@ -3,7 +3,7 @@ name: ci
 # unsigned, or signed with a throwaway debug key, and is only for testing.
 on:
   push:
-    branches: [main]
+    branches: [main, 'v0.*']
   pull_request:
   workflow_dispatch:
 
@@ -17,6 +17,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A pull request runs a light set: each app's unit tests, the desktop checks and one phone smoke. The rest (other systems'
+# packages, FreeBSD, Flatpak and Snap, the TV smoke, installing over the last release) runs after the merge, by hand,
+# or on a pull request labelled full-ci or with [full-ci] in its title. GitHub's queue is shared by every repository.
 jobs:
   scripts:
     runs-on: ubuntu-latest
@@ -68,16 +71,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            target: --linux
-            artifact: linux
-          - os: windows-latest
-            target: --win
-            artifact: windows
-          - os: macos-latest
-            target: --mac
-            artifact: macos
+        # Linux on a pull request; Windows and macOS as well after the merge.
+        include: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) && '[{"os":"ubuntu-latest","target":"--linux","artifact":"linux"},{"os":"windows-latest","target":"--win","artifact":"windows"},{"os":"macos-latest","target":"--mac","artifact":"macos"}]' || '[{"os":"ubuntu-latest","target":"--linux","artifact":"linux"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +141,7 @@ jobs:
   # Electron publishes nothing for FreeBSD, so this builds the package there, in a free
   # virtual machine on GitHub's Linux runners. The package holds only the app: docs/PORTING.md.
   desktop-freebsd:
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,6 +251,7 @@ jobs:
   # itself with adb install -r and checks the app's data is kept and it opens. release.yml does the full check with the key.
   android-update:
     needs: android
+    if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

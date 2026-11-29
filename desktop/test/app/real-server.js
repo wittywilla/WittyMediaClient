@@ -6,7 +6,7 @@
 //   WMC_SERVER=http://10.0.2.2:8096 WMC_USER=me WMC_PASSWORD=... npm run test:real -- --tv
 //
 // The server needs a film in its first library. The password is only used to ask the server
-// for a code, as someone would under Settings, Remote Access, Connect a device (or, on a TV, on its
+// for a code, as someone would under Settings, Connect a device (or, on a TV, on its
 // /pair page). WMC_SHOTS is a folder for pictures,
 // and WMC_APP is an installed app.asar to test instead of this folder.
 const { app, session, webContents } = require('electron')

@@ -67,6 +67,12 @@ public final class SDUICache: @unchecked Sendable {
         return Entry(etag: stored.etag, body: stored.body, saved: saved)
     }
 
+    /// A kept answer, decoded. It reads a file and decodes it, so the app calls it away from the main thread.
+    public func decoded<T: Decodable>(_ key: String, as type: T.Type) -> T? {
+        guard let kept = read(key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: kept.body)
+    }
+
     public func write(_ key: String, etag: String, body: Data) {
         guard body.count <= maxBytes else { return }
         lock.lock()

@@ -460,9 +460,8 @@ public struct GameControls: Decodable, Equatable {
         /// The touch layout, held each way, with every control.
         public let touch: TouchLayouts?
     }
+    /// A controller's own map is the account's profile (`resolvePad`), not kept here: WittyPlay no longer serves one.
     public struct Saved: Decodable, Equatable {
-        /// Layouts by the pad's model name.
-        public let gamepad: [String: PadMap]?
         /// What this device changed of the touch layout, when the request named it.
         public let touch: TouchLayouts?
     }
