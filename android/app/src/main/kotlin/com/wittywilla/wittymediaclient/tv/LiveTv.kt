@@ -116,7 +116,7 @@ object LiveTv {
     fun player(): ExoPlayer? {
         exo?.let { return it }
         val c = context ?: return null
-        return ExoPlayer.Builder(c, DefaultRenderersFactory(c).setEnableDecoderFallback(true)).build().also { p ->
+        return ExoPlayer.Builder(c, DefaultRenderersFactory(c).setEnableDecoderFallback(true)).setHandleAudioBecomingNoisy(true).build().also { p ->
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !quiet)
             p.volume = if (quiet) 0f else 1f
             p.addListener(object : Player.Listener {
