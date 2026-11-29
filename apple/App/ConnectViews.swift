@@ -46,6 +46,8 @@ struct ConnectView: View {
     @State private var showForm = false
     /// The form is for an invite link (Join with a link or code), not an address.
     @State private var formForInvite = false
+    /// The form is for a code a server shows under Connect a device (Enter a code), not an address.
+    @State private var formForCode = false
     @State private var scanning = false
     @State private var showJoin = false
     @State private var showManage = false
@@ -99,15 +101,50 @@ struct ConnectView: View {
         }
     }
 
-    /// An invite link from the server's Remote Access page, in place of an address.
+    /// An invite link from the server's Remote Access page, in place of an address. One read from the QR code under
+    /// Connect a device also has the server's address at home and its code: at home, that is asked first, and the
+    /// way from away is only for when that doesn't sign this device in.
     private func join(_ invite: PeerConnect.Invite) async {
         guard !busy else { return }
         error = ""
+        if !invite.home.isEmpty, !invite.code.isEmpty {
+            busy = true
+            let atHome = await model.enterCode(invite.code, servers: WebJoin.whereToAsk(home: invite.home, found: [], saved: []))
+            busy = false
+            if atHome == .signedIn { return }
+        }
         model.joinShown(invite)
+    }
+
+    /// Enter a code: the servers found on this network and those remembered are asked, and the one that made it signs
+    /// this device in.
+    private func enterCode(_ typed: String) async {
+        guard !busy else { return }
+        let clean = WebJoin.clean(typed)
+        guard !clean.isEmpty else {
+            error = say("errCodeFormat")
+            return
+        }
+        busy = true
+        error = ""
+        let servers = WebJoin.whereToAsk(home: "", found: found.map(\.url), saved: model.recent.map(\.url))
+        let result = await model.enterCode(clean, servers: servers)
+        busy = false
+        if case .problem(let words) = result {
+            error = words
+            address = typed
+            formForInvite = false
+            formForCode = true
+            showForm = true
+        }
     }
 
     private func submit() {
         let typed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if formForCode || (!formForInvite && WebJoin.looksLikeCode(typed)) {
+            Task { await enterCode(typed) }
+            return
+        }
         if typed.lowercased().hasPrefix("\(DeepLink.scheme)://p2p/") {
             if let invite = PeerConnect.invite(from: typed) {
                 Task { await join(invite) }
@@ -223,8 +260,9 @@ struct ConnectView: View {
         .remoteSection()
     }
 
-    private func openForm(invite: Bool) {
-        formForInvite = invite
+    private func openForm(invite: Bool, code: Bool = false) {
+        formForInvite = invite && !code
+        formForCode = code
         showForm = true
         error = ""
     }
@@ -269,6 +307,10 @@ struct ConnectView: View {
                 .action(wide: true)
                 .focused($spot, equals: .enterAddress)
                 .accessibilityIdentifier("connect.address")
+            // The code a server shows under Connect a device, at home: as on Android and the desktop app.
+            Button { openForm(invite: false, code: true) } label: { Label(say("wayCode"), systemImage: "number") }
+                .action(wide: true)
+                .accessibilityIdentifier("connect.code")
         }
     }
 
@@ -315,18 +357,21 @@ struct ConnectView: View {
 
     /// Enter an address, or (`formForInvite`) paste an invite: one field, Connect, and the way back.
     private var addressPage: some View {
-        DesignPage(eyebrow: formForInvite ? "Connect to a remote server" : "Welcome",
-                   title: formForInvite ? "Join with a link or code" : say("addressTitle"),
-                   lead: formForInvite
+        DesignPage(eyebrow: formForCode ? say("wayCode") : formForInvite ? "Connect to a remote server" : "Welcome",
+                   title: formForCode ? say("codeEnterTitle") : formForInvite ? "Join with a link or code" : say("addressTitle"),
+                   lead: formForCode ? say("codeEnterHint") : formForInvite
                        ? (PeerLibrary.available
                            ? "Paste the invite link your server’s owner sent you. It works once, for a short time, and connects peer to peer from anywhere."
                            : "This copy of WittyMediaClient was built without peer to peer, so an invite can’t be used here. Enter your server’s address instead, or install a copy built with it.")
                        : say("addressHint") + (PeerLibrary.available ? " " + say("inviteHint") : ""),
                    identifier: "connect.form") {
             DesignSection(title: "") {
-                OutlinedField(label: formForInvite ? "Invite link" : say("addressLabel"), text: $address, kind: .address,
+                OutlinedField(label: formForCode ? say("codeEnterLabel") : formForInvite ? "Invite link" : say("addressLabel"), text: $address, kind: .address,
                               icon: "link", request: $wantField, onSubmit: submit)
                 if !error.isEmpty { ProblemLine(error) }
+            }
+            if formForCode, busy {
+                DesignSection(title: "") { DesignNote(text: say("codeLooking")) }
             }
             if formForInvite, PeerLibrary.available {
                 DesignSection(title: "") {

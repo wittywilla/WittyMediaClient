@@ -806,6 +806,9 @@ public final class WittyClient: @unchecked Sendable {
         try await get("/tv/\(WittyClient.pathPart(key))/tune?streamToken=1&viewer=\(WittyClient.pathPart(viewer))")
     }
 
+    /// Enter a code's two steps (`WebJoin.ask`): the body sent as it is, the answer given back as it is. No token goes.
+    public func connectStep(_ path: String, _ body: Data) async throws -> Data { try await call("POST", path, body: body) }
+
     /// A start-over stream (`shift`) is this viewer's alone, so leaving stops it at once.
     public func leaveChannel(_ key: String, viewer: String, shift: Bool = false) async throws {
         _ = try await call("POST", TimeShiftRules.leaveQuery(key: key, viewer: viewer, shift: shift), body: Data("{}".utf8))
