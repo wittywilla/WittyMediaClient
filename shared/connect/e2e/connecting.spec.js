@@ -44,7 +44,7 @@ const bridge = (opts) => `(() => {
         steps: STEPS.map((s, i) => ({ id: s.id, title: s.title, state: i < passed.length ? 'ok' : i === at ? 'now' : 'wait' })),
         step: at >= 0 ? STEPS[at].id : '', doing: at >= 0 ? STEPS[at].doing : '',
         clock: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'),
-        slow: ms >= o.slowAt ? 'This can take up to a minute the first time from away.' : '', failure: null,
+        slow: ms >= o.slowAt ? 'This can take up to a minute the first time away from home.' : '', failure: null,
       }
     },
     joinCancel() { cancelled = true },
