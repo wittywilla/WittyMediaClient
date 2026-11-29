@@ -181,8 +181,8 @@ Every screen has a TV level in the server's table (its `docs/TV-MODE.md`, sent i
 - **view**: the values shown, nothing changed. On Android TV the server's own page does this (`?tv=1`).
 - **full**: as now. Console and gaming screens (controllers, mapping, game settings, cores) are always a TV's own.
 
-A server older than `tvLevels` sends no table: a TV app then keeps its old behaviour (every server page a QR card on
-Android TV). The desktop app on a Windows or Mac computer keeps every screen out of TV mode. In TV mode it is the
+With no table (not read yet, or the catalogue couldn't be read), every server page is a QR card on
+Android TV. The desktop app on a Windows or Mac computer keeps every screen out of TV mode. In TV mode it is the
 server's page, which follows the table by itself; the app says what it is in the address: `client=tv` on a Plasma
 Bigscreen session (a TV device: the address and a QR code), `client=desktop` when started with `--tv` anywhere else
 (a computer: "Leave TV mode to change this." and a Leave TV mode button). Android TV's `pageAddress` adds `client=tv`.
