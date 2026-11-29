@@ -518,6 +518,11 @@ public struct Capabilities: Decodable, Equatable {
     public let apiRevision: Int?
     public let apiVersions: [Int]?
     public let setupRequired: Bool?
+    /// `done`, `first-run` or `post-update` (`PostUpdate`). `setupRequired` is true for both that aren't done.
+    public let setupState: String?
+    /// Where setup is finished in a web browser, and the server's name.
+    public let setupURL: String?
+    public let serverName: String?
     public let features: [String]?
     /// The lowest version of each kind of client (`android`, `apple`, `desktop`) this server works
     /// with. An older server doesn't send it, and a platform not listed means fine.
@@ -528,7 +533,7 @@ public struct Capabilities: Decodable, Equatable {
     private struct PlaybackFacts: Decodable { let remoteStreaming: String? }
 
     private enum CodingKeys: String, CodingKey {
-        case server, version, apiVersion, apiRevision, apiVersions, setupRequired, features, minClientVersions, playback
+        case server, version, apiVersion, apiRevision, apiVersions, setupRequired, setupState, setupURL, serverName, features, minClientVersions, playback
     }
 
     /// An optional field that can't be read counts as absent, so it can't stop anyone connecting.
@@ -540,6 +545,9 @@ public struct Capabilities: Decodable, Equatable {
         apiRevision = try? values.decodeIfPresent(Int.self, forKey: .apiRevision)
         apiVersions = try? values.decodeIfPresent([Int].self, forKey: .apiVersions)
         setupRequired = try? values.decodeIfPresent(Bool.self, forKey: .setupRequired)
+        setupState = try? values.decodeIfPresent(String.self, forKey: .setupState)
+        setupURL = try? values.decodeIfPresent(String.self, forKey: .setupURL)
+        serverName = try? values.decodeIfPresent(String.self, forKey: .serverName)
         features = try? values.decodeIfPresent([String].self, forKey: .features)
         minClientVersions = try? values.decodeIfPresent([String: String].self, forKey: .minClientVersions)
         remoteStreaming = (try? values.decodeIfPresent(PlaybackFacts.self, forKey: .playback))??.remoteStreaming
