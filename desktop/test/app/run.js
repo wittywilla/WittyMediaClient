@@ -518,6 +518,8 @@ async function run() {
     await wait(200)
   })
 
+  // The connecting screen's words for the step a code stopped at (connect.js, connectingScreen).
+  const STOPPED_AT = "(document.querySelector('.connecting .check-step.fail .check-say') || {}).textContent"
   const typeCode = async (text) => {
     await inPage(`document.getElementById('code').value = ${JSON.stringify(text)}`)
     await clickText(S.connect)
@@ -528,10 +530,11 @@ async function run() {
     assert.deepStrictEqual(stand.redeemed, ['000000'])
     await typeCode('hello')
     await until('the refusal', async () => (await inPage("document.getElementById('code-error').textContent")) === S.errCodeFormat)
-    await typeCode('ABCD-1234') // a code this server didn't make
-    await until('the refusal', async () => (await inPage("document.getElementById('code-error').textContent")) === S.errCodeNotFound)
-    assert.strictEqual(await inPage("document.getElementById('code').getAttribute('aria-invalid')"), 'true')
+    await typeCode('ABCD-1234') // a code this server didn't make: on the connecting screen, the step it stopped at
+    await until('the refusal', async () => (await inPage(STOPPED_AT)) === S.errCodeNotFound)
     await shot('code-refused')
+    await clickText(S.back)
+    await until('the code screen again', () => inPage("!!document.getElementById('code')"))
   })
 
   await step('a key that changes on the code screen gets no code, and the new one is shown', async () => {
@@ -934,8 +937,11 @@ async function byCode() {
     await shot('enter-code')
     await inPage("document.getElementById('code').value = 'ABCD-1234'")
     await clickText(S.connect)
-    await until('the refusal', async () => (await inPage("document.getElementById('code-error').textContent")) === S.errCodeNotFound)
+    // On the connecting screen: the step it stopped at, with the words; Back goes to the code again.
+    await until('the refusal', async () => (await inPage("(document.querySelector('.connecting .check-step.fail .check-say') || {}).textContent")) === S.errCodeNotFound)
     await shot('enter-code-not-found')
+    await clickText(S.back)
+    await until('the code screen again', () => inPage("!!document.getElementById('code')"))
     await inPage(`document.getElementById('code').value = ${JSON.stringify(STAND_CODE.toLowerCase())}`)
     await clickText(S.connect)
     await until('the server page', () => views().page.getURL().startsWith(url), 20000)
