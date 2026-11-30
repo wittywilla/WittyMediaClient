@@ -15,6 +15,8 @@ Steps, in order (name some to run only those):
   address    Enter an address, then a security code from the server: signed in
   settings   Settings opens
   film       the film plays: the app's media session says so
+  taps       (phone) a tap on the playing picture shows the controls, a second hides them, and the film plays on;
+             a tap on the mini player's picture opens the player (#220)
   away       the server's address stops answering (the emulator's firewall): the app comes back
              peer to peer, still signed in
   game       from away, WittyPlay's Adjustris starts and the server sends this device its frames
@@ -557,10 +559,9 @@ def rotation():
         return bool(m) and m.group(1) == 'PAUSED'
 
     def press(label):
-        # Paused, the player keeps its controls on screen. Nothing touches the picture to show them: a touch there,
-        # even a drag, plays or pauses, and once playing the controls fade while the screen is read, so a tap meant
-        # for Rotate lands on the picture and only pauses it again. A dump can also come back empty on a busy
-        # emulator: looked for again.
+        # Paused, the player keeps its controls on screen, so they can be read and pressed; playing, they fade while
+        # the screen is read, and a tap meant for Rotate would land on the picture. A dump can also come back empty on
+        # a busy emulator: looked for again.
         for _ in range(8):
             if not paused():
                 sh('input keyevent KEYCODE_MEDIA_PAUSE', check=False)
@@ -584,6 +585,97 @@ def rotation():
         raise RuntimeError(f'the film went back from {start} to {later} ms while turning')
     sh('input keyevent KEYCODE_BACK', check=False)
     until('portrait after the player closes', lambda: turned() == 0, 20)
+
+
+def player_says():
+    """What the video player has done since the log was last cleared, in order (a debug build logs it: VideoPlayer.kt)."""
+    out = subprocess.run(['adb', 'logcat', '-d', '-s', 'WittyPlayer:I'], capture_output=True, text=True, errors='replace', timeout=60).stdout
+    return [l.rsplit(': ', 1)[-1].strip() for l in out.splitlines() if 'WittyPlayer' in l and ': ' in l]
+
+
+def taps():
+    """A finger's tap on the picture shows the controls and never pauses; with them up, a tap hides them; a tap on the
+    mini player's picture opens the player, still playing (WittyMediaClient#220). A screen can't be dumped while the
+    picture plays, so the player's own record says what the controls did, and the media session says it played on."""
+    def state():
+        m = re.search(r'state=(\w+)\(', sh('dumpsys media_session', check=False))
+        return m.group(1) if m else ''
+
+    def position():
+        m = re.search(r'position=(\d+)', sh('dumpsys media_session', check=False))
+        return int(m.group(1)) if m else -1
+
+    def said(what, since):
+        return lambda: what in player_says()[since:]
+
+    def middle():
+        w, h = (int(v) for v in re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
+        m = re.search(r'mRotation=ROTATION_(\d+)', sh('dumpsys window displays', check=False))
+        if m and int(m.group(1)) in (90, 270):
+            w, h = h, w
+        return w // 2, h // 2
+
+    def played_on(before, what):
+        time.sleep(3)
+        now = state()
+        # A tap that pauses leaves it PAUSED. The smoke film is 20 s long and can end during the step, which the
+        # media session calls STOPPED: that is playing on, to the end.
+        if now == 'PAUSED':
+            raise RuntimeError(f'the film is PAUSED after {what}; the player said: {player_says()}')
+        if now != 'PLAYING':
+            log(f'the film is {now or "not playing"} after {what} (it can have ended), not paused')
+        after = position()
+        # The media session's position is only updated on a change; a playing state with the same position is
+        # still playing, so only a position that went back is a fault.
+        if before > 0 and 0 <= after < before - 1000:
+            raise RuntimeError(f'the film went back from {before} to {after} ms after {what}')
+
+    launch()
+    sh('logcat -c')
+    play_film()
+    until('the film playing', lambda: state() == 'PLAYING', 60)
+    # Playing, the controls go of their own accord. The system's "Viewing full screen" hint would take the taps.
+    until('the controls to hide while playing', said('controls hidden', 0), 30)
+    if find('^Got it$'):
+        tap('^Got it$', 10)
+    x, y = middle()
+    # Both taps inside the 3.5 s after a touch that the controls stay up for (ViewPrefs.hideAfter), so the second
+    # one is what hides them, not the time running out.
+    for _ in range(3):
+        n = len(player_says())
+        before = position()
+        sh(f'input tap {x} {y}')
+        until('the controls to show after a tap on the picture', said('controls shown', n), 10)
+        n = len(player_says())
+        sh(f'input tap {x} {y}')
+        try:
+            until('the controls to hide after a second tap', said('controls hidden', n), 3)
+            break
+        except RuntimeError:
+            # A busy emulator can be slow enough for them to hide first: then the second tap showed them again.
+            log('the second tap came late; again. the player said:', player_says()[n:])
+            time.sleep(6)
+    else:
+        raise RuntimeError(f'a tap with the controls up never hid them; the player said: {player_says()}')
+    played_on(before, 'a tap that showed the controls and one that hid them')
+    log('a tap showed the controls, a second hid them, and the film played on')
+    # The mini player: a tap on its picture opens the player, and doesn't pause.
+    n = len(player_says())
+    sh('input keyevent KEYCODE_BACK', check=False)
+    until('the mini player after Back', said('mini player', n), 15)
+    expand = wait('^Expand$', 30, "the mini player's Expand button")['b']
+    dp = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160
+    # Its picture is the first 114 dp of the bar, which starts 8 dp from the edge (VideoDock).
+    n = len(player_says())
+    before = position()
+    sh(f'input tap {int(8 * dp + 57 * dp)} {(expand[1] + expand[3]) // 2}')
+    until('the full player after a tap on the mini picture', said('full player', n), 15)
+    played_on(before, "a tap on the mini player's picture")
+    log("a tap on the mini player's picture opened the player, still playing")
+    sh('input keyevent KEYCODE_BACK', check=False)
+    time.sleep(2)
+    if find('^Stop$'):
+        tap('^Stop$', 10)
 
 
 def away():
@@ -741,6 +833,7 @@ step('film: the film plays', film)
 if not TV:
     step('wittytv: Live TV on a phone, round the app bars, and full screen over them', wittytv)
     step('rotation: a film turns to landscape, Rotate turns it, closing turns back to portrait', rotation)
+    step("taps: a tap on the picture shows the controls and plays on; the mini player's picture opens it", taps)
 step('away: from away, peer to peer, still signed in', away)
 step('game: WittyPlay from away shows its frame', game)
 if not TV:

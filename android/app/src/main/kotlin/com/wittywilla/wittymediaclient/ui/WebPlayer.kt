@@ -173,6 +173,10 @@ private class PageChrome(
     override fun onHideCustomView() = onFullScreen(null, null)
     override fun onShowFileChooser(webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams) =
         onChooseFile(filePathCallback, fileChooserParams)
+
+    // A video with no picture yet (loading, or reloading as live TV changes quality) would show the web view's own
+    // big grey Play sign, which looks like a pause that wants a tap (#220). Nothing instead: the page has its spinner.
+    override fun getDefaultVideoPoster(): android.graphics.Bitmap = androidx.core.graphics.createBitmap(1, 1)
 }
 
 // JavaScript is what the page is. It only ever runs the signed-in server's own page.
