@@ -220,6 +220,27 @@ The apps themselves need a Mac with Xcode and XcodeGen: in `apple`, `xcodegen ge
 
 **Shared data.** The sample server answers those tests use are checked against a real server with `WMS_TOKEN=<token> node shared/scripts/check-fixtures.mjs <server address>`. After a theme changes in the server, rerun `node shared/scripts/build-themes.mjs` with a clone of WittyMediaServer beside this one, or `WMS_THEMES` set to its `themes` folder. CI fails if `shared/data/themes.json` is out of date.
 
+### Changelog
+
+Never write into `CHANGELOG.md`'s Unreleased section: every pull request would write at the same place, and each merge
+would put all the others into conflict. Add one file to `changes/unreleased/` instead, named for the issue or pull
+request and what it is about, in small letters and dashes (`173-connecting-shows-progress.md`). Its first line is the
+section, one of `Added`, `Changed`, `Fixed`, `Removed` or `Security`; a line `Group: <title>` may follow, for entries
+that belong together under a bold title (`Group: WittyTV on a phone (#160)`); the rest is the entry: one list item that
+opens with its point in bold, written for users, with the issue's number, and its later lines indented two spaces.
+
+```markdown
+Fixed
+Group: WittyTV on a phone (#160)
+- **Clear of the navigation bar**, at the foot and, on its side, the buttons on the right.
+```
+
+`node scripts/changelog.mjs` shows the Unreleased section as it will read, and `node scripts/changelog.mjs --check`
+checks every entry and that nothing was written into `CHANGELOG.md`'s Unreleased section, as CI does. Before a release
+is tagged, `node scripts/changelog.mjs --release <version>` folds the entries into the version's dated section and
+deletes their files; then write the section's opening paragraph under its date. The script is a copy of
+WittyMediaServer's `scripts/changelog.mjs`: change it there.
+
 ## Licence
 
 GNU GPL v3.0 (or later): see [LICENSE](LICENSE) and [NOTICE](NOTICE). If you redistribute it or build on it, please keep the NOTICE attribution.
