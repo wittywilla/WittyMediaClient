@@ -3,7 +3,11 @@
 What changed in WittyMediaClient, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
-## Unreleased
+## 0.6.5
+
+Released 2026-11-30.
+
+Made for WittyMediaServer 0.8.8-alpha: a connecting screen after a QR code, code or link.
 
 - **Connecting shows what it's doing** (#173). After a QR code is scanned, a code typed or an invite link given, the app
   stays on a connecting screen until the server opens, instead of going back to the list of servers with nothing to
