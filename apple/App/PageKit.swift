@@ -730,21 +730,15 @@ extension EnvironmentValues {
     }
 }
 
-/// Measures the whole window, safe areas included, and hands its size down as `windowSize`. Put on the root.
+/// Measures the whole window, safe areas included, and hands its size down as `windowSize` from the first layout.
+/// Put on the root, which fills the window.
 struct WindowSizeReader: ViewModifier {
-    @State private var size: CGSize?
-
     func body(content: Content) -> some View {
-        content
-            .environment(\.windowSize, size ?? WindowSizeKey.defaultValue)
-            .background {
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { size = geo.size }
-                        .sduiOnChange(of: geo.size) { size = $0 }
-                }
-                .ignoresSafeArea()
-            }
+        GeometryReader { geo in
+            let inset = geo.safeAreaInsets
+            content.environment(\.windowSize, CGSize(width: geo.size.width + inset.leading + inset.trailing,
+                                                      height: geo.size.height + inset.top + inset.bottom))
+        }
     }
 }
 
