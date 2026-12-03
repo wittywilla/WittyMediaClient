@@ -135,6 +135,10 @@ public enum TvLevels {
         table?.screen(for: path)?.level == TvLevel.desktopOnly
     }
 
+    /// Whether a page the server drew is, on a TV, the card that says to use a computer: its rendered document says
+    /// `page.tv` desktopOnly (TV levels item 4).
+    public static func isCard(_ page: SDUIPageInfo) -> Bool { page.tv == TvLevel.desktopOnly }
+
     /// Whether one of this app's own editors (the layout editor, name and logo) opens on a TV. Without a table they
     /// do, as before.
     public static func partOpens(_ table: TvLevelTable?, _ id: String) -> Bool {
