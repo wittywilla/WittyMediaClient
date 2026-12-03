@@ -27,15 +27,17 @@ extension AppModel {
     }
 
     /// Play on a track shown on its own, on Home: its album or book, from that track.
-    func playTrack(_ track: Item) {
+    /// Plays a song from its album, or with `shuffle` the whole album in a new order.
+    func playTrack(_ track: Item, shuffle: Bool = false) {
         guard let library = track.libraryId else { return }
         let client = client
         Task {
             let books = ListeningRules.keepsPlace(libraryType: await libraryType(library))
             do {
-                let tracks = uniqued(try await client.tracks(library: library, album: track.album ?? "", artist: track.albumArtistName))
+                var tracks = uniqued(try await client.tracks(library: library, album: track.album ?? "", artist: track.albumArtistName))
                 guard !tracks.isEmpty else { return }
-                let index = tracks.firstIndex { $0.id == track.id } ?? 0
+                if shuffle { tracks.shuffle() }
+                let index = shuffle ? 0 : tracks.firstIndex { $0.id == track.id } ?? 0
                 startListening(tracks, start: ListeningStart(index, atSec: ListeningRules.placeOn(tracks[index], keepsPlace: books)), keepsPlace: books)
             } catch {
                 let words = handle(error)

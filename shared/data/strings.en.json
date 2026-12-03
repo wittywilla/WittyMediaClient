@@ -766,5 +766,6 @@
   "joinStepInvite": "This device couldn't show your server the invite: {why}",
   "joinStepConnect": "Your server added this device to its list, but this device can't reach it from here: {why}",
   "joinStepSignIn": "Your server added this device to its list, but signing in didn't work: {why}",
-  "joinNoPath": "no way through to it was found. If your server runs in Docker, its port for connections away from home has to be published too (its Connect a device card says which). On the same network as the server, its QR code works without that."
+  "joinNoPath": "no way through to it was found. If your server runs in Docker, its port for connections away from home has to be published too (its Connect a device card says which). On the same network as the server, its QR code works without that.",
+  "more": "More"
 }

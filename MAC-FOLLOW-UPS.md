@@ -28,6 +28,27 @@ ported, then again when it has run on a simulator or device.
 | Android-test-081, PRs to come | The connect screen's safe margin, the see-through first-run chooser, remote digits not switching the legend to keyboard glyphs: check each PR for an Apple section | [ ] | [ ] |
 | PARITY-0.8.1.md gaps | Karaoke's Controls menu and Album art beside the words; the theme's `tv.heroScrim` on Apple (step 8 of the 2026-11-19 section) | [ ] | [ ] |
 
+
+**Ported on the Mac, 2026-12-03 (local branch `91-apple-082-ui`; built for tvOS and iOS with Xcode 27.2, WittyKit 839
+tests and 132/132 SDUI fixtures pass; nothing run against a server yet, which waits for the media drive):**
+
+- #84 guide: the preview starts no wider than 440 (`TvLook.guidePreviewWidth`, tested); a **Shortcuts** button above
+  the grid opens and closes the row under it (Look, Day, Channels, Filter, Recordings, Record, **More info**, **Help**),
+  closed by default and kept per device (`wms.tv.shortcuts`), focus going to Look as it opens; Back closes it first; no
+  A–D letter badges; the key hints and the notices are in Help; the legal notices on one line. **Not done:** the hero's
+  smaller top padding under the tab bar (Apple TV hides the tabs on the guide, so it doesn't arise), the grid snapped
+  to whole rows, and "Menu opens it": the Siri Remote's Menu *is* Back, so on Apple TV the Shortcuts button opens it.
+- #84/#88 Who's watching?: one centred column on Apple TV, the title with ’, Other account and **Sign in with your
+  phone** (`usePhone`) stacked 560 wide, Change server as a link, no "Enter the security code" button, faces 150 above
+  four people, focus starting on the profile last chosen on that server (`WhoIsWatching`, tested).
+- #88 pairing: "Sign in with your phone" as one centred column on Apple TV: lockup, `pairQrTitle`, `pairQrHint`, the
+  PIN beside the code to scan, the other ways stacked full width.
+- #87 Quality: already on both (iPhone's VideoPlayerUI panel, Apple TV's transport-bar menu), re-asking `/playback` at
+  the current place. "Unlabelled" is superseded: both apps name a track with no language "Track 2" (TrackWords).
+- #89 TV album: "Disc 1"/"Disc 2" headings, a guest's credit under its song, the spoken "Disc 2, Track 1, …", a play
+  mark for the playing song, Play and Shuffle then **More** (`menuAfter`: Add to queue, Go to artist, Share) on Apple
+  TV and iPhone, Shuffle playing the album in a new order, the tall header only over a backdrop, and a Dock of only
+  key hints drawn as one slim centred line. Shorter rows: left at 66 on Apple TV.
 ---
 ## 0.7.0 apps on Apple: what CI built and what nobody ran (2026-11-29)
 
