@@ -162,7 +162,7 @@ private struct RowBody<Label: View>: View {
             .overlay {
                 if metrics.tv && focused {
                     RoundedRectangle(cornerRadius: Tokens.Radius.lg, style: .continuous)
-                        .strokeBorder(palette.text, lineWidth: metrics.focusRing)
+                        .strokeBorder(palette.tvRing, lineWidth: metrics.focusRing)
                 }
             }
             .opacity(enabled ? 1 : 0.55)

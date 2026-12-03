@@ -90,6 +90,12 @@ public struct AppTheme: Equatable {
     public var tvRing: ThemeColour
     public var tvText: ThemeColour
     public var heroScrim: Double
+    /// Words over a picture (`on-image`, white where the theme has none), the stronger hairline (`border-strong`, the
+    /// text at 20%), and the accent under a pointer (`accent-hover`, the accent 12% darker). `control` is the theme's
+    /// `control-line`.
+    public var onImage: ThemeColour
+    public var borderStrong: ThemeColour
+    public var accentHover: ThemeColour
     /// The medium radius: buttons, fields, posters. See `radii`.
     public var radius: Double
 
@@ -105,6 +111,7 @@ public struct AppTheme: Equatable {
             && a.accentPressed == b.accentPressed && a.onAccent == b.onAccent && a.accentText == b.accentText
             && a.danger == b.danger && a.ok == b.ok && a.warn == b.warn && a.scrim == b.scrim && a.radius == b.radius
             && a.focus == b.focus && a.tvRing == b.tvRing && a.tvText == b.tvText && a.heroScrim == b.heroScrim
+            && a.onImage == b.onImage && a.borderStrong == b.borderStrong && a.accentHover == b.accentHover
     }
 
     /// This theme with the server's ten-foot colours in place of the derived ones; anything the server leaves out stays.
@@ -270,11 +277,14 @@ public enum ThemeTranslator {
             danger: token("danger") ?? base("danger"),
             ok: token("ok") ?? base("ok"),
             warn: token("warn") ?? base("warn"),
-            scrim: token("overlay") ?? ThemeColour.black.opacity(0.6),
+            scrim: token("scrim") ?? token("overlay") ?? ThemeColour.black.opacity(0.6),
             focus: focus,
             tvRing: token("tv-ring") ?? token("tvRing") ?? focus,
             tvText: token("tv-text") ?? token("tvText") ?? text,
-            heroScrim: 0.72,
+            heroScrim: HeroScrim.standard,
+            onImage: token("on-image") ?? .white,
+            borderStrong: token("border-strong") ?? text.opacity(0.20),
+            accentHover: token("accent-hover") ?? accent.mixed(with: .black, 0.12),
             radius: radius)
     }
 

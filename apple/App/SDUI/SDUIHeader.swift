@@ -173,8 +173,8 @@ struct SDUIHeroView: View {
                 SDUIPicture(picture: slide.picture, blank: true)
                     .id(slide.id)
                     .transition(.opacity)
-                    .overlay(LinearGradient(stops: [.init(color: palette.background, location: 0), .init(color: palette.background.opacity(0.6), location: 0.4),
-                                                    .init(color: .clear, location: 0.8)], startPoint: .leading, endPoint: .trailing))
+                    // The words' scrim in the page's own colour, at least the theme's heroScrim behind them (#444).
+                    .overlay(palette.heroScrimSide(wordsTo: 0.4, clearAt: 0.8))
                     .clipped()
                     // Into the page by its own alpha (#545), so a theme's scene behind it shows no line where it ends.
                     .heroFade(from: HeroFade.billboard)
@@ -342,8 +342,7 @@ struct SDUIDetailHeaderView: View {
                 SDUIPicture(picture: header.picture ?? header.poster, blank: true)
                     .overlay { CanvasLayer(item: store.params["item"].flatMap { Int64($0) }, active: !model.listening.screenShown) }
                     .opacity(0.55)
-                    .overlay(LinearGradient(stops: [.init(color: palette.background, location: 0), .init(color: .clear, location: 0.8)],
-                                            startPoint: .leading, endPoint: .trailing))
+                    .overlay(palette.heroScrimSide(wordsTo: 0.4, clearAt: 0.85))
                     .clipped()
                     .heroFade(from: HeroFade.title)
                     .accessibilityHidden(true)
