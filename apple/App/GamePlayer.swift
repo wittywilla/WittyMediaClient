@@ -718,8 +718,12 @@ final class GamePlayerModel: ObservableObject {
         #if os(visionOS)
         let display = GameHello.Display(hz: 90, width: 0, height: 0)
         #else
-        let screen = UIScreen.main
-        let display = GameHello.Display(hz: Double(screen.maximumFramesPerSecond), width: Int(screen.nativeBounds.width), height: Int(screen.nativeBounds.height))
+        // The window the game is in, in pixels, and its screen's rate: an iPhone Duo's open and closed screens differ.
+        let window = host.view.window
+        let scale = host.traitCollection.displayScale
+        let size = window?.bounds.size ?? .zero
+        let display = GameHello.Display(hz: Double(window?.screen.maximumFramesPerSecond ?? 0), width: Int(size.width * scale),
+                                        height: Int(size.height * scale))
         #endif
         return GameHello(app: "WittyMedia \(platform) \(version)", device: Self.deviceId, name: UIDevice.current.name,
                          audio: GameOpusDecoder.available ? ["opus", "pcm"] : ["pcm"], seats: input.ports,

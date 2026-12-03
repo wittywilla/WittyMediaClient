@@ -98,6 +98,7 @@ private enum PlayerPanel: Equatable {
 }
 
 struct VideoPlayerView: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @Environment(\.client) private var client
     @Environment(\.palette) private var palette
@@ -150,11 +151,12 @@ struct VideoPlayerView: View {
     }
 
     /// A phone opens a video in landscape, as video apps do, and goes back to portrait at its end or when the player
-    /// closes; Rotate asks for portrait for this video (WittyMediaClient#160). Not a video taller than wide, not an
-    /// iPad. Waits for the picture's size first, so a tall one never turns.
+    /// closes; Rotate asks for portrait for this video (WittyMediaClient#160). Not a video taller than wide, and only
+    /// in a phone-sized window (its shorter side, which turning doesn't change): not an iPad, nor an iPhone Duo opened
+    /// out. Waits for the picture's size first, so a tall one never turns.
     private var isPhone: Bool {
         #if os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .phone
+        return UIDevice.current.userInterfaceIdiom == .phone && min(windowSize.width, windowSize.height) < 600
         #else
         return false
         #endif

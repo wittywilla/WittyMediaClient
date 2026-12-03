@@ -22,9 +22,8 @@ final class AppearanceModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var loaded = false
 
-    func load(_ model: AppModel) async {
+    func load(_ model: AppModel, device: SDUIDevice) async {
         let asking = model.client
-        let device = SDUICenter.deviceNow(window: nil)
         async let cat = try? asking.experienceCatalogue()
         async let st = try? asking.experienceState(device)
         async let lk = try? asking.lookState()
@@ -38,21 +37,6 @@ final class AppearanceModel: ObservableObject {
     }
 
     /// The themes on offer, with the colours to draw a swatch: the server's list, or the built-in ones before it answers.
-    /// This device's form factor, as the server names them: a look is previewed as it is drawn here.
-    static var form: String {
-        #if os(tvOS)
-        return "tv"
-        #elseif os(macOS)
-        return "desktop"
-        #else
-        switch UIDevice.current.userInterfaceIdiom {
-        case .pad: return "tablet"
-        case .mac: return "desktop"
-        default: return "phone"
-        }
-        #endif
-    }
-
     static func themes(_ list: ThemeList?) -> [AppearancePage.ThemeChoice] {
         if let themes = list?.themes, !themes.isEmpty {
             // The canvas's order: the built-in themes as drawn, then the person's own imports by name.
@@ -72,7 +56,7 @@ final class AppearanceModel: ObservableObject {
         }
     }
 
-    func inputs(_ model: AppModel) -> AppearancePage.Inputs {
+    func inputs(_ model: AppModel, device: SDUIDevice) -> AppearancePage.Inputs {
         var pick = false
         #if !os(tvOS)
         pick = true
@@ -82,7 +66,7 @@ final class AppearanceModel: ObservableObject {
         return AppearancePage.Inputs(catalogue: catalogue, state: state, look: model.requiredLook.map { merged($0) } ?? look,
                                      themes: Self.themes(model.themeList), chosenTheme: model.themeChoice,
                                      pendingExperience: pendingExperience, pendingTheme: pendingTheme, canPickFile: mayImport,
-                                     server: model.client.base, profile: model.user?.shownName ?? "", form: Self.form, problem: message)
+                                     server: model.client.base, profile: model.user?.shownName ?? "", form: device.formFactor, problem: message)
     }
 
     private func merged(_ fresh: LookState) -> LookState {
@@ -94,13 +78,12 @@ final class AppearanceModel: ObservableObject {
     }
 
     /// Saves the pending look and theme: for this device, or for all of this profile's.
-    func save(_ model: AppModel, everywhere: Bool) async {
+    func save(_ model: AppModel, everywhere: Bool, device: SDUIDevice) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         message = ""
         let asking = model.client
-        let device = SDUICenter.deviceNow(window: nil)
         do {
             if !pendingExperience.isEmpty, state?.editable ?? true {
                 try await asking.chooseExperience(pendingExperience, device: device, everywhere: everywhere)
@@ -117,7 +100,7 @@ final class AppearanceModel: ObservableObject {
             pendingTheme = ""
             message = everywhere ? "Saved for all your devices." : "Saved for this device."
             announce(message)
-            await load(model)
+            await load(model, device: device)
         } catch let error as APIError {
             message = error.message
             announce(error.message)
@@ -162,6 +145,7 @@ final class AppearanceModel: ObservableObject {
 // MARK: - Settings > Appearance
 
 struct ThemeView: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @StateObject private var appearance = AppearanceModel()
     @State private var importing = false
@@ -174,8 +158,11 @@ struct ThemeView: View {
         return named(choice.isEmpty ? server : choice) ?? (choice.isEmpty ? say("themeServer") : choice)
     }
 
+    /// What the server is told about this device: the window as it is now.
+    private var device: SDUIDevice { SDUICenter.deviceNow(window: windowSize) }
+
     private var spec: DesignPageSpec {
-        var page = AppearancePage.settings(appearance.inputs(model))
+        var page = AppearancePage.settings(appearance.inputs(model, device: device))
         if model.user?.isAdmin == true {
             page.sections.insert(.secR("People", [.R("Who must use what", "", false, "Require a look or a theme for a profile or everyone")]), at: page.sections.count - (appearance.message.isEmpty ? 0 : 1))
         }
@@ -184,8 +171,8 @@ struct ThemeView: View {
 
     private func pressed(_ id: String) {
         switch id {
-        case "use-on-this-device": Task { await appearance.save(model, everywhere: false) }
-        case "use-on-all-my-devices": Task { await appearance.save(model, everywhere: true) }
+        case "use-on-this-device": Task { await appearance.save(model, everywhere: false, device: device) }
+        case "use-on-all-my-devices": Task { await appearance.save(model, everywhere: true, device: device) }
         case "import-theme": importing = true
         case "colours-of-your-own": model.path.append(.personalColours)
         case "who-must-use-what": showPolicy = true
@@ -196,7 +183,7 @@ struct ThemeView: View {
     var body: some View {
         DesignSpecPage(spec: spec, onPress: pressed)
             .accessibilityIdentifier("appearance")
-            .task { await appearance.load(model) }
+            .task { await appearance.load(model, device: device) }
             #if !os(tvOS)
             .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
                 if case .success(let url) = result { Task { await appearance.importTheme(url, model) } }
@@ -211,6 +198,7 @@ struct ThemeView: View {
 /// The look and theme chosen once, the first time this profile connects to a server (canvas `chooselook`). Locked when an
 /// administrator requires them: "Your look is set".
 struct LookChooserView: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @StateObject private var appearance = AppearanceModel()
     @State private var importing = false
@@ -219,7 +207,9 @@ struct LookChooserView: View {
     /// Layout first, then colours; nil until the page knows whether the look is required.
     @State private var step: AppearancePage.ChooserStep?
 
-    private var inputs: AppearancePage.Inputs { appearance.inputs(model) }
+    /// What the server is told about this device: the window as it is now.
+    private var device: SDUIDevice { SDUICenter.deviceNow(window: windowSize) }
+    private var inputs: AppearancePage.Inputs { appearance.inputs(model, device: device) }
     private var spec: DesignPageSpec { AppearancePage.chooser(inputs, step: step ?? AppearancePage.firstStep(inputs)) }
 
     private func pressed(_ id: String) {
@@ -229,7 +219,7 @@ struct LookChooserView: View {
         case "back": withAnimation(.easeInOut(duration: 0.2)) { step = .layout }
         case "use-this", "continue":
             Task {
-                await appearance.save(model, everywhere: false)
+                await appearance.save(model, everywhere: false, device: device)
                 if appearance.message.hasPrefix("Saved") || (appearance.pendingExperience.isEmpty && appearance.pendingTheme.isEmpty) { done() }
             }
         case "import-a-theme": importing = true
@@ -247,7 +237,7 @@ struct LookChooserView: View {
                 .transition(.opacity)
         }
         .accessibilityIdentifier("chooselook")
-        .task { await appearance.load(model) }
+        .task { await appearance.load(model, device: device) }
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.zip, .data]) { result in
             if case .success(let url) = result { Task { await appearance.importTheme(url, model) } }
@@ -318,6 +308,7 @@ struct FirstRunLayers: ViewModifier {
 /// The canvas's `policy` page: require a look, a theme or both, for everyone or one profile; whether profiles may import
 /// themes. Saved with the configuration's own `ETag`, so a change made elsewhere is never overwritten.
 struct LookPolicyView: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @State private var users: [ManagedUser] = []
     @State private var catalogue = ExperienceCatalogue(experiences: [])
@@ -417,7 +408,7 @@ struct LookPolicyView: View {
             .accessibilityIdentifier("look-policy")
             .task { await load() }
             .sheet(item: $choosing) { pick in
-                DesignSpecPage(spec: LookPolicy.picker(who: pick.who, current: choosing?.draft ?? pick.draft, form: AppearanceModel.form, looks: catalogue.experiences, themes: themes),
+                DesignSpecPage(spec: LookPolicy.picker(who: pick.who, current: choosing?.draft ?? pick.draft, form: SDUICenter.deviceNow(window: windowSize).formFactor, looks: catalogue.experiences, themes: themes),
                                onPress: { id in
                                    switch id {
                                    case "done": keep(choosing ?? pick)

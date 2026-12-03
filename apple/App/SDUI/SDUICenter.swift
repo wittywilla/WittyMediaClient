@@ -37,8 +37,9 @@ final class SDUICenter: ObservableObject {
     private(set) var features: Set<String> = []
     private var owner = ""
 
+    /// Until the shell has measured the window, the server is told the usual window's size.
     init() {
-        device = SDUICenter.deviceNow(window: nil)
+        device = SDUICenter.deviceNow(window: EnvironmentValues().windowSize)
     }
 
     var router: SDUIRouter { SDUIRouter(rules: catalog.routes) }
@@ -48,7 +49,7 @@ final class SDUICenter: ObservableObject {
     /// photo timeline, a photo map or a cover flow of its own, so those arrive as the sections inside them.
     static let nativeViews = ["guide"]
 
-    static func deviceNow(window: CGSize?) -> SDUIDevice {
+    static func deviceNow(window: CGSize) -> SDUIDevice {
         var device = deviceKind(window: window)
         device.appId = appId
         return device
@@ -67,19 +68,19 @@ final class SDUICenter: ObservableObject {
         return made
     }
 
-    private static func deviceKind(window: CGSize?) -> SDUIDevice {
+    private static func deviceKind(window: CGSize) -> SDUIDevice {
         let locale = Locale.preferredLanguages.first
         #if os(tvOS)
         // The screen's own pixels: 3840 across on an Apple TV 4K showing 4K, 1920 on an Apple TV HD or a 4K set to 1080p.
         return .appleTV(pixelsWide: Int(UIScreen.main.nativeBounds.width), reducedMotion: UIAccessibility.isReduceMotionEnabled,
                         locale: locale, views: nativeViews)
         #elseif os(iOS)
-        let size = window ?? UIScreen.main.bounds.size
-        return .touch(pad: UIDevice.current.userInterfaceIdiom == .pad, width: size.width, height: size.height,
+        // A tablet when the window's shorter side is 600 or more, as on Android: an iPad, an iPhone Duo opened out; not
+        // an iPad's narrow Split View.
+        return .touch(pad: min(window.width, window.height) >= 600, width: window.width, height: window.height,
                       reducedMotion: UIAccessibility.isReduceMotionEnabled, locale: locale, views: nativeViews)
         #else
-        let size = window ?? CGSize(width: 1280, height: 720)
-        return .touch(pad: true, width: size.width, height: size.height, reducedMotion: UIAccessibility.isReduceMotionEnabled,
+        return .touch(pad: true, width: window.width, height: window.height, reducedMotion: UIAccessibility.isReduceMotionEnabled,
                       locale: locale, views: nativeViews)
         #endif
     }
@@ -91,7 +92,8 @@ final class SDUICenter: ObservableObject {
         guard next != device else { return }
         let reload = next.needsNewPage(after: device)
         device = next
-        guard reload else { return }
+        // Before the first server and person there is nothing to ask again.
+        guard reload, !owner.isEmpty else { return }
         // A breakpoint was crossed: pages and the menu are asked for again with the new window.
         epoch += 1
         Task { await loadMenu() }
