@@ -739,7 +739,11 @@ struct SignInView: View {
         }
     }
 
+    /// Where the profile last chosen on this server is kept (WhoIsWatching.lastKey), as on Android TV.
+    private var lastProfileKey: String { WhoIsWatching.lastKey(serverId: model.current?.serverId ?? "", base: model.client.base) }
+
     private func choose(_ profile: Profile) {
+        UserDefaults.standard.set(profile.id, forKey: lastProfileKey)
         error = ""
         refused = false
         if profile.hasPassword == false {
@@ -783,6 +787,31 @@ struct SignInView: View {
     /// The other ways in, and which server this is, under whatever the screen is mainly for. On a TV's
     /// Who's watching, which is centred, they're one centred row, as on Android TV.
     @ViewBuilder private func otherWays(centred: Bool = false) -> some View {
+        if metrics.tv && centred {
+            tvOtherWays
+        } else {
+            listedWays(centred: centred)
+        }
+    }
+
+    /// A TV's Who's watching? (Android TV's TvWhoPage): the other ways stacked full width in one centred column, then
+    /// Change server as a small link. No security-code button here: signing in with the phone covers it.
+    @ViewBuilder private var tvOtherWays: some View {
+        VStack(spacing: Tokens.Space.s3) {
+            Button { step = .form; wantName = true } label: { Text(say("otherAccount")).frame(maxWidth: .infinity) }
+                .action(.secondary)
+            Button { useCode = true } label: { Text(say("usePhone")).frame(maxWidth: .infinity) }
+                .action(.secondary)
+        }
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        .remoteSection()
+        Button(say("changeServer")) { model.changeServer() }
+            .action(.quiet)
+            .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func listedWays(centred: Bool) -> some View {
         let middle = centred || !metrics.tv
         let ways = Group {
             if step == .people {
@@ -791,13 +820,7 @@ struct SignInView: View {
             Button(say("useCode")) { useCode = true }.action(.quiet)
             if model.canTypeCode { Button(say("codeTitle")) { model.askForCode() }.action(.quiet) }
         }
-        Group {
-            if metrics.tv && centred {
-                HStack(spacing: Tokens.Space.s6) { ways }
-            } else {
-                VStack(alignment: middle ? .center : .leading, spacing: 0) { ways }
-            }
-        }
+        VStack(alignment: middle ? .center : .leading, spacing: 0) { ways }
         .frame(maxWidth: .infinity, alignment: middle ? .center : .leading)
         .remoteSection()
         HStack(spacing: Tokens.Space.s1) {
@@ -812,16 +835,18 @@ struct SignInView: View {
 
     /// 4: everyone on this server, as faces.
     @ViewBuilder private var whoIsWatching: some View {
-        let size: CGFloat = metrics.tv ? 200 : (metrics.cardWidth > 124 ? 140 : 104)
+        let size: CGFloat = metrics.tv ? WhoIsWatching.tvFaceSize(people: people.count) : (metrics.cardWidth > 124 ? 140 : 104)
+        // Focus starts on the face last chosen on this server, as on Android TV.
+        let start = WhoIsWatching.start(people.map(\.id), last: (UserDefaults.standard.object(forKey: lastProfileKey) as? NSNumber)?.int64Value)
         let page = VStack(spacing: metrics.tv ? Tokens.Space.s10 : Tokens.Space.s6) {
             BrandLockup()
-            SignInHeading(title: say("whoTitle"), display: true, centred: true)
+            SignInHeading(title: metrics.tv ? WhoIsWatching.title(say("whoTitle")) : say("whoTitle"), display: true, centred: true)
             if !error.isEmpty { ProblemLine(error) }
             FlowLayout(spacing: metrics.tv ? 48 : 24, rowSpacing: 28, centred: true) {
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, profile in
                     ProfileTile(profile: profile, avatarSize: size) { choose(profile) }
-                        .firstFocus(in: scope, when: index == 0)
-                        .focused($firstTile, equals: index == 0 ? true : nil)
+                        .firstFocus(in: scope, when: index == start)
+                        .focused($firstTile, equals: index == start ? true : nil)
                         .disabled(busy)
                 }
             }

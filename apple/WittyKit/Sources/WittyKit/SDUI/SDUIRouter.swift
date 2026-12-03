@@ -10,8 +10,9 @@ public enum SDUIDestination: Equatable, Hashable, Sendable {
     /// One of the app's own screens, by the catalogue's name for it, with what the route or action gave it.
     case native(String, params: [String: String])
     case external(URL)
-    /// Play an item with the app's own player; `resume` false starts over.
-    case play(item: String, resume: Bool)
+    /// Play an item with the app's own player; `resume` false starts over. `shuffle`: a song's album, all of it, in a
+    /// new order (the album page's Shuffle).
+    case play(item: String, resume: Bool, shuffle: Bool = false)
     case command(op: String, item: String, params: [String: String])
     case back
     /// An action or a route this app can't follow: it does nothing.
@@ -72,7 +73,7 @@ public struct SDUIRouter: Equatable, Sendable {
             return resolve(route: action.to ?? "")
         case "play":
             guard let item = action.item, !item.isEmpty else { return .none }
-            return .play(item: item, resume: action.params?["resume"]?.bool != false)
+            return .play(item: item, resume: action.params?["resume"]?.bool != false, shuffle: action.params?["shuffle"]?.bool == true)
         case "native":
             guard let screen = action.to, !screen.isEmpty else { return .none }
             return .native(screen, params: SDUIRouter.texts(action.params))

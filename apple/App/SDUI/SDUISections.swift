@@ -445,6 +445,14 @@ struct SDUITrackListView: View {
     @Environment(\.sduiWidth) private var width
     let list: SDUIElement
 
+    /// The disc to head the track at `at` with, when the list is on more than one disc (the TrackList's `discs`) and
+    /// it is the first of its disc. A track with no `disc` is on the first.
+    private func discHeading(_ at: Int) -> Int? {
+        guard (list.props.whole("discs") ?? 0) > 1 else { return nil }
+        let disc = { (i: Int) in list.children[i].props.whole("disc") ?? 1 }
+        return at == 0 || disc(at - 1) != disc(at) ? disc(at) : nil
+    }
+
     var body: some View {
         Group {
             if list.state == .error {
@@ -456,7 +464,20 @@ struct SDUITrackListView: View {
                 .padding(.horizontal, layout.margin)
             } else {
                 LazyVStack(spacing: 0) {
-                    ForEach(list.children) { SDUITrackRow(track: $0, list: list) }
+                    ForEach(Array(list.children.enumerated()), id: \.element.id) { at, track in
+                        // A release on more than one disc: "Disc 2" over the first song of each, whose numbers start at 1 again.
+                        if let disc = discHeading(at) {
+                            Text("Disc \(disc)")
+                                .sduiFont("caption", weight: .bold)
+                                .foregroundStyle(palette.textHint)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, layout.margin)
+                                .padding(.top, layout.sp(at == 0 ? "xs" : "m"))
+                                .padding(.bottom, layout.sp("xs"))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        SDUITrackRow(track: track, list: list)
+                    }
                 }
                 .remoteSection()
             }
@@ -492,8 +513,15 @@ struct SDUITrackRow: View {
         Button { SDUIActor(model: model, center: center, store: store).perform(track.action) } label: {
             HStack(spacing: layout.sp("s")) {
                 if showNumbers, let number = track.props.whole("number") {
-                    Text(String(number)).sduiFont("body").monospacedDigit().foregroundStyle(playing ? palette.accentText : palette.textSecondary)
-                        .frame(minWidth: layout.isTV ? 60 : 28, alignment: .trailing)
+                    // What is playing now has a playing mark in place of its number.
+                    Group {
+                        if playing {
+                            Image(systemName: "play.fill").font(.system(size: layout.isTV ? 28 : 16, weight: .semibold)).foregroundStyle(palette.accentText)
+                        } else {
+                            Text(String(number)).sduiFont("body").monospacedDigit().foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                    .frame(minWidth: layout.isTV ? 60 : 28, alignment: .trailing)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.shown("title")).sduiFont("body", weight: .medium).foregroundStyle(playing ? palette.accentText : palette.text)

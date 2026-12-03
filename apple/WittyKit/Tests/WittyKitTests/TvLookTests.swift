@@ -89,6 +89,16 @@ final class TvLookTests: XCTestCase {
                        "only Custom takes a type of its own")
     }
 
+    /// The guide's preview starts no wider than 440 (Android TV's GUIDE_PREVIEW_START); a width chosen with + stays.
+    func testTheGuidesPreviewStartsNoWiderThan440() {
+        for shape in TvShape.allCases {
+            let auto = TvLook.previewAuto(shape, pageWidth: 1920, pageHeight: 1080)
+            XCTAssertEqual(TvLook.guidePreviewWidth(shape, chosen: nil, pageWidth: 1920, pageHeight: 1080), min(auto, 440), shape.rawValue)
+        }
+        XCTAssertEqual(TvLook.guidePreviewWidth(.modern, chosen: 640, pageWidth: 1920, pageHeight: 1080), 640)
+        XCTAssertEqual(TvLook.guidePreviewWidth(.modern, chosen: 10, pageWidth: 1920, pageHeight: 1080), TvLook.previewMin)
+    }
+
     // rowHeight, previewAuto and previewLimit in tvThemes.ts for a 1920 by 1080 screen.
     func testRowsAndThePreviewAsTheServerSizesThemOnATV() {
         let rows: [TvShape: [Double]] = [.box: [58, 72, 90], .modern: [64, 80, 100], .receiver: [56, 70, 88], .teletext: [51, 64, 80], .listings: [58, 72, 90],

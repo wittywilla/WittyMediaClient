@@ -310,6 +310,17 @@ public enum TvLook {
         return max(previewMin, min(byWidth, byHeight)).rounded()
     }
 
+    /// The widest the guide's preview starts on its own, in the guide's 1920-wide units (Android's GUIDE_PREVIEW_START),
+    /// so the grid keeps room for five or more channels. A width chosen with + stays.
+    public static let guidePreviewStart = 440.0
+
+    /// The guide preview's width: the one chosen, else where it starts on its own, held between the least and what fits.
+    public static func guidePreviewWidth(_ shape: TvShape, chosen: Double?, pageWidth: Double, pageHeight: Double) -> Double {
+        let most = previewLimit(pageWidth: pageWidth, pageHeight: pageHeight)
+        let least = min(previewMin, most)
+        return max(least, min(most, chosen ?? min(previewAuto(shape, pageWidth: pageWidth, pageHeight: pageHeight), guidePreviewStart)))
+    }
+
     /// How wide the preview starts: a share of the page that suits the shape, held to what fits.
     public static func previewAuto(_ shape: TvShape, pageWidth: Double, pageHeight: Double) -> Double {
         let most = previewLimit(pageWidth: pageWidth, pageHeight: pageHeight)

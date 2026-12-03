@@ -22,6 +22,25 @@ struct SDUIDockBar: View {
     private var legend: SDUIElement? { dock.children.first { $0.type == "KeyLegend" } }
 
     var body: some View {
+        #if os(tvOS)
+        // Nothing in it but the keys (an album's page): one short centred line of them at the foot, not a bar's worth of
+        // empty box.
+        if buttons.isEmpty, let legend {
+            SDUIKeyLegend(legend: legend)
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.sp("xs"))
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(dock.label)
+        } else {
+            bar
+        }
+        #else
+        bar
+        #endif
+    }
+
+    private var bar: some View {
         HStack(spacing: layout.sp("s")) {
             ForEach(buttons) { button in
                 Button { SDUIActor(model: model, center: center, store: store).perform(button.action) } label: {

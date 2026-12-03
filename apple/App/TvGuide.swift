@@ -86,6 +86,11 @@ struct GuideView: View {
     @State private var placed = false
     @State private var visible = Set<Int>()
     @FocusState private var focused: GuideFocus?
+    /// The Shortcuts under the grid (Look, Day, Channels, Filter, Recordings, Record, More info, Help): closed until the
+    /// Shortcuts button opens them, and remembered on this device, as on Android TV (`wms.tv.shortcuts`).
+    @AppStorage("wms.tv.shortcuts") private var shortcuts = false
+    @FocusState private var dockFirst: Bool
+    @State private var helpOpen = false
 
     private var dress: TvDress { looks.dress }
     private var slots: Int { GuideRules.slots(hours: dress.look.hours, width: 1920) }
@@ -195,6 +200,13 @@ struct GuideView: View {
             Button("Cancel", role: .cancel) {}
         }
         .sheet(isPresented: $lookOpen) { TvLookPanel() }
+        // Back closes the Shortcuts first; with them closed it leaves the guide as before.
+        .onExitCommand(perform: shortcuts ? { shortcuts = false } : nil)
+        .alert("Using the guide", isPresented: $helpOpen) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(helpWords)
+        }
         .sheet(isPresented: $searchOpen) { GuideSearch { hit in searchOpen = false; go(to: hit) } }
         .confirmationDialog("Day", isPresented: $dayOpen) {
             Button("Now") { goNow() }
@@ -222,8 +234,9 @@ struct GuideView: View {
                 Text(store.error).font(dress.font(25, .bold)).foregroundStyle(dress.paint.err)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, dress.edge).padding(.vertical, 8).background(dress.paint.panel)
             }
+            shortcutsBar
             grid
-            dock
+            if shortcuts { dock }
             legal
         }
         .padding(.bottom, dress.foot / 2)
@@ -231,20 +244,37 @@ struct GuideView: View {
 
     // MARK: The Dock, under the grid
 
-    /// One row that never moves: Look, Day, Channels, Filter, Recordings, Record. Down from the grid's last row reaches it, and
-    /// Up goes back to the cell the highlight was on. A fastext look (teletext, the receiver, the set-top box) shows the
-    /// four coloured keys on the first four, as those screens do.
+    /// The Shortcuts button, above the grid at its right: opens or closes the row of shortcuts under it, and takes
+    /// focus to the first of them as it opens.
+    private var shortcutsBar: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Button {
+                shortcuts.toggle()
+                if shortcuts { DispatchQueue.main.async { dockFirst = true } }
+            } label: {
+                Label("Shortcuts", systemImage: shortcuts ? "chevron.up" : "chevron.down").labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(TvButtonStyle(dress: dress, on: shortcuts, onBar: true))
+            .accessibilityValue(shortcuts ? "Shown" : "Hidden")
+            .accessibilityIdentifier("tv.shortcuts")
+        }
+        .padding(.horizontal, dress.edge - 8)
+        .padding(.vertical, 6)
+        .focusSection()
+    }
+
+    /// The shortcuts, under the grid while they're open: Look, Day, Channels, Filter, Recordings, Record, More info and
+    /// Help. Down from the grid's last row reaches them, and Up goes back to the cell the highlight was on. No keyboard
+    /// letters on Apple TV: its remote has none; the keys' hints are in Help.
     private var dock: some View {
         let on = !store.filter.isAll
         let canRecord = currentCell?.kind == .programme && current != nil
-        let keys = dress.shape == .receiver || dress.shape == .teletext || dress.shape == .box
-        let p = dress.paint
-        let colours = [p.keyA, p.keyB, p.keyC, p.keyC]
         return HStack(spacing: 16) {
-            dockButton("Look", "paintpalette", key: keys ? ("A", colours[0]) : nil) { lookOpen = true }
-            dockButton(dayLabel, "calendar", key: keys ? ("B", colours[1]) : nil) { dayOpen = true }
-            dockButton("Channels", "list.bullet", key: keys ? ("C", colours[2]) : nil) { channelsOpen = true }
-            dockButton("Filter", "line.3.horizontal.decrease.circle", on: on, key: keys ? ("D", colours[3]) : nil) { filterOpen = true }
+            dockButton("Look", "paintpalette") { lookOpen = true }.focused($dockFirst)
+            dockButton(dayLabel, "calendar") { dayOpen = true }
+            dockButton("Channels", "list.bullet") { channelsOpen = true }
+            dockButton("Filter", "line.3.horizontal.decrease.circle", on: on) { filterOpen = true }
             if model.household.allows(ProfileFeature.recordings) {
                 NavigationLink(value: Route.recordings) { Label("Recordings", systemImage: "recordingtape") }
                     .buttonStyle(TvButtonStyle(dress: dress, onBar: true))
@@ -252,8 +282,9 @@ struct GuideView: View {
             if model.household.allows(ProfileFeature.recordings) {
                 dockButton("Record", "record.circle") { recordOpen = true }.disabled(!canRecord)
             }
+            dockButton("More info", "info.circle") { details(day: false) }.disabled(current == nil)
+            dockButton("Help", "questionmark.circle") { helpOpen = true }
             Spacer(minLength: 16)
-            GuideLegend(dress: dress)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, dress.edge - 8)
@@ -266,16 +297,9 @@ struct GuideView: View {
         .accessibilityIdentifier("tv.dock")
     }
 
-    private func dockButton(_ words: String, _ symbol: String, on: Bool = false, key: (String, Color)? = nil, action: @escaping () -> Void) -> some View {
+    private func dockButton(_ words: String, _ symbol: String, on: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if let key {
-                    Text(key.0).font(dress.font(15, .bold)).foregroundStyle(dress.paint.keyText)
-                        .frame(width: 26, height: 26)
-                        .background(dress.shape == .receiver || dress.shape == .teletext ? AnyView(Rectangle().fill(key.1)) : AnyView(Circle().fill(key.1)))
-                }
-                Label(words, systemImage: symbol).labelStyle(.titleAndIcon)
-            }
+            Label(words, systemImage: symbol).labelStyle(.titleAndIcon)
         }
         .buttonStyle(TvButtonStyle(dress: dress, on: on, onBar: true))
         .accessibilityIdentifier("tv.dock." + words.lowercased())
@@ -422,10 +446,18 @@ struct GuideView: View {
 
     // MARK: Underneath
 
+    private var notes: [String] { [notices["tv"], dress.look.logos && logosShown ? notices["logos"] : nil].compactMap { $0 } }
+
+    /// Help's words: how the remote moves in the guide (the line that was under it), then the notices in full.
+    private var helpWords: String {
+        (["Up and Down change channel. Left and Right move in time. Select or Play/Pause watches the channel."] + notes).joined(separator: "\n\n")
+    }
+
+    /// The legal notices on one line; Help has them in full.
     private var legal: some View {
-        let shown = [notices["tv"], dress.look.logos && logosShown ? notices["logos"] : nil].compactMap { $0 }
+        let shown = notes
         return VStack(alignment: .leading, spacing: 4) {
-            ForEach(shown, id: \.self) { Text($0).font(.system(size: 13.75)).foregroundStyle(dress.paint.soft).lineLimit(2) }
+            if !shown.isEmpty { Text(shown.joined(separator: " ")).font(.system(size: 13.75)).foregroundStyle(dress.paint.soft).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, dress.edge)
@@ -1061,7 +1093,7 @@ struct GuidePreview: View {
 
     private var most: Double { TvLook.previewLimit(pageWidth: 1920, pageHeight: 1080) }
     private var least: Double { min(TvLook.previewMin, most) }
-    private var width: Double { max(least, min(most, dress.look.previewW ?? TvLook.previewAuto(dress.shape, pageWidth: 1920, pageHeight: 1080))) }
+    private var width: Double { TvLook.guidePreviewWidth(dress.shape, chosen: dress.look.previewW, pageWidth: 1920, pageHeight: 1080) }
 
     var body: some View {
         let p = dress.paint

@@ -41,7 +41,7 @@ struct SDUIActor {
             #else
             return true
             #endif
-        case .play(let item, _): return Int64(item) != nil
+        case .play(let item, _, _): return Int64(item) != nil
         case .command(let op, _, _): return op == "control.open" || center.catalog.command(op) != nil
         default: return true
         }
@@ -105,8 +105,8 @@ struct SDUIActor {
             #if os(iOS) || os(visionOS)
             UIApplication.shared.open(url)
             #endif
-        case .play(let item, let resume):
-            play(item, resume: resume)
+        case .play(let item, let resume, let shuffle):
+            play(item, resume: resume, shuffle: shuffle)
         case .command(let op, let item, let params):
             command(op, item: item, params: params)
         case .back:
@@ -184,7 +184,7 @@ struct SDUIActor {
 
     /// Plays an item with the app's own player: a film or an episode on the player's screen, a song or a chapter
     /// from its album, and anything else where the app opens that kind of thing.
-    private func play(_ text: String, resume: Bool) {
+    private func play(_ text: String, resume: Bool, shuffle: Bool = false) {
         guard let id = Int64(text) else { return }
         let model = model, center = center
         Task {
@@ -192,7 +192,7 @@ struct SDUIActor {
                 let item = try await center.client.item(id)
                 switch OpenLook.action(item) {
                 case .listen:
-                    model.playTrack(item)
+                    model.playTrack(item, shuffle: shuffle)
                 case .player(let startOver):
                     model.path.append(.player(id, startOver: startOver || !resume))
                 case .item:

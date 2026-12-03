@@ -138,6 +138,9 @@ final class SDUITests: XCTestCase {
         let router = SDUIRouter()
         XCTAssertEqual(router.resolve(SDUIAction(type: "play", item: "3")), .play(item: "3", resume: true))
         XCTAssertEqual(router.resolve(SDUIAction(type: "play", item: "3", params: ["resume": .bool(false)])), .play(item: "3", resume: false))
+        // The album page's Shuffle (WittyMediaServer #558).
+        XCTAssertEqual(router.resolve(SDUIAction(type: "play", item: "3", params: ["resume": .bool(false), "shuffle": .bool(true)])),
+                       .play(item: "3", resume: false, shuffle: true))
         XCTAssertEqual(router.resolve(SDUIAction(type: "native", to: "share", params: ["item": .string("3")])), .native("share", params: ["item": "3"]))
         XCTAssertEqual(router.resolve(SDUIAction(type: "command", item: "3", op: "watched.set")), .command(op: "watched.set", item: "3", params: [:]))
         XCTAssertEqual(router.resolve(SDUIAction(type: "command", op: "selectTab", params: ["tab": .string("artists")])), .command(op: "selectTab", item: "", params: ["tab": "artists"]))

@@ -197,26 +197,50 @@ struct PairPanel: View {
         bigCode(shown.code, size: metrics.tv ? 72 : 40, id: "pairCode")
     }
 
+    /// The code to scan, with its caption.
+    @ViewBuilder private func qr(_ shown: PairShown) -> some View {
+        if let qr = QRImage.make(for: shown.address) {
+            QRCard(image: qr, caption: shown.isSecure ? "Scan this with your phone" : say("pairScan"))
+        }
+    }
+
     var body: some View {
         let shown = pairing.shown
-        SignInLayout(back: onBack) {
+        // On a TV one centred column, as Who's watching? is (Android TV's PairV2Screens): the lockup, the title, the PIN
+        // beside the code to scan, then the other ways in stacked full width under them.
+        SignInLayout(back: onBack, centred: metrics.tv) {
             BrandLockup()
-            SignInHeading(title: shown?.isSecure == true ? "Sign in with your phone" : say("pairTitle"),
-                          detail: shown.map { $0.isSecure ? "" : say("pairHint") } ?? "")
+            SignInHeading(title: shown?.isSecure == true ? say("pairQrTitle") : say("pairTitle"),
+                          detail: shown.map { $0.isSecure ? (metrics.tv ? say("pairQrHint") : "") : say("pairHint") } ?? "",
+                          centred: metrics.tv)
             if let shown {
-                if shown.isSecure { secure(shown) } else { plain(shown) }
-                HStack(spacing: Tokens.Space.s2) {
-                    ProgressView()
-                    Secondary(say("pairWaiting"))
+                if metrics.tv {
+                    HStack(alignment: .top, spacing: 56) {
+                        VStack(alignment: .leading, spacing: Tokens.Space.s4) {
+                            if shown.isSecure { secure(shown) } else { plain(shown) }
+                            HStack(spacing: Tokens.Space.s2) {
+                                ProgressView()
+                                Secondary(say("pairWaiting"))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        qr(shown).frame(maxWidth: 380)
+                    }
+                    .frame(maxWidth: 1300)
+                } else {
+                    if shown.isSecure { secure(shown) } else { plain(shown) }
+                    HStack(spacing: Tokens.Space.s2) {
+                        ProgressView()
+                        Secondary(say("pairWaiting"))
+                    }
                 }
             } else if pairing.starting && pairing.problem.isEmpty {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
             }
             if !pairing.problem.isEmpty { ProblemLine(pairing.problem) }
         } actions: {
-            if let shown, let qr = QRImage.make(for: shown.address) {
-                QRCard(image: qr, caption: shown.isSecure ? "Scan this with your phone" : say("pairScan"))
-                    .frame(maxWidth: .infinity, alignment: metrics.tv ? .leading : .center)
+            if !metrics.tv, let shown {
+                qr(shown).frame(maxWidth: .infinity, alignment: .center)
             }
             if shown == nil && !pairing.problem.isEmpty {
                 if pairing.limited {
@@ -225,14 +249,30 @@ struct PairPanel: View {
                     Button(say("pairNew")) { round += 1 }.action(.primary, wide: true, tall: true).focused($mainAction)
                 }
             }
-            FlowLayout(spacing: Tokens.Space.s2, centred: !metrics.tv) {
-                if model.canTypeCode { Button(say("codeTitle")) { model.askForCode() }.action(.quiet) }
-                if !pairing.limited {
-                    Button(say("usePassword"), action: onUsePassword).action(.quiet).firstFocus(in: scope, when: shown != nil)
+            if metrics.tv {
+                VStack(spacing: Tokens.Space.s3) {
+                    if model.canTypeCode {
+                        Button { model.askForCode() } label: { Text(say("codeTitle")).frame(maxWidth: .infinity) }.action(.secondary)
+                    }
+                    if !pairing.limited {
+                        Button(action: onUsePassword) { Text(say("usePassword")).frame(maxWidth: .infinity) }
+                            .action(.secondary)
+                            .firstFocus(in: scope, when: shown != nil)
+                    }
+                    Button { model.changeServer() } label: { Text(say("changeServer")).frame(maxWidth: .infinity) }.action(.secondary)
                 }
-                Button(say("changeServer")) { model.changeServer() }.action(.quiet)
+                .frame(maxWidth: 560)
+                .remoteSection()
+            } else {
+                FlowLayout(spacing: Tokens.Space.s2, centred: true) {
+                    if model.canTypeCode { Button(say("codeTitle")) { model.askForCode() }.action(.quiet) }
+                    if !pairing.limited {
+                        Button(say("usePassword"), action: onUsePassword).action(.quiet).firstFocus(in: scope, when: shown != nil)
+                    }
+                    Button(say("changeServer")) { model.changeServer() }.action(.quiet)
+                }
+                .remoteSection()
             }
-            .remoteSection()
         }
         .focusRoot(scope)
         .task(id: round) { await pairing.run(model: model) }

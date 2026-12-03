@@ -21,13 +21,15 @@ struct SDUIActionRow: View {
     var focusChanged: ((Bool) -> Void)?
     /// A List row's buttons are words alone: an item's actions carry no icon.
     var icons = true
+    /// How many buttons stand on their own (a DetailHeader's `menuAfter`); the rest go in a More menu after them.
+    var menuAfter: Int?
     @FocusState private var inside: String?
 
     private var actor: SDUIActor { SDUIActor(model: model, center: center, store: store) }
     private var usable: [SDUIButtonModel] { buttons.filter { actor.canPerform($0.action) } }
 
     var body: some View {
-        let shown = usable
+        let (shown, more) = SDUIActionRow.split(usable, after: menuAfter)
         let lead = shown.first(where: \.primary)?.id ?? shown.first?.id
         HStack(spacing: layout.sp(layout.isTV ? "s" : "xs")) {
             ForEach(shown) { button in
@@ -45,16 +47,39 @@ struct SDUIActionRow: View {
                 .accessibilityAddTraits(button.pressed ? [.isSelected] : [])
                 .accessibilityIdentifier("sdui.action." + button.id)
             }
+            if !more.isEmpty {
+                Menu {
+                    ForEach(more) { button in
+                        Button { actor.perform(button.action) } label: {
+                            Label(button.label, systemImage: SDUIIcon.symbol(button.icon.isEmpty ? button.id : button.icon, or: "circle"))
+                        }
+                        .accessibilityIdentifier("sdui.action." + button.id)
+                    }
+                } label: {
+                    Label(say("more"), systemImage: "ellipsis")
+                }
+                .action(pill: true)
+                .focused($inside, equals: "more")
+                .accessibilityIdentifier("sdui.action.more")
+            }
         }
         .remoteSection()
         .sduiOnChange(of: inside) { focusChanged?($0 != nil) }
         #if os(tvOS)
         .onMoveCommand { direction in
-            guard let beyond, let inside, let at = shown.firstIndex(where: { $0.id == inside }) else { return }
-            if direction == .right, at == shown.count - 1 { beyond(1) }
+            let ids = shown.map(\.id) + (more.isEmpty ? [] : ["more"])
+            guard let beyond, let inside, let at = ids.firstIndex(of: inside) else { return }
+            if direction == .right, at == ids.count - 1 { beyond(1) }
             if direction == .left, at == 0 { beyond(-1) }
         }
         #endif
+    }
+
+    /// The buttons that stand on their own and those in the More menu: all on their own without `after`, or when the
+    /// menu would hold only one (that one stands too).
+    static func split(_ buttons: [SDUIButtonModel], after: Int?) -> ([SDUIButtonModel], [SDUIButtonModel]) {
+        guard let after, after >= 0, buttons.count > after + 1 else { return (buttons, []) }
+        return (Array(buttons.prefix(after)), Array(buttons.dropFirst(after)))
     }
 }
 
@@ -327,7 +352,7 @@ struct SDUIDetailHeaderView: View {
                 words
                 overview
                 // The buttons centred under the words, as on every device.
-                SDUIActionRow(buttons: header.buttons, owner: header.id, ownerFocusable: header.isFocusable)
+                SDUIActionRow(buttons: header.buttons, owner: header.id, ownerFocusable: header.isFocusable, menuAfter: header.props.whole("menuAfter"))
                     .frame(maxWidth: .infinity, alignment: .center)
             }
             .frame(maxWidth: 1100, alignment: .leading)
@@ -336,7 +361,8 @@ struct SDUIDetailHeaderView: View {
         .padding(.horizontal, layout.margin)
         .padding(.top, CGFloat(layout.safeArea.top))
         .padding(.bottom, layout.sp("s"))
-        .frame(maxWidth: .infinity, minHeight: style == "compact" ? 360 : 700, alignment: .bottomLeading)
+        // The tall header is for words over a backdrop; without one the page starts with the words.
+        .frame(maxWidth: .infinity, minHeight: style != "compact" && (header.picture ?? header.poster) != nil ? 700 : nil, alignment: .bottomLeading)
         .background {
             if style != "compact" {
                 SDUIPicture(picture: header.picture ?? header.poster, blank: true)
@@ -355,8 +381,9 @@ struct SDUIDetailHeaderView: View {
 
     private var touch: some View {
         let wide = !layout.compact
-        let main = usable.first(where: \.primary) ?? usable.first
-        let others = usable.filter { $0.id != main?.id }
+        let (front, more) = SDUIActionRow.split(usable, after: header.props.whole("menuAfter"))
+        let main = front.first(where: \.primary) ?? front.first
+        let others = front.filter { $0.id != main?.id }
         return VStack(alignment: .leading, spacing: layout.sp("m")) {
             if style != "compact", header.picture != nil || header.poster != nil {
                 let width = pageWidth > 0 ? pageWidth : 390
@@ -385,12 +412,12 @@ struct SDUIDetailHeaderView: View {
                         .accessibilityLabel(main.label)
                         .accessibilityIdentifier("sdui.action." + main.id)
                     }
-                    if !others.isEmpty {
+                    if !others.isEmpty || !more.isEmpty {
                         // The other actions: icons with their names under them, centred; a row too wide for the screen
                         // scrolls instead.
                         ViewThatFits(in: .horizontal) {
-                            otherActions(others).frame(maxWidth: .infinity, alignment: .center)
-                            ScrollView(.horizontal, showsIndicators: false) { otherActions(others) }
+                            otherActions(others, more: more).frame(maxWidth: .infinity, alignment: .center)
+                            ScrollView(.horizontal, showsIndicators: false) { otherActions(others, more: more) }
                         }
                     }
                     overview
@@ -400,7 +427,7 @@ struct SDUIDetailHeaderView: View {
         }
     }
 
-    private func otherActions(_ others: [SDUIButtonModel]) -> some View {
+    private func otherActions(_ others: [SDUIButtonModel], more: [SDUIButtonModel]) -> some View {
         HStack(alignment: .top, spacing: layout.sp("m")) {
             ForEach(others) { button in
                 Button { actor.perform(button.action) } label: {
@@ -419,6 +446,24 @@ struct SDUIDetailHeaderView: View {
                 .accessibilityLabel(button.label)
                 .accessibilityAddTraits(button.pressed ? [.isSelected] : [])
                 .accessibilityIdentifier("sdui.action." + button.id)
+            }
+            if !more.isEmpty {
+                Menu {
+                    ForEach(more) { button in
+                        Button { actor.perform(button.action) } label: {
+                            Label(button.label, systemImage: SDUIIcon.symbol(button.icon.isEmpty ? button.id : button.icon, or: "circle"))
+                        }
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "ellipsis").font(.wm(size: 20, weight: .medium)).frame(width: 44, height: 32)
+                        Text(say("more")).sduiFont("caption").lineLimit(1)
+                    }
+                    .foregroundStyle(palette.text)
+                    .frame(minWidth: 64, minHeight: 56)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("sdui.action.more")
             }
         }
     }
