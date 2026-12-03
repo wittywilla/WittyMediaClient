@@ -163,7 +163,7 @@
         },
         {
           "x": 270,
-          "y": 300,
+          "y": 240,
           "type": "file",
           "path": "build/mac/Uninstall WittyMediaClient.command",
           "name": "Uninstall WittyMediaClient.command"
