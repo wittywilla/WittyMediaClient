@@ -584,6 +584,7 @@ struct LogsView: View {
 /// What's asked of the server for this, in `WittyClient.search`. A short pause after typing keeps it
 /// from asking on every letter.
 struct SearchView: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.client) private var client
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
@@ -755,7 +756,7 @@ struct SearchView: View {
                     ForEach(SearchGroups.group(items: results.items, shows: results.shows, libraryTypes: types)) { group in
                         VStack(alignment: .leading, spacing: Tokens.Space.s3) {
                             SectionHead(title: group.title)
-                            LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+                            LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                                 ForEach(group.shows) { ShowTile(show: $0, inRow: false, focus: $focused) }
                                 ForEach(ServerPages.albumsOnce(group.items)) { ItemTile(item: $0, inRow: false, focus: $focused) }
                             }
@@ -768,13 +769,13 @@ struct SearchView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if !results.shows.isEmpty {
                         searchHead("Shows")
-                        LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+                        LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                             ForEach(results.shows) { ShowTile(show: $0, inRow: false, focus: $focused) }
                         }
                     }
                     if !results.items.isEmpty {
                         if !results.shows.isEmpty { searchHead("Everything else") }
-                        LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+                        LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                             ForEach(results.items) { ItemTile(item: $0, inRow: false, focus: $focused) }
                         }
                         .padding(.top, results.shows.isEmpty ? Tokens.Space.s5 : 0)

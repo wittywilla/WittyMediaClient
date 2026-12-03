@@ -683,11 +683,12 @@ struct SkeletonRow: View {
 
 /// Grey posters filling a grid, three across a phone.
 struct SkeletonGrid: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.metrics) private var metrics
     var count = 9
 
     var body: some View {
-        LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+        LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
             ForEach(0..<count, id: \.self) { _ in
                 VStack(alignment: .leading, spacing: Tokens.Space.s2) {
                     SkeletonShape().aspectRatio(2.0 / 3.0, contentMode: .fit)
@@ -702,22 +703,49 @@ struct SkeletonGrid: View {
 
 /// The website's `.grid`: as many columns of at least the card's width as fit, 16 apart. On a phone, 104 wide in
 /// a page with 16 at each side: floor((width − 16) / 120) of them, three on most phones and two on the smallest.
-func posterColumns(_ metrics: Metrics) -> [GridItem] {
+func posterColumns(_ metrics: Metrics, width: CGFloat) -> [GridItem] {
     if metrics.cardWidth <= 104 {
-        let width = screenSize.width
         let count = max(2, Int((width - 16) / 120))
         return Array(repeating: GridItem(.flexible(), spacing: Tokens.Space.s4, alignment: .top), count: count)
     }
     return [GridItem(.adaptive(minimum: metrics.cardWidth, maximum: metrics.cardWidth * 1.3), spacing: Tokens.Space.s4, alignment: .top)]
 }
 
-/// The screen's size, for the website's sizes in vw and vh. Vision Pro has no screen: a window's usual size.
-var screenSize: CGSize {
+/// The window's size, for the website's sizes in vw and vh. It follows the window as it changes: an iPhone Duo
+/// opened or closed, turned, Split View and Stage Manager on an iPad. Vision Pro starts at a window's usual size.
+private struct WindowSizeKey: EnvironmentKey {
     #if os(visionOS)
-    return CGSize(width: 1280, height: 720)
+    static let defaultValue = CGSize(width: 1280, height: 720)
+    #elseif os(tvOS)
+    static let defaultValue = CGSize(width: 1920, height: 1080)
     #else
-    return UIScreen.main.bounds.size
+    static let defaultValue = CGSize(width: 390, height: 844)
     #endif
+}
+
+extension EnvironmentValues {
+    var windowSize: CGSize {
+        get { self[WindowSizeKey.self] }
+        set { self[WindowSizeKey.self] = newValue }
+    }
+}
+
+/// Measures the whole window, safe areas included, and hands its size down as `windowSize`. Put on the root.
+struct WindowSizeReader: ViewModifier {
+    @State private var size: CGSize?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.windowSize, size ?? WindowSizeKey.defaultValue)
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { size = geo.size }
+                        .sduiOnChange(of: geo.size) { size = $0 }
+                }
+                .ignoresSafeArea()
+            }
+    }
 }
 
 // MARK: - Empty

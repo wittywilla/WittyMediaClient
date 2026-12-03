@@ -73,6 +73,7 @@ struct TitlePress: ButtonStyle {
 /// way down, so there's no line where it ends, and a shade of the page's colour rises over it from the bottom.
 /// Above phone width it's the whole picture under the website's stronger shade.
 private struct TitleBackdrop: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @Environment(\.client) private var client
     @Environment(\.palette) private var palette
@@ -119,7 +120,7 @@ private struct TitleBackdrop: View {
         .overlay(LinearGradient(stops: shade, startPoint: .bottom, endPoint: .top))
         .heroFade(from: wide ? HeroFade.title : HeroFade.titleOnPhone, sides: wide)
         .accessibilityHidden(true)
-        .task(id: url) { image = await titlePicture(client, url, pixels: Int(screenSize.width * displayScale)) }
+        .task(id: url) { image = await titlePicture(client, url, pixels: Int(windowSize.width * displayScale)) }
     }
 }
 
@@ -176,6 +177,7 @@ private struct TitlePoster: View {
 /// The title in 28 to 29 on a phone, with its soft shadow; or the title's logo where it has one (no wider than 420
 /// or the column, no taller than 160). The words stay until the logo has come, and if it can't come.
 private struct TitleHeading: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.client) private var client
     @Environment(\.palette) private var palette
     @ScaledMetric(relativeTo: .largeTitle) private var grow: CGFloat = 100
@@ -185,7 +187,7 @@ private struct TitleHeading: View {
     @State private var image: CGImage?
 
     var body: some View {
-        let size = CGFloat(TitleLook.titleSize(width: Double(screenSize.width))) * grow / 100
+        let size = CGFloat(TitleLook.titleSize(width: Double(windowSize.width))) * grow / 100
         Group {
             if let image {
                 let aspect = CGFloat(image.width) / max(CGFloat(image.height), 1)

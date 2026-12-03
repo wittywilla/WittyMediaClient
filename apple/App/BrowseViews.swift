@@ -200,6 +200,7 @@ extension CardShape {
 /// Posters to fill the width. A card can be a little narrower than in a row: three fit across a phone.
 /// What it's given has already had repeats removed.
 struct CardGrid: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.metrics) private var metrics
     let items: [Item]
     let shows: [Show]
@@ -208,7 +209,7 @@ struct CardGrid: View {
 
     var body: some View {
         LazyVGrid(columns: metrics.tv ? [GridItem(.adaptive(minimum: metrics.cardWidth - Tokens.Space.s3), spacing: Tokens.Space.s2, alignment: .top)]
-                                      : posterColumns(metrics),
+                                      : posterColumns(metrics, width: windowSize.width),
                   alignment: .leading, spacing: metrics.tv ? Tokens.Space.s4 : Tokens.Space.s6) {
             ForEach(shows) { ShowTile(show: $0, inRow: false, focus: focus) }
             ForEach(ServerPages.albumsOnce(items)) { item in

@@ -6,6 +6,7 @@ import WittyKit
 /// Keeps the server's own pages and menu in step with who is signed in to what, with the window, and with the
 /// app coming back to the front. Put on the shell, which is made again for each server and person.
 struct SDUIShellSync: ViewModifier {
+    @Environment(\.windowSize) private var windowSize
     @ObservedObject var center: SDUICenter
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -45,7 +46,7 @@ struct SDUIShellSync: ViewModifier {
             #endif
             .onAppear(perform: configure)
             .sduiOnChange(of: who) { _ in configure() }
-            .sduiOnChange(of: reduceMotion) { _ in center.windowChanged(screenSize) }
+            .sduiOnChange(of: reduceMotion) { _ in center.windowChanged(windowSize) }
             .task(id: who) { await supply() }
             .sduiOnChange(of: scenePhase) { phase in
                 guard phase == .active else { return }
