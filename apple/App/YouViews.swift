@@ -111,6 +111,10 @@ struct YouView: View {
         default: break
         }
         guard let path = row.path, !path.isEmpty else { return nil }
+        #if os(tvOS)
+        // A desktop Settings page Apple TV draws itself (TvSettingsViews.swift, docs/TV-SETTINGS-PARITY.md).
+        if let page = TvSettingsData.file.page(forPath: path) { return .tvSettings(page.id) }
+        #endif
         if row.sdui == true, path == "/manage/libraries" { return .sdui(SDUIPlace(page: "manage-libraries", params: [:], route: path)) }
         return .page(path)
     }
@@ -118,6 +122,10 @@ struct YouView: View {
     /// A row Apple TV can't change: it stays in its place and opens the card with that setting's address.
     private func elsewhere(_ row: SettingsMenu.Row) -> Bool {
         guard metrics.tv, row.native == nil || ["editLayout", "nameAndLogo"].contains(row.native ?? "") else { return false }
+        #if os(tvOS)
+        // A page Apple TV draws itself is never the card, whatever the table says of the server's page.
+        if row.native == nil, let path = row.path, TvSettingsData.file.page(forPath: path) != nil { return false }
+        #endif
         return SettingsMenu.level(of: row, in: center.catalog.tvLevels) == TvLevel.desktopOnly
     }
 
