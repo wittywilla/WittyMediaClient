@@ -103,6 +103,8 @@ struct Palette {
     /// The focus ring: on a TV the theme's ring colour for a screen across a room, elsewhere its `focus`.
     var focus, tvRing, tvText: Color
     var heroScrim: Double
+    /// Words over a picture, the stronger hairline, and the accent under a pointer.
+    var onImage, borderStrong, accentHover: Color
     var isLight: Bool
 
     init(_ theme: AppTheme) {
@@ -128,6 +130,9 @@ struct Palette {
         tvRing = colour(theme.tvRing)
         tvText = colour(theme.tvText)
         heroScrim = theme.heroScrim
+        onImage = colour(theme.onImage)
+        borderStrong = colour(theme.borderStrong)
+        accentHover = colour(theme.accentHover)
         isLight = theme.isLight
     }
 }

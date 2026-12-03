@@ -84,20 +84,6 @@ private struct TitleBackdrop: View {
     var canvas: Int64?
     @State private var image: CGImage?
 
-    /// linear-gradient(0deg, bg 0%, bg/.9 24%, bg/.5 62%, bg/.2 100%) wide; bg, .7 at 30%, .35 at 65%, .15 on a phone.
-    private var shade: [Gradient.Stop] {
-        wide ? [
-            .init(color: palette.background, location: 0),
-            .init(color: palette.background.opacity(0.9), location: 0.24),
-            .init(color: palette.background.opacity(0.5), location: 0.62),
-            .init(color: palette.background.opacity(0.2), location: 1),
-        ] : [
-            .init(color: palette.background, location: 0),
-            .init(color: palette.background.opacity(0.7), location: 0.3),
-            .init(color: palette.background.opacity(0.35), location: 0.65),
-            .init(color: palette.background.opacity(0.15), location: 1),
-        ]
-    }
 
     var body: some View {
         GeometryReader { geo in
@@ -116,7 +102,8 @@ private struct TitleBackdrop: View {
         .clipped()
         // The picture and its shade fade out together (#545): the shade under the title only gets more see-through over
         // the page, and the picture never shows through it more than before.
-        .overlay(LinearGradient(stops: shade, startPoint: .bottom, endPoint: .top))
+        // The title's words sit at the foot: the theme's scrim in the page's colour behind them (HeroScrim, #444).
+        .overlay(palette.heroScrimFoot())
         .heroFade(from: wide ? HeroFade.title : HeroFade.titleOnPhone, sides: wide)
         .accessibilityHidden(true)
         .task(id: url) { image = await titlePicture(client, url, pixels: Int(screenSize.width * displayScale)) }

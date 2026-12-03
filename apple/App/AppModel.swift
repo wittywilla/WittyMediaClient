@@ -23,12 +23,17 @@ enum SharedData {
     struct ThemeColours: Decodable {
         let background, panel, card, border, text, textSecondary, accent, onAccent, danger: String
         let textHint, accentText, ok: String?
+        /// The colours the server's audit added (WittyMediaServer #438): the focus ring, the scrim, words over a picture,
+        /// the stronger hairline, the accent under a pointer and the outline of a control.
+        let focus, scrim, onImage, borderStrong, accentHover, controlLine: String?
     }
     struct Theme: Decodable, Identifiable {
         let id: String
         let name: String?
         let scheme: String
         let colours: ThemeColours
+        /// How strong the scrim behind words over a picture is, 0 to 1 (HeroScrim); 0.72 where it doesn't say.
+        let heroScrim: Double?
     }
     private struct ThemeFile: Decodable {
         let defaultTheme: String
@@ -55,8 +60,16 @@ enum SharedData {
         colors["fg-3"] = c.textHint
         colors["accent-text"] = c.accentText
         colors["ok"] = c.ok
-        return ThemeTranslator.translate(ThemeTokens(id: theme.id, name: theme.name, scheme: theme.scheme, colors: colors,
-                                                     lengths: ["radius": 10]))
+        colors["focus"] = c.focus
+        colors["scrim"] = c.scrim
+        colors["on-image"] = c.onImage
+        colors["border-strong"] = c.borderStrong
+        colors["accent-hover"] = c.accentHover
+        colors["control-line"] = c.controlLine
+        var made = ThemeTranslator.translate(ThemeTokens(id: theme.id, name: theme.name, scheme: theme.scheme, colors: colors,
+                                                         lengths: ["radius": 10]))
+        made.heroScrim = HeroScrim.strength(theme.heroScrim)
+        return made
     }
 
     /// A theme uploaded to the server has no entry here, and gets the default look.

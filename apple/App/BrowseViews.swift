@@ -398,8 +398,7 @@ private struct WideHero: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(0.5)
                 .clipped()
-                .overlay(LinearGradient(stops: [.init(color: palette.background, location: 0), .init(color: .clear, location: 0.75)],
-                                        startPoint: .leading, endPoint: .trailing))
+                .overlay(palette.heroScrimSide(wordsTo: 0.4, clearAt: 0.75))
                 .heroFade(from: HeroFade.billboard)
                 .accessibilityHidden(true)
         }
