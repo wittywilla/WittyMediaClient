@@ -232,3 +232,17 @@ public enum ActivityWords {
         return "\(v >= 100 ? String(Int(v.rounded())) : String(format: "%.1f", v)) \(units[i])"
     }
 }
+
+/// Top tabs laid over the page (the shell's `overlay`, UI audit C9, WittyMediaClient #153): a page leaves room for
+/// them under its top, except one that opens with a picture, which runs under them as it runs under the status bar.
+public enum TopTabsRoom {
+    /// Whether a page whose first section is `first` runs under the tabs: a Hero always does; a title's header does
+    /// when it has a picture and isn't the compact one. Anything else starts below them.
+    public static func runsUnder(first: String?, layout: String = "", hasPicture: Bool = false) -> Bool {
+        switch first {
+        case "Hero": return true
+        case "DetailHeader": return hasPicture && layout != "compact"
+        default: return false
+        }
+    }
+}
