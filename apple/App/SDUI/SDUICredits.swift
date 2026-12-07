@@ -3,9 +3,10 @@
 import SwiftUI
 import WittyKit
 
-// Cast and crew under a title's header (catalogue revision 5; the server's docs/SDUI.md, Cast and crew, Credits):
-// the cast as a row of round portraits with the part each played, the guest stars the same way, then the crew as
-// one row of "Job · Name" chips by department; Show all cast and Show all credits ask for everyone. Each person opens their own page (`/person/<id>`).
+// Cast and crew under a title's header (the server's docs/SDUI.md, Cast and crew, Credits): every part of it (the
+// cast, the guest stars, then each crew department) as a heading and one row of the same round person cards, the
+// name and the part played or the job under each, as every client draws it; Show all, the first row's last card, asks
+// for everyone. Each person opens their own page (`/person/<id>`).
 
 struct SDUICreditsView: View {
     @EnvironmentObject private var model: AppModel
@@ -15,29 +16,34 @@ struct SDUICreditsView: View {
     @Environment(\.sduiLayout) private var layout
     @Environment(\.sduiFocus) private var focus
     let credits: SDUIElement
+    /// The room a line has, measured; 0 until it is.
+    @State private var width: CGFloat = 0
+    /// What was typed in the find box (a section with many people has one).
+    @State private var query = ""
+    @State private var askedForAll = false
 
-    /// One part of the credits, in the server's order: `cast`, `guests`, or a department.
-    struct Part: Identifiable {
-        let id: String
-        let label: String
-        /// `cast` and `guests` are portraits; a department is names and jobs.
-        let isPeople: Bool
-        let cards: [SDUIElement]
+    private var finding: Bool { findable && !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var findable: Bool {
+        max(Int(credits.props.number("total") ?? 0), credits.children.count) > SDUICreditRows.findFrom && credits.state != .error
     }
 
-    private var parts: [Part] {
-        let groups = credits.props.items("groups").compactMap { $0.object }
-        var out: [Part] = groups.map { group in
-            let id = group.text("id")
-            let role = group.text("role")
-            return Part(id: id, label: group.text("label"), isPeople: role == "cast" || role == "guests" || id == "cast" || id == "guests",
-                        cards: credits.children.filter { $0.props.text("group") == id })
-        }
-        // A card in a part the groups don't list still shows, under its own heading.
-        let listed = Set(out.map(\.id))
-        let others = credits.children.filter { !listed.contains($0.props.text("group")) }
-        if !others.isEmpty { out.append(Part(id: "other", label: "", isPeople: false, cards: others)) }
-        return out.filter { !$0.cards.isEmpty }
+    /// The cards still shown: all of them, or those the find box finds.
+    private var shownCards: [SDUIElement] {
+        finding ? credits.children.filter { SDUICreditRows.matches(name: $0.shown("title"), part: $0.shown("subtitle"), query: query) } : credits.children
+    }
+
+    /// Each part of the credits as a row, the same on every client (WittyKit's SDUICreditRows).
+    private var rows: [SDUICreditRows.Row] {
+        let groups = credits.props.items("groups").compactMap { $0.object }.map { (id: $0.text("id"), label: $0.text("label")) }
+        return SDUICreditRows.plan(groups: groups, cards: shownCards.map { $0.props.text("group") }, hasMore: credits.hasMore && !finding)
+    }
+
+    private func cards(_ row: SDUICreditRows.Row) -> [SDUIElement] { shownCards.filter { $0.props.text("group") == row.id } }
+
+    /// How many of a part the server has that it hasn't sent.
+    private func unsent(_ row: SDUICreditRows.Row) -> Int {
+        guard !finding, let group = credits.props.items("groups").compactMap({ $0.object }).first(where: { $0.text("id") == row.id }) else { return 0 }
+        return max(0, (group.whole("total") ?? 0) - (group.whole("shown") ?? 0))
     }
 
     private var portrait: CGFloat {
@@ -45,9 +51,18 @@ struct SDUICreditsView: View {
         return sent > 0 ? sent : (layout.isTV ? 140 : 96)
     }
 
-    private var actor: SDUIActor { SDUIActor(model: model, center: center, store: store) }
+    private var gap: CGFloat { layout.isTV ? 40 : layout.sp("m") }
 
-    private var crew: [Part] { parts.filter { !$0.isPeople } }
+    /// The rows as lines: parts that fit side by side share one, a thin rule between them (WittyKit's
+    /// SDUICreditRows.lines, the same rule as the web's and Android's).
+    private var lines: [[SDUICreditRows.Row]] {
+        let all = rows
+        let ids = SDUICreditRows.lines(parts: all.map { (id: $0.id, cards: cards($0).count + ($0.showAll ? 1 : 0)) },
+                                       width: Double(max(0, width - layout.margin * 2)), card: Double(portrait), gap: Double(gap), separator: Double(gap * 2 + 1))
+        return ids.map { line in line.compactMap { id in all.first { $0.id == id } } }
+    }
+
+    private var actor: SDUIActor { SDUIActor(model: model, center: center, store: store) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: layout.sp("m")) {
@@ -58,9 +73,21 @@ struct SDUICreditsView: View {
             case .deferred:
                 SDUIPlaceholderRow(count: 6, width: portrait, height: portrait, circle: true)
             default:
-                ForEach(parts.filter(\.isPeople)) { part in peopleRow(part) }
-                if !crew.isEmpty { crewRow }
+                if finding { foundLine }
+                ForEach(lines, id: \.first?.id) { line in
+                    if line.count == 1, let row = line.first {
+                        peopleRow(row)
+                    } else {
+                        sharedLine(line)
+                    }
+                }
             }
+        }
+        .background(GeometryReader { g in Color.clear.preference(key: CreditsWidth.self, value: g.size.width) })
+        .onPreferenceChange(CreditsWidth.self) { width = $0 }
+        .onChange(of: query) { typed in
+            // Finding asks for everyone first, so no one is missed for not having been sent yet.
+            if !typed.trimmingCharacters(in: .whitespaces).isEmpty, credits.hasMore, !askedForAll { askedForAll = true; askForAll() }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(credits.label)
@@ -71,109 +98,152 @@ struct SDUICreditsView: View {
     private func askForAll() { Task { await store.retry(credits, center: center) } }
 
     private var heading: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: layout.sp("m")) { title; Spacer(minLength: 0); if findable { findBox.frame(maxWidth: 360) } }
+            VStack(alignment: .leading, spacing: layout.sp("s")) { title; if findable { findBox } }
+        }
+        .padding(.horizontal, layout.margin)
+    }
+
+    private var title: some View {
         Text(credits.shown("title"))
             .sduiFont("heading")
             .foregroundStyle(palette.text)
             .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, layout.margin)
     }
 
-    // MARK: The cast and the guest stars
-
-    /// Round portraits with the part played under each; the first row ends with Show all cast, where the eye and the
-    /// remote go.
-    private func peopleRow(_ part: Part) -> some View {
-        VStack(alignment: .leading, spacing: layout.sp("xs")) {
-            if part.id != "cast" || parts.first?.id != "cast" {
-                Text(part.label).sduiFont("title").foregroundStyle(palette.text).padding(.horizontal, layout.margin)
-                    .accessibilityAddTraits(.isHeader)
+    /// Find someone among many: by name, part or job, across every part.
+    private var findBox: some View {
+        HStack(spacing: layout.sp("xs")) {
+            Image(systemName: "magnifyingglass").foregroundStyle(palette.textSecondary).accessibilityHidden(true)
+            TextField("Find in the cast and crew", text: $query)
+                .sduiFont("body")
+                .foregroundStyle(palette.text)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Find in the cast and crew")
+                .accessibilityIdentifier("sdui.credits.find")
+            #if !os(tvOS)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(palette.textHint) }
+                    .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Clear")
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: layout.isTV ? 40 : layout.sp("m")) {
-                    ForEach(part.cards) { card in
-                        // A card with no route is a focus stop only where the section says `focusable` (a friend in a lobby).
-                        if card.action != nil || credits.props.flag("focusable") == true {
-                            Button { actor.perform(card.action) } label: { PersonCard(card: card, side: portrait) }
-                                .personButtonStyle()
-                                .sduiFocusable(card.isFocusable ? focus : nil, card.id)
-                                // A button is one element already; wrapping it in another hides it from a TV's focus.
-                                .accessibilityLabel(card.label)
-                                .accessibilityIdentifier("sdui.card." + card.id)
-                        } else {
-                            // With no route the card opens nothing: not a button, and no stop for focus.
-                            PersonCard(card: card, side: portrait)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(card.label)
-                                .accessibilityIdentifier("sdui.card." + card.id)
-                        }
+            #endif
+        }
+        #if !os(tvOS)
+        .padding(.horizontal, layout.sp("s"))
+        .frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.card))
+        #endif
+    }
+
+    /// How many the find box found, read out as it changes.
+    private var foundLine: some View {
+        let found = shownCards.count
+        let words = found > 0 ? "Matches: \(found)" : "No one in the cast and crew matches “\(query.trimmingCharacters(in: .whitespaces))”."
+        return Text(words)
+            .sduiFont("caption")
+            .foregroundStyle(palette.textSecondary)
+            .padding(.horizontal, layout.margin)
+            .onChange(of: words) { UIAccessibility.post(notification: .announcement, argument: $0) }
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: words) }
+    }
+
+    // MARK: Each part
+
+    /// A part's heading: its name, and how many more the server has, which asks for everyone.
+    @ViewBuilder private func partHeading(_ row: SDUICreditRows.Row) -> some View {
+        if row.heading {
+            HStack(alignment: .firstTextBaseline, spacing: layout.sp("s")) {
+                Text(row.label).sduiFont("title").foregroundStyle(palette.text).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if unsent(row) > 0 {
+                    Button(action: askForAll) {
+                        Text("\(unsent(row)) more").sduiFont("caption").foregroundStyle(palette.textSecondary).underline()
                     }
-                    if credits.hasMore, part.id == parts.first(where: \.isPeople)?.id {
-                        Button(action: askForAll) { ShowAllTile(side: portrait) }
-                        .personButtonStyle()
-                        .accessibilityIdentifier("sdui.credits.showAll")
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show all of \(row.label)")
+                    .accessibilityIdentifier("sdui.credits.more." + row.id)
                 }
-                .padding(.horizontal, layout.margin)
-                .padding(.vertical, layout.isTV ? Tokens.focusRoom : 2)
+            }
+        }
+    }
+
+    /// One part's cards, and Show all at the end of the first.
+    @ViewBuilder private func cardsOf(_ row: SDUICreditRows.Row) -> some View {
+        ForEach(cards(row)) { card in
+            // A card with no route is a focus stop only where the section says `focusable` (a friend in a lobby).
+            if card.action != nil || credits.props.flag("focusable") == true {
+                Button { actor.perform(card.action) } label: { PersonCard(card: card, side: portrait) }
+                    .personButtonStyle()
+                    .sduiFocusable(card.isFocusable ? focus : nil, card.id)
+                    // A button is one element already; wrapping it in another hides it from a TV's focus.
+                    .accessibilityLabel(card.label)
+                    .accessibilityIdentifier("sdui.card." + card.id)
+            } else {
+                // With no route the card opens nothing: not a button, and no stop for focus.
+                PersonCard(card: card, side: portrait)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(card.label)
+                    .accessibilityIdentifier("sdui.card." + card.id)
+            }
+        }
+        if row.showAll {
+            Button(action: askForAll) { ShowAllTile(side: portrait) }
+                .personButtonStyle()
+                .accessibilityIdentifier("sdui.credits.showAll")
+        }
+    }
+
+    /// A part alone on its line: round portraits with the part played or the job under each, in a row that scrolls
+    /// sideways. A cast with nothing else needs no heading of its own under "Cast and crew".
+    private func peopleRow(_ row: SDUICreditRows.Row) -> some View {
+        VStack(alignment: .leading, spacing: layout.sp("xs")) {
+            partHeading(row).padding(.horizontal, layout.margin)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: gap) { cardsOf(row) }
+                    .padding(.horizontal, layout.margin)
+                    .padding(.vertical, layout.isTV ? Tokens.focusRoom : 2)
             }
             .unclippedScroll()
             .remoteSection()
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(part.label.isEmpty ? "Cast" : part.label)
+            .accessibilityLabel(row.label)
         }
     }
 
-    // MARK: The crew
-
-    /// One Crew row of chips, "Job · Name", department by department in the server's order, ending with Show all
-    /// credits. A row that scrolls sideways on a TV; chips that wrap elsewhere.
-    private var crewRow: some View {
-        VStack(alignment: .leading, spacing: layout.sp("xs")) {
-            Text("Crew").sduiFont("title").foregroundStyle(palette.text).accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, layout.margin)
-            #if os(tvOS)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: layout.sp("s")) { crewChips }
-                    .padding(.horizontal, layout.margin)
-                    .padding(.vertical, Tokens.focusRoom)
-            }
-            .unclippedScroll()
-            .remoteSection()
-            #else
-            FlowLayout(spacing: layout.sp("s"), rowSpacing: layout.sp("s")) { crewChips }
-                .padding(.horizontal, layout.margin)
-            #endif
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Crew")
-    }
-
-    @ViewBuilder private var crewChips: some View {
-        ForEach(crew) { part in
-            ForEach(part.cards) { card in
-                let job = card.shown("subtitle").isEmpty ? part.label : card.shown("subtitle")
-                Button { actor.perform(card.action) } label: {
-                    (Text(job.isEmpty ? "" : job + " · ").foregroundColor(palette.textSecondary)
-                        + Text(card.shown("title")).foregroundColor(palette.text))
-                        .sduiFont("body")
-                        .lineLimit(1)
+    /// Parts that fit side by side on one line, a thin rule between them. It fits by construction, so it doesn't scroll.
+    private func sharedLine(_ line: [SDUICreditRows.Row]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(line.enumerated()), id: \.element.id) { i, row in
+                if i > 0 {
+                    Rectangle().fill(palette.border).frame(width: 1).padding(.horizontal, gap).accessibilityHidden(true)
                 }
-                .action(pill: true)
-                .sduiFocusable(card.isFocusable ? focus : nil, card.id)
-                .accessibilityLabel(card.label)
-                .accessibilityIdentifier("sdui.card." + card.id)
+                VStack(alignment: .leading, spacing: layout.sp("xs")) {
+                    partHeading(row)
+                    HStack(alignment: .top, spacing: gap) { cardsOf(row) }
+                        .padding(.vertical, layout.isTV ? Tokens.focusRoom : 2)
+                }
+                .frame(width: CGFloat(cards(row).count + (row.showAll ? 1 : 0)) * portrait + CGFloat(max(0, cards(row).count + (row.showAll ? 1 : 0) - 1)) * gap, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(row.label)
             }
         }
-        if credits.hasMore {
-            Button(action: askForAll) { Text("Show all credits").sduiFont("body", weight: .semibold).lineLimit(1) }
-                .action(pill: true)
-                .accessibilityIdentifier("sdui.credits.showAllCrew")
-        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, layout.margin)
+        .remoteSection()
     }
 }
 
-/// The cast row's last tile: Show all cast, round like the portraits.
+/// The width the credits have, for which parts share a line.
+private struct CreditsWidth: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The first row's last tile: Show all, round like the portraits.
 private struct ShowAllTile: View {
     @Environment(\.palette) private var palette
     @Environment(\.sduiLayout) private var layout
@@ -190,7 +260,7 @@ private struct ShowAllTile: View {
                     .opacity(focused ? 1 : 0))
                 .scaleEffect(focused ? metrics.focusScale : 1)
                 .animation(.easeOut(duration: Tokens.Motion.focus), value: focused)
-            Text("Show all cast").sduiFont("body", weight: .medium).foregroundStyle(palette.text)
+            Text("Show all").sduiFont("body", weight: .medium).foregroundStyle(palette.text)
                 .lineLimit(2).multilineTextAlignment(.center)
         }
         .frame(width: side)
