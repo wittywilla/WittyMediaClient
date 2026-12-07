@@ -37,4 +37,22 @@ final class SDUICreditRowsTests: XCTestCase {
         XCTAssertEqual(rows.map(\.id), ["cast", "sound"])
         XCTAssertEqual(rows.map(\.label), ["Cast", "Sound"])
     }
+
+    func testSmallPartsShareALineAndAWidePartHasItsOwn() {
+        let parts: [(id: String, cards: Int)] = [("cast", 20), ("writing", 1), ("production", 6), ("editing", 1), ("sound", 1), ("art", 1), ("crew", 1)]
+        // The web's own test has the same numbers and the same answer (web/src/sdui/model.test.mjs).
+        XCTAssertEqual(SDUICreditRows.lines(parts: parts, width: 1350, card: 140, gap: 16, separator: 33),
+                       [["cast"], ["writing", "production", "editing"], ["sound", "art", "crew"]])
+        XCTAssertEqual(SDUICreditRows.lines(parts: Array(parts[1...3]), width: 300, card: 140, gap: 16, separator: 33), [["writing"], ["production"], ["editing"]])
+        XCTAssertEqual(SDUICreditRows.lines(parts: Array(parts[1...2]), width: 0, card: 140, gap: 16, separator: 33), [["writing"], ["production"]])
+        XCTAssertEqual(SDUICreditRows.lines(parts: [("a", 1), ("b", 0), ("c", 1)], width: 1000, card: 140, gap: 16, separator: 33), [["a", "c"]])
+    }
+
+    func testTheFindBoxMatchesNamesAndPartsAnyCaseOrAccentEveryWord() {
+        XCTAssertTrue(SDUICreditRows.matches(name: "Noël Wells", part: "Ensign D'Vana Tendi", query: "noel"))
+        XCTAssertTrue(SDUICreditRows.matches(name: "Noël Wells", part: "Ensign D'Vana Tendi", query: "TENDI"))
+        XCTAssertTrue(SDUICreditRows.matches(name: "Aaron Baiers", part: "Producer", query: "producer aaron"))
+        XCTAssertFalse(SDUICreditRows.matches(name: "Aaron Baiers", part: "Producer", query: "producer kim"))
+        XCTAssertTrue(SDUICreditRows.matches(name: "Ann Kim", part: "Producer", query: "   "))
+    }
 }

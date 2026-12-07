@@ -32,4 +32,38 @@ public enum SDUICreditRows {
             return Row(id: id, label: label, heading: id != "cast" || order.count > 1, showAll: hasMore && i == 0)
         }
     }
+
+    /// A Credits section with more people than this has a box to find someone in it.
+    public static let findFrom = 24
+
+    /// Which parts share a line, the same rule on every client: parts in order; a part joins the line it follows when
+    /// its cards fit beside what is already there, `separator` points between them; otherwise it starts the next line.
+    /// A part wider than the line is a line of its own and scrolls sideways. `cards` counts each part's cards (Show all
+    /// included); `width` is the room for a line, `card` a card's width and `gap` the space between cards. No width
+    /// yet: a line for each part.
+    public static func lines(parts: [(id: String, cards: Int)], width: Double, card: Double, gap: Double, separator: Double) -> [[String]] {
+        var lines: [[String]] = []
+        var used = 0.0
+        for part in parts where part.cards > 0 {
+            let own = min(width, Double(part.cards) * card + Double(part.cards - 1) * gap)
+            if !lines.isEmpty, used > 0, width > 0, used + separator + own <= width {
+                lines[lines.count - 1].append(part.id)
+                used += separator + own
+            } else {
+                lines.append([part.id])
+                used = own
+            }
+        }
+        return lines
+    }
+
+    /// Whether a person is found by what was typed in the find box: their name or their part or job holds every word
+    /// typed, in any order, any case, accents ignored ("Noël" is found by "noel").
+    public static func matches(name: String, part: String, query: String) -> Bool {
+        let fold: (String) -> String = { $0.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
+        let words = fold(query).split(whereSeparator: \.isWhitespace)
+        if words.isEmpty { return true }
+        let hay = fold(name + " " + part)
+        return words.allSatisfy { hay.contains($0) }
+    }
 }

@@ -37,4 +37,21 @@ class CreditRowsTest {
     @Test fun `a part no group names still shows, after the named ones, under its own name`() {
         assertEquals(listOf("cast" to "Cast", "sound" to "Sound"), CreditRows.plan(groups, listOf("sound", "cast"), hasMore = false).map { it.id to it.label })
     }
+
+    @Test fun `small parts share a line and a wide part has its own`() {
+        val parts = listOf("cast" to 20, "writing" to 1, "production" to 6, "editing" to 1, "sound" to 1, "art" to 1, "crew" to 1)
+        // The web's own test has the same numbers and the same answer (web/src/sdui/model.test.mjs).
+        assertEquals(listOf(listOf("cast"), listOf("writing", "production", "editing"), listOf("sound", "art", "crew")), CreditRows.lines(parts, 1350f, 140f, 16f, 33f))
+        assertEquals(listOf(listOf("writing"), listOf("production"), listOf("editing")), CreditRows.lines(parts.subList(1, 4), 300f, 140f, 16f, 33f))
+        assertEquals(listOf(listOf("writing"), listOf("production")), CreditRows.lines(parts.subList(1, 3), 0f, 140f, 16f, 33f))
+        assertEquals(listOf(listOf("a", "c")), CreditRows.lines(listOf("a" to 1, "b" to 0, "c" to 1), 1000f, 140f, 16f, 33f))
+    }
+
+    @Test fun `the find box matches names and parts, any case or accent, every word`() {
+        assertEquals(true, CreditRows.matches("Noël Wells", "Ensign D'Vana Tendi", "noel"))
+        assertEquals(true, CreditRows.matches("Noël Wells", "Ensign D'Vana Tendi", "TENDI"))
+        assertEquals(true, CreditRows.matches("Aaron Baiers", "Producer", "producer aaron"))
+        assertEquals(false, CreditRows.matches("Aaron Baiers", "Producer", "producer kim"))
+        assertEquals(true, CreditRows.matches("Ann Kim", "Producer", "   "))
+    }
 }
