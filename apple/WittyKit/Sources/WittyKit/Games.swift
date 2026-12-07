@@ -155,7 +155,21 @@ public struct GameSave: Decodable, Equatable, Identifiable {
     public let size: Int64?
     public let hasThumb: Bool?
     public let core: String?
+    /// The name the person gave it (at most 80 characters); nil for a quick save.
+    public let name: String?
     public var id: Int { slot }
+
+    public init(slot: Int, updatedAt: Int64, size: Int64? = nil, hasThumb: Bool? = nil, core: String? = nil, name: String? = nil) {
+        self.slot = slot
+        self.updatedAt = updatedAt
+        self.size = size
+        self.hasThumb = hasThumb
+        self.core = core
+        self.name = name
+    }
+
+    /// What lists call it: its name, or the slot's own ("Slot 3", "Automatic save").
+    public var title: String { GameSaveNames.title(name: name, slot: slot) }
 }
 
 /// What a person keeps about a game.
@@ -307,8 +321,13 @@ public struct GameAction: Encodable, Equatable {
     public var value: Double?
     public var port: Int?
     public var device: Int?
+    /// A save's name; left out for a quick save.
+    public var name: String?
 
-    public static func save(_ slot: Int) -> GameAction { GameAction(type: "save", slot: slot) }
+    /// A save into a slot. A name is cleaned as the server cleans it; an empty one is left out, a save without a name.
+    public static func save(_ slot: Int, name: String? = nil) -> GameAction {
+        GameAction(type: "save", slot: slot, name: GameSaveNames.sendable(name))
+    }
     public static func load(_ slot: Int) -> GameAction { GameAction(type: "load", slot: slot) }
     public static let reset = GameAction(type: "reset")
     public static func pause(_ on: Bool) -> GameAction { GameAction(type: "pause", on: on) }

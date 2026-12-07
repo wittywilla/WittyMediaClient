@@ -91,8 +91,14 @@ class GamesApi(val api: Api) {
     suspend fun saves(id: Long): List<GameSave> = json.decodeFromString<List<GameSave>?>(call("GET", "$GAMES/$id/saves")).orEmpty()
 
     suspend fun deleteSave(id: Long, slot: Int) {
-        call("DELETE", "$GAMES/$id/saves/$slot")
+        call("DELETE", savePath(id, slot))
     }
+
+    // Names a save, or with an empty name clears it. The answer is that slot as it is now.
+    suspend fun renameSave(id: Long, slot: Int, name: String): GameSave =
+        json.decodeFromString(call("PATCH", savePath(id, slot), SaveNames.renameBody(name)))
+
+    fun savePath(id: Long, slot: Int): String = "$GAMES/$id/saves/$slot"
 
     suspend fun settings(item: Long): GameSettings = get("$GAMES/settings?item=$item")
 
@@ -148,10 +154,13 @@ class GamesApi(val api: Api) {
     // Answers the server's own answer, which for `speed` is the speed it was held to.
     suspend fun action(sid: String, action: GameAction): String = call("POST", "$PLAY/${q(sid)}/action", json.encodeToString(action))
 
-    // Saves and stops. The answer comes once everything is written, battery save and all.
-    suspend fun stop(sid: String) {
-        call("DELETE", "$PLAY/${q(sid)}", client = slow)
+    // Saves and stops; with save = false, stops without writing the resume state (the game's own battery save is
+    // still kept). The answer comes once everything is written.
+    suspend fun stop(sid: String, save: Boolean = true) {
+        call("DELETE", stopPath(sid, save), client = slow)
     }
+
+    fun stopPath(sid: String, save: Boolean = true): String = "$PLAY/${q(sid)}" + if (save) "" else "?save=false"
 
     fun posterUrl(game: GameItem, width: Int = 480): String = "${api.base}$API/items/${game.id}/poster?v=${game.updatedAt}&w=${width.coerceIn(64, 800)}"
     fun backdropUrl(game: GameItem): String = "${api.base}$API/items/${game.id}/backdrop?v=${game.updatedAt}"
