@@ -232,13 +232,19 @@ final class GamePlayerModel: ObservableObject {
     }
 
     enum MenuPage: Equatable {
-        case main, save, load, controllers, reset, quit
+        case main, save, load, controllers, reset, quit, quitNoSave
+        /// Asking before a save replaces the one in this slot.
+        case replace(Int)
+        /// Renaming the save in this slot, from the Load page or the Save page.
+        case rename(Int, fromLoad: Bool)
     }
 
     @Published var phase: Phase = .loading
     @Published var menuOpen = false
     @Published var page: MenuPage = .main
     @Published var notice = ""
+    /// The Save page's Name field: the date and time now each time the page opens.
+    @Published var saveName = ""
     /// What the server says about this game before it plays, such as its processor drawing it: shown
     /// while it starts, where there's room to read it, never over the game.
     @Published private(set) var notes: [String] = []
@@ -294,6 +300,19 @@ final class GamePlayerModel: ObservableObject {
 
     var quickSlot: Int { max(1, min(99, Int(settings.number("states.quickSlot", 1)))) }
     var confirms: Bool { settings.flag("states.confirm", true) }
+    /// Joined someone else's game: leaving gives up the seat, and saving or not isn't this person's to choose.
+    var isSeat: Bool { start.isSeat }
+
+    /// A slot's title: its save's name, or the slot's own.
+    func slotTitle(_ slot: Int) -> String { saves.first { $0.slot == slot }?.title ?? GameWords.slotName(slot) }
+
+    /// "Saved to slot 3", or "Saved “Before the boss”".
+    private func doneWords(_ verb: String, _ slot: Int, named: String? = nil) -> String {
+        if let named = GameSaveNames.sendable(named) ?? saves.first(where: { $0.slot == slot })?.name.flatMap(GameSaveNames.sendable) {
+            return "\(verb) \u{201C}\(named)\u{201D}"
+        }
+        return "\(verb) \(verb == "Saved" ? "to " : "")\(GameWords.slotName(slot).lowercased())"
+    }
 
     /// Touch layouts are saved per device, as the website saves them: an id of this device's own.
     static var deviceId: String {
@@ -655,7 +674,7 @@ final class GamePlayerModel: ObservableObject {
         players = input.players
         if let slot = loadAfterStart {
             loadAfterStart = nil
-            Task { await act(.load(slot), done: "Loaded \(GameWords.slotName(slot).lowercased())") }
+            Task { _ = await act(.load(slot), done: doneWords("Loaded", slot)) }
         }
     }
 
@@ -813,7 +832,12 @@ final class GamePlayerModel: ObservableObject {
     func back() {
         // The press that opened the menu can come back as Back as it's let go.
         guard Date().timeIntervalSince(menuOpenedAt) > 0.4 else { return }
-        if page == .main { closeMenu() } else { page = .main }
+        switch page {
+        case .main: closeMenu()
+        case .replace: page = .save
+        case .rename(_, let fromLoad): page = fromLoad ? .load : .save
+        default: page = .main
+        }
     }
 
     func refreshSaves() async {
@@ -852,9 +876,11 @@ final class GamePlayerModel: ObservableObject {
         }
     }
 
-    func save(_ slot: Int) {
+    /// Saves into a slot; `name` is the Save page's, none for a quick save.
+    func save(_ slot: Int, name: String? = nil) {
+        let named = GameSaveNames.sendable(name)
         Task {
-            if await act(.save(slot), done: "Saved to \(GameWords.slotName(slot).lowercased())") {
+            if await act(.save(slot, name: named), done: named == nil ? "Saved to \(GameWords.slotName(slot).lowercased())" : doneWords("Saved", slot, named: named)) {
                 await refreshSaves()
                 closeMenu()
             }
@@ -863,7 +889,29 @@ final class GamePlayerModel: ObservableObject {
 
     func load(_ slot: Int) {
         Task {
-            if await act(.load(slot), done: "Loaded \(GameWords.slotName(slot).lowercased())") { closeMenu() }
+            if await act(.load(slot), done: doneWords("Loaded", slot)) { closeMenu() }
+        }
+    }
+
+    /// The Save page, its Name field starting as the date and time now.
+    func openSave() {
+        saveName = GameSaveNames.defaultName()
+        page = .save
+    }
+
+    /// Renames the save in a slot (an empty name clears it), then goes back to the page it was renamed from.
+    func rename(_ slot: Int, to name: String, fromLoad: Bool) {
+        Task {
+            busy = true
+            defer { busy = false }
+            do {
+                try await client.renameGameSave(gameId, slot: slot, name: name)
+                await refreshSaves()
+                say("Renamed to \u{201C}\(slotTitle(slot))\u{201D}")
+                page = fromLoad ? .load : .save
+            } catch {
+                say((error as? APIError)?.message ?? "That didn't work.")
+            }
         }
     }
 
@@ -893,7 +941,8 @@ final class GamePlayerModel: ObservableObject {
         Task {
             switch shortcut {
             case .menu: openMenu()
-            case .quickSave: _ = await act(.save(quickSlot), done: "Saved to slot \(quickSlot)")
+            case .quickSave:
+                if await act(.save(quickSlot), done: "Saved to slot \(quickSlot)") { await refreshSaves() }
             case .quickLoad: _ = await act(.load(quickSlot), done: "Loaded slot \(quickSlot)")
             case .fastForward:
                 try? await ordered(.speed(down ? min(session.maxSpeed ?? 4, settings.number("emulation.ffSpeed", 4)) : 1))
@@ -920,8 +969,9 @@ final class GamePlayerModel: ObservableObject {
         }
     }
 
-    /// Saves and stops: the answer comes once everything's written, so the game's page shows it.
-    func quit() async {
+    /// Saves and stops (or, with `saving` false, stops without saving where the person is: the game's own battery
+    /// save is still kept). The answer comes once everything's written, so the game's page shows it.
+    func quit(saving: Bool = true) async {
         guard !stopped else {
             leave = true
             return
@@ -934,7 +984,7 @@ final class GamePlayerModel: ObservableObject {
         watchdog?.invalidate()
         if let session {
             Self.endLogSession(session.id)
-            if start.isSeat, let me { try? await client.leaveGameSeat(session.id, user: me) } else { try? await client.stopGame(session.id) }
+            if start.isSeat, let me { try? await client.leaveGameSeat(session.id, user: me) } else { try? await client.stopGame(session.id, save: saving) }
         }
         busy = false
         leave = true
@@ -1247,6 +1297,8 @@ private struct GameMenu: View {
     @ObservedObject var game: GamePlayerModel
     let gameId: Int64
     @FocusState private var focused: String?
+    /// The Rename page's field, starting as the save's current name.
+    @State private var newName = ""
 
     private var title: String {
         switch game.page {
@@ -1254,8 +1306,19 @@ private struct GameMenu: View {
         case .save: return "Save state"
         case .load: return "Load state"
         case .reset: return "Reset the game?"
-        case .quit: return "Save and quit?"
+        case .quit: return game.isSeat ? "Leave the game?" : "Save and quit?"
+        case .quitNoSave: return GameQuitWords.confirmTitle
+        case .replace(let slot): return game.saves.first { $0.slot == slot }.map(GameSaveNames.replaceQuestion) ?? "Replace?"
+        case .rename(let slot, _): return "Rename \u{201C}\(game.slotTitle(slot))\u{201D}"
         case .controllers: return "Controllers"
+        }
+    }
+
+    /// The pages that only ask something are narrow; lists of slots are wide.
+    private var narrow: Bool {
+        switch game.page {
+        case .save, .load, .controllers: return false
+        default: return true
         }
     }
 
@@ -1275,14 +1338,28 @@ private struct GameMenu: View {
                     case .load: slots(saving: false)
                     case .controllers: controllers
                     case .reset: confirm("Everything since your last save is lost.", yes: "Reset") { game.reset() }
-                    case .quit: confirm("The game saves where you are, and you can resume it here or on any other device.", yes: "Save and quit") {
-                            Task { await game.quit() }
+                    case .quit:
+                        if game.isSeat {
+                            confirm("The game goes on for the others.", yes: "Leave the game") { Task { await game.quit() } }
+                        } else {
+                            confirm("The game saves where you are, and you can resume it here or on any other device.", yes: "Save and quit") {
+                                Task { await game.quit() }
+                            }
                         }
+                    case .quitNoSave:
+                        confirm(GameQuitWords.confirmText, yes: GameQuitWords.quitTitle, danger: true, cancelFirst: true) {
+                            Task { await game.quit(saving: false) }
+                        }
+                    case .replace(let slot):
+                        if let save = game.saves.first(where: { $0.slot == slot }) {
+                            confirm(GameSaveNames.replaceDetail(save), yes: "Replace") { game.save(slot, name: game.saveName) }
+                        }
+                    case .rename(let slot, _): rename(slot)
                     }
                 }
                 .padding(Tokens.Space.s10)
             }
-            .frame(maxWidth: game.page == .main || game.page == .reset || game.page == .quit ? 640 : 1100)
+            .frame(maxWidth: narrow ? 640 : 1100)
             .background(palette.background.opacity(0.96))
             Spacer(minLength: 0)
         }
@@ -1290,29 +1367,37 @@ private struct GameMenu: View {
         .background(Color.black.opacity(0.35).ignoresSafeArea())
         .onTVBack { game.back() }
         .onAppear { DispatchQueue.main.async { focused = "resume" } }
-        .onChange(of: game.page) { _ in DispatchQueue.main.async { focused = game.page == .main ? "resume" : "first" } }
+        .onChange(of: game.page) { page in
+            if case .rename(let slot, _) = page { newName = game.saves.first { $0.slot == slot }?.name ?? "" }
+            DispatchQueue.main.async { focused = page == .main ? "resume" : "first" }
+        }
     }
 
-    private func row(_ words: String, _ icon: String, key: String, sub: String = "", action: @escaping () -> Void) -> some View {
+    /// A menu tile: icon and title at the top, then a subtitle line that is always there (blank, and not read out,
+    /// when there's nothing to say), so every tile is as tall as the others with its icon and title in the same place.
+    private func row(_ words: String, _ icon: String, key: String, sub: String = "", danger: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: Tokens.Space.s4) {
+            HStack(alignment: .top, spacing: Tokens.Space.s4) {
                 Image(systemName: icon).frame(width: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words)
-                    if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(palette.textSecondary) }
+                    Text(words).lineLimit(1)
+                    Text(GameMenuTile.subtitleLine(sub)).font(.caption).lineLimit(1)
+                        .foregroundStyle(palette.textSecondary)
+                        .accessibilityHidden(!GameMenuTile.speaksSubtitle(sub))
                 }
                 Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .action(wide: true)
+        .action(danger ? .destructive : .secondary, wide: true)
         .focused($focused, equals: key)
         .disabled(game.busy)
+        .accessibilityLabel(GameMenuTile.speaksSubtitle(sub) ? "\(words), \(sub)" : words)
     }
 
     @ViewBuilder private var main: some View {
-        row("Resume", "play.fill", key: "resume") { game.closeMenu() }
-        row("Save state", "square.and.arrow.down", key: "save", sub: "Choose a slot") { game.page = .save }
+        row("Resume", "play.fill", key: "resume", sub: GameQuitWords.resumeSubtitle) { game.closeMenu() }
+        row("Save state", "square.and.arrow.down", key: "save", sub: "Choose a slot") { game.openSave() }
         row("Load state", "square.and.arrow.up", key: "load", sub: game.saves.isEmpty ? "No saved states yet" : "Choose a save") { game.page = .load }
         row("Quick save", "bolt", key: "qsave", sub: "Slot \(game.quickSlot)") { game.save(game.quickSlot) }
         if game.saves.contains(where: { $0.slot == game.quickSlot }) {
@@ -1334,7 +1419,13 @@ private struct GameMenu: View {
         #endif
         row("Controllers", "gamecontroller", key: "pads", sub: game.players.isEmpty ? MenuWords.noPads : "\(game.players.count) connected") { game.page = .controllers }
         row("Reset", "arrow.counterclockwise", key: "reset") { if game.confirms { game.page = .reset } else { game.reset() } }
-        row("Save and quit", "xmark", key: "quit") { if game.confirms { game.page = .quit } else { Task { await game.quit() } } }
+        row(game.isSeat ? "Leave the game" : "Save and quit", "xmark", key: "quit") {
+            if game.confirms { game.page = .quit } else { Task { await game.quit() } }
+        }
+        if GameQuitWords.offersQuitWithoutSaving(isSeat: game.isSeat) {
+            // Always asks first, whatever the ask-before setting says: what's lost can't be had back.
+            row(GameQuitWords.quitTitle, "xmark.octagon", key: "quitNoSave", sub: GameQuitWords.quitSubtitle, danger: true) { game.page = .quitNoSave }
+        }
         Secondary(MenuWords.opens)
             .padding(.top, Tokens.Space.s4)
     }
@@ -1393,18 +1484,42 @@ private struct GameMenu: View {
         let bySlot = Dictionary(uniqueKeysWithValues: game.saves.map { ($0.slot, $0) })
         let shown: [Int] = saving ? Array(1...max(9, (game.saves.map(\.slot).filter(GameWords.canSave).max() ?? 0) + 1)).filter(GameWords.canSave)
                                   : game.saves.map(\.slot)
+        if saving {
+            VStack(alignment: .leading, spacing: Tokens.Space.s1) {
+                Text("Name").font(.wmSection).foregroundStyle(palette.text)
+                TextField("Name", text: $game.saveName)
+                    .boxedField()
+                    .submitLabel(.done)
+                    .onChange(of: game.saveName) { text in
+                        let kept = GameSaveNames.limit(text)
+                        if kept != text { game.saveName = kept }
+                    }
+                    .focused($focused, equals: "name")
+                    .accessibilityLabel("Name")
+                    .accessibilityHint("At most \(GameSaveNames.maxLength) characters. The save is called this.")
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .tvFocusSection()
+        }
         if shown.isEmpty {
             Secondary("No saved states yet. Choose Save state to make one.")
         }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: Tokens.Space.s4)], alignment: .leading, spacing: Tokens.Space.s4) {
             ForEach(Array(shown.enumerated()), id: \.element) { n, slot in
                 let save = bySlot[slot]
+                let name = save?.title ?? GameWords.slotName(slot)
                 Button {
-                    if saving { game.save(slot) } else { game.load(slot) }
+                    if !saving {
+                        game.load(slot)
+                    } else if GameSaveNames.asksBeforeReplacing(save, confirms: game.confirms) {
+                        game.page = .replace(slot)
+                    } else {
+                        game.save(slot, name: game.saveName)
+                    }
                 } label: {
                     VStack(alignment: .leading, spacing: Tokens.Space.s1) {
                         thumb(save)
-                        Text(GameWords.slotName(slot)).font(.wmCard).foregroundStyle(palette.text)
+                        Text(name).font(.wmCard).foregroundStyle(palette.text).lineLimit(1)
                         Text(save.map { GameWords.ago($0.updatedAt) } ?? "Empty").font(.wmCardSub).foregroundStyle(palette.textSecondary)
                     }
                     .padding(Tokens.Space.s2)
@@ -1412,16 +1527,54 @@ private struct GameMenu: View {
                 .slotButtonStyle()
                 .focused($focused, equals: n == 0 ? "first" : "slot\(slot)")
                 .disabled(game.busy)
-                .accessibilityLabel(saving ? "Save to \(GameWords.slotName(slot))\(save == nil ? "" : ", replacing a save")" : "Load \(GameWords.slotName(slot))")
+                .contextMenu {
+                    if save != nil {
+                        Button { game.page = .rename(slot, fromLoad: !saving) } label: { Label("Rename", systemImage: "pencil") }
+                    }
+                }
+                .accessibilityLabel(saving ? "Save to \(name)\(save == nil ? "" : ", replacing a save")" : "Load \(name)")
+                .accessibilityAction(named: "Rename") {
+                    if save != nil { game.page = .rename(slot, fromLoad: !saving) }
+                }
+                .accessibilityHint(save == nil ? "" : "Press and hold to rename it")
             }
         }
         if saving { Secondary("Saving to a slot that has a save replaces it.") }
     }
 
-    @ViewBuilder private func confirm(_ words: String, yes: String, action: @escaping () -> Void) -> some View {
+    /// Renaming a save: its current name to change; an empty one clears it, back to the slot's own name.
+    @ViewBuilder private func rename(_ slot: Int) -> some View {
+        let fromLoad: Bool = { if case .rename(_, let l) = game.page { return l } else { return false } }()
+        TextField(GameWords.slotName(slot), text: $newName)
+            .boxedField()
+            .submitLabel(.done)
+            .onChange(of: newName) { text in
+                let kept = GameSaveNames.limit(text)
+                if kept != text { newName = kept }
+            }
+            .onSubmit { game.rename(slot, to: newName, fromLoad: fromLoad) }
+            .focused($focused, equals: "first")
+            .accessibilityLabel("Name")
+            .accessibilityHint("At most \(GameSaveNames.maxLength) characters. Leave it empty to go back to \(GameWords.slotName(slot)).")
+        Secondary("Leave it empty to go back to \u{201C}\(GameWords.slotName(slot))\u{201D}.")
+        Button("Rename") { game.rename(slot, to: newName, fromLoad: fromLoad) }.mainAction().disabled(game.busy)
+        Button("Cancel") { game.back() }.action(pill: true)
+    }
+
+    /// A question before something that can't be undone. `cancelFirst` starts the focus on Cancel, as Quit without
+    /// saving does, so a press too many keeps the game; `danger` colours the answer that loses something.
+    @ViewBuilder private func confirm(_ words: String, yes: String, danger: Bool = false, cancelFirst: Bool = false, action: @escaping () -> Void) -> some View {
         Secondary(words)
-        Button(yes, action: action).mainAction().focused($focused, equals: "first").disabled(game.busy)
-        Button("Cancel") { game.page = .main }.action(pill: true)
+        Group {
+            if danger {
+                Button(yes, action: action).action(.destructive, pill: true)
+            } else {
+                Button(yes, action: action).mainAction()
+            }
+        }
+        .focused($focused, equals: cancelFirst ? "yes" : "first")
+        .disabled(game.busy)
+        Button("Cancel") { game.back() }.action(pill: true).focused($focused, equals: cancelFirst ? "first" : "cancel")
     }
 }
 #endif

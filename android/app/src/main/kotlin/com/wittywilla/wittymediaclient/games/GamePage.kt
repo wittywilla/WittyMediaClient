@@ -54,6 +54,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.window.Dialog
 import com.wittywilla.wittymediaclient.net.ApiError
 import kotlinx.coroutines.launch
 
@@ -105,6 +118,7 @@ fun GamePageScreen(nav: GamesNav, gameId: Long, inShell: Boolean = false) {
     var attempt by remember { mutableIntStateOf(0) }
     var longRead by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Int?>(null) }
+    var renaming by remember { mutableStateOf<GameSave?>(null) }
     var moreOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(gameId, attempt) {
@@ -303,11 +317,13 @@ fun GamePageScreen(nav: GamesNav, gameId: Long, inShell: Boolean = false) {
                     }
                     // Moments, as Apple's: newest first, then the server's two for undoing; where you left off is above.
                     val moments = saves.filter { it.slot in 1..99 }.sortedByDescending { it.updatedAt } + saves.filter { it.slot == 100 } + saves.filter { it.slot == 101 }
-                    fun momentName(slot: Int) = when (slot) {
+                    fun slotWords(slot: Int) = when (slot) {
                         100 -> words["wpBeforeYouLoaded"] ?: "Before you loaded"
                         101 -> words["wpBeforeStartingOver"] ?: "Before starting over"
                         else -> (words["wpMoment"] ?: "Moment") + " $slot"
                     }
+                    // A save's own name comes first.
+                    fun momentName(slot: Int) = saves.firstOrNull { it.slot == slot }?.name?.let(SaveNames::clean)?.ifEmpty { null } ?: slotWords(slot)
                     if (moments.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -331,6 +347,9 @@ fun GamePageScreen(nav: GamesNav, gameId: Long, inShell: Boolean = false) {
                                             Column(Modifier.weight(1f)) {
                                                 Text(momentName(s.slot), color = GameColours.text, fontSize = look.small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text(GameWords.ago(s.updatedAt), color = GameColours.hint, fontSize = look.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Pressable({ renaming = s }, label = "Rename ${momentName(s.slot)}", radius = 8.dp) {
+                                                Icon(GameIcons.Rename, null, Modifier.padding(8.dp).size(18.dp), tint = GameColours.secondary)
                                             }
                                             val asking = deleting == s.slot
                                             Pressable({
@@ -382,6 +401,55 @@ fun GamePageScreen(nav: GamesNav, gameId: Long, inShell: Boolean = false) {
         }
         // What scrolls under the clock fades into the page.
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(listOf(GameColours.background, GameColours.background.copy(alpha = 0.6f)))))
+    }
+    renaming?.let { save ->
+        RenameSaveDialog(save, onCancel = { renaming = null }) { name ->
+            renaming = null
+            scope.launch {
+                runCatching { api.renameSave(g.id, save.slot, name) }.onSuccess { renamed -> saves = saves.map { if (it.slot == renamed.slot) renamed else it } }
+            }
+        }
+    }
+}
+
+// A save's name, the current one to start with; empty clears it (at most 80 characters).
+@Composable
+private fun RenameSaveDialog(save: GameSave, onCancel: () -> Unit, onRename: (String) -> Unit) {
+    val look = gameLook()
+    var name by remember(save) { mutableStateOf(save.name) }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
+    val title = "Rename “${SaveNames.title(save)}”"
+    val done = { if (SaveNames.valid(name)) onRename(name) }
+    Dialog(onDismissRequest = onCancel) {
+        Column(
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(GameColours.panel).padding(20.dp).semantics { paneTitle = title },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(title, color = GameColours.text, fontSize = look.title, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text("Leave it empty to call it ${GameWords.slotName(save.slot)} again.", color = GameColours.secondary, fontSize = look.body)
+            Text("Name", color = GameColours.secondary, fontSize = look.small, modifier = Modifier.clearAndSetSemantics {})
+            BasicTextField(
+                name, { name = SaveNames.typed(it) },
+                Modifier
+                    .fillMaxWidth()
+                    .focusRequester(field)
+                    .semantics { contentDescription = "Name" }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(GameColours.card)
+                    .border(1.dp, GameColours.border, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                singleLine = true,
+                textStyle = TextStyle(color = GameColours.text, fontSize = look.body),
+                cursorBrush = SolidColor(GameColours.accent),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { done() }),
+            )
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameButton("Rename", done, kind = ButtonKind.Primary)
+                GameButton("Cancel", onCancel)
+            }
+        }
     }
 }
 

@@ -25,6 +25,8 @@ struct GameDetailView: View {
     @State private var resume = ResumeChoice.offer
     @State private var error = ""
     @State private var deleting: GameSave?
+    @State private var renaming: GameSave?
+    @State private var newName = ""
     @State private var showMore = false
     @State private var wholeAbout = false
     @Namespace private var scope
@@ -88,6 +90,23 @@ struct GameDetailView: View {
                 self.error = (error as? APIError)?.message ?? "That moment couldn't be deleted."
             }
         }
+    }
+
+    /// Renames a moment, from its context menu; an empty name clears it.
+    private func rename(_ save: GameSave, to name: String) {
+        Task {
+            do {
+                let fresh = try await client.renameGameSave(id, slot: save.slot, name: name)
+                if let at = saves.firstIndex(where: { $0.slot == save.slot }) { saves[at] = fresh }
+            } catch {
+                self.error = (error as? APIError)?.message ?? "That moment couldn't be renamed."
+            }
+        }
+    }
+
+    /// A moment's title: the name it was given, or the slot's own.
+    private func momentName(_ save: GameSave) -> String {
+        GameSaveNames.sendable(save.name) ?? momentName(save.slot)
     }
 
     private func momentName(_ slot: Int) -> String {
@@ -277,7 +296,7 @@ struct GameDetailView: View {
                             NavigationLink(value: Route.playGame(id, .slot(save.slot))) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     saveThumb(save, width: w, height: h).padding(.bottom, Tokens.Space.s1)
-                                    Text(momentName(save.slot)).font(.wm(size: tv ? 22 : 14, weight: .semibold)).foregroundStyle(palette.text).lineLimit(1)
+                                    Text(momentName(save)).font(.wm(size: tv ? 22 : 14, weight: .semibold)).foregroundStyle(palette.text).lineLimit(1)
                                     Text(GameWords.ago(save.updatedAt)).font(.wm(size: tv ? 18 : 12)).foregroundStyle(palette.textHint)
                                 }
                                 .frame(width: w, alignment: .leading)
@@ -288,10 +307,14 @@ struct GameDetailView: View {
                                 if ready {
                                     Button { model.path.append(.playGame(id, .slot(save.slot))) } label: { Label(say("wpPlayFromHere"), systemImage: "play.fill") }
                                 }
+                                Button {
+                                    newName = save.name ?? ""
+                                    renaming = save
+                                } label: { Label("Rename", systemImage: "pencil") }
                                 Button(role: .destructive) { deleting = save } label: { Label("Delete", systemImage: "trash") }
                             }
-                            .accessibilityLabel("\(say("wpPlayFromHere")): \(momentName(save.slot)), saved \(GameWords.ago(save.updatedAt))")
-                            .accessibilityHint("Press and hold to delete it")
+                            .accessibilityLabel("\(say("wpPlayFromHere")): \(momentName(save)), saved \(GameWords.ago(save.updatedAt))")
+                            .accessibilityHint("Press and hold to rename or delete it")
                         }
                     }
                     .padding(.horizontal, sideGutter)
@@ -603,7 +626,14 @@ struct GameDetailView: View {
             Button("Delete", role: .destructive) { if let deleting { delete(deleting) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(deleting.map { momentName($0.slot) } ?? "This moment") can't be brought back, here or on any other device.")
+            Text("\(deleting.map { momentName($0) } ?? "This moment") can't be brought back, here or on any other device.")
+        }
+        .alert("Rename this moment", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: Binding(get: { newName }, set: { newName = GameSaveNames.limit($0) }))
+            Button("Rename") { if let renaming { rename(renaming, to: newName) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("At most \(GameSaveNames.maxLength) characters. Leave it empty to go back to \(renaming.map { momentName($0.slot) } ?? "its own name").")
         }
     }
 }
