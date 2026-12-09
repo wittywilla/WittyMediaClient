@@ -253,6 +253,9 @@ final class AppModel: ObservableObject {
     /// A newer version of the server, for an admin's dot on You.
     @Published var serverUpdate = ""
     @Published var legal: LegalNotices?
+    /// Whether this person has the short legal notices spelled out, or folded to a "Legal notice" button (/me/ui
+    /// "legalNotes", WittyKit's LegalNotesPref).
+    @Published var legalShown = true
     /// The video playing on a phone or tablet, on its screen or in the dock above the bar once that's left, as the
     /// website's player keeps playing in its mini player.
     @Published var video: PlaybackModel?
@@ -635,6 +638,7 @@ final class AppModel: ObservableObject {
         navPrefs = NavPrefs()
         modulePages = []
         legal = nil
+        legalShown = true
         menuOpen = false
         gamePCs = false
         video?.stop()
@@ -1117,11 +1121,26 @@ final class AppModel: ObservableObject {
         async let mine = try? client.interfaceChoice("nav", as: NavPrefs.self)
         async let notices = try? client.legalNotices()
         async let couch = try? client.couchStatus()
-        let (found, owner, own, words, pcs) = await (bundles, prefs, mine, notices, couch)
+        async let spelled = try? client.legalNotesShown()
+        let (found, owner, own, words, pcs, shown) = await (bundles, prefs, mine, notices, couch, spelled)
         modulePages = (found ?? []).flatMap { bundle in (bundle.pages ?? []).map { ModulePlace(module: bundle.id, page: $0) } }
         navPrefs = own ?? NavPrefs.owner(owner?.navDefault) ?? NavPrefs()
         if let words { legal = words }
+        legalShown = shown ?? true
         if let pcs { gamePCs = pcs.allowed == true }
+    }
+
+    /// Spells the short legal notices out or folds them, everywhere this person signs in. Shown at once; put back, and
+    /// said, if it can't be kept.
+    func showLegal(_ on: Bool) {
+        guard legalShown != on else { return }
+        legalShown = on
+        Task {
+            do { try await client.setLegalNotesShown(on) } catch {
+                legalShown = !on
+                notice = say("legalCouldNotSave")
+            }
+        }
     }
 
     /// A place in the strip or the menu, as the website goes there: a library's page, or the server's page.

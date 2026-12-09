@@ -389,6 +389,11 @@ class Api(val base: String, val token: String, private val quick: Boolean = fals
     // The music player's visualizer, kept with the rest as the website keeps it (`musicPlayer`).
     suspend fun musicPlayerChoice(): JsonElement? = (json.parseToJsonElement(call("GET", "/me/ui")) as? kotlinx.serialization.json.JsonObject)?.get("musicPlayer")
     suspend fun saveMusicPlayerChoice(value: JsonElement) = setChoice("musicPlayer", value)
+    // Whether the short legal notices are spelled out (LegalNotesPref.kt), and changing that with the rest kept.
+    suspend fun legalNotesShown(): Boolean = LegalNotesPref.shown(call("GET", "/me/ui"))
+    suspend fun setLegalNotesShown(on: Boolean) {
+        call("PUT", "/me/ui", LegalNotesPref.withShown(call("GET", "/me/ui"), on))
+    }
     private suspend fun setChoice(key: String, value: JsonElement) {
         call("PUT", "/me/ui", withChoice(call("GET", "/me/ui"), key, value))
     }
