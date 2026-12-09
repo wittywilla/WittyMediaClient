@@ -106,6 +106,11 @@ object LiveTv {
     // The moment of the schedule the picture is at, live or started over, once a second: what "Up next" goes by (UpNext.kt).
     var pictureAt by mutableStateOf<Double?>(null)
         private set
+
+    // The picture's own shape (width over height, pixels' shape included), 0 until it's known: the logo over the picture
+    // sits on it, not on the bars (TvLogoBug.kt).
+    var pictureAspect by mutableStateOf(0f)
+        private set
     private var heardAt = 0L
     private var askedEnd = 0L
     private var pausedAt: Pair<Long, Double?>? = null
@@ -146,6 +151,10 @@ object LiveTv {
             p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !quiet)
             p.volume = if (quiet) 0f else 1f
             p.addListener(object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                    pictureAspect = if (videoSize.width > 0 && videoSize.height > 0) videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height else 0f
+                }
+
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     playing = isPlaying
                     if (isPlaying) hasPlayed = true

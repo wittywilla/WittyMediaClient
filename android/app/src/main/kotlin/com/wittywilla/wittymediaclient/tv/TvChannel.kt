@@ -73,6 +73,7 @@ import com.wittywilla.wittymediaclient.net.GuideRules
 import com.wittywilla.wittymediaclient.net.TimeShiftRules
 import com.wittywilla.wittymediaclient.net.TvShape
 import com.wittywilla.wittymediaclient.net.Tuned
+import com.wittywilla.wittymediaclient.net.LogoBugRules
 import com.wittywilla.wittymediaclient.net.UpNextRules
 import com.wittywilla.wittymediaclient.net.guidePage
 import com.wittywilla.wittymediaclient.net.lineup
@@ -311,7 +312,20 @@ fun ChannelScreen(nav: Nav, start: String) {
                 picture = tuned != null && LiveTv.state == LiveTv.State.Playing && !failedHere, banner = banner || dock, menu = mini,
             )
             val upColours = upNextColours(dress, tuned)
-            SqueezeFrame(dress, squeezeAmount(upNext == UpNextRules.Overlay.Squeeze), upColours) { LivePicture(it, fullScreen = true) }
+            SqueezeFrame(dress, squeezeAmount(upNext == UpNextRules.Overlay.Squeeze), upColours) { m ->
+                Box(m) {
+                    LivePicture(Modifier.fillMaxSize(), fullScreen = true)
+                    // The channel's logo over the picture, by the moment the picture is at (LogoBug.kt): in the picture,
+                    // so it goes into the box with it.
+                    val bug = tuned?.bug
+                    if (bug != null && tuned != null && LiveTv.state == LiveTv.State.Playing && !failedHere) {
+                        PictureBug(
+                            dress, bug, channel, tuned.logo, LogoBugRules.shows(bug, tuned.screens, LiveTv.pictureAt, tuned.playing ?: tuned.now),
+                            LiveTv.pictureAspect,
+                        )
+                    }
+                }
+            }
             if (upNext == UpNextRules.Overlay.Squeeze && tuned != null) {
                 SqueezePromo(dress, tuned, channel, lift = if (controlsHeight > 0) dress.pt(BOTTOM) + with(LocalDensity.current) { controlsHeight.toDp() } + dress.pt(24) else null)
             }

@@ -56,6 +56,15 @@ struct ChannelPlayer: View {
             let colours = UpNextColours(dress: dress, info: tuned)
             if upNext == .squeeze { SqueezeDark(colours: colours) }
             LivePicture(player: live.player)
+                // The channel's logo over the picture, by the moment the picture is at (WittyKit's LogoBugRules): in the
+                // picture, so it goes into the box with it.
+                .overlay {
+                    if let tuned, let bug = tuned.bug, live.state == .playing, !failedHere {
+                        PictureBug(bug: bug, channel: channel, ownLogo: tuned.logo,
+                                   shown: LogoBugRules.shows(bug, tuned.screens, live.pictureAt, fallback: tuned.playing ?? tuned.now),
+                                   aspect: live.pictureAspect)
+                    }
+                }
                 .squeezed(upNext == .squeeze, colours: colours, reduceMotion: reduceMotion)
                 .ignoresSafeArea()
             if upNext == .squeeze, let tuned {

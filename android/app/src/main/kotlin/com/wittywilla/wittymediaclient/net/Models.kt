@@ -275,6 +275,8 @@ data class GuideProgramme(
     val showId: Long? = null,
     val season: Int? = null,
     val episode: Int? = null,
+    // Why a filler is where it is (`pre`, `post`, `break`, `ad`, `between`, `pad`, `next` for the What's next screen).
+    val role: String? = null,
 ) {
     fun isOn(now: Long) = start <= now && now < end
 }
@@ -370,6 +372,9 @@ data class Tuned(
     val quality: TunedQuality? = null,
     // "Coming up next" on a library channel (UpNext.kt): when the "Up next" strip shows over now, naming next.
     val upNext: UpNextPlan? = null,
+    // The channel's logo over the picture, and the stretches of the schedule it goes by (LogoBug.kt).
+    val bug: LogoBug? = null,
+    val screens: List<ScreenPart>? = null,
 )
 
 // What GET /update says, for administrators: only what Home's notice of a newer server uses.

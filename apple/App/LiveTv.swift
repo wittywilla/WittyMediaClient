@@ -37,6 +37,9 @@ final class LiveTv: ObservableObject {
     /// The moment of the schedule the picture is at, live or started over, once a second: what "Up next" goes by
     /// (WittyKit's UpNextRules).
     @Published private(set) var pictureAt: Double?
+    /// The picture's own shape, width over height, 0 until it's known: the logo over the picture sits on it, not on the
+    /// bars (TvLogoBug.swift).
+    @Published private(set) var pictureAspect: CGFloat = 0
     private var heardAt = Date()
     private var askedEnd: Int64 = 0
     private var pausedAt: (when: Date, sched: Double?)?
@@ -169,6 +172,9 @@ final class LiveTv: ObservableObject {
             // From the stream's program date-times, as the page's schedOf; without them, live less how far behind.
             let at = key.isEmpty || player.currentItem == nil ? nil : schedNow() ?? (shiftFrom == nil ? liveNow() - behind : sched)
             if at != pictureAt { pictureAt = at }
+            let shape = player.currentItem?.presentationSize ?? .zero
+            let aspect = shape.width > 0 && shape.height > 0 ? shape.width / shape.height : 0
+            if aspect != pictureAspect { pictureAspect = aspect }
         }
         guard shiftFrom != nil else {
             inBreak = nil

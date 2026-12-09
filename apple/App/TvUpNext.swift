@@ -48,8 +48,8 @@ struct UpNextColours {
     }
 }
 
-/// A picture of the next programme from the server, at its own shape: `failed` when there's none to be had.
-private struct UpNextPicture: View {
+/// A picture from the server for over the live picture (the next programme's, a channel's logo), at its own shape: `failed` when there's none to be had.
+struct TvServerPicture: View {
     @Environment(\.client) private var client
     let path: String
     /// The most it's shown at, in points, for decoding it no larger.
@@ -108,7 +108,7 @@ private struct ChannelMark: View {
 
     var body: some View {
         if let url {
-            UpNextPicture(path: url, size: maxWidth)
+            TvServerPicture(path: url, size: maxWidth)
                 .frame(maxWidth: maxWidth, maxHeight: height, alignment: numberOnly ? .center : .leading)
                 .accessibilityLabel(channel?.name ?? "")
         } else {
@@ -151,12 +151,12 @@ struct UpNextStrip: View {
                     if pic {
                         let artH = (height - border) * 0.78
                         if art.kind == .logo {
-                            UpNextPicture(path: art.src, size: h * 26, failed: { broken = true })
+                            TvServerPicture(path: art.src, size: h * 26, failed: { broken = true })
                                 .frame(maxWidth: h * 26, maxHeight: artH)
                                 .shadow(color: .black.opacity(0.6), radius: h * 0.4)
                                 .accessibilityLabel(next.title)
                         } else {
-                            UpNextPicture(path: art.src, size: artH, fill: true, failed: { broken = true })
+                            TvServerPicture(path: art.src, size: artH, fill: true, failed: { broken = true })
                                 .frame(width: artH * 2 / 3, height: artH)
                                 .clipShape(RoundedRectangle(cornerRadius: rXs, style: .continuous))
                                 .accessibilityHidden(true)
@@ -257,7 +257,7 @@ struct SqueezePromo: View {
                             .padding(.horizontal, h * 1.6).padding(.vertical, h * 0.6)
                             .background(RoundedRectangle(cornerRadius: rXs, style: .continuous).fill(colours.accent))
                         if art.kind == .logo, !broken {
-                            UpNextPicture(path: art.src, size: w * 46, failed: { broken = true })
+                            TvServerPicture(path: art.src, size: w * 46, failed: { broken = true })
                                 .frame(maxWidth: w * 46, maxHeight: h * 22, alignment: .bottomLeading)
                                 .shadow(color: .black.opacity(0.6), radius: h * 0.5)
                                 .accessibilityLabel(next.title)
@@ -278,7 +278,7 @@ struct SqueezePromo: View {
                     let boxFoot = g.size.height * (Squeeze.anchor.y * (1 - Squeeze.scale) + Squeeze.scale)
                     let posterH = min(h * 42, g.size.height - boxFoot - foot - h * 2)
                     if let poster, !poster.isEmpty, posterH > h * 12 {
-                        UpNextPicture(path: poster, size: posterH, fill: true, failed: { if art.kind == .poster { broken = true } })
+                        TvServerPicture(path: poster, size: posterH, fill: true, failed: { if art.kind == .poster { broken = true } })
                             .frame(width: posterH * 2 / 3, height: posterH)
                             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                             .shadow(color: .black.opacity(0.6), radius: h * 1.5, y: h)
