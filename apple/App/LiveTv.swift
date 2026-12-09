@@ -34,6 +34,9 @@ final class LiveTv: ObservableObject {
     @Published private(set) var timeline: Timeline?
     @Published private(set) var sched: Double?
     @Published private(set) var inBreak: Span?
+    /// The moment of the schedule the picture is at, live or started over, once a second: what "Up next" goes by
+    /// (WittyKit's UpNextRules).
+    @Published private(set) var pictureAt: Double?
     private var heardAt = Date()
     private var askedEnd: Int64 = 0
     private var pausedAt: (when: Date, sched: Double?)?
@@ -162,6 +165,11 @@ final class LiveTv: ObservableObject {
     }
 
     private func measure() {
+        defer {
+            // From the stream's program date-times, as the page's schedOf; without them, live less how far behind.
+            let at = key.isEmpty || player.currentItem == nil ? nil : schedNow() ?? (shiftFrom == nil ? liveNow() - behind : sched)
+            if at != pictureAt { pictureAt = at }
+        }
         guard shiftFrom != nil else {
             inBreak = nil
             guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue else { behind = 0; return }

@@ -28,6 +28,9 @@ struct ChannelPlayer: View {
     @State private var info: MoreInfoAsk?
     @State private var lineup: [GuideChannel] = []
     @State private var bannerShown = 0
+    /// Where the banner or the Dock starts while one shows, for the squeeze-back's words to keep clear of.
+    @State private var controlsTop: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
     @FocusState private var failureFocused: Bool
 
@@ -36,11 +39,31 @@ struct ChannelPlayer: View {
     private var dress: TvDress { looks.dress }
     private var channel: GuideChannel? { lineup.first { $0.key == key } ?? model.channels.first { $0.key == key } }
     private var failedHere: Bool { live.isFailed && live.key == key }
+    /// What the server said about this channel, once it's the one playing.
+    private var tuned: Tuned? { live.key == key ? live.info : nil }
+    private var upNextOverlay: UpNextRules.Overlay {
+        UpNextRules.overlay(tuned?.upNext, live.pictureAt, hasNext: tuned?.next != nil,
+                            picture: tuned != nil && live.state == .playing && !failedHere, banner: banner || dockOpen, menu: mini)
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
-            LivePicture(player: live.player).ignoresSafeArea()
+            // "Coming up next" (WittyKit's UpNextRules, TvUpNext.swift): over the end credits the picture goes into a box
+            // with the next programme around it, and at the server's moments a strip names it. Over a picture only, never
+            // over the mini guide, and the strip never over the banner or the Dock.
+            let upNext = upNextOverlay
+            let colours = UpNextColours(dress: dress, info: tuned)
+            if upNext == .squeeze { SqueezeDark(colours: colours) }
+            LivePicture(player: live.player)
+                .squeezed(upNext == .squeeze, colours: colours, reduceMotion: reduceMotion)
+                .ignoresSafeArea()
+            if upNext == .squeeze, let tuned {
+                SqueezePromo(dress: dress, info: tuned, channel: channel, controlsTop: controlsTop)
+            }
+            if case .strip(let at) = upNext, let tuned {
+                UpNextStrip(dress: dress, info: tuned, channel: channel).id(at)
+            }
             if live.key == key, live.playing, live.info?.now?.kind == "slate" {
                 SlateCard(name: live.info?.name ?? channel?.name ?? "", next: live.info?.next).frame(maxHeight: .infinity)
             }
@@ -58,12 +81,14 @@ struct ChannelPlayer: View {
                     ChannelBanner(dress: dress, channel: channel, info: live.key == key ? live.info : nil, behind: live.behind,
                                   now: Int64(time.date.timeIntervalSince1970))
                 }
+                .reportsControlsTop()
                 .padding(.horizontal, 77).padding(.bottom, 92)
                 .transition(.opacity)
             }
             if dockOpen {
                 ChannelDock(dress: dress, live: live, onGuide: toGuide, onLook: { lookOpen = true }, onClose: closeDock,
                             onInfo: { info = MoreInfoAsk(channel: key, start: live.info?.now?.start ?? Int64(Date().timeIntervalSince1970)) })
+                    .reportsControlsTop()
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             if live.inBreak != nil, live.key == key, !mini, !dockOpen {
@@ -88,6 +113,7 @@ struct ChannelPlayer: View {
                     .frame(maxHeight: .infinity, alignment: .top).padding(.top, 60)
             }
         }
+        .onPreferenceChange(ControlsTopKey.self) { controlsTop = $0 }
         // A channel that failed gives the focus to its buttons, which the remote couldn't reach inside a focusable player.
         .focusable(!mini && !dockOpen && !failedHere)
         .focused($focused)

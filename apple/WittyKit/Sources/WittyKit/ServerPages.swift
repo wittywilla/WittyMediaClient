@@ -259,6 +259,8 @@ public struct Tuned: Decodable, Equatable {
     public let timeline: Timeline?
     /// How this device reaches the server, and the quality the stream was made to (the server's qualityView).
     public let quality: TunedQuality?
+    /// "Coming up next" on a library channel (`UpNextRules`): when the "Up next" strip shows over now, naming next.
+    public let upNext: UpNextPlan?
 }
 
 /// The part of a tune answer's `quality` that live TV's Auto quality uses (`LiveAuto`).
