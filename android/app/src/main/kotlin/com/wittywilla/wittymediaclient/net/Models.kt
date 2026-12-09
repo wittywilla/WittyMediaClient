@@ -368,6 +368,8 @@ data class Tuned(
     val timeline: Timeline? = null,
     // What the stream was made to, and how this viewer reaches the server (LiveAuto.kt).
     val quality: TunedQuality? = null,
+    // "Coming up next" on a library channel (UpNext.kt): when the "Up next" strip shows over now, naming next.
+    val upNext: UpNextPlan? = null,
 )
 
 // What GET /update says, for administrators: only what Home's notice of a newer server uses.

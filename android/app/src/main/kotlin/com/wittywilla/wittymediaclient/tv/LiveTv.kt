@@ -102,6 +102,10 @@ object LiveTv {
         private set
     var inBreak by mutableStateOf<Span?>(null)
         private set
+
+    // The moment of the schedule the picture is at, live or started over, once a second: what "Up next" goes by (UpNext.kt).
+    var pictureAt by mutableStateOf<Double?>(null)
+        private set
     private var heardAt = 0L
     private var askedEnd = 0L
     private var pausedAt: Pair<Long, Double?>? = null
@@ -241,6 +245,7 @@ object LiveTv {
         timeline = null
         inBreak = null
         sched = null
+        pictureAt = null
         pausedAt = null
         info = null
         why = ""
@@ -297,6 +302,7 @@ object LiveTv {
         shiftFrom = null
         timeline = null
         inBreak = null
+        pictureAt = null
         info = null
         why = ""
         state = State.Idle
@@ -528,6 +534,8 @@ object LiveTv {
                         runCatching { api.timeline(k, s.toLong()) }.getOrNull()?.let { if (k == key && shiftFrom != null) timeline = it }
                     }
                 }
+                // From the stream's program date-times, as the page's schedOf; without them, live less how far behind.
+                pictureAt = if (p == null || key.isEmpty()) null else schedNow() ?: if (shiftFrom == null) liveNow() - behind else sched
                 delay(1000)
             }
         }
