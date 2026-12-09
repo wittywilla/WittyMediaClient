@@ -96,9 +96,12 @@ public struct GuideProgramme: Decodable, Equatable {
     public let showId: Int64?
     public let season: Int?
     public let episode: Int?
+    /// Why a filler is where it is (`pre`, `post`, `break`, `ad`, `between`, `pad`, `next` for the What's next screen).
+    public let role: String?
 
     public init(start: Int64, end: Int64, kind: String? = nil, title: String, sub: String? = nil, desc: String? = nil, genre: String? = nil,
-                rating: String? = nil, year: Int? = nil, itemId: Int64? = nil, showId: Int64? = nil, season: Int? = nil, episode: Int? = nil) {
+                rating: String? = nil, year: Int? = nil, itemId: Int64? = nil, showId: Int64? = nil, season: Int? = nil, episode: Int? = nil,
+                role: String? = nil) {
         self.start = start
         self.end = end
         self.kind = kind
@@ -112,6 +115,7 @@ public struct GuideProgramme: Decodable, Equatable {
         self.showId = showId
         self.season = season
         self.episode = episode
+        self.role = role
     }
 
     /// How far through it is at this moment, from 0 to 1.
@@ -259,6 +263,11 @@ public struct Tuned: Decodable, Equatable {
     public let timeline: Timeline?
     /// How this device reaches the server, and the quality the stream was made to (the server's qualityView).
     public let quality: TunedQuality?
+    /// "Coming up next" on a library channel (`UpNextRules`): when the "Up next" strip shows over now, naming next.
+    public let upNext: UpNextPlan?
+    /// The channel's logo over the picture, and the stretches of the schedule it goes by (`LogoBugRules`).
+    public let bug: LogoBug?
+    public let screens: [ScreenPart]?
 }
 
 /// The part of a tune answer's `quality` that live TV's Auto quality uses (`LiveAuto`).

@@ -2,10 +2,6 @@
 // Copyright (C) 2026 WittyWilla and contributors
 package com.wittywilla.wittymediaclient.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -328,22 +324,9 @@ fun Skel(modifier: Modifier, radius: Dp = 4.dp) {
 @Composable
 fun PageFoot(nav: Nav, notice: String = "general") {
     val scheme = MaterialTheme.colorScheme
-    val extra = LocalExtraColours.current
     val (number, stage) = com.wittywilla.wittymediaclient.net.versionParts(nav.serverVersion)
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        nav.legal?.notice(notice)?.let { n ->
-            val words = androidx.compose.ui.text.buildAnnotatedString {
-                append(n.words + " ")
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = extra.accentText, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
-                append(n.link)
-                pop()
-            }
-            Text(
-                words, color = extra.hint, fontSize = 12.sp, lineHeight = 18.sp,
-                modifier = Modifier.semantics { contentDescription = "Legal notice: ${n.words}" }
-                    .clickableNoRipple { nav.push(Route.Page(n.path, n.link)) },
-            )
-        }
+        nav.legal?.notice(notice)?.let { n -> LegalNoteText(nav, n) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             Text("WittyMediaServer $number", color = scheme.onBackground, fontSize = 15.sp)
             if (stage.isNotEmpty()) StagePill(stage)
@@ -360,6 +343,3 @@ fun StagePill(stage: String) {
     )
 }
 
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.then(
-    Modifier.pointerInput(onClick) { detectTapGestures { onClick() } },
-)

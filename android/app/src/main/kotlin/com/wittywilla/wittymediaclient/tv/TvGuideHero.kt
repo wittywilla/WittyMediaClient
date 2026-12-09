@@ -617,12 +617,14 @@ fun ChannelLogo(dress: TvDress, channel: GuideChannel, size: androidx.compose.ui
     )
 }
 
-private fun channelLogoUrl(api: com.wittywilla.wittymediaclient.net.Api, dress: TvDress, channel: GuideChannel, highlighted: Boolean): String? {
-    if (!dress.look.logos) return null
+// onDark: on the picture's own dark (the "Up next" strip), whatever the look's background is. always: whatever the
+// look's own "Channel logos" choice (the logo over the picture is the owner's).
+internal fun channelLogoUrl(api: com.wittywilla.wittymediaclient.net.Api, dress: TvDress, channel: GuideChannel, highlighted: Boolean, onDark: Boolean = false, always: Boolean = false): String? {
+    if (!always && !dress.look.logos) return null
     channel.logo?.takeIf { it.startsWith("/") }?.let { return runCatching { api.mediaUrl(it) }.getOrNull() }
     val info = TvLogos.info(channel.brand) ?: return null
     if (info.has != true) return null
-    val dark = if (highlighted && dress.rowHighlight) dress.look.hiIsDark else dress.look.bgIsDark
+    val dark = onDark || if (highlighted && dress.rowHighlight) dress.look.hiIsDark else dress.look.bgIsDark
     return api.logoImageUrl(info, if (info.opaque == true) "original" else if (dark) "white" else "dark")
 }
 

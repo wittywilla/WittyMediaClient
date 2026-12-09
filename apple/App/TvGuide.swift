@@ -423,7 +423,10 @@ struct GuideView: View {
     // MARK: Underneath
 
     private var legal: some View {
-        let shown = [notices["tv"], dress.look.logos && logosShown ? notices["logos"] : nil].compactMap { $0 }
+        let all = [notices["tv"], dress.look.logos && logosShown ? notices["logos"] : nil].compactMap { $0 }
+        // Folded (the person's choice, /me/ui "legalNotes"), one small "Legal notice" stands for them, as the website's:
+        // the remote's focus stays on the guide, so Settings, Appearance spells them out again.
+        let shown = model.legalFolded && !all.isEmpty ? [SharedData.strings["legalNotice"] ?? "Legal notice"] : all
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(shown, id: \.self) { Text($0).font(.system(size: 13.75)).foregroundStyle(dress.paint.soft).lineLimit(2) }
         }

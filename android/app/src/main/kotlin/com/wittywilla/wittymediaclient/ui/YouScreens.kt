@@ -1094,6 +1094,16 @@ private fun ThemeScreen(nav: Nav, s: Map<String, String>) {
             },
         )
         if (offered.any { it.webOnly }) Hint(s["themeWebOnly"].orEmpty())
+        // The website's Settings, Appearance switch: the short legal notices spelled out, or folded (/me/ui "legalNotes").
+        GroupedList(
+            "",
+            listOf(
+                GroupRow(
+                    s["legalNotices"].orEmpty(), onClick = { nav.showLegal(!nav.legalShown) }, icon = Symbols.Info, tint = Color(0xFF5D6474),
+                    detail = s["legalNoticesHint"].orEmpty(), chevron = false, focusKey = "legal-notices", trailing = { Toggle(nav.legalShown) },
+                ),
+            ),
+        )
     }
 }
 

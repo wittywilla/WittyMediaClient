@@ -596,14 +596,7 @@ private struct TitleFinePrint: View {
         words = text
     }
 
-    init(words: String, link: String, path: String) {
-        var text = AttributedString(words + " ")
-        var go = AttributedString(link)
-        go.link = TitlePageLink.url(path)
-        go.underlineStyle = Text.LineStyle.single
-        text.append(go)
-        self.words = text
-    }
+    init(words: AttributedString) { self.words = words }
 
     var body: some View {
         Text(words)
@@ -617,13 +610,25 @@ private struct TitleFinePrint: View {
 }
 
 /// One of the server's short legal notices, with its link to the Legal page.
+/// Folded to "Legal notice" or with Hide after the link, as the person chose (ShellParts.swift, LegalHide).
 private struct TitleLegalLine: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    @Environment(\.openURL) private var page
     let notices: LegalNotices?
     let kind: String
 
     var body: some View {
         if let note = notices?.notice(kind) {
-            TitleFinePrint(words: note.words, link: note.link, path: note.path)
+            if model.legalFolded {
+                LegalFolded()
+            } else {
+                TitleFinePrint(words: LegalHide.spelled(note.words, link: note.link, url: TitlePageLink.url(note.path), signedIn: model.user != nil, palette: palette))
+                    .environment(\.openURL, OpenURLAction { url in
+                        if url == LegalHide.url { model.showLegal(false) } else { page(url) }
+                        return .handled
+                    })
+            }
         }
     }
 }

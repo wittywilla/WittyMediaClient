@@ -179,6 +179,10 @@ struct ThemeView: View {
         if model.user?.isAdmin == true {
             page.sections.insert(.secR("People", [.R("Who must use what", "", false, "Require a look or a theme for a profile or everyone")]), at: page.sections.count - (appearance.message.isEmpty ? 0 : 1))
         }
+        // The website's switch: the short legal notices spelled out, or folded (/me/ui "legalNotes", LegalHide).
+        let legal = DesignPageSpec.Row(id: "legal-notices", title: say("legalNotices"), detail: say("legalNoticesHint"), pressable: false,
+                                       control: .init(kind: .switch, name: "legalNotes", value: model.legalShown ? "true" : "false"))
+        page.sections.insert(.init(heading: "", kind: .rows, rows: [legal]), at: page.sections.count - (appearance.message.isEmpty ? 0 : 1))
         return page
     }
 
@@ -194,7 +198,7 @@ struct ThemeView: View {
     }
 
     var body: some View {
-        DesignSpecPage(spec: spec, onPress: pressed)
+        DesignSpecPage(spec: spec, onPress: pressed, onChange: { id, _, value in if id == "legal-notices" { model.showLegal(value == "true") } })
             .accessibilityIdentifier("appearance")
             .task { await appearance.load(model) }
             #if !os(tvOS)
@@ -242,7 +246,7 @@ struct LookChooserView: View {
         ZStack {
             model.palette.background.ignoresSafeArea()
             // Each step is a page of its own, read from the top.
-            DesignSpecPage(spec: spec, onPress: pressed)
+            DesignSpecPage(spec: spec, onPress: pressed, onChange: { id, _, value in if id == "legal-notices" { model.showLegal(value == "true") } })
                 .id(step ?? AppearancePage.firstStep(inputs))
                 .transition(.opacity)
         }
@@ -413,7 +417,7 @@ struct LookPolicyView: View {
     }
 
     var body: some View {
-        DesignSpecPage(spec: spec, onPress: pressed)
+        DesignSpecPage(spec: spec, onPress: pressed, onChange: { id, _, value in if id == "legal-notices" { model.showLegal(value == "true") } })
             .accessibilityIdentifier("look-policy")
             .task { await load() }
             .sheet(item: $choosing) { pick in
