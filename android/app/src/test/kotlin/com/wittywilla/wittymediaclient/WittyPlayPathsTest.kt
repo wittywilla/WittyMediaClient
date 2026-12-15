@@ -8,7 +8,7 @@ import com.wittywilla.wittymediaclient.net.Api
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-// The game API is WittyPlay's (module API 5): its addresses carry the module's prefix, and a server without it says so.
+// The game API is WittyPlay's (module API 6): its addresses carry the module's prefix, and a server without it says so.
 class WittyPlayPathsTest {
     private val games = GamesApi(Api("http://server.test", "t"))
 

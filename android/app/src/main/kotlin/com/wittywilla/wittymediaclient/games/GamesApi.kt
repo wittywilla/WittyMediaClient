@@ -27,12 +27,12 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 // The games routes this app uses: exactly the ones the website's player uses (the server's docs/GAMING-API.md).
-// The game API is WittyPlay's (module API 5), under /api/v1/modules/wittyplay; a game's items, metadata and
+// The game API is WittyPlay's (module API 6), under /api/v1/modules/wittyplay; a game's items, metadata and
 // versions stay the server's, under /api/v1. It rides on the app's own connection, so the sign-in goes in a header to that server only, the
 // WebSocket's included, and never in an address. Nothing here sends or receives a game's file.
 
 private const val API = "/api/v1"
-// WittyPlay answers its own API under the module prefix (module API 5); a server without it answers 424.
+// WittyPlay answers its own API under the module prefix (module API 6); a server without it answers 424.
 private const val WITTYPLAY = "/modules/wittyplay"
 private const val GAMES = "$WITTYPLAY/games"
 private const val PLAY = "$WITTYPLAY/play"
