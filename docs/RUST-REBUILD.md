@@ -1,0 +1,458 @@
+# WittyMediaClient as one Rust app
+
+The design of WittyMediaClient for 0.10.0-alpha: one Rust code base for every device, in place of the Electron, Swift
+and Kotlin apps. For the owner, and for the sessions building the client, the server, the module SDK and the SDUI SDK.
+
+**Status on 2026-12-15:** design written; the first slice is being built on the branch `rust-rebuild`.
+[What's built](#whats-built) says what has actually been run. Nothing here is released.
+
+- [The decisions in short](#the-decisions-in-short)
+- [The UI toolkit](#the-ui-toolkit)
+- [How the app is put together](#how-the-app-is-put-together)
+- [Running on low-end hardware](#running-on-low-end-hardware)
+- [Video and audio](#video-and-audio)
+- [Server-driven pages](#server-driven-pages)
+- [Modules in the app](#modules-in-the-app)
+- [The client API](#the-client-api)
+- [Accessibility](#accessibility)
+- [Remotes, controllers, touch and keyboards](#remotes-controllers-touch-and-keyboards)
+- [What each system provides](#what-each-system-provides)
+- [The platform code that's left](#the-platform-code-thats-left)
+- [Packaging, signing and stores](#packaging-signing-and-stores)
+- [Testing and CI](#testing-and-ci)
+- [How leading apps do it](#how-leading-apps-do-it)
+- [Changes to the UI, and why](#changes-to-the-ui-and-why)
+- [Moving over](#moving-over)
+- [Risks](#risks)
+- [Decisions for the owner](#decisions-for-the-owner)
+- [What's built](#whats-built)
+- [Windows handoff](#windows-handoff)
+
+## The decisions in short
+
+| Question | Decision |
+|---|---|
+| UI toolkit | **No widget framework.** A thin shell of our own on `winit` (windows and input), `vello_hybrid` on `wgpu` (drawing with the GPU), `vello_cpu` (drawing without one), `parley` (text) and AccessKit (screen readers) |
+| Who lays pages out | The SDUI SDK's `witty-sdui` crate makes a *scene*: positioned boxes, text, pictures, focus and accessibility. The app paints it. The app's own screens make the same kind of scene |
+| Playback | **Two engines behind one interface.** The system's player on Apple and Android where it can play the file; libmpv (LGPL build) on Windows, Linux and FreeBSD, and everywhere else for what the system can't play. Our own controls and subtitles over both, so both look the same |
+| Networking | `witty-client-api`, generated from the server's OpenAPI, over HTTPS or peer to peer |
+| Platform code | Rust wherever the system can be called from Rust. Small pieces of Kotlin and Swift only where the system demands a class or an extension written in them |
+| The old apps | Each is deleted in the change that replaces it |
+
+## The UI toolkit
+
+### What it has to do
+
+Draw the same on ten kinds of device, including Apple TV, where there is no web view and few toolkits run at all. Be
+spoken by each system's own screen reader. Be driven with four arrows and OK. Shape every script, right to left
+included. Start fast and sit idle on a cheap TV box. Be allowed in every store. And take its layout from the SDUI
+crate, because that's how layout stays the same everywhere.
+
+### The options
+
+Versions and claims were checked on 2026-12-15 from each project's own pages and crates. "Not stated" means we found
+no claim either way, not that it's missing.
+
+| Option | Apple TV | Android and iOS | Screen readers | Verdict |
+|---|---|---|---|---|
+| **Own shell: winit, Vello, Parley, AccessKit** | `winit-uikit` covers tvOS, and all of it **compiles for tvOS** here | Yes, both | AccessKit has Windows, macOS, Linux and FreeBSD, Android and iOS adapters | **Chosen** |
+| **Slint** 1.19 | Not stated | Yes | Through AccessKit on desktop; we couldn't confirm mobile | Its own layout language and its own layout: pages would be laid out twice. Licence is GPL, royalty-free with attribution, or paid |
+| **egui** 0.38 | No | Android | AccessKit | Redraws in immediate mode: costly on weak hardware, and hard to make look like a finished TV app |
+| **iced** 0.14 | No | No | None stated | Desktop only |
+| **Masonry and Xilem** 0.5 | No | Android, early | AccessKit | The same foundations as ours plus a widget tree we wouldn't use. Calls itself experimental |
+| **Dioxus Native (Blitz)** 0.3 beta | No | Android | AccessKit, in part | An HTML and CSS engine. Beta, and heavier than we need |
+| **Makepad** 1.0 | **Yes** | Yes | **None stated** | The only full toolkit that claims tvOS. Without screen readers it's out |
+| **GPUI** 0.3, **Freya** 0.6 alpha | No | No | Partial | Desktop only |
+| **Tauri**, or any web view | No web view exists | Yes | The browser's | Ruled out: the owner wants no web page in a frame |
+| **Qt or Flutter with Rust beneath** | Community ports at best | Yes | Yes | Not a Rust app: the UI would be in another language, with a large runtime |
+
+**Why our own shell wins.** A toolkit gives you three things: widgets, layout and a way to paint. SDUI already decides
+the first two. What's left is painting boxes, text and pictures, which Vello and Parley do, and telling the system what's
+on the screen, which AccessKit does. Any full toolkit would bring a second layout engine to fight and megabytes we don't
+use, on the weakest devices we support. Our shell is a few thousand lines that we own.
+
+**What it costs.** We build text fields, scrolling physics and animation ourselves. And the foundations are young:
+`vello_hybrid` 0.2 calls itself slightly less mature than its CPU sibling, and `winit` 0.31 is a beta (the one with tvOS).
+Both are pinned, and [Risks](#risks) has the ways out.
+
+### Drawing without a GPU
+
+`vello_hybrid` needs OpenGL ES 3, Vulkan, Metal or Direct3D 12. Some old PCs have no working driver, and the cheapest old
+TV sticks have GPUs that stop at OpenGL ES 2. There the app draws with `vello_cpu`, through the **same painting
+function**, so the picture is the same. Tests draw this way too.
+
+## How the app is put together
+
+```
+witty-client      the app: screens, navigation, sign-in, the queue, settings
+  ├─ witty-shell     window, input, focus, accessibility, when to draw
+  │    └─ witty-paint    scene → pixels, on the GPU or in memory
+  ├─ witty-sdui      page → scene (SDUI SDK, from the WittyModule repository)
+  ├─ witty-player    one interface, two engines, subtitles, audio focus
+  └─ witty-client-api  typed calls (from the WittyMediaServer repository)
+witty-scene       what a screen is: the types all of the above share
+witty-mock-server a made-up server for tests, with made-up titles
+```
+
+| Crate | Knows nothing about |
+|---|---|
+| `witty-scene` | GPUs, windows, the network. Plain data, so any tool can make or check one |
+| `witty-paint` | Windows and input. The SDUI previewer and Studio draw with it |
+| `witty-shell` | The server, pages and playback. Studio uses it for its window |
+| `witty-player` | Pages. It's given an address and a surface |
+
+`witty-scene` holds a stand-in for `witty-sdui` until that crate is pushed. The boundary was agreed with the SDUI SDK
+session in both directions.
+
+**Threads.** The window thread draws and handles input, and never waits for anything. Network, picture decoding and files
+run on a small pool and send messages back. Each message wakes the window once.
+
+## Running on low-end hardware
+
+The owner: efficiency is a **major priority**, and "even a garbage PC" must run most of what we offer. This is part of
+the 0.10.0-alpha release gate.
+
+### The devices we design for
+
+| | Reference low-end device |
+|---|---|
+| **PC** | Two 64-bit cores from about 2010, 4 GB of memory, 1366×768, **no usable GPU** |
+| **TV box** | Four small 32-bit ARM cores, 1 GB of memory shared with the system, 1080p, OpenGL ES 2 or 3, Android 6 or later |
+| **Phone** | Four to eight small ARM cores, 2 GB of memory, Android 6 or later |
+| **Apple** | The oldest devices on iOS and tvOS 16 |
+
+### Budgets
+
+Memory is the app's own, without the GPU driver's share, which we can't control and report separately.
+
+| | PC | TV box | Phone | How it's measured |
+|---|---|---|---|---|
+| Memory on Home, idle | 90 MB | 70 MB | 80 MB | Resident memory, 10 seconds after Home is drawn |
+| Memory playing a film | 160 MB | 130 MB | 130 MB | The same, after a minute of 1080p |
+| Frames drawn while idle | **0** | **0** | **0** | A counter in the shell |
+| CPU while idle | Under 0.5% | Under 1% | Under 1% | Over 30 seconds |
+| Start to first picture on the screen | 0.7 s | 2.0 s | 1.2 s | A log line at the first frame |
+| A key press to focus having moved | 50 ms | 80 ms | 80 ms | The shell times each input to its frame |
+| Decoded pictures kept | 64 MB | 32 MB | 32 MB | A hard limit in the cache |
+| Download size, one processor | 45 MB | 25 MB | 25 MB | The package itself |
+
+These are targets, not results. CI will measure all of them on fixed runners, print the change from the last build and
+fail when one is broken. Real reference devices are checked by hand before a release.
+
+### How they're met
+
+- **Nothing is drawn unless something changed.** No timer redraws the screen. A still Home costs nothing.
+- **Pictures are asked for at the size they're shown**, so the server does the shrinking, and are decoded once at that
+  size. The cache has a limit in bytes: the least recently seen go first, and go from the GPU at the same time.
+- **Rows and grids hold only what's on screen,** and a little more. A library of 50,000 titles costs what 50 do.
+- **Moving focus never lays the page out again.** It repaints.
+- **Video isn't copied through the UI.** It has a layer of its own, which the system or the TV's video hardware puts
+  under ours.
+- **Motion follows the device.** With software drawing, or when frames are late, transitions become cuts. "Reduce motion"
+  does the same.
+- **One small async runtime, few threads, no garbage collector, no script engine.**
+
+## Video and audio
+
+### Why two engines
+
+| | System player (AVPlayer, Media3) | libmpv |
+|---|---|---|
+| Hardware decoding | The device's best path | VideoToolbox, MediaCodec, D3D11VA, VA-API, NVDEC; software when there's none |
+| HDR10, HLG, Dolby Vision | Yes, where the device can | HDR10 and HLG to an HDR screen on Windows and Wayland, tone-mapped elsewhere. Dolby Vision is converted, not passed on |
+| Surround to a receiver | The system's way | Passthrough for AC-3, E-AC-3, DTS, DTS-HD and TrueHD |
+| Picture in picture, AirPlay, system controls | Built in | We'd build each |
+| Formats | Few containers | Nearly everything |
+| Battery | Best | Good |
+
+Using only the system's player would make the server convert much more, and there's none worth using on Linux or FreeBSD.
+Using only libmpv would lose Dolby Vision, AirPlay and simple picture in picture, where people notice most. So:
+
+| Platform | First choice | When that can't play it |
+|---|---|---|
+| iPhone, iPad, Apple TV | AVPlayer | libmpv; then the server converts |
+| macOS | AVPlayer | libmpv |
+| Android, Android TV | Media3 | libmpv; then the server converts |
+| Windows, Linux, FreeBSD, Bigscreen | libmpv | The server converts |
+
+**One interface, `Player`:** open, play, pause, seek, speed, tracks, volume, position, buffered, events. The app tells
+the server what both engines together can play, so more files are sent as they are and a small server does less work.
+
+**What was considered instead.** GStreamer is capable, but large and awkward to package for phones and TVs. FFmpeg alone
+means writing clocks, sync, HDR and audio output ourselves, which is years of work that mpv has done.
+
+### The same look over both
+
+The controls are our own scene, drawn over the video. Subtitles are too: text tracks (SRT, WebVTT, ASS with its full
+styling) go through libass, and picture tracks (PGS, VobSub, DVB) are placed as pictures. The engines' own subtitles are
+off. The one exception is picture in picture and AirPlay, where only the system can draw them.
+
+### How the video gets under the UI
+
+The video has a surface of its own below ours, and our window is transparent where the video shows.
+
+| System | Below our surface |
+|---|---|
+| Apple | An `AVPlayerLayer` under our Metal layer |
+| Android | A `SurfaceView` under ours |
+| Windows | A DirectComposition visual |
+| Linux, FreeBSD | A Wayland subsurface. On X11, a child window, with our controls in a second one |
+
+If a system's layering fails, the video is copied into a texture and drawn like a picture. It works everywhere and costs
+more, so it's the fallback.
+
+### Everything else that plays
+
+| | How |
+|---|---|
+| **Live TV** | HLS in either engine. Time shift moves in the playlist's window; "go to live" is its end. Changing channel keeps the last picture until the next one is ready |
+| **Discs and their menus** | The server plays the disc and sends the picture, highlights and buttons. The app draws the highlights as a scene and sends key presses back |
+| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, and is off on low-end devices |
+| **Karaoke, audiobooks, podcasts, radio** | The same player, with stems, speed and chapters |
+| **Books, comics, photos** | Drawn by us. Photos are decoded at screen size; comics keep three pages in memory |
+| **Game streaming** | WebRTC in Rust, with the video handed to the system's decoder and shown at once, without the player's buffering |
+
+## Server-driven pages
+
+`witty-sdui` owns the document, the catalogue, the checks and the layout. The app owns drawing, input and playing.
+
+| The app gives | The crate gives back |
+|---|---|
+| The page, the window's size in points, its scale, safe area, text size, direction, reduced motion and contrast, and a way to measure text | A scene: every box, text and picture in its place, what scrolls, where focus goes, what each thing does and what a screen reader says |
+
+- Colours arrive resolved from the theme, so the app has no theme logic to get wrong.
+- A focus move repaints; only a change of window, text size or page lays out again.
+- The conformance suite compares scenes, so it finds a difference before any pixels are looked at.
+- The app's own screens (connecting, the player, readers) make scenes by hand. There is one painter.
+- **The server's coloured name** is a run of coloured text in a scene. It has a snapshot test in every theme.
+
+## Modules in the app
+
+A module's pages, menus, actions, settings and player controls are SDUI, so they're native here with nothing to add.
+
+**Custom views** are small web apps, for what SDUI can't draw. They get the system's web view (WKWebView, Android WebView,
+WebView2, WebKitGTK) in a slot in the scene, and only while one is open:
+
+- each loads from its own isolated origin, with no cookies, storage or sign-in of the app's;
+- it talks through the module SDK's typed bridge, carried on the web view's message channel;
+- it's given the module's short-lived view token, never the person's session;
+- it can't navigate anywhere else.
+
+**Apple TV has no web view.** There a module needs an SDUI alternative, or the app says the view isn't available on that
+device. We've asked the module SDK session to have `witty check` require an alternative from any view that claims to
+work on a TV.
+
+Games of the server's own run as a stream from the server, not in a web view.
+
+## The client API
+
+`witty-client-api` comes from the server's repository, generated from its hand-written OpenAPI 3.1 documents, and takes
+the transport it's given: HTTPS at home, or peer to peer away from home. The app has no hand-written calls once it's
+used. Until the server has the sign-in and browsing parts, `witty-client` has a small module with the calls the first
+slice needs.
+
+Kept from today's apps, with the same test cases (`shared/data`):
+
+- what a typed address means, and refusing plain HTTP to anything public;
+- proving the server's identity with a fresh signature before any sign-in is sent;
+- never putting a session token in an address, and hiding secrets in logs.
+
+## Accessibility
+
+The scene has a role, a name, a value and an order for everything that can be used, and the shell turns it into an
+AccessKit tree. What's drawn and what's spoken come from the same node, so they can't disagree.
+
+| System | Screen reader | Through |
+|---|---|---|
+| Windows | Narrator, NVDA, JAWS | AccessKit, UI Automation |
+| macOS | VoiceOver | AccessKit, NSAccessibility |
+| Linux, FreeBSD | Orca | AccessKit, AT-SPI |
+| Android, Android TV | TalkBack | AccessKit, `AccessibilityNodeProvider` |
+| iPhone, iPad | VoiceOver | AccessKit's iOS adapter, 0.3: new this year |
+| Apple TV | VoiceOver | **No adapter claims tvOS.** The iOS one is built on the same UIKit classes, so we expect to adapt it, and to offer the change upstream |
+
+Also: text size from the system up to 200%, high contrast, reduced motion, captions styled as the system asks, 44-point
+touch targets, and a focus ring that's always visible with a remote, keyboard or controller. A node that can be used but
+has no name fails a test.
+
+## Remotes, controllers, touch and keyboards
+
+Every device becomes the same few actions (`shared/data/input-map.json`): four directions, confirm, back, play and pause,
+skip. Nothing above the shell knows what was pressed.
+
+| | Where it comes from |
+|---|---|
+| Keyboards, and Android and Linux TV remotes | `winit` |
+| Apple TV's remote, and keyboards on iPad | `winit` doesn't report these, so a recogniser for `UIPress` in the shell |
+| Game controllers | `gilrs` on desktop; the system's controller API on Apple and Android |
+| HDMI-CEC | The system turns it into keys |
+| Touch, mouse, trackpad | `winit`, with our own fling and edge behaviour |
+
+Focus moves by the SDUI rules: left and right stay in a row, up and down change rows and return to where you were.
+
+**Typing.** Desktop text fields are ours, with the system's input methods through `winit`. On phones, tablets and TVs, the
+field you're typing in is the system's own, placed over ours, because autofill, dictation, password managers and
+a TV's keyboard work only with a real one.
+
+## What each system provides
+
+| | Apple | Android | Windows | Linux, FreeBSD |
+|---|---|---|---|---|
+| Sign-in kept in | Keychain | Keystore | Credential Manager | Secret Service; else a file only that user can read, and it says so |
+| Background sound, lock screen, media keys | `MPNowPlayingInfoCenter` | `MediaSessionService` | System Media Transport Controls | MPRIS |
+| Finding servers | `NWBrowser` | `NsdManager` | `mdns-sd` | `mdns-sd` |
+| Casting out | AirPlay | The system's output picker | The server's remote control | The server's remote control |
+| Being controlled | The server's remote-control API, on every system | | | |
+| Notifications | Local ones, from the server's events while connected. No push service, as that would mean a third party | | | |
+| Links (`witty://`, and invite links) | Universal links, URL scheme | Intent filter | Registry | Desktop entry |
+| Home screen extras | Top Shelf | Watch Next, channels | Jump list | None |
+
+## The platform code that's left
+
+Rust calls Apple's systems through `objc2`, and Android's through JNI. What can't be Rust:
+
+| | What | Language | About |
+|---|---|---|---|
+| Android | The activity with two surfaces, the media session service, the Media3 bridge, the text field | Kotlin | 800 lines |
+| iPhone, iPad | Widgets and Live Activities, if we want them | Swift | Later |
+| Apple TV | The Top Shelf extension, which must be its own small program | Rust, or Swift if it fails | 150 lines |
+| Windows, macOS, Linux, FreeBSD | None | | 0 |
+
+No logic lives there. A shim passes a call on, and is too thin to need its own tests.
+
+## Packaging, signing and stores
+
+| | Package | Signing |
+|---|---|---|
+| Windows | Installer (x64, ARM64), portable zip | A code-signing certificate: **a purchase** |
+| macOS | Notarised `.dmg`, universal | Developer ID |
+| Linux | `.deb`, `.rpm`, Arch, Flatpak, AppImage | Repository keys |
+| FreeBSD | `.pkg`, and a port | Repository key |
+| Plasma Bigscreen | The Linux packages, with its launcher entry | |
+| Android, TV, Fire TV | App bundle, and an APK for each of four processors, in 16 KB pages | Today's key, so the app updates in place |
+| iPhone, iPad, Apple TV | App Store and TestFlight | Distribution certificate |
+
+**Will stores take it?** Apps that draw their own UI are accepted by both big stores, many games and well-known apps among
+them. What reviewers check is that system behaviour is kept: the back gesture, text entry, accessibility, the safe area.
+
+**The licence needs a decision.** The client is GPL-3.0. The App Store's terms are widely read as incompatible with the GPL
+unless the copyright holder allows it. The owner can add an additional permission for app stores, which is
+[a decision below](#decisions-for-the-owner). FFmpeg and libmpv are built in their LGPL form, as separate libraries.
+
+## Testing and CI
+
+| Level | What | Where |
+|---|---|---|
+| Unit | Focus, scrolling, addresses, redaction, player states | Every system |
+| SDUI conformance | The SDUI SDK's fixtures, compared as scenes | Linux, every change |
+| Snapshots | Each screen drawn in memory at phone, tablet, TV and desktop sizes, light, dark, high contrast, right to left and large text | Linux, every change. The letters are our own font, so the pixels don't depend on the machine |
+| GPU and CPU agree | The same scene drawn both ways, compared with a small tolerance | macOS, every change |
+| Journeys | Connect, sign in, Home, play, seek, stop, sign out, against `witty-mock-server`, driven through the accessibility tree as a screen reader would | Desktop on every change; emulators and simulators on merges |
+| Budgets | [The numbers above](#budgets) | Fixed runners |
+| Real server | The same journeys against the Rust server | Nightly |
+
+Builds in CI: Windows x64 and ARM64, macOS, Linux x64 and ARM64, FreeBSD in a virtual machine, Android's four processors,
+iOS and tvOS for devices and simulators. Tests play with the sound off and never use port 9797.
+
+## How leading apps do it
+
+| | What the best cross-platform media apps do | Us |
+|---|---|---|
+| Drawing | The largest streaming services ship their own small renderer to TVs, because toolkits differ and cheap TVs are slow. Others keep a native app per platform, and pay for each feature several times | Our own renderer, on every device |
+| Layout | Sent by the server, so a page changes without an app update | The same: SDUI |
+| Logic | Shared in one compiled core | All of it, in Rust |
+| Playing | The system's player on phones and TVs, for HDR, surround and battery; a wide-format engine on desktop | The same, with the wide-format engine as a second choice on mobile too |
+| Accessibility | The weak point of apps that draw themselves | Built in from the first screen, from the same data as the picture |
+| Low-end devices | Separate light versions, or old devices dropped | One app that measures itself against a weak device |
+
+## Changes to the UI, and why
+
+The owner has said the app may improve on today's, not only copy it. Each change is listed here.
+
+| Change | Why |
+|---|---|
+| The hero shows one title and never takes more than 72% of the window's height | The top of the next row is always in sight, so it's plain there's more below. And no picture carousel runs while the app is idle |
+| One focus ring everywhere, in place of cards that grow | It's clear from a sofa, costs no layout, and works without a GPU |
+| The page's buttons name their title to a screen reader ("Play, Film 1") | "Play" alone, read out of context, says nothing |
+
+Changes that touch SDUI components are agreed with the SDUI SDK session first.
+
+## Moving over
+
+No app is kept beside its replacement. Each step ends with a deletion.
+
+| Step | What | Done when | Deleted |
+|---|---|---|---|
+| **C0** | Workspace, painter, shell, mock server, CI | Home draws on desktop, Android, iOS and tvOS | |
+| **C1** | Sign-in and pairing, identity, secure storage, finding servers | The connection cases pass; a code signs a TV in | `shared/connect` |
+| **C2** | `witty-sdui` and `witty-client-api` in, navigation, libraries, search, settings | The conformance suite passes | The stand-ins in `witty-scene` and `witty-client` |
+| **C3** | The player: both engines, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
+| **C4** | Desktop complete: discs, books, photos, module views, packages | At least what the desktop app does today | `desktop/` |
+| **C5** | Android complete: media session, TV launcher, text entry | At least what the Android app does today | `android/`, but for the shim |
+| **C6** | iPhone, iPad, Apple TV complete: Top Shelf, picture in picture, AirPlay | At least what the Apple apps do today | `apple/` |
+| **C7** | Games, away from home, budgets met, stores | The 0.10.0-alpha gate | |
+
+C4, C5 and C6 can run at the same time, one session each.
+
+## Risks
+
+| Risk | What we do |
+|---|---|
+| `vello_hybrid` is young, and some failures panic | Pinned. The canvas between it and our painter is ten operations, so another renderer is a one-file change. `vello_cpu` is the fallback at run time |
+| `winit` 0.31 is a beta | Pinned exactly. Only `witty-shell` uses it |
+| Transparent layering over video differs by system | Tried early on each. The fallback copies frames |
+| tvOS accessibility has no adapter | Worked on in C0 to C2, not at the end |
+| Android text entry through `winit` is weak | The system's own field, in the shim |
+| Very old TV boxes have no OpenGL ES 3 | Software drawing at 720p, scaled up by the display. If that misses the budget, we say so plainly and set a floor |
+| The server's API arrives later than the app | The mock server, and the contract's planned operations |
+
+## Decisions for the owner
+
+1. **The toolkit: our own thin shell** on winit, Vello, Parley and AccessKit. *Recommended.* The alternative is Slint,
+   which has ready-made widgets, but we found no Apple TV support and it would lay pages out a second time.
+2. **Two playback engines** behind one interface. *Recommended.* The alternative, libmpv alone, is simpler but loses Dolby
+   Vision and AirPlay.
+3. **An App Store permission added to the GPL** for this client. *Recommended*, and needed before an App Store release.
+   Anyone who has contributed code has to agree.
+4. **Apple minimum: iOS and tvOS 16.** Android stays at 6. Older Apple devices would keep the browser.
+5. **A Windows code-signing certificate.** A purchase. Without it, Windows warns people about the installer.
+6. **Apple Vision Pro:** left out of 0.10.0-alpha, as it wasn't in the list. The stack compiles for similar targets, so it
+   can come later.
+
+## What's built
+
+| | State |
+|---|---|
+| The stack compiling for macOS, iOS simulator, tvOS device and tvOS simulator | Checked 2026-12-15 |
+| `witty-scene`: scene, focus rules, scrolling, and a stand-in for Home from SDUI | Tests pass |
+| `witty-paint`: one painter for GPU and memory | The in-memory one draws Home at desktop, TV and phone sizes. The GPU one compiles |
+| Everything else | Not built yet |
+
+## Windows handoff
+
+For carrying on from the owner's Windows machine, with nothing from the Mac. The whole project's handoff is
+`docs/plans/HANDOFF-WINDOWS.md` on WittyMediaServer's branch `independent-modules`.
+
+**Branches.** All of this is on `rust-rebuild` in WittyMediaClient, from `v0.9.0-alpha`, with a draft pull request. Don't
+merge it, and don't touch `v0.9.0-alpha`. Related: `sdk/sdui-0.10` and `sdk/witty-0.10` in WittyModule.
+
+**Set up:** Rust from rustup (`rust-toolchain.toml` picks the version), and Visual Studio's Build Tools with the C++
+workload.
+
+```powershell
+git clone https://github.com/wittywilla/WittyMediaClient
+cd WittyMediaClient
+git switch rust-rebuild
+cargo test --workspace
+```
+
+To look at the pages the tests draw:
+
+```powershell
+$env:WITTY_SNAPSHOTS = "$env:TEMP"; cargo test -p witty-paint
+```
+
+**Only on a Mac:** building or running for iPhone, iPad, Apple TV and macOS, and AVPlayer. Everything else can be done on
+Windows, with Linux and FreeBSD in virtual machines.
+
+**Next step:** see [What's built](#whats-built), then the first unfinished step in [Moving over](#moving-over).

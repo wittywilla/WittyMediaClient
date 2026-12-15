@@ -1,0 +1,196 @@
+//! Draws a [`Scene`]. [`Gpu`] is what the apps use, on Metal, Vulkan, Direct3D 12 and OpenGL ES 3. [`render`] draws the
+//! same thing in memory with no GPU, for tests, previews and machines that have none. Both go through one function, so
+//! they can't drift apart.
+
+mod canvas;
+mod gpu;
+mod text;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use canvas::Canvas;
+use vello_cpu::color::AlphaColor;
+use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
+use vello_cpu::peniko::{Gradient, ImageQuality, ImageSampler};
+use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene};
+
+pub use gpu::Gpu;
+pub use text::Text;
+pub use vello_cpu::Pixmap;
+
+/// Straight lines per curve: a tenth of a pixel is past what anyone sees.
+const TOLERANCE: f64 = 0.1;
+const RING: f32 = 3.0;
+
+/// Pictures by address. The app puts them in as they arrive.
+#[derive(Default)]
+pub struct Pictures {
+    ready: HashMap<String, Arc<Pixmap>>,
+}
+
+impl Pictures {
+    pub fn insert(&mut self, url: impl Into<String>, picture: Arc<Pixmap>) {
+        self.ready.insert(url.into(), picture);
+    }
+
+    pub fn contains(&self, url: &str) -> bool {
+        self.ready.contains_key(url)
+    }
+
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        self.ready.retain(|url, _| keep(url));
+    }
+
+    /// Makes a picture from 8-bit RGBA that isn't premultiplied. `None` when the sizes don't agree.
+    pub fn from_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<Arc<Pixmap>> {
+        let (w, h) = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
+        if w == 0 || h == 0 || rgba.len() != usize::from(w) * usize::from(h) * 4 {
+            return None;
+        }
+        let pixels = rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[r, g, b, a]| AlphaColor::from_rgba8(r, g, b, a).premultiply().to_rgba8())
+            .collect();
+        Some(Arc::new(Pixmap::from_parts(pixels, w, h)))
+    }
+}
+
+/// Draws a scene in memory. `scale` is pixels per point.
+pub fn render(scene: &Scene, scale: f32, focused: Option<NodeId>, text: &mut Text, pictures: &Pictures) -> Pixmap {
+    let (width, height) = pixels(scene.size, scale);
+    let mut resources = vello_cpu::Resources::new();
+    let mut context = vello_cpu::RenderContext::new(width, height);
+    let mut canvas = canvas::Cpu { context: &mut context, resources: &mut resources };
+    paint(&mut canvas, scene, scale, focused, text, pictures);
+    context.flush();
+    let mut target = Pixmap::new(width, height);
+    context.render(&mut target, &mut resources);
+    target
+}
+
+fn pixels((width, height): (f32, f32), scale: f32) -> (u16, u16) {
+    let pixel = |points: f32| (points * scale).round().clamp(1.0, f32::from(u16::MAX)) as u16;
+    (pixel(width), pixel(height))
+}
+
+fn color(Rgba([r, g, b, a]): Rgba) -> AlphaColor<vello_cpu::color::Srgb> {
+    AlphaColor::from_rgba8(r, g, b, a)
+}
+
+fn kurbo(rect: Rect) -> vello_cpu::kurbo::Rect {
+    vello_cpu::kurbo::Rect::new(rect.x.into(), rect.y.into(), rect.right().into(), rect.bottom().into())
+}
+
+fn rounded(rect: Rect, radius: f32) -> BezPath {
+    let shape = kurbo(rect);
+    if radius <= 0.0 {
+        shape.to_path(TOLERANCE)
+    } else if radius * 2.0 >= rect.w.max(rect.h) {
+        Circle::new(shape.center(), shape.width().min(shape.height()) / 2.0).to_path(TOLERANCE)
+    } else {
+        RoundedRect::from_rect(shape, f64::from(radius)).to_path(TOLERANCE)
+    }
+}
+
+fn paint(
+    canvas: &mut impl Canvas,
+    scene: &Scene,
+    scale: f32,
+    focused: Option<NodeId>,
+    text: &mut Text,
+    pictures: &Pictures,
+) {
+    let window = Rect::new(0.0, 0.0, scene.size.0, scene.size.1);
+    let base = Affine::scale(f64::from(scale));
+    canvas.transform(base);
+    if scene.background.0[3] > 0 {
+        canvas.solid(color(scene.background));
+        canvas.fill(&rounded(window, 0.0));
+    }
+
+    let mut ring = None;
+    for node in &scene.nodes {
+        let (rect, clip) = scene.on_screen(node);
+        // The ring is outside the node, so a node at the very edge can be out of sight while its ring isn't.
+        if rect.intersect(&clip).is_empty() {
+            continue;
+        }
+        let clipped = clip != window;
+        if clipped {
+            canvas.push_clip(&rounded(clip, 0.0));
+        }
+        let mut radius = 0.0;
+        match &node.paint {
+            Paint::None | Paint::Video => {}
+            Paint::Box { fill, radius: corner, border } => {
+                radius = *corner;
+                match fill {
+                    Fill::Solid(solid) => canvas.solid(color(*solid)),
+                    Fill::Vertical(from, to) => {
+                        let line = ((0.0, f64::from(rect.y)), (0.0, f64::from(rect.bottom())));
+                        canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
+                    }
+                    Fill::Horizontal(from, to) => {
+                        let line = ((f64::from(rect.x), 0.0), (f64::from(rect.right()), 0.0));
+                        canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
+                    }
+                }
+                canvas.fill(&rounded(rect, *corner));
+                if let Some((width, line)) = border {
+                    canvas.solid(color(*line));
+                    let half = width / 2.0;
+                    let inside = Rect::new(rect.x + half, rect.y + half, rect.w - width, rect.h - width);
+                    canvas.stroke(&rounded(inside, corner - half), Stroke::new(f64::from(*width)));
+                }
+            }
+            Paint::Image { url, radius: corner, placeholder } => {
+                radius = *corner;
+                let path = rounded(rect, *corner);
+                canvas.solid(color(*placeholder));
+                canvas.fill(&path);
+                if let Some(picture) = pictures.ready.get(url) {
+                    let (w, h) = (f32::from(picture.width()), f32::from(picture.height()));
+                    let fit = (rect.w / w).max(rect.h / h);
+                    let x = rect.x + (rect.w - w * fit) / 2.0;
+                    // Faces and titles are near the top of artwork, so when it's too tall, more comes off the bottom.
+                    let y = rect.y + (rect.h - h * fit) / 3.0;
+                    let place = Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit));
+                    let sampler = ImageSampler::new().with_quality(ImageQuality::Medium);
+                    if canvas.picture(url, picture, sampler, place) {
+                        canvas.fill(&path);
+                    }
+                }
+            }
+            Paint::Text { text: words, style } => {
+                let layout = text.layout(words, style, rect.w);
+                canvas.solid(color(style.color));
+                for line in layout.lines() {
+                    for item in line.items() {
+                        if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                            canvas.glyphs(&run, (rect.x, rect.y));
+                        }
+                    }
+                }
+            }
+        }
+        if clipped {
+            canvas.pop_clip();
+        }
+        if focused == Some(node.id) {
+            ring = Some((rect, clip, radius));
+        }
+    }
+
+    // Last, so nothing covers it.
+    if let Some((rect, clip, radius)) = ring {
+        let out = RING / 2.0 + 2.0;
+        let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
+        canvas.push_clip(&rounded(clip, 0.0));
+        canvas.solid(color(scene.focus_color));
+        canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(RING)));
+        canvas.pop_clip();
+    }
+}

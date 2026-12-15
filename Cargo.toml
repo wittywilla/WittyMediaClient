@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/witty-scene", "crates/witty-paint"]
+
+[workspace.package]
+version = "0.10.0-alpha"
+edition = "2024"
+rust-version = "1.96"
+license = "GPL-3.0-only"
+repository = "https://github.com/wittywilla/WittyMediaClient"
+publish = false
+
+[workspace.dependencies]
+witty-scene = { path = "crates/witty-scene" }
+witty-paint = { path = "crates/witty-paint" }
+
+# The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
+# vello_common, and wgpu must be the version vello_hybrid draws with.
+vello_hybrid = { version = "0.2", default-features = false, features = ["wgpu", "text"] }
+vello_common = { version = "0.2", default-features = false }
+vello_cpu = { version = "0.2", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
+wgpu = { version = "29", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
+parley = "0.14"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
