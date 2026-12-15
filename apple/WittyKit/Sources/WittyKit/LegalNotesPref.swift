@@ -13,10 +13,19 @@ public enum LegalNotesPref {
         (try? JSONSerialization.jsonObject(with: ui) as? [String: Any]) ?? [:]
     }
 
+    /// Only a JSON true or false counts: JSONDecoder reads a Bool from those alone on every platform, where
+    /// JSONSerialization's NSNumber would take 0 for false (and CFBoolean isn't there on Linux).
+    private struct Stored: Decodable {
+        let legalNotes: Bool?
+        private enum Keys: String, CodingKey { case legalNotes }
+        init(from decoder: Decoder) throws {
+            legalNotes = try? decoder.container(keyedBy: Keys.self).decode(Bool.self, forKey: .legalNotes)
+        }
+    }
+
     /// Spelled out unless the account says false.
     public static func shown(_ ui: Data) -> Bool {
-        guard let value = whole(ui)[key] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return true }
-        return value.boolValue
+        (try? JSONDecoder().decode(Stored.self, from: ui))?.legalNotes ?? true
     }
 
     /// The whole of /me/ui with the choice made, everything else kept as it was.
