@@ -220,8 +220,9 @@ more, so it's the fallback.
 
 Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, with their reasons:
 
-1. **It's loaded when the app starts, not linked** (`libloading`: `libmpv.so.2`, `libmpv-2.dll`, `libmpv.2.dylib`). Building
-   needs nothing installed. A system without libmpv still runs the app, and when someone plays something it says plainly
+1. **It's loaded when something plays, and let go when it stops, not linked** (`libloading`: `libmpv.so.2`, `libmpv-2.dll`, `libmpv.2.dylib`). Building
+   needs nothing installed. An app that isn't playing doesn't carry it: loaded at start, it took Home from 53 to 98 MB on
+   the low-end PC run. A system without libmpv still runs the app, and when someone plays something it says plainly
    that video needs libmpv. We declare by hand the few C functions we use (`witty-player/src/mpv/api.rs`), so there's
    no binding crate. mpv itself is only started when something is opened and is gone when it stops, so a window with no
    video costs nothing.
@@ -566,6 +567,6 @@ Windows, with Linux and FreeBSD in virtual machines.
 
 **Where builds go:** on the Mac, set `CARGO_TARGET_DIR` to a folder on the WittyDev disk. The packaging scripts follow it.
 
-**Next step:** libmpv, for video on Windows, Linux and FreeBSD. On Windows, start with
+**Next step:** look at libmpv's video on a Windows or Linux screen, then the parity list ([PARITY.md](PARITY.md)). On Windows, start with
 `cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.

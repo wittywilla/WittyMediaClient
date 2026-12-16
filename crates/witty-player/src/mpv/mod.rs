@@ -249,7 +249,8 @@ impl Drop for Session {
 }
 
 pub struct Mpv {
-    api: Arc<Api>,
+    /// Loaded when something is opened and let go when it stops, so an app that isn't playing doesn't carry it.
+    api: Option<Arc<Api>>,
     shared: Arc<Shared>,
     session: Option<Session>,
     muted: bool,
@@ -264,15 +265,15 @@ pub struct Mpv {
 }
 
 impl Mpv {
-    /// Loads libmpv. It says plainly when there isn't one.
+    /// libmpv is loaded when something is played, and says plainly then when there isn't one.
     #[cfg(not(target_vendor = "apple"))]
     pub fn new() -> Result<Self, String> {
-        Self::with(&[])
+        Ok(Self::with(&[]))
     }
 
-    fn with(extra: &[(&'static str, &'static str)]) -> Result<Self, String> {
-        Ok(Self {
-            api: Arc::new(Api::load()?),
+    fn with(extra: &[(&'static str, &'static str)]) -> Self {
+        Self {
+            api: None,
             shared: Arc::default(),
             session: None,
             muted: false,
@@ -281,7 +282,7 @@ impl Mpv {
             drawn: (0, 0),
             pixels: Vec::new(),
             serial: 0,
-        })
+        }
     }
 
     /// Draws mpv's newest picture into `pixels` when there's a new one, or when the size has changed.
@@ -289,7 +290,7 @@ impl Mpv {
         let Some(session) = &self.session else { return };
         let fresh = self.shared.pending.swap(false, Ordering::Acquire);
         // SAFETY: the render context is mpv's, and is only used from this thread.
-        let flags = if fresh { unsafe { (self.api.render_context_update)(session.render) } } else { 0 };
+        let flags = if fresh { unsafe { (session.api.render_context_update)(session.render) } } else { 0 };
         if flags & api::UPDATE_FRAME == 0 && self.drawn == self.size {
             return;
         }
@@ -306,9 +307,9 @@ impl Mpv {
             Param { kind: 0, data: ptr::null_mut() },
         ];
         // SAFETY: the buffer holds `stride` bytes for each of `height` rows, and mpv writes nothing past that.
-        let code = unsafe { (self.api.render_context_render)(session.render, params.as_mut_ptr()) };
+        let code = unsafe { (session.api.render_context_render)(session.render, params.as_mut_ptr()) };
         if code < 0 {
-            log::warn!("mpv couldn't draw: {}", self.api.explain(code));
+            log::warn!("mpv couldn't draw: {}", session.api.explain(code));
             return;
         }
         // The fourth byte of each pixel is padding, and the window needs it opaque.
@@ -332,7 +333,11 @@ impl Player for Mpv {
         options.push(("mute", if self.muted { "yes" } else { "no" }));
         options.push(("start", &begin));
         options.extend(self.extra.iter().copied());
-        let session = Session::start(&self.api, &self.shared, &options)?;
+        let api = match &self.api {
+            Some(api) => api.clone(),
+            None => self.api.insert(Arc::new(Api::load()?)).clone(),
+        };
+        let session = Session::start(&api, &self.shared, &options)?;
         session.command(&["loadfile", url, "replace"]).map_err(|error| format!("libmpv wouldn't open it: {error}"))?;
         self.session = Some(session);
         Ok(())
@@ -373,6 +378,8 @@ impl Player for Mpv {
 
     fn stop(&mut self) {
         self.session = None;
+        self.api = None;
+        self.pixels = Vec::new();
         self.shared.pending.store(false, Ordering::Release);
         self.drawn = (0, 0);
     }
@@ -420,10 +427,10 @@ mod tests {
 
     #[test]
     fn plays_a_test_pattern_to_its_end() {
-        let mut player = match Mpv::with(&[("ao", "null")]) {
-            Ok(player) => player,
-            Err(reason) => return println!("libmpv can't be loaded here, so nothing was played: {reason}"),
-        };
+        if let Err(reason) = Api::load() {
+            return println!("libmpv can't be loaded here, so nothing was played: {reason}");
+        }
+        let mut player = Mpv::with(&[("ao", "null")]);
         player.place(0.0, 0.0, 320.0, 240.0, 1.0);
         player.open(PATTERN, 0.0).unwrap();
 
@@ -486,10 +493,10 @@ mod tests {
 
     #[test]
     fn something_that_isnt_there_fails() {
-        let mut player = match Mpv::with(&[("ao", "null")]) {
-            Ok(player) => player,
-            Err(reason) => return println!("libmpv can't be loaded here, so nothing was played: {reason}"),
-        };
+        if let Err(reason) = Api::load() {
+            return println!("libmpv can't be loaded here, so nothing was played: {reason}");
+        }
+        let mut player = Mpv::with(&[("ao", "null")]);
         player.open("/nowhere/there-is-nothing-here.mkv", 0.0).unwrap();
         wait("it to fail", || player.status().state == State::Failed);
     }
