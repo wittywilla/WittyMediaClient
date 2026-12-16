@@ -182,8 +182,9 @@ fn a_code_signs_in_without_a_password() {
 #[test]
 fn a_wrong_address_says_so() {
     let mut sam = Person::new();
-    // Nothing listens on the port of a server that has gone.
-    let address = Mock::start("127.0.0.1:0", None).unwrap().url();
+    // A port nothing listens on any more.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let address = format!("http://127.0.0.1:{port}");
     sam.type_in("Server address", &address);
     sam.press("Sign in");
     sam.until("what's wrong", |scene| words(scene).iter().any(|said| said.contains("Check the address")));

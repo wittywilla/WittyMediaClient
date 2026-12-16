@@ -4939,6 +4939,7 @@ dependencies = [
 name = "witty-text"
 version = "0.10.0-alpha"
 dependencies = [
+ "fontique",
  "parley",
  "witty-scene",
 ]
