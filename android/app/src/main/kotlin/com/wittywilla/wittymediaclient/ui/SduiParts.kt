@@ -17,6 +17,9 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.runtime.key
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -90,6 +93,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.wittywilla.wittymediaclient.net.CreditRows
 import com.wittywilla.wittymediaclient.net.SduiAction
 import com.wittywilla.wittymediaclient.net.SduiButton
 import com.wittywilla.wittymediaclient.net.SduiControlSpec
@@ -1397,72 +1401,102 @@ object SearchVoice {
 
 // MARK: Credits
 
-// Cast and crew (docs/SDUI.md, Credits; Design 2's item page): the cast as a row of round portraits with the part each
-// played (initials without a photo), ending in "Show all cast"; then the crew as one row of "Job · Name" chips ending in
-// "Show all credits". Either asks for the rest (props.more.url) and the section becomes "Cast and crew by department":
-// the cast, the guest stars, then each department as a heading and its chips. Each person opens their page. On a TV the
-// chip rows scroll sideways under focus; on a phone and tablet they wrap.
-@OptIn(ExperimentalLayoutApi::class)
+// Cast and crew (docs/SDUI.md, Credits): every part of it (the cast, the guest stars, then each crew department) as a
+// heading and one row of the same round person cards, the name and the part played or the job under each, as every
+// client draws it. A cast with nothing else needs no heading of its own under "Cast and crew". Parts that fit side by
+// side share a line, a thin rule between them (net/CreditRows.lines, the web's and Apple's rule too); a part wider than
+// the line has its own row that scrolls sideways, under focus on a TV. The first row ends in "Show all", and a part's
+// "N more" asks for the rest too (props.more.url). With many people, a box finds someone by name, part or job. Each
+// person opens their page.
 @Composable
 fun SduiCredits(view: SduiView, side: Dp) {
     val env = LocalSdui.current
     val scheme = MaterialTheme.colorScheme
     val groups = view.props.objects("groups")
-    var expanded by rememberSaveable(view.id) { mutableStateOf(false) }
     val more = view.props.child("more")
-    fun showAll() {
-        expanded = true
-        if (view.hasMore) env.more(view.id, true)
+    val wide = env.pt(view.cardWidth.takeIf { it > 0 } ?: 140)
+    val ring = if (env.tv) LocalMetrics.current.focusRing else 0.dp
+    val gap = env.pt(if (env.tv) 40 else env.layout.cardGap)
+    val tail = more?.str("label").orEmpty().ifEmpty { "Show all" }
+    var query by rememberSaveable(view.id) { mutableStateOf("") }
+    var askedForAll by rememberSaveable(view.id) { mutableStateOf(false) }
+    val findable = maxOf(view.props.int("total") ?: 0, view.children.size) > CreditRows.FIND_FROM && !view.failed
+    val finding = findable && query.isNotBlank()
+    // Finding asks for everyone first, so no one is missed for not having been sent yet.
+    LaunchedEffect(finding) { if (finding && view.hasMore && !askedForAll) { askedForAll = true; env.more(view.id, true) } }
+    val shown = if (finding) view.children.filter { CreditRows.matches(it.props.str("title"), it.props.str("subtitle"), query) } else view.children
+    fun unsent(id: String): Int {
+        if (finding) return 0
+        val g = groups.firstOrNull { it.str("id") == id } ?: return 0
+        return ((g.int("total") ?: 0) - (g.int("shown") ?: 0)).coerceAtLeast(0)
     }
     @Composable
-    fun Heading(words: String, top: Dp) = Text(
-        words, color = scheme.onSurfaceVariant, fontSize = env.size("caption"), fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = side).padding(top = top, bottom = env.space("xs")).semantics { heading() },
-    )
-    @Composable
-    fun Chip(words: String, spoken: String, key: String, onClick: () -> Unit) = Pressable(
-        onClick, shape = Radius.FULL, fill = scheme.surface, label = spoken, focusKey = key.takeIf { env.tv }, ring = env.tv,
-    ) {
-        Text(words, color = scheme.onBackground, fontSize = env.size("body"), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = if (env.tv) env.pt(24) else 12.dp, vertical = if (env.tv) env.pt(12) else 8.dp))
+    fun PartHeading(row: CreditRows.Row) {
+        if (!row.heading) return
+        Row(Modifier.padding(bottom = env.space("xs")), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(env.space("s"))) {
+            Text(row.label, color = scheme.onSurfaceVariant, fontSize = env.size("caption"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+            val n = unsent(row.id)
+            if (n > 0) Pressable({ env.more(view.id, true) }, shape = Radius.FULL, label = "Show all of ${row.label}", focusKey = (view.id + "~more-" + row.id).takeIf { env.tv }, ring = env.tv) {
+                Text("$n more", color = scheme.onSurfaceVariant, fontSize = env.size("caption"), textDecoration = TextDecoration.Underline, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+            }
+        }
     }
     @Composable
-    fun Chips(label: String, content: @Composable () -> Unit) {
-        if (env.tv) SduiRowScroll {
-            Row(Modifier.remoteRow().fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = side).semantics { contentDescription = label }, horizontalArrangement = Arrangement.spacedBy(env.pt(16))) { content() }
-        } else FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = side).semantics { contentDescription = label },
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { content() }
+    fun ShowAll() = Pressable({ env.more(view.id, true) }, Modifier.width(wide), shape = CircleShape, fill = scheme.surface, label = tail, focusKey = view.id + "~show-all") {
+        Box(Modifier.size(wide), contentAlignment = Alignment.Center) { Text(tail, color = scheme.onSurface, fontSize = env.size("caption"), fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)) }
     }
+    // A part alone on its line: a row that scrolls sideways.
     @Composable
-    fun Person(person: SduiView, withJob: Boolean) {
-        val name = person.props.str("title")
-        val job = person.props.str("subtitle")
-        val words = if (withJob && job.isNotEmpty()) "$job · $name" else name
-        Chip(words, if (job.isEmpty()) name else "$name, $job", person.id) { env.act(person.node.action) }
-    }
-    @Composable
-    fun Portraits(people: List<SduiView>, label: String, tail: String?) {
-        val wide = env.pt(view.cardWidth.takeIf { it > 0 } ?: 140)
-        val ring = if (env.tv) LocalMetrics.current.focusRing else 0.dp
+    fun Portraits(row: CreditRows.Row, people: List<SduiView>) {
+        Box(Modifier.padding(horizontal = side)) { PartHeading(row) }
         SduiRowScroll { LazyRow(
-            (if (env.tv) Modifier.remoteRow() else Modifier).fillMaxWidth().semantics { contentDescription = label },
+            (if (env.tv) Modifier.remoteRow() else Modifier).fillMaxWidth().semantics { contentDescription = row.label },
             contentPadding = PaddingValues(start = (side - ring).coerceAtLeast(0.dp), end = (side - ring).coerceAtLeast(0.dp), top = if (env.tv) env.pt(12) else 0.dp, bottom = if (env.tv) env.pt(12) else 0.dp),
-            horizontalArrangement = Arrangement.spacedBy((env.pt(if (env.tv) 40 else env.layout.cardGap) - ring * 2).coerceAtLeast(0.dp)),
+            horizontalArrangement = Arrangement.spacedBy((gap - ring * 2).coerceAtLeast(0.dp)),
         ) {
             items(people, key = { it.id }, contentType = { "person" }) { person -> SduiCard(person, view, wide) }
-            if (tail != null) item(key = "~show-all-cast", contentType = "show-all") {
-                Pressable(::showAll, Modifier.width(wide), shape = CircleShape, fill = scheme.surface, label = tail, focusKey = view.id + "~show-all-cast") {
-                    Box(Modifier.size(wide), contentAlignment = Alignment.Center) { Text(tail, color = scheme.onSurface, fontSize = env.size("caption"), fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp)) }
+            if (row.showAll) item(key = "~show-all", contentType = "show-all") { ShowAll() }
+        } }
+    }
+    // Parts that fit side by side: it fits by construction, so the line doesn't scroll.
+    @Composable
+    fun SharedLine(line: List<CreditRows.Row>, people: Map<String, List<SduiView>>) {
+        val rule = scheme.outlineVariant
+        Row((if (env.tv) Modifier.remoteRow() else Modifier).padding(horizontal = side), verticalAlignment = Alignment.Top) {
+            line.forEachIndexed { i, row ->
+                if (i > 0) Spacer(Modifier.width(gap))
+                Column(
+                    (if (i > 0) Modifier.drawBehind { drawLine(rule, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) }.padding(start = gap + 1.dp) else Modifier)
+                        .semantics { contentDescription = row.label },
+                ) {
+                    PartHeading(row)
+                    Row(Modifier.padding(vertical = if (env.tv) env.pt(12) else 0.dp), horizontalArrangement = Arrangement.spacedBy((gap - ring * 2).coerceAtLeast(0.dp))) {
+                        people[row.id].orEmpty().forEach { person -> key(person.id) { SduiCard(person, view, wide) } }
+                        if (row.showAll) ShowAll()
+                    }
                 }
             }
-        } }
+        }
     }
 
     Column(Modifier.fillMaxWidth().semantics { contentDescription = view.label.ifEmpty { "Cast and crew" } }) {
-        val title = if (expanded) "Cast and crew by department" else view.props.str("title").ifEmpty { "Cast and crew" }
-        Text(title, color = scheme.onBackground, fontSize = env.size("heading"), fontWeight = FontWeight.SemiBold,
+        Text(view.props.str("title").ifEmpty { "Cast and crew" }, color = scheme.onBackground, fontSize = env.size("heading"), fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = side).padding(bottom = env.space("xs")).semantics { heading() })
+        if (findable) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                label = { Text("Find in the cast and crew", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(WebIcons.Search, null, modifier = Modifier.size(20.dp)) },
+                trailingIcon = if (query.isEmpty()) null else { { IconButton(onClick = { query = "" }) { Icon(WebIcons.Close, contentDescription = "Clear", modifier = Modifier.size(20.dp)) } } },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+                modifier = Modifier.padding(horizontal = side).padding(bottom = env.space("s")).fillMaxWidth().widthIn(max = if (env.tv) env.pt(900) else 420.dp).tvLeavable(),
+            )
+        }
+        if (finding && view.id !in env.loading) {
+            val words = if (shown.isNotEmpty()) "Matches: ${shown.size}" else "No one in the cast and crew matches “${query.trim()}”."
+            Text(words, color = scheme.onSurfaceVariant, fontSize = env.size("caption"),
+                modifier = Modifier.padding(horizontal = side).padding(bottom = env.space("s")).semantics { liveRegion = LiveRegionMode.Polite })
+        }
         when {
             view.deferred -> {
                 LaunchedEffect(view.id) { env.more(view.id, false) }
@@ -1470,37 +1504,16 @@ fun SduiCredits(view: SduiView, side: Dp) {
             }
             view.failed -> SduiFailedLine(view, side)
             view.empty || view.children.isEmpty() -> SduiEmptyLine(view, side)
-            else -> {
-                val byGroup = view.children.groupBy { it.props.str("group") }
-                val order = groups.map { it.str("id") }.ifEmpty { byGroup.keys.toList() }
-                fun isCast(id: String) = groups.firstOrNull { it.str("id") == id }?.str("role")?.let { it == "cast" || it == "guests" } ?: (id == "cast" || id == "guests")
-                fun labelOf(id: String) = groups.firstOrNull { it.str("id") == id }?.str("label").orEmpty().ifEmpty { id.replaceFirstChar { it.uppercase() } }
-                val cast = byGroup["cast"].orEmpty()
-                val crewIds = order.filter { !isCast(it) && byGroup[it].orEmpty().isNotEmpty() }
-                if (!expanded) {
-                    if (cast.isNotEmpty()) Portraits(cast, "Cast", if (view.hasMore) "Show all cast" else null)
-                    val crew = crewIds.flatMap { byGroup[it].orEmpty() }
-                    if (crew.isNotEmpty() || view.hasMore || byGroup.keys.any { it != "cast" }) {
-                        Heading("Crew", env.space("s"))
-                        Chips("Crew") {
-                            crew.forEach { Person(it, withJob = true) }
-                            val words = more?.str("label").orEmpty().ifEmpty { "Show all" }.let { if (it == "Show all") "Show all credits" else it }
-                            Chip(words, words, view.id + "~show-all") { showAll() }
-                        }
-                    }
-                } else {
-                    var first = true
-                    order.forEach { id ->
-                        val people = byGroup[id].orEmpty()
-                        if (people.isEmpty()) return@forEach
-                        if (isCast(id)) {
-                            Heading(labelOf(id), if (first) 0.dp else env.space("s"))
-                            Portraits(people, labelOf(id), null)
-                        } else {
-                            Heading(labelOf(id), if (first) 0.dp else env.space("s"))
-                            Chips(labelOf(id)) { people.forEach { Person(it, withJob = true) } }
-                        }
-                        first = false
+            else -> BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val byGroup = shown.groupBy { it.props.str("group") }
+                val rows = CreditRows.plan(groups.map { it.str("id") to it.str("label") }, shown.map { it.props.str("group") }, view.hasMore && !finding)
+                val room = (maxWidth - side * 2).value
+                val lines = CreditRows.lines(rows.map { it.id to (byGroup[it.id].orEmpty().size + if (it.showAll) 1 else 0) }, room, wide.value, gap.value, gap.value * 2 + 1f)
+                Column {
+                    lines.forEachIndexed { i, ids ->
+                        val line = ids.mapNotNull { id -> rows.firstOrNull { it.id == id } }
+                        if (i > 0) Spacer(Modifier.height(env.space("s")))
+                        if (line.size == 1) Portraits(line[0], byGroup[line[0].id].orEmpty()) else SharedLine(line, byGroup)
                     }
                     if (view.id in env.loading) SduiPlaceholderRow(view, side, 3)
                 }
