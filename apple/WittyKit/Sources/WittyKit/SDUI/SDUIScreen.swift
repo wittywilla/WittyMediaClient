@@ -298,15 +298,21 @@ public struct SDUIScreen: Equatable, Sendable {
                 e.role = "button"
                 let from = parent?.properties ?? [:]
                 var parts: [String] = []
+                // A release on more than one disc: which disc, then its place on it.
+                if let disc = p.whole("disc"), parent != nil, (from.whole("discs") ?? 0) > 1 {
+                    parts.append("Disc \(disc)")
+                }
                 if let number = p.whole("number"), from.flag("showNumbers") != false {
                     parts.append("Track \(number)")
                 }
                 parts.append(p.text("title"))
                 text("title", p.text("title"))
                 lines("title", 1)
-                if from.flag("showArtist") == true {
-                    parts.append(p.text("artist"))
-                    text("subtitle", p.text("artist"))
+                // The song's own artist when it isn't the album's (a guest), whatever showArtist says.
+                let who = from.flag("showArtist") == true ? p.text("artist") : p.text("credit")
+                if !who.isEmpty {
+                    parts.append(who)
+                    text("subtitle", who)
                 }
                 if let seconds = p.whole("durationSec"), from.flag("showDuration") != false {
                     parts.append(SDUIWords.spokenDuration(seconds))
