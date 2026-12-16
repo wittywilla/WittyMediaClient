@@ -139,12 +139,29 @@ struct SDUIPageScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
+            #if os(tvOS)
+            // A page the server keeps for a computer (its `page.tv`) is the card with its address and code, as the
+            // server's own TV mode draws it.
+            if let screen = store.screen, TvLevels.isCard(screen.document.page) {
+                let path = screen.document.page.route ?? place.route ?? ""
+                EditorOnComputerPage(path: path,
+                                     screen: center.catalog.tvLevels?.screen(for: path)
+                                        ?? TvScreenLevel(path: path, level: TvLevel.desktopOnly, title: screen.document.page.title),
+                                     note: center.catalog.tvLevels?.note ?? "")
+            } else if let screen = store.screen {
+                SDUIPageBody(screen: screen, offline: store.offline, customise: canCustomise(screen) ? { customising = true } : nil)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(screen.root.label)
+                    .accessibilityIdentifier("sdui.page." + screen.document.page.id)
+            }
+            #else
             if let screen = store.screen {
                 SDUIPageBody(screen: screen, offline: store.offline, customise: canCustomise(screen) ? { customising = true } : nil)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(screen.root.label)
                     .accessibilityIdentifier("sdui.page." + screen.document.page.id)
             }
+            #endif
         }
     }
 

@@ -68,4 +68,14 @@ final class TvLevelsTests: XCTestCase {
         XCTAssertEqual(read.lines, ["Movies · 2 folders"])
         XCTAssertEqual(read.addresses, [])
     }
+
+    /// A page whose rendered document says `page.tv` desktopOnly is the card on a TV; view and full are drawn.
+    func testAPageTheServerKeepsForAComputerIsTheCard() throws {
+        func page(_ json: String) throws -> SDUIPageInfo { try JSONDecoder().decode(SDUIPageInfo.self, from: Data(json.utf8)) }
+        XCTAssertTrue(TvLevels.isCard(try page(#"{"id":"settings-network","kind":"settings","title":"Network","tv":"desktopOnly"}"#)))
+        XCTAssertFalse(TvLevels.isCard(try page(#"{"id":"settings-about","kind":"settings","title":"About","tv":"view"}"#)))
+        XCTAssertFalse(TvLevels.isCard(try page(#"{"id":"home","kind":"home","title":"Home"}"#)))
+        let kept = try page(#"{"id":"x","kind":"settings","title":"X","tv":"view"}"#)
+        XCTAssertEqual(try JSONDecoder().decode(SDUIPageInfo.self, from: JSONEncoder().encode(kept)).tv, "view")
+    }
 }

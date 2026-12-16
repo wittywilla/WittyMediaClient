@@ -145,9 +145,13 @@ public struct SDUIPageInfo: Codable, Equatable, Sendable {
     public var variant: String?
     /// What the page was opened with, to send again with a refresh.
     public var params: [String: String]?
+    /// How much of the page a television offers (the server's Page.TV, docs/TV-MODE.md): full (nil), view or
+    /// desktopOnly. Only a TV follows it.
+    public var tv: String?
 
     public init(id: String = "", kind: String = "", title: String = "", icon: String? = nil, route: String? = nil,
-                variant: String? = nil, params: [String: String]? = nil) {
+                variant: String? = nil, params: [String: String]? = nil, tv: String? = nil) {
+        self.tv = tv
         self.id = id
         self.kind = kind
         self.title = title
@@ -157,7 +161,7 @@ public struct SDUIPageInfo: Codable, Equatable, Sendable {
         self.params = params
     }
 
-    enum CodingKeys: String, CodingKey { case id, kind, title, icon, route, variant, params }
+    enum CodingKeys: String, CodingKey { case id, kind, title, icon, route, variant, params, tv }
 
     public init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -167,6 +171,7 @@ public struct SDUIPageInfo: Codable, Equatable, Sendable {
         icon = try? box.decodeIfPresent(String.self, forKey: .icon)
         route = try? box.decodeIfPresent(String.self, forKey: .route)
         variant = try? box.decodeIfPresent(String.self, forKey: .variant)
+        tv = try? box.decodeIfPresent(String.self, forKey: .tv)
         // Parameters are text, but a number would do no harm.
         if let loose = try? box.decodeIfPresent([String: JSONValue].self, forKey: .params) {
             var out: [String: String] = [:]
