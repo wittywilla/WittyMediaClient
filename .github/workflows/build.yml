@@ -21,7 +21,7 @@ name: build
 
 on:
   push:
-    branches: [v0.8.0-alpha, master, main, 'v0.*']
+    branches: [testing, nightly, alpha]
   pull_request:
   workflow_dispatch:
 
