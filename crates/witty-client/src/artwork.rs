@@ -76,7 +76,7 @@ pub fn decode(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pixmap>> {
     let fill = (width as f32 / picture.width() as f32).max(height as f32 / picture.height() as f32);
     let picture: DynamicImage = if fill < 1.0 {
         let side = |side: u32| (side as f32 * fill).ceil().max(1.0) as u32;
-        picture.thumbnail_exact(side(picture.width()), side(picture.height()))
+        picture.resize_exact(side(picture.width()), side(picture.height()), image::imageops::FilterType::Triangle)
     } else {
         picture
     };

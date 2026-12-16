@@ -236,6 +236,7 @@ impl Shell {
         for part in words.split_inclusive(['\n', '\r']) {
             let line = part.trim_end_matches(['\n', '\r']);
             if let (Some(field), false) = (self.field(), line.is_empty() || line.chars().any(char::is_control)) {
+                self.wants_keyboard = true;
                 self.tell(Event::Type(field, line.to_owned()), event_loop);
             }
             // On-screen keyboards type their Return key.

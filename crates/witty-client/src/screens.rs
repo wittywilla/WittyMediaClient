@@ -69,7 +69,7 @@ pub fn connect(
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
 
-    form.line("title", "Connect to your server", TextStyle::new(size * 1.7, theme.text).bold(), Role::Heading);
+    form.line("title", "Connect to your server", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
     form.y += size * 1.2;
     for field in fields {
         let label = TextStyle::new(size * 0.85, theme.text_secondary);

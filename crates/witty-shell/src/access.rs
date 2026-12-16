@@ -232,7 +232,6 @@ mod system {
             _: RawWindowHandle,
             requests: super::Requests,
         ) -> Option<Self> {
-            let event_loop = event_loop.cast_ref::<winit::platform::android::ActiveEventLoop>()?;
             let app = event_loop.android_app();
             // SAFETY: both come from the running activity, which outlives the window.
             let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut _) };
