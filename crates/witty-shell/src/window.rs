@@ -20,6 +20,10 @@ use crate::{App, Ask, Event, Viewport};
 const SLOP: f64 = 10.0;
 /// One notch of a mouse wheel, in points.
 const NOTCH: f32 = 60.0;
+/// The height of a TV, in points.
+const TV: f64 = 1080.0;
+/// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
+const OVERSCAN: (f32, f32) = (80.0, 60.0);
 /// How long to wait for a window that wasn't ready to be drawn in.
 const RETRY: Duration = Duration::from_millis(100);
 
@@ -42,6 +46,10 @@ pub fn run(
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     crate::scenes::register();
     let mut builder = EventLoop::builder();
+    #[cfg(not(target_os = "android"))]
+    let tv = cfg!(target_os = "tvos");
+    #[cfg(target_os = "android")]
+    let tv = android.config().ui_mode_type() == ndk::configuration::UiModeType::Television;
     #[cfg(target_os = "android")]
     {
         use winit::platform::android::EventLoopBuilderExtAndroid;
@@ -61,7 +69,8 @@ pub fn run(
         scene: None,
         memory: FocusMemory::default(),
         focused: None,
-        ring: cfg!(target_os = "tvos"),
+        tv,
+        ring: tv,
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
@@ -92,6 +101,7 @@ struct Shell {
     scene: Option<Scene>,
     memory: FocusMemory,
     focused: Option<NodeId>,
+    tv: bool,
     /// Whether focus shows. It does from the first key press until the next tap or click.
     ring: bool,
     modifiers: ModifiersState,
@@ -111,21 +121,32 @@ fn is_field(node: &Node) -> bool {
 }
 
 impl Shell {
+    /// Pixels per point.
+    fn scale(&self) -> f64 {
+        match &self.window {
+            Some(window) if self.tv => (f64::from(window.surface_size().height) / TV).max(0.1),
+            Some(window) => window.scale_factor(),
+            None => 1.0,
+        }
+    }
+
     fn viewport(&self) -> Option<Viewport> {
         let window = self.window.as_ref()?;
-        let scale = window.scale_factor() as f32;
+        let scale = self.scale() as f32;
         let size = window.surface_size();
         let covered = window.safe_area();
         let points = |pixels: u32| pixels as f32 / scale;
+        let (side, end) = if self.tv { OVERSCAN } else { (0.0, 0.0) };
         Some(Viewport {
             size: (points(size.width), points(size.height)),
             scale,
             insets: Insets {
-                top: points(covered.top),
-                right: points(covered.right),
-                bottom: points(covered.bottom),
-                left: points(covered.left),
+                top: points(covered.top).max(end),
+                right: points(covered.right).max(side),
+                bottom: points(covered.bottom).max(end),
+                left: points(covered.left).max(side),
             },
+            tv: self.tv,
         })
     }
 
@@ -162,6 +183,8 @@ impl Shell {
         if !there {
             self.focused = scene.default_focus;
         }
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        crate::presses::take_back(self.app.goes_back());
         self.layout = false;
         self.scene = Some(scene);
         self.type_here();
@@ -265,6 +288,10 @@ impl Shell {
             NamedKey::Tab => self.go(Direction::Next, None, event_loop),
             NamedKey::Enter | NamedKey::Select => self.confirm(event_loop),
             NamedKey::Escape | NamedKey::BrowserBack | NamedKey::GoBack => {
+                #[cfg(target_os = "android")]
+                if !self.app.goes_back() {
+                    return crate::access::leave(event_loop);
+                }
                 self.tell(Event::Back, event_loop);
             }
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
@@ -280,7 +307,7 @@ impl Shell {
     }
 
     fn points(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
-        let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+        let scale = self.scale();
         ((position.x / scale) as f32, (position.y / scale) as f32)
     }
 
@@ -293,7 +320,7 @@ impl Shell {
 
     fn moved(&mut self, position: PhysicalPosition<f64>) {
         self.pointer = position;
-        let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+        let scale = self.scale();
         let Some(press) = self.press.as_mut().filter(|press| press.touch) else { return };
         let far = (position.x - press.start.x).hypot(position.y - press.start.y) > SLOP * scale;
         press.scrolling |= far;
@@ -501,7 +528,7 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::PointerLeft { .. } => self.press = None,
             WindowEvent::MouseWheel { delta, .. } => {
-                let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                let scale = self.scale();
                 let (dx, dy) = match delta {
                     MouseScrollDelta::LineDelta(x, y) => (x * NOTCH, y * NOTCH),
                     MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),

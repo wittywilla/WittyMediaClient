@@ -4831,6 +4831,9 @@ dependencies = [
 name = "witty-player"
 version = "0.10.0-alpha"
 dependencies = [
+ "android-activity",
+ "jni",
+ "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-av-foundation",
@@ -4861,6 +4864,7 @@ dependencies = [
  "accesskit_unix",
  "accesskit_windows",
  "log",
+ "ndk",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit 0.3.2",

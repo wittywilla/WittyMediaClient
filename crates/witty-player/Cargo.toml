@@ -25,5 +25,10 @@ objc2-app-kit = { version = "0.3", features = ["NSView", "NSResponder"] }
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = "0.6"
+jni = { version = "0.22", default-features = false }
+log.workspace = true
+
 [lints]
 workspace = true

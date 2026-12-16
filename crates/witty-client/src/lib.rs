@@ -18,16 +18,23 @@ pub fn start() -> Result<(), String> {
         env_logger::Env::default().default_filter_or("warn,witty_client=info,witty_shell=info"),
     )
     .init();
-    witty_shell::run(TITLE, |waker| Box::new(Client::new(&waker)))
+    witty_shell::run(TITLE, |waker| Box::new(Client::new(&waker, witty_player::new())))
 }
 
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
     android_logger::init_once(
-        android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("WittyMediaClient"),
+        android_logger::Config::default()
+            // `adb shell setprop log.tag.WittyMediaClient DEBUG` shows more.
+            .with_max_level(log::LevelFilter::Debug)
+            .with_filter(
+                android_logger::FilterBuilder::new().parse("warn,witty_client=debug,witty_shell=debug").build(),
+            )
+            .with_tag("WittyMediaClient"),
     );
-    if let Err(error) = witty_shell::run(TITLE, android, |waker| Box::new(Client::new(&waker))) {
+    let player = witty_player::new(android.clone());
+    if let Err(error) = witty_shell::run(TITLE, android, |waker| Box::new(Client::new(&waker, Ok(player)))) {
         log::error!("{error}");
     }
 }

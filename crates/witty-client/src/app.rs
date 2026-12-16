@@ -56,9 +56,14 @@ impl Film {
     }
 }
 
-fn form_for((width, height): (f32, f32)) -> &'static str {
+fn fill(player: &mut dyn Player, viewport: &Viewport) {
+    player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
+}
+
+fn form_for(viewport: &Viewport) -> &'static str {
+    let (width, height) = viewport.size;
     match () {
-        () if cfg!(target_os = "tvos") => "tv",
+        () if viewport.tv => "tv",
         // A phone on its side is still a phone.
         () if width.min(height) < 600.0 => "phone",
         () => "desktop",
@@ -79,14 +84,14 @@ pub struct Client {
     work: Work<Done>,
     player: Option<Box<dyn Player>>,
     muted: bool,
-    /// The window's. `None` until there is one.
-    size: Option<(f32, f32)>,
+    /// `None` until there's a window.
+    viewport: Option<Viewport>,
     /// The kind of page Home was last asked for.
     form: &'static str,
 }
 
 impl Client {
-    pub fn new(waker: &Waker) -> Self {
+    pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>) -> Self {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let mut client = Self {
@@ -99,9 +104,9 @@ impl Client {
             api: None,
             artwork: Artwork::default(),
             work: Work::new(waker),
-            player: witty_player::new().map_err(|error| log::warn!("{error}")).ok(),
+            player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
-            size: None,
+            viewport: None,
             form: "",
         };
         if !client.password.is_empty() {
@@ -128,8 +133,8 @@ impl Client {
 
     /// Asks for Home if it isn't the one for this window: there's none yet, or the window now has another shape.
     fn ask_for_home(&mut self) {
-        let (Some(api), Some(size)) = (self.api.clone(), self.size) else { return };
-        let form = form_for(size);
+        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
+        let (form, size) = (form_for(&viewport), viewport.size);
         if self.form == form {
             return;
         }
@@ -173,8 +178,9 @@ impl Client {
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
-                let (width, height) = self.size.unwrap_or_default();
-                player.place(0.0, 0.0, width.into(), height.into());
+                if let Some(viewport) = &self.viewport {
+                    fill(player.as_mut(), viewport);
+                }
                 player.open(&playback.url, playback.start_at_sec)
             }
             None => Err("This version of the app can't play video here yet.".into()),
@@ -324,7 +330,7 @@ impl App for Client {
     }
 
     fn scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene {
-        self.size = Some(viewport.size);
+        self.viewport = Some(*viewport);
         self.ask_for_home();
         match &self.screen {
             Screen::Connect { problem, busy } => {
@@ -340,7 +346,7 @@ impl App for Client {
             Screen::Page(page) => sdui::layout(page, viewport.size, viewport.insets, &self.theme, text),
             Screen::Player(film) => {
                 if let Some(player) = &mut self.player {
-                    player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into());
+                    fill(player.as_mut(), viewport);
                 }
                 let state = film.status.state;
                 let playing = Playing {
@@ -411,6 +417,10 @@ impl App for Client {
         }
         ask.refresh();
         true
+    }
+
+    fn goes_back(&self) -> bool {
+        matches!(self.screen, Screen::Player(_) | Screen::Message(_))
     }
 
     fn wake(&mut self, ask: &mut Ask) {

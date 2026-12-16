@@ -58,6 +58,8 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
 }
 
 pub use system::Adapter;
+#[cfg(target_os = "android")]
+pub use system::leave;
 
 /// What screen readers ask for, kept until the window's thread gets to it.
 #[derive(Clone)]
@@ -225,6 +227,25 @@ mod system {
     use winit::platform::android::ActiveEventLoopExtAndroid;
 
     pub struct Adapter(InjectingAdapter);
+
+    /// Goes to the home screen, and leaves the app as it is for when someone comes back.
+    pub fn leave(event_loop: &dyn winit::event_loop::ActiveEventLoop) {
+        let app = event_loop.android_app();
+        // SAFETY: both come from the running activity, which outlives the window.
+        let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr() as *mut _) };
+        let left = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr() as *mut _) };
+            let whatever_is_on_top = [jni::JValue::Bool(true)];
+            let name = jni_str!(jni = jni, "moveTaskToBack");
+            let left = env.call_method(&activity, name, jni_sig!(jni = jni, "(Z)Z"), &whatever_is_on_top);
+            // It isn't ours to let go of.
+            let _ = activity.into_raw();
+            left.map(drop)
+        });
+        if let Err(error) = left {
+            log::error!("Couldn't leave the app: {error}");
+        }
+    }
 
     impl Adapter {
         pub fn new(

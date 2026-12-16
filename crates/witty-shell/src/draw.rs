@@ -126,10 +126,12 @@ impl WithGpu {
             .into_iter()
             .find(|format| can.formats.contains(format))
             .ok_or("no colour format that works")?;
-        let alpha_mode = [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied]
-            .into_iter()
-            .find(|mode| can.alpha_modes.contains(mode))
-            .unwrap_or(CompositeAlphaMode::Auto);
+        // Video goes under the window's drawing, so it has to let what's below show.
+        let alpha_mode =
+            [CompositeAlphaMode::PreMultiplied, CompositeAlphaMode::PostMultiplied, CompositeAlphaMode::Inherit]
+                .into_iter()
+                .find(|mode| can.alpha_modes.contains(mode))
+                .unwrap_or(CompositeAlphaMode::Auto);
         let size = window.surface_size();
         let config = wgpu::SurfaceConfiguration {
             usage: TextureUsages::RENDER_ATTACHMENT,

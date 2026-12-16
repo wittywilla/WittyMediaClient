@@ -1,7 +1,9 @@
 //! One interface for playing, whichever engine does it. See docs/RUST-REBUILD.md, "Video and audio".
 //!
-//! Apple's AVPlayer is built. Android's Media3 and libmpv aren't yet, and [`new`] says so there.
+//! Apple's AVPlayer and Android's MediaPlayer are built. libmpv isn't yet, and [`new`] says so there.
 
+#[cfg(target_os = "android")]
+mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
 
@@ -34,8 +36,8 @@ pub trait Player {
     /// Opens an address and plays it from `start` seconds.
     fn open(&mut self, url: &str, start: f64) -> Result<(), String>;
 
-    /// Where in the window the picture goes: x, y, width and height, in points.
-    fn place(&mut self, x: f64, y: f64, width: f64, height: f64);
+    /// Where in the window the picture goes: x, y, width and height, in points of `scale` pixels.
+    fn place(&mut self, x: f64, y: f64, width: f64, height: f64, scale: f64);
 
     fn play(&mut self);
     fn pause(&mut self);
@@ -49,9 +51,16 @@ pub trait Player {
 }
 
 /// This system's player.
+#[cfg(not(target_os = "android"))]
 pub fn new() -> Result<Box<dyn Player>, String> {
     #[cfg(target_vendor = "apple")]
     return apple::Apple::new().map(|player| Box::new(player) as Box<dyn Player>);
     #[cfg(not(target_vendor = "apple"))]
     Err("This version of the app can't play video here yet.".into())
+}
+
+/// This system's player.
+#[cfg(target_os = "android")]
+pub fn new(app: android_activity::AndroidApp) -> Box<dyn Player> {
+    Box::new(android::Android::new(app))
 }

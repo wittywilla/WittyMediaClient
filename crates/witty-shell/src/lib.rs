@@ -30,6 +30,8 @@ pub struct Viewport {
     pub scale: f32,
     /// What the system covers at each edge.
     pub insets: Insets,
+    /// A television, watched from across the room. Every TV is 1080 points high, so all of them look the same.
+    pub tv: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +98,9 @@ pub trait App {
 
     /// Returns whether the app took it. What it doesn't take, the shell may use.
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool;
+
+    /// Whether [`Event::Back`] would do something now. When it wouldn't, Back leaves the app, as the system wants.
+    fn goes_back(&self) -> bool;
 
     /// Another thread called [`Waker::wake`], or the time from [`App::alarm`] has come.
     fn wake(&mut self, ask: &mut Ask);

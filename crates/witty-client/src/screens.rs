@@ -197,7 +197,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     for (order, (key, words, spoken, rect, action, fill, color)) in (1..).zip(buttons) {
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
         let node = scene.push(key, rect, None, paint);
-        node.focus = Some(Focus { order, group: None });
+        // Left and right move along the row, and up goes to Back.
+        let group = (action != Action::Back).then(|| "player/row".to_owned());
+        node.focus = Some(Focus { order, group });
         node.action = Some(action);
         node.access = Some(Access::new(Role::Button, spoken));
         let style = TextStyle::new(size, color).bold().centered();

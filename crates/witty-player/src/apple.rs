@@ -94,7 +94,7 @@ impl Player for Apple {
         Ok(())
     }
 
-    fn place(&mut self, x: f64, y: f64, width: f64, height: f64) {
+    fn place(&mut self, x: f64, y: f64, width: f64, height: f64, _: f64) {
         let Some(window) = &self.window else { return };
         let y = if self.flipped { y } else { window.bounds().size.height - y - height };
         // The system would glide it there otherwise, behind a window that has already changed.

@@ -33,7 +33,7 @@ and Kotlin apps. For the owner, and for the sessions building the client, the se
 | Question | Decision |
 |---|---|
 | UI toolkit | **No widget framework.** A thin shell of our own on `winit` (windows and input), `vello_hybrid` on `wgpu` (drawing with the GPU), `vello_cpu` (drawing without one), `parley` (text) and AccessKit (screen readers) |
-| Who lays pages out | The SDUI SDK's `witty-sdui` crate makes a *scene*: positioned boxes, text, pictures, focus and accessibility. The app paints it. The app's own screens make the same kind of scene |
+| Who lays pages out | The SDUI SDK's `witty-screens` crate makes a *scene*: positioned boxes, text, pictures, focus and accessibility. The app paints it. The app's own screens make the same kind of scene |
 | Playback | **Two engines behind one interface.** The system's player on Apple and Android where it can play the file; libmpv (LGPL build) on Windows, Linux and FreeBSD, and everywhere else for what the system can't play. Our own controls and subtitles over both, so both look the same |
 | Networking | `witty-client-api`, generated from the server's OpenAPI, over HTTPS or peer to peer |
 | Platform code | Rust wherever the system can be called from Rust. Small pieces of Kotlin and Swift only where the system demands a class or an extension written in them |
@@ -87,7 +87,7 @@ function**, so the picture is the same. Tests draw this way too.
 witty-client      the app: screens, navigation, sign-in, the queue, settings
   ├─ witty-shell     window, input, focus, accessibility, when to draw
   │    └─ witty-paint    scene → pixels, on the GPU or in memory
-  ├─ witty-sdui      page → scene (SDUI SDK, from the WittyModule repository)
+  ├─ witty-screens      page → scene (SDUI SDK, from the WittyModule repository)
   ├─ witty-player    one interface, two engines, subtitles, audio focus
   └─ witty-client-api  typed calls (from the WittyMediaServer repository)
 witty-scene       what a screen is: the types all of the above share
@@ -101,7 +101,7 @@ witty-mock-server a made-up server for tests, with made-up titles
 | `witty-shell` | The server, pages and playback. Studio uses it for its window |
 | `witty-player` | Pages. It's given an address and a surface |
 
-`witty-scene` holds a stand-in for `witty-sdui` until that crate is pushed. The boundary was agreed with the SDUI SDK
+`witty-scene` holds a stand-in for `witty-screens` until that crate is pushed. The boundary was agreed with the SDUI SDK
 session in both directions.
 
 **Threads.** The window thread draws and handles input, and never waits for anything. Network, picture decoding and files
@@ -214,7 +214,7 @@ more, so it's the fallback.
 
 ## Server-driven pages
 
-`witty-sdui` owns the document, the catalogue, the checks and the layout. The app owns drawing, input and playing.
+`witty-screens` owns the document, the catalogue, the checks and the layout. The app owns drawing, input and playing.
 
 | The app gives | The crate gives back |
 |---|---|
@@ -373,6 +373,9 @@ The owner has said the app may improve on today's, not only copy it. Each change
 |---|---|
 | The hero shows one title and never takes more than 72% of the window's height | The top of the next row is always in sight, so it's plain there's more below. And no picture carousel runs while the app is idle |
 | One focus ring everywhere, in place of cards that grow | It's clear from a sofa, costs no layout, and works without a GPU |
+| The player has Pause, −10 s, +10 s and Back as plain buttons | They work the same by touch, mouse, remote and screen reader |
+| The sign-in form sits high on the screen | The on-screen keyboard doesn't cover it |
+| Every TV is 1920×1080 points, with a safe edge | Android TV and Apple TV look the same, and nothing is cut off |
 | The page's buttons name their title to a screen reader ("Play, Film 1") | "Play" alone, read out of context, says nothing |
 
 Changes that touch SDUI components are agreed with the SDUI SDK session first.
@@ -385,7 +388,7 @@ No app is kept beside its replacement. Each step ends with a deletion.
 |---|---|---|---|
 | **C0** | Workspace, painter, shell, mock server, CI | Home draws on desktop, Android, iOS and tvOS | |
 | **C1** | Sign-in and pairing, identity, secure storage, finding servers | The connection cases pass; a code signs a TV in | `shared/connect` |
-| **C2** | `witty-sdui` and `witty-client-api` in, navigation, libraries, search, settings | The conformance suite passes | The stand-ins in `witty-scene` and `witty-client` |
+| **C2** | `witty-screens` and `witty-client-api` in, navigation, libraries, search, settings | The conformance suite passes | The stand-ins in `witty-scene` and `witty-client` |
 | **C3** | The player: both engines, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
 | **C4** | Desktop complete: discs, books, photos, module views, packages | At least what the desktop app does today | `desktop/` |
 | **C5** | Android complete: media session, TV launcher, text entry | At least what the Android app does today | `android/`, but for the shim |
@@ -421,12 +424,40 @@ C4, C5 and C6 can run at the same time, one session each.
 
 ## What's built
 
+Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
+
 | | State |
 |---|---|
-| The stack compiling for macOS, iOS simulator, tvOS device and tvOS simulator | Checked 2026-12-15 |
-| `witty-scene`: scene, focus rules, scrolling, and a stand-in for Home from SDUI | Tests pass |
-| `witty-paint`: one painter for GPU and memory | The in-memory one draws Home at desktop, TV and phone sizes. The GPU one compiles |
-| Everything else | Not built yet |
+| iPhone simulator (iOS 27.2) | Sign-in by typing, Home, scrolling, video under the controls, pause, seek, progress saved |
+| Apple TV simulator | Home, the remote, video, Back. Not run again since the last change to Back and focus, only built |
+| Android phone emulator | Sign-in, Home, video under the controls, pause, Back, leaving the app and coming back |
+| Android TV emulator | Sign-in, Home, the remote, video, seeking along the row of buttons |
+| macOS | Signs in and gets Home. **Its window and video haven't been looked at**: the screen was locked |
+| Windows, Linux, FreeBSD | Never built or run. No video engine yet: libmpv comes next |
+| CI, with the budgets | Not written |
+| `witty-screens`, `witty-client-api` | Not connected. Stand-ins are in `witty-scene` and `witty-client` |
+| Screen readers | The tree is tested in memory. Not tried on any device, and tvOS has no adapter |
+| 32-bit Android | Not built: run `rustup target add armv7-linux-androideabi` in this folder first |
+
+Measured on emulators and simulators on a fast Mac, so not proof for the [reference devices](#the-devices-we-design-for):
+
+| | Memory on Home | CPU while idle | First frame |
+|---|---|---|---|
+| iPhone | 26 to 29 MB, 47 MB playing | 0.01 s in 20 s | |
+| Apple TV | 28 MB | 0.01 s in 15 s | |
+| Android phone | 52 MB | None in 15 s | 0.7 to 2.7 s |
+| Android TV | 54 MB, playing | None in 10 s | 0.2 s |
+
+The Android package is 19 MB for one processor.
+
+### What we learned
+
+- **iOS and tvOS 27 close an app that doesn't use scenes**, and winit doesn't. `witty-shell/src/scenes.rs` does it.
+- **Each picture is its own GPU texture.** Vello's shared atlas took 64 MB at a time, and panics when full.
+- **Android skips our drawing over a video** unless a view is there, so an empty one covers it.
+- **Android's MediaPlayer is a first engine.** At the end of a film it can say it's back at the start. Media3 replaces it.
+- **NativeActivity handles on-screen keyboards badly.** Only key presses were tried. The system's own field is needed.
+- **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.
 
 ## Windows handoff
 
@@ -455,4 +486,5 @@ $env:WITTY_SNAPSHOTS = "$env:TEMP"; cargo test -p witty-paint
 **Only on a Mac:** building or running for iPhone, iPad, Apple TV and macOS, and AVPlayer. Everything else can be done on
 Windows, with Linux and FreeBSD in virtual machines.
 
-**Next step:** see [What's built](#whats-built), then the first unfinished step in [Moving over](#moving-over).
+**Next step:** connect `witty-screens` (WittyModule, `sdk/sdui-0.10`), write CI with the budgets, then libmpv. On Windows, start with
+`cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has never been tried there. Then the first unfinished step in [Moving over](#moving-over).

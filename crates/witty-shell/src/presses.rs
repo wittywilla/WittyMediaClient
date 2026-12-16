@@ -27,6 +27,7 @@ thread_local! {
     static PRESSED: RefCell<Vec<NamedKey>> = const { RefCell::new(Vec::new()) };
     /// Recognisers don't keep their target alive.
     static TARGETS: RefCell<Vec<Retained<Target>>> = const { RefCell::new(Vec::new()) };
+    static BACK: RefCell<Option<Retained<UITapGestureRecognizer>>> = const { RefCell::new(None) };
 }
 
 struct Button {
@@ -54,6 +55,15 @@ pub fn take() -> Vec<NamedKey> {
     PRESSED.take()
 }
 
+/// Whether the app takes the Menu button. When it doesn't, the system leaves the app, which Apple requires.
+pub fn take_back(takes: bool) {
+    BACK.with_borrow(|back| {
+        if let Some(back) = back.as_ref().filter(|back| back.isEnabled() != takes) {
+            back.setEnabled(takes);
+        }
+    });
+}
+
 pub fn listen(window: RawWindowHandle, waker: Waker) {
     let (RawWindowHandle::UiKit(handle), Some(main)) = (window, MainThreadMarker::new()) else { return };
     // SAFETY: winit's view, which is alive while its window is, on the main thread.
@@ -74,6 +84,9 @@ pub fn listen(window: RawWindowHandle, waker: Waker) {
         // Only presses: touches are winit's.
         recogniser.setAllowedTouchTypes(&NSArray::new());
         view.addGestureRecognizer(&recogniser);
+        if key == NamedKey::GoBack {
+            BACK.set(Some(recogniser));
+        }
         TARGETS.with_borrow_mut(|targets| targets.push(target));
     }
 }

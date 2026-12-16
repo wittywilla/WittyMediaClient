@@ -10,12 +10,14 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
-    <!-- A server at home usually has no certificate, so plain addresses have to work. -->
+    <!-- A server at home usually has no certificate, so plain addresses have to work.
+         Back arrives as a key, which is how a native window hears about it. -->
     <application
         android:hasCode="false"
         android:label="WittyMediaClient"
         android:usesCleartextTraffic="true"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false">
         <activity
             android:name="android.app.NativeActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
