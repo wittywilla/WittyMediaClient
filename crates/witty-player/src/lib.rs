@@ -1,11 +1,15 @@
 //! One interface for playing, whichever engine does it. See docs/RUST-REBUILD.md, "Video and audio".
 //!
-//! Apple's AVPlayer and Android's MediaPlayer are built. libmpv isn't yet, and [`new`] says so there.
+//! Apple's AVPlayer and Android's MediaPlayer are built. Everywhere else, which is Windows, Linux and FreeBSD, libmpv
+//! plays, and draws each picture into memory for the window to put under the controls.
 
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_vendor = "apple")]
 mod apple;
+// Apple has AVPlayer, so there it's only built to be tested.
+#[cfg(any(all(not(target_os = "android"), not(target_vendor = "apple")), all(test, target_vendor = "apple")))]
+mod mpv;
 
 use raw_window_handle::RawWindowHandle;
 
@@ -28,6 +32,17 @@ pub enum State {
     Failed,
 }
 
+/// A picture an engine drew into memory, for the window to draw.
+#[derive(Clone, Copy, Debug)]
+pub struct Frame<'a> {
+    pub width: u32,
+    pub height: u32,
+    /// 8-bit RGBA, rows one after the other with no gaps, and always opaque.
+    pub pixels: &'a [u8],
+    /// Changes whenever the picture does, so the window knows when to send it to the GPU again.
+    pub serial: u64,
+}
+
 /// Used from the window's thread only.
 pub trait Player {
     /// Puts the picture under everything the window draws.
@@ -48,6 +63,21 @@ pub trait Player {
     fn stop(&mut self);
 
     fn status(&self) -> Status;
+
+    /// Called once, with what wakes the window from any thread. An engine that draws into memory calls it each time
+    /// there's a new picture or something to read from [`Player::status`]. The others have no use for it.
+    fn wake_with(&mut self, _wake: Box<dyn Fn() + Send + Sync>) {}
+
+    /// Whether a new picture is waiting, so the window should draw. Costs nothing, and is only asked from the window.
+    fn waiting(&self) -> bool {
+        false
+    }
+
+    /// The newest picture, at the size [`Player::place`] gave, when this engine draws into memory. The others show
+    /// their picture under the window themselves, and return `None`.
+    fn frame(&mut self) -> Option<Frame<'_>> {
+        None
+    }
 }
 
 /// This system's player.
@@ -56,7 +86,7 @@ pub fn new() -> Result<Box<dyn Player>, String> {
     #[cfg(target_vendor = "apple")]
     return apple::Apple::new().map(|player| Box::new(player) as Box<dyn Player>);
     #[cfg(not(target_vendor = "apple"))]
-    Err("This version of the app can't play video here yet.".into())
+    return mpv::Mpv::new().map(|player| Box::new(player) as Box<dyn Player>);
 }
 
 /// This system's player.

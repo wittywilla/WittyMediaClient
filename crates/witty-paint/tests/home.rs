@@ -24,7 +24,8 @@ fn home_draws_at_every_size() {
         assert!(scene.nodes.len() > 20, "{name} has only {} nodes", scene.nodes.len());
         let focused = scene.default_focus;
         assert!(focused.is_some(), "{name} has nowhere for focus to start");
-        let pixels = render(&scene, scale, Marks { focused, ..Marks::default() }, &mut text, &Pictures::default());
+        let pixels =
+            render(&scene, scale, Marks { focused, ..Marks::default() }, &mut text, &Pictures::default(), None);
         assert_eq!(f32::from(pixels.width()), size.0 * scale);
         if let Some(folder) = std::env::var_os("WITTY_SNAPSHOTS") {
             let path = std::path::Path::new(&folder).join(format!("home-{name}.png"));

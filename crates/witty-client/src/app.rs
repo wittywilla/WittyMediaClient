@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::types::{FormFactor, Pairing, Playback};
 use witty_page::{Page, Space, app_theme};
-use witty_paint::{Pictures, Pixmap, Text};
+use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Scene, Theme};
 use witty_screens::{Document, SectionItems};
@@ -107,6 +107,8 @@ pub struct Client {
     artwork: Artwork,
     work: Work<Done>,
     player: Option<Box<dyn Player>>,
+    /// Why there's no player, to say when someone wants to play.
+    no_player: String,
     muted: bool,
     /// `None` until there's a window.
     viewport: Option<Viewport>,
@@ -136,12 +138,18 @@ impl Client {
             api: None,
             artwork: Artwork::default(),
             work: Work::new(waker),
+            no_player: player.as_ref().err().cloned().unwrap_or_default(),
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             viewport: None,
             form: None,
             tv: false,
         };
+        if let Some(player) = &mut client.player {
+            // An engine that draws into memory wakes the window for each new picture.
+            let waker = waker.clone();
+            player.wake_with(Box::new(move || waker.wake()));
+        }
         if !client.password.is_empty() {
             client.sign_in();
         }
@@ -264,7 +272,7 @@ impl Client {
                 }
                 player.open(playback.url.expose(), playback.position_ms as f64 / 1000.0)
             }
-            None => Err("This version of the app can't play video here yet.".into()),
+            None => Err(self.no_player.clone()),
         };
         let now = Instant::now();
         self.open(match opened {
@@ -415,6 +423,17 @@ impl App for Client {
 
     fn pictures(&mut self) -> &mut Pictures {
         &mut self.artwork.pictures
+    }
+
+    fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        let playing = matches!(self.screen, Screen::Player(_));
+        let video = self.player.as_mut().filter(|_| playing).and_then(|player| player.frame()).map(|frame| Video {
+            width: frame.width,
+            height: frame.height,
+            pixels: frame.pixels,
+            serial: frame.serial,
+        });
+        (&mut self.artwork.pictures, video)
     }
 
     fn showing(&mut self, url: &str, width: u32, height: u32) {
@@ -575,6 +594,10 @@ impl App for Client {
             self.finish(done, ask);
         }
         self.claim();
+        // Only when mpv says there's a new picture: a film that's paused, or isn't there, draws nothing.
+        if self.player.as_ref().is_some_and(|player| player.waiting()) {
+            ask.redraw();
+        }
         if let Screen::Player(film) = &self.screen {
             let (before, shown) = (film.next_tick, film.controls_until.is_some());
             self.tick();

@@ -41,6 +41,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # So the player's test plays a test pattern for real. Windows and macOS have none here, and that test says so.
+      - name: libmpv
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --check
@@ -62,7 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2
       - run: cargo build --locked --release -p witty-client -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:

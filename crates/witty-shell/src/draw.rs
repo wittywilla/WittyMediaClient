@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use wgpu::{CompositeAlphaMode, CurrentSurfaceTexture, PresentMode, TextureFormat, TextureUsages};
 use winit::window::Window;
-use witty_paint::{Gpu, Marks, Pictures, Text};
+use witty_paint::{Gpu, Marks, Pictures, Text, Video};
 use witty_scene::Scene;
 
 type Shared = Arc<dyn Window>;
@@ -58,7 +58,8 @@ impl Drawing {
         }
     }
 
-    /// Draws a scene.
+    /// Draws a scene, and the film's newest picture where the scene has its video.
+    #[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the window")]
     pub fn draw(
         &mut self,
         window: &Shared,
@@ -67,16 +68,17 @@ impl Drawing {
         marks: Marks,
         text: &mut Text,
         pictures: &mut Pictures,
+        video: Option<Video<'_>>,
     ) -> Result<Drawn, String> {
         let size = window.surface_size();
         let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
             return Ok(Drawn::OutOfSight);
         };
         match self {
-            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures),
+            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video),
             Self::Memory(surface) => {
                 surface.resize(width, height).map_err(|error| error.to_string())?;
-                let picture = witty_paint::render(scene, scale, marks, text, pictures);
+                let picture = witty_paint::render(scene, scale, marks, text, pictures, video);
                 let mut buffer = surface.buffer_mut().map_err(|error| error.to_string())?;
                 let across = width.get() as usize;
                 let rows = picture.data().chunks(usize::from(picture.width()));
@@ -158,6 +160,7 @@ impl WithGpu {
         marks: Marks,
         text: &mut Text,
         pictures: &mut Pictures,
+        video: Option<Video<'_>>,
     ) -> Result<Drawn, String> {
         if (self.config.width, self.config.height) != (width, height) {
             (self.config.width, self.config.height) = (width, height);
@@ -183,8 +186,18 @@ impl WithGpu {
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more =
-            self.painter.render(scene, scale, marks, text, pictures, &self.device, &self.queue, &mut encoder, &view)?;
+        let more = self.painter.render(
+            scene,
+            scale,
+            marks,
+            text,
+            pictures,
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            &view,
+            video,
+        )?;
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
         frame.present();

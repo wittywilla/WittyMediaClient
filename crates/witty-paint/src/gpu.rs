@@ -4,12 +4,12 @@ use vello_common::TextureId;
 use vello_cpu::Pixmap;
 use vello_hybrid::{RenderSettings, RenderSize, RenderTargetConfig, Renderer, Resources, TextureBindings};
 use wgpu::{
-    CommandEncoder, Device, Extent3d, Queue, TexelCopyBufferLayout, TextureDescriptor, TextureDimension, TextureFormat,
-    TextureUsages, TextureView, TextureViewDescriptor,
+    CommandEncoder, Device, Extent3d, Queue, TexelCopyBufferLayout, Texture, TextureDescriptor, TextureDimension,
+    TextureFormat, TextureUsages, TextureView, TextureViewDescriptor,
 };
 use witty_scene::{Paint, Scene};
 
-use crate::{Marks, Pictures, Text, canvas, paint, pixels};
+use crate::{Marks, Pictures, Text, Video, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
 const UPLOADS_A_FRAME: usize = 4;
@@ -20,8 +20,18 @@ pub struct Gpu {
     resources: Resources,
     context: Option<vello_hybrid::Scene>,
     uploaded: HashMap<String, Uploaded>,
+    video: Option<Film>,
     bindings: TextureBindings,
     next: u64,
+}
+
+/// The film's picture, which is one texture that each new frame is written into, never a new one.
+struct Film {
+    id: TextureId,
+    texture: Texture,
+    width: u32,
+    height: u32,
+    serial: u64,
 }
 
 /// A picture the GPU has.
@@ -38,7 +48,15 @@ impl Gpu {
         settings.memory_settings.image_atlas_config.atlas_size = (1024, 1024);
         let target = RenderTargetConfig { format, width, height };
         let (renderer, resources) = Renderer::new_with(device, &target, settings);
-        Self { renderer, resources, context: None, uploaded: HashMap::new(), bindings: TextureBindings::new(), next: 0 }
+        Self {
+            renderer,
+            resources,
+            context: None,
+            uploaded: HashMap::new(),
+            video: None,
+            bindings: TextureBindings::new(),
+            next: 0,
+        }
     }
 
     /// Draws a scene. Returns whether it has to be drawn again, because pictures are still on their way to the GPU.
@@ -54,8 +72,10 @@ impl Gpu {
         queue: &Queue,
         encoder: &mut CommandEncoder,
         view: &TextureView,
+        video: Option<Video<'_>>,
     ) -> Result<bool, String> {
         let more = self.upload(scene, pictures, device, queue);
+        self.upload_video(video, device, queue);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
             Some(context) if (context.width(), context.height()) == (width, height) => {
@@ -64,8 +84,10 @@ impl Gpu {
             }
             other => other.insert(vello_hybrid::Scene::new(width, height)),
         };
-        let mut canvas = canvas::Hybrid { context, resources: &mut self.resources, uploaded: &self.uploaded };
-        paint(&mut canvas, scene, scale, marks, text, pictures);
+        let film = self.video.as_ref().map(|film| (film.id, film.width as u16, film.height as u16));
+        let mut canvas =
+            canvas::Hybrid { context, resources: &mut self.resources, uploaded: &self.uploaded, video: film };
+        paint(&mut canvas, scene, scale, marks, text, pictures, video);
 
         let size = RenderSize { width: width.into(), height: height.into() };
         let context = self.context.as_ref().expect("made above");
@@ -73,6 +95,31 @@ impl Gpu {
             .render(context, &mut self.resources, device, queue, encoder, &size, view, &self.bindings)
             .map_err(|error| format!("The screen couldn't be drawn: {error}"))?;
         Ok(more)
+    }
+
+    /// Writes the film's newest frame into its texture, which is made again only when the size changes.
+    fn upload_video(&mut self, video: Option<Video<'_>>, device: &Device, queue: &Queue) {
+        let Some(video) = video.filter(|video| (1..=u32::from(u16::MAX)).contains(&video.width.max(video.height)))
+        else {
+            if let Some(film) = self.video.take() {
+                self.bindings.remove(film.id);
+            }
+            return;
+        };
+        if self.video.as_ref().is_none_or(|film| (film.width, film.height) != (video.width, video.height)) {
+            if let Some(film) = self.video.take() {
+                self.bindings.remove(film.id);
+            }
+            self.next += 1;
+            let id = TextureId(self.next);
+            let texture = create(device, video.width, video.height);
+            self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
+            self.video = Some(Film { id, texture, width: video.width, height: video.height, serial: 0 });
+        }
+        if let Some(film) = self.video.as_mut().filter(|film| film.serial != video.serial) {
+            write(queue, &film.texture, video.width, video.height, video.pixels);
+            film.serial = video.serial;
+        }
     }
 
     /// Sends pictures that are on the screen to the GPU, and drops those the app no longer keeps.
@@ -112,18 +159,27 @@ impl Gpu {
 }
 
 fn texture(picture: &Pixmap, device: &Device, queue: &Queue) -> TextureView {
-    let size = Extent3d { width: picture.width().into(), height: picture.height().into(), depth_or_array_layers: 1 };
-    let texture = device.create_texture(&TextureDescriptor {
+    let (width, height) = (picture.width().into(), picture.height().into());
+    let texture = create(device, width, height);
+    write(queue, &texture, width, height, picture.data_as_u8_slice());
+    texture.create_view(&TextureViewDescriptor::default())
+}
+
+fn create(device: &Device, width: u32, height: u32) -> Texture {
+    device.create_texture(&TextureDescriptor {
         label: None,
-        size,
+        size: Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
         format: TextureFormat::Rgba8Unorm,
         usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
         view_formats: &[],
-    });
-    let rows = TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.width * 4), rows_per_image: None };
-    queue.write_texture(texture.as_image_copy(), picture.data_as_u8_slice(), rows, size);
-    texture.create_view(&TextureViewDescriptor::default())
+    })
+}
+
+fn write(queue: &Queue, texture: &Texture, width: u32, height: u32, pixels: &[u8]) {
+    let size = Extent3d { width, height, depth_or_array_layers: 1 };
+    let rows = TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(width * 4), rows_per_image: None };
+    queue.write_texture(texture.as_image_copy(), pixels, rows, size);
 }

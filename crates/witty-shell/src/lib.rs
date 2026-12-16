@@ -15,7 +15,7 @@ mod window;
 
 use std::time::Instant;
 
-use witty_paint::{Pictures, Text};
+use witty_paint::{Pictures, Text, Video};
 use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 
 pub use raw_window_handle::RawWindowHandle;
@@ -70,7 +70,7 @@ impl Ask {
         self.layout = true;
     }
 
-    /// Only a picture arrived: draw the same scene again.
+    /// Only a picture arrived, or a frame of the film: draw the same scene again.
     pub fn redraw(&mut self) {
         self.redraw = true;
     }
@@ -104,6 +104,11 @@ pub trait App {
     }
 
     fn pictures(&mut self) -> &mut Pictures;
+
+    /// What the window draws from: the pictures, and the film's newest frame when an engine draws into memory.
+    fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        (self.pictures(), None)
+    }
 
     /// A picture is on the screen, or nearly, at this many pixels. Called on every frame it's there for, so an app knows
     /// what to fetch first and what it can let go.

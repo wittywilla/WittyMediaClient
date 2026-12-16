@@ -216,6 +216,33 @@ The video has a surface of its own below ours, and our window is transparent whe
 If a system's layering fails, the video is copied into a texture and drawn like a picture. It works everywhere and costs
 more, so it's the fallback.
 
+### libmpv: how it's loaded and drawn
+
+Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, with their reasons:
+
+1. **It's loaded when the app starts, not linked** (`libloading`: `libmpv.so.2`, `libmpv-2.dll`, `libmpv.2.dylib`). Building
+   needs nothing installed. A system without libmpv still runs the app, and when someone plays something it says plainly
+   that video needs libmpv. We declare by hand the few C functions we use (`witty-player/src/mpv/api.rs`), so there's
+   no binding crate. mpv itself is only started when something is opened and is gone when it stops, so a window with no
+   video costs nothing.
+2. **The picture comes through mpv's render API with the software target (`sw`).** mpv draws each frame into our own
+   buffer at the size the window will show it, and the window draws that where the scene has its `Paint::Video` node,
+   under the controls. One way for Windows, X11, Wayland and FreeBSD, so the controls are always over the video, and a PC
+   with no usable GPU works the same. Hardware decoding stays on (`hwdec=auto-copy`, copied back to memory). A GPU path
+   (OpenGL interop, with no copy through memory) can come later; the layering table above stays the plan for the
+   systems with their own player.
+3. **Same interface as the other engines.** `Player` gained three methods with defaults that do nothing, so AVPlayer
+   and MediaPlayer are unchanged: `wake_with` (the window's waker, which mpv's update callback calls), `waiting` (a new
+   picture is there) and `frame` (the newest picture as RGBA, size and a serial). `witty_player::new()` is libmpv
+   everywhere except Apple and Android.
+4. **Drawing.** `witty-paint` draws the frame as a picture fill at the Video node's rect, with the GPU and in memory.
+   On the GPU the film is one texture that each frame is written into, and it's made again only when the size changes.
+   The window draws again only when mpv says there's a new frame, so idle and paused cost nothing. Drawing in memory
+   still copies each frame into a picture, which is the price of having no GPU.
+
+Tests never make a sound: the player's test opens a generated test pattern with `ao=null`. It plays it, and needs libmpv:
+CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so and passes.
+
 ### Everything else that plays
 
 | | How |
@@ -451,7 +478,7 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Android phone emulator | Sign-in by typing, Home upright and on its side, clear of the bars and the camera |
 | Android TV emulator | Sign-in, Home to its last row, a film, Back, leaving the app |
 | macOS | Signs in and gets Home. **Its window and video haven't been looked at** |
-| Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Nobody has looked at them. No video engine yet: libmpv comes next |
+| Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Video goes through libmpv: written, with its test, but **not yet run against a real libmpv or looked at on a screen**. CI's Linux jobs are the first to run it |
 | Pages | `witty-screens` lays out every page. Rows fetch their items when near. A module's own views and QR codes of addresses aren't drawn yet |
 | Server API | v2, through `witty-client-api`. Only tried on the made-up server: the real one doesn't answer pages or playback yet |
 | Not started | Live events, keeping the sign-in between starts, the server's theme, every page but Home |

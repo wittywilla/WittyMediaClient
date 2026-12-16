@@ -6,8 +6,8 @@ use wgpu::{
     TextureDimension, TextureFormat, TextureUsages,
 };
 use witty_page::{Space, parse, still};
-use witty_paint::{Gpu, Marks, Pictures, Pixmap, Text, render};
-use witty_scene::{Insets, Paint, Scene};
+use witty_paint::{Gpu, Marks, Pictures, Pixmap, Text, Video, render};
+use witty_scene::{Insets, Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
 
 // 1280 pixels of 4 bytes is a multiple of 256, which copying from a texture needs.
@@ -37,7 +37,7 @@ fn pictures(scene: &Scene) -> Pictures {
     pictures
 }
 
-fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures) -> Option<Pixmap> {
+fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Option<Video<'_>>) -> Option<Pixmap> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
     let wants = wgpu::DeviceDescriptor {
@@ -64,7 +64,8 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures) -> Option<P
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more = gpu.render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view).unwrap();
+        let more =
+            gpu.render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view, video).unwrap();
         queue.submit([encoder.finish()]);
         if !more {
             break;
@@ -93,8 +94,8 @@ fn the_gpu_draws_what_memory_draws() {
     let mut text = Text::default();
     let space = Space { size: SIZE, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
     let scene = still(page, space, &Theme::sample(), &mut text);
-    let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene));
-    let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene)) else {
+    let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene), None);
+    let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene), None) else {
         assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
         eprintln!("No GPU here, so there's nothing to compare");
         return;
@@ -111,5 +112,42 @@ fn the_gpu_draws_what_memory_draws() {
         std::fs::write(folder.join("gpu.png"), gpu.into_png().unwrap()).unwrap();
         std::fs::write(folder.join("memory.png"), memory.into_png().unwrap()).unwrap();
     }
+    assert!(apart < CLOSE, "they are {apart:.2} apart");
+}
+
+/// A frame from a film goes where the scene has its video, the same with the GPU as without, and again when it changes.
+#[test]
+fn the_film_is_drawn_where_the_scene_says() {
+    let (width, height) = (640, 400);
+    let frame = |shift: usize| -> Vec<u8> {
+        (0..width * height)
+            .flat_map(|at| [((at % width + shift) % 256) as u8, (at / width % 256) as u8, 90, 255])
+            .collect()
+    };
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    scene.push("video", Rect::new(100.0, 100.0, 640.0, 400.0), None, Paint::Video);
+    let mut text = Text::default();
+    let one = frame(0);
+    let video = Video { width: width as u32, height: height as u32, pixels: &one, serial: 1 };
+    let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video));
+    let at = |x: usize, y: usize| memory.data()[y * usize::from(memory.width()) + x];
+    // Inside, the picture's own colours. Outside, nothing.
+    assert_eq!((at(100 + 10, 100 + 20).r, at(100 + 10, 100 + 20).g, at(100 + 10, 100 + 20).b), (10, 20, 90));
+    assert_eq!(at(50, 50).a, 0);
+    let without = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None);
+    assert_eq!(without.data()[(100 + 20) * 1280 + 110].a, 0);
+
+    let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video)) else {
+        assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+        eprintln!("No GPU here, so there's nothing to compare");
+        return;
+    };
+    let apart: u64 = memory
+        .data_as_u8_slice()
+        .iter()
+        .zip(gpu.data_as_u8_slice())
+        .map(|(one, other)| u64::from(one.abs_diff(*other)))
+        .sum();
+    let apart = apart as f64 / memory.data_as_u8_slice().len() as f64;
     assert!(apart < CLOSE, "they are {apart:.2} apart");
 }

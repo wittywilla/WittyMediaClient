@@ -4883,6 +4883,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "android-activity",
  "jni",
+ "libloading",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

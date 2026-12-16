@@ -19,6 +19,17 @@ pub use gpu::Gpu;
 pub use vello_cpu::Pixmap;
 pub use witty_text::Text;
 
+/// The newest picture of a film, drawn by an engine into memory, for where the scene has its video.
+#[derive(Clone, Copy, Debug)]
+pub struct Video<'a> {
+    pub width: u32,
+    pub height: u32,
+    /// 8-bit RGBA, rows one after the other with no gaps, and opaque.
+    pub pixels: &'a [u8],
+    /// Changes whenever the picture does. The GPU only takes the pixels again when it has.
+    pub serial: u64,
+}
+
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
 const TOLERANCE: f64 = 0.1;
 const RING: f32 = 3.0;
@@ -89,12 +100,19 @@ impl Pictures {
 }
 
 /// Draws a scene in memory. `scale` is pixels per point.
-pub fn render(scene: &Scene, scale: f32, marks: Marks, text: &mut Text, pictures: &Pictures) -> Pixmap {
+pub fn render(
+    scene: &Scene,
+    scale: f32,
+    marks: Marks,
+    text: &mut Text,
+    pictures: &Pictures,
+    video: Option<Video<'_>>,
+) -> Pixmap {
     let (width, height) = pixels(scene.size, scale);
     let mut resources = vello_cpu::Resources::new();
     let mut context = vello_cpu::RenderContext::new(width, height);
     let mut canvas = canvas::Cpu { context: &mut context, resources: &mut resources };
-    paint(&mut canvas, scene, scale, marks, text, pictures);
+    paint(&mut canvas, scene, scale, marks, text, pictures, video);
     context.flush();
     let mut target = Pixmap::new(width, height);
     context.render(&mut target, &mut resources);
@@ -125,7 +143,15 @@ fn rounded(rect: Rect, radius: f32) -> BezPath {
     }
 }
 
-fn paint(canvas: &mut impl Canvas, scene: &Scene, scale: f32, marks: Marks, text: &mut Text, pictures: &Pictures) {
+fn paint(
+    canvas: &mut impl Canvas,
+    scene: &Scene,
+    scale: f32,
+    marks: Marks,
+    text: &mut Text,
+    pictures: &Pictures,
+    video: Option<Video<'_>>,
+) {
     let window = Rect::new(0.0, 0.0, scene.size.0, scene.size.1);
     let base = Affine::scale(f64::from(scale));
     canvas.transform(base);
@@ -159,7 +185,16 @@ fn paint(canvas: &mut impl Canvas, scene: &Scene, scale: f32, marks: Marks, text
         }
         let mut radius = 0.0;
         match &node.paint {
-            Paint::None | Paint::Video => {}
+            Paint::None => {}
+            Paint::Video => {
+                // Under the scene's controls, which come later. Without a picture, what's behind shows.
+                if let Some(video) = &video {
+                    let (w, h) = (video.width as f32, video.height as f32);
+                    let place = Affine::translate((f64::from(rect.x), f64::from(rect.y)))
+                        * Affine::scale_non_uniform(f64::from(rect.w / w), f64::from(rect.h / h));
+                    canvas.video(video, &rounded(rect, 0.0), place);
+                }
+            }
             Paint::Box { fill, radius: corner, border } => {
                 radius = *corner;
                 match fill {

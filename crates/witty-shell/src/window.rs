@@ -450,7 +450,8 @@ impl Shell {
             hovered: self.hovered,
             pressed: self.press.as_ref().filter(|press| !press.scrolling).and_then(|press| press.on),
         };
-        match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, self.app.pictures()) {
+        let (pictures, video) = self.app.sources();
+        match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video) {
             Ok(Drawn::Done) => {}
             Ok(Drawn::More) => window.request_redraw(),
             Ok(Drawn::Again) => return window.request_redraw(),
