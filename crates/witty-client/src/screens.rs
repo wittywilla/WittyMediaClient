@@ -6,6 +6,8 @@ use witty_shell::Viewport;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
+pub const REWIND: &str = "rewind";
+pub const FORWARD: &str = "forward";
 const FIELDS: &str = "connect-fields";
 
 /// One line of the sign-in form.
@@ -45,6 +47,13 @@ fn base(viewport: &Viewport) -> f32 {
     (viewport.size.1 / 45.0).clamp(16.0, 30.0)
 }
 
+/// Left edge and width of a column in the middle of what the system leaves free.
+fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    let width = (free - 48.0).min(widest);
+    (viewport.insets.left + (free - width) / 2.0, width)
+}
+
 pub fn connect(
     viewport: &Viewport,
     theme: &Theme,
@@ -54,11 +63,11 @@ pub fn connect(
     busy: bool,
 ) -> Scene {
     let size = base(viewport);
-    let width = (viewport.size.0 - 48.0).min(size * 26.0);
-    let x = (viewport.size.0 - width) / 2.0;
+    let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Connect", viewport.size, theme), text, x, width, y: 0.0, order: 0 };
     let height = size * (7.0 + fields.len() as f32 * 5.0);
-    form.y = ((viewport.size.1 - height) / 2.0).max(viewport.insets.top + size);
+    // High up, so an on-screen keyboard covers less of it.
+    form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
 
     form.line("title", "Connect to your server", TextStyle::new(size * 1.7, theme.text).bold(), Role::Heading);
     form.y += size * 1.2;
@@ -113,15 +122,14 @@ pub fn connect(
 pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str, back: bool) -> Scene {
     let size = base(viewport);
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
-    let width = (viewport.size.0 - 48.0).min(size * 32.0);
-    let x = (viewport.size.0 - width) / 2.0;
+    let (x, width) = column(viewport, size * 32.0);
     let style = TextStyle::new(size, theme.text).lines(6).centered();
     let height = text.measure(words, &style, width).height;
     let y = viewport.size.1 / 2.0 - height;
     let paint = Paint::Text { text: words.into(), style };
     scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
     if back {
-        let rect = Rect::new(viewport.size.0 / 2.0 - size * 4.0, y + height + size, size * 8.0, size * 2.6);
+        let rect = Rect::new(x + width / 2.0 - size * 4.0, y + height + size, size * 8.0, size * 2.6);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
         let node = scene.push("back", rect, None, paint);
         node.focus = Some(Focus { order: 1, group: None });
@@ -173,16 +181,29 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     scene.push("shade", shade, None, paint);
 
     let bottom = height - size * 2.0 - viewport.insets.bottom;
-    let button = Rect::new(left, bottom - size * 2.8, size * 7.0, size * 2.8);
-    let words = if playing.paused { "Play" } else { "Pause" };
-    let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: button.h / 2.0, border: None };
-    let node = scene.push(PLAY_PAUSE, button, None, paint);
-    node.focus = Some(Focus { order: 1, group: None });
-    node.action = Some(Action::App(PLAY_PAUSE));
-    node.access = Some(Access::new(Role::Button, words));
-    let style = TextStyle::new(size, theme.on_accent).bold().centered();
-    let inside = Rect::new(button.x, button.y + size * 0.75, button.w, size * 1.3);
-    scene.push("play-pause/label", inside, None, Paint::Text { text: words.into(), style });
+    let button = Rect::new(left, bottom - size * 2.8, size * 6.0, size * 2.8);
+    let play = if playing.paused { "Play" } else { "Pause" };
+    let gap = size * 0.8;
+    let small = Rect { w: size * 5.0, ..button };
+    let back_by = Rect { x: button.right() + gap, ..small };
+    let on_by = Rect { x: back_by.right() + gap, ..small };
+    let top = Rect::new(left, size * 2.0 + viewport.insets.top, small.w, button.h);
+    let buttons = [
+        (PLAY_PAUSE, play, play, button, Action::App(PLAY_PAUSE), theme.accent, theme.on_accent),
+        (REWIND, "−10 s", "Back 10 seconds", back_by, Action::App(REWIND), black(150), white),
+        (FORWARD, "+10 s", "Forward 10 seconds", on_by, Action::App(FORWARD), black(150), white),
+        ("player/back", "Back", "Back", top, Action::Back, black(150), white),
+    ];
+    for (order, (key, words, spoken, rect, action, fill, color)) in (1..).zip(buttons) {
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+        let node = scene.push(key, rect, None, paint);
+        node.focus = Some(Focus { order, group: None });
+        node.action = Some(action);
+        node.access = Some(Access::new(Role::Button, spoken));
+        let style = TextStyle::new(size, color).bold().centered();
+        let inside = Rect::new(rect.x, rect.y + size * 0.75, rect.w, size * 1.3);
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
+    }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
     let time = match playing.duration {
@@ -190,7 +211,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         None => clock(playing.position),
     };
     let time = if playing.status.is_empty() { time } else { format!("{time}   {}", playing.status) };
-    let inside = Rect::new(button.right() + size, button.y + size * 0.75, right - button.right() - size, size * 1.3);
+    let inside = Rect::new(left, button.y - size * 3.6, right - left, size * 1.3);
     let paint = Paint::Text { text: time.clone(), style: TextStyle::new(size, white) };
     scene.push("time", inside, None, paint).access = Some(Access::new(Role::Text, time));
 

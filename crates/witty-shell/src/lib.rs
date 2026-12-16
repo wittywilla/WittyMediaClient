@@ -7,6 +7,8 @@ mod access;
 mod draw;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod scenes;
 mod window;
 
 use std::time::Instant;
@@ -40,9 +42,10 @@ pub enum Event {
     Right,
     Up,
     Down,
-    /// Typed into the field that has focus.
-    Type(String),
-    Erase,
+    /// Typed into the field that has focus, which this names.
+    Type(NodeId, String),
+    /// The last character of the field that has focus goes away.
+    Erase(NodeId),
     /// The app is going out of sight, and may be ended there without another word.
     Hidden,
     Shown,

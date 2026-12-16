@@ -1,0 +1,19 @@
+#!/bin/sh
+# Makes WittyMediaClient.app for a simulator from a built target: bundle.sh aarch64-apple-ios-sim|aarch64-apple-tvos-sim
+# Signing for devices and the store comes later; see docs/RUST-REBUILD.md.
+set -eu
+cd "$(dirname "$0")/../.."
+target=$1
+out="target/$target/release/WittyMediaClient.app"
+rm -rf "$out"
+mkdir -p "$out"
+cp "target/$target/release/witty-client" "$out/"
+cp packaging/ios/Info.plist "$out/"
+case $target in
+*tvos*) platform=AppleTVSimulator family='<array><integer>3</integer></array>' ;;
+*) platform=iPhoneSimulator family='<array><integer>1</integer><integer>2</integer></array>' ;;
+esac
+plutil -insert UIDeviceFamily -xml "$family" "$out/Info.plist"
+plutil -insert CFBundleSupportedPlatforms -xml "<array><string>$platform</string></array>" "$out/Info.plist"
+codesign --force --sign - "$out"
+echo "$out"

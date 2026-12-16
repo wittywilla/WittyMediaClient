@@ -4,13 +4,13 @@ use std::time::{Duration, Instant};
 use accesskit::Action as Asked;
 use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::dpi::PhysicalPosition;
 use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::Text;
-use witty_scene::{Action, Direction, FocusMemory, NodeId, Paint, Rect, Role, Scene, sdui::Insets};
+use witty_scene::{Action, Direction, FocusMemory, Node, NodeId, Paint, Rect, Role, Scene, sdui::Insets};
 
 use crate::access::{Adapter, Request, Requests, tree};
 use crate::draw::{Drawing, Drawn};
@@ -39,6 +39,8 @@ pub fn run(
     #[cfg(target_os = "android")] android: crate::AndroidApp,
     make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
 ) -> Result<(), String> {
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    crate::scenes::register();
     let mut builder = EventLoop::builder();
     #[cfg(target_os = "android")]
     {
@@ -63,6 +65,7 @@ pub fn run(
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
+        wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
         layout: true,
         retry: None,
         frames: 0,
@@ -94,11 +97,17 @@ struct Shell {
     modifiers: ModifiersState,
     pointer: PhysicalPosition<f64>,
     press: Option<Press>,
+    /// Whether someone chose to type. A form that opens by itself doesn't bring up a phone's keyboard.
+    wants_keyboard: bool,
     /// The scene is out of date.
     layout: bool,
     /// When to try drawing again, after the window wasn't ready.
     retry: Option<Instant>,
     frames: u64,
+}
+
+fn is_field(node: &Node) -> bool {
+    node.access.as_ref().is_some_and(|access| access.role == Role::TextField)
 }
 
 impl Shell {
@@ -160,8 +169,7 @@ impl Shell {
 
     /// Turns the system's text input on while a text field has focus.
     fn type_here(&self) {
-        let field = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id));
-        let typing = field.and_then(|node| node.access.as_ref()).is_some_and(|access| access.role == Role::TextField);
+        let typing = self.wants_keyboard && self.field().is_some();
         if let Some(window) = &self.window {
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(typing);
@@ -207,25 +215,43 @@ impl Shell {
     fn confirm(&mut self, event_loop: &dyn ActiveEventLoop) {
         let action = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id)?.action.clone());
         self.ring = true;
+        // On a TV, the first press on a field opens the keyboard.
+        if self.field().is_some() && !self.wants_keyboard && cfg!(any(target_os = "android", target_os = "tvos")) {
+            self.wants_keyboard = true;
+            return self.type_here();
+        }
         match action {
             Some(action) => self.act(action, event_loop),
             None => drop(self.tell(Event::PlayPause, event_loop)),
         }
     }
 
-    fn typing(&self) -> bool {
-        let node = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id));
-        node.and_then(|node| node.access.as_ref()).is_some_and(|access| access.role == Role::TextField)
+    /// The text field that has focus.
+    fn field(&self) -> Option<NodeId> {
+        let id = self.focused?;
+        is_field(self.scene.as_ref()?.node(id)?).then_some(id)
+    }
+
+    fn typed(&mut self, words: &str, event_loop: &dyn ActiveEventLoop) {
+        for part in words.split_inclusive(['\n', '\r']) {
+            let line = part.trim_end_matches(['\n', '\r']);
+            if let (Some(field), false) = (self.field(), line.is_empty() || line.chars().any(char::is_control)) {
+                self.tell(Event::Type(field, line.to_owned()), event_loop);
+            }
+            // On-screen keyboards type their Return key.
+            if line.len() < part.len() {
+                self.confirm(event_loop);
+            }
+        }
     }
 
     fn key(&mut self, key: &Key, typed: Option<&str>, event_loop: &dyn ActiveEventLoop) {
         let Key::Named(named) = key else {
             let words = typed.filter(|_| !self.modifiers.control_key() && !self.modifiers.meta_key());
-            if let Some(words) = words.filter(|words| !words.chars().any(char::is_control)) {
-                match words {
-                    " " if !self.typing() => self.confirm(event_loop),
-                    _ => drop(self.tell(Event::Type(words.to_owned()), event_loop)),
-                }
+            match words {
+                Some(" ") if self.field().is_none() => self.confirm(event_loop),
+                Some(words) => self.typed(words, event_loop),
+                None => {}
             }
             return;
         };
@@ -243,7 +269,11 @@ impl Shell {
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
             }
-            NamedKey::Backspace => drop(self.tell(Event::Erase, event_loop)),
+            NamedKey::Backspace => {
+                if let Some(field) = self.field() {
+                    self.tell(Event::Erase(field), event_loop);
+                }
+            }
             _ => {}
         }
     }
@@ -280,14 +310,18 @@ impl Shell {
         let (end_x, end_y) = self.points(position);
         let Some(scene) = &self.scene else { return };
         let hit = scene.hit(x, y).filter(|node| scene.hit(end_x, end_y).is_some_and(|end| end.id == node.id));
-        let Some((id, action, focusable)) = hit.map(|node| (node.id, node.action.clone(), node.focus.is_some())) else {
+        let Some((id, action, focusable, field)) =
+            hit.map(|node| (node.id, node.action.clone(), node.focus.is_some(), is_field(node)))
+        else {
             return;
         };
+        self.wants_keyboard = field;
         self.ring = false;
         if focusable {
             self.focus(id);
         }
-        if let Some(action) = action {
+        // A field's action is for its Return key.
+        if let Some(action) = action.filter(|_| !field) {
             self.act(action, event_loop);
         }
     }
@@ -327,7 +361,8 @@ impl Shell {
             }
         }
         let Some(drawing) = &mut self.drawing else { return };
-        let ring = self.focused.filter(|_| self.ring);
+        // A field always shows that it's the one being typed in.
+        let ring = self.focused.filter(|id| self.ring || scene.node(*id).is_some_and(is_field));
         match drawing.draw(window, scene, viewport.scale, ring, &mut self.text, self.app.pictures()) {
             Ok(Drawn::Done) => {}
             Ok(Drawn::More) => window.request_redraw(),
@@ -361,10 +396,12 @@ impl ApplicationHandler for Shell {
         if self.window.is_none() {
             let attributes = WindowAttributes::default()
                 .with_title(self.title.clone())
-                .with_surface_size(LogicalSize::new(1280.0, 800.0))
                 .with_transparent(true)
                 // A screen reader's adapter has to be there before the window shows.
                 .with_visible(false);
+            // Phones and TVs give the size.
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            let attributes = attributes.with_surface_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
             let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
                 Ok(window) => window.into(),
                 Err(error) => {
@@ -375,7 +412,10 @@ impl ApplicationHandler for Shell {
             if let Ok(handle) = window.window_handle() {
                 self.access = Adapter::new(event_loop, handle.as_raw(), self.requests.clone());
                 #[cfg(any(target_os = "ios", target_os = "tvos"))]
-                crate::presses::listen(handle.as_raw(), self.requests.waker.clone());
+                {
+                    crate::scenes::attach(handle.as_raw());
+                    crate::presses::listen(handle.as_raw(), self.requests.waker.clone());
+                }
                 self.app.attach(handle.as_raw());
             }
             window.set_visible(true);
@@ -435,7 +475,7 @@ impl ApplicationHandler for Shell {
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 self.key(&event.logical_key, event.text.as_deref(), event_loop);
             }
-            WindowEvent::Ime(Ime::Commit(words)) => drop(self.tell(Event::Type(words), event_loop)),
+            WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;

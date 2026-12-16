@@ -129,6 +129,15 @@ fn paint(
         if rect.intersect(&clip).is_empty() {
             continue;
         }
+        // Edges between pixels would let what's behind show through where two things meet.
+        let snap = |points: f32| (points * scale).round() / scale;
+        let rect = match &node.paint {
+            Paint::Box { .. } | Paint::Image { .. } if rect.w * scale >= 2.0 && rect.h * scale >= 2.0 => {
+                let (x, y) = (snap(rect.x), snap(rect.y));
+                Rect::new(x, y, snap(rect.right()) - x, snap(rect.bottom()) - y)
+            }
+            _ => rect,
+        };
         let clipped = clip != window;
         if clipped {
             canvas.push_clip(&rounded(clip, 0.0));

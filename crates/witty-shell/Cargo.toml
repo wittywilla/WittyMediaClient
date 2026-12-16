@@ -38,7 +38,7 @@ winit = { workspace = true, features = ["android-native-activity"] }
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIGestureRecognizer", "UITapGestureRecognizer", "UIPress"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UIPress"] }
 
 [lints]
 workspace = true

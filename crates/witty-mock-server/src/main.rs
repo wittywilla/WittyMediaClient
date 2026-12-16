@@ -10,7 +10,12 @@ fn main() -> Result<(), String> {
         args.next().map(std::fs::read).transpose().map_err(|error| format!("The film can't be read: {error}"))?;
     let mock = witty_mock_server::Mock::start(&address, film)?;
     println!("{} (sign in as {} with {})", mock.url(), witty_mock_server::NAME, witty_mock_server::PASSWORD);
+    let mut told = 0;
     loop {
-        std::thread::park();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        for request in &mock.seen()[told..] {
+            println!("{request}");
+            told += 1;
+        }
     }
 }
