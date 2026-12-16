@@ -1,5 +1,5 @@
-//! Answers enough of the client API for tests: capabilities, signing in, Home, pictures, and a film that is a test
-//! pattern. Every title is made up, and nothing is read from or sent to anywhere else.
+//! Answers enough of the client API for tests: capabilities, signing in, Home, a title's page, a library's page,
+//! pictures, and a film that is a test pattern. Every title is made up, and nothing is read from or sent to anywhere else.
 
 use std::io::{Cursor, Write};
 use std::net::SocketAddr;
@@ -35,6 +35,113 @@ const PAGES: [(&str, &str); 3] = [
     ("phone", include_str!("../fixtures/home-phone.json")),
     ("desktop", include_str!("../fixtures/home-desktop.json")),
 ];
+
+/// A page the made-up server answers, as the server would send it to a window of this shape: `tv`, `phone` or
+/// `desktop`. `screen` is `home`, `detail` (about a title: `about` is its number) or `library` (`about` is its number).
+/// `None` for a page that isn't made up here.
+pub fn page(screen: &str, form: &str, about: &str) -> Option<Vec<u8>> {
+    let (_, home) = PAGES.iter().find(|(shape, _)| *shape == form).unwrap_or(&PAGES[2]);
+    if screen == "home" {
+        return Some(home.as_bytes().to_vec());
+    }
+    let home: Value = serde_json::from_str(home).ok()?;
+    let page = match screen {
+        "detail" => detail(&home, about)?,
+        "library" => library(&home, about)?,
+        _ => return None,
+    };
+    serde_json::to_vec(&page).ok()
+}
+
+/// The numbers that stand in for titles: 101 is Film 1.
+fn title(item: &str) -> Option<String> {
+    let number = item.parse::<u32>().ok()?;
+    Some(format!("Film {}", number % 100))
+}
+
+/// A row of Home, to borrow its looks.
+fn row(home: &Value, id: &str) -> Option<Value> {
+    home["root"]["children"].as_array()?.iter().find(|row| row["id"] == id).cloned()
+}
+
+fn picture(item: &str, kind: &str, width: u32) -> Value {
+    let (wide, high) = if kind == "poster" { (width, width * 3 / 2) } else { (width, width * 9 / 16) };
+    json!({"url": format!("/api/items/{item}/{kind}?w={width}"), "width": wide, "height": high,
+        "aspect": if kind == "poster" { "2/3" } else { "16/9" }, "kind": kind})
+}
+
+/// A title's page: a header with its synopsis and a Play button, and a row of more titles.
+fn detail(home: &Value, item: &str) -> Option<Value> {
+    let name = title(item)?;
+    let mut more = row(home, "foryou")?;
+    more["id"] = json!("more");
+    more["props"]["title"] = json!("More like this");
+    more["props"].as_object_mut()?.remove("seeAll");
+    more["props"].as_object_mut()?.remove("seeAllCard");
+    for (at, card) in more["children"].as_array_mut()?.iter_mut().enumerate() {
+        card["id"] = json!(format!("more:{at}"));
+        card["focus"] = json!({"order": at + 2, "group": "more"});
+    }
+    let header = json!({"type": "DetailHeader", "id": "header", "focus": {"order": 1, "default": true}, "props": {
+        "layout": "backdrop", "title": name, "itemId": item, "kind": "movie",
+        "tagline": "Made up for tests.",
+        "overview": format!("A small crew sets out to find {} and learns what was at home all along.", name.to_lowercase()),
+        "facts": [{"id": "year", "value": "1993"}, {"id": "runtime", "value": "1 hr 45 min"},
+            {"id": "contentRating", "value": "PG"}, {"id": "genres", "value": "Adventure, Family"}],
+        "images": {"backdrop": picture(item, "backdrop", 960), "poster": picture(item, "poster", 320)},
+        "actions": [{"id": "play", "label": "Play", "icon": "play", "primary": true,
+            "action": {"type": "play", "item": item, "params": {"resume": true}}}]}});
+    Some(json!({"version": home["version"], "layout": home["layout"], "meta": home["meta"],
+        "page": {"id": "detail", "kind": "detail", "title": name, "icon": "info", "route": format!("/item/{item}"),
+            "params": {"item": item}},
+        "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [header, more]}}))
+}
+
+/// How many titles a made-up library holds.
+const LIBRARY: usize = 24;
+
+/// A library's page: a grid of cards, each a title.
+fn library(home: &Value, library: &str) -> Option<Value> {
+    library.parse::<u32>().ok()?;
+    let name = if library == "1" { "Films".to_owned() } else { format!("Library {library}") };
+    let shelf = row(home, "foryou")?;
+    let template = shelf["children"][0].clone();
+    let width = if home["layout"]["formFactor"] == "tv" { 320 } else { 480 };
+    let cards: Vec<Value> = (0..LIBRARY)
+        .map(|at| {
+            let item = (101 + at).to_string();
+            let mut card = template.clone();
+            card["id"] = json!(format!("all:{item}"));
+            card["props"]["title"] = json!(title(&item).unwrap_or_default());
+            card["props"]["itemId"] = json!(item);
+            card["props"]["playId"] = json!(item);
+            card["props"]["image"] = picture(&item, "poster", width);
+            card["action"] = json!({"type": "navigate", "to": format!("/item/{item}")});
+            card["focus"] = json!({"order": at + 1, "group": "all"});
+            if at == 0 {
+                card["focus"]["default"] = json!(true);
+            }
+            card
+        })
+        .collect();
+    let columns = home["layout"]["cards"]["poster"]["columns"].clone();
+    let mut props = shelf["props"].clone();
+    props["title"] = json!(name);
+    props["columns"] = columns;
+    props["total"] = json!(LIBRARY);
+    props.as_object_mut()?.remove("seeAll");
+    props.as_object_mut()?.remove("seeAllCard");
+    let grid = json!({"type": "Grid", "id": "all", "props": props, "children": cards});
+    Some(json!({"version": home["version"], "layout": home["layout"], "meta": home["meta"],
+        "page": {"id": "library", "kind": "library", "title": name, "icon": "movie", "route": format!("/library/{library}"),
+            "params": {"library": library}},
+        "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [grid]}}))
+}
+
+/// The value of a name in a query: `item=104&x=1`.
+fn asked_for<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    query.split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+}
 
 /// A server that runs until it's dropped.
 pub struct Mock {
@@ -207,11 +314,14 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/me" => say(request, 200, &signed_in_as()["account"]),
         "/api/v2/events" => stream(request, state),
         "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
-        "/api/v2/screens/home" => {
+        "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
             let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
-            let page = PAGES.iter().find(|(form, _)| asked["formFactor"] == *form);
-            let (_, page) = page.unwrap_or(&PAGES[2]);
-            reply(request, 200, "application/json", page.as_bytes().to_vec());
+            let screen = path.rsplit('/').next().unwrap_or_default();
+            let about = asked_for(query, if screen == "detail" { "item" } else { "library" }).unwrap_or_default();
+            match page(screen, asked["formFactor"].as_str().unwrap_or_default(), about) {
+                Some(page) => reply(request, 200, "application/json", page),
+                None => refuse(request, 404, "That isn't here. Go back and try something else."),
+            }
         }
         _ if get && path.contains("/pages/home/sections/") => match section(path) {
             Some(items) => say(request, 200, &items),

@@ -7,6 +7,7 @@ mod artwork;
 mod device;
 mod events;
 mod keep;
+mod router;
 mod screens;
 mod work;
 

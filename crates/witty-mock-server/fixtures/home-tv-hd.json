@@ -644,6 +644,11 @@
     "id": "foryou",
     "props": {
      "title": "Recommended for you",
+     "seeAll": {
+      "route": "/library/1",
+      "label": "See all"
+     },
+     "seeAllCard": true,
      "cardStyle": "poster",
      "cardSize": "m",
      "card": {

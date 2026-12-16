@@ -10,7 +10,7 @@ use witty_client::Client;
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
 use witty_player::{Player, State, Status};
-use witty_scene::{Access, Insets, NodeId, Paint, Role, Scene};
+use witty_scene::{Access, Action, Insets, NodeId, Paint, Role, Scene};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 /// Plays nothing, and says it does.
@@ -173,6 +173,26 @@ impl Person {
         assert!(self.app.event(Event::Type(field, words.into()), &mut Ask::default()));
     }
 
+    /// Moves focus to something, and scrolls to it, as the window would.
+    fn focus(&mut self, label: &str) -> NodeId {
+        let said = |access: &Access| access.role != Role::Text && access.label.starts_with(label);
+        let node = self.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(said));
+        let id = node.unwrap_or_else(|| panic!("no {label} among {:?}", words(&self.scene))).id;
+        self.app.focused(&self.scene, id);
+        self.app.reveal(&mut self.scene, id);
+        id
+    }
+
+    fn back(&mut self) {
+        assert!(self.app.event(Event::Back, &mut Ask::default()));
+        self.look();
+    }
+
+    /// How many times the server was asked for something that starts like this.
+    fn asked(&self, start: &str) -> usize {
+        self.server.seen().iter().filter(|seen| seen.starts_with(start)).count()
+    }
+
     fn saw(&self, request: &str) -> bool {
         self.server.seen().iter().any(|seen| seen == request)
     }
@@ -305,4 +325,154 @@ fn live_events_ask_for_home_again() {
     // The session ends.
     sam.server.revoke();
     sam.until("the sign-in screen", |scene| words(scene).contains(&"You were signed out. Sign in again."));
+}
+
+/// Whether a page is on the screen: its ID and route.
+fn on(scene: &Scene, page: &str, route: &str) -> bool {
+    scene.id == NodeId::of(&format!("page/{page}/{route}"))
+}
+
+/// Whether some text on the screen has these words in it.
+fn drawn(scene: &Scene, words: &str) -> bool {
+    scene.nodes.iter().any(|node| matches!(&node.paint, Paint::Text { text, .. } if text.contains(words)))
+}
+
+/// Where Home is scrolled.
+fn scrolled(scene: &Scene) -> f32 {
+    scene.scrollers[0].offset
+}
+
+fn go(sam: &mut Person, route: &str) {
+    sam.app.act(Action::Navigate(route.into()), &mut Ask::default());
+    sam.look();
+}
+
+#[test]
+fn back_comes_to_the_page_as_it_was_left() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    let card = sam.focus("Film 5, 1995");
+    let (home, offset, place) = (sam.scene.id, scrolled(&sam.scene), sam.scene.node(card).unwrap().rect);
+    assert!(offset > 0.0, "Home wasn't scrolled");
+
+    sam.press("Film 5, 1995");
+    // The page stays up until the next one is there.
+    assert_eq!(sam.scene.id, home);
+    sam.until("the title's page", |scene| on(scene, "detail", "/item/105"));
+    assert!(drawn(&sam.scene, "small crew sets out to find film 5"), "the synopsis isn't there");
+    assert!(drawn(&sam.scene, "Made up for tests."), "the tagline isn't there");
+    sam.back();
+    assert_eq!(sam.scene.id, home);
+    assert_eq!(scrolled(&sam.scene), offset);
+    assert_eq!(sam.scene.node(card).unwrap().rect, place);
+    // The same page, not another one asked for.
+    assert_eq!(sam.homes(), 1);
+    assert_eq!(sam.asked("POST /api/v2/screens/detail?item=105"), 1);
+    // Home is as far back as it goes.
+    assert!(!sam.app.event(Event::Back, &mut Ask::default()));
+}
+
+#[test]
+fn see_all_opens_a_library_and_back_goes_through_each_page() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.press("See all, Recommended for you");
+    sam.until("the library", |scene| on(scene, "library", "/library/1"));
+    sam.press("Film 2,");
+    sam.until("the title's page", |scene| on(scene, "detail", "/item/102"));
+    sam.back();
+    assert!(on(&sam.scene, "library", "/library/1"));
+    sam.back();
+    sam.until("Home", home);
+    assert_eq!(sam.homes(), 1);
+    assert_eq!(sam.asked("POST /api/v2/screens/library?library=1"), 1);
+}
+
+#[test]
+fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_back() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.waits_for("connected", |sam| sam.server.resumed().len() == 1);
+    go(&mut sam, "/item/104");
+    sam.until("the title's page", |scene| on(scene, "detail", "/item/104"));
+
+    sam.server.send("libraries");
+    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/screens/detail?item=104") == 2);
+    sam.until("the title's page again", |scene| on(scene, "detail", "/item/104"));
+    // Home waits until it's shown.
+    std::thread::sleep(Duration::from_millis(200));
+    sam.app.wake(&mut Ask::default());
+    assert_eq!(sam.homes(), 1);
+    sam.back();
+    sam.waits_for("Home asked for again", |sam| sam.homes() == 2);
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_page_that_fails_says_why_and_can_be_tried_again() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    go(&mut sam, "/item/missing");
+    assert!(home(&sam.scene), "Home should stay until the answer comes");
+    sam.until("what's wrong", |scene| words(scene).contains(&"That isn't here. Go back and try something else."));
+    assert!(words(&sam.scene).contains(&"Retry"));
+    sam.press("Retry");
+    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/screens/detail?item=missing") == 2);
+    sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
+    sam.back();
+    sam.until("Home", home);
+    assert_eq!(sam.homes(), 1);
+}
+
+#[test]
+fn playing_from_a_title_works_as_from_home() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    go(&mut sam, "/item/104");
+    sam.until("the title's page", |scene| on(scene, "detail", "/item/104"));
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    let (_, done) = sam.player.0.lock().unwrap().clone();
+    assert!(done[0].starts_with("open "), "{done:?}");
+    sam.back();
+    assert!(on(&sam.scene, "detail", "/item/104"), "Back from the film should come to the page");
+    assert_eq!(sam.asked("POST /api/v2/screens/detail"), 1);
+    sam.back();
+    sam.until("Home", home);
+}
+
+#[test]
+fn places_this_app_has_no_page_for_do_nothing() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    let before = sam.asked("POST /api/v2/screens");
+    for route in ["/tv/watch/lib-4", "/settings", "/nowhere", "https://example.com/"] {
+        go(&mut sam, route);
+    }
+    sam.app.act(Action::Command { op: "watchlist.add".into(), item: "104".into() }, &mut Ask::default());
+    sam.look();
+    assert!(home(&sam.scene));
+    assert_eq!(sam.asked("POST /api/v2/screens"), before);
+    assert!(!sam.app.goes_back());
+}
+
+#[test]
+fn only_a_few_pages_are_kept_and_the_others_are_asked_for_again() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    for item in 101..=110 {
+        go(&mut sam, &format!("/item/{item}"));
+        sam.until("the title's page", |scene| on(scene, "detail", &format!("/item/{item}")));
+    }
+    assert_eq!(sam.asked("POST /api/v2/screens/detail"), 10);
+    // Home and the first two titles went when there were more than eight.
+    for item in (101..110).rev() {
+        sam.back();
+        sam.until("the page before", |scene| on(scene, "detail", &format!("/item/{item}")));
+    }
+    assert_eq!(sam.asked("POST /api/v2/screens/detail"), 12);
+    sam.back();
+    sam.until("Home", home);
+    assert_eq!(sam.homes(), 2);
+    assert!(!sam.app.event(Event::Back, &mut Ask::default()));
 }

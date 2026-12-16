@@ -14,6 +14,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 
 use crate::device;
+use crate::router::Target;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
@@ -23,6 +24,9 @@ const PRODUCT: &str = "WittyMediaServer";
 struct Http {
     agent: Agent,
     server: Arc<str>,
+    /// Added to every address, as `?a=b`. Pages are asked for with what they are about, which the contract has no place
+    /// for in the body.
+    query: String,
 }
 
 impl Transport for Http {
@@ -30,7 +34,7 @@ impl Transport for Http {
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
-        parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
+        parts.uri = format!("{}{}{}", self.server, parts.uri, self.query).parse().map_err(ureq::http::Error::from)?;
         let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
@@ -117,7 +121,15 @@ impl Api {
 
     /// Makes a call, and puts what went wrong in words for the screen.
     fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
+        self.call_with(String::new(), work)
+    }
+
+    fn call_with<A>(
+        &self,
+        query: String,
+        work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>,
+    ) -> Result<A, String> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), query });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -213,7 +225,8 @@ impl Api {
         Ok(self.token.is_some())
     }
 
-    pub fn home(&self, window: Window) -> Result<Bytes, String> {
+    /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
+    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
         let body = ScreenRequest {
             platform: device::platform(window.form == FormFactor::Tv).to_owned(),
             form_factor: window.form,
@@ -224,7 +237,9 @@ impl Api {
             capabilities: None,
             native_views: None,
         };
-        self.call(async |client| client.render_screen("home", &body).await)
+        let query = target.params.iter().map(|(name, value)| format!("{name}={}", encode(value))).collect::<Vec<_>>();
+        let query = if query.is_empty() { String::new() } else { format!("?{}", query.join("&")) };
+        self.call_with(query, async |client| client.render_screen(&target.page, &body).await)
     }
 
     /// Asks to play a title. Its address comes back whole.
@@ -272,4 +287,16 @@ impl Api {
     fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
+}
+
+/// Makes a value safe to put after `?name=`.
+fn encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'~' | b'.' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }

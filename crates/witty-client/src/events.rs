@@ -15,8 +15,8 @@ const LAST_PAUSE: Duration = Duration::from_secs(30);
 /// What the app is told. Only what changes something is sent, and wakes the window.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Heard {
-    /// Something Home shows may have changed.
-    Home,
+    /// Something a page shows may have changed.
+    Changed,
     /// The server says the sign-in is over.
     SignedOut,
 }
@@ -81,7 +81,7 @@ fn meaning(data: &str) -> Option<Heard> {
     let event: ServerEvent =
         serde_json::from_str(data).map_err(|error| log::warn!("An event that can't be read: {error}")).ok()?;
     match event.kind {
-        EventKind::Resync | EventKind::Libraries | EventKind::Me | EventKind::Server => Some(Heard::Home),
+        EventKind::Resync | EventKind::Libraries | EventKind::Me | EventKind::Server => Some(Heard::Changed),
         kind => {
             log::debug!("Nothing yet for the {} event", kind.as_str());
             None
@@ -114,7 +114,7 @@ fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
                         return;
                     }
                     if data.as_deref().and_then(meaning).is_some() {
-                        if tell.send(Heard::Home).is_err() {
+                        if tell.send(Heard::Changed).is_err() {
                             return;
                         }
                         waker.wake();
@@ -146,7 +146,7 @@ mod tests {
 
     #[test]
     fn only_some_events_matter() {
-        assert_eq!(meaning(r#"{"kind":"libraries","id":"x"}"#), Some(Heard::Home));
+        assert_eq!(meaning(r#"{"kind":"libraries","id":"x"}"#), Some(Heard::Changed));
         assert_eq!(meaning(r#"{"kind":"tasks"}"#), None);
         assert_eq!(meaning(r#"{"kind":"from-the-future"}"#), None);
         assert_eq!(meaning("nonsense"), None);

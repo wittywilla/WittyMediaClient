@@ -17,7 +17,8 @@ use crate::api::{Api, Window};
 use crate::artwork::{Artwork, decode};
 use crate::events::{Events, Heard};
 use crate::keep::{self, Kept};
-use crate::screens::{self, CANCEL, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, REWIND};
+use crate::router;
+use crate::screens::{self, CANCEL, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, RETRY, REWIND};
 use crate::work::Work;
 
 const ADDRESS: &str = "address";
@@ -32,6 +33,10 @@ const SAVE_NOT_BEFORE: f64 = 5.0;
 const SKIP: f64 = 10.0;
 /// How often the server wants to be asked about a code.
 const ASK_EVERY: Duration = Duration::from_secs(3);
+/// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
+const KEPT: usize = 8;
+/// How many places Back remembers.
+const TRAIL: usize = 32;
 
 enum Done {
     SignedIn(Result<Api, String>),
@@ -40,20 +45,58 @@ enum Done {
     Claimed(Result<Option<Api>, String>),
     /// A kept sign-in was tried. If it failed, whether the server said it's over.
     Resumed(Result<Api, (String, bool)>),
-    Home(Result<Box<Document>, String>),
-    Items(String, Result<Box<SectionItems>, String>),
+    /// A page, for the place in the trail with this number, asked for when it had `started` changes behind it.
+    Page {
+        id: u64,
+        started: u32,
+        result: Result<Box<Document>, String>,
+    },
+    /// Some of a row's items, for the document of that time.
+    Items {
+        id: u64,
+        epoch: u32,
+        url: String,
+        result: Result<Box<SectionItems>, String>,
+    },
     Playback(String, Result<Playback, String>),
     Picture(String, Option<Arc<Pixmap>>),
     Saved,
 }
 
 enum Screen {
-    Connect { problem: Option<String>, busy: bool },
+    Connect {
+        problem: Option<String>,
+        busy: bool,
+    },
     Pair(Code),
     Loading,
-    Page(Box<Page>),
+    /// The newest page that is there.
+    Page,
+    /// The page on top of the trail couldn't be had: its words are in the entry.
+    Failed,
     Message(String),
     Player(Film),
+}
+
+/// One place Back can return to. A page that's kept is its document and where it was scrolled; one let go is only its
+/// route.
+struct Entry {
+    id: u64,
+    route: String,
+    page: Option<Box<Page>>,
+    /// How many times something happened that made the page out of date, and the count the page was asked for at.
+    /// They differ while a page is out of date and nobody has asked for it again.
+    changed: u32,
+    fresh: u32,
+    /// How many documents have come, so items asked for one don't land in the next.
+    epoch: u32,
+    flying: bool,
+    /// The shape of window the page was asked for.
+    form: Option<FormFactor>,
+    /// Why it couldn't be had.
+    problem: Option<String>,
+    /// Addresses of items that have been asked for, so each is asked for once.
+    asked: HashSet<String>,
 }
 
 /// A code on the screen, waiting for someone to approve it.
@@ -98,14 +141,15 @@ pub struct Client {
     theme: Theme,
     page_theme: witty_screens::scene::Theme,
     screen: Screen,
-    /// Home, while something is open over it.
-    behind: Option<Box<Page>>,
-    /// A page that came, and isn't laid out yet: that takes the window and its letters.
-    arrived: Option<Box<Document>>,
-    /// Rows' items, the same.
-    items: Vec<SectionItems>,
-    /// Addresses of items that have been asked for, so each is asked for once.
-    asked: HashSet<String>,
+    /// The places Back goes through, the oldest first. The last is where this is.
+    trail: Vec<Entry>,
+    next_id: u64,
+    /// A page asked for to open over the one on screen, which stays until it comes.
+    opening: Option<u64>,
+    /// Pages that came, and aren't laid out yet: that takes the window and its letters.
+    arrived: Vec<(u64, Box<Document>)>,
+    /// Rows' items, the same: the entry, its epoch and the items.
+    items: Vec<(u64, u32, SectionItems)>,
     address: String,
     name: String,
     password: String,
@@ -118,8 +162,6 @@ pub struct Client {
     muted: bool,
     /// `None` until there's a window.
     viewport: Option<Viewport>,
-    /// The kind of page Home was last asked for.
-    form: Option<FormFactor>,
     /// Whether this is a television, as the shell last said.
     tv: bool,
     /// Where the sign-in is kept, if the system has a place.
@@ -127,10 +169,6 @@ pub struct Client {
     /// The server's live updates, while signed in.
     events: Option<Events>,
     waker: Waker,
-    /// Pages asked for and not here yet.
-    homes_pending: usize,
-    /// Something changed while a page was on its way, so it's asked for again when it comes.
-    stale: bool,
 }
 
 impl Client {
@@ -144,10 +182,11 @@ impl Client {
             theme: app_theme(&page_theme),
             page_theme,
             screen: Screen::Connect { problem: None, busy: false },
-            behind: None,
-            arrived: None,
+            trail: Vec::new(),
+            next_id: 0,
+            opening: None,
+            arrived: Vec::new(),
             items: Vec::new(),
-            asked: HashSet::new(),
             address: given("WITTY_ADDRESS"),
             name: given("WITTY_NAME"),
             password: given("WITTY_PASSWORD"),
@@ -158,13 +197,10 @@ impl Client {
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             viewport: None,
-            form: None,
             tv: false,
             folder,
             events: None,
             waker: waker.clone(),
-            homes_pending: 0,
-            stale: false,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -217,13 +253,11 @@ impl Client {
         if let (Screen::Player(_), Some(player)) = (&self.screen, &mut self.player) {
             player.stop();
         }
-        (self.behind, self.arrived) = (None, None);
+        self.trail.clear();
+        self.arrived.clear();
         self.items.clear();
-        self.asked.clear();
+        self.opening = None;
         self.password.clear();
-        self.form = None;
-        self.homes_pending = 0;
-        self.stale = false;
         self.screen = Screen::Connect { problem, busy: false };
     }
 
@@ -237,18 +271,130 @@ impl Client {
         self.password.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
         self.api = Some(api);
-        self.form = None;
+        self.trail.clear();
+        self.push("/");
         self.screen = Screen::Loading;
-        self.ask_for_home();
     }
 
-    /// Something Home shows has changed: ask for it again, and keep the place in it.
-    fn refresh_home(&mut self) {
-        if self.homes_pending > 0 {
-            self.stale = true;
-        } else {
-            self.form = None;
-            self.ask_for_home();
+    /// Something every page may show has changed. The one on screen is asked for again now, the others when they're shown.
+    fn changed(&mut self) {
+        for entry in &mut self.trail {
+            entry.changed = entry.changed.wrapping_add(1);
+        }
+        self.pull();
+    }
+
+    /// Adds a place to the trail, and asks for its page.
+    fn push(&mut self, route: &str) {
+        self.next_id += 1;
+        let entry = Entry {
+            id: self.next_id,
+            route: route.to_owned(),
+            page: None,
+            changed: 1,
+            fresh: 0,
+            epoch: 0,
+            flying: false,
+            form: None,
+            problem: None,
+            asked: HashSet::new(),
+        };
+        // What is on screen stays there until this comes.
+        self.opening = self.trail.iter().any(|entry| entry.page.is_some()).then_some(entry.id);
+        self.trail.push(entry);
+        self.let_go();
+        self.pull();
+    }
+
+    /// Lets the oldest pages go when there are too many, and the oldest places when there are far too many.
+    fn let_go(&mut self) {
+        let mut kept = self.trail.iter().filter(|entry| entry.page.is_some()).count();
+        for entry in &mut self.trail {
+            if kept <= KEPT {
+                break;
+            }
+            if entry.page.take().is_some() {
+                kept -= 1;
+                entry.asked.clear();
+                // Asked for again when it's reached.
+                entry.changed = entry.changed.wrapping_add(1);
+            }
+        }
+        let extra = self.trail.len().saturating_sub(TRAIL);
+        self.trail.drain(..extra);
+    }
+
+    /// Asks for the page on top of the trail, if it's out of date, or isn't the shape the window wants now.
+    fn pull(&mut self) {
+        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
+        let form = form_for(&viewport);
+        let Some(top) = self.trail.last_mut().filter(|top| !top.flying) else { return };
+        if top.page.is_some() && top.form != Some(form) {
+            top.changed = top.changed.wrapping_add(1);
+        }
+        if top.changed == top.fresh {
+            return;
+        }
+        let (id, started) = (top.id, top.changed);
+        let Some(target) = router::resolve(&top.route) else {
+            log::error!("{} isn't a page", top.route);
+            top.fresh = started;
+            return;
+        };
+        (top.flying, top.form, top.problem) = (true, Some(form), None);
+        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        self.work.start(move || {
+            let result = api.screen(&target, window).and_then(|page| {
+                witty_page::parse(&page).map_err(|error| {
+                    log::warn!("A page that can't be read: {error}");
+                    "The server's page can't be read. The server or this app may need an update.".to_owned()
+                })
+            });
+            Done::Page { id, started, result: result.map(Box::new) }
+        });
+    }
+
+    /// Opens a place in the app that a page or button named, if it's one this app has a page for.
+    fn go(&mut self, to: &str) {
+        if router::resolve(to).is_none() {
+            log::warn!("Nothing opens {to} yet");
+            return;
+        }
+        // One that's still on its way gives way to this.
+        if self.opening.take().is_some() {
+            self.trail.pop();
+        }
+        if self.trail.last().is_some_and(|top| top.route == to) {
+            return;
+        }
+        self.push(to);
+    }
+
+    /// Asks again for the page that couldn't be had.
+    fn retry(&mut self) {
+        let Some(top) = self.trail.last_mut() else { return };
+        top.problem = None;
+        top.changed = top.changed.wrapping_add(1);
+        self.screen = Screen::Loading;
+        self.pull();
+    }
+
+    /// Shows what the trail ends in, as after something over it has closed.
+    fn settle(&mut self) {
+        self.screen = match self.trail.last() {
+            None => Screen::Connect { problem: None, busy: false },
+            Some(top) if top.page.is_some() => Screen::Page,
+            Some(top) if top.problem.is_some() => Screen::Failed,
+            Some(top) if self.opening == Some(top.id) => Screen::Page,
+            Some(_) => Screen::Loading,
+        };
+    }
+
+    /// The page on screen.
+    fn page(&self) -> Option<&Page> {
+        match self.screen {
+            Screen::Page => self.trail.iter().rev().find_map(|entry| entry.page.as_deref()),
+            _ => None,
         }
     }
 
@@ -296,31 +442,7 @@ impl Client {
         self.work.start(move || Done::Claimed(api.claim(&pairing).map(|approved| approved.then_some(api))));
     }
 
-    /// Asks for Home if it isn't the one for this window: there's none yet, or the window now has another shape.
-    fn ask_for_home(&mut self) {
-        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
-        let window = Window { form: form_for(&viewport), size: viewport.size, scale: viewport.scale };
-        if self.form.replace(window.form) == Some(window.form) {
-            return;
-        }
-        self.homes_pending += 1;
-        self.work.start(move || {
-            let page = api.home(window).and_then(|page| {
-                witty_page::parse(&page).map_err(|error| {
-                    log::warn!("A page that can't be read: {error}");
-                    "The server's page can't be read. The server or this app may need an update.".to_owned()
-                })
-            });
-            Done::Home(page.map(Box::new))
-        });
-    }
-
-    fn open(&mut self, screen: Screen) {
-        if let Screen::Page(page) = std::mem::replace(&mut self.screen, screen) {
-            self.behind = Some(page);
-        }
-    }
-
+    /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
     fn back(&mut self) -> bool {
         match &self.screen {
             Screen::Player(_) => {
@@ -331,13 +453,23 @@ impl Client {
                 self.end();
             }
             Screen::Message(_) | Screen::Pair(_) => {}
+            Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
+            // Home itself couldn't be had: there's only signing in again.
+            Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
+            Screen::Failed => drop(self.leave_top()),
             _ => return false,
         }
-        match self.behind.take() {
-            Some(page) => self.screen = Screen::Page(page),
-            None => self.screen = Screen::Connect { problem: None, busy: false },
-        }
+        self.settle();
         true
+    }
+
+    /// Takes the place on top off the trail. A page that was still on its way is no longer wanted.
+    fn leave_top(&mut self) -> Option<Entry> {
+        let top = self.trail.pop()?;
+        if self.opening == Some(top.id) {
+            self.opening = None;
+        }
+        Some(top)
     }
 
     /// Tells the server the film is over, so it can stop its work on it.
@@ -372,7 +504,7 @@ impl Client {
             None => Err(self.no_player.clone()),
         };
         let now = Instant::now();
-        self.open(match opened {
+        self.screen = match opened {
             Ok(()) => Screen::Player(Film {
                 item,
                 playback: playback.id,
@@ -383,7 +515,7 @@ impl Client {
                 next_tick: now + TICK,
             }),
             Err(problem) => Screen::Message(problem),
-        });
+        };
     }
 
     fn save(&mut self) {
@@ -418,7 +550,7 @@ impl Client {
             State::Ended => drop(self.back()),
             State::Failed => {
                 self.back();
-                self.open(Screen::Message("This title couldn't be played. The server's log may say why.".into()));
+                self.screen = Screen::Message("This title couldn't be played. The server's log may say why.".into());
             }
             State::Playing if film.saved.elapsed() >= SAVE_EVERY => self.save(),
             _ => {}
@@ -499,35 +631,53 @@ impl Client {
             }
             Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
             // Signed out while it was on its way.
-            Done::Home(_) | Done::Items(..) | Done::Playback(..) if self.api.is_none() => return,
-            Done::Home(page) => {
-                self.homes_pending = self.homes_pending.saturating_sub(1);
-                match page {
-                    Ok(page) => {
-                        log::info!("Home is here");
-                        self.arrived = Some(page);
-                        self.asked.clear();
+            Done::Page { .. } | Done::Items { .. } | Done::Playback(..) if self.api.is_none() => return,
+            Done::Page { id, started, result } => {
+                // Back may have left it while it was on its way.
+                let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
+                (entry.flying, entry.fresh) = (false, started);
+                match result {
+                    Ok(document) => {
+                        log::info!("{} is here", entry.route);
+                        self.arrived.push((id, document));
                     }
-                    Err(problem) if matches!(self.screen, Screen::Loading) => self.screen = Screen::Message(problem),
-                    // Home is there to use: a new one failing isn't worth taking it away.
+                    Err(problem) if entry.page.is_none() => {
+                        log::warn!("{} couldn't be had: {problem}", entry.route);
+                        entry.problem = Some(problem);
+                        if self.opening == Some(id) {
+                            self.opening = None;
+                        }
+                        let on_top = self.trail.last().is_some_and(|top| top.id == id);
+                        if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+                            self.screen = Screen::Failed;
+                        }
+                    }
+                    // The page there is is still good: a newer one failing isn't worth taking it away.
                     Err(problem) => {
-                        log::warn!("Home wasn't asked for again: {problem}");
+                        log::warn!("{} wasn't asked for again: {problem}", entry.route);
                         return;
                     }
                 }
-                if std::mem::take(&mut self.stale) {
-                    self.refresh_home();
+                // It may have changed again while it was on its way.
+                self.pull();
+            }
+            Done::Items { id, epoch, url, result } => {
+                // The page may have gone, or been replaced, while the answer was on its way.
+                let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id && entry.epoch == epoch) else {
+                    return;
+                };
+                match result {
+                    Ok(items) => self.items.push((id, epoch, *items)),
+                    Err(problem) => {
+                        // It's asked for again when the row next comes near.
+                        log::warn!("No items at {url}: {problem}");
+                        entry.asked.remove(&url);
+                        return;
+                    }
                 }
             }
-            Done::Items(_, Ok(items)) => self.items.push(*items),
-            Done::Items(url, Err(problem)) => {
-                // It's asked for again when the row next comes near.
-                log::warn!("No items at {url}: {problem}");
-                self.asked.remove(&url);
-                return;
-            }
             Done::Playback(item, Ok(playback)) => self.start(item, playback),
-            Done::Playback(_, Err(problem)) => self.open(Screen::Message(problem)),
+            Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
         }
         ask.refresh();
     }
@@ -569,34 +719,57 @@ impl App for Client {
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
-        match &self.screen {
-            Screen::Page(page) => page.next(scene, from, direction),
-            _ => None,
-        }
+        self.page().and_then(|page| page.next(scene, from, direction))
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) {
-        if let Screen::Page(page) = &mut self.screen {
+        if matches!(self.screen, Screen::Page)
+            && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
+        {
             page.focused(scene, id);
         }
     }
 
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
-        match &self.screen {
-            Screen::Page(page) => page.reveal(scene, id),
-            _ => scene.reveal(id),
+        match self.page() {
+            Some(page) => page.reveal(scene, id),
+            None => scene.reveal(id),
         }
     }
 
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
-        self.ask_for_home();
-        if let Some(document) = self.arrived.take() {
-            let page = Box::new(Page::new(*document, space(viewport), &self.page_theme, text));
-            match self.screen {
-                Screen::Loading | Screen::Page(_) => self.screen = Screen::Page(page),
-                _ => self.behind = Some(page),
+        // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
+        if let Some(before) = before {
+            for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
+                page.leave(before);
+            }
+        }
+        self.pull();
+        for (id, document) in std::mem::take(&mut self.arrived) {
+            let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
+            let entry = &mut self.trail[at];
+            (entry.epoch, entry.problem) = (entry.epoch.wrapping_add(1), None);
+            entry.asked.clear();
+            match &mut entry.page {
+                // The page keeps where it was scrolled.
+                Some(page) => page.replace(*document, text),
+                page => *page = Some(Box::new(Page::new(*document, space(viewport), &self.page_theme, text))),
+            }
+            if self.opening == Some(id) {
+                self.opening = None;
+            }
+            let on_top = at + 1 == self.trail.len();
+            if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+                self.screen = Screen::Page;
+            }
+            self.let_go();
+        }
+        for (id, epoch, items) in std::mem::take(&mut self.items) {
+            let page = self.trail.iter_mut().find(|entry| entry.id == id && entry.epoch == epoch);
+            if let Some(page) = page.and_then(|entry| entry.page.as_deref_mut()) {
+                page.fill(items, text);
             }
         }
         match &mut self.screen {
@@ -609,19 +782,25 @@ impl App for Client {
                 screens::connect(viewport, &self.theme, text, &fields, problem.as_deref(), *busy)
             }
             Screen::Pair(code) => screens::pair(viewport, &self.theme, text, &code.pairing.code),
-            Screen::Loading => screens::message(viewport, &self.theme, text, "Loading…", false),
-            Screen::Message(words) => screens::message(viewport, &self.theme, text, words, true),
-            Screen::Page(page) => {
-                for items in self.items.drain(..) {
-                    page.fill(items, text);
-                }
+            Screen::Loading => screens::message(viewport, &self.theme, text, "Loading…", false, false),
+            Screen::Message(words) => screens::message(viewport, &self.theme, text, words, true, false),
+            Screen::Failed => {
+                let words = self.trail.last().and_then(|entry| entry.problem.as_deref()).unwrap_or_default();
+                screens::message(viewport, &self.theme, text, words, true, true)
+            }
+            Screen::Page => {
+                let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
+                    self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
+                else {
+                    return screens::message(viewport, &self.theme, text, "Loading…", false, false);
+                };
                 let scene = page.scene(&space(viewport), before, text);
                 for url in page.wanted() {
-                    if let (Some(api), true) = (self.api.clone(), self.asked.insert(url.to_owned())) {
-                        let url = url.to_owned();
+                    if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
+                        let (url, id, epoch) = (url.to_owned(), *id, *epoch);
                         self.work.start(move || {
                             let items = api.fetch(&url).and_then(|json| witty_page::parse_items(&json));
-                            Done::Items(url, items.map(Box::new))
+                            Done::Items { id, epoch, url, result: items.map(Box::new) }
                         });
                     }
                 }
@@ -648,9 +827,9 @@ impl App for Client {
         match action {
             Action::Play { item, resume } => return self.play(item, resume),
             Action::Back => drop(self.back()),
-            Action::Navigate(_) | Action::Command { .. } => {
-                self.open(Screen::Message("This page isn't in the new app yet.".into()));
-            }
+            Action::Navigate(to) => self.go(&to),
+            Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
+            Action::App(RETRY) => self.retry(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
             Action::App(CANCEL) => drop(self.back()),
@@ -705,7 +884,11 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        matches!(self.screen, Screen::Player(_) | Screen::Message(_) | Screen::Pair(_))
+        match self.screen {
+            Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed => true,
+            Screen::Page | Screen::Loading => self.trail.len() > 1,
+            Screen::Connect { .. } => false,
+        }
     }
 
     fn wake(&mut self, ask: &mut Ask) {
@@ -714,9 +897,7 @@ impl App for Client {
         }
         while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
             match heard {
-                Heard::Home => {
-                    self.refresh_home();
-                }
+                Heard::Changed => self.changed(),
                 Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
             }
             ask.refresh();

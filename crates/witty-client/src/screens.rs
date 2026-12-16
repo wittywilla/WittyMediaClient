@@ -11,6 +11,8 @@ pub const FORWARD: &str = "forward";
 /// Signs in with a code, with nothing to type but the address.
 pub const PAIR: &str = "pair";
 pub const CANCEL: &str = "cancel";
+/// Asks for a page again.
+pub const RETRY: &str = "retry";
 const FIELDS: &str = "connect-fields";
 
 /// One line of the sign-in form.
@@ -159,8 +161,8 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut Text, code: &str) -> 
     form.scene
 }
 
-/// A few words in the middle of the screen, with a way back when there's somewhere to go.
-pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str, back: bool) -> Scene {
+/// A few words in the middle of the screen, with a way back when there's somewhere to go, and a way to try again.
+pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str, back: bool, retry: bool) -> Scene {
     let size = base(viewport);
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
     let (x, width) = column(viewport, size * 32.0);
@@ -169,17 +171,27 @@ pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str,
     let y = viewport.size.1 / 2.0 - height;
     let paint = Paint::Text { text: words.into(), style };
     scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
-    if back {
-        let rect = Rect::new(x + width / 2.0 - size * 4.0, y + height + size, size * 8.0, size * 2.6);
+    let buttons: Vec<(&str, &str, Action)> =
+        [(retry, RETRY, "Retry", Action::App(RETRY)), (back, "back", "Back", Action::Back)]
+            .into_iter()
+            .filter_map(|(there, key, label, action)| there.then_some((key, label, action)))
+            .collect();
+    let (button, gap) = (size * 8.0, size);
+    let all = buttons.len() as f32 * button + buttons.len().saturating_sub(1) as f32 * gap;
+    for (at, (key, label, action)) in buttons.into_iter().enumerate() {
+        let rect =
+            Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
-        let node = scene.push("back", rect, None, paint);
-        node.focus = Some(Focus { order: 1, group: None });
-        node.action = Some(Action::Back);
-        node.access = Some(Access::new(Role::Button, "Back"));
+        let node = scene.push(key, rect, None, paint);
+        node.focus = Some(Focus { order: at as u32 + 1, group: None });
+        node.action = Some(action);
+        node.access = Some(Access::new(Role::Button, label));
         let style = TextStyle::new(size, theme.text).bold().centered();
         let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
-        scene.push("back/label", inside, None, Paint::Text { text: "Back".into(), style });
-        scene.default_focus = Some(NodeId::of("back"));
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: label.into(), style });
+        if at == 0 {
+            scene.default_focus = Some(NodeId::of(key));
+        }
     }
     scene
 }

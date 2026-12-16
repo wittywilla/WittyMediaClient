@@ -4854,6 +4854,7 @@ dependencies = [
  "log",
  "self_cell",
  "serde_json",
+ "witty-mock-server",
  "witty-scene",
  "witty-screens",
  "witty-text",

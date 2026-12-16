@@ -16,6 +16,7 @@ witty-scene.workspace = true
 witty-screens.workspace = true
 
 [dev-dependencies]
+witty-mock-server.workspace = true
 witty-text.workspace = true
 
 [lints]

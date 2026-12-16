@@ -740,6 +740,10 @@
     "id": "foryou",
     "props": {
      "title": "Recommended for you",
+     "seeAll": {
+      "route": "/library/1",
+      "label": "See all"
+     },
      "cardStyle": "poster",
      "cardSize": "m",
      "card": {

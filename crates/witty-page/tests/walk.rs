@@ -119,3 +119,40 @@ fn rows_go_to_their_end_in_both_reading_directions() {
         assert_eq!(Some(walk.at), seen.iter().copied().find(|id| *id == walk.at));
     }
 }
+
+/// Every other page the made-up server answers, for each shape of window it knows.
+fn served() -> Vec<(String, Vec<u8>, (f32, f32))> {
+    let shapes = [("desktop", (1440.0, 900.0)), ("tv", (1920.0, 1080.0)), ("phone", (393.0, 852.0))];
+    let mut pages = Vec::new();
+    for (form, size) in shapes {
+        for (screen, about) in [("detail", "104"), ("library", "1")] {
+            let page = witty_mock_server::page(screen, form, about).expect("the server answers it");
+            pages.push((format!("{screen} on {form}"), page, size));
+        }
+    }
+    pages
+}
+
+#[test]
+fn a_remote_reaches_the_end_of_every_page_the_server_makes_and_comes_back() {
+    for (name, json, size) in served() {
+        let mut walk = Walk::new(&json, size, false);
+        let start = walk.at;
+        let mut seen = BTreeSet::from([start]);
+        let mut steps = 0;
+        // Down as far as it goes, then along what is there, so every row and the grid are crossed.
+        while walk.go(Direction::Down) {
+            seen.insert(walk.at);
+            steps += 1;
+            assert!(steps < 200, "{name} goes round in circles");
+        }
+        while walk.go(Direction::Right) {
+            assert!(seen.insert(walk.at), "{name}: Right goes round in circles");
+        }
+        while walk.go(Direction::Left) {}
+        while walk.go(Direction::Up) {}
+        assert_eq!(walk.scene.scrollers[0].offset, 0.0, "{name} doesn't show its top");
+        assert_eq!(walk.at, start, "{name} didn't come back to where it began");
+        assert!(seen.len() > 3, "{name} has only {} places to go", seen.len());
+    }
+}

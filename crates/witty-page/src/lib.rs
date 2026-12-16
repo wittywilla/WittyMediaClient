@@ -155,6 +155,14 @@ impl Page {
         self.convert(id)
     }
 
+    /// Remembers how far a scene of this page is scrolled, as the page is about to go out of sight. Another page's
+    /// scene says nothing about this one.
+    pub fn leave(&mut self, scene: &Scene) {
+        if scene.id == self.id() {
+            self.view = self.view_of(scene);
+        }
+    }
+
     /// Notes that focus is on a node, so coming into its row again goes back to it.
     pub fn focused(&mut self, scene: &Scene, id: NodeId) {
         let mut view = self.view_of(scene);
