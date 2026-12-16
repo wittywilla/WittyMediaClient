@@ -15,7 +15,7 @@ accesskit.workspace = true
 log.workspace = true
 pollster = "0.4"
 raw-window-handle = "0.6"
-softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 wgpu.workspace = true
 winit.workspace = true
 
