@@ -290,6 +290,24 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
         private set
     var legal by mutableStateOf<com.wittywilla.wittymediaclient.net.LegalNotices?>(null)
         private set
+
+    // Whether this person has the short legal notices spelled out, or folded to a "Legal notice" button (/me/ui
+    // "legalNotes", net/LegalNotesPref.kt).
+    var legalShown by mutableStateOf(true)
+        private set
+
+    // Spells the notices out or folds them, everywhere this person signs in. Shown at once; put back if it can't be kept.
+    fun showLegal(on: Boolean) {
+        if (legalShown == on) return
+        legalShown = on
+        val api = app.api
+        app.scope.launch {
+            runCatching { api.setLegalNotesShown(on) }.onFailure {
+                legalShown = !on
+                android.widget.Toast.makeText(app, s["legalCouldNotSave"].orEmpty(), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     private var menuFor = ""
 
     suspend fun loadMenu() {
@@ -306,6 +324,7 @@ class Nav(val app: WittyApp, private val s: Map<String, String>) {
         ownMenu = list
         serverVersion = runCatching { api.status().version }.getOrDefault("")
         legal = runCatching { api.legalNoticesAndLink() }.getOrNull()
+        legalShown = runCatching { api.legalNotesShown() }.getOrDefault(true)
     }
 
     // A place in the menus opens as a page of its own, with nothing to go back to: Home is below it.

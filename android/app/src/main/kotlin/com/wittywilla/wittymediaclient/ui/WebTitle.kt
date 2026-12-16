@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -282,11 +283,34 @@ fun FinePrint(markdown: String, modifier: Modifier = Modifier) {
 @Composable
 fun LegalLine(nav: Nav, kind: String, modifier: Modifier = Modifier) {
     val note = nav.legal?.notice(kind) ?: return
+    LegalNoteText(nav, note, modifier)
+}
+
+// A short legal notice as the website's LegalNote draws it: its words and the link to Legal, then, for someone signed
+// in, Hide, which folds every notice to one small "Legal notice" button that opens them again (/me/ui "legalNotes",
+// net/LegalNotesPref.kt). Signed out there's no account to remember a choice, so it's always spelled out. Hide and the
+// folded button are underlined in the notice's own quiet colour.
+@Composable
+fun LegalNoteText(nav: Nav, note: com.wittywilla.wittymediaclient.net.NoticeLine, modifier: Modifier = Modifier) {
     val extra = LocalExtraColours.current
+    val s = LocalWords.current
+    val signedIn = nav.me != null
+    val quiet = TextLinkStyles(SpanStyle(color = extra.hint, textDecoration = TextDecoration.Underline))
+    if (signedIn && !nav.legalShown) {
+        val folded = buildAnnotatedString {
+            withLink(LinkAnnotation.Clickable("unfold", quiet) { nav.showLegal(true) }) { append(s["legalNotice"].orEmpty()) }
+        }
+        Text(folded, color = extra.hint, fontSize = 12.sp, lineHeight = 18.sp, modifier = modifier.semantics { stateDescription = s["legalShowAgain"].orEmpty() })
+        return
+    }
     val words = buildAnnotatedString {
         append(note.words + " ")
         withLink(LinkAnnotation.Clickable("legal", TextLinkStyles(SpanStyle(color = extra.accentText, textDecoration = TextDecoration.Underline))) { nav.push(Route.Page(note.path, note.link)) }) {
             append(note.link)
+        }
+        if (signedIn) {
+            append(" ")
+            withLink(LinkAnnotation.Clickable("fold", quiet) { nav.showLegal(false) }) { append(s["legalHide"].orEmpty()) }
         }
     }
     Text(words, color = extra.hint, fontSize = 12.sp, lineHeight = 18.sp, modifier = modifier)

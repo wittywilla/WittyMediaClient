@@ -730,7 +730,7 @@ fun GuideScreen(nav: Nav, embedded: Boolean = false) {
                     if (dress.shape in listOf(TvShape.Box, TvShape.Receiver, TvShape.Teletext, TvShape.Listings)) {
                         GuideFooter(dress, store.currentSet?.name ?: "All", onShift = { shift(it) }, onSet = { cycleSet(1) })
                     }
-                    GuideLegal(dress, notices, store.lineup)
+                    GuideLegal(dress, notices, store.lineup, folded = nav.me != null && !nav.legalShown)
                 }
             }
             if (dialled.isNotEmpty()) {
@@ -1092,13 +1092,16 @@ private fun hasLogos(lineup: List<GuideChannel>): Boolean {
 }
 
 // The short notices the owner's channels and logos come with, in the server's words.
+// Folded (the person's choice, /me/ui "legalNotes"), one small "Legal notice" stands for them, as the website's: the
+// remote's focus stays on the guide, so they are spelled out in full under Help, and Theme turns them back on.
 @Composable
-private fun GuideLegal(dress: TvDress, notices: Map<String, String>, lineup: List<GuideChannel>) {
-    val shown = listOfNotNull(
+private fun GuideLegal(dress: TvDress, notices: Map<String, String>, lineup: List<GuideChannel>, folded: Boolean) {
+    val all = listOfNotNull(
         notices["tv"],
         if (dress.look.logos && hasLogos(lineup)) notices["logos"] else null,
     )
-    if (shown.isEmpty()) return
+    if (all.isEmpty()) return
+    val shown = if (folded) listOf(com.wittywilla.wittymediaclient.ui.LocalWords.current["legalNotice"].orEmpty()) else all
     Column(
         Modifier.fillMaxWidth().padding(horizontal = dress.pt(dress.edge), vertical = dress.pt(4)).semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(dress.pt(2)),

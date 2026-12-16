@@ -508,6 +508,13 @@ public final class WittyClient: @unchecked Sendable {
         _ = try await call("PUT", "/me/ui", body: try JSONSerialization.data(withJSONObject: whole))
     }
 
+    /// Whether the short legal notices are spelled out (LegalNotesPref), and changing that with the rest of /me/ui kept.
+    public func legalNotesShown() async throws -> Bool { LegalNotesPref.shown(try await call("GET", "/me/ui")) }
+
+    public func setLegalNotesShown(_ on: Bool) async throws {
+        _ = try await call("PUT", "/me/ui", body: LegalNotesPref.withShown(try await call("GET", "/me/ui"), on))
+    }
+
     /// The songs this person likes in a library.
     public func likes(library: Int64) async throws -> [Int64] { try await list("/music/likes?library=\(library)") }
 

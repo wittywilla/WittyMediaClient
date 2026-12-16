@@ -51,7 +51,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -71,6 +73,8 @@ import com.wittywilla.wittymediaclient.net.GuideRules
 import com.wittywilla.wittymediaclient.net.TimeShiftRules
 import com.wittywilla.wittymediaclient.net.TvShape
 import com.wittywilla.wittymediaclient.net.Tuned
+import com.wittywilla.wittymediaclient.net.LogoBugRules
+import com.wittywilla.wittymediaclient.net.UpNextRules
 import com.wittywilla.wittymediaclient.net.guidePage
 import com.wittywilla.wittymediaclient.net.lineup
 import com.wittywilla.wittymediaclient.net.problemText
@@ -117,6 +121,8 @@ fun ChannelScreen(nav: Nav, start: String) {
     var lookOpen by remember { mutableStateOf(false) }
     var lineup by remember { mutableStateOf<List<GuideChannel>>(emptyList()) }
     var bannerShown by remember { mutableIntStateOf(0) }
+    // The banner's or the Dock's height while it shows, in pixels (0 when neither does).
+    var controlsHeight by remember { mutableIntStateOf(0) }
     // When Play/Pause was last pressed, for twice-for-live (PlayPause.kt).
     var lastPlayPause by remember { mutableStateOf<Long?>(null) }
     var now by remember { mutableLongStateOf(nowSeconds()) }
@@ -297,7 +303,33 @@ fun ChannelScreen(nav: Nav, start: String) {
                 }
                 .focusable(!mini && !dock && !failedHere),
         ) {
-            LivePicture(Modifier.fillMaxSize(), fullScreen = true)
+            // "Coming up next" (UpNext.kt, TvUpNext.kt): over the end credits the picture goes into a box with the next
+            // programme around it, and at the server's moments a strip names it. Over a picture only, never over the
+            // mini guide, and the strip never over the banner or the Dock.
+            val tuned = if (LiveTv.key == key) LiveTv.info else null
+            val upNext = UpNextRules.overlay(
+                tuned?.upNext, LiveTv.pictureAt, hasNext = tuned?.next != null,
+                picture = tuned != null && LiveTv.state == LiveTv.State.Playing && !failedHere, banner = banner || dock, menu = mini,
+            )
+            val upColours = upNextColours(dress, tuned)
+            SqueezeFrame(dress, squeezeAmount(upNext == UpNextRules.Overlay.Squeeze), upColours) { m ->
+                Box(m) {
+                    LivePicture(Modifier.fillMaxSize(), fullScreen = true)
+                    // The channel's logo over the picture, by the moment the picture is at (LogoBug.kt): in the picture,
+                    // so it goes into the box with it.
+                    val bug = tuned?.bug
+                    if (bug != null && tuned != null && LiveTv.state == LiveTv.State.Playing && !failedHere) {
+                        PictureBug(
+                            dress, bug, channel, tuned.logo, LogoBugRules.shows(bug, tuned.screens, LiveTv.pictureAt, tuned.playing ?: tuned.now),
+                            LiveTv.pictureAspect,
+                        )
+                    }
+                }
+            }
+            if (upNext == UpNextRules.Overlay.Squeeze && tuned != null) {
+                SqueezePromo(dress, tuned, channel, lift = if (controlsHeight > 0) dress.pt(BOTTOM) + with(LocalDensity.current) { controlsHeight.toDp() } + dress.pt(24) else null)
+            }
+            (upNext as? UpNextRules.Overlay.Strip)?.let { strip -> if (tuned != null) UpNextStrip(dress, tuned, channel, strip.at) }
             if (LiveTv.key == key && LiveTv.playing && LiveTv.info?.now?.kind == "slate") {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     SlateCard(dress, LiveTv.info?.name ?: channel?.name.orEmpty(), LiveTv.info?.next)
@@ -309,19 +341,22 @@ fun ChannelScreen(nav: Nav, start: String) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(Color.White, dress.pt(64)) }
             }
             Box(Modifier.fillMaxSize().padding(start = dress.pt(SIDE), end = dress.pt(SIDE), bottom = dress.pt(BOTTOM)), contentAlignment = Alignment.BottomCenter) {
-                if (dock) {
-                    PlayerDock(
-                        dress, onLook = { lookOpen = true }, onMenu = { dockMenu = it }, onClose = ::closeDock,
-                        onStartOver = if (LiveTv.canStartOver && LiveTv.key == key) ({ closeDock(); LiveTv.startOver(); showBanner() }) else null,
-                        onSkipBreak = if (LiveTv.inBreak != null && LiveTv.key == key) ({ closeDock(); LiveTv.skipBreak() }) else null,
-                        // Behind live, however it got there: with no skipping ahead on live TV, this is the way forward (#688).
-                        onLive = if (fromStart != null || (LiveTv.behind > 20 && LiveTv.key == key)) ({ closeDock(); LiveTv.goLive(); showBanner() }) else null,
-                    )
-                } else if (mini) {
-                    MiniGuide(dress, key, onTune = ::tune, onClose = ::closeMini, onFull = ::toGuide, fromStart = fromStart != null, onLive = { closeMini(); LiveTv.goLive(); showBanner() })
-                } else {
-                    AnimatedVisibility(banner, enter = fadeIn(), exit = fadeOut()) {
-                        ChannelBanner(dress, channel, if (LiveTv.key == key) LiveTv.info else null, now, fromStart = fromStart != null)
+                // How high the banner or the Dock reaches while it shows, for the squeeze-back's words to keep clear of.
+                Box(Modifier.onSizeChanged { controlsHeight = if (banner || dock) it.height else 0 }) {
+                    if (dock) {
+                        PlayerDock(
+                            dress, onLook = { lookOpen = true }, onMenu = { dockMenu = it }, onClose = ::closeDock,
+                            onStartOver = if (LiveTv.canStartOver && LiveTv.key == key) ({ closeDock(); LiveTv.startOver(); showBanner() }) else null,
+                            onSkipBreak = if (LiveTv.inBreak != null && LiveTv.key == key) ({ closeDock(); LiveTv.skipBreak() }) else null,
+                            // Behind live, however it got there: with no skipping ahead on live TV, this is the way forward (#688).
+                            onLive = if (fromStart != null || (LiveTv.behind > 20 && LiveTv.key == key)) ({ closeDock(); LiveTv.goLive(); showBanner() }) else null,
+                        )
+                    } else if (mini) {
+                        MiniGuide(dress, key, onTune = ::tune, onClose = ::closeMini, onFull = ::toGuide, fromStart = fromStart != null, onLive = { closeMini(); LiveTv.goLive(); showBanner() })
+                    } else {
+                        AnimatedVisibility(banner, enter = fadeIn(), exit = fadeOut()) {
+                            ChannelBanner(dress, channel, if (LiveTv.key == key) LiveTv.info else null, now, fromStart = fromStart != null)
+                        }
                     }
                 }
             }

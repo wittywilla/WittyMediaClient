@@ -287,17 +287,19 @@ struct PageFoot: View {
         VStack(alignment: .leading, spacing: 28) {
             ForEach(notices, id: \.self) { kind in
                 if let notice = model.legal?.notice(kind) {
-                    (Text(notice.words + " ") + Text(.init("[\(notice.link)](wms://legal)")))
-                        .font(.wm(size: 12))
-                        .foregroundStyle(palette.textHint)
-                        .tint(palette.accentText)
-                        .lineSpacing(3)
-                        .environment(\.openURL, OpenURLAction { _ in
-                            model.path.append(.page(notice.path))
-                            return .handled
-                        })
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel("Legal notice: \(notice.words)")
+                    if model.legalFolded {
+                        LegalFolded()
+                    } else {
+                        Text(LegalHide.spelled(notice.words, link: notice.link, url: URL(string: "wms://legal")!, signedIn: model.user != nil, palette: palette))
+                            .font(.wm(size: 12))
+                            .foregroundStyle(palette.textHint)
+                            .tint(palette.accentText)
+                            .lineSpacing(3)
+                            .environment(\.openURL, OpenURLAction { url in
+                                if url == LegalHide.url { model.showLegal(false) } else { model.path.append(.page(notice.path)) }
+                                return .handled
+                            })
+                    }
                 }
             }
             HStack(spacing: 6) {

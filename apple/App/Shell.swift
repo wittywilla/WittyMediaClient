@@ -780,7 +780,17 @@ struct SearchView: View {
                         .padding(.top, results.shows.isEmpty ? Tokens.Space.s5 : 0)
                     }
                     if let notice = model.legal?.notice("searchResults") {
-                        Text(notice.words).font(.system(size: 12)).foregroundStyle(palette.textHint).lineSpacing(3).padding(.top, Tokens.Space.s4)
+                        Group {
+                            if model.legalFolded {
+                                LegalFolded()
+                            } else if model.user != nil {
+                                (Text(notice.words + " ") + Text(.init("[\(say("legalHide"))](\(LegalHide.url.absoluteString))")).underline())
+                                    .environment(\.openURL, OpenURLAction { _ in model.showLegal(false); return .handled })
+                            } else {
+                                Text(notice.words)
+                            }
+                        }
+                        .font(.system(size: 12)).foregroundStyle(palette.textHint).tint(palette.textHint).lineSpacing(3).padding(.top, Tokens.Space.s4)
                     }
                 }
                 .opacity(searching ? 0.6 : 1)
