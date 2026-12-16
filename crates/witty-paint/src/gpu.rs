@@ -1,8 +1,12 @@
 use std::collections::HashMap;
 
-use vello_common::paint::ImageId;
-use vello_hybrid::{RenderSize, RenderTargetConfig, Renderer, Resources, TextureBindings};
-use wgpu::{CommandEncoder, Device, Queue, TextureFormat, TextureView};
+use vello_common::TextureId;
+use vello_cpu::Pixmap;
+use vello_hybrid::{RenderSettings, RenderSize, RenderTargetConfig, Renderer, Resources, TextureBindings};
+use wgpu::{
+    CommandEncoder, Device, Extent3d, Queue, TexelCopyBufferLayout, TextureDescriptor, TextureDimension, TextureFormat,
+    TextureUsages, TextureView, TextureViewDescriptor,
+};
 use witty_scene::{NodeId, Paint, Scene};
 
 use crate::{Pictures, Text, canvas, paint, pixels};
@@ -15,13 +19,26 @@ pub struct Gpu {
     renderer: Renderer,
     resources: Resources,
     context: Option<vello_hybrid::Scene>,
-    uploaded: HashMap<String, ImageId>,
+    uploaded: HashMap<String, Uploaded>,
+    bindings: TextureBindings,
+    next: u64,
+}
+
+/// A picture the GPU has.
+pub struct Uploaded {
+    pub id: TextureId,
+    pub width: u16,
+    pub height: u16,
 }
 
 impl Gpu {
     pub fn new(device: &Device, format: TextureFormat, width: u32, height: u32) -> Self {
-        let (renderer, resources) = Renderer::new(device, &RenderTargetConfig { format, width, height });
-        Self { renderer, resources, context: None, uploaded: HashMap::new() }
+        let mut settings = RenderSettings::default();
+        // Only letters go in here. The default takes 64 MB at once; this takes 4 MB, and more only if it fills up.
+        settings.memory_settings.image_atlas_config.atlas_size = (1024, 1024);
+        let target = RenderTargetConfig { format, width, height };
+        let (renderer, resources) = Renderer::new_with(device, &target, settings);
+        Self { renderer, resources, context: None, uploaded: HashMap::new(), bindings: TextureBindings::new(), next: 0 }
     }
 
     /// Draws a scene. Returns whether it has to be drawn again, because pictures are still on their way to the GPU.
@@ -32,13 +49,13 @@ impl Gpu {
         scale: f32,
         focused: Option<NodeId>,
         text: &mut Text,
-        pictures: &Pictures,
+        pictures: &mut Pictures,
         device: &Device,
         queue: &Queue,
         encoder: &mut CommandEncoder,
         view: &TextureView,
     ) -> Result<bool, String> {
-        let more = self.upload(scene, pictures, device, queue, encoder);
+        let more = self.upload(scene, pictures, device, queue);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
             Some(context) if (context.width(), context.height()) == (width, height) => {
@@ -53,30 +70,28 @@ impl Gpu {
         let size = RenderSize { width: width.into(), height: height.into() };
         let context = self.context.as_ref().expect("made above");
         self.renderer
-            .render(context, &mut self.resources, device, queue, encoder, &size, view, &TextureBindings::new())
+            .render(context, &mut self.resources, device, queue, encoder, &size, view, &self.bindings)
             .map_err(|error| format!("The screen couldn't be drawn: {error}"))?;
         Ok(more)
     }
 
     /// Sends pictures that are on the screen to the GPU, and drops those the app no longer keeps.
-    fn upload(
-        &mut self,
-        scene: &Scene,
-        pictures: &Pictures,
-        device: &Device,
-        queue: &Queue,
-        encoder: &mut CommandEncoder,
-    ) -> bool {
-        let gone: Vec<String> = self.uploaded.keys().filter(|url| !pictures.contains(url)).cloned().collect();
-        for url in gone {
-            if let Some(id) = self.uploaded.remove(&url) {
-                self.renderer.destroy_image(&mut self.resources, encoder, id);
+    fn upload(&mut self, scene: &Scene, pictures: &mut Pictures, device: &Device, queue: &Queue) -> bool {
+        let bindings = &mut self.bindings;
+        self.uploaded.retain(|url, picture| {
+            // One with pixels is a newer picture than the one that's here.
+            let keep = pictures.contains(url) && pictures.pixels(url).is_none();
+            if !keep {
+                bindings.remove(picture.id);
             }
-        }
+            keep
+        });
         let mut sent = 0;
         for node in &scene.nodes {
             let Paint::Image { url, .. } = &node.paint else { continue };
-            let Some(picture) = pictures.ready.get(url).filter(|_| !self.uploaded.contains_key(url)) else { continue };
+            if pictures.pixels(url).is_none() {
+                continue;
+            }
             let (rect, clip) = scene.on_screen(node);
             if rect.intersect(&clip).is_empty() {
                 continue;
@@ -84,10 +99,31 @@ impl Gpu {
             if sent == UPLOADS_A_FRAME {
                 return true;
             }
-            let id = self.renderer.upload_image(&mut self.resources, device, queue, encoder, picture);
-            self.uploaded.insert(url.clone(), id);
+            let Some(picture) = pictures.ready.get_mut(url).and_then(Option::take) else { continue };
+            self.next += 1;
+            let id = TextureId(self.next);
+            // Dropping the last view frees the texture, so each picture is gone as soon as it's let go.
+            self.bindings.insert(id, texture(&picture, device, queue));
+            self.uploaded.insert(url.clone(), Uploaded { id, width: picture.width(), height: picture.height() });
             sent += 1;
         }
         false
     }
+}
+
+fn texture(picture: &Pixmap, device: &Device, queue: &Queue) -> TextureView {
+    let size = Extent3d { width: picture.width().into(), height: picture.height().into(), depth_or_array_layers: 1 };
+    let texture = device.create_texture(&TextureDescriptor {
+        label: None,
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let rows = TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.width * 4), rows_per_image: None };
+    queue.write_texture(texture.as_image_copy(), picture.data_as_u8_slice(), rows, size);
+    texture.create_view(&TextureViewDescriptor::default())
 }

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use canvas::Canvas;
 use vello_cpu::color::AlphaColor;
 use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
-use vello_cpu::peniko::{Gradient, ImageQuality, ImageSampler};
+use vello_cpu::peniko::Gradient;
 use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene};
 
 pub use gpu::Gpu;
@@ -24,18 +24,29 @@ const TOLERANCE: f64 = 0.1;
 const RING: f32 = 3.0;
 
 /// Pictures by address. The app puts them in as they arrive.
+///
+/// Once [`Gpu`] has one, its pixels leave the app's memory: there's never a second copy.
 #[derive(Default)]
 pub struct Pictures {
-    ready: HashMap<String, Arc<Pixmap>>,
+    ready: HashMap<String, Option<Arc<Pixmap>>>,
 }
 
 impl Pictures {
     pub fn insert(&mut self, url: impl Into<String>, picture: Arc<Pixmap>) {
-        self.ready.insert(url.into(), picture);
+        self.ready.insert(url.into(), Some(picture));
     }
 
     pub fn contains(&self, url: &str) -> bool {
         self.ready.contains_key(url)
+    }
+
+    fn pixels(&self, url: &str) -> Option<&Arc<Pixmap>> {
+        self.ready.get(url)?.as_ref()
+    }
+
+    /// Forgets those only the GPU had, after it was lost. The app fetches them again.
+    pub fn gpu_lost(&mut self) {
+        self.ready.retain(|_, pixels| pixels.is_some());
     }
 
     pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
@@ -151,18 +162,13 @@ fn paint(
                 let path = rounded(rect, *corner);
                 canvas.solid(color(*placeholder));
                 canvas.fill(&path);
-                if let Some(picture) = pictures.ready.get(url) {
-                    let (w, h) = (f32::from(picture.width()), f32::from(picture.height()));
+                canvas.picture(url, pictures, &path, &|w, h| {
                     let fit = (rect.w / w).max(rect.h / h);
                     let x = rect.x + (rect.w - w * fit) / 2.0;
                     // Faces and titles are near the top of artwork, so when it's too tall, more comes off the bottom.
                     let y = rect.y + (rect.h - h * fit) / 3.0;
-                    let place = Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit));
-                    let sampler = ImageSampler::new().with_quality(ImageQuality::Medium);
-                    if canvas.picture(url, picture, sampler, place) {
-                        canvas.fill(&path);
-                    }
-                }
+                    Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit))
+                });
             }
             Paint::Text { text: words, style } => {
                 let layout = text.layout(words, style, rect.w);

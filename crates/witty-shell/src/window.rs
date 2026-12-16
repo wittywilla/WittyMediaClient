@@ -1,0 +1,491 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use accesskit::Action as Asked;
+use raw_window_handle::HasWindowHandle;
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::window::{Window, WindowAttributes, WindowId};
+use witty_paint::Text;
+use witty_scene::{Action, Direction, FocusMemory, NodeId, Paint, Rect, Role, Scene, sdui::Insets};
+
+use crate::access::{Adapter, Request, Requests, tree};
+use crate::draw::{Drawing, Drawn};
+use crate::{App, Ask, Event, Viewport};
+
+/// How far a finger moves before it's a scroll and not a tap, in points.
+const SLOP: f64 = 10.0;
+/// One notch of a mouse wheel, in points.
+const NOTCH: f32 = 60.0;
+/// How long to wait for a window that wasn't ready to be drawn in.
+const RETRY: Duration = Duration::from_millis(100);
+
+/// Wakes the window's thread from any other.
+#[derive(Clone)]
+pub struct Waker(EventLoopProxy);
+
+impl Waker {
+    pub fn wake(&self) {
+        self.0.wake_up();
+    }
+}
+
+/// Opens a window and runs an app in it until it quits. On a phone or TV this never returns.
+pub fn run(
+    title: &str,
+    #[cfg(target_os = "android")] android: crate::AndroidApp,
+    make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
+) -> Result<(), String> {
+    let mut builder = EventLoop::builder();
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        builder.with_android_app(android);
+    }
+    let event_loop = builder.build().map_err(|error| error.to_string())?;
+    let waker = Waker(event_loop.create_proxy());
+    let shell = Shell {
+        title: title.to_owned(),
+        started: Instant::now(),
+        app: make(waker.clone()),
+        requests: Requests { queue: Arc::new(Mutex::new(Vec::new())), waker },
+        window: None,
+        drawing: None,
+        access: None,
+        text: Text::default(),
+        scene: None,
+        memory: FocusMemory::default(),
+        focused: None,
+        ring: cfg!(target_os = "tvos"),
+        modifiers: ModifiersState::empty(),
+        pointer: PhysicalPosition::default(),
+        press: None,
+        layout: true,
+        retry: None,
+        frames: 0,
+    };
+    event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
+}
+
+struct Press {
+    start: PhysicalPosition<f64>,
+    last: PhysicalPosition<f64>,
+    touch: bool,
+    scrolling: bool,
+}
+
+struct Shell {
+    title: String,
+    started: Instant,
+    app: Box<dyn App>,
+    requests: Requests,
+    window: Option<Arc<dyn Window>>,
+    drawing: Option<Drawing>,
+    access: Option<Adapter>,
+    text: Text,
+    scene: Option<Scene>,
+    memory: FocusMemory,
+    focused: Option<NodeId>,
+    /// Whether focus shows. It does from the first key press until the next tap or click.
+    ring: bool,
+    modifiers: ModifiersState,
+    pointer: PhysicalPosition<f64>,
+    press: Option<Press>,
+    /// The scene is out of date.
+    layout: bool,
+    /// When to try drawing again, after the window wasn't ready.
+    retry: Option<Instant>,
+    frames: u64,
+}
+
+impl Shell {
+    fn viewport(&self) -> Option<Viewport> {
+        let window = self.window.as_ref()?;
+        let scale = window.scale_factor() as f32;
+        let size = window.surface_size();
+        let covered = window.safe_area();
+        let points = |pixels: u32| pixels as f32 / scale;
+        Some(Viewport {
+            size: (points(size.width), points(size.height)),
+            scale,
+            insets: Insets {
+                top: points(covered.top),
+                right: points(covered.right),
+                bottom: points(covered.bottom),
+                left: points(covered.left),
+            },
+        })
+    }
+
+    fn redraw(&self) {
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Does what the app asked for while it handled something.
+    fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
+        if ask.quit {
+            event_loop.exit();
+        }
+        if let Some(id) = ask.focus {
+            self.focused = Some(id);
+            self.layout = true;
+        }
+        if ask.layout {
+            self.layout = true;
+        }
+        if self.layout || ask.redraw {
+            self.redraw();
+        }
+    }
+
+    fn lay_out(&mut self) {
+        let Some(viewport) = self.viewport() else { return };
+        let mut scene = self.app.scene(&viewport, &mut self.text);
+        if let Some(before) = &self.scene {
+            scene.keep_scroll(before);
+        }
+        let there = self.focused.is_some_and(|id| scene.node(id).is_some_and(|node| node.focus.is_some()));
+        if !there {
+            self.focused = scene.default_focus;
+        }
+        self.layout = false;
+        self.scene = Some(scene);
+        self.type_here();
+    }
+
+    /// Turns the system's text input on while a text field has focus.
+    fn type_here(&self) {
+        let field = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id));
+        let typing = field.and_then(|node| node.access.as_ref()).is_some_and(|access| access.role == Role::TextField);
+        if let Some(window) = &self.window {
+            #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
+            window.set_ime_allowed(typing);
+        }
+    }
+
+    fn focus(&mut self, id: NodeId) {
+        let Some(scene) = &mut self.scene else { return };
+        self.focused = Some(id);
+        self.memory.remember(scene, id);
+        scene.reveal(id);
+        self.type_here();
+        self.redraw();
+    }
+
+    fn act(&mut self, action: Action, event_loop: &dyn ActiveEventLoop) {
+        let mut ask = Ask::default();
+        self.app.act(action, &mut ask);
+        self.after(ask, event_loop);
+    }
+
+    fn tell(&mut self, event: Event, event_loop: &dyn ActiveEventLoop) -> bool {
+        let mut ask = Ask::default();
+        let taken = self.app.event(event, &mut ask);
+        self.after(ask, event_loop);
+        taken
+    }
+
+    fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
+        let next = self.scene.as_ref().and_then(|scene| self.memory.step(scene, self.focused, direction));
+        self.ring = true;
+        match next {
+            Some(id) => self.focus(id),
+            None => {
+                if let Some(event) = event {
+                    self.tell(event, event_loop);
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    fn confirm(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let action = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id)?.action.clone());
+        self.ring = true;
+        match action {
+            Some(action) => self.act(action, event_loop),
+            None => drop(self.tell(Event::PlayPause, event_loop)),
+        }
+    }
+
+    fn typing(&self) -> bool {
+        let node = self.focused.zip(self.scene.as_ref()).and_then(|(id, scene)| scene.node(id));
+        node.and_then(|node| node.access.as_ref()).is_some_and(|access| access.role == Role::TextField)
+    }
+
+    fn key(&mut self, key: &Key, typed: Option<&str>, event_loop: &dyn ActiveEventLoop) {
+        let Key::Named(named) = key else {
+            let words = typed.filter(|_| !self.modifiers.control_key() && !self.modifiers.meta_key());
+            if let Some(words) = words.filter(|words| !words.chars().any(char::is_control)) {
+                match words {
+                    " " if !self.typing() => self.confirm(event_loop),
+                    _ => drop(self.tell(Event::Type(words.to_owned()), event_loop)),
+                }
+            }
+            return;
+        };
+        match named {
+            NamedKey::ArrowUp => self.go(Direction::Up, Some(Event::Up), event_loop),
+            NamedKey::ArrowDown => self.go(Direction::Down, Some(Event::Down), event_loop),
+            NamedKey::ArrowLeft => self.go(Direction::Left, Some(Event::Left), event_loop),
+            NamedKey::ArrowRight => self.go(Direction::Right, Some(Event::Right), event_loop),
+            NamedKey::Tab if self.modifiers.shift_key() => self.go(Direction::Previous, None, event_loop),
+            NamedKey::Tab => self.go(Direction::Next, None, event_loop),
+            NamedKey::Enter | NamedKey::Select => self.confirm(event_loop),
+            NamedKey::Escape | NamedKey::BrowserBack | NamedKey::GoBack => {
+                self.tell(Event::Back, event_loop);
+            }
+            NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
+                self.tell(Event::PlayPause, event_loop);
+            }
+            NamedKey::Backspace => drop(self.tell(Event::Erase, event_loop)),
+            _ => {}
+        }
+    }
+
+    fn points(&self, position: PhysicalPosition<f64>) -> (f32, f32) {
+        let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+        ((position.x / scale) as f32, (position.y / scale) as f32)
+    }
+
+    fn scroll(&mut self, at: PhysicalPosition<f64>, dx: f32, dy: f32) {
+        let (x, y) = self.points(at);
+        if self.scene.as_mut().is_some_and(|scene| scene.scroll_at(x, y, dx, dy)) {
+            self.redraw();
+        }
+    }
+
+    fn moved(&mut self, position: PhysicalPosition<f64>) {
+        self.pointer = position;
+        let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+        let Some(press) = self.press.as_mut().filter(|press| press.touch) else { return };
+        let far = (position.x - press.start.x).hypot(position.y - press.start.y) > SLOP * scale;
+        press.scrolling |= far;
+        if press.scrolling {
+            let (dx, dy) = ((press.last.x - position.x) / scale, (press.last.y - position.y) / scale);
+            press.last = position;
+            let start = press.start;
+            self.scroll(start, dx as f32, dy as f32);
+        }
+    }
+
+    fn released(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
+        let Some(press) = self.press.take().filter(|press| !press.scrolling) else { return };
+        let (x, y) = self.points(press.start);
+        let (end_x, end_y) = self.points(position);
+        let Some(scene) = &self.scene else { return };
+        let hit = scene.hit(x, y).filter(|node| scene.hit(end_x, end_y).is_some_and(|end| end.id == node.id));
+        let Some((id, action, focusable)) = hit.map(|node| (node.id, node.action.clone(), node.focus.is_some())) else {
+            return;
+        };
+        self.ring = false;
+        if focusable {
+            self.focus(id);
+        }
+        if let Some(action) = action {
+            self.act(action, event_loop);
+        }
+    }
+
+    fn screen_reader(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let requests =
+            std::mem::take(&mut *self.requests.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+        for request in requests {
+            match request {
+                Request::Tree => self.redraw(),
+                Request::Do(Asked::Focus | Asked::ScrollIntoView, id) => self.focus(id),
+                Request::Do(Asked::Click, id) => {
+                    let action = self.scene.as_ref().and_then(|scene| scene.node(id)?.action.clone());
+                    if let Some(action) = action {
+                        self.focus(id);
+                        self.act(action, event_loop);
+                    }
+                }
+                Request::Do(..) => {}
+            }
+        }
+    }
+
+    fn draw(&mut self) {
+        if self.layout || self.scene.is_none() {
+            self.lay_out();
+        }
+        let (Some(window), Some(scene), Some(viewport)) = (&self.window, &self.scene, self.viewport()) else { return };
+        for node in &scene.nodes {
+            let Paint::Image { url, .. } = &node.paint else { continue };
+            let (rect, clip) = scene.on_screen(node);
+            // One more card each way, so a picture is there by the time it's scrolled to.
+            let near = Rect::new(clip.x - rect.w, clip.y - rect.h, clip.w + rect.w * 2.0, clip.h + rect.h * 2.0);
+            if !rect.intersect(&near).is_empty() {
+                let pixels = |points: f32| (points * viewport.scale).ceil() as u32;
+                self.app.showing(url, pixels(rect.w), pixels(rect.h));
+            }
+        }
+        let Some(drawing) = &mut self.drawing else { return };
+        let ring = self.focused.filter(|_| self.ring);
+        match drawing.draw(window, scene, viewport.scale, ring, &mut self.text, self.app.pictures()) {
+            Ok(Drawn::Done) => {}
+            Ok(Drawn::More) => window.request_redraw(),
+            Ok(Drawn::Again) => return window.request_redraw(),
+            Ok(Drawn::Later) => {
+                self.retry = Some(Instant::now() + RETRY);
+                return;
+            }
+            Ok(Drawn::OutOfSight) => return,
+            Err(error) => {
+                log::error!("Starting drawing again: {error}");
+                self.app.pictures().gpu_lost();
+                self.drawing = Drawing::new(window).map_err(|error| log::error!("Can't draw: {error}")).ok();
+                return window.request_redraw();
+            }
+        }
+        if self.frames == 0 {
+            log::info!("First frame after {} ms", self.started.elapsed().as_millis());
+        }
+        self.frames += 1;
+        log::debug!("Frame {}", self.frames);
+        let focused = self.focused;
+        if let Some(access) = &mut self.access {
+            access.update(|| tree(scene, viewport.scale, focused));
+        }
+    }
+}
+
+impl ApplicationHandler for Shell {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.window.is_none() {
+            let attributes = WindowAttributes::default()
+                .with_title(self.title.clone())
+                .with_surface_size(LogicalSize::new(1280.0, 800.0))
+                .with_transparent(true)
+                // A screen reader's adapter has to be there before the window shows.
+                .with_visible(false);
+            let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
+                Ok(window) => window.into(),
+                Err(error) => {
+                    log::error!("No window: {error}");
+                    return event_loop.exit();
+                }
+            };
+            if let Ok(handle) = window.window_handle() {
+                self.access = Adapter::new(event_loop, handle.as_raw(), self.requests.clone());
+                #[cfg(any(target_os = "ios", target_os = "tvos"))]
+                crate::presses::listen(handle.as_raw(), self.requests.waker.clone());
+                self.app.attach(handle.as_raw());
+            }
+            window.set_visible(true);
+            self.window = Some(window);
+        }
+        if let Some(window) = &self.window {
+            match Drawing::new(window) {
+                Ok(drawing) => {
+                    log::info!("Drawing with {}", drawing.describe());
+                    self.drawing = Some(drawing);
+                }
+                Err(error) => log::error!("Can't draw: {error}"),
+            }
+            window.request_redraw();
+        }
+    }
+
+    fn destroy_surfaces(&mut self, _: &dyn ActiveEventLoop) {
+        self.drawing = None;
+        self.app.pictures().gpu_lost();
+    }
+
+    fn suspended(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.tell(Event::Hidden, event_loop);
+    }
+
+    fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.tell(Event::Shown, event_loop);
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.screen_reader(event_loop);
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        for key in crate::presses::take() {
+            self.key(&Key::Named(key), None, event_loop);
+        }
+        let mut ask = Ask::default();
+        self.app.wake(&mut ask);
+        self.after(ask, event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.layout = true;
+                self.redraw();
+            }
+            WindowEvent::Occluded(false) => self.redraw(),
+            WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::Focused(focused) => {
+                if let Some(access) = &mut self.access {
+                    access.window_focus(focused);
+                }
+            }
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+                self.key(&event.logical_key, event.text.as_deref(), event_loop);
+            }
+            WindowEvent::Ime(Ime::Commit(words)) => drop(self.tell(Event::Type(words), event_loop)),
+            WindowEvent::PointerMoved { position, primary: true, source, .. } => {
+                if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
+                    return;
+                }
+                self.moved(position);
+            }
+            WindowEvent::PointerButton { state, position, primary: true, button, .. } => {
+                let touch = matches!(button, ButtonSource::Touch { .. });
+                if !touch && !matches!(button, ButtonSource::Mouse(MouseButton::Left)) {
+                    if matches!(button, ButtonSource::Mouse(MouseButton::Back)) && state == ElementState::Pressed {
+                        self.tell(Event::Back, event_loop);
+                    }
+                    return;
+                }
+                self.pointer = position;
+                match state {
+                    ElementState::Pressed => {
+                        self.press = Some(Press { start: position, last: position, touch, scrolling: false });
+                    }
+                    ElementState::Released => self.released(position, event_loop),
+                }
+            }
+            WindowEvent::PointerLeft { .. } => self.press = None,
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+                let (dx, dy) = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => (x * NOTCH, y * NOTCH),
+                    MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),
+                    _ => return,
+                };
+                self.scroll(self.pointer, -dx, -dy);
+            }
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let alarm = self.app.alarm();
+        if alarm.is_some_and(|alarm| alarm <= Instant::now() + Duration::from_millis(1)) {
+            let mut ask = Ask::default();
+            self.app.wake(&mut ask);
+            self.after(ask, event_loop);
+        }
+        if self.retry.is_some_and(|retry| retry <= Instant::now()) {
+            self.retry = None;
+            self.redraw();
+        }
+        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).min() {
+            Some(alarm) => ControlFlow::WaitUntil(alarm),
+            None => ControlFlow::Wait,
+        });
+    }
+}

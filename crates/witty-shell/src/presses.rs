@@ -1,0 +1,79 @@
+//! Remotes and keyboards on iPhone, iPad and Apple TV. winit doesn't report them, so tap recognisers for each button
+//! are put on its view.
+
+use std::cell::RefCell;
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_foundation::{NSArray, NSNumber, NSObject};
+use objc2_ui_kit::{UIPressType, UITapGestureRecognizer, UIView};
+use raw_window_handle::RawWindowHandle;
+use winit::keyboard::NamedKey;
+
+use crate::Waker;
+
+const BUTTONS: [(UIPressType, NamedKey); 7] = [
+    (UIPressType::UpArrow, NamedKey::ArrowUp),
+    (UIPressType::DownArrow, NamedKey::ArrowDown),
+    (UIPressType::LeftArrow, NamedKey::ArrowLeft),
+    (UIPressType::RightArrow, NamedKey::ArrowRight),
+    (UIPressType::Select, NamedKey::Select),
+    (UIPressType::Menu, NamedKey::GoBack),
+    (UIPressType::PlayPause, NamedKey::MediaPlayPause),
+];
+
+thread_local! {
+    static PRESSED: RefCell<Vec<NamedKey>> = const { RefCell::new(Vec::new()) };
+    /// Recognisers don't keep their target alive.
+    static TARGETS: RefCell<Vec<Retained<Target>>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Button {
+    key: NamedKey,
+    waker: Waker,
+}
+
+define_class!(
+    // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = Button]
+    struct Target;
+
+    impl Target {
+        #[unsafe(method(pressed))]
+        fn pressed(&self) {
+            PRESSED.with_borrow_mut(|pressed| pressed.push(self.ivars().key));
+            self.ivars().waker.wake();
+        }
+    }
+);
+
+pub fn take() -> Vec<NamedKey> {
+    PRESSED.take()
+}
+
+pub fn listen(window: RawWindowHandle, waker: Waker) {
+    let (RawWindowHandle::UiKit(handle), Some(main)) = (window, MainThreadMarker::new()) else { return };
+    // SAFETY: winit's view, which is alive while its window is, on the main thread.
+    let view: &UIView = unsafe { handle.ui_view.cast().as_ref() };
+    for (button, key) in BUTTONS {
+        let target = Target::alloc(main).set_ivars(Button { key, waker: waker.clone() });
+        // SAFETY: plain initialisers, and the selector is the method above.
+        let target: Retained<Target> = unsafe { msg_send![super(target), init] };
+        let object: &AnyObject = &target;
+        let recogniser = unsafe {
+            UITapGestureRecognizer::initWithTarget_action(
+                UITapGestureRecognizer::alloc(main),
+                Some(object),
+                Some(sel!(pressed)),
+            )
+        };
+        recogniser.setAllowedPressTypes(&NSArray::from_retained_slice(&[NSNumber::new_isize(button.0)]));
+        // Only presses: touches are winit's.
+        recogniser.setAllowedTouchTypes(&NSArray::new());
+        view.addGestureRecognizer(&recogniser);
+        TARGETS.with_borrow_mut(|targets| targets.push(target));
+    }
+}

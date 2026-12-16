@@ -1,0 +1,206 @@
+//! The app's own screens, as scenes. Server-driven pages aren't here: the server sends those.
+
+use witty_paint::Text;
+use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
+use witty_shell::Viewport;
+
+pub const CONNECT: &str = "connect";
+pub const PLAY_PAUSE: &str = "play-pause";
+const FIELDS: &str = "connect-fields";
+
+/// One line of the sign-in form.
+pub struct Field<'a> {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub value: &'a str,
+    pub secret: bool,
+}
+
+struct Form<'a> {
+    scene: Scene,
+    text: &'a mut Text,
+    x: f32,
+    width: f32,
+    y: f32,
+    order: u32,
+}
+
+impl Form<'_> {
+    fn line(&mut self, key: &str, words: &str, style: TextStyle, role: Role) {
+        let height = self.text.measure(words, &style, self.width).height;
+        let rect = Rect::new(self.x, self.y, self.width, height);
+        let paint = Paint::Text { text: words.to_owned(), style };
+        self.scene.push(key, rect, None, paint).access = Some(Access::new(role, words));
+        self.y += height;
+    }
+
+    fn focus(&mut self) -> Option<Focus> {
+        self.order += 1;
+        Some(Focus { order: self.order, group: None })
+    }
+}
+
+/// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
+fn base(viewport: &Viewport) -> f32 {
+    (viewport.size.1 / 45.0).clamp(16.0, 30.0)
+}
+
+pub fn connect(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut Text,
+    fields: &[Field<'_>],
+    problem: Option<&str>,
+    busy: bool,
+) -> Scene {
+    let size = base(viewport);
+    let width = (viewport.size.0 - 48.0).min(size * 26.0);
+    let x = (viewport.size.0 - width) / 2.0;
+    let mut form = Form { scene: Scene::new("Connect", viewport.size, theme), text, x, width, y: 0.0, order: 0 };
+    let height = size * (7.0 + fields.len() as f32 * 5.0);
+    form.y = ((viewport.size.1 - height) / 2.0).max(viewport.insets.top + size);
+
+    form.line("title", "Connect to your server", TextStyle::new(size * 1.7, theme.text).bold(), Role::Heading);
+    form.y += size * 1.2;
+    for field in fields {
+        let label = TextStyle::new(size * 0.85, theme.text_secondary);
+        let label_height = size * 1.2;
+        let rect = Rect::new(x, form.y, width, label_height);
+        form.scene.push(
+            &format!("{}/label", field.key),
+            rect,
+            None,
+            Paint::Text { text: field.label.into(), style: label },
+        );
+        form.y += label_height + 4.0;
+
+        let shown = if field.secret { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
+        let rect = Rect::new(x, form.y, width, size * 2.6);
+        let focus = form.focus();
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.border)) };
+        let node = form.scene.push(field.key, rect, None, paint);
+        node.focus = focus;
+        node.action = Some(Action::App(field.key));
+        // A secret field never says what it holds, only how much.
+        let spoken = if field.secret { format!("{} characters", shown.chars().count()) } else { shown.clone() };
+        node.access = Some(Access::new(Role::TextField, field.label).value(spoken));
+        let inside = Rect::new(x + size * 0.8, form.y + size * 0.65, width - size * 1.6, size * 1.3);
+        let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
+        form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
+        form.y += rect.h + size;
+    }
+
+    if let Some(problem) = problem {
+        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+        form.y += size * 0.8;
+    }
+    let rect = Rect::new(x, form.y, width, size * 2.8);
+    let words = if busy { "Connecting…" } else { "Sign in" };
+    let focus = form.focus();
+    let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: rect.h / 2.0, border: None };
+    let node = form.scene.push(CONNECT, rect, None, paint);
+    node.focus = focus;
+    node.action = (!busy).then_some(Action::App(CONNECT));
+    node.access = Some(Access::new(Role::Button, words));
+    let style = TextStyle::new(size, theme.on_accent).bold().centered();
+    let inside = Rect::new(x, rect.y + size * 0.75, width, size * 1.3);
+    form.scene.push("connect/label", inside, None, Paint::Text { text: words.into(), style });
+    form.scene.default_focus = fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// A few words in the middle of the screen, with a way back when there's somewhere to go.
+pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str, back: bool) -> Scene {
+    let size = base(viewport);
+    let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
+    let width = (viewport.size.0 - 48.0).min(size * 32.0);
+    let x = (viewport.size.0 - width) / 2.0;
+    let style = TextStyle::new(size, theme.text).lines(6).centered();
+    let height = text.measure(words, &style, width).height;
+    let y = viewport.size.1 / 2.0 - height;
+    let paint = Paint::Text { text: words.into(), style };
+    scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
+    if back {
+        let rect = Rect::new(viewport.size.0 / 2.0 - size * 4.0, y + height + size, size * 8.0, size * 2.6);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
+        let node = scene.push("back", rect, None, paint);
+        node.focus = Some(Focus { order: 1, group: None });
+        node.action = Some(Action::Back);
+        node.access = Some(Access::new(Role::Button, "Back"));
+        let style = TextStyle::new(size, theme.text).bold().centered();
+        let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
+        scene.push("back/label", inside, None, Paint::Text { text: "Back".into(), style });
+        scene.default_focus = Some(NodeId::of("back"));
+    }
+    scene
+}
+
+pub struct Playing<'a> {
+    pub status: &'a str,
+    pub paused: bool,
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub controls: bool,
+}
+
+pub fn clock(seconds: f64) -> String {
+    let seconds = seconds.max(0.0) as u64;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
+}
+
+/// The controls over a playing video. The video itself is under the whole window.
+pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scene {
+    let (width, height) = viewport.size;
+    let size = base(viewport);
+    let mut scene = Scene::new("Player", viewport.size, theme);
+    scene.background = witty_scene::Rgba::TRANSPARENT;
+    scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
+
+    // Covers the picture, so a tap anywhere shows or hides the controls.
+    let node = scene.push("picture", Rect::new(0.0, 0.0, width, height), None, Paint::None);
+    node.action = Some(Action::App("controls"));
+    if !playing.controls {
+        return scene;
+    }
+
+    let left = size * 2.0 + viewport.insets.left;
+    let right = width - size * 2.0 - viewport.insets.right;
+    let shade = Rect::new(0.0, height - size * 10.0, width, size * 10.0);
+    let black = |opacity: u8| witty_scene::Rgba([0, 0, 0, opacity]);
+    let white = witty_scene::Rgba([255; 4]);
+    let paint = Paint::Box { fill: Fill::Vertical(black(0), black(210)), radius: 0.0, border: None };
+    scene.push("shade", shade, None, paint);
+
+    let bottom = height - size * 2.0 - viewport.insets.bottom;
+    let button = Rect::new(left, bottom - size * 2.8, size * 7.0, size * 2.8);
+    let words = if playing.paused { "Play" } else { "Pause" };
+    let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: button.h / 2.0, border: None };
+    let node = scene.push(PLAY_PAUSE, button, None, paint);
+    node.focus = Some(Focus { order: 1, group: None });
+    node.action = Some(Action::App(PLAY_PAUSE));
+    node.access = Some(Access::new(Role::Button, words));
+    let style = TextStyle::new(size, theme.on_accent).bold().centered();
+    let inside = Rect::new(button.x, button.y + size * 0.75, button.w, size * 1.3);
+    scene.push("play-pause/label", inside, None, Paint::Text { text: words.into(), style });
+    scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+
+    let time = match playing.duration {
+        Some(duration) => format!("{} / {}", clock(playing.position), clock(duration)),
+        None => clock(playing.position),
+    };
+    let time = if playing.status.is_empty() { time } else { format!("{time}   {}", playing.status) };
+    let inside = Rect::new(button.right() + size, button.y + size * 0.75, right - button.right() - size, size * 1.3);
+    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(size, white) };
+    scene.push("time", inside, None, paint).access = Some(Access::new(Role::Text, time));
+
+    let track = Rect::new(left, button.y - size * 1.6, right - left, 6.0);
+    let done = playing.duration.filter(|duration| *duration > 0.0).map_or(0.0, |all| playing.position / all);
+    let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
+    scene.push("track", track, None, line(white.with_opacity(0.35)));
+    let done = Rect { w: track.w * done.clamp(0.0, 1.0) as f32, ..track };
+    if done.w > 6.0 {
+        scene.push("done", done, None, line(theme.accent));
+    }
+    scene
+}

@@ -1,0 +1,107 @@
+//! Puts an [`App`]'s scenes in a window, on every system.
+//!
+//! The shell turns keys, remotes, touch and screen readers into the same few events, moves focus, scrolls, and draws
+//! **only when something changed**: an app that sits still costs nothing.
+
+mod access;
+mod draw;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod presses;
+mod window;
+
+use std::time::Instant;
+
+use witty_paint::{Pictures, Text};
+use witty_scene::{Action, NodeId, Scene, sdui::Insets};
+
+pub use raw_window_handle::RawWindowHandle;
+pub use window::{Waker, run};
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
+
+/// The window, as an app needs to know it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Viewport {
+    /// In points.
+    pub size: (f32, f32),
+    /// Pixels per point.
+    pub scale: f32,
+    /// What the system covers at each edge.
+    pub insets: Insets,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The Back button, Escape, or a remote's Menu button.
+    Back,
+    PlayPause,
+    /// A direction nothing on the screen took, such as left in the player.
+    Left,
+    Right,
+    Up,
+    Down,
+    /// Typed into the field that has focus.
+    Type(String),
+    Erase,
+    /// The app is going out of sight, and may be ended there without another word.
+    Hidden,
+    Shown,
+}
+
+/// What an app may ask of the shell.
+#[derive(Debug, Default)]
+pub struct Ask {
+    pub(crate) layout: bool,
+    pub(crate) redraw: bool,
+    pub(crate) quit: bool,
+    pub(crate) focus: Option<NodeId>,
+}
+
+impl Ask {
+    /// Something changed: ask for the scene again, and draw it.
+    pub fn refresh(&mut self) {
+        self.layout = true;
+    }
+
+    /// Only a picture arrived: draw the same scene again.
+    pub fn redraw(&mut self) {
+        self.redraw = true;
+    }
+
+    /// Moves focus. It's taken after the next scene, so it may be a node that scene will have.
+    pub fn focus(&mut self, id: NodeId) {
+        self.focus = Some(id);
+    }
+
+    pub fn quit(&mut self) {
+        self.quit = true;
+    }
+}
+
+pub trait App {
+    /// The whole screen as it is now. Called when the window or the app changed, never to redraw the same thing.
+    fn scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene;
+
+    fn pictures(&mut self) -> &mut Pictures;
+
+    /// A picture is on the screen, or nearly, at this many pixels. Called on every frame it's there for, so an app knows
+    /// what to fetch first and what it can let go.
+    fn showing(&mut self, _url: &str, _width: u32, _height: u32) {}
+
+    /// Someone pressed, tapped or asked a screen reader for something.
+    fn act(&mut self, action: Action, ask: &mut Ask);
+
+    /// Returns whether the app took it. What it doesn't take, the shell may use.
+    fn event(&mut self, event: Event, ask: &mut Ask) -> bool;
+
+    /// Another thread called [`Waker::wake`], or the time from [`App::alarm`] has come.
+    fn wake(&mut self, ask: &mut Ask);
+
+    /// When to call [`App::wake`] next, if nothing else happens. `None` lets the app sleep.
+    fn alarm(&self) -> Option<Instant> {
+        None
+    }
+
+    /// The window is there, and video can be put under it. Called again if the system makes a new one.
+    fn attach(&mut self, _window: RawWindowHandle) {}
+}

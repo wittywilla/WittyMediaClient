@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/witty-scene", "crates/witty-paint"]
+members = ["crates/*"]
 
 [workspace.package]
 version = "0.10.0-alpha"
@@ -13,6 +13,9 @@ publish = false
 [workspace.dependencies]
 witty-scene = { path = "crates/witty-scene" }
 witty-paint = { path = "crates/witty-paint" }
+witty-shell = { path = "crates/witty-shell" }
+witty-player = { path = "crates/witty-player" }
+witty-mock-server = { path = "crates/witty-mock-server" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.
@@ -21,6 +24,8 @@ vello_common = { version = "0.2", default-features = false }
 vello_cpu = { version = "0.2", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
 wgpu = { version = "29", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
 parley = "0.14"
+winit = "=0.31.0-beta.5"
+accesskit = "0.25"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

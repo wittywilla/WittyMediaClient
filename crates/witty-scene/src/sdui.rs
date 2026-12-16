@@ -40,7 +40,7 @@ struct Layout {
     safe_area: Insets,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Insets {
     pub top: f32,
