@@ -435,6 +435,9 @@ C4, C5 and C6 can run at the same time, one session each.
 
 ## What's built
 
+**Release gate:** every feature of today's apps, with every layout and view option, works here before 0.10.0-alpha.
+[PARITY.md](PARITY.md) lists them, about 1,100 rows, and says which work.
+
 Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 
 | | State |
