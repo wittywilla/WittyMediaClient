@@ -2,7 +2,9 @@
 
 #[cfg(target_vendor = "apple")]
 use witty_client_api::types::HdrFormat;
-use witty_client_api::types::{AudioSupport, ContainerSupport, PlaybackDevice, SubtitleSupport, VideoSupport};
+#[cfg(target_vendor = "apple")]
+use witty_client_api::types::SubtitleSupport;
+use witty_client_api::types::{AudioSupport, ContainerSupport, PlaybackDevice, VideoSupport};
 
 /// The name the server's contract gives this system. Android on a television is a platform of its own.
 pub fn platform(tv: bool) -> &'static str {
@@ -39,6 +41,8 @@ fn containers(list: &[&str]) -> Vec<ContainerSupport> {
         .collect()
 }
 
+#[cfg(target_vendor = "apple")]
+#[cfg(target_vendor = "apple")]
 fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
     list.iter().map(|format| SubtitleSupport { format: (*format).to_owned(), styled: Some(false) }).collect()
 }
