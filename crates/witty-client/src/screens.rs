@@ -2,12 +2,15 @@
 
 use std::sync::OnceLock;
 
+use witty_client_api::types::PersonalFor;
 use witty_paint::Text;
 use witty_scene::{
     Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextStyle, Theme,
 };
 use witty_shell::Viewport;
+
+use crate::customise::{Customise, Density, Line, Size};
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
@@ -28,6 +31,9 @@ pub const MOST_ROWS: usize = 64;
 /// Signs in with a code, with nothing to type but the address.
 pub const PAIR: &str = "pair";
 pub const CANCEL: &str = "cancel";
+/// Signs in with the code that was typed.
+pub const VERIFY: &str = "verify";
+pub const CODE: &str = "code";
 /// Asks for a page again.
 pub const RETRY: &str = "retry";
 const FIELDS: &str = "connect-fields";
@@ -92,24 +98,32 @@ fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
     (viewport.insets.left + (free - width) / 2.0, width)
 }
 
-pub fn connect(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut Text,
-    fields: &[Field<'_>],
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
+/// A column of labelled fields, a problem if there is one, and buttons under them. Each button is its name, its words,
+/// whether it is the main one, and whether pressing it does anything.
+struct Entry<'a> {
+    scene: &'static str,
+    title: &'a str,
+    intro: Option<&'a str>,
+    fields: &'a [Field<'a>],
+    problem: Option<&'a str>,
+    buttons: &'a [(&'static str, &'a str, bool, bool)],
+}
+
+fn entry(viewport: &Viewport, theme: &Theme, text: &mut Text, page: &Entry<'_>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new("Connect", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
-    let height = size * (10.6 + fields.len() as f32 * 5.0);
+    let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
 
-    form.line("title", "Connect to your server", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
+    form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
     form.y += size * 1.2;
-    for field in fields {
+    if let Some(intro) = page.intro {
+        form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
+        form.y += size * 1.2;
+    }
+    for field in page.fields {
         let label = TextStyle::new(size * 0.85, theme.text_secondary);
         let label_height = size * 1.2;
         let rect = Rect::new(x, form.y, width, label_height);
@@ -137,15 +151,54 @@ pub fn connect(
         form.y += rect.h + size;
     }
 
-    if let Some(problem) = problem {
+    if let Some(problem) = page.problem {
         form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
         form.y += size * 0.8;
     }
-    let words = if busy { "Connecting…" } else { "Sign in" };
-    form.button(CONNECT, words, (theme.accent, theme.on_accent), !busy);
-    form.button(PAIR, "Use a code instead", (theme.card, theme.text), !busy);
-    form.scene.default_focus = fields.first().map(|field| NodeId::of(field.key));
+    for &(key, words, main, works) in page.buttons {
+        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        form.button(key, words, colours, works);
+    }
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
     form.scene
+}
+
+pub fn connect(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut Text,
+    fields: &[Field<'_>],
+    problem: Option<&str>,
+    busy: bool,
+) -> Scene {
+    let words = if busy { "Connecting…" } else { "Sign in" };
+    let buttons = [(CONNECT, words, true, !busy), (PAIR, "Use a code instead", false, !busy)];
+    let page =
+        Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
+    entry(viewport, theme, text, &page)
+}
+
+/// The second step for an account that signs in with a code from an authenticator app.
+pub fn code(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut Text,
+    value: &str,
+    problem: Option<&str>,
+    busy: bool,
+) -> Scene {
+    let fields = [Field { key: CODE, label: "Code", value, secret: false }];
+    let words = if busy { "Checking…" } else { "Sign in" };
+    let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
+    let page = Entry {
+        scene: "Code",
+        title: "Two-factor sign-in",
+        intro: Some("Enter the six digits from your authenticator app, or a recovery code"),
+        fields: &fields,
+        problem,
+        buttons: &buttons,
+    };
+    entry(viewport, theme, text, &page)
 }
 
 /// The code another device signs this one in with.
@@ -578,4 +631,327 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
     }
     scene.default_focus = Some(NodeId::of(rows.get(chosen).map_or(Tab::Audio.key(), |_| names[chosen])));
+}
+
+/// Opens the arranging of a page.
+pub const CUSTOMISE: &str = "customise";
+pub const UNDO: &str = "customise/undo";
+pub const RESET: &str = "customise/reset";
+pub const DONE: &str = "customise/done";
+pub const FOR_ME: &str = "customise/me";
+pub const FOR_EVERYONE: &str = "customise/everyone";
+/// The buttons of a section's lines are named by what they do and the section's place in the list.
+pub const ROW_KINDS: [&str; 7] =
+    ["row/up/", "row/down/", "row/hide/", "row/pin/", "row/small/", "row/medium/", "row/large/"];
+pub const UP: usize = 0;
+pub const DOWN: usize = 1;
+pub const HIDE: usize = 2;
+pub const PIN: usize = 3;
+/// The three card sizes follow, in the order of [`Size::ALL`].
+pub const SIZES: usize = 4;
+
+fn row_names(kind: usize) -> &'static [&'static str] {
+    static NAMES: [OnceLock<Vec<&'static str>>; 7] = [const { OnceLock::new() }; 7];
+    numbered(&NAMES[kind], ROW_KINDS[kind], MOST_ROWS)
+}
+
+/// The name of the button of one kind on the section in this place.
+pub fn row_name(kind: usize, at: usize) -> Option<&'static str> {
+    row_names(kind).get(at).copied()
+}
+
+/// What a button of a section's line is, and which section: `None` for any other name.
+pub fn row_button(name: &str) -> Option<(usize, usize)> {
+    ROW_KINDS.iter().enumerate().find_map(|(kind, prefix)| Some((kind, numbered_by(name, prefix)?)))
+}
+
+pub fn density_key(density: Density) -> &'static str {
+    match density {
+        Density::Compact => "density/compact",
+        Density::Comfortable => "density/comfortable",
+        Density::Spacious => "density/spacious",
+    }
+}
+
+/// A rounded button with words in it, in the style of the screens of the app.
+struct Chip<'a> {
+    key: &'static str,
+    words: &'a str,
+    spoken: String,
+    rect: Rect,
+    works: bool,
+    chosen: bool,
+    focus: Focus,
+    scroller: Option<usize>,
+    /// The colours when it's neither chosen nor the main one.
+    plain: (Rgba, Rgba),
+}
+
+fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
+    let Chip { key, words, spoken, rect, works, chosen, focus, scroller, plain } = chip;
+    let (fill, ink) = match (chosen, works) {
+        (true, _) => (theme.accent, theme.on_accent),
+        (false, true) => plain,
+        (false, false) => (plain.0, theme.text_secondary),
+    };
+    let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: Some((1.0, theme.border)) };
+    let node = scene.push(key, rect, scroller, paint);
+    node.focus = Some(focus);
+    node.action = works.then_some(Action::App(key));
+    let access = Access::new(Role::Button, spoken);
+    node.access = Some(if chosen { access.value("selected") } else { access });
+    let style = TextStyle::new(size * 0.9, ink).bold().centered();
+    let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.2) / 2.0, rect.w, size * 1.2);
+    scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.into(), style });
+}
+
+/// Buttons side by side across a width, all as wide as each other.
+fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> impl Iterator<Item = Rect> {
+    let each = (width - gap * count.saturating_sub(1) as f32) / count.max(1) as f32;
+    (0..count).map(move |at| Rect::new(x + at as f32 * (each + gap), y, each, height))
+}
+
+/// Arranging a page: each section with what can be done to it, the page's density, and Undo, Reset and Done.
+pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut Text, view: &Customise) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let mut scene = Scene::new("Customise", viewport.size, theme);
+    let (chip_h, gap) = (size * 2.6, size * 0.5);
+    let plain = (theme.card, theme.text);
+    let mut y = viewport.insets.top + size;
+
+    let words = format!("Customise {}", view.title);
+    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let height = text.measure(&words, &style, width).height;
+    let paint = Paint::Text { text: words.clone(), style };
+    scene.push("customise/title", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Heading, words));
+    y += height + size * 0.8;
+
+    let working = !view.busy && !view.loading;
+    let mut order = 0;
+    let mut next_focus = |group: &str| {
+        order += 1;
+        Focus { order, group: Some(group.to_owned()) }
+    };
+    if view.admin {
+        let scopes = [(FOR_ME, "For me", PersonalFor::Me), (FOR_EVERYONE, "For everyone", PersonalFor::Everyone)];
+        for (rect, (key, words, scope)) in across(x, y, width, chip_h, gap, scopes.len()).zip(scopes) {
+            let focus = next_focus("customise/scope");
+            let chosen = view.scope == scope;
+            chip(
+                &mut scene,
+                theme,
+                size,
+                Chip { key, words, spoken: words.into(), rect, works: working, chosen, focus, scroller: None, plain },
+            );
+        }
+        y += chip_h + size * 0.8;
+    }
+    if view.allow.density {
+        let style = TextStyle::new(size * 0.85, theme.text_secondary);
+        scene.push(
+            "customise/density",
+            Rect::new(x, y, width, size * 1.2),
+            None,
+            Paint::Text { text: "Density".into(), style },
+        );
+        y += size * 1.4;
+        for (rect, density) in across(x, y, width, chip_h, gap, Density::ALL.len()).zip(Density::ALL) {
+            let focus = next_focus("customise/density");
+            let spoken = format!("Density {}", density.label());
+            let chosen = view.now.density == density;
+            let (key, words) = (density_key(density), density.label());
+            chip(
+                &mut scene,
+                theme,
+                size,
+                Chip { key, words, spoken, rect, works: working, chosen, focus, scroller: None, plain },
+            );
+        }
+        y += chip_h + size * 0.8;
+    }
+
+    // What there is to say, and the buttons that end it, at the foot.
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let mut foot = bar_y;
+    if let Some(note) = &view.note {
+        let style = TextStyle::new(size * 0.95, theme.danger).lines(3);
+        let height = text.measure(note, &style, width).height;
+        foot -= height + size * 0.6;
+        let paint = Paint::Text { text: note.clone(), style };
+        scene.push("customise/note", Rect::new(x, foot, width, height), None, paint).access =
+            Some(Access::new(Role::Alert, note.as_str()));
+    }
+    let scope_words = if view.scope == PersonalFor::Everyone { "for everyone" } else { "for me" };
+    let bar = [
+        (UNDO, "Undo", "Undo the last change".to_owned(), view.can_undo() && working, false),
+        (RESET, "Reset", format!("Reset this page {scope_words} to how it was"), working, false),
+        (DONE, "Done", "Done".to_owned(), working, true),
+    ];
+    for (rect, (key, words, spoken, works, main)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
+        let focus = Focus { order: 100_000 + rect.x as u32, group: Some("customise/bar".into()) };
+        let colours = if main { (theme.accent, theme.on_accent) } else { plain };
+        chip(
+            &mut scene,
+            theme,
+            size,
+            Chip { key, words, spoken, rect, works, chosen: false, focus, scroller: None, plain: colours },
+        );
+    }
+
+    // The sections, in a list that scrolls when it's longer than the room.
+    let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
+    let (pad, between) = (size * 0.7, size * 0.6);
+    let rows = &view.now.rows[..view.now.rows.len().min(MOST_ROWS)];
+    let title_h = size * 1.4;
+    let height_of = |row: &Line| {
+        let lines = usize::from(!row.locked && (view.allow.reorder || view.allow.hide || view.allow.pin))
+            + usize::from(!row.locked && row.size.is_some());
+        pad * 2.0 + title_h + lines as f32 * (chip_h + gap)
+    };
+    let content: f32 = rows.iter().map(|row| height_of(row) + between).sum::<f32>().max(list.h.min(chip_h));
+    let most = (content - list.h).max(0.0);
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("customise/list"),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content,
+        offset: view.scrolled.unwrap_or(0.0).clamp(0.0, most),
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    let mut top = 0.0;
+    let mut first = None;
+    for (at, row) in rows.iter().enumerate() {
+        let card = Rect::new(0.0, top, list.w, height_of(row));
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+        scene.push(&format!("customise/row/{at}"), card, scroller, paint);
+
+        let mut notes = Vec::new();
+        for (on, word) in [
+            (row.locked, "fixed in place"),
+            (row.hidden, "hidden"),
+            (row.pinned, "pinned"),
+            (row.empty, "nothing in it now"),
+        ] {
+            if on {
+                notes.push(word);
+            }
+        }
+        let spoken = if notes.is_empty() { row.title.clone() } else { format!("{}, {}", row.title, notes.join(", ")) };
+        let ink = if row.hidden { theme.text_secondary } else { theme.text };
+        let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
+        let paint = Paint::Text { text: row.title.clone(), style: TextStyle::new(size, ink).bold() };
+        scene.push(&format!("customise/row/{at}/title"), inner, scroller, paint).access =
+            Some(Access::new(Role::Text, spoken));
+        if !notes.is_empty() {
+            let mut style = TextStyle::new(size * 0.8, theme.text_secondary);
+            style.align = Align::Right;
+            let words = notes.join(" · ");
+            let side = Rect::new(inner.x + inner.w * 0.5, inner.y + size * 0.15, inner.w * 0.5, size);
+            scene.push(&format!("customise/row/{at}/notes"), side, scroller, Paint::Text { text: words, style });
+        }
+        let mut line = top + pad + title_h + gap;
+        let mut stops = 0;
+        if !row.locked && (view.allow.reorder || view.allow.hide || view.allow.pin) {
+            let mut buttons: Vec<(usize, &str, String, bool, bool)> = Vec::new();
+            let title = &row.title;
+            if view.allow.reorder {
+                buttons.push((UP, "Up", format!("Move {title} up"), view.can_step(at, true), false));
+                buttons.push((DOWN, "Down", format!("Move {title} down"), view.can_step(at, false), false));
+            }
+            if view.allow.hide {
+                let (words, spoken) =
+                    if row.hidden { ("Show", format!("Show {title}")) } else { ("Hide", format!("Hide {title}")) };
+                buttons.push((HIDE, words, spoken, true, false));
+            }
+            if view.allow.pin {
+                let (words, spoken) = if row.pinned {
+                    ("Unpin", format!("Unpin {title}"))
+                } else {
+                    ("Pin", format!("Pin {title} to top"))
+                };
+                buttons.push((PIN, words, spoken, true, false));
+            }
+            for (rect, (kind, words, spoken, works, chosen)) in
+                across(pad, line, list.w - pad * 2.0, chip_h, gap, buttons.len()).zip(buttons)
+            {
+                let Some(key) = row_name(kind, at) else { continue };
+                stops += 1;
+                let focus =
+                    Focus { order: 1_000 + at as u32 * 10 + stops, group: Some(format!("customise/row/{at}/a")) };
+                first = first.or(works.then_some(key));
+                let works = works && working;
+                let paint = Chip {
+                    key,
+                    words,
+                    spoken,
+                    rect,
+                    works,
+                    chosen,
+                    focus,
+                    scroller,
+                    plain: (theme.background, theme.text),
+                };
+                chip(&mut scene, theme, size, paint);
+            }
+            line += chip_h + gap;
+        }
+        if let (false, Some(now)) = (row.locked, row.size.filter(|_| view.allow.card_size)) {
+            let rects = across(pad, line, list.w - pad * 2.0, chip_h, gap, Size::ALL.len());
+            for (rect, (place, size_of)) in rects.zip(Size::ALL.into_iter().enumerate()) {
+                let Some(key) = row_name(SIZES + place, at) else { continue };
+                stops += 1;
+                let focus =
+                    Focus { order: 1_000 + at as u32 * 10 + stops, group: Some(format!("customise/row/{at}/b")) };
+                let spoken = format!("Card size {} for {}", size_of.label(), row.title);
+                let paint = Chip {
+                    key,
+                    words: size_of.label(),
+                    spoken,
+                    rect,
+                    works: working,
+                    chosen: now == size_of,
+                    focus,
+                    scroller,
+                    plain: (theme.background, theme.text),
+                };
+                chip(&mut scene, theme, size, paint);
+                first = first.or(Some(key));
+            }
+        }
+        top += card.h + between;
+    }
+    scene.default_focus = Some(NodeId::of(first.unwrap_or(DONE)));
+    scene
+}
+
+/// The page's overflow on a phone: the one thing in it is arranging the page.
+pub fn overflow(scene: &mut Scene, viewport: &Viewport, theme: &Theme) {
+    let size = base(viewport);
+    let (width, height) = (size * 8.0, size * 2.6);
+    let rect = Rect::new(
+        viewport.size.0 - viewport.insets.right - size - width,
+        viewport.size.1 - viewport.insets.bottom - size - height,
+        width,
+        height,
+    );
+    let focus = Focus { order: u32::MAX, group: None };
+    let plain = (theme.card, theme.text);
+    let button = Chip {
+        key: CUSTOMISE,
+        words: "Customise",
+        spoken: "Customise this page".into(),
+        rect,
+        works: true,
+        chosen: false,
+        focus,
+        scroller: None,
+        plain,
+    };
+    chip(scene, theme, size, button);
 }

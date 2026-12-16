@@ -341,11 +341,15 @@ impl Shell {
         }
     }
 
-    fn key(&mut self, key: &Key, typed: Option<&str>, event_loop: &dyn ActiveEventLoop) {
+    /// `held` is a key that is being held down, or that a remote's button held down made.
+    fn key(&mut self, key: &Key, typed: Option<&str>, held: bool, event_loop: &dyn ActiveEventLoop) {
         let Key::Named(named) = key else {
             let words = typed.filter(|_| !self.modifiers.control_key() && !self.modifiers.meta_key());
             match words {
                 Some(" ") if self.field().is_none() => self.confirm(event_loop),
+                Some("c" | "C") if self.field().is_none() && !self.modifiers.alt_key() => {
+                    self.tell(Event::Customise, event_loop);
+                }
                 Some(words) => self.typed(words, event_loop),
                 None => {}
             }
@@ -366,6 +370,7 @@ impl Shell {
                 }
                 self.tell(Event::Back, event_loop);
             }
+            NamedKey::ContextMenu if held => drop(self.tell(Event::Customise, event_loop)),
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
             }
@@ -589,7 +594,7 @@ impl ApplicationHandler for Shell {
         self.screen_reader(event_loop);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         for key in crate::presses::take() {
-            self.key(&Key::Named(key), None, event_loop);
+            self.key(&Key::Named(key), None, key == NamedKey::ContextMenu, event_loop);
         }
         let mut ask = Ask::default();
         self.app.wake(&mut ask);
@@ -629,7 +634,7 @@ impl ApplicationHandler for Shell {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 self.asked = Some(Instant::now());
-                self.key(&event.logical_key, event.text.as_deref(), event_loop);
+                self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {

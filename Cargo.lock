@@ -4829,7 +4829,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=f246180e7095ea972256343c63fa653d94bee355#f246180e7095ea972256343c63fa653d94bee355"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=73351d7c3c801d409e419fa140508e82fe235735#73351d7c3c801d409e419fa140508e82fe235735"
 dependencies = [
  "bytes",
  "http",
@@ -4846,6 +4846,7 @@ dependencies = [
  "png",
  "serde_json",
  "tiny_http",
+ "witty-screens",
 ]
 
 [[package]]

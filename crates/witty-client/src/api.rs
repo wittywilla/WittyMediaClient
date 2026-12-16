@@ -9,9 +9,12 @@ use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    Credentials, FormFactor, NewPairing, Pairing, PairingClaim, Playback, PlaybackRequest, ProgressInput, ScreenRequest,
+    Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
+    Playback, PlaybackRequest, Problem, ProgressInput, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
+    ScreenParams, ScreenRequest,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
+use witty_screens::Personal;
 
 use crate::device;
 use crate::router::Target;
@@ -24,9 +27,6 @@ const PRODUCT: &str = "WittyMediaServer";
 struct Http {
     agent: Agent,
     server: Arc<str>,
-    /// Added to every address, as `?a=b`. Pages are asked for with what they are about, which the contract has no place
-    /// for in the body.
-    query: String,
 }
 
 impl Transport for Http {
@@ -34,7 +34,7 @@ impl Transport for Http {
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
-        parts.uri = format!("{}{}{}", self.server, parts.uri, self.query).parse().map_err(ureq::http::Error::from)?;
+        parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
         let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
@@ -52,6 +52,8 @@ pub struct Api {
     token: Option<Secret>,
     /// The account's name, once it's known.
     name: Option<String>,
+    /// Whether the account runs the server, once that's known.
+    admin: bool,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
 }
@@ -91,7 +93,7 @@ impl Api {
         };
         let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
         let stream = config().timeout_per_read(Some(SILENCE)).build().into();
-        Self { agent, stream, server: server.into(), token: None, name: None, ended: Arc::default() }
+        Self { agent, stream, server: server.into(), token: None, name: None, admin: false, ended: Arc::default() }
     }
 
     /// A server and a sign-in kept from before. Whether it still holds is for [`Api::me`] to find out.
@@ -114,6 +116,11 @@ impl Api {
         self.token.as_ref()
     }
 
+    /// Whether the account runs the server, which can arrange a page for everyone.
+    pub fn admin(&self) -> bool {
+        self.admin
+    }
+
     /// Whether the server has said that this sign-in is over.
     pub fn ended(&self) -> bool {
         self.ended.load(Ordering::Relaxed)
@@ -121,39 +128,38 @@ impl Api {
 
     /// Makes a call, and puts what went wrong in words for the screen.
     fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
-        self.call_with(String::new(), work)
+        self.attempt(work).map_err(|failed| failed.words)
     }
 
-    fn call_with<A>(
-        &self,
-        query: String,
-        work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>,
-    ) -> Result<A, String> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), query });
+    /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
+    fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
         };
-        pollster::block_on(work(client)).map_err(|error| match error {
+        pollster::block_on(work(client)).map_err(|error| self.failed(error))
+    }
+
+    fn failed(&self, error: Error) -> Failed {
+        match error {
             Error::Problem(problem) => {
                 if problem.status == 401 && self.token.is_some() {
                     self.ended.store(true, Ordering::Relaxed);
                 }
-                match (problem.detail, problem.fix) {
-                    (Some(detail), Some(fix)) => format!("{detail} {fix}"),
-                    (Some(words), None) | (None, Some(words)) => words,
-                    (None, None) => problem.title,
-                }
+                Failed { words: says(&problem), status: problem.status, code: problem.code }
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
-                "The server didn't answer. Check that it's on and that you're on the same network.".into()
+                let words = "The server didn't answer. Check that it's on and that you're on the same network.";
+                Failed { words: words.into(), status: 0, code: String::new() }
             }
             Error::Contract(error) => {
                 log::warn!("An answer that can't be read: {error}");
-                "The server's answer can't be read. The server or this app may need an update.".into()
+                let words = "The server's answer can't be read. The server or this app may need an update.";
+                Failed { words: words.into(), status: 0, code: String::new() }
             }
-        })
+        }
     }
 
     /// Checks that it's a server this app works with, and is ready.
@@ -172,18 +178,32 @@ impl Api {
         }
     }
 
-    pub fn sign_in(&mut self, name: &str, password: &str) -> Result<(), String> {
-        let body =
-            Credentials { name: name.to_owned(), password: Secret::new(password), device: device::name().to_owned() };
-        let signed_in = self.call(async |client| client.create_session(&body).await)?;
-        self.token = Some(signed_in.token);
-        self.name = Some(signed_in.account.name);
-        Ok(())
+    /// Signs in. An account with two-factor sign-in answers that a code is needed, and again with the code.
+    pub fn sign_in(&mut self, name: &str, password: &str, code: Option<&str>) -> Result<SignIn, String> {
+        let body = Credentials {
+            name: name.to_owned(),
+            password: Some(Secret::new(password)),
+            code: code.map(str::to_owned),
+            device: device::name().to_owned(),
+        };
+        match self.attempt(async |client| client.create_session(&body).await) {
+            Ok(signed_in) => {
+                self.admin = signed_in.account.role == Role::Admin;
+                self.token = Some(signed_in.token);
+                self.name = Some(signed_in.account.name);
+                Ok(SignIn::Done)
+            }
+            Err(Failed { status: 401, code, .. }) if code == "code_needed" => Ok(SignIn::CodeNeeded),
+            Err(Failed { status: 403, code, .. }) if code == "code_wrong" => Ok(SignIn::CodeWrong),
+            Err(failed) => Err(failed.words),
+        }
     }
 
     /// Whether the sign-in still holds: the server answers for the account it's for.
-    pub fn me(&self) -> Result<(), String> {
-        self.call(async |client| client.get_me().await).map(drop)
+    pub fn me(&mut self) -> Result<(), String> {
+        let account = self.call(async |client| client.get_me().await)?;
+        self.admin = account.role == Role::Admin;
+        Ok(())
     }
 
     /// Ends this sign-in on the server.
@@ -220,6 +240,7 @@ impl Api {
         let body = PairingClaim { secret: pairing.secret.clone() };
         let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
+        self.admin = signed_in.as_ref().is_some_and(|signed_in| signed_in.account.role == Role::Admin);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
         self.token = signed_in.map(|signed_in| signed_in.token);
         Ok(self.token.is_some())
@@ -236,10 +257,54 @@ impl Api {
             locale: "en-GB".into(),
             capabilities: None,
             native_views: None,
+            params: Some(params(&target.params)).filter(|found| *found != ScreenParams::default()),
         };
-        let query = target.params.iter().map(|(name, value)| format!("{name}={}", encode(value))).collect::<Vec<_>>();
-        let query = if query.is_empty() { String::new() } else { format!("?{}", query.join("&")) };
-        self.call_with(query, async |client| client.render_screen(&target.page, &body).await)
+        self.call(async |client| client.render_screen(&target.page, &body).await)
+    }
+
+    /// How a page is arranged now, for this person or for everyone. Nothing arranged is an empty one.
+    pub fn personal(&self, screen: &str, scope: PersonalFor) -> Result<Personal, String> {
+        let path =
+            self.call(async |client| client.get_page_personal_path(screen, &GetPagePersonalQuery { r#for: scope }))?;
+        let bytes = self.read(&path)?;
+        serde_json::from_slice(&bytes).map_err(|error| {
+            log::warn!("An arrangement that can't be read: {error}");
+            "The server's answer can't be read. The server or this app may need an update.".to_owned()
+        })
+    }
+
+    /// Arranges a page, for this person or for everyone. What's sent replaces what was kept.
+    pub fn arrange(&self, screen: &str, scope: PersonalFor, personal: &Personal) -> Result<(), String> {
+        let Ok(serde_json::Value::Object(personal)) = serde_json::to_value(personal) else {
+            return Err("This arrangement can't be sent.".into());
+        };
+        let (query, body) = (SavePagePersonalQuery { r#for: scope }, PersonalChange { personal });
+        self.call(async |client| client.save_page_personal(screen, &query, &body).await)
+    }
+
+    /// Puts a page back as it was.
+    pub fn put_back(&self, screen: &str, scope: PersonalFor) -> Result<(), String> {
+        let query = ResetPagePersonalQuery { r#for: scope };
+        self.call(async |client| client.reset_page_personal(screen, &query).await)
+    }
+
+    /// Reads an address of the contract the generated calls only name, with the sign-in.
+    fn read(&self, path: &str) -> Result<Bytes, String> {
+        let mut request = Request::get(path).header("Accept", "application/json");
+        if let Some(token) = &self.token {
+            request = request.header("Authorization", format!("Bearer {}", token.expose()));
+        }
+        let request = request.body(Bytes::new()).map_err(|error| error.to_string())?;
+        let http = Http { agent: self.agent.clone(), server: self.server.clone() };
+        let answer = pollster::block_on(http.send(request))
+            .map_err(|error| self.failed(Error::Transport(error.into())).words)?;
+        if answer.status().is_success() {
+            return Ok(answer.into_body());
+        }
+        match serde_json::from_slice::<Problem>(answer.body()) {
+            Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem))).words),
+            Err(_) => Err(self.failed(Error::Contract(format!("status {}", answer.status()))).words),
+        }
     }
 
     /// Asks to play a title. Its address comes back whole.
@@ -289,14 +354,55 @@ impl Api {
     }
 }
 
-/// Makes a value safe to put after `?name=`.
-fn encode(value: &str) -> String {
-    let mut out = String::new();
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'~' | b'.' => out.push(byte as char),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
+/// What a server's complaint says, in words for the screen. A call it doesn't have yet is said plainly.
+fn says(problem: &Problem) -> String {
+    if problem.status == 501 {
+        return "This server can't do that yet.".into();
+    }
+    match (&problem.detail, &problem.fix) {
+        (Some(detail), Some(fix)) => format!("{detail} {fix}"),
+        (Some(words), None) | (None, Some(words)) => words.clone(),
+        (None, None) => problem.title.clone(),
+    }
+}
+
+/// What a page is about, as the contract names it. A route's parameter the contract has no name for is left out.
+fn params(from: &[(&'static str, String)]) -> ScreenParams {
+    let mut out = ScreenParams::default();
+    for (name, value) in from {
+        let place = match *name {
+            "item" => &mut out.item,
+            "show" => &mut out.show,
+            "library" => &mut out.library,
+            "collection" => &mut out.collection,
+            "person" => &mut out.person,
+            "album" => &mut out.album,
+            "artist" => &mut out.artist,
+            "name" => &mut out.name,
+            "q" => &mut out.q,
+            other => {
+                log::warn!("The server has no place for the page's {other}");
+                continue;
+            }
+        };
+        *place = Some(value.clone());
     }
     out
+}
+
+/// Why a call failed, in words, and what the server called it.
+struct Failed {
+    words: String,
+    status: i32,
+    code: String,
+}
+
+/// What came of signing in.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignIn {
+    Done,
+    /// The account wants a code from its authenticator app, or a recovery code.
+    CodeNeeded,
+    /// The code was wrong, or was one that had been used.
+    CodeWrong,
 }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use witty_client::Client;
-use witty_mock_server::{Mock, NAME, PASSWORD};
+use witty_mock_server::{ADULT, CODE, Mock, NAME, PASSWORD, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Access, Action, Insets, NodeId, Paint, Role, Scene};
@@ -183,12 +183,17 @@ impl Person {
     }
 
     fn signs_in(&mut self) {
+        self.signs_in_as(NAME);
+        self.until("Home", home);
+    }
+
+    /// Fills in the form and presses Sign in, and waits for nothing.
+    fn signs_in_as(&mut self, name: &str) {
         let address = self.server.url();
         self.type_in("Server address", &address);
-        self.type_in("Name", NAME);
+        self.type_in("Name", name);
         self.type_in("Password", PASSWORD);
         self.press("Sign in");
-        self.until("Home", home);
     }
 
     fn look(&mut self) {
@@ -245,6 +250,11 @@ impl Person {
     /// How many times the server was asked for something that starts like this.
     fn asked(&self, start: &str) -> usize {
         self.server.seen().iter().filter(|seen| seen.starts_with(start)).count()
+    }
+
+    /// How many times a page was asked for about something: the page, what it's about and which.
+    fn asked_about(&self, page: &str, name: &str, value: &str) -> usize {
+        self.server.bodies().iter().filter(|(asked, body)| asked == page && body["params"][name] == value).count()
     }
 
     fn saw(&self, request: &str) -> bool {
@@ -421,7 +431,7 @@ fn back_comes_to_the_page_as_it_was_left() {
     assert_eq!(sam.scene.node(card).unwrap().rect, place);
     // The same page, not another one asked for.
     assert_eq!(sam.homes(), 1);
-    assert_eq!(sam.asked("POST /api/v2/screens/detail?item=105"), 1);
+    assert_eq!(sam.asked_about("detail", "item", "105"), 1);
     // Home is as far back as it goes.
     assert!(!sam.app.event(Event::Back, &mut Ask::default()));
 }
@@ -439,7 +449,7 @@ fn see_all_opens_a_library_and_back_goes_through_each_page() {
     sam.back();
     sam.until("Home", home);
     assert_eq!(sam.homes(), 1);
-    assert_eq!(sam.asked("POST /api/v2/screens/library?library=1"), 1);
+    assert_eq!(sam.asked_about("library", "library", "1"), 1);
 }
 
 #[test]
@@ -451,7 +461,7 @@ fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_ba
     sam.until("the title's page", |scene| on(scene, "detail", "/item/104"));
 
     sam.server.send("libraries");
-    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/screens/detail?item=104") == 2);
+    sam.waits_for("asked again", |sam| sam.asked_about("detail", "item", "104") == 2);
     sam.until("the title's page again", |scene| on(scene, "detail", "/item/104"));
     // Home waits until it's shown.
     std::thread::sleep(Duration::from_millis(200));
@@ -471,7 +481,7 @@ fn a_page_that_fails_says_why_and_can_be_tried_again() {
     sam.until("what's wrong", |scene| words(scene).contains(&"That isn't here. Go back and try something else."));
     assert!(words(&sam.scene).contains(&"Retry"));
     sam.press("Retry");
-    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/screens/detail?item=missing") == 2);
+    sam.waits_for("asked again", |sam| sam.asked_about("detail", "item", "missing") == 2);
     sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
     sam.back();
     sam.until("Home", home);
@@ -637,4 +647,313 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!(told.iter().position(|told| told == "speed 1.5") < told.iter().position(|told| told.starts_with("open ")));
     sam.waits_for("their languages", |sam| sam.player.told().contains(&"select Subtitles Some(21)".to_owned()));
     assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()));
+}
+
+const CODE_WORDS: &str = "Enter the six digits from your authenticator app, or a recovery code";
+const WRONG_WORDS: &str = "That code was wrong, or it had already been used. Try again.";
+
+#[test]
+fn a_sign_in_that_wants_a_code_asks_for_it_and_lets_them_try_again() {
+    let mut robin = Person::new();
+    robin.signs_in_as(TWO_FACTOR);
+    robin.until("the code step", |scene| words(scene).contains(&CODE_WORDS));
+    assert!(!home(&robin.scene));
+
+    robin.type_in("Code", "000000");
+    robin.press("Sign in");
+    robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
+    // The same step, with the field empty to try again in.
+    assert!(words(&robin.scene).contains(&CODE_WORDS));
+    robin.type_in("Code", CODE);
+    robin.press("Sign in");
+    robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
+    assert_eq!(robin.asked("POST /api/v2/sessions"), 3);
+
+    // The kept sign-in works afterwards, with no code.
+    robin.restart();
+    robin.until("Home without typing", home);
+    assert_eq!(robin.asked("POST /api/v2/sessions"), 3);
+}
+
+#[test]
+fn a_recovery_code_works_once_and_cancel_goes_back_to_the_form() {
+    let mut robin = Person::new();
+    robin.signs_in_as(TWO_FACTOR);
+    robin.until("the code step", |scene| words(scene).contains(&CODE_WORDS));
+    robin.press("Cancel");
+    assert!(asks_to_sign_in(&robin.scene));
+    robin.press("Sign in");
+    robin.until("the code step again", |scene| words(scene).contains(&CODE_WORDS));
+    robin.type_in("Code", RECOVERY);
+    robin.press("Sign in");
+    robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
+
+    robin.app.sign_out();
+    robin.look();
+    // The address and name are still there to start from.
+    robin.type_in("Password", PASSWORD);
+    robin.press("Sign in");
+    robin.until("the code step", |scene| words(scene).contains(&CODE_WORDS));
+    robin.type_in("Code", RECOVERY);
+    robin.press("Sign in");
+    robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
+}
+
+#[test]
+fn a_page_is_asked_for_with_what_it_is_about_in_the_body_and_not_in_the_address() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    go(&mut sam, "/item/104");
+    sam.until("the title's page", |scene| on(scene, "detail", "/item/104"));
+    go(&mut sam, "/library/1");
+    sam.until("the library", |scene| on(scene, "library", "/library/1"));
+    go(&mut sam, "/album/3?album=Made%20Up&artist=Nobody");
+    sam.waits_for("asked", |sam| sam.asked("POST /api/v2/screens/detail") == 2);
+
+    let bodies = sam.server.bodies();
+    let params = |at: usize| bodies[at].1["params"].clone();
+    assert_eq!((bodies[0].0.as_str(), bodies[0].1["params"].is_null()), ("home", true), "{bodies:?}");
+    assert_eq!(params(1), serde_json::json!({"item": "104"}));
+    assert_eq!(params(2), serde_json::json!({"library": "1"}));
+    assert_eq!(params(3), serde_json::json!({"album": "Made Up", "artist": "Nobody", "library": "3"}));
+    assert_eq!(bodies[1].1["formFactor"], "phone");
+    assert!(sam.server.seen().iter().all(|seen| !seen.starts_with("POST /api/v2/screens/") || !seen.contains('?')));
+}
+
+/// Whether the arranging screen is what is shown.
+fn arranging(scene: &Scene) -> bool {
+    scene.id == NodeId::of("Customise")
+}
+
+/// The sections as the arranging screen lists them, with what's said about each.
+fn sections(scene: &Scene) -> Vec<String> {
+    (0..64)
+        .map_while(|at| {
+            let node = scene.node(NodeId::of(&format!("customise/row/{at}/title")))?;
+            Some(node.access.as_ref()?.label.clone())
+        })
+        .collect()
+}
+
+fn selected(scene: &Scene, label: &str) -> bool {
+    value_of(scene, label).as_deref() == Some("selected")
+}
+
+/// Whether the arranging screen can be used: what the server keeps has come.
+fn ready(scene: &Scene) -> bool {
+    arranging(scene)
+        && scene
+            .nodes
+            .iter()
+            .any(|node| node.access.as_ref().is_some_and(|access| access.label == "Done") && node.action.is_some())
+}
+
+/// Opens the arranging of the page with the key for it, and waits until it can be used.
+fn customising(sam: &mut Person) {
+    sam.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
+    assert!(sam.app.event(Event::Customise, &mut Ask::default()), "C should open it");
+    sam.until("the arranging screen", ready);
+}
+
+fn back_on_the_page(sam: &mut Person) {
+    sam.until("the page again", |scene| !arranging(scene) && home(scene));
+}
+
+#[test]
+fn a_page_is_arranged_for_me_and_the_arrangement_comes_back() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    let first = sections(&sam.scene);
+    assert_eq!(&first[..3], ["Featured", "Your libraries", "Jump back in"], "{first:?}");
+    assert!(selected(&sam.scene, "Density Comfortable"));
+    // The Hero has no cards to size.
+    assert!(!words(&sam.scene).contains(&"Card size Large for Featured"));
+    assert!(words(&sam.scene).contains(&"For everyone"), "an administrator may arrange for everyone");
+
+    sam.press("Move Featured down");
+    sam.press("Hide Jump back in");
+    sam.press("Pin Recommended for you to top");
+    sam.press("Card size Large for Your libraries");
+    sam.press("Density Spacious");
+    let now = sections(&sam.scene);
+    assert_eq!(&now[..3], ["Recommended for you, pinned", "Your libraries", "Featured"], "{now:?}");
+    assert!(now.iter().any(|said| said == "Jump back in, hidden"));
+    assert!(selected(&sam.scene, "Card size Large for Your libraries"));
+
+    // Undo takes the last change back, and nothing is sent until Done.
+    sam.press("Undo");
+    assert!(selected(&sam.scene, "Density Comfortable"));
+    sam.press("Density Spacious");
+    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    sam.press("Done");
+    sam.waits_for("kept", |sam| sam.server.arranged(NAME, "home").is_some());
+    let kept = sam.server.arranged(NAME, "home").unwrap();
+    assert_eq!(kept.pinned, ["foryou"]);
+    assert_eq!(kept.hidden, ["jump"]);
+    assert_eq!(kept.density, "spacious");
+    assert_eq!(kept.order[..3], ["foryou", "libraries", "hero"]);
+    assert_eq!(kept.card_size.get("libraries").map(String::as_str), Some("l"));
+    assert_eq!(kept.card_size.len(), 1, "only what was changed");
+    assert_eq!(sam.server.arranged("", "home"), None);
+
+    // The page is asked for again, and has it.
+    back_on_the_page(&mut sam);
+    sam.waits_for("asked again", |sam| sam.homes() >= 2);
+    sam.until("the new order", |scene| {
+        let at = |title: &str| words(scene).iter().position(|said| *said == title);
+        at("Recommended for you").zip(at("Your libraries")).is_some_and(|(first, second)| first < second)
+            && !words(scene).contains(&"Jump back in")
+    });
+
+    // And customising it again starts from there.
+    customising(&mut sam);
+    let again = sections(&sam.scene);
+    assert_eq!(again[0], "Recommended for you, pinned", "{again:?}");
+    assert!(again.iter().any(|said| said == "Jump back in, hidden"));
+    assert!(selected(&sam.scene, "Density Spacious"));
+    assert!(selected(&sam.scene, "Card size Large for Your libraries"));
+
+    // Reset puts it back.
+    sam.press("Reset");
+    sam.waits_for("put back", |sam| sam.server.arranged(NAME, "home").is_none());
+    back_on_the_page(&mut sam);
+    sam.waits_for("asked again", |sam| sam.homes() >= 3);
+    sam.until("the first order", |scene| words(scene).contains(&"Jump back in"));
+    customising(&mut sam);
+    assert_eq!(sections(&sam.scene), first);
+    assert!(selected(&sam.scene, "Density Comfortable"));
+    assert!(sam.saw("DELETE /api/v2/screens/home/personal?for=me"));
+}
+
+#[test]
+fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    // The phone's own way in: a button on the page.
+    sam.press("Customise this page");
+    sam.until("the arranging screen", ready);
+    sam.press("Hide Your libraries");
+    sam.back();
+    assert!(!arranging(&sam.scene));
+    assert!(home(&sam.scene));
+    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    // Done with nothing changed keeps nothing too.
+    customising(&mut sam);
+    sam.press("Done");
+    assert!(!arranging(&sam.scene));
+    assert!(!sam.server.seen().iter().any(|seen| seen.starts_with("PUT ")));
+    // A page's own action opens it as well.
+    sam.app.act(Action::Command { op: "customise".into(), item: String::new() }, &mut Ask::default());
+    sam.look();
+    assert!(arranging(&sam.scene));
+}
+
+#[test]
+fn everything_in_the_arranging_screen_can_be_reached_and_is_named() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    for node in sam.scene.nodes.iter().filter(|node| node.action.is_some()) {
+        assert!(node.focus.is_some(), "{:?} can't be reached with keys or a remote", node.access);
+        assert!(node.access.as_ref().is_some_and(|access| !access.label.is_empty()), "{node:?} has no name");
+    }
+    // Focus starts on the first thing to do, and moving it by key reaches the buttons of a section.
+    let first = sam.scene.default_focus.unwrap();
+    let named = |scene: &Scene, id: NodeId| {
+        scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.label.clone())
+    };
+    assert_eq!(named(&sam.scene, first).as_deref(), Some("Move Featured down"));
+    let right = witty_scene::step(&sam.scene, Some(first), witty_scene::Direction::Right).unwrap();
+    assert_eq!(named(&sam.scene, right).as_deref(), Some("Hide Featured"));
+}
+
+#[test]
+fn an_administrator_arranges_a_page_for_everyone() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    sam.press("For everyone");
+    assert!(selected(&sam.scene, "For everyone"));
+    sam.until("everyone's arrangement", ready);
+    assert!(sam.saw("GET /api/v2/screens/home/personal?for=everyone"));
+    sam.press("Hide Featured");
+    sam.press("Done");
+    sam.waits_for("kept", |sam| sam.server.arranged("", "home").is_some());
+    assert_eq!(sam.server.arranged("", "home").unwrap().hidden, ["hero"]);
+    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    assert!(sam.saw("PUT /api/v2/screens/home/personal?for=everyone"));
+    // Everyone's is what a person with none of their own sees.
+    back_on_the_page(&mut sam);
+    sam.until("Featured gone", |scene| home(scene) && !words(scene).contains(&"Featured"));
+}
+
+/// What the server answers to a call made without the app: the status and the problem's code.
+fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> (u16, String) {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    let url = format!("{server}{path}");
+    let mut request = ureq::http::Request::builder().method(method).uri(url);
+    if let Some(token) = token {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let answer = match body {
+        Some(body) => agent.run(request.body(body.to_string()).unwrap()),
+        None => agent.run(request.body(String::new()).unwrap()),
+    };
+    let mut answer = answer.unwrap();
+    let text = answer.body_mut().read_to_string().unwrap_or_default();
+    (answer.status().as_u16(), text)
+}
+
+#[test]
+fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it() {
+    let mut kim = Person::new();
+    kim.signs_in_as(ADULT);
+    customising(&mut kim);
+    assert!(words(&kim.scene).contains(&"Density Comfortable"));
+    assert!(!words(&kim.scene).contains(&"For everyone"), "{:?}", words(&kim.scene));
+    assert!(!words(&kim.scene).contains(&"For me"));
+
+    // Asked for anyway, the server refuses.
+    let server = kim.server.url();
+    let (status, signed) = call(
+        &server,
+        "POST",
+        "/api/v2/sessions",
+        None,
+        Some(serde_json::json!({"name": ADULT, "password": PASSWORD, "device": "a test"})),
+    );
+    assert_eq!(status, 200);
+    let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
+    let path = "/api/v2/screens/home/personal?for=everyone";
+    let (status, said) =
+        call(&server, "PUT", path, Some(&token), Some(serde_json::json!({"personal": {"density": "compact"}})));
+    assert_eq!(status, 403, "{said}");
+    assert_eq!(call(&server, "DELETE", path, Some(&token), None).0, 403);
+    assert_eq!(call(&server, "GET", path, Some(&token), None).0, 403);
+    assert_eq!(kim.server.arranged("", "home"), None);
+}
+
+#[test]
+fn a_server_that_cannot_arrange_yet_says_so_plainly_and_the_screen_goes_on() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.server.cannot_arrange(true);
+    customising(&mut sam);
+    const PLAIN: &str = "This server can't do that yet.";
+    sam.until("it said so", |scene| words(scene).contains(&PLAIN));
+    // Nothing else is taken away: the sections can still be arranged here.
+    sam.press("Hide Your libraries");
+    assert!(sections(&sam.scene).iter().any(|said| said == "Your libraries, hidden"));
+    sam.press("Done");
+    sam.until("it said so again", |scene| arranging(scene) && words(scene).contains(&PLAIN));
+    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    sam.press("Reset");
+    sam.until("and for Reset", |scene| arranging(scene) && words(scene).contains(&PLAIN));
+
+    // Once it can, the same arrangement is kept.
+    sam.server.cannot_arrange(false);
+    sam.press("Done");
+    sam.waits_for("kept", |sam| sam.server.arranged(NAME, "home").is_some());
+    assert_eq!(sam.server.arranged(NAME, "home").unwrap().hidden, ["libraries"]);
 }

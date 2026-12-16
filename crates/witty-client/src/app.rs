@@ -4,24 +4,26 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
-use witty_client_api::types::{FormFactor, Pairing, Playback, Track};
+use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
 use witty_page::{Page, Space, app_theme, stronger};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Scene, Theme};
-use witty_screens::{Document, SectionItems};
+use witty_screens::{Document, Personal, SectionItems};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 use crate::address;
-use crate::api::{Api, Window};
+use crate::api::{Api, SignIn, Window};
 use crate::artwork::{Artwork, decode};
+use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
 use crate::habits::{self, Habits, Subtitles};
 use crate::keep::{self, Kept};
 use crate::router;
 use crate::screens::{
-    self, CANCEL, CHOOSE, CLOSE, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, RETRY, REWIND, Row, SEEK,
-    SEEK_PARTS, SETTINGS, SHEET, Tab,
+    self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
+    PAIR, PIN, PLAY_PAUSE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIZES, Tab, UNDO, UP,
+    VERIFY,
 };
 use crate::tracks::{self, Choice};
 use crate::work::Work;
@@ -45,7 +47,7 @@ const KEPT: usize = 8;
 const TRAIL: usize = 32;
 
 enum Done {
-    SignedIn(Result<Api, String>),
+    SignedIn(Result<(Api, SignIn), String>),
     Pairing(Result<(Api, Pairing), String>),
     /// The device is signed in once this holds something.
     Claimed(Result<Option<Api>, String>),
@@ -66,6 +68,10 @@ enum Done {
     },
     Playback(String, Result<Playback, String>),
     Picture(String, Option<Arc<Pixmap>>),
+    /// How a page is arranged now, for whom it was asked.
+    Kept(String, PersonalFor, Result<Personal, String>),
+    /// An arrangement was kept or put back.
+    Arranged(Result<(), String>),
     Saved,
 }
 
@@ -75,6 +81,12 @@ enum Screen {
         busy: bool,
     },
     Pair(Code),
+    /// The second step of signing in, for an account that wants a code as well as its password.
+    Code {
+        api: Api,
+        problem: Option<String>,
+        busy: bool,
+    },
     Loading,
     /// The newest page that is there.
     Page,
@@ -82,6 +94,8 @@ enum Screen {
     Failed,
     Message(String),
     Player(Film),
+    /// Arranging the page that's under it.
+    Customise(Box<Customise>),
 }
 
 /// One place Back can return to. A page that's kept is its document and where it was scrolled; one let go is only its
@@ -211,6 +225,8 @@ pub struct Client {
     address: String,
     name: String,
     password: String,
+    /// What was typed for the second step of signing in.
+    code: String,
     api: Option<Api>,
     artwork: Artwork,
     work: Work<Done>,
@@ -250,6 +266,7 @@ impl Client {
             address: given("WITTY_ADDRESS"),
             name: given("WITTY_NAME"),
             password: given("WITTY_PASSWORD"),
+            code: String::new(),
             api: None,
             artwork: Artwork::default(),
             work: Work::new(waker),
@@ -283,7 +300,7 @@ impl Client {
         self.name.clone_from(&kept.name);
         self.screen = Screen::Loading;
         self.work.start(move || {
-            let api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
+            let mut api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
             let result = api.me();
             Done::Resumed(match result {
                 Ok(()) => Ok(api),
@@ -319,6 +336,7 @@ impl Client {
         self.items.clear();
         self.opening = None;
         self.password.clear();
+        self.code.clear();
         self.screen = Screen::Connect { problem, busy: false };
     }
 
@@ -328,8 +346,9 @@ impl Client {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
         }
-        // It has done its job, and needn't stay in memory.
+        // They have done their job, and needn't stay in memory.
         self.password.clear();
+        self.code.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
         self.api = Some(api);
         self.trail.clear();
@@ -417,6 +436,10 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        if to == "native:customise" {
+            _ = self.customise();
+            return;
+        }
         if router::resolve(to).is_none() {
             log::warn!("Nothing opens {to} yet");
             return;
@@ -471,7 +494,24 @@ impl Client {
         let (name, password) = (self.name.trim().to_owned(), self.password.clone());
         self.work.start(move || {
             let mut api = Api::new(server);
-            Done::SignedIn(api.check().and_then(|()| api.sign_in(&name, &password)).map(|()| api))
+            let step = api.check().and_then(|()| api.sign_in(&name, &password, None));
+            Done::SignedIn(step.map(|step| (api, step)))
+        });
+    }
+
+    /// Signs in again with the code that was typed.
+    fn verify(&mut self) {
+        let Screen::Code { api, busy, .. } = &mut self.screen else { return };
+        let code = self.code.trim().to_owned();
+        if *busy || code.is_empty() {
+            return;
+        }
+        *busy = true;
+        let mut api = api.clone();
+        let (name, password) = (self.name.trim().to_owned(), self.password.clone());
+        self.work.start(move || {
+            let step = api.sign_in(&name, &password, Some(&code));
+            Done::SignedIn(step.map(|step| (api, step)))
         });
     }
 
@@ -520,7 +560,9 @@ impl Client {
                 }
                 self.end();
             }
-            Screen::Message(_) | Screen::Pair(_) => {}
+            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) => {}
+            // Back to the first step, with what was typed kept.
+            Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
             // Home itself couldn't be had: there's only signing in again.
             Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
@@ -782,11 +824,124 @@ impl Client {
         self.keep_habits();
     }
 
+    /// Starts arranging the page on screen. `false` when it can't be arranged.
+    fn customise(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Page) {
+            return false;
+        }
+        let admin = self.api.as_ref().is_some_and(Api::admin);
+        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin)) else { return false };
+        self.screen = Screen::Customise(Box::new(view));
+        self.fetch_kept();
+        true
+    }
+
+    /// Asks how the page is arranged now, for who is being arranged for.
+    fn fetch_kept(&mut self) {
+        let (Screen::Customise(view), Some(api)) = (&self.screen, self.api.clone()) else { return };
+        let (page, scope) = (view.page.clone(), view.scope);
+        self.work.start(move || {
+            let kept = api.personal(&page, scope);
+            Done::Kept(page, scope, kept)
+        });
+    }
+
+    /// Something in the arranging was pressed. `false` when it isn't from there.
+    fn arranging(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let (Screen::Customise(view), Some(api)) = (&mut self.screen, self.api.clone()) else { return false };
+        match name {
+            FOR_ME | FOR_EVERYONE => {
+                let scope = if name == FOR_ME { PersonalFor::Me } else { PersonalFor::Everyone };
+                view.choose_scope(scope);
+                ask.announce(if name == FOR_ME { "Arranging for you" } else { "Arranging for everyone" });
+                self.fetch_kept();
+            }
+            UNDO => {
+                view.undo();
+                ask.announce("Undone");
+            }
+            RESET => {
+                (view.busy, view.note) = (true, None);
+                let (page, scope) = (view.page.clone(), view.scope);
+                self.work.start(move || Done::Arranged(api.put_back(&page, scope)));
+            }
+            DONE if !view.changed() => self.settle(),
+            DONE => {
+                (view.busy, view.note) = (true, None);
+                let (page, scope, personal) = (view.page.clone(), view.scope, view.personal());
+                self.work.start(move || Done::Arranged(api.arrange(&page, scope, &personal)));
+            }
+            _ => {
+                if let Some(density) = Density::ALL.into_iter().find(|density| screens::density_key(*density) == name) {
+                    view.density(density);
+                    ask.announce(format!("{} density", density.label()));
+                } else if let Some((kind, at)) = screens::row_button(name) {
+                    return Self::arrange_row(view, kind, at, ask);
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// One of the buttons on a section's line.
+    fn arrange_row(view: &mut Customise, kind: usize, at: usize, ask: &mut Ask) -> bool {
+        let Some(title) = view.now.rows.get(at).map(|row| row.title.clone()) else { return false };
+        // Focus goes with the section, to the same button if it can be used again.
+        let mut follow = |view: &Customise, kind: usize, to: usize| {
+            let again = match kind {
+                UP => view.can_step(to, true),
+                DOWN => view.can_step(to, false),
+                _ => true,
+            };
+            let kind = match (again, kind) {
+                (true, kind) => kind,
+                (false, UP) => DOWN,
+                (false, DOWN) => UP,
+                (false, kind) => kind,
+            };
+            let kind = if kind == UP && !view.can_step(to, true) { HIDE } else { kind };
+            if let Some(name) = screens::row_name(kind, to) {
+                ask.focus(NodeId::of(name));
+            }
+        };
+        let total = view.now.rows.len();
+        let told = match kind {
+            UP | DOWN => {
+                let to = view.step(at, kind == UP);
+                follow(view, kind, to);
+                format!("{title} is now number {} of {total}", to + 1)
+            }
+            HIDE => {
+                view.hide(at);
+                follow(view, HIDE, at);
+                let hidden = view.now.rows.get(at).is_some_and(|row| row.hidden);
+                format!("{title} {}", if hidden { "hidden" } else { "shown" })
+            }
+            PIN => {
+                let to = view.pin(at);
+                follow(view, PIN, to);
+                let pinned = view.now.rows.get(to).is_some_and(|row| row.pinned);
+                format!("{title} {}", if pinned { "pinned to the top" } else { "unpinned" })
+            }
+            _ => {
+                let Some(size) = Size::ALL.get(kind - SIZES) else { return false };
+                view.size(at, *size);
+                follow(view, kind, at);
+                format!("{title} cards {}", size.label().to_lowercase())
+            }
+        };
+        ask.announce(told);
+        true
+    }
+
     fn field(&mut self, id: NodeId) -> Option<&mut String> {
         match id {
             _ if id == NodeId::of(ADDRESS) => Some(&mut self.address),
             _ if id == NodeId::of(NAME) => Some(&mut self.name),
             _ if id == NodeId::of(PASSWORD) => Some(&mut self.password),
+            _ if id == NodeId::of(CODE) => Some(&mut self.code),
             _ => None,
         }
     }
@@ -816,9 +971,15 @@ impl Client {
             Done::Claimed(Err(problem)) => {
                 self.screen = Screen::Connect { problem: Some(format!("{problem} Ask for a new code.")), busy: false };
             }
-            Done::SignedIn(Ok(api)) | Done::Claimed(Ok(Some(api))) => {
+            Done::SignedIn(Ok((api, SignIn::Done))) | Done::Claimed(Ok(Some(api))) => {
                 log::info!("Signed in");
                 self.signed_in(api, true);
+            }
+            Done::SignedIn(Ok((api, step))) => {
+                self.code.clear();
+                let problem = (step == SignIn::CodeWrong)
+                    .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+                self.screen = Screen::Code { api, problem, busy: false };
             }
             Done::Resumed(Ok(api)) => {
                 log::info!("Still signed in");
@@ -877,6 +1038,29 @@ impl Client {
                         entry.asked.remove(&url);
                         return;
                     }
+                }
+            }
+            Done::Kept(page, scope, result) => {
+                let Screen::Customise(view) = &mut self.screen else { return };
+                if view.page != page || view.scope != scope {
+                    return;
+                }
+                view.loading = false;
+                match result {
+                    Ok(kept) => view.kept(scope, kept),
+                    Err(problem) => view.note = Some(problem),
+                }
+            }
+            Done::Arranged(result) => {
+                let Screen::Customise(view) = &mut self.screen else { return };
+                view.busy = false;
+                match result {
+                    Ok(()) => {
+                        self.settle();
+                        // The page is asked for again; the server's own word that it changed does the same.
+                        self.changed();
+                    }
+                    Err(problem) => view.note = Some(problem),
                 }
             }
             Done::Playback(item, Ok(playback)) => self.start(item, playback),
@@ -995,6 +1179,19 @@ impl App for Client {
                 screens::connect(viewport, &self.theme, text, &fields, problem.as_deref(), *busy)
             }
             Screen::Pair(code) => screens::pair(viewport, &self.theme, text, &code.pairing.code),
+            Screen::Code { problem, busy, .. } => {
+                screens::code(viewport, &self.theme, text, &self.code, problem.as_deref(), *busy)
+            }
+            Screen::Customise(view) => {
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let Some(before) = before
+                    && !std::mem::take(&mut view.fresh)
+                    && before.id == NodeId::of("Customise")
+                {
+                    view.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                screens::customise(viewport, &self.theme, text, view)
+            }
             Screen::Loading => screens::message(viewport, &self.theme, text, "Loading…", false, false),
             Screen::Message(words) => screens::message(viewport, &self.theme, text, words, true, false),
             Screen::Failed => {
@@ -1008,7 +1205,13 @@ impl App for Client {
                     return screens::message(viewport, &self.theme, text, "Loading…", false, false);
                 };
                 page.set_theme(&shown, text);
-                let scene = page.scene(&space(viewport), before, text);
+                let mut scene = page.scene(&space(viewport), before, text);
+                // On a phone there's no key to press, so arranging has a button of its own.
+                if form_for(viewport) == FormFactor::Phone
+                    && page.document().personal.as_ref().is_some_and(|info| info.editable)
+                {
+                    screens::overflow(&mut scene, viewport, &self.theme);
+                }
                 for url in page.wanted() {
                     if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
                         let (url, id, epoch) = (url.to_owned(), *id, *epoch);
@@ -1057,7 +1260,11 @@ impl App for Client {
             Action::Play { item, resume } => return self.play(item, resume),
             Action::Back => drop(self.back()),
             Action::Navigate(to) => self.go(&to),
+            Action::Command { op, .. } if op == "customise" => _ = self.customise(),
             Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
+            Action::App(name) if self.arranging(name, ask) => {}
+            Action::App(CUSTOMISE) => _ = self.customise(),
+            Action::App(VERIFY | CODE) => self.verify(),
             Action::App(RETRY) => self.retry(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
@@ -1095,7 +1302,7 @@ impl App for Client {
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         let playing = matches!(self.screen, Screen::Player(_));
         let sheet = matches!(&self.screen, Screen::Player(film) if film.sheet.is_some());
-        let connecting = matches!(self.screen, Screen::Connect { busy: false, .. });
+        let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. });
         match event {
             Event::Back => {
                 if !self.back() {
@@ -1115,6 +1322,11 @@ impl App for Client {
                 None => return false,
             },
             Event::Erase(field) if connecting => drop(self.field(field).and_then(String::pop)),
+            Event::Customise if matches!(self.screen, Screen::Page) => {
+                if !self.customise() {
+                    ask.announce("This page can't be arranged.");
+                }
+            }
             Event::Hidden => {
                 self.save();
                 return false;
@@ -1127,7 +1339,8 @@ impl App for Client {
 
     fn goes_back(&self) -> bool {
         match self.screen {
-            Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed => true,
+            Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
+            Screen::Customise(_) => true,
             Screen::Page | Screen::Loading => self.trail.len() > 1,
             Screen::Connect { .. } => false,
         }

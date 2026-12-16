@@ -1,6 +1,7 @@
 //! Answers enough of the client API for tests: capabilities, signing in, Home, a title's page, a library's page,
 //! pictures, and a film that is a test pattern. Every title is made up, and nothing is read from or sent to anywhere else.
 
+use std::collections::HashMap;
 use std::io::{Cursor, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -10,10 +11,19 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+use witty_screens::Personal;
 
+/// An administrator.
 pub const NAME: &str = "Sam";
 pub const PASSWORD: &str = "made-up-password";
+/// An account that isn't an administrator.
+pub const ADULT: &str = "Kim";
+/// An administrator whose sign-in wants a code as well: [`CODE`] any time, or [`RECOVERY`] once.
+pub const TWO_FACTOR: &str = "Robin";
+pub const CODE: &str = "123456";
+pub const RECOVERY: &str = "made-up-recovery";
 const TOKEN: &str = "made-up-token";
+const TOKEN_ADULT: &str = "made-up-token-for-an-adult";
 const STREAM: &str = "made-up-stream";
 /// A real server's line is every 30 seconds. Tests needn't wait that long.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -28,6 +38,23 @@ struct State {
     revoked: AtomicBool,
     /// What `Last-Event-ID` said at each connection to the live stream.
     resumed: Mutex<Vec<Option<String>>>,
+    /// The body of each page asked for, with the page's name.
+    bodies: Mutex<Vec<(String, Value)>>,
+    /// How each account arranged each page, and how everyone did: `(who, page)`, where who is empty for everyone.
+    arranged: Mutex<HashMap<(String, String), Personal>>,
+    /// Whether the recovery code has been used.
+    recovery_used: AtomicBool,
+    /// Once set, arranging pages answers 501, as a server that can't yet does.
+    cannot_arrange: AtomicBool,
+}
+
+impl State {
+    /// Tells every open live stream that something changed.
+    fn send(&self, kind: &str) {
+        let id = self.next_event.fetch_add(1, Ordering::Relaxed) + 1;
+        let event = format!("id: {id}\ndata: {}\n\n", json!({"kind": kind}));
+        self.streams.lock().unwrap().retain(|stream| stream.send(Some(event.clone())).is_ok());
+    }
 }
 
 const PAGES: [(&str, &str); 3] = [
@@ -138,11 +165,6 @@ fn library(home: &Value, library: &str) -> Option<Value> {
         "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [grid]}}))
 }
 
-/// The value of a name in a query: `item=104&x=1`.
-fn asked_for<'a>(query: &'a str, name: &str) -> Option<&'a str> {
-    query.split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
-}
-
 /// A server that runs until it's dropped.
 pub struct Mock {
     server: Arc<Server>,
@@ -174,9 +196,22 @@ impl Mock {
 
     /// Tells every open live stream that something changed: `kind` is `libraries`, `tasks` and so on.
     pub fn send(&self, kind: &str) {
-        let id = self.state.next_event.fetch_add(1, Ordering::Relaxed) + 1;
-        let event = format!("id: {id}\ndata: {}\n\n", json!({"kind": kind}));
-        self.state.streams.lock().unwrap().retain(|stream| stream.send(Some(event.clone())).is_ok());
+        self.state.send(kind);
+    }
+
+    /// Makes arranging pages answer 501, or stop doing so.
+    pub fn cannot_arrange(&self, cannot: bool) {
+        self.state.cannot_arrange.store(cannot, Ordering::Relaxed);
+    }
+
+    /// How an account arranged a page, or `None` for everyone's with an empty name, when it has.
+    pub fn arranged(&self, who: &str, page: &str) -> Option<Personal> {
+        self.state.arranged.lock().unwrap().get(&(who.to_owned(), page.to_owned())).cloned()
+    }
+
+    /// The body of each page asked for: its name, and what was sent.
+    pub fn bodies(&self) -> Vec<(String, Value)> {
+        self.state.bodies.lock().unwrap().clone()
     }
 
     /// Closes every open live stream, as a network that drops would.
@@ -235,9 +270,87 @@ fn refuse(request: Request, status: u16, words: &str) {
     reply(request, status, "application/problem+json", body.to_string().into_bytes());
 }
 
-fn signed_in_as() -> Value {
-    json!({"token": TOKEN, "account": {"id": "made-up-account", "name": NAME, "role": "admin",
-        "createdAt": "2026-01-01T00:00:00Z"}})
+/// What a made-up account is: its token, and whether it runs the server.
+fn account(name: &str) -> Option<(&'static str, bool)> {
+    match name {
+        NAME | TWO_FACTOR => Some((TOKEN, true)),
+        ADULT => Some((TOKEN_ADULT, false)),
+        _ => None,
+    }
+}
+
+fn account_json(name: &str) -> Value {
+    let admin = account(name).is_some_and(|(_, admin)| admin);
+    json!({"id": format!("made-up-{name}"), "name": name, "role": if admin { "admin" } else { "adult" },
+        "hasPassword": true, "twoFactor": name == TWO_FACTOR, "createdAt": "2026-01-01T00:00:00Z"})
+}
+
+fn signed_in_as(name: &str) -> Value {
+    json!({"token": account(name).map_or(TOKEN, |(token, _)| token), "account": account_json(name)})
+}
+
+/// Who a token is for.
+fn who(token: &str) -> &'static str {
+    if token == TOKEN_ADULT { ADULT } else { NAME }
+}
+
+/// The sections of a page in the order a profile's arrangement puts them: pinned ones first, in the order they were
+/// pinned, then the ones it ordered, then the rest as they were.
+fn arrange(page: &mut Value, own: &Personal) {
+    let Some(info) = page["personal"].as_object_mut().map(|info| info.clone()) else { return };
+    let allows = |what: &str| info["allow"].as_array().is_some_and(|all| all.iter().any(|one| one == what));
+    let place = |list: &[String], id: &str| list.iter().position(|one| one == id);
+    let (order, hidden, pinned) = (&own.order, &own.hidden, &own.pinned);
+    let ids: Vec<String> = info["sections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| row["id"].as_str().map(str::to_owned))
+        .collect();
+    let mut ranked: Vec<(usize, (u8, usize, usize))> = ids
+        .iter()
+        .enumerate()
+        .map(|(at, id)| {
+            let rank =
+                match (place(pinned, id).filter(|_| allows("pin")), place(order, id).filter(|_| allows("reorder"))) {
+                    (Some(pin), _) => (0, pin, at),
+                    (None, Some(put)) => (1, put, at),
+                    (None, None) => (2, at, at),
+                };
+            (at, rank)
+        })
+        .collect();
+    ranked.sort_by_key(|(_, rank)| *rank);
+    let rows = info["sections"].as_array().cloned().unwrap_or_default();
+    let mut sections = Vec::new();
+    for (at, _) in &ranked {
+        let mut row = rows[*at].clone();
+        let id = ids[*at].clone();
+        row["hidden"] = json!(allows("hide") && hidden.contains(&id));
+        row["pinned"] = json!(allows("pin") && pinned.contains(&id));
+        sections.push(row);
+    }
+    let shown = |id: &str| !(allows("hide") && hidden.contains(&id.to_owned()));
+    let mut children: Vec<Value> = page["root"]["children"].as_array().cloned().unwrap_or_default();
+    children.retain(|child| child["id"].as_str().is_none_or(shown));
+    let rank_of = |id: &str| ranked.iter().position(|(at, _)| ids[*at] == id).unwrap_or(usize::MAX);
+    children.sort_by_key(|child| rank_of(child["id"].as_str().unwrap_or_default()));
+    if allows("cardSize") {
+        for child in &mut children {
+            let id = child["id"].as_str().unwrap_or_default().to_owned();
+            if let (Some(size), true) = (own.card_size.get(&id), child["props"].get("cardSize").is_some()) {
+                child["props"]["cardSize"] = json!(size);
+            }
+        }
+    }
+    page["root"]["children"] = Value::Array(children);
+    page["personal"]["sections"] = Value::Array(sections);
+    if allows("density") && !own.density.is_empty() {
+        page["personal"]["density"] = json!(own.density);
+        if own.density != "comfortable" {
+            page["root"]["props"]["density"] = json!(own.density);
+        }
+    }
 }
 
 /// Keeps a connection open and writes events to it, until it's cut or the app goes.
@@ -276,9 +389,14 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let query_has = |pair: &str| query.split('&').any(|part| part == pair);
     let get = *request.method() == Method::Get;
-    let bearer = format!("Bearer {TOKEN}");
-    let signed_in = !state.revoked.load(Ordering::Relaxed)
-        && request.headers().iter().any(|h| h.field.equiv("Authorization") && h.value.as_str() == bearer.as_str());
+    let bearer = |token: &str| {
+        request
+            .headers()
+            .iter()
+            .any(|h| h.field.equiv("Authorization") && h.value.as_str() == format!("Bearer {token}"))
+    };
+    let signed_in = !state.revoked.load(Ordering::Relaxed) && (bearer(TOKEN) || bearer(TOKEN_ADULT));
+    let me = who(if bearer(TOKEN_ADULT) { TOKEN_ADULT } else { TOKEN });
 
     match path {
         "/api/v2/server" => say(
@@ -289,10 +407,33 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         ),
         "/api/v2/sessions" => {
             let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
-            if asked["name"] == NAME && asked["password"] == PASSWORD {
-                say(request, 200, &signed_in_as());
-            } else {
-                refuse(request, 401, "That name or password isn't right.");
+            let name = asked["name"].as_str().unwrap_or_default().to_owned();
+            if account(&name).is_none() || asked["password"] != PASSWORD {
+                return refuse(request, 401, "That name or password isn't right.");
+            }
+            if name != TWO_FACTOR {
+                return say(request, 200, &signed_in_as(&name));
+            }
+            let problem = |status: u16, code: &str, title: &str| {
+                json!({"title": title, "status": status, "code": code, "detail": "A code is needed."})
+                    .to_string()
+                    .into_bytes()
+            };
+            match asked["code"].as_str() {
+                None => reply(
+                    request,
+                    401,
+                    "application/problem+json",
+                    problem(401, "code_needed", "A two-factor code is needed"),
+                ),
+                Some(CODE) => say(request, 200, &signed_in_as(&name)),
+                // A recovery code works once.
+                Some(RECOVERY) if !state.recovery_used.swap(true, Ordering::Relaxed) => {
+                    say(request, 200, &signed_in_as(&name));
+                }
+                Some(_) => {
+                    reply(request, 403, "application/problem+json", problem(403, "code_wrong", "That code isn't right"))
+                }
             }
         }
         "/api/v2/pairings" => say(
@@ -303,7 +444,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         ),
         // Nobody approves it here: asking is enough.
         "/api/v2/pairings/made-up-pairing/claim" => {
-            say(request, 200, &json!({"approved": true, "signedIn": signed_in_as()}));
+            say(request, 200, &json!({"approved": true, "signedIn": signed_in_as(NAME)}));
         }
         // The film carries a token of its own, as a player can't send headers.
         "/api/media/film.mp4" if query_has(&format!("st={STREAM}")) => match film {
@@ -311,16 +452,66 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
-        "/api/v2/me" => say(request, 200, &signed_in_as()["account"]),
+        "/api/v2/me" => say(request, 200, &account_json(me)),
         "/api/v2/events" => stream(request, state),
         "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
             let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
             let screen = path.rsplit('/').next().unwrap_or_default();
-            let about = asked_for(query, if screen == "detail" { "item" } else { "library" }).unwrap_or_default();
+            state.bodies.lock().unwrap().push((screen.to_owned(), asked.clone()));
+            let about =
+                asked["params"][if screen == "detail" { "item" } else { "library" }].as_str().unwrap_or_default();
             match page(screen, asked["formFactor"].as_str().unwrap_or_default(), about) {
+                Some(page) if screen == "home" => {
+                    let mut page: Value = serde_json::from_slice(&page).unwrap_or_default();
+                    let kept = state.arranged.lock().unwrap();
+                    let key = |who: &str| (who.to_owned(), screen.to_owned());
+                    // What a person arranged replaces what everyone starts from.
+                    let own = kept.get(&key(me)).or_else(|| kept.get(&key(""))).cloned().unwrap_or_default();
+                    arrange(&mut page, &own);
+                    reply(request, 200, "application/json", page.to_string().into_bytes());
+                }
                 Some(page) => reply(request, 200, "application/json", page),
                 None => refuse(request, 404, "That isn't here. Go back and try something else."),
+            }
+        }
+        _ if path.starts_with("/api/v2/screens/") && path.ends_with("/personal") => {
+            let screen = path.trim_start_matches("/api/v2/screens/").trim_end_matches("/personal").to_owned();
+            let for_everyone = match query {
+                "for=me" => false,
+                "for=everyone" => true,
+                _ => return refuse(request, 422, "Say for=me or for=everyone."),
+            };
+            if state.cannot_arrange.load(Ordering::Relaxed) {
+                return refuse(request, 501, "Arranging pages isn't built yet.");
+            }
+            if for_everyone && !account(me).is_some_and(|(_, admin)| admin) {
+                return refuse(request, 403, "Only an administrator can arrange a page for everyone.");
+            }
+            let key = (if for_everyone { String::new() } else { me.to_owned() }, screen);
+            match request.method() {
+                Method::Get => {
+                    let kept = state.arranged.lock().unwrap().get(&key).cloned().unwrap_or_default();
+                    say(request, 200, &serde_json::to_value(kept).unwrap_or_default());
+                }
+                Method::Put => {
+                    let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+                    let Ok(personal) = serde_json::from_value::<Personal>(asked["personal"].clone()) else {
+                        return refuse(request, 422, "That isn't an arrangement.");
+                    };
+                    if let Some(issue) = witty_screens::validate_personal(&personal).first() {
+                        return refuse(request, 422, &issue.message);
+                    }
+                    state.arranged.lock().unwrap().insert(key, personal);
+                    state.send(if for_everyone { "server" } else { "me" });
+                    reply(request, 204, "", Vec::new());
+                }
+                Method::Delete => {
+                    state.arranged.lock().unwrap().remove(&key);
+                    state.send(if for_everyone { "server" } else { "me" });
+                    reply(request, 204, "", Vec::new());
+                }
+                _ => refuse(request, 405, "Not that."),
             }
         }
         _ if get && path.contains("/pages/home/sections/") => match section(path) {

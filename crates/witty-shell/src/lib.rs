@@ -46,6 +46,8 @@ pub enum Event {
     /// The Back button, Escape, or a remote's Menu button.
     Back,
     PlayPause,
+    /// Someone asked to arrange the page: C on a keyboard, or Menu or Options held down on a remote.
+    Customise,
     /// A direction nothing on the screen took, such as left in the player.
     Left,
     Right,
