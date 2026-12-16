@@ -108,6 +108,10 @@ witty-mock-server a made-up server for tests, with made-up titles
 `witty-screens` and `witty-client-api` come from their own repositories, at one commit each, set in `Cargo.toml`. The
 boundary was agreed with the SDUI SDK session in both directions.
 
+**Text measuring** lives in our `witty-text` for now. WittyModule has a copy, `witty-screens-text`, so the editor breaks lines
+where the app does. We move to it once it uses the same parley as the rest of the app (two would cost size and memory on
+low-end devices) and can lay out lines for painting, so measuring and drawing can't disagree.
+
 **A module's own views** hold no sign-in. A view asks the app over a message port (JSON-RPC, `view-bridge.json` in
 WittyModule), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
 web view, so it says the view isn't available there.
