@@ -1,7 +1,9 @@
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, Playback};
 use witty_page::{Page, Space, app_theme};
 use witty_paint::{Pictures, Pixmap, Text, Video};
@@ -13,6 +15,8 @@ use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use crate::address;
 use crate::api::{Api, Window};
 use crate::artwork::{Artwork, decode};
+use crate::events::{Events, Heard};
+use crate::keep::{self, Kept};
 use crate::screens::{self, CANCEL, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, REWIND};
 use crate::work::Work;
 
@@ -34,6 +38,8 @@ enum Done {
     Pairing(Result<(Api, Pairing), String>),
     /// The device is signed in once this holds something.
     Claimed(Result<Option<Api>, String>),
+    /// A kept sign-in was tried. If it failed, whether the server said it's over.
+    Resumed(Result<Api, (String, bool)>),
     Home(Result<Box<Document>, String>),
     Items(String, Result<Box<SectionItems>, String>),
     Playback(String, Result<Playback, String>),
@@ -116,10 +122,20 @@ pub struct Client {
     form: Option<FormFactor>,
     /// Whether this is a television, as the shell last said.
     tv: bool,
+    /// Where the sign-in is kept, if the system has a place.
+    folder: Option<PathBuf>,
+    /// The server's live updates, while signed in.
+    events: Option<Events>,
+    waker: Waker,
+    /// Pages asked for and not here yet.
+    homes_pending: usize,
+    /// Something changed while a page was on its way, so it's asked for again when it comes.
+    stale: bool,
 }
 
 impl Client {
-    pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>) -> Self {
+    /// `folder` is the app's own data folder, where the sign-in is kept between starts.
+    pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>, folder: Option<PathBuf>) -> Self {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         // The house theme, until the server sends its own.
@@ -144,16 +160,96 @@ impl Client {
             viewport: None,
             form: None,
             tv: false,
+            folder,
+            events: None,
+            waker: waker.clone(),
+            homes_pending: 0,
+            stale: false,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
             let waker = waker.clone();
             player.wake_with(Box::new(move || waker.wake()));
         }
+        // What's given wins over what's kept.
         if !client.password.is_empty() {
             client.sign_in();
+        } else if let Some(kept) = client.folder.as_deref().and_then(keep::load) {
+            client.resume(kept);
         }
         client
+    }
+
+    /// Goes on with a sign-in kept from before, if the server still takes it.
+    fn resume(&mut self, kept: Kept) {
+        self.address.clone_from(&kept.server);
+        self.name.clone_from(&kept.name);
+        self.screen = Screen::Loading;
+        self.work.start(move || {
+            let api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
+            let result = api.me();
+            Done::Resumed(match result {
+                Ok(()) => Ok(api),
+                Err(problem) => Err((problem, api.ended())),
+            })
+        });
+    }
+
+    /// Signs out: the sign-in is forgotten here, and ended on the server.
+    pub fn sign_out(&mut self) {
+        self.leave(true, None);
+    }
+
+    /// Goes back to signing in. Whoever's there keeps the address and name to start from.
+    fn leave(&mut self, tell_server: bool, problem: Option<String>) {
+        self.events = None;
+        if let Some(folder) = &self.folder {
+            keep::forget(folder);
+        }
+        if let (Some(api), true) = (self.api.take(), tell_server) {
+            self.work.start(move || {
+                if let Err(error) = api.sign_out() {
+                    log::warn!("The server didn't hear about signing out: {error}");
+                }
+                Done::Saved
+            });
+        }
+        if let (Screen::Player(_), Some(player)) = (&self.screen, &mut self.player) {
+            player.stop();
+        }
+        (self.behind, self.arrived) = (None, None);
+        self.items.clear();
+        self.asked.clear();
+        self.password.clear();
+        self.form = None;
+        self.homes_pending = 0;
+        self.stale = false;
+        self.screen = Screen::Connect { problem, busy: false };
+    }
+
+    /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
+    fn signed_in(&mut self, api: Api, keeping: bool) {
+        if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
+            let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
+            keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
+        }
+        // It has done its job, and needn't stay in memory.
+        self.password.clear();
+        self.events = Some(Events::start(api.clone(), &self.waker));
+        self.api = Some(api);
+        self.form = None;
+        self.screen = Screen::Loading;
+        self.ask_for_home();
+    }
+
+    /// Something Home shows has changed: ask for it again, and keep the place in it.
+    fn refresh_home(&mut self) {
+        if self.homes_pending > 0 {
+            self.stale = true;
+        } else {
+            self.form = None;
+            self.ask_for_home();
+        }
     }
 
     fn sign_in(&mut self) {
@@ -207,6 +303,7 @@ impl Client {
         if self.form.replace(window.form) == Some(window.form) {
             return;
         }
+        self.homes_pending += 1;
         self.work.start(move || {
             let page = api.home(window).and_then(|page| {
                 witty_page::parse(&page).map_err(|error| {
@@ -386,20 +483,42 @@ impl Client {
             }
             Done::SignedIn(Ok(api)) | Done::Claimed(Ok(Some(api))) => {
                 log::info!("Signed in");
-                // It has done its job, and needn't stay in memory.
-                self.password.clear();
-                self.api = Some(api);
-                self.form = None;
-                self.screen = Screen::Loading;
-                self.ask_for_home();
+                self.signed_in(api, true);
+            }
+            Done::Resumed(Ok(api)) => {
+                log::info!("Still signed in");
+                self.signed_in(api, false);
+            }
+            Done::Resumed(Err((problem, true))) => {
+                log::info!("The kept sign-in is over: {problem}");
+                self.leave(false, Some("You were signed out. Sign in again.".into()));
+            }
+            // The server may only be away: the sign-in stays kept.
+            Done::Resumed(Err((problem, false))) => {
+                self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
             Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
-            Done::Home(Ok(page)) => {
-                log::info!("Home is here");
-                self.arrived = Some(page);
-                self.asked.clear();
+            // Signed out while it was on its way.
+            Done::Home(_) | Done::Items(..) | Done::Playback(..) if self.api.is_none() => return,
+            Done::Home(page) => {
+                self.homes_pending = self.homes_pending.saturating_sub(1);
+                match page {
+                    Ok(page) => {
+                        log::info!("Home is here");
+                        self.arrived = Some(page);
+                        self.asked.clear();
+                    }
+                    Err(problem) if matches!(self.screen, Screen::Loading) => self.screen = Screen::Message(problem),
+                    // Home is there to use: a new one failing isn't worth taking it away.
+                    Err(problem) => {
+                        log::warn!("Home wasn't asked for again: {problem}");
+                        return;
+                    }
+                }
+                if std::mem::take(&mut self.stale) {
+                    self.refresh_home();
+                }
             }
-            Done::Home(Err(problem)) => self.screen = Screen::Message(problem),
             Done::Items(_, Ok(items)) => self.items.push(*items),
             Done::Items(url, Err(problem)) => {
                 // It's asked for again when the row next comes near.
@@ -592,6 +711,19 @@ impl App for Client {
     fn wake(&mut self, ask: &mut Ask) {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
+        }
+        while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
+            match heard {
+                Heard::Home => {
+                    self.refresh_home();
+                }
+                Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
+            }
+            ask.refresh();
+        }
+        if self.api.as_ref().is_some_and(Api::ended) {
+            self.leave(false, Some("You were signed out. Sign in again.".into()));
+            ask.refresh();
         }
         self.claim();
         // Only when mpv says there's a new picture: a film that's paused, or isn't there, draws nothing.

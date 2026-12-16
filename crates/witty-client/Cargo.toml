@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 bytes = "1"
 pollster = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 witty-client-api.workspace = true
 witty-scene.workspace = true
 witty-screens.workspace = true
@@ -36,7 +38,6 @@ env_logger = { version = "0.11", default-features = false }
 android_logger = { version = "0.15", default-features = false }
 
 [dev-dependencies]
-serde_json.workspace = true
 witty-mock-server.workspace = true
 
 [lints]

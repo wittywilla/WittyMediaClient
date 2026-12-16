@@ -1,9 +1,12 @@
 //! Answers enough of the client API for tests: capabilities, signing in, Home, pictures, and a film that is a test
 //! pattern. Every title is made up, and nothing is read from or sent to anywhere else.
 
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -12,6 +15,20 @@ pub const NAME: &str = "Sam";
 pub const PASSWORD: &str = "made-up-password";
 const TOKEN: &str = "made-up-token";
 const STREAM: &str = "made-up-stream";
+/// A real server's line is every 30 seconds. Tests needn't wait that long.
+const KEEP_ALIVE: Duration = Duration::from_secs(5);
+
+/// What the made-up server is doing that tests may change.
+#[derive(Default)]
+struct State {
+    /// A way into each open live stream: an event to send, or `None` to close it.
+    streams: Mutex<Vec<Sender<Option<String>>>>,
+    next_event: AtomicU64,
+    /// Once set, the token isn't taken any more.
+    revoked: AtomicBool,
+    /// What `Last-Event-ID` said at each connection to the live stream.
+    resumed: Mutex<Vec<Option<String>>>,
+}
 
 const PAGES: [(&str, &str); 3] = [
     ("tv", include_str!("../fixtures/home-tv-hd.json")),
@@ -24,6 +41,7 @@ pub struct Mock {
     server: Arc<Server>,
     address: SocketAddr,
     seen: Arc<Mutex<Vec<String>>>,
+    state: Arc<State>,
 }
 
 impl Mock {
@@ -33,17 +51,43 @@ impl Mock {
         let address = server.server_addr().to_ip().ok_or("not an internet address")?;
         let seen = Arc::new(Mutex::new(Vec::new()));
         let film = Arc::new(film);
+        let state = Arc::new(State::default());
         // A player keeps one connection open while the app asks for other things.
         for _ in 0..4 {
-            let (server, seen, film) = (server.clone(), seen.clone(), film.clone());
+            let (server, seen, film, state) = (server.clone(), seen.clone(), film.clone(), state.clone());
             std::thread::spawn(move || {
                 while let Ok(request) = server.recv() {
                     seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
-                    answer(request, film.as_deref());
+                    answer(request, film.as_deref(), &state);
                 }
             });
         }
-        Ok(Self { server, address, seen })
+        Ok(Self { server, address, seen, state })
+    }
+
+    /// Tells every open live stream that something changed: `kind` is `libraries`, `tasks` and so on.
+    pub fn send(&self, kind: &str) {
+        let id = self.state.next_event.fetch_add(1, Ordering::Relaxed) + 1;
+        let event = format!("id: {id}\ndata: {}\n\n", json!({"kind": kind}));
+        self.state.streams.lock().unwrap().retain(|stream| stream.send(Some(event.clone())).is_ok());
+    }
+
+    /// Closes every open live stream, as a network that drops would.
+    pub fn cut(&self) {
+        for stream in self.state.streams.lock().unwrap().drain(..) {
+            let _ = stream.send(None);
+        }
+    }
+
+    /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
+    pub fn revoke(&self) {
+        self.state.revoked.store(true, Ordering::Relaxed);
+        self.cut();
+    }
+
+    /// What `Last-Event-ID` said each time the live stream was asked for, `None` when it said nothing.
+    pub fn resumed(&self) -> Vec<Option<String>> {
+        self.state.resumed.lock().unwrap().clone()
     }
 
     pub fn url(&self) -> String {
@@ -58,6 +102,7 @@ impl Mock {
 
 impl Drop for Mock {
     fn drop(&mut self) {
+        self.cut();
         for _ in 0..4 {
             self.server.unblock();
         }
@@ -88,14 +133,45 @@ fn signed_in_as() -> Value {
         "createdAt": "2026-01-01T00:00:00Z"}})
 }
 
-fn answer(mut request: Request, film: Option<&[u8]>) {
+/// Keeps a connection open and writes events to it, until it's cut or the app goes.
+fn stream(request: Request, state: &State) {
+    let last = request.headers().iter().find(|h| h.field.equiv("Last-Event-ID")).map(|h| h.value.to_string());
+    state.resumed.lock().unwrap().push(last);
+    let (send, events) = channel();
+    state.streams.lock().unwrap().push(send);
+    std::thread::spawn(move || {
+        let mut out = request.into_writer();
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n\
+                    Transfer-Encoding: chunked\r\n\r\n";
+        if out.write_all(head.as_bytes()).and_then(|()| out.flush()).is_err() {
+            return;
+        }
+        loop {
+            let chunk = match events.recv_timeout(KEEP_ALIVE) {
+                Ok(Some(event)) => event,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => ": still here\n\n".to_owned(),
+                // The last chunk ends the answer, as a server that closes the stream does.
+                _ => {
+                    let _ = out.write_all(b"0\r\n\r\n").and_then(|()| out.flush());
+                    return;
+                }
+            };
+            let chunk = format!("{:x}\r\n{chunk}\r\n", chunk.len());
+            if out.write_all(chunk.as_bytes()).and_then(|()| out.flush()).is_err() {
+                return;
+            }
+        }
+    });
+}
+
+fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
     let url = request.url().to_owned();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     let query_has = |pair: &str| query.split('&').any(|part| part == pair);
     let get = *request.method() == Method::Get;
     let bearer = format!("Bearer {TOKEN}");
-    let signed_in =
-        request.headers().iter().any(|h| h.field.equiv("Authorization") && h.value.as_str() == bearer.as_str());
+    let signed_in = !state.revoked.load(Ordering::Relaxed)
+        && request.headers().iter().any(|h| h.field.equiv("Authorization") && h.value.as_str() == bearer.as_str());
 
     match path {
         "/api/v2/server" => say(
@@ -128,6 +204,9 @@ fn answer(mut request: Request, film: Option<&[u8]>) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
+        "/api/v2/me" => say(request, 200, &signed_in_as()["account"]),
+        "/api/v2/events" => stream(request, state),
+        "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
         "/api/v2/screens/home" => {
             let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
             let page = PAGES.iter().find(|(form, _)| asked["formFactor"] == *form);

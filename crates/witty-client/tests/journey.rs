@@ -1,5 +1,7 @@
 //! The whole app against a made-up server, with no window and nothing that makes a sound.
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -64,6 +66,14 @@ struct Person {
     woken: Receiver<()>,
     text: Text,
     scene: Scene,
+    /// Where this person's app keeps things: never the real one.
+    folder: PathBuf,
+}
+
+impl Drop for Person {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
 }
 
 const VIEW: Viewport = Viewport {
@@ -75,15 +85,56 @@ const VIEW: Viewport = Viewport {
 
 impl Person {
     fn new() -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "witty-journey-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let (app, woken, player) = Self::open(&folder);
+        let mut text = Text::default();
+        let mut app = app;
+        let scene = app.scene(&VIEW, None, &mut text);
+        Self { app, server: Mock::start("127.0.0.1:0", None).unwrap(), player, woken, text, scene, folder }
+    }
+
+    fn open(folder: &Path) -> (Client, Receiver<()>, Silent) {
         let (wake, woken) = channel();
         let player = Silent::default();
         let waker = Waker::new(move || {
             let _ = wake.send(());
         });
-        let mut app = Client::new(&waker, Ok(Box::new(player.clone())));
-        let mut text = Text::default();
-        let scene = app.scene(&VIEW, None, &mut text);
-        Self { app, server: Mock::start("127.0.0.1:0", None).unwrap(), player, woken, text, scene }
+        (Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.to_path_buf())), woken, player)
+    }
+
+    /// Closes the app and opens it again, with the same folder.
+    fn restart(&mut self) {
+        (self.app, self.woken, self.player) = Self::open(&self.folder);
+        self.scene = self.app.scene(&VIEW, None, &mut self.text);
+    }
+
+    /// How many times Home was asked for.
+    fn homes(&self) -> usize {
+        self.server.seen().iter().filter(|seen| *seen == "POST /api/v2/screens/home").count()
+    }
+
+    /// Waits for what's asked of the server, and for no more than that.
+    fn waits_for(&mut self, what: &str, there: impl Fn(&Self) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !there(self) {
+            assert!(Instant::now() < end, "never {what}: {:?}", self.server.seen());
+            let _ = self.woken.recv_timeout(Duration::from_millis(20));
+            self.app.wake(&mut Ask::default());
+        }
+    }
+
+    fn signs_in(&mut self) {
+        let address = self.server.url();
+        self.type_in("Server address", &address);
+        self.type_in("Name", NAME);
+        self.type_in("Password", PASSWORD);
+        self.press("Sign in");
+        self.until("Home", home);
     }
 
     fn look(&mut self) {
@@ -188,4 +239,70 @@ fn a_wrong_address_says_so() {
     sam.type_in("Server address", &address);
     sam.press("Sign in");
     sam.until("what's wrong", |scene| words(scene).iter().any(|said| said.contains("Check the address")));
+}
+
+fn asks_to_sign_in(scene: &Scene) -> bool {
+    words(scene).contains(&"Server address")
+}
+
+#[test]
+fn the_sign_in_is_kept_between_starts() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    assert!(sam.folder.join("sign-in.json").exists());
+
+    // The same folder: no typing, no password.
+    sam.restart();
+    sam.until("Home without typing", home);
+    assert!(sam.saw("GET /api/v2/me"));
+    assert_eq!(sam.server.seen().iter().filter(|seen| *seen == "POST /api/v2/sessions").count(), 1);
+
+    sam.app.sign_out();
+    sam.look();
+    assert!(asks_to_sign_in(&sam.scene), "{:?}", words(&sam.scene));
+    sam.waits_for("told", |sam| sam.saw("DELETE /api/v2/sessions/current"));
+    assert!(!sam.folder.join("sign-in.json").exists());
+    sam.restart();
+    assert!(asks_to_sign_in(&sam.scene));
+}
+
+#[test]
+fn a_kept_sign_in_the_server_ended_is_forgotten() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.server.revoke();
+    sam.restart();
+    sam.until("the sign-in screen", |scene| words(scene).contains(&"You were signed out. Sign in again."));
+    assert!(!sam.folder.join("sign-in.json").exists());
+}
+
+#[test]
+fn live_events_ask_for_home_again() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    assert_eq!(sam.homes(), 1);
+    sam.waits_for("connected", |sam| sam.server.resumed().len() == 1);
+
+    // Nothing is done about these yet.
+    sam.server.send("tasks");
+    sam.server.send("accounts");
+    std::thread::sleep(Duration::from_millis(300));
+    sam.app.wake(&mut Ask::default());
+    assert_eq!(sam.homes(), 1);
+
+    sam.server.send("libraries");
+    sam.waits_for("asked again", |sam| sam.homes() == 2);
+    sam.until("Home again", home);
+
+    // The network drops: the app comes back, from the last event it saw.
+    sam.server.cut();
+    sam.waits_for("reconnected", |sam| sam.server.resumed().len() == 2);
+    assert_eq!(sam.server.resumed()[1].as_deref(), Some("3"));
+    sam.server.send("me");
+    sam.waits_for("asked again", |sam| sam.homes() == 3);
+    sam.until("Home again", home);
+
+    // The session ends.
+    sam.server.revoke();
+    sam.until("the sign-in screen", |scene| words(scene).contains(&"You were signed out. Sign in again."));
 }

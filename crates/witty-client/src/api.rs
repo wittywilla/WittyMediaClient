@@ -2,6 +2,7 @@
 
 use std::io::Read;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -41,8 +42,25 @@ impl Transport for Http {
 #[derive(Clone)]
 pub struct Api {
     agent: Agent,
+    /// For the live stream: it's quiet for long, and no call's time limit fits it.
+    stream: Agent,
     server: Arc<str>,
     token: Option<Secret>,
+    /// The account's name, once it's known.
+    name: Option<String>,
+    /// Set when the server says the sign-in is over, by any call of this or a copy of it.
+    ended: Arc<AtomicBool>,
+}
+
+/// How long the live stream may be silent. The server sends a line every 30 seconds.
+const SILENCE: Duration = Duration::from_secs(46);
+
+/// What came of asking for the live stream.
+pub enum Stream {
+    Open(Box<dyn Read + Send>),
+    /// The server says the sign-in is over.
+    SignedOut,
+    Failed(String),
 }
 
 /// What kind of page to ask for, and for which window.
@@ -59,16 +77,42 @@ impl Api {
         let tls = rustls::crypto::ring::default_provider();
         // Only the first call can set it, and they'd all set the same one.
         let _ = tls.install_default();
-        let agent = Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(8)))
-            .timeout_global(Some(Duration::from_secs(30)))
-            // A redirect could take the sign-in somewhere else.
-            .max_redirects(0)
-            .http_status_as_error(false)
-            .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .into();
-        Self { agent, server: server.into(), token: None }
+        let config = || {
+            Agent::config_builder()
+                .timeout_connect(Some(Duration::from_secs(8)))
+                // A redirect could take the sign-in somewhere else.
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
+        };
+        let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
+        let stream = config().timeout_per_read(Some(SILENCE)).build().into();
+        Self { agent, stream, server: server.into(), token: None, name: None, ended: Arc::default() }
+    }
+
+    /// A server and a sign-in kept from before. Whether it still holds is for [`Api::me`] to find out.
+    pub fn resume(server: String, name: String, token: Secret) -> Self {
+        let mut api = Self::new(server);
+        api.token = Some(token);
+        api.name = Some(name);
+        api
+    }
+
+    pub fn server(&self) -> &str {
+        &self.server
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    pub fn token(&self) -> Option<&Secret> {
+        self.token.as_ref()
+    }
+
+    /// Whether the server has said that this sign-in is over.
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::Relaxed)
     }
 
     /// Makes a call, and puts what went wrong in words for the screen.
@@ -79,11 +123,16 @@ impl Api {
             None => client,
         };
         pollster::block_on(work(client)).map_err(|error| match error {
-            Error::Problem(problem) => match (problem.detail, problem.fix) {
-                (Some(detail), Some(fix)) => format!("{detail} {fix}"),
-                (Some(words), None) | (None, Some(words)) => words,
-                (None, None) => problem.title,
-            },
+            Error::Problem(problem) => {
+                if problem.status == 401 && self.token.is_some() {
+                    self.ended.store(true, Ordering::Relaxed);
+                }
+                match (problem.detail, problem.fix) {
+                    (Some(detail), Some(fix)) => format!("{detail} {fix}"),
+                    (Some(words), None) | (None, Some(words)) => words,
+                    (None, None) => problem.title,
+                }
+            }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
                 "The server didn't answer. Check that it's on and that you're on the same network.".into()
@@ -114,8 +163,38 @@ impl Api {
     pub fn sign_in(&mut self, name: &str, password: &str) -> Result<(), String> {
         let body =
             Credentials { name: name.to_owned(), password: Secret::new(password), device: device::name().to_owned() };
-        self.token = Some(self.call(async |client| client.create_session(&body).await)?.token);
+        let signed_in = self.call(async |client| client.create_session(&body).await)?;
+        self.token = Some(signed_in.token);
+        self.name = Some(signed_in.account.name);
         Ok(())
+    }
+
+    /// Whether the sign-in still holds: the server answers for the account it's for.
+    pub fn me(&self) -> Result<(), String> {
+        self.call(async |client| client.get_me().await).map(drop)
+    }
+
+    /// Ends this sign-in on the server.
+    pub fn sign_out(&self) -> Result<(), String> {
+        self.call(async |client| client.delete_session("current").await)
+    }
+
+    /// Asks for the live stream, from after the last event seen.
+    pub fn events(&self, last: Option<&str>) -> Stream {
+        let (Some(token), Ok(path)) = (&self.token, self.call(async |client| client.stream_events_path())) else {
+            return Stream::Failed("no sign-in".into());
+        };
+        let mut request =
+            self.stream.get(self.url(&path)).header("Authorization", format!("Bearer {}", token.expose()));
+        if let Some(last) = last {
+            request = request.header("Last-Event-ID", last);
+        }
+        match request.call() {
+            Ok(answer) if answer.status() == 401 => Stream::SignedOut,
+            Ok(answer) if answer.status().is_success() => Stream::Open(Box::new(answer.into_body().into_reader())),
+            Ok(answer) => Stream::Failed(answer.status().to_string()),
+            Err(error) => Stream::Failed(error.to_string()),
+        }
     }
 
     /// Asks for a code that signs this device in once someone approves it.
@@ -128,7 +207,9 @@ impl Api {
     pub fn claim(&mut self, pairing: &Pairing) -> Result<bool, String> {
         let body = PairingClaim { secret: pairing.secret.clone() };
         let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
-        self.token = state.signed_in.filter(|_| state.approved).map(|signed_in| signed_in.token);
+        let signed_in = state.signed_in.filter(|_| state.approved);
+        self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
+        self.token = signed_in.map(|signed_in| signed_in.token);
         Ok(self.token.is_some())
     }
 
@@ -176,6 +257,9 @@ impl Api {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
         let answer = request.call().map_err(|error| error.to_string())?;
+        if answer.status() == 401 {
+            self.ended.store(true, Ordering::Relaxed);
+        }
         if !answer.status().is_success() {
             return Err(answer.status().to_string());
         }

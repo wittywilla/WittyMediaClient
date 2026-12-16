@@ -340,7 +340,7 @@ a TV's keyboard work only with a real one.
 
 | | Apple | Android | Windows | Linux, FreeBSD |
 |---|---|---|---|---|
-| Sign-in kept in | Keychain | Keystore | Credential Manager | Secret Service; else a file only that user can read, and it says so |
+| Sign-in kept in | A file in the app's own folder, for now: see [Staying signed in](#staying-signed-in). It can move to the Keychain | The same, in the app's files folder. It can move to the Keystore | The same, in `%APPDATA%`. It can move to Credential Manager | The same, in `$XDG_DATA_HOME` or `~/.local/share` |
 | Background sound, lock screen, media keys | `MPNowPlayingInfoCenter` | `MediaSessionService` | System Media Transport Controls | MPRIS |
 | Finding servers | `NWBrowser` | `NsdManager` | `mdns-sd` | `mdns-sd` |
 | Casting out | AirPlay | The system's output picker | The server's remote control | The server's remote control |
@@ -451,6 +451,21 @@ C4, C5 and C6 can run at the same time, one session each.
 | Very old TV boxes have no OpenGL ES 3 | Software drawing at 720p, scaled up by the display. If that misses the budget, we say so plainly and set a floor |
 | The server's API arrives later than the app | The mock server, and the contract's planned operations |
 
+### Staying signed in
+
+The server's address, the account's name and the session's token are kept in one small file, `sign-in.json`, in the app's
+own data folder: Application Support on Apple, the app's files folder on Android, `%APPDATA%` on Windows, and
+`$XDG_DATA_HOME` or `~/.local/share` on Linux and FreeBSD. It's written with owner-only permissions where the system has
+them. `WITTY_DATA` names another folder, which is what tests use: they never touch the real one.
+
+**Why a file, and not each system's secret store:** iOS, tvOS and Android already keep each app's folder private. Desktop
+systems' secret stores differ a lot, and Linux's needs a desktop service that a cheap PC may not have. It can move to the
+Keychain and Credential Manager later.
+
+At start, a kept token is checked with `me`, and Home follows without typing. A 401 forgets it and shows the sign-in
+screen. If the server just doesn't answer, it stays kept. Signing out deletes the file and ends the session on the server.
+`WITTY_ADDRESS`, `WITTY_NAME` and `WITTY_PASSWORD` still work for tests, and win over what's kept.
+
 ## Decisions for the owner
 
 1. **The toolkit: our own thin shell** on winit, Vello, Parley and AccessKit. *Recommended.* The alternative is Slint,
@@ -481,7 +496,9 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Video goes through libmpv: written, with its test, but **not yet run against a real libmpv or looked at on a screen**. CI's Linux jobs are the first to run it |
 | Pages | `witty-screens` lays out every page. Rows fetch their items when near. A module's own views and QR codes of addresses aren't drawn yet |
 | Server API | v2, through `witty-client-api`. Only tried on the made-up server: the real one doesn't answer pages or playback yet |
-| Not started | Live events, keeping the sign-in between starts, the server's theme, every page but Home |
+| Live events | `GET /api/v2/events` on a thread of its own, started at sign-in and stopped at sign-out. It blocks on the socket, with a read timeout of 46 s (the server sends a line every 30 s), and reconnects from the last event after a pause of 1 s doubling to 30 s. `resync`, `libraries`, `me` and `server` ask for Home again, keeping the scroll and focus as a page that is replaced does. `accounts` and `tasks` are logged at debug. A 401 goes to the sign-in screen. Tested against the made-up server, which pushes events, drops the stream and revokes the sign-in |
+| Staying signed in | Kept between starts and checked with `me`: see [Staying signed in](#staying-signed-in). Tested with a folder of its own. There's no Sign out button, as Home is the server's page and has no place for one: `Client::sign_out` is what a later screen will call. Android's folder and the other systems' folders are written from the docs of each, and **haven't been run** |
+| Not started | The server's theme, every page but Home |
 | Screen readers | The tree is tested in memory. Not tried on any device, and tvOS has no adapter |
 | iroh, for away from home | 1.7 opens an endpoint on the Apple TV simulator, and links for a real Apple TV (with `-lresolv`) and 32-bit Android. Not in the app yet |
 
