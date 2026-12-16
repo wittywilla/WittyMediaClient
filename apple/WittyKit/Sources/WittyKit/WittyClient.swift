@@ -1189,7 +1189,7 @@ public final class WittyClient: @unchecked Sendable {
     /// A DVD's or a Blu-ray's sections: its feature and scenes, bonus titles and menus, with the names given them.
     public func discView(_ item: Int64, kind: String) async throws -> DiscView { try await get(Self.discPath(item, kind: kind)) }
 
-    /// Where a disc's routes are (API 5): WittyBluray's for a Blu-ray, WittyDVD's for a DVD.
+    /// Where a disc's routes are (module API 6): WittyBluray's for a Blu-ray, WittyDVD's for a DVD.
     public static func discPath(_ item: Int64, kind: String) -> String {
         (kind.hasPrefix("bluray") ? "/modules/wittybluray" : "/modules/wittydvd") + "/discs/\(item)"
     }

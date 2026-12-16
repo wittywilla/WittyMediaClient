@@ -574,7 +574,7 @@ the filter sheet: Sort, Era, Players, Genre, Series, Decade, Rating). Results th
 Every WittyPlay feature the server has today, and where it is in this design, so nothing is lost. "Server page" means
 the server's own page inside the app (a QR card on a TV), as APP-DESIGN's settings do.
 
-The game API is WittyPlay's (module API 5): `/games/...`, `/play/...`, `/gaming/...`, `/game-bezels`, `/consoles/{c}/controls`,
+The game API is WittyPlay's (module API 6): `/games/...`, `/play/...`, `/gaming/...`, `/game-bezels`, `/consoles/{c}/controls`,
 `/game-controllers`, `/game-profiles` and `/game-background` below are under `/api/v1/modules/wittyplay/`, and answer 424
 when WittyPlay isn't installed. A game's item, `/games/{id}/metadata`, `/versions` and its splitting, `/games/facets`,
 pictures and art stay the server's, under `/api/v1`.
