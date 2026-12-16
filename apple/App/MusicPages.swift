@@ -582,6 +582,7 @@ struct MusicLibraryPage: View {
 
 /// Home: the cover flow and what's under it.
 private struct MusicHomeTab: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: Listening
     @Environment(\.client) private var client
@@ -733,7 +734,7 @@ private struct MusicHomeTab: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 10) {
                             ForEach(videos) { video in
-                                MusicVideoTile(video: video, library: library.id).frame(width: min(260, screenSize.width * 0.7))
+                                MusicVideoTile(video: video, library: library.id).frame(width: min(260, windowSize.width * 0.7))
                             }
                         }
                         .padding(.horizontal, metrics.gutter).padding(.vertical, 3)
@@ -798,7 +799,7 @@ private struct MusicHomeTab: View {
             }
         }
         .padding(Tokens.Space.s2)
-        .frame(width: min(340, screenSize.width * 0.84), alignment: .leading)
+        .frame(width: min(340, windowSize.width * 0.84), alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Tokens.Radius.lg, style: .continuous).fill(palette.text.opacity(0.07)))
     }
 }
@@ -823,6 +824,7 @@ private struct PillButtonStyle: ButtonStyle {
 /// Covers in a row with the front one facing out and its neighbours turned away; a swipe or a tap on one moves to
 /// it, a tap on the front opens it (music/CoverFlow.tsx at phone size).
 private struct CoverFlow: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.client) private var client
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -834,7 +836,7 @@ private struct CoverFlow: View {
 
     var body: some View {
         GeometryReader { geo in
-            let size = min(geo.size.width * 0.58, screenSize.height * 0.42)
+            let size = min(geo.size.width * 0.58, windowSize.height * 0.42)
             ZStack {
                 ForEach(Array(covers.enumerated()), id: \.offset) { i, album in
                     let d = i - at
@@ -868,7 +870,7 @@ private struct CoverFlow: View {
                 move(to: at + (direction == .increment ? 1 : -1))
             }
         }
-        .frame(height: min(screenSize.width * 0.58, screenSize.height * 0.42) * 1.2)
+        .frame(height: min(windowSize.width * 0.58, windowSize.height * 0.42) * 1.2)
     }
 
     private func move(to index: Int) {
@@ -902,6 +904,7 @@ private struct CoverFlow: View {
 
 /// Albums, books or podcasts, with how many, a genre to narrow it, and the grid.
 private struct AlbumsTab: View {
+    @Environment(\.windowSize) private var windowSize
     @Environment(\.client) private var client
     @Environment(\.palette) private var palette
     @Environment(\.metrics) private var metrics
@@ -933,7 +936,7 @@ private struct AlbumsTab: View {
                 if shown.isEmpty {
                     EmptyState(icon: "music.note", title: "Nothing here", detail: genre.isEmpty ? "Add audio files to this library's folders and scan it." : "Nothing in this genre.")
                 } else {
-                    LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+                    LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                         ForEach(shown, id: \.key) { album in AlbumCard(library: library.id, album: album, book: books) }
                     }
                     .padding(.horizontal, metrics.gutter)
@@ -1453,6 +1456,7 @@ private struct PlaylistsTab: View {
 // MARK: - An album, a book or a podcast
 
 struct MusicAlbumPage: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: Listening
     @Environment(\.client) private var client
@@ -1527,7 +1531,7 @@ struct MusicAlbumPage: View {
                     }
                 }
                 .aspectRatio(books && !pods ? 2.0 / 3.0 : 1, contentMode: .fit)
-                .frame(width: min(screenSize.width * 0.6, 240))
+                .frame(width: min(windowSize.width * 0.6, 240))
                 .overlay { CanvasLayer(item: books ? nil : tracks.first?.id, active: !listening.screenShown) }
                 .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.lg, style: .continuous))
                 .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
@@ -1623,6 +1627,7 @@ struct MusicAlbumPage: View {
 // MARK: - An artist or an author
 
 struct MusicArtistPage: View {
+    @Environment(\.windowSize) private var windowSize
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var listening: Listening
     @Environment(\.client) private var client
@@ -1673,7 +1678,7 @@ struct MusicArtistPage: View {
         return VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: Tokens.Space.s1) {
                 ArtistPhoto(library: library, name: name, big: true)
-                    .frame(width: min(screenSize.width * 0.52, 200))
+                    .frame(width: min(windowSize.width * 0.52, 200))
                     .padding(.bottom, Tokens.Space.s5)
                 Text(books ? "AUTHOR" : "ARTIST").font(.system(size: 11, weight: .semibold)).tracking(0.77).foregroundStyle(palette.textSecondary)
                 Text(name.isEmpty ? "Unknown" : name).pageFont(.display).foregroundStyle(palette.text).multilineTextAlignment(.center)
@@ -1740,14 +1745,14 @@ struct MusicArtistPage: View {
             }
             .padding(.horizontal, metrics.gutter)
             .padding(.bottom, Tokens.Space.s3)
-            LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+            LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                 ForEach(split.full, id: \.key) { album in AlbumCard(library: library, album: album, book: books, noArtist: true) }
             }
             .padding(.horizontal, metrics.gutter)
             if !split.small.isEmpty {
                 Text("Singles and EPs").font(.system(size: 20, weight: .bold)).foregroundStyle(palette.text).accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, metrics.gutter).padding(.top, 28).padding(.bottom, Tokens.Space.s3)
-                LazyVGrid(columns: posterColumns(metrics), alignment: .leading, spacing: Tokens.Space.s6) {
+                LazyVGrid(columns: posterColumns(metrics, width: windowSize.width), alignment: .leading, spacing: Tokens.Space.s6) {
                     ForEach(split.small, id: \.key) { album in AlbumCard(library: library, album: album, noArtist: true) }
                 }
                 .padding(.horizontal, metrics.gutter)

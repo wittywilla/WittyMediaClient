@@ -49,6 +49,7 @@ struct WittyMediaApp: App {
                 .environmentObject(model)
                 .environmentObject(model.listening)
                 .modifier(MetricsForWidth())
+                .modifier(WindowSizeReader())
                 .preferredColorScheme(model.scheme)
                 .tint(model.palette.accentText)
                 .task {
