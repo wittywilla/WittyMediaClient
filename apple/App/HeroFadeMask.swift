@@ -23,3 +23,22 @@ extension View {
             }
     }
 }
+
+// Words over a picture sit on a scrim in the page's own colour, at least the theme's `heroScrim` where the words are
+// (WittyMediaServer #444; WittyKit's HeroScrim, Android's ui/HeroScrim.kt): a light theme gets a light wash under dark
+// words, a dark one a dark wash under light words.
+extension Palette {
+    private func scrim(_ stops: [HeroFade.Stop], from: UnitPoint, to: UnitPoint) -> LinearGradient {
+        LinearGradient(stops: stops.map { Gradient.Stop(color: background.opacity($0.alpha), location: $0.location) }, startPoint: from, endPoint: to)
+    }
+
+    /// Words at the foot, starting `wordsFrom` of the way down.
+    func heroScrimFoot(wordsFrom: Double = 0.44) -> LinearGradient {
+        scrim(HeroScrim.foot(strength: heroScrim, wordsFrom: wordsFrom), from: .top, to: .bottom)
+    }
+
+    /// Words at the leading side, across `wordsTo` of the width.
+    func heroScrimSide(wordsTo: Double = 0.35, clearAt: Double = 0.75, least: Double = 0, beyond: Double = 0) -> LinearGradient {
+        scrim(HeroScrim.side(strength: heroScrim, wordsTo: wordsTo, clearAt: clearAt, least: least, beyond: beyond), from: .leading, to: .trailing)
+    }
+}

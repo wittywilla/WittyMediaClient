@@ -545,8 +545,7 @@ struct GameDetailView: View {
         ZStack(alignment: .topLeading) {
             backdrop(game)
                 .ignoresSafeArea()
-                .overlay(LinearGradient(stops: [.init(color: palette.background.opacity(0.96), location: 0), .init(color: palette.background.opacity(0.7), location: 0.45),
-                                                .init(color: palette.background.opacity(0.1), location: 1)], startPoint: .leading, endPoint: .trailing).ignoresSafeArea())
+                .overlay(palette.heroScrimSide(wordsTo: 0.45, clearAt: 1, least: 0.7, beyond: 0.1).ignoresSafeArea())
                 .overlay(LinearGradient(stops: [.init(color: .clear, location: 0.55), .init(color: palette.background, location: 1)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.Space.s10) {
