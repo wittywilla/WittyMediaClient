@@ -12,6 +12,18 @@ import android.view.SurfaceView
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -170,7 +182,7 @@ fun GamePlayerScreen(app: WittyApp, gameId: Long, start: GameStart, direct: Dire
         val batteries = rememberBatteries { batteryNote = it }
         LaunchedEffect(batteryNote) { if (batteryNote.isNotEmpty()) { delay(10_000); batteryNote = "" } }
         play.problem?.let { Problem(play, it, onClose) }
-        if (play.saving) Saving()
+        if (play.saving) Saving(play.savingState)
         play.menu?.let { page ->
             GameMenuSheet(play, page, touchScreen, touchOn) {
                 touchOn = !touchOn
@@ -372,19 +384,20 @@ private fun Problem(play: GamePlay, problem: GameProblem, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Saving() {
+private fun Saving(saves: Boolean) {
     val look = gameLook()
     Box(Modifier.fillMaxSize().background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
-            Text("Saving…", color = Color.White, fontSize = look.title)
+            Text(if (saves) "Saving…" else "Quitting…", color = Color.White, fontSize = look.title)
         }
     }
 }
 
 // MARK: the game menu
 
-// One of the menu's tiles: an icon, its name, and a line under it.
+// One of the menu's tiles: an icon, its name, and a line under it. Icon and name sit at the top, and the line under
+// is kept even when blank, so tiles side by side match exactly (MenuTiles.subtitleLine).
 @Composable
 private fun Tile(
     icon: ImageVector,
@@ -404,16 +417,20 @@ private fun Tile(
         else -> Color.White.copy(alpha = 0.08f)
     }
     val ink = if (primary) GameColours.onAccent else if (danger) Color(0xFFFF8A80) else Color(0xFFF2F4F8)
-    Pressable(onClick, modifier.heightIn(min = if (look.tv) 48.dp else 60.dp), label = if (sub.isEmpty()) label else "$label, $sub", fill = fill, focusRequester = focus) {
+    Pressable(onClick, modifier.heightIn(min = if (look.tv) 48.dp else 60.dp), label = MenuTiles.label(label, sub), fill = fill, focusRequester = focus) {
         Row(
-            Modifier.align(Alignment.CenterStart).padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.align(Alignment.TopStart).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(icon, null, Modifier.size(if (look.tv) 18.dp else 24.dp), tint = ink)
             Column {
                 Text(label, color = ink, fontSize = look.body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (sub.isNotEmpty()) Text(sub, color = ink.copy(alpha = 0.7f), fontSize = look.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    MenuTiles.subtitleLine(sub),
+                    if (sub.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier,
+                    color = ink.copy(alpha = 0.7f), fontSize = look.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -424,7 +441,9 @@ private fun Tile(
 private fun GameMenuSheet(play: GamePlay, page: GameMenu, touchScreen: Boolean, touchOn: Boolean, toggleTouch: () -> Unit) {
     val look = gameLook()
     val first = remember(page) { FocusRequester() }
-    LaunchedEffect(page) { runCatching { first.requestFocus() } }
+    // Focus to the page's first thing when it opens, and again once a question over it is answered.
+    val asking = play.ask != null
+    LaunchedEffect(page, asking) { if (!asking) runCatching { first.requestFocus() } }
     val columns = when {
         look.tv -> 3
         windowDp().first >= 600 -> 3
@@ -434,6 +453,12 @@ private fun GameMenuSheet(play: GamePlay, page: GameMenu, touchScreen: Boolean, 
         Modifier.fillMaxSize().background(Color(0xD9000000)).windowInsetsPadding(WindowInsets.safeDrawing),
         contentAlignment = Alignment.Center,
     ) {
+        // A question over the menu takes its place, so focus can't wander behind it; Back answers Cancel.
+        val ask = play.ask
+        if (ask != null) {
+            MenuAskCard(play, ask)
+            return@Box
+        }
         Column(
             Modifier
                 .widthIn(max = if (look.tv) 720.dp else 760.dp)
@@ -464,18 +489,24 @@ private fun GameMenuSheet(play: GamePlay, page: GameMenu, touchScreen: Boolean, 
             val gap = if (look.tv) 8.dp else 8.dp
             when (page) {
                 GameMenu.Main -> {
-                    Tile(GameIcons.Play, "Resume", { play.closeMenu() }, Modifier.fillMaxWidth(), primary = true, focus = first)
+                    Tile(GameIcons.Play, "Resume", { play.closeMenu() }, Modifier.fillMaxWidth(), sub = MenuTiles.RESUME_SUB, primary = true, focus = first)
                     FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                         val cell = Modifier.weight(1f)
-                        Tile(GameIcons.Save, "Save", { play.showMenu(GameMenu.Save) }, cell, sub = "Choose a slot")
-                        Tile(GameIcons.Load, "Load", { play.showMenu(GameMenu.Load) }, cell, sub = "Choose a save")
-                        Tile(GameIcons.QuickSave, "Quick save", { play.save(play.quickSlot) }, cell, sub = "Slot ${play.quickSlot}")
-                        Tile(GameIcons.QuickLoad, "Quick load", { play.load(play.quickSlot) }, cell, sub = "Slot ${play.quickSlot}")
-                        Tile(GameIcons.FastForward, if (play.fastForward) "Normal speed" else "Fast forward", { play.toggleFastForward() }, cell, on = play.fastForward)
-                        Tile(GameIcons.Pad, "Controllers", { play.showMenu(GameMenu.Controllers) }, cell, sub = if (play.input.players.isNotEmpty()) "Connected" else "Players")
-                        if (touchScreen) Tile(GameIcons.Touch, if (touchOn) "Hide touch" else "Show touch", toggleTouch, cell, sub = "Controls on screen", on = touchOn)
-                        Tile(GameIcons.More, "More", { play.showMenu(GameMenu.More) }, cell)
-                        Tile(GameIcons.Quit, if (play.joined) "Leave the game" else "Save and quit", { play.quit() }, cell, danger = true)
+                        for (tile in MenuTiles.main(play.joined, touchScreen)) when (tile) {
+                            MainTile.Save -> Tile(GameIcons.Save, "Save", { play.showMenu(GameMenu.Save) }, cell, sub = "Choose a slot")
+                            MainTile.Load -> Tile(GameIcons.Load, "Load", { play.showMenu(GameMenu.Load) }, cell, sub = "Choose a save")
+                            MainTile.QuickSave -> Tile(GameIcons.QuickSave, "Quick save", { play.save(play.quickSlot) }, cell, sub = "Slot ${play.quickSlot}")
+                            MainTile.QuickLoad -> Tile(GameIcons.QuickLoad, "Quick load", { play.load(play.quickSlot) }, cell, sub = "Slot ${play.quickSlot}")
+                            MainTile.Speed -> Tile(GameIcons.FastForward, if (play.fastForward) "Normal speed" else "Fast forward", { play.toggleFastForward() }, cell, on = play.fastForward)
+                            MainTile.Controllers -> Tile(GameIcons.Pad, "Controllers", { play.showMenu(GameMenu.Controllers) }, cell, sub = if (play.input.players.isNotEmpty()) "Connected" else "Players")
+                            MainTile.Touch -> Tile(GameIcons.Touch, if (touchOn) "Hide touch" else "Show touch", toggleTouch, cell, sub = "Controls on screen", on = touchOn)
+                            MainTile.More -> Tile(GameIcons.More, "More", { play.showMenu(GameMenu.More) }, cell)
+                            MainTile.Quit -> Tile(GameIcons.Quit, if (play.joined) "Leave the game" else "Save and quit", { play.quit() }, cell, danger = true)
+                            MainTile.QuitWithoutSaving -> Tile(GameIcons.Close, QuitWords.TILE, { play.ask = MenuAsk.QuitWithoutSaving }, cell, sub = QuitWords.TILE_SUB, danger = true)
+                        }
+                        // The last row keeps the others' widths.
+                        val count = MenuTiles.main(play.joined, touchScreen).size
+                        repeat((columns - count % columns) % columns) { Spacer(Modifier.weight(1f)) }
                     }
                     BatteryChips(rememberBatteries(), look.small)
                 }
@@ -514,6 +545,8 @@ private fun GameMenuSheet(play: GamePlay, page: GameMenu, touchScreen: Boolean, 
 }
 
 // Save states with their pictures. Saving goes to slots 1 to 99; loading also takes the server's own 0, 100 and 101.
+// Saving names the save from the Name field above the slots; a slot that holds a save asks before it's replaced (the
+// person's "ask before replacing", on by default). Every save can be renamed.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SlotGrid(play: GamePlay, saving: Boolean, columns: Int, first: FocusRequester) {
@@ -527,43 +560,58 @@ private fun SlotGrid(play: GamePlay, saving: Boolean, columns: Int, first: Focus
     } else {
         saves.map { it.slot }.sortedWith(compareBy({ it != 0 }, { it }))
     }
-    var replacing by remember { mutableStateOf<Int?>(null) }
+    // The Name field's words are the game's, so a question over the page and back keep what was typed.
+    val name = play.saveName
     if (!saving && slots.isEmpty()) {
         Text("No saves yet. Save from this menu while you play.", color = Color(0xFFAAB1C0), fontSize = look.body)
         Tile(GameIcons.Back, "Back", { play.menuBack() }, Modifier.fillMaxWidth(), focus = first)
         return
     }
+    if (saving) SaveNameField(name, { play.saveName = it })
     FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((i, slot) in slots.withIndex()) {
             val save = bySlot[slot]
-            val asking = replacing == slot
-            Pressable(
-                {
-                    when {
-                        !saving -> play.load(slot)
-                        save != null && play.confirms && !asking -> replacing = slot
-                        else -> play.save(slot)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Pressable(
+                    {
+                        when {
+                            !saving -> play.load(slot)
+                            save != null && play.confirms -> play.ask = MenuAsk.Replace(save, name)
+                            else -> play.save(slot, name)
+                        }
+                    },
+                    Modifier.fillMaxWidth(),
+                    label = SaveNames.slotLabel(slot, save),
+                    fill = Color.White.copy(alpha = 0.08f),
+                    focusRequester = if (i == 0) first else null,
+                ) {
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2E38))) {
+                            if (save != null && save.hasThumb) {
+                                GamePicture(play.api.saveThumbUrl(play.gameId, slot, save.updatedAt), "", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            }
+                        }
+                        Text(
+                            save?.let(SaveNames::title) ?: GameWords.slotName(slot),
+                            color = Color(0xFFF2F4F8), fontSize = look.small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            save?.let { GameWords.ago(it.updatedAt) } ?: "Empty",
+                            color = Color(0xFFAAB1C0), fontSize = look.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                },
-                Modifier.weight(1f),
-                label = GameWords.slotName(slot) + (save?.let { ", saved ${GameWords.ago(it.updatedAt)}" } ?: ", empty"),
-                fill = Color.White.copy(alpha = 0.08f),
-                focusRequester = if (i == 0) first else null,
-            ) {
-                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(6.dp)).background(Color(0xFF2A2E38))) {
-                        if (save != null && save.hasThumb) {
-                            GamePicture(play.api.saveThumbUrl(play.gameId, slot, save.updatedAt), "", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                }
+                // Rename, under each save; an empty slot keeps the room, so the row's slots line up.
+                val actionHeight = if (look.tv) 28.dp else 44.dp
+                if (save != null) {
+                    Pressable({ play.ask = MenuAsk.Rename(save) }, Modifier.fillMaxWidth().height(actionHeight), radius = 8.dp, label = "Rename ${SaveNames.title(save)}") {
+                        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(GameIcons.Rename, null, Modifier.size(if (look.tv) 12.dp else 16.dp), tint = Color(0xFFAAB1C0))
+                            Text("Rename", color = Color(0xFFAAB1C0), fontSize = look.small)
                         }
                     }
-                    Text(
-                        if (asking) "Replace ${GameWords.slotName(slot).lowercase()}?" else GameWords.slotName(slot),
-                        color = if (asking) Color(0xFFFFD27F) else Color(0xFFF2F4F8), fontSize = look.small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (asking) "Press again to replace it" else save?.let { GameWords.ago(it.updatedAt) } ?: "Empty",
-                        color = Color(0xFFAAB1C0), fontSize = look.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                } else {
+                    Spacer(Modifier.height(actionHeight))
                 }
             }
         }
@@ -571,6 +619,91 @@ private fun SlotGrid(play: GamePlay, saving: Boolean, columns: Int, first: Focus
         repeat((columns - slots.size % columns) % columns) { Spacer(Modifier.weight(1f)) }
     }
     Tile(GameIcons.Back, "Back", { play.menuBack() }, Modifier.fillMaxWidth())
+}
+
+// The Save page's and Rename's Name field: at most 80 characters.
+@Composable
+private fun SaveNameField(value: String, onChange: (String) -> Unit, focus: FocusRequester? = null, onDone: () -> Unit = {}) {
+    val look = gameLook()
+    var focused by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Name", color = Color(0xFFAAB1C0), fontSize = look.small, modifier = Modifier.clearAndSetSemantics {})
+        BasicTextField(
+            value, { onChange(SaveNames.typed(it)) },
+            Modifier
+                .fillMaxWidth()
+                .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .semantics { contentDescription = "Name" }
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(if (focused) 2.dp else 1.dp, if (focused) Color(0xFFF2F4F8) else Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            singleLine = true,
+            textStyle = TextStyle(color = Color(0xFFF2F4F8), fontSize = look.body),
+            cursorBrush = SolidColor(Color(0xFFF2F4F8)),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+        )
+    }
+}
+
+// What the menu asks, in the menu's place: Quit without saving, replacing a save, or a save's name. Focus starts on
+// Cancel for the first two; a name starts in its field.
+@Composable
+private fun MenuAskCard(play: GamePlay, ask: MenuAsk) {
+    val look = gameLook()
+    val start = remember(ask) { FocusRequester() }
+    LaunchedEffect(ask) { runCatching { start.requestFocus() } }
+    var name by remember(ask) { mutableStateOf((ask as? MenuAsk.Rename)?.save?.name.orEmpty()) }
+    val title: String
+    val body: String
+    val confirm: String
+    val danger: Boolean
+    val act: () -> Unit
+    when (ask) {
+        MenuAsk.QuitWithoutSaving -> {
+            title = QuitWords.TITLE
+            body = QuitWords.BODY
+            confirm = QuitWords.CONFIRM
+            danger = true
+            act = { play.quit(save = false) }
+        }
+        is MenuAsk.Replace -> {
+            title = SaveNames.replaceTitle(ask.save)
+            body = SaveNames.replaceBody(ask.save)
+            confirm = "Replace"
+            danger = true
+            act = { play.save(ask.save.slot, ask.name) }
+        }
+        is MenuAsk.Rename -> {
+            title = "Rename “${SaveNames.title(ask.save)}”"
+            body = "Leave it empty to call it ${GameWords.slotName(ask.save.slot)} again."
+            confirm = "Rename"
+            danger = false
+            act = { if (SaveNames.valid(name)) play.rename(ask.save.slot, name) }
+        }
+    }
+    Column(
+        Modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .padding(horizontal = look.gutter.coerceAtMost(48.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1C1F27))
+            .padding(20.dp)
+            .semantics { paneTitle = title },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(title, color = Color(0xFFF2F4F8), fontSize = look.title, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(body, color = Color(0xFFAAB1C0), fontSize = look.body)
+        val rename = ask is MenuAsk.Rename
+        if (rename) SaveNameField(name, { name = it }, focus = start, onDone = act)
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GameButton(confirm, act, kind = if (danger) ButtonKind.Danger else ButtonKind.Primary)
+            GameButton(QuitWords.CANCEL, { play.ask = null }, focusRequester = if (rename) null else start)
+        }
+    }
 }
 
 // Who's on which player, the profile each plays by, and what the console's emulator lets each player plug in.

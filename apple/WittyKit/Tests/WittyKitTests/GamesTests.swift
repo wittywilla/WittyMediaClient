@@ -106,6 +106,107 @@ final class GamesTests: XCTestCase {
         XCTAssertEqual(try text(.device(port: 0, device: 261)), #"{"device":261,"port":0,"type":"device"}"#)
     }
 
+    // MARK: The pause menu: named saves, quitting without saving, its tiles
+
+    private func sorted<T: Encodable>(_ value: T) throws -> String {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return String(data: try e.encode(value), encoding: .utf8)!
+    }
+
+    func testSavesDecodeWithAndWithoutAName() throws {
+        let saves = try decode([GameSave].self, """
+        [{"slot":0,"updatedAt":1793849000,"size":2048,"hasThumb":true,"core":"fceumm"},
+         {"slot":3,"updatedAt":1793849100,"size":2048,"hasThumb":false,"name":"Before the boss"},
+         {"slot":4,"updatedAt":1793849200,"name":"   "}]
+        """)
+        XCTAssertNil(saves[0].name)
+        XCTAssertEqual(saves[0].title, "Automatic save", "without a name a save keeps the slot's own name")
+        XCTAssertEqual(saves[1].name, "Before the boss")
+        XCTAssertEqual(saves[1].title, "Before the boss")
+        XCTAssertEqual(saves[2].title, "Slot 4", "a blank name is no name")
+    }
+
+    func testASaveActionCarriesItsCleanedNameAndAQuickSaveNone() throws {
+        XCTAssertEqual(try sorted(GameAction.save(3)), #"{"slot":3,"type":"save"}"#, "a quick save sends no name")
+        XCTAssertEqual(try sorted(GameAction.save(2, name: "Before the boss")), #"{"name":"Before the boss","slot":2,"type":"save"}"#)
+        XCTAssertEqual(try sorted(GameAction.save(2, name: "  Boss\n\tfight  ")), #"{"name":"Bossfight","slot":2,"type":"save"}"#)
+        XCTAssertEqual(try sorted(GameAction.save(2, name: " \n ")), #"{"slot":2,"type":"save"}"#, "an empty name is a save without one")
+        XCTAssertEqual(try sorted(GameAction.save(2, name: String(repeating: "a", count: 200))),
+                       #"{"name":"\#(String(repeating: "a", count: 80))","slot":2,"type":"save"}"#)
+    }
+
+    func testNamesAreCleanedAndLimitedLikeTheServer() {
+        XCTAssertEqual(GameSaveNames.maxLength, 80)
+        XCTAssertEqual(GameSaveNames.clean("  Before\u{0007} the boss \r\n"), "Before the boss")
+        XCTAssertEqual(GameSaveNames.clean(String(repeating: "x", count: 81)).count, 80)
+        XCTAssertEqual(GameSaveNames.clean(String(repeating: "x", count: 80)).count, 80)
+        // Counted in code points, as the server counts, and never cut through a character.
+        let flags = String(repeating: "\u{1F1F3}\u{1F1F1}", count: 41)
+        let limited = GameSaveNames.limit(flags)
+        XCTAssertEqual(limited.unicodeScalars.count, 80)
+        XCTAssertEqual(limited.count, 40)
+        XCTAssertEqual(GameSaveNames.limit("é" + String(repeating: "y", count: 79) + "\u{0301}").unicodeScalars.count, 79, "the accent stays with its letter, so both go")
+        XCTAssertNil(GameSaveNames.sendable(nil))
+        XCTAssertNil(GameSaveNames.sendable("\t"))
+    }
+
+    func testTheNameFieldStartsAsTheDateAndTimeNow() {
+        let when = Date(timeIntervalSince1970: 1_796_000_000) // 30 November 2026, 00:53 UTC
+        let utc = TimeZone(identifier: "UTC")!
+        let english = GameSaveNames.defaultName(now: when, locale: Locale(identifier: "en_US"), timeZone: utc)
+        XCTAssertTrue(english.hasPrefix("Nov 30, 2026"), english)
+        XCTAssertTrue(english.contains("12:53"), english)
+        XCTAssertTrue(english.hasSuffix("AM"), english)
+        let dutch = GameSaveNames.defaultName(now: when, locale: Locale(identifier: "nl_NL"), timeZone: utc)
+        XCTAssertTrue(dutch.contains("2026") && dutch.contains("00:53"), "in the device's language: \(dutch)")
+        XCTAssertLessThanOrEqual(english.unicodeScalars.count, GameSaveNames.maxLength)
+    }
+
+    func testPickingASlotThatHasASaveAsksBeforeReplacingIt() {
+        let named = GameSave(slot: 2, updatedAt: 1_000_000 - 600, name: "Before the boss")
+        let plain = GameSave(slot: 5, updatedAt: 1_000_000 - 30)
+        XCTAssertTrue(GameSaveNames.asksBeforeReplacing(named, confirms: true))
+        XCTAssertFalse(GameSaveNames.asksBeforeReplacing(named, confirms: false), "the ask-before-replacing setting is off")
+        XCTAssertFalse(GameSaveNames.asksBeforeReplacing(nil, confirms: true), "an empty slot saves at once")
+        XCTAssertEqual(GameSaveNames.replaceQuestion(named), "Replace \u{201C}Before the boss\u{201D}?")
+        XCTAssertEqual(GameSaveNames.replaceQuestion(plain), "Replace \u{201C}Slot 5\u{201D}?")
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        XCTAssertEqual(GameSaveNames.replaceDetail(named, now: now), "It was saved 10 minutes ago.")
+        XCTAssertEqual(GameSaveNames.replaceDetail(plain, now: now), "It was saved just now.")
+    }
+
+    func testARenameIsAPatchOfTheSlotWithItsCleanedName() throws {
+        XCTAssertEqual(WittyClient.gameSavePath(42, slot: 3), "/modules/wittyplay/games/42/saves/3")
+        func body(_ raw: String) throws -> [String: String] {
+            try JSONDecoder().decode([String: String].self, from: GameSaveNames.renameBody(raw))
+        }
+        XCTAssertEqual(try body("  Castle\n "), ["name": "Castle"])
+        XCTAssertEqual(try body("   "), ["name": ""], "an empty name clears it")
+        XCTAssertEqual(try body(String(repeating: "z", count: 120))["name"]?.count, 80)
+    }
+
+    func testQuitWithoutSavingStopsWithSaveFalseAndSaveAndQuitAsBefore() {
+        XCTAssertEqual(WittyClient.stopGamePath("abc", save: true), "/modules/wittyplay/play/abc")
+        XCTAssertEqual(WittyClient.stopGamePath("abc", save: false), "/modules/wittyplay/play/abc?save=false")
+        XCTAssertEqual(WittyClient.stopGamePath("g/1", save: false), "/modules/wittyplay/play/g%2F1?save=false")
+        XCTAssertTrue(GameQuitWords.offersQuitWithoutSaving(isSeat: false))
+        XCTAssertFalse(GameQuitWords.offersQuitWithoutSaving(isSeat: true), "someone who joined only leaves the game")
+        XCTAssertFalse(GameQuitWords.offersQuitWithoutSaving(isSeat: GameStart.join("s").isSeat))
+        XCTAssertEqual(GameQuitWords.quitTitle, "Quit without saving")
+        XCTAssertEqual(GameQuitWords.quitSubtitle, "Unsaved progress is lost")
+        XCTAssertEqual(GameQuitWords.confirmTitle, "Quit without saving?")
+        XCTAssertEqual(GameQuitWords.confirmText, "Everything since your last save is lost. The game's own saves are kept.")
+    }
+
+    func testEveryMenuTileHasASubtitleLine() {
+        XCTAssertEqual(GameQuitWords.resumeSubtitle, "Back to the game")
+        XCTAssertEqual(GameMenuTile.subtitleLine(""), " ", "a tile without a subtitle keeps its line, blank")
+        XCTAssertEqual(GameMenuTile.subtitleLine("Slot 1"), "Slot 1")
+        XCTAssertFalse(GameMenuTile.speaksSubtitle(""), "the blank line is not read out")
+        XCTAssertTrue(GameMenuTile.speaksSubtitle("Slot 1"))
+    }
+
     func testSocketAddressCarriesNoToken() throws {
         let client = WittyClient(base: "http://127.0.0.1:9797", token: "secret")
         let request = try XCTUnwrap(client.gameStreamRequest("g/1"))

@@ -62,8 +62,16 @@ extension WittyClient {
     }
 
     public func deleteGameSave(_ id: Int64, slot: Int) async throws {
-        _ = try await call("DELETE", Self.wittyPlay + "/games/\(id)/saves/\(slot)")
+        _ = try await call("DELETE", Self.gameSavePath(id, slot: slot))
     }
+
+    /// Renames a save, `PATCH /games/{id}/saves/{slot}`; an empty name clears it. The answer is the slot's save.
+    @discardableResult
+    public func renameGameSave(_ id: Int64, slot: Int, name: String) async throws -> GameSave {
+        try await decode("PATCH", Self.gameSavePath(id, slot: slot), body: GameSaveNames.renameBody(name))
+    }
+
+    static func gameSavePath(_ id: Int64, slot: Int) -> String { wittyPlay + "/games/\(id)/saves/\(slot)" }
 
     /// A state's picture. `version` is its `updatedAt`, so a newer save is a new picture.
     public func gameSaveThumbURL(_ id: Int64, slot: Int, version: Int64) -> URL? {
@@ -150,9 +158,14 @@ extension WittyClient {
         _ = try await call("POST", Self.wittyPlay + "/play/\(Self.pathPart(sid))/action", body: try json(action))
     }
 
-    /// Saves and stops. The answer comes once everything is written, battery save and all.
-    public func stopGame(_ sid: String) async throws {
-        _ = try await call("DELETE", Self.wittyPlay + "/play/\(Self.pathPart(sid))")
+    /// Saves and stops (or, with `save` false, stops without writing where the person is: the game's own battery
+    /// save is still kept). The answer comes once everything is written.
+    public func stopGame(_ sid: String, save: Bool = true) async throws {
+        _ = try await call("DELETE", Self.stopGamePath(sid, save: save))
+    }
+
+    static func stopGamePath(_ sid: String, save: Bool) -> String {
+        wittyPlay + "/play/\(pathPart(sid))" + (save ? "" : "?save=false")
     }
 
     /// The stream's WebRTC offer, `POST /play/{sid}/stream`, signed in by header.

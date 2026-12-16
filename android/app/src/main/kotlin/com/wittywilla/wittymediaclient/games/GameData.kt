@@ -129,9 +129,10 @@ data class GameCheck(
     val biosFolder: String = "",
 )
 
-// A saved state. Slot 0 is the automatic one, written when a game stops.
+// A saved state. Slot 0 is the automatic one, written when a game stops. `name` is the person's own for it (at most
+// 80 characters), empty for a save without one.
 @Serializable
-data class GameSave(val slot: Int = 0, val updatedAt: Long = 0, val size: Long = 0, val hasThumb: Boolean = false, val core: String = "")
+data class GameSave(val slot: Int = 0, val updatedAt: Long = 0, val size: Long = 0, val hasThumb: Boolean = false, val core: String = "", val name: String = "")
 
 // What a person keeps about a game.
 @Serializable
@@ -213,6 +214,8 @@ data class GameAction(
     val value: Double? = null,
     val port: Int? = null,
     val device: Int? = null,
+    // A save's name (type "save"); none for a quick save.
+    val name: String? = null,
 )
 
 // A person's settings for a game, worked out by the server from every level.

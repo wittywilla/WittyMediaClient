@@ -114,6 +114,12 @@ class GamePlay(
 
     var menu by mutableStateOf<GameMenu?>(null)
         private set
+
+    // What the menu is asking, over its page: Quit without saving, replacing a save, or a save's new name.
+    var ask by mutableStateOf<MenuAsk?>(null)
+
+    // The Save page's Name field, the date and time now each time the page opens.
+    var saveName by mutableStateOf("")
     var toast by mutableStateOf("")
         private set
 
@@ -122,6 +128,9 @@ class GamePlay(
     var notes by mutableStateOf(listOf<String>())
         private set
     var saving by mutableStateOf(false)
+        private set
+    // False while quitting without saving: the screen then says so, not "Saving…".
+    var savingState by mutableStateOf(true)
         private set
 
     // The player should go: saved and stopped, or the game ended itself.
@@ -601,17 +610,24 @@ class GamePlay(
     fun openMenu(page: GameMenu = GameMenu.Main) {
         if (problem != null || saving) return
         menu = page
+        ask = null
         input.setEnabled(false)
+        if (page == GameMenu.Save) saveName = SaveNames.defaultName()
         if (page == GameMenu.Save || page == GameMenu.Load) loadSaves()
     }
 
     fun closeMenu() {
         menu = null
+        ask = null
         if (!away) input.setEnabled(true)
     }
 
     // Back in the menu goes up a page, and from its first page back to the game.
     fun menuBack() {
+        if (ask != null) {
+            ask = null
+            return
+        }
         when (menu) {
             null -> openMenu()
             GameMenu.Main -> closeMenu()
@@ -622,6 +638,8 @@ class GamePlay(
 
     fun showMenu(page: GameMenu) {
         menu = page
+        ask = null
+        if (page == GameMenu.Save) saveName = SaveNames.defaultName()
         if (page == GameMenu.Save || page == GameMenu.Load) loadSaves()
     }
 
@@ -656,14 +674,33 @@ class GamePlay(
         }
     }
 
-    fun save(slot: Int) {
+    // A quick save has no name; the Save page sends the one in its Name field.
+    fun save(slot: Int, name: String? = null) {
         closeMenu()
-        act(GameAction("save", slot = slot), "Saved to ${GameWords.slotName(slot).lowercase()}")
+        act(SaveNames.saveAction(slot, name), SaveNames.saved(slot, name))
     }
 
     fun load(slot: Int) {
         closeMenu()
-        act(GameAction("load", slot = slot), "Loaded ${GameWords.slotName(slot).lowercase()}")
+        val title = SaveNames.title(slot, saves)
+        act(GameAction("load", slot = slot), if (title == GameWords.slotName(slot)) "Loaded ${title.lowercase()}" else "Loaded “$title”")
+    }
+
+    // A save's new name; an empty one clears it. The list shows the server's answer.
+    fun rename(slot: Int, name: String) {
+        ask = null
+        scope.launch {
+            try {
+                val renamed = api.renameSave(gameId, slot, name)
+                saves = saves.map { if (it.slot == slot) renamed else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                say(e.message.orEmpty())
+            } catch (_: Exception) {
+                say("That didn't work. Try again.")
+            }
+        }
     }
 
     fun reset() {
@@ -766,12 +803,16 @@ class GamePlay(
         if (ClientLog.session == sid) ClientLog.session = ""
     }
 
-    // Save and quit (or, in someone else's game, give up the seat): the answer comes once everything is written, so the next device carries on from here.
-    fun quit() {
+    // Save and quit (or, in someone else's game, give up the seat): the answer comes once everything is written, so the
+    // next device carries on from here. With save = false (Quit without saving, asked first) the resume state isn't
+    // written; the game's own battery save still is.
+    fun quit(save: Boolean = true) {
         if (saving) return
         val sid = session?.id
         endLogSession()
         menu = null
+        ask = null
+        savingState = save
         saving = true
         stopped = true
         starting?.cancel()
@@ -781,7 +822,7 @@ class GamePlay(
         scope.launch {
             if (sid != null && direct == null) {
                 try {
-                    if (start.joined) api.leaveSeat(sid, start.me) else api.stop(sid)
+                    if (start.joined) api.leaveSeat(sid, start.me) else api.stop(sid, save)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiError) {
