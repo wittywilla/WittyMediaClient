@@ -4,6 +4,8 @@
 //! **only when something changed**: an app that sits still costs nothing.
 
 mod access;
+#[cfg(target_os = "android")]
+mod activity;
 mod draw;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;

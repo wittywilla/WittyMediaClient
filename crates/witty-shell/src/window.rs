@@ -81,6 +81,8 @@ pub fn run(
         hovered: None,
         focused: None,
         tv,
+        #[cfg(target_os = "android")]
+        covered: Default::default(),
         ring: tv,
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
@@ -119,6 +121,9 @@ struct Shell {
     hovered: Option<NodeId>,
     focused: Option<NodeId>,
     tv: bool,
+    /// What the system covers, in pixels.
+    #[cfg(target_os = "android")]
+    covered: winit::dpi::PhysicalInsets<u32>,
     /// Whether focus shows. It does from the first key press until the next tap or click.
     ring: bool,
     modifiers: ModifiersState,
@@ -151,7 +156,10 @@ impl Shell {
         let window = self.window.as_ref()?;
         let scale = self.scale() as f32;
         let size = window.surface_size();
+        #[cfg(not(target_os = "android"))]
         let covered = window.safe_area();
+        #[cfg(target_os = "android")]
+        let covered = self.covered;
         let points = |pixels: u32| pixels as f32 / scale;
         let (side, end) = if self.tv { OVERSCAN } else { (0.0, 0.0) };
         Some(Viewport {
@@ -323,7 +331,7 @@ impl Shell {
             NamedKey::Escape | NamedKey::BrowserBack | NamedKey::GoBack => {
                 #[cfg(target_os = "android")]
                 if !self.app.goes_back() {
-                    return crate::access::leave(event_loop);
+                    return crate::activity::leave(event_loop);
                 }
                 self.tell(Event::Back, event_loop);
             }
@@ -550,7 +558,15 @@ impl ApplicationHandler for Shell {
                 self.redraw();
             }
             WindowEvent::Occluded(false) => self.redraw(),
-            WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::RedrawRequested => {
+                #[cfg(target_os = "android")]
+                {
+                    let covered = crate::activity::covered(event_loop);
+                    self.layout |= covered != self.covered;
+                    self.covered = covered;
+                }
+                self.draw();
+            }
             WindowEvent::Focused(focused) => {
                 if let Some(access) = &mut self.access {
                     access.window_focus(focused);
