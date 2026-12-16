@@ -91,6 +91,7 @@ pub fn run(
         layout: true,
         retry: None,
         frames: 0,
+        asked: None,
     };
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
@@ -136,6 +137,8 @@ struct Shell {
     /// When to try drawing again, after the window wasn't ready.
     retry: Option<Instant>,
     frames: u64,
+    /// When a key was pressed that hasn't been answered with a frame yet.
+    asked: Option<Instant>,
 }
 
 fn is_field(node: &Node) -> bool {
@@ -476,7 +479,10 @@ impl Shell {
             log::info!("First frame after {} ms", self.started.elapsed().as_millis());
         }
         self.frames += 1;
-        log::debug!("Frame {}", self.frames);
+        match self.asked.take() {
+            Some(asked) => log::debug!("Frame {}, {} ms after a key", self.frames, asked.elapsed().as_millis()),
+            None => log::debug!("Frame {}", self.frames),
+        }
         let focused = self.focused;
         if let Some(access) = &mut self.access {
             access.update(|| tree(scene, viewport.scale, focused));
@@ -574,6 +580,7 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+                self.asked = Some(Instant::now());
                 self.key(&event.logical_key, event.text.as_deref(), event_loop);
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
