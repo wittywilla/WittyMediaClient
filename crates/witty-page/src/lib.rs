@@ -43,8 +43,6 @@ pub struct Page {
     space: Space,
     theme: screens::Theme,
     view: screens::View,
-    /// Where the first line of stops is on the page. A scene far down the page holds no stops above itself.
-    top: Option<f32>,
 }
 
 /// Measures with the app's letters, in WittyScreens' words.
@@ -126,7 +124,7 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        Self { sheet, space, theme: theme.clone(), view: screens::View::default(), top: None }
+        Self { sheet, space, theme: theme.clone(), view: screens::View::default() }
     }
 
     pub fn document(&self) -> &Document {
@@ -149,15 +147,11 @@ impl Page {
         if let Some(before) = before.filter(|before| before.id == id) {
             self.view = self.view_of(before);
         }
-        let (view, mut top) = (&mut self.view, None);
+        let view = &mut self.view;
         self.sheet.with_dependent_mut(|_, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
-            if laid.scene.covers[0] <= 0.0 {
-                top = laid.scene.stops.iter().map(|stop| stop.rect.y).reduce(f32::min);
-            }
         });
-        self.top = top.or(self.top);
         self.convert(id)
     }
 
@@ -178,16 +172,7 @@ impl Page {
         let laid = &self.sheet.borrow_dependent().scene;
         let Some(stop) = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == id) else { return };
         let (view, window) = (self.view_of(scene), window(&self.space));
-        let offset = match self.top.filter(|_| laid.covers[0] > 0.0) {
-            // What the scene holds starts below the top, so what it calls the first line may not be.
-            Some(y) => {
-                let rect = screens::Rect { y, ..Default::default() };
-                let first = screens::Stop { node: "", part: "", rect, scroller: None, focus: None, action: None };
-                let stops = laid.stops.iter().cloned().chain([first]).collect();
-                screens::Scene { height: laid.height, stops, ..Default::default() }.reveal(stop, &view, &window)
-            }
-            None => laid.reveal(stop, &view, &window),
-        };
+        let offset = laid.reveal(stop, &view, &window);
         if let Some(page) = scene.scrollers.first_mut() {
             page.offset = offset;
         }
