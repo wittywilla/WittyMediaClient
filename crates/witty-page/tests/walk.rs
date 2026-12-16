@@ -87,6 +87,7 @@ fn a_remote_reaches_the_end_of_every_page_and_comes_back() {
         assert!(rows > 5, "{name} has only {rows} rows");
         assert!(walk.layouts < rows, "{name} was laid out {} times for {rows} rows", walk.layouts);
         while walk.go(Direction::Up) {}
+        assert_eq!(walk.scene.scrollers[0].offset, 0.0, "{name} doesn't show its top");
         let top = walk.scene.node(walk.at).unwrap().rect.y;
         assert!(top <= walk.scene.node(start).unwrap().rect.y, "{name} didn't come back to its top");
     }

@@ -11,10 +11,13 @@ mkdir -p "$out"
 cp "$target_dir/$target/release/witty-client" "$out/"
 cp packaging/ios/Info.plist "$out/"
 case $target in
-*tvos*) platform=AppleTVSimulator family='<array><integer>3</integer></array>' ;;
-*) platform=iPhoneSimulator family='<array><integer>1</integer><integer>2</integer></array>' ;;
+*tvos*) platform=AppleTVSimulator sdk=appletvsimulator family='<array><integer>3</integer></array>' ;;
+*) platform=iPhoneSimulator sdk=iphonesimulator family='<array><integer>1</integer><integer>2</integer></array>' ;;
 esac
 plutil -insert UIDeviceFamily -xml "$family" "$out/Info.plist"
 plutil -insert CFBundleSupportedPlatforms -xml "<array><string>$platform</string></array>" "$out/Info.plist"
+# The colour of the window until the app draws.
+xcrun actool packaging/ios/Assets.xcassets --compile "$out" --platform "$sdk" --minimum-deployment-target 16.0 \
+	--output-format human-readable-text >/dev/null
 codesign --force --sign - "$out"
 echo "$out"
