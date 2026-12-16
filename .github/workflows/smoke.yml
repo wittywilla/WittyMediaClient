@@ -5,9 +5,9 @@ name: smoke
 # release branch this one targets.
 on:
   pull_request:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
   push:
-    branches: ['v0.*']
+    branches: [testing, nightly, alpha]
   # By hand, to show what the tests make of older versions (each empty: as for a pull request).
   workflow_dispatch:
     inputs:
