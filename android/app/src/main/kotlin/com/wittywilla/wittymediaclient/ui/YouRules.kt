@@ -17,6 +17,10 @@ sealed interface YouOpens {
     data class Page(val path: String) : YouOpens
     // One of the server's SDUI pages (its catalogue's routes), drawn by the app the same on a phone, tablet and TV.
     data class Sdui(val path: String) : YouOpens
+    // A desktop Settings page a TV draws itself, from shared/data/tv-settings.json (net/TvSettings.kt).
+    data class Tv(val page: String) : YouOpens
+    // An editor kept for a computer: its QR card on a TV, even where the server's table doesn't list it yet.
+    data class Card(val path: String) : YouOpens
 }
 
 // `icon` is a Material Symbols name, `tint` the icon tile's colour (QUIET for the owner's tools, "danger" for Reset).
@@ -44,6 +48,8 @@ data class YouWho(
     // The server offers two-step sign-in to this profile.
     val twoStepAvailable: Boolean,
     val onTv: Boolean,
+    // On a TV, the desktop Settings pages it draws itself, by the menu's path (shared/data/tv-settings.json).
+    val tvPages: Map<String, String> = emptyMap(),
     // The app can reach a server from away (the connector library is in it).
     val fromAway: Boolean = false,
     // The server's modules have settings to show (`module-settings`).
@@ -98,6 +104,8 @@ fun youOpens(row: SettingsMenuRow, who: YouWho): YouOpens? {
     return when {
         native != null -> YouOpens.Native(native)
         row.path.isEmpty() -> null
+        // A desktop Settings page a TV draws itself (docs/TV-SETTINGS-PARITY.md).
+        who.onTv && row.path in who.tvPages -> YouOpens.Tv(who.tvPages.getValue(row.path))
         row.sdui -> YouOpens.Sdui(row.path)
         else -> YouOpens.Page(row.path)
     }

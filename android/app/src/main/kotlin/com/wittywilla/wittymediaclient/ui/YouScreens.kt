@@ -109,6 +109,8 @@ private val ICONS: Map<String, () -> ImageVector> = mapOf(
     "cast" to { Symbols.Devices }, "groups" to { Symbols.Group },
     // The settings the web had alone (Video quality, Pages and menu, Network, Data folder), with the symbols the app has.
     "high_quality" to { Symbols.Tune }, "view_quilt" to { Symbols.TopMenu }, "lan" to { Symbols.Antenna }, "folder" to { Symbols.Server }, "download" to { Symbols.Download }, "add_link" to { Symbols.Address },
+    // The TV's own Settings pages (TvSettingsScreens.kt).
+    "hd" to { Symbols.Tune }, "skip_next" to { Symbols.Next },
 )
 
 private fun youIcon(name: String): ImageVector = ICONS[name]?.invoke() ?: Symbols.Info
@@ -162,6 +164,7 @@ fun YouScreen(nav: Nav, s: Map<String, String>) {
         hasGames = hasGames,
         twoStepAvailable = twoStep?.available == true,
         onTv = metrics.tv,
+        tvPages = remember { com.wittywilla.wittymediaclient.net.TvSettingsRules.byPath(TvSettingsData.file(context)) },
         fromAway = nav.app.peers.available,
         moduleSettings = nav.has("module-settings"),
         looks = (nav.experienceList?.experiences?.size ?: 0) > 1,
@@ -176,7 +179,7 @@ fun YouScreen(nav: Nav, s: Map<String, String>) {
     val bundledMenu = remember { Assets.settingsMenu(context) }
     val menu = nav.settingsMenu ?: bundledMenu
     var summaries by remember { mutableStateOf(emptyMap<String, String>()) }
-    fun elsewhere(row: YouRow): Boolean = metrics.tv && row.opens !is YouOpens.Native &&
+    fun elsewhere(row: YouRow): Boolean = metrics.tv && row.opens !is YouOpens.Native && row.opens !is YouOpens.Tv &&
         nav.tvLevels.levelOf(com.wittywilla.wittymediaclient.net.SettingsMenuRow(path = row.path, part = row.part)) == com.wittywilla.wittymediaclient.net.TV_DESKTOP_ONLY
     fun open(row: YouRow) {
         val title = s[row.key].orEmpty()
@@ -198,6 +201,8 @@ fun YouScreen(nav: Nav, s: Map<String, String>) {
                 }
                 is YouOpens.Sdui -> return
                 is YouOpens.Page -> nav.serverPage(title, opens.path)
+                is YouOpens.Tv -> Route.TvSettings(opens.page)
+                is YouOpens.Card -> Route.OnPhone(title, opens.path)
             },
         )
     }
