@@ -2,7 +2,7 @@
 
 #[cfg(target_vendor = "apple")]
 use witty_client_api::types::HdrFormat;
-use witty_client_api::types::{AudioSupport, PlaybackDevice, VideoSupport};
+use witty_client_api::types::{AudioSupport, ContainerSupport, PlaybackDevice, SubtitleSupport, VideoSupport};
 
 /// The names the server's contract gives.
 pub const PLATFORM: &str = if cfg!(target_os = "tvos") {
@@ -10,6 +10,7 @@ pub const PLATFORM: &str = if cfg!(target_os = "tvos") {
 } else if cfg!(target_os = "ios") {
     "ios"
 } else if cfg!(target_os = "android") {
+    // Android TV says so when it starts; see `platform`.
     "android"
 } else {
     "desktop"
@@ -29,8 +30,12 @@ pub fn name() -> &'static str {
     }
 }
 
-fn names(list: &[&str]) -> Vec<String> {
-    list.iter().map(|name| (*name).to_owned()).collect()
+fn containers(list: &[&str]) -> Vec<ContainerSupport> {
+    list.iter().map(|name| ContainerSupport { name: (*name).to_owned(), video_codecs: None, audio_codecs: None }).collect()
+}
+
+fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
+    list.iter().map(|format| SubtitleSupport { format: (*format).to_owned(), styled: Some(false) }).collect()
 }
 
 fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
@@ -39,16 +44,24 @@ fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
         profiles: None,
         max_level: Some(level),
         max_bit_depth: Some(depth),
-        max_width: None,
-        max_height: None,
-        max_frames_per_second: None,
+        modes: None,
+        interlaced: Some(false),
+        dolby_vision_profiles: None,
         hdr: None,
     }
 }
 
 fn audio(codecs: &[&str], channels: i32) -> Vec<AudioSupport> {
     let support =
-        |codec: &&str| AudioSupport { codec: (*codec).to_owned(), max_channels: Some(channels), passthrough: None };
+        |codec: &&str| AudioSupport {
+        codec: (*codec).to_owned(),
+        decodes: None,
+        passthrough: None,
+        max_channels: Some(channels),
+        max_sample_rate: Some(48_000),
+        max_bit_depth: None,
+        objects: None,
+    };
     codecs.iter().map(support).collect()
 }
 
@@ -58,11 +71,13 @@ pub fn plays() -> PlaybackDevice {
     let mut hevc = video("hevc", 10, 153);
     hevc.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
     PlaybackDevice {
-        containers: names(&["mp4", "mov", "m4v"]),
+        containers: containers(&["mp4", "mov", "m4v"]),
         video: vec![video("h264", 8, 52), hevc],
         audio: audio(&["aac", "ac3", "eac3", "alac", "mp3"], 8),
-        subtitles: names(&["webvtt"]),
+        subtitles: subtitles(&["webvtt"]),
         hls: true,
+        // The screen is told apart from the decoder when the player can ask.
+        display: None,
     }
 }
 
@@ -70,10 +85,12 @@ pub fn plays() -> PlaybackDevice {
 #[cfg(not(target_vendor = "apple"))]
 pub fn plays() -> PlaybackDevice {
     PlaybackDevice {
-        containers: names(&["mp4"]),
+        containers: containers(&["mp4"]),
         video: vec![video("h264", 8, 41)],
         audio: audio(&["aac", "mp3"], 2),
         subtitles: Vec::new(),
         hls: true,
+        // The screen is told apart from the decoder when the player can ask.
+        display: None,
     }
 }

@@ -4826,7 +4826,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=75e4023bf167571ae3418177692cb87ebd502063#75e4023bf167571ae3418177692cb87ebd502063"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=f246180e7095ea972256343c63fa653d94bee355#f246180e7095ea972256343c63fa653d94bee355"
 dependencies = [
  "bytes",
  "http",
@@ -4901,7 +4901,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=4d62e16cea78b2c37b8a2ba8e2aa57079cdab89e#4d62e16cea78b2c37b8a2ba8e2aa57079cdab89e"
+source = "git+https://github.com/wittywilla/WittyModule?rev=f641ebd3453b68c13d84b5e0d36118a8e5bc2a29#f641ebd3453b68c13d84b5e0d36118a8e5bc2a29"
 dependencies = [
  "jiff",
  "regex",
