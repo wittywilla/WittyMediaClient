@@ -332,7 +332,12 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             200,
             &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
                 "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
-                "audioTracks": [], "subtitleTracks": []}),
+                "audioTracks": [
+                    {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
+                    {"index": 1, "codec": "made-up", "language": "fr", "channels": 2, "default": false, "forced": false}],
+                "subtitleTracks": [
+                    {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
+                    {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}]}),
         ),
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => reply(request, 204, "", Vec::new()),
         _ if path.starts_with("/api/v2/playbacks/") => reply(request, 204, "", Vec::new()),

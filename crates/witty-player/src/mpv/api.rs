@@ -95,6 +95,8 @@ api! {
     command(*mut Handle, *mut *const c_char) -> c_int;
     set_property_string(*mut Handle, *const c_char, *const c_char) -> c_int;
     get_property(*mut Handle, *const c_char, c_int, *mut c_void) -> c_int;
+    get_property_string(*mut Handle, *const c_char) -> *mut c_char;
+    free(*mut c_void);
     wait_event(*mut Handle, f64) -> *mut Event;
     set_wakeup_callback(*mut Handle, Option<Callback>, *mut c_void);
     terminate_destroy(*mut Handle);

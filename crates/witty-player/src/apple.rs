@@ -1,8 +1,8 @@
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_av_foundation::{
-    AVLayerVideoGravityResizeAspect, AVPlayer, AVPlayerItem, AVPlayerItemStatus, AVPlayerLayer,
-    AVPlayerTimeControlStatus,
+    AVLayerVideoGravityResizeAspect, AVMediaCharacteristicAudible, AVMediaCharacteristicLegible, AVMediaSelectionGroup,
+    AVPlayer, AVPlayerItem, AVPlayerItemStatus, AVPlayerLayer, AVPlayerTimeControlStatus,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_media::CMTime;
@@ -10,7 +10,7 @@ use objc2_foundation::{NSString, NSURL};
 use objc2_quartz_core::{CALayer, CATransaction};
 use raw_window_handle::RawWindowHandle;
 
-use crate::{Player, State, Status};
+use crate::{Kind, Player, State, Status, Track};
 
 /// Fine enough for any frame rate people use.
 const TIMESCALE: i32 = 600;
@@ -24,6 +24,8 @@ pub struct Apple {
     item: Option<Retained<AVPlayerItem>>,
     /// Whether the system counts down from the top, as everything here does. On a Mac it may not.
     flipped: bool,
+    speed: f64,
+    volume: f64,
 }
 
 impl Apple {
@@ -38,7 +40,7 @@ impl Apple {
             }
             (player, layer)
         };
-        Ok(Self { main, player, layer, window: None, item: None, flipped: true })
+        Ok(Self { main, player, layer, window: None, item: None, flipped: true, speed: 1.0, volume: 1.0 })
     }
 }
 
@@ -51,6 +53,22 @@ fn seconds(time: CMTime) -> Option<f64> {
     // SAFETY: reads a value.
     let seconds = unsafe { time.seconds() };
     seconds.is_finite().then_some(seconds)
+}
+
+impl Apple {
+    /// The options the film offers of one kind, which are there once it's ready.
+    fn group(&self, kind: Kind) -> Option<Retained<AVMediaSelectionGroup>> {
+        let item = self.item.as_ref()?;
+        let characteristic = match kind {
+            Kind::Audio => unsafe { AVMediaCharacteristicAudible },
+            Kind::Subtitles => unsafe { AVMediaCharacteristicLegible },
+        }?;
+        // SAFETY: reads, on the main thread. The asynchronous way needs a block for what's ready by now.
+        #[allow(deprecated)]
+        unsafe {
+            item.asset().mediaSelectionGroupForMediaCharacteristic(characteristic)
+        }
+    }
 }
 
 impl Player for Apple {
@@ -122,6 +140,68 @@ impl Player for Apple {
     fn mute(&mut self, muted: bool) {
         // SAFETY: on the main thread.
         unsafe { self.player.setMuted(muted) };
+    }
+
+    fn tracks(&self, kind: Kind) -> Vec<Track> {
+        let (Some(item), Some(group)) = (&self.item, self.group(kind)) else { return Vec::new() };
+        // SAFETY: reads, on the main thread.
+        unsafe {
+            let chosen = item.currentMediaSelection().selectedMediaOptionInMediaSelectionGroup(&group);
+            group
+                .options()
+                .iter()
+                .enumerate()
+                .map(|(at, option)| Track {
+                    id: at as i64,
+                    language: option.extendedLanguageTag().map(|tag| tag.to_string()),
+                    title: Some(option.displayName().to_string()),
+                    selected: chosen.as_ref() == Some(&option),
+                })
+                .collect()
+        }
+    }
+
+    fn select(&mut self, kind: Kind, track: Option<i64>) {
+        let (Some(item), Some(group)) = (&self.item, self.group(kind)) else { return };
+        // SAFETY: on the main thread, with what the asset itself gave.
+        unsafe {
+            match track {
+                Some(at) => {
+                    let options = group.options();
+                    let option = usize::try_from(at).ok().and_then(|at| options.iter().nth(at));
+                    if option.is_some() {
+                        item.selectMediaOption_inMediaSelectionGroup(option.as_deref(), &group);
+                    }
+                }
+                None if kind == Kind::Subtitles => item.selectMediaOption_inMediaSelectionGroup(None, &group),
+                None => item.selectMediaOptionAutomaticallyInMediaSelectionGroup(&group),
+            }
+        }
+    }
+
+    fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        self.speed = crate::within(speed);
+        // SAFETY: on the main thread. A rate is only changed when it's going, so that it doesn't start by itself.
+        unsafe {
+            self.player.setDefaultRate(self.speed as f32);
+            if self.player.rate() != 0.0 {
+                self.player.setRate(self.speed as f32);
+            }
+        }
+    }
+
+    fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    fn set_volume(&mut self, volume: f64) {
+        self.volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        // SAFETY: on the main thread.
+        unsafe { self.player.setVolume(self.volume as f32) };
     }
 
     fn stop(&mut self) {

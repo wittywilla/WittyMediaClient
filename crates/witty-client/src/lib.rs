@@ -6,9 +6,12 @@ mod app;
 mod artwork;
 mod device;
 mod events;
+mod habits;
 mod keep;
+mod languages;
 mod router;
 mod screens;
+mod tracks;
 mod work;
 
 pub use app::Client;

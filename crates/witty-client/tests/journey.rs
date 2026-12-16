@@ -9,19 +9,34 @@ use std::time::{Duration, Instant};
 use witty_client::Client;
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
-use witty_player::{Player, State, Status};
+use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Access, Action, Insets, NodeId, Paint, Role, Scene};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
-/// Plays nothing, and says it does.
+/// What the silent player was told, and what it says it has.
+#[derive(Default)]
+struct Told {
+    status: Status,
+    done: Vec<String>,
+    /// The ids chosen, for sound and for subtitles.
+    audio: i64,
+    subtitles: Option<i64>,
+    speed: f64,
+}
+
+/// Plays nothing, and says it does. It has two sounds and two subtitles, as the made-up server's film does.
 #[derive(Clone, Default)]
-struct Silent(Arc<Mutex<(Status, Vec<String>)>>);
+struct Silent(Arc<Mutex<Told>>);
 
 impl Silent {
     fn note(&mut self, what: String, state: State) {
         let mut held = self.0.lock().unwrap();
-        held.0.state = state;
-        held.1.push(what);
+        held.status.state = state;
+        held.done.push(what);
+    }
+
+    fn told(&self) -> Vec<String> {
+        self.0.lock().unwrap().done.clone()
     }
 }
 
@@ -30,7 +45,9 @@ impl Player for Silent {
 
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         self.note(format!("open {url}"), State::Playing);
-        self.0.lock().unwrap().0 = Status { position: start + 8.0, duration: Some(20.0), state: State::Playing };
+        let mut held = self.0.lock().unwrap();
+        held.status = Status { position: start + 8.0, duration: Some(20.0), state: State::Playing };
+        (held.audio, held.subtitles) = (10, None);
         Ok(())
     }
 
@@ -45,17 +62,53 @@ impl Player for Silent {
     }
 
     fn seek(&mut self, seconds: f64) {
-        self.0.lock().unwrap().0.position = seconds;
+        self.0.lock().unwrap().status.position = seconds;
     }
 
     fn mute(&mut self, _: bool) {}
+
+    fn tracks(&self, kind: Kind) -> Vec<Track> {
+        let held = self.0.lock().unwrap();
+        let made = |id: i64, language: &str, selected: bool| Track {
+            id,
+            language: Some(language.into()),
+            title: None,
+            selected,
+        };
+        match kind {
+            Kind::Audio => vec![made(10, "eng", held.audio == 10), made(11, "fra", held.audio == 11)],
+            Kind::Subtitles => {
+                vec![made(20, "eng", held.subtitles == Some(20)), made(21, "deu", held.subtitles == Some(21))]
+            }
+        }
+    }
+
+    fn select(&mut self, kind: Kind, track: Option<i64>) {
+        let state = self.0.lock().unwrap().status.state;
+        self.note(format!("select {kind:?} {track:?}"), state);
+        let mut held = self.0.lock().unwrap();
+        match kind {
+            Kind::Audio => held.audio = track.unwrap_or(10),
+            Kind::Subtitles => held.subtitles = track,
+        }
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        let state = self.0.lock().unwrap().status.state;
+        self.note(format!("speed {speed}"), state);
+        self.0.lock().unwrap().speed = speed;
+    }
+
+    fn speed(&self) -> f64 {
+        self.0.lock().unwrap().speed
+    }
 
     fn stop(&mut self) {
         self.note("stop".into(), State::Loading);
     }
 
     fn status(&self) -> Status {
-        self.0.lock().unwrap().0
+        self.0.lock().unwrap().status
     }
 }
 
@@ -226,8 +279,8 @@ fn someone_signs_in_and_plays_a_film() {
 
     sam.press("Play");
     sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
-    let (_, done) = sam.player.0.lock().unwrap().clone();
-    assert!(done[0].starts_with(&format!("open {address}/api/media/film.mp4")), "{done:?}");
+    let done = sam.player.told();
+    assert!(done.iter().any(|told| told.starts_with(&format!("open {address}/api/media/film.mp4"))), "{done:?}");
 
     sam.press("Pause");
     sam.until("that it's paused", |scene| words(scene).contains(&"Play"));
@@ -433,8 +486,8 @@ fn playing_from_a_title_works_as_from_home() {
     sam.until("the title's page", |scene| on(scene, "detail", "/item/104"));
     sam.press("Play");
     sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
-    let (_, done) = sam.player.0.lock().unwrap().clone();
-    assert!(done[0].starts_with("open "), "{done:?}");
+    let done = sam.player.told();
+    assert!(done.iter().any(|told| told.starts_with("open ")), "{done:?}");
     sam.back();
     assert!(on(&sam.scene, "detail", "/item/104"), "Back from the film should come to the page");
     assert_eq!(sam.asked("POST /api/v2/screens/detail"), 1);
@@ -476,4 +529,112 @@ fn only_a_few_pages_are_kept_and_the_others_are_asked_for_again() {
     sam.until("Home", home);
     assert_eq!(sam.homes(), 2);
     assert!(!sam.app.event(Event::Back, &mut Ask::default()));
+}
+
+/// What a screen reader says a node's value is, for the node that says this.
+fn value_of(scene: &Scene, label: &str) -> Option<String> {
+    let said =
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label.starts_with(label));
+    said.and_then(|access| access.value.clone())
+}
+
+/// Everything that can be reached is on the screen, and not cut off or outside it.
+fn all_reachable(scene: &Scene) {
+    for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
+        let (rect, clip) = scene.on_screen(node);
+        let shown = rect.intersect(&clip);
+        assert!(!shown.is_empty(), "{:?} can't be seen", node.access);
+        assert!(rect.x >= 0.0 && rect.right() <= VIEW.size.0 + 0.5, "{:?} is outside the width: {rect:?}", node.access);
+        assert!(
+            rect.y >= 0.0 && rect.bottom() <= VIEW.size.1 + 0.5,
+            "{:?} is outside the height: {rect:?}",
+            node.access
+        );
+    }
+}
+
+fn has_controls(scene: &Scene) -> bool {
+    words(scene).contains(&"Pause")
+}
+
+#[test]
+fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    assert!(has_controls(&sam.scene));
+    all_reachable(&sam.scene);
+
+    // The seek bar takes a press anywhere along it, and the buttons step by 10 seconds back and 30 on.
+    let part = sam.scene.node(NodeId::of("seek/50")).and_then(|node| node.action.clone()).expect("a seek bar");
+    sam.app.act(part, &mut Ask::default());
+    assert!((sam.player.status().position - 10.1).abs() < 0.01);
+    sam.look();
+    assert_eq!(value_of(&sam.scene, "Seek").as_deref(), Some("0:10 of 0:20"));
+    sam.press("Back 10 seconds");
+    assert!((sam.player.status().position - 0.1).abs() < 0.01);
+    sam.press("Forward 30 seconds");
+    assert_eq!(sam.player.status().position, 20.0);
+    sam.press("Back 10 seconds");
+    assert_eq!(sam.player.status().position, 10.0);
+
+    // The sheet opens on the sound, with the film's own choice marked, named in words.
+    sam.press("Audio, subtitles and speed");
+    assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
+    all_reachable(&sam.scene);
+    assert_eq!(value_of(&sam.scene, "English · 5.1").as_deref(), Some("selected"));
+    assert_eq!(value_of(&sam.scene, "French · Stereo"), None);
+    sam.press("French");
+    assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()), "{:?}", sam.player.told());
+    assert_eq!(value_of(&sam.scene, "French · Stereo").as_deref(), Some("selected"));
+
+    sam.press("Subtitles");
+    assert!(words(&sam.scene).contains(&"Off"));
+    assert_eq!(value_of(&sam.scene, "Off").as_deref(), Some("selected"));
+    sam.press("German");
+    assert!(sam.player.told().contains(&"select Subtitles Some(21)".to_owned()));
+    sam.press("Off");
+    assert!(sam.player.told().contains(&"select Subtitles None".to_owned()));
+    sam.press("German");
+
+    sam.press("Speed");
+    assert_eq!(value_of(&sam.scene, "Normal").as_deref(), Some("selected"));
+    sam.press("1.5×");
+    assert_eq!(sam.player.speed(), 1.5);
+
+    // Back puts the sheet away, and the film goes on.
+    assert!(sam.app.event(Event::Back, &mut Ask::default()));
+    sam.look();
+    assert!(has_controls(&sam.scene), "the controls come back with the film");
+    assert!(sam.player.told().iter().all(|told| told != "stop"));
+
+    // They're kept in a file of their own, next to the sign-in.
+    let kept = std::fs::read_to_string(sam.folder.join("playing.json")).unwrap();
+    assert!(
+        kept.contains(r#""audio":"fr""#) && kept.contains(r#""language":"de""#) && kept.contains(r#""speed":1.5"#),
+        "{kept}"
+    );
+    assert!(sam.folder.join("sign-in.json").exists());
+
+    // Untouched, the controls go away by themselves, and nothing wakes the app for a few seconds after that.
+    sam.until("the controls to go", |scene| !has_controls(scene));
+    let asleep = sam.app.alarm().expect("the film's place is still saved now and then");
+    assert!(asleep > Instant::now() + Duration::from_secs(2), "woken again too soon");
+    // A tap brings them back.
+    sam.app.act(Action::App("controls"), &mut Ask::default());
+    sam.look();
+    assert!(has_controls(&sam.scene));
+    sam.back();
+    sam.until("Home", home);
+
+    // The next film starts as they like it: the speed as it opens, and the languages once the engine knows its tracks.
+    sam.restart();
+    sam.until("Home without typing", home);
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    let told = sam.player.told();
+    assert!(told.iter().position(|told| told == "speed 1.5") < told.iter().position(|told| told.starts_with("open ")));
+    sam.waits_for("their languages", |sam| sam.player.told().contains(&"select Subtitles Some(21)".to_owned()));
+    assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()));
 }

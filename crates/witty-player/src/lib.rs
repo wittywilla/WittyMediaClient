@@ -32,6 +32,40 @@ pub enum State {
     Failed,
 }
 
+/// Which tracks of a film are meant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Audio,
+    Subtitles,
+}
+
+/// One track an engine found in what it opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Track {
+    /// What to give [`Player::select`]. Only the engine knows what it means.
+    pub id: i64,
+    /// A language tag as the file has it, such as `en` or `eng`.
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub selected: bool,
+}
+
+/// A named place in the film, as the file marks it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chapter {
+    pub title: Option<String>,
+    /// In seconds.
+    pub start: f64,
+}
+
+/// The slowest and the fastest the controls offer.
+pub const SPEEDS: (f64, f64) = (0.5, 2.0);
+
+/// A speed held within [`SPEEDS`], and normal for what isn't a number.
+pub fn within(speed: f64) -> f64 {
+    if speed.is_finite() { speed.clamp(SPEEDS.0, SPEEDS.1) } else { 1.0 }
+}
+
 /// A picture an engine drew into memory, for the window to draw.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame<'a> {
@@ -58,6 +92,41 @@ pub trait Player {
     fn pause(&mut self);
     fn seek(&mut self, seconds: f64);
     fn mute(&mut self, muted: bool);
+
+    /// Moves by a number of seconds, back when it's negative, and stays inside the film.
+    fn step(&mut self, by: f64) {
+        let status = self.status();
+        let end = status.duration.unwrap_or(f64::MAX);
+        self.seek((status.position + by).clamp(0.0, end));
+    }
+
+    /// The tracks of one kind, which an engine knows once what it opened has loaded. Empty until then, and for an engine
+    /// that can't say.
+    fn tracks(&self, _kind: Kind) -> Vec<Track> {
+        Vec::new()
+    }
+
+    /// Chooses a track of the engine's, or `None` for no subtitles, or for the film's own choice of sound.
+    fn select(&mut self, _kind: Kind, _track: Option<i64>) {}
+
+    /// 1 is normal. Kept for the next thing opened, and held within [`SPEEDS`].
+    fn speed(&self) -> f64 {
+        1.0
+    }
+
+    fn set_speed(&mut self, _speed: f64) {}
+
+    /// From 0 to 1, apart from [`Player::mute`].
+    fn volume(&self) -> f64 {
+        1.0
+    }
+
+    fn set_volume(&mut self, _volume: f64) {}
+
+    /// The marked places of what's open. Empty when there are none, or the engine can't say.
+    fn chapters(&self) -> Vec<Chapter> {
+        Vec::new()
+    }
 
     /// Ends playback and takes the picture away.
     fn stop(&mut self);

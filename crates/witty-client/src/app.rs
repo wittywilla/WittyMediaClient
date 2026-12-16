@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
-use witty_client_api::types::{FormFactor, Pairing, Playback};
+use witty_client_api::types::{FormFactor, Pairing, Playback, Track};
 use witty_page::{Page, Space, app_theme, stronger};
 use witty_paint::{Pictures, Pixmap, Text, Video};
-use witty_player::{Player, State, Status};
+use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Scene, Theme};
 use witty_screens::{Document, SectionItems};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
@@ -16,9 +16,14 @@ use crate::address;
 use crate::api::{Api, Window};
 use crate::artwork::{Artwork, decode};
 use crate::events::{Events, Heard};
+use crate::habits::{self, Habits, Subtitles};
 use crate::keep::{self, Kept};
 use crate::router;
-use crate::screens::{self, CANCEL, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, RETRY, REWIND};
+use crate::screens::{
+    self, CANCEL, CHOOSE, CLOSE, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, RETRY, REWIND, Row, SEEK,
+    SEEK_PARTS, SETTINGS, SHEET, Tab,
+};
+use crate::tracks::{self, Choice};
 use crate::work::Work;
 
 const ADDRESS: &str = "address";
@@ -30,7 +35,8 @@ const CONTROLS_STAY: Duration = Duration::from_secs(4);
 /// The same on every client: see "Rules every client shares" in the server's CLIENT-API.md.
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const SAVE_NOT_BEFORE: f64 = 5.0;
-const SKIP: f64 = 10.0;
+/// The speeds the sheet offers.
+const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// How often the server wants to be asked about a code.
 const ASK_EVERY: Duration = Duration::from_secs(3);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
@@ -107,8 +113,26 @@ struct Code {
     next_ask: Option<Instant>,
 }
 
+/// The sheet of audio, subtitles and speed, over the film.
+struct Sheet {
+    tab: Tab,
+    audio: Vec<Choice>,
+    subtitles: Vec<Choice>,
+    /// How far the list is scrolled, as the last scene had it.
+    scrolled: Option<f32>,
+    /// The tab just changed, so what the last scene had is another list's.
+    fresh: bool,
+}
+
 struct Film {
     item: String,
+    /// What the server says is in it, to name the engine's tracks by.
+    audio: Vec<Track>,
+    subtitles: Vec<Track>,
+    /// Whether what this device likes has been put to the film, which waits until the engine knows its tracks.
+    applied: bool,
+    speed: f64,
+    sheet: Option<Sheet>,
     /// The server's name for this playing of it, to end it by.
     playback: String,
     duration: Option<f64>,
@@ -116,6 +140,35 @@ struct Film {
     controls_until: Option<Instant>,
     saved: Instant,
     next_tick: Instant,
+}
+
+impl Film {
+    /// Whether the controls are over the picture: while they're wanted, and always when the film isn't going.
+    fn visible(&self) -> bool {
+        self.sheet.is_none() && (self.controls_until.is_some() || self.status.state != State::Playing)
+    }
+
+    fn show_controls(&mut self) {
+        self.controls_until = Some(Instant::now() + CONTROLS_STAY);
+    }
+
+    /// When to look at the player next. The clock only runs while there's one to see, and the controls' going away is
+    /// its own moment. A film that's playing with nothing over it is looked at when its place is next due to be kept,
+    /// or when it'll end, and not before.
+    fn due(&self, now: Instant) -> Instant {
+        if self.status.state != State::Playing {
+            return now + TICK;
+        }
+        if self.sheet.is_none()
+            && let Some(until) = self.controls_until
+        {
+            return (now + TICK).min(until);
+        }
+        let left = self.status.duration.map(|all| (all - self.status.position).max(0.0) / self.speed.max(0.1));
+        let end = left.map(|left| now + Duration::from_secs_f64(left.min(86_400.0) + 0.3));
+        let due = [Some(self.saved + SAVE_EVERY), end].into_iter().flatten().min().unwrap_or(now + SAVE_EVERY);
+        due.max(now + Duration::from_millis(250))
+    }
 }
 
 fn fill(player: &mut dyn Player, viewport: &Viewport) {
@@ -165,6 +218,8 @@ pub struct Client {
     /// Why there's no player, to say when someone wants to play.
     no_player: String,
     muted: bool,
+    /// What this device likes while watching, kept beside the sign-in.
+    habits: Habits,
     /// `None` until there's a window.
     viewport: Option<Viewport>,
     /// Whether this is a television, as the shell last said.
@@ -201,6 +256,7 @@ impl Client {
             no_player: player.as_ref().err().cloned().unwrap_or_default(),
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
+            habits: folder.as_deref().map(habits::load).unwrap_or_default(),
             viewport: None,
             tv: false,
             folder,
@@ -449,6 +505,13 @@ impl Client {
 
     /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
     fn back(&mut self) -> bool {
+        // The sheet goes first, and the film goes on.
+        if let Screen::Player(film) = &mut self.screen
+            && film.sheet.take().is_some()
+        {
+            film.show_controls();
+            return true;
+        }
         match &self.screen {
             Screen::Player(_) => {
                 self.save();
@@ -501,6 +564,7 @@ impl Client {
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
+                player.set_speed(self.habits.speed);
                 if let Some(viewport) = &self.viewport {
                     fill(player.as_mut(), viewport);
                 }
@@ -512,6 +576,11 @@ impl Client {
         self.screen = match opened {
             Ok(()) => Screen::Player(Film {
                 item,
+                audio: playback.audio_tracks,
+                subtitles: playback.subtitle_tracks,
+                applied: false,
+                speed: self.habits.speed,
+                sheet: None,
                 playback: playback.id,
                 duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
                 status: Status::default(),
@@ -540,17 +609,26 @@ impl Client {
 
     /// Reads the player, saves the place now and then, and hides controls nobody is using.
     fn tick(&mut self) {
-        let (Screen::Player(film), Some(player)) = (&mut self.screen, &self.player) else { return };
+        let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
         let now = Instant::now();
         if now < film.next_tick {
             return;
         }
-        film.next_tick = now + TICK;
         film.status = player.status();
         log::debug!("{:?}", film.status);
-        if film.status.state == State::Playing && film.controls_until.is_some_and(|until| until <= now) {
+        if film.status.state == State::Playing
+            && film.sheet.is_none()
+            && film.controls_until.is_some_and(|until| until <= now)
+        {
             film.controls_until = None;
         }
+        // The engine knows its tracks once it has loaded the film.
+        if !film.applied && film.status.state != State::Loading {
+            film.applied = true;
+            self.habits_apply();
+        }
+        let Screen::Player(film) = &mut self.screen else { return };
+        film.next_tick = film.due(now);
         match film.status.state {
             State::Ended => drop(self.back()),
             State::Failed => {
@@ -562,26 +640,146 @@ impl Client {
         }
     }
 
+    /// Puts what this device likes to the film: the language of its sound and subtitles. Speed went in as it opened.
+    fn habits_apply(&mut self) {
+        let (Screen::Player(film), Some(player)) = (&self.screen, &mut self.player) else { return };
+        let list = |kind: Kind, served: &[Track], player: &dyn Player| tracks::choices(served, &player.tracks(kind));
+        if let Some(language) = &self.habits.audio {
+            let audio = list(Kind::Audio, &film.audio, player.as_ref());
+            if let Some(choice) = tracks::speaking(&audio, language).filter(|choice| !choice.chosen) {
+                player.select(Kind::Audio, choice.id);
+            }
+        }
+        match &self.habits.subtitles {
+            Subtitles::Server => {}
+            Subtitles::Off => player.select(Kind::Subtitles, None),
+            Subtitles::Language(language) => {
+                let subtitles = list(Kind::Subtitles, &film.subtitles, player.as_ref());
+                if let Some(choice) = tracks::speaking(&subtitles, language).filter(|choice| !choice.chosen) {
+                    player.select(Kind::Subtitles, choice.id);
+                }
+            }
+        }
+    }
+
+    fn keep_habits(&self) {
+        if let Some(folder) = &self.folder {
+            habits::save(folder, &self.habits);
+        }
+    }
+
     fn play_pause(&mut self) {
         let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
         match film.status.state {
             State::Paused => player.play(),
             _ => player.pause(),
         }
-        film.controls_until = Some(Instant::now() + CONTROLS_STAY);
+        film.show_controls();
         film.next_tick = Instant::now() + Duration::from_millis(100);
         film.status = player.status();
         // Someone who pauses may not come back.
         self.save();
     }
 
-    fn skip(&mut self, by: f64) {
+    /// Goes on or back by a number of seconds.
+    fn step(&mut self, by: f64) {
         let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
-        let end = film.status.duration.unwrap_or(f64::MAX);
-        let to = (player.status().position + by).clamp(0.0, end);
+        let before = player.status().position;
+        player.step(by);
+        film.status.position = (before + by).clamp(0.0, film.status.duration.unwrap_or(f64::MAX));
+        film.show_controls();
+    }
+
+    /// Goes to a place on the seek bar, as a hundredth of the way.
+    fn seek_to(&mut self, part: usize) {
+        let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
+        let Some(duration) = film.status.duration.or(film.duration) else { return };
+        let to = duration * (part as f64 + 0.5) / SEEK_PARTS as f64;
         player.seek(to);
         film.status.position = to;
-        film.controls_until = Some(Instant::now() + CONTROLS_STAY);
+        film.show_controls();
+    }
+
+    fn open_sheet(&mut self) {
+        let (Screen::Player(film), Some(player)) = (&mut self.screen, &self.player) else { return };
+        film.sheet = Some(Sheet {
+            tab: Tab::Audio,
+            audio: tracks::choices(&film.audio, &player.tracks(Kind::Audio)),
+            subtitles: tracks::choices(&film.subtitles, &player.tracks(Kind::Subtitles)),
+            scrolled: None,
+            fresh: true,
+        });
+    }
+
+    fn open_tab(&mut self, tab: Tab) {
+        if let Screen::Player(Film { sheet: Some(sheet), .. }) = &mut self.screen {
+            (sheet.tab, sheet.scrolled, sheet.fresh) = (tab, None, true);
+        }
+    }
+
+    /// The lines of the sheet's list.
+    fn rows(film: &Film, sheet: &Sheet) -> Vec<Row> {
+        let row =
+            |choice: &Choice| Row { label: choice.label.clone(), chosen: choice.chosen, works: choice.id.is_some() };
+        match sheet.tab {
+            Tab::Audio => sheet.audio.iter().map(row).collect(),
+            Tab::Subtitles => {
+                let off = Row {
+                    label: "Off".into(),
+                    chosen: !sheet.subtitles.iter().any(|choice| choice.chosen),
+                    works: true,
+                };
+                std::iter::once(off).chain(sheet.subtitles.iter().map(row)).collect()
+            }
+            Tab::Speed => SPEEDS
+                .iter()
+                .map(|speed| Row {
+                    label: screens::speed_words(*speed),
+                    chosen: (film.speed - speed).abs() < 0.01,
+                    works: true,
+                })
+                .collect(),
+        }
+    }
+
+    /// Something in the sheet's list is chosen, and kept for the next film.
+    fn choose(&mut self, at: usize, ask: &mut Ask) {
+        let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
+        let Some(sheet) = &mut film.sheet else { return };
+        let told = match sheet.tab {
+            Tab::Audio => {
+                let Some(Choice { id: Some(id), language, label, .. }) = sheet.audio.get(at) else { return };
+                player.select(Kind::Audio, Some(*id));
+                if language.is_some() {
+                    self.habits.audio.clone_from(language);
+                }
+                label.clone()
+            }
+            Tab::Subtitles if at == 0 => {
+                player.select(Kind::Subtitles, None);
+                self.habits.subtitles = Subtitles::Off;
+                "Subtitles off".to_owned()
+            }
+            Tab::Subtitles => {
+                let Some(Choice { id: Some(id), language, label, .. }) = sheet.subtitles.get(at - 1) else { return };
+                player.select(Kind::Subtitles, Some(*id));
+                if let Some(language) = language {
+                    self.habits.subtitles = Subtitles::Language(language.clone());
+                }
+                label.clone()
+            }
+            Tab::Speed => {
+                let Some(speed) = SPEEDS.get(at) else { return };
+                player.set_speed(*speed);
+                (film.speed, self.habits.speed) = (*speed, *speed);
+                screens::speed_words(*speed)
+            }
+        };
+        // What the engine now says is chosen.
+        sheet.audio = tracks::choices(&film.audio, &player.tracks(Kind::Audio));
+        sheet.subtitles = tracks::choices(&film.subtitles, &player.tracks(Kind::Subtitles));
+        ask.announce(told);
+        self.keep_habits();
     }
 
     fn field(&mut self, id: NodeId) -> Option<&mut String> {
@@ -728,6 +926,13 @@ impl App for Client {
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) {
+        // Moving about the controls is using them.
+        if let Screen::Player(film) = &mut self.screen
+            && film.sheet.is_none()
+            && film.controls_until.is_some()
+        {
+            film.show_controls();
+        }
         if matches!(self.screen, Screen::Page)
             && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
         {
@@ -820,12 +1025,27 @@ impl App for Client {
                     fill(player.as_mut(), viewport);
                 }
                 let state = film.status.state;
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let (Some(sheet), Some(before)) = (&mut film.sheet, before)
+                    && !std::mem::take(&mut sheet.fresh)
+                    && before.id == NodeId::of("Player")
+                {
+                    sheet.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                let rows = film.sheet.as_ref().map(|sheet| Self::rows(film, sheet)).unwrap_or_default();
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
                     position: film.status.position,
                     duration: film.duration,
-                    controls: film.controls_until.is_some() || state != State::Playing,
+                    controls: film.visible(),
+                    back: self.habits.back,
+                    forward: self.habits.forward,
+                    sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
+                        tab: sheet.tab,
+                        rows: &rows,
+                        scrolled: sheet.scrolled,
+                    }),
                 };
                 screens::player(viewport, &self.theme, &playing)
             }
@@ -843,8 +1063,20 @@ impl App for Client {
             Action::App(PAIR) => self.pair(),
             Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),
-            Action::App(REWIND) => self.skip(-SKIP),
-            Action::App(FORWARD) => self.skip(SKIP),
+            Action::App(REWIND) => self.step(-self.habits.back),
+            Action::App(FORWARD) => self.step(self.habits.forward),
+            Action::App(SETTINGS) => self.open_sheet(),
+            Action::App(CLOSE) => drop(self.back()),
+            Action::App(SHEET) => {}
+            Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
+            Action::App(name) if name.starts_with(CHOOSE) => {
+                self.choose(screens::numbered_by(name, CHOOSE).unwrap_or(usize::MAX), ask);
+            }
+            Action::App(name) if [Tab::Audio, Tab::Subtitles, Tab::Speed].iter().any(|tab| tab.key() == name) => {
+                if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.key() == name) {
+                    self.open_tab(tab);
+                }
+            }
             Action::App("controls") => {
                 if let Screen::Player(film) = &mut self.screen {
                     let show = film.controls_until.is_none();
@@ -862,6 +1094,7 @@ impl App for Client {
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         let playing = matches!(self.screen, Screen::Player(_));
+        let sheet = matches!(&self.screen, Screen::Player(film) if film.sheet.is_some());
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. });
         match event {
             Event::Back => {
@@ -870,11 +1103,11 @@ impl App for Client {
                 }
             }
             Event::PlayPause if playing => self.play_pause(),
-            Event::Left if playing => self.skip(-SKIP),
-            Event::Right if playing => self.skip(SKIP),
-            Event::Up | Event::Down if playing => {
+            Event::Left if playing && !sheet => self.step(-self.habits.back),
+            Event::Right if playing && !sheet => self.step(self.habits.forward),
+            Event::Up | Event::Down if playing && !sheet => {
                 if let Screen::Player(film) = &mut self.screen {
-                    film.controls_until = Some(Instant::now() + CONTROLS_STAY);
+                    film.show_controls();
                 }
             }
             Event::Type(field, words) if connecting => match self.field(field) {
@@ -921,11 +1154,11 @@ impl App for Client {
             ask.redraw();
         }
         if let Screen::Player(film) = &self.screen {
-            let (before, shown) = (film.next_tick, film.controls_until.is_some());
+            let (before, shown) = (film.next_tick, film.visible());
             self.tick();
-            // With the controls away there's nothing to draw, so nothing is drawn.
+            // With the controls away, or under the sheet, there's nothing that changes, so nothing is drawn.
             let changed = match &self.screen {
-                Screen::Player(film) => film.next_tick != before && (shown || film.status.state != State::Playing),
+                Screen::Player(film) => film.next_tick != before && (shown || film.visible()),
                 _ => true,
             };
             if changed {

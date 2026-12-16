@@ -1,13 +1,30 @@
 //! The app's own screens, as scenes. Server-driven pages aren't here: the server sends those.
 
+use std::sync::OnceLock;
+
 use witty_paint::Text;
-use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
+use witty_scene::{
+    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
+    TextMeasure, TextStyle, Theme,
+};
 use witty_shell::Viewport;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
 pub const REWIND: &str = "rewind";
 pub const FORWARD: &str = "forward";
+/// Opens the sheet of audio, subtitles and speed, and closes it.
+pub const SETTINGS: &str = "settings";
+pub const CLOSE: &str = "settings/close";
+/// The sheet itself: pressing it does nothing, so that only what's outside it closes it.
+pub const SHEET: &str = "settings/sheet";
+/// The seek bar's parts, and the sheet's rows, are named by a prefix and a number.
+pub const SEEK: &str = "seek/";
+pub const CHOOSE: &str = "choose/";
+/// Where on the bar a press lands, as a count of hundredths.
+pub const SEEK_PARTS: usize = 100;
+/// The most rows a sheet's list has.
+pub const MOST_ROWS: usize = 64;
 /// Signs in with a code, with nothing to type but the address.
 pub const PAIR: &str = "pair";
 pub const CANCEL: &str = "cancel";
@@ -196,18 +213,122 @@ pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str,
     scene
 }
 
+/// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is
+/// made once.
+fn numbered(table: &'static OnceLock<Vec<&'static str>>, prefix: &str, count: usize) -> &'static [&'static str] {
+    table.get_or_init(|| (0..count).map(|at| &*Box::leak(format!("{prefix}{at}").into_boxed_str())).collect())
+}
+
+fn seek_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, SEEK, SEEK_PARTS)
+}
+
+fn choose_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, CHOOSE, MOST_ROWS)
+}
+
+/// The number in an action's name, when it starts with the prefix.
+pub fn numbered_by(name: &str, prefix: &str) -> Option<usize> {
+    name.strip_prefix(prefix)?.parse().ok()
+}
+
+/// The three pages of the sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Audio,
+    Subtitles,
+    Speed,
+}
+
+impl Tab {
+    pub const ALL: [Self; 3] = [Self::Audio, Self::Subtitles, Self::Speed];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Audio => "Audio",
+            Self::Subtitles => "Subtitles",
+            Self::Speed => "Speed",
+        }
+    }
+
+    /// What pressing its tab does.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Audio => "tab/audio",
+            Self::Subtitles => "tab/subtitles",
+            Self::Speed => "tab/speed",
+        }
+    }
+}
+
+/// One line of a list in the sheet.
+pub struct Row {
+    pub label: String,
+    pub chosen: bool,
+    /// Whether choosing it does anything.
+    pub works: bool,
+}
+
+pub struct Sheet<'a> {
+    pub tab: Tab,
+    pub rows: &'a [Row],
+    /// How far the list is scrolled. `None` for the first time, which shows what's chosen.
+    pub scrolled: Option<f32>,
+}
+
 pub struct Playing<'a> {
     pub status: &'a str,
     pub paused: bool,
     pub position: f64,
     pub duration: Option<f64>,
     pub controls: bool,
+    /// How far the buttons go, in seconds.
+    pub back: f64,
+    pub forward: f64,
+    pub sheet: Option<Sheet<'a>>,
 }
 
 pub fn clock(seconds: f64) -> String {
     let seconds = seconds.max(0.0) as u64;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
+}
+
+/// A speed in words: normal, or its number.
+pub fn speed_words(speed: f64) -> String {
+    if (speed - 1.0).abs() < 0.01 { "Normal".into() } else { format!("{speed}×") }
+}
+
+fn black(opacity: u8) -> Rgba {
+    Rgba([0, 0, 0, opacity])
+}
+
+const WHITE: Rgba = Rgba([255; 4]);
+
+/// A pill with words in it, which is how every button over the picture looks.
+struct Pill<'a> {
+    key: &'a str,
+    words: &'a str,
+    spoken: &'a str,
+    rect: Rect,
+    action: Action,
+    fill: Rgba,
+    color: Rgba,
+    focus: Option<Focus>,
+}
+
+fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
+    let Pill { key, words, spoken, rect, action, fill, color, focus } = pill;
+    let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+    let node = scene.push(key, rect, None, paint);
+    node.focus = focus;
+    node.action = Some(action);
+    node.access = Some(Access::new(Role::Button, spoken));
+    let style = TextStyle::new(size, color).bold().centered();
+    let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
+    scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
 }
 
 /// The controls over a playing video. The video itself is under the whole window.
@@ -218,8 +339,17 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     scene.background = Rgba::TRANSPARENT;
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
 
-    // Covers the picture, so a tap anywhere shows or hides the controls.
-    let node = scene.push("picture", Rect::new(0.0, 0.0, width, height), None, Paint::None);
+    // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
+    let everything = Rect::new(0.0, 0.0, width, height);
+    if let Some(sheet) = &playing.sheet {
+        let dim = Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None };
+        let node = scene.push("picture", everything, None, dim);
+        node.action = Some(Action::App(CLOSE));
+        node.access = Some(Access::new(Role::Button, "Close settings"));
+        settings(&mut scene, viewport, theme, size, sheet);
+        return scene;
+    }
+    let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
     if !playing.controls {
         return scene;
@@ -227,56 +357,225 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
 
     let left = size * 2.0 + viewport.insets.left;
     let right = width - size * 2.0 - viewport.insets.right;
-    let shade = Rect::new(0.0, height - size * 10.0, width, size * 10.0);
-    let black = |opacity: u8| Rgba([0, 0, 0, opacity]);
-    let white = Rgba([255; 4]);
+    let shade = Rect::new(0.0, height - size * 12.0, width, size * 12.0);
     let paint = Paint::Box { fill: Fill::Vertical(black(0), black(210)), radius: 0.0, border: None };
     scene.push("shade", shade, None, paint);
+    let top_shade = Rect::new(0.0, 0.0, width, size * 7.0);
+    let paint = Paint::Box { fill: Fill::Vertical(black(170), black(0)), radius: 0.0, border: None };
+    scene.push("shade/top", top_shade, None, paint);
 
-    let bottom = height - size * 2.0 - viewport.insets.bottom;
-    let button = Rect::new(left, bottom - size * 2.8, size * 6.0, size * 2.8);
-    let play = if playing.paused { "Play" } else { "Pause" };
+    let focus = |order: u32, group: Option<&str>| Some(Focus { order, group: group.map(str::to_owned) });
+    let glass = black(150);
+
+    // Back to the page on the left, and the sheet on the right.
+    let top = size * 2.0 + viewport.insets.top;
+    let wide = size * 7.0;
+    let back = Pill {
+        key: "player/back",
+        words: "Back",
+        spoken: "Back",
+        rect: Rect::new(left, top, size * 5.0, size * 2.8),
+        action: Action::Back,
+        fill: glass,
+        color: WHITE,
+        focus: focus(1, Some("player/top")),
+    };
+    pill(&mut scene, size, back);
+    let settings = Pill {
+        key: SETTINGS,
+        words: "Settings",
+        spoken: "Audio, subtitles and speed",
+        rect: Rect::new(right - wide, top, wide, size * 2.8),
+        action: Action::App(SETTINGS),
+        fill: glass,
+        color: WHITE,
+        focus: focus(2, Some("player/top")),
+    };
+    pill(&mut scene, size, settings);
+
+    // The row of buttons shrinks to fit a narrow window, and doesn't outgrow it.
     let gap = size * 0.8;
-    let small = Rect { w: size * 5.0, ..button };
-    let back_by = Rect { x: button.right() + gap, ..small };
-    let on_by = Rect { x: back_by.right() + gap, ..small };
-    let top = Rect::new(left, size * 2.0 + viewport.insets.top, small.w, button.h);
+    let unit = size.min(((right - left) - gap * 2.0) / 16.0);
+    let (play_w, step_w) = (unit * 6.0, unit * 5.0);
+    let bottom = height - size * 2.0 - viewport.insets.bottom;
+    let row = Rect::new(left, bottom - size * 2.8, play_w, size * 2.8);
+    let back_by = Rect { x: row.right() + gap, w: step_w, ..row };
+    let on_by = Rect { x: back_by.right() + gap, w: step_w, ..row };
+    let play = if playing.paused { "Play" } else { "Pause" };
+    let (back_words, back_spoken) = (format!("−{} s", playing.back), format!("Back {} seconds", playing.back));
+    let (on_words, on_spoken) = (format!("+{} s", playing.forward), format!("Forward {} seconds", playing.forward));
     let buttons = [
-        (PLAY_PAUSE, play, play, button, Action::App(PLAY_PAUSE), theme.accent, theme.on_accent),
-        (REWIND, "−10 s", "Back 10 seconds", back_by, Action::App(REWIND), black(150), white),
-        (FORWARD, "+10 s", "Forward 10 seconds", on_by, Action::App(FORWARD), black(150), white),
-        ("player/back", "Back", "Back", top, Action::Back, black(150), white),
+        Pill {
+            key: PLAY_PAUSE,
+            words: play,
+            spoken: play,
+            rect: row,
+            action: Action::App(PLAY_PAUSE),
+            fill: theme.accent,
+            color: theme.on_accent,
+            focus: focus(4, Some("player/row")),
+        },
+        Pill {
+            key: REWIND,
+            words: &back_words,
+            spoken: &back_spoken,
+            rect: back_by,
+            action: Action::App(REWIND),
+            fill: glass,
+            color: WHITE,
+            focus: focus(5, Some("player/row")),
+        },
+        Pill {
+            key: FORWARD,
+            words: &on_words,
+            spoken: &on_spoken,
+            rect: on_by,
+            action: Action::App(FORWARD),
+            fill: glass,
+            color: WHITE,
+            focus: focus(6, Some("player/row")),
+        },
     ];
-    for (order, (key, words, spoken, rect, action, fill, color)) in (1..).zip(buttons) {
-        let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
-        let node = scene.push(key, rect, None, paint);
-        // Left and right move along the row, and up goes to Back.
-        let group = (action != Action::Back).then(|| "player/row".to_owned());
-        node.focus = Some(Focus { order, group });
-        node.action = Some(action);
-        node.access = Some(Access::new(Role::Button, spoken));
-        let style = TextStyle::new(size, color).bold().centered();
-        let inside = Rect::new(rect.x, rect.y + size * 0.75, rect.w, size * 1.3);
-        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
+    for button in buttons {
+        pill(&mut scene, unit.min(size), button);
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
 
-    let time = match playing.duration {
-        Some(duration) => format!("{} / {}", clock(playing.position), clock(duration)),
-        None => clock(playing.position),
+    // The seek bar, with the time gone on its left and what's left on its right.
+    let line = row.y - size * 3.6;
+    let half = (right - left) / 2.0;
+    let elapsed = match playing.duration {
+        Some(_) => clock(playing.position),
+        None => format!("{}   {}", clock(playing.position), playing.status).trim_end().to_owned(),
     };
-    let time = if playing.status.is_empty() { time } else { format!("{time}   {}", playing.status) };
-    let inside = Rect::new(left, button.y - size * 3.6, right - left, size * 1.3);
-    let paint = Paint::Text { text: time.clone(), style: TextStyle::new(size, white) };
-    scene.push("time", inside, None, paint).access = Some(Access::new(Role::Text, time));
-
-    let track = Rect::new(left, button.y - size * 1.6, right - left, 6.0);
-    let done = playing.duration.filter(|duration| *duration > 0.0).map_or(0.0, |all| playing.position / all);
-    let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
-    scene.push("track", track, None, line(white.with_opacity(0.35)));
-    let done = Rect { w: track.w * done.clamp(0.0, 1.0) as f32, ..track };
-    if done.w > 6.0 {
-        scene.push("done", done, None, line(theme.accent));
+    let paint = Paint::Text { text: elapsed.clone(), style: TextStyle::new(size, WHITE) };
+    scene.push("time", Rect::new(left, line, half, size * 1.3), None, paint).access =
+        Some(Access::new(Role::Text, elapsed));
+    let track = Rect::new(left, row.y - size * 1.6, right - left, 6.0);
+    if let Some(duration) = playing.duration.filter(|duration| *duration > 0.0) {
+        let left_over = format!("−{}", clock(duration - playing.position));
+        let mut style = TextStyle::new(size, WHITE);
+        style.align = Align::Right;
+        let paint = Paint::Text { text: left_over.clone(), style };
+        scene.push("remaining", Rect::new(left + half, line, half, size * 1.3), None, paint).access =
+            Some(Access::new(Role::Text, format!("{left_over} left")));
+        let said = format!("{} of {}", clock(playing.position), clock(duration));
+        seek_bar(&mut scene, theme, track, (playing.position / duration).clamp(0.0, 1.0) as f32, said, size);
+    } else {
+        let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 3.0, border: None };
+        scene.push("track", track, None, paint);
     }
     scene
+}
+
+/// The bar, a knob on it, and a hundred parts to press, because a press says only what it hit.
+fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: String, size: f32) {
+    let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
+    scene.push("track", track, None, line(WHITE.with_opacity(0.35)));
+    let played = Rect { w: track.w * done, ..track };
+    if played.w > 6.0 {
+        scene.push("done", played, None, line(theme.accent));
+    }
+    let knob = size * 1.1;
+    let at = Rect::new(track.x + track.w * done - knob / 2.0, track.y + track.h / 2.0 - knob / 2.0, knob, knob);
+    scene.push("knob", at, None, Paint::Box { fill: Fill::Solid(WHITE), radius: knob / 2.0, border: None });
+
+    // Tall enough to hit with a finger, and the one thing here that left and right step along, so that it's a stop of
+    // its own and not part of a row.
+    let hit = Rect::new(track.x - knob / 2.0, track.y + track.h / 2.0 - size * 1.2, track.w + knob, size * 2.4);
+    let node = scene.push("seek", hit, None, Paint::None);
+    node.focus = Some(Focus { order: 3, group: None });
+    node.action = Some(Action::App("controls"));
+    node.access = Some(Access::new(Role::Slider, "Seek").value(said));
+    let part = track.w / SEEK_PARTS as f32;
+    for (at, name) in seek_names().iter().enumerate() {
+        let rect = Rect::new(track.x + part * at as f32, hit.y, part, hit.h);
+        scene.push(name, rect, None, Paint::None).action = Some(Action::App(name));
+    }
+}
+
+/// Audio, subtitles and speed, in a panel down the right, with the film still going behind it.
+fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sheet: &Sheet<'_>) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let margin = size;
+    let panel_w = (size * 24.0).min(width - inset.left - inset.right - margin * 2.0);
+    let panel = Rect::new(
+        width - inset.right - margin - panel_w,
+        inset.top + margin,
+        panel_w,
+        height - inset.top - inset.bottom - margin * 2.0,
+    );
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let node = scene.push("sheet", panel, None, paint);
+    node.action = Some(Action::App(SHEET));
+    node.access = Some(Access::new(Role::Group, "Playback settings"));
+
+    let pad = size;
+    let inner = Rect::new(panel.x + pad, panel.y + pad, panel.w - pad * 2.0, panel.h - pad * 2.0);
+    // Tabs share the width, in a row that left and right move along.
+    let tab_h = size * 2.8;
+    let each = (inner.w - size * 0.5 * 2.0) / 3.0;
+    for (at, tab) in Tab::ALL.into_iter().enumerate() {
+        let rect = Rect::new(inner.x + at as f32 * (each + size * 0.5), inner.y, each, tab_h);
+        let on = tab == sheet.tab;
+        let (fill, color) = if on { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: tab_h / 2.0, border: Some((1.0, theme.border)) };
+        let node = scene.push(tab.key(), rect, None, paint);
+        node.focus = Some(Focus { order: at as u32 + 1, group: Some("sheet/tabs".into()) });
+        node.action = Some(Action::App(tab.key()));
+        let access = Access::new(Role::Tab, tab.label());
+        node.access = Some(if on { access.value("selected") } else { access });
+        let style = TextStyle::new(size * 0.95, color).bold().centered();
+        let inside = Rect::new(rect.x, rect.y + (tab_h - size * 1.3) / 2.0, rect.w, size * 1.3);
+        scene.push(&format!("{}/label", tab.key()), inside, None, Paint::Text { text: tab.label().into(), style });
+    }
+
+    // The list scrolls when it's longer than the panel.
+    let list = Rect::new(inner.x, inner.y + tab_h + size, inner.w, inner.bottom() - inner.y - tab_h - size);
+    let rows = &sheet.rows[..sheet.rows.len().min(MOST_ROWS)];
+    let (row_h, between) = (size * 2.8, size * 0.4);
+    let pitch = row_h + between;
+    let content = (rows.len() as f32 * pitch).max(list.h.min(pitch));
+    let most = (content - list.h).max(0.0);
+    let chosen = rows.iter().position(|row| row.chosen).unwrap_or(0);
+    let offset = sheet.scrolled.unwrap_or((chosen as f32 * pitch - pitch).max(0.0)).clamp(0.0, most);
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("sheet/list"),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content,
+        offset,
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    if rows.is_empty() {
+        let words = "Nothing here to choose from.";
+        let style = TextStyle::new(size, theme.text_secondary).lines(2);
+        let rect = Rect::new(0.0, 0.0, list.w, size * 3.0);
+        scene.push("sheet/none", rect, scroller, Paint::Text { text: words.into(), style }).access =
+            Some(Access::new(Role::Text, words));
+    }
+    let names = choose_names();
+    for (at, row) in rows.iter().enumerate() {
+        let rect = Rect::new(0.0, at as f32 * pitch, list.w, row_h);
+        let (fill, color) = match (row.chosen, row.works) {
+            (true, _) => (theme.accent, theme.on_accent),
+            (false, true) => (theme.background, theme.text),
+            (false, false) => (theme.background, theme.text_secondary),
+        };
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.6, border: Some((1.0, theme.border)) };
+        let node = scene.push(names[at], rect, scroller, paint);
+        node.focus = Some(Focus { order: 10 + at as u32, group: None });
+        node.action = row.works.then_some(Action::App(names[at]));
+        let access = Access::new(Role::Button, row.label.as_str());
+        node.access = Some(if row.chosen { access.value("selected") } else { access });
+        let style = TextStyle::new(size, color).bold();
+        let inside = Rect::new(rect.x + size, rect.y + (row_h - size * 1.3) / 2.0, rect.w - size * 2.0, size * 1.3);
+        scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
+    }
+    scene.default_focus = Some(NodeId::of(rows.get(chosen).map_or(Tab::Audio.key(), |_| names[chosen])));
 }

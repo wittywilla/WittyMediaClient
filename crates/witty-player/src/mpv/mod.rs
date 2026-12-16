@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 use raw_window_handle::RawWindowHandle;
 
 use self::api::{Api, EndFile, Event, Handle, Param, RenderContext};
-use crate::{Frame, Player, State, Status};
+use crate::{Chapter, Frame, Kind, Player, State, Status, Track};
 
 /// Set for every film. `vo=libmpv` is the render API; hardware decoding stays on, and copies back to memory.
 const OPTIONS: &[(&str, &str)] = &[
@@ -183,6 +183,52 @@ impl Session {
         unsafe { (self.api.get_property)(self.handle, name.as_ptr(), format, into) >= 0 }
     }
 
+    /// A property as text, which is how mpv gives the parts of its lists.
+    fn text(&self, name: &str) -> Option<String> {
+        let name = CString::new(name).ok()?;
+        // SAFETY: a C string that outlives the call.
+        let raw = unsafe { (self.api.get_property_string)(self.handle, name.as_ptr()) };
+        if raw.is_null() {
+            return None;
+        }
+        // SAFETY: non-null, so a C string, which is ours to give back.
+        let text = unsafe { std::ffi::CStr::from_ptr(raw) }.to_string_lossy().into_owned();
+        // SAFETY: it came from mpv, and nothing holds it any more.
+        unsafe { (self.api.free)(raw.cast()) };
+        Some(text)
+    }
+
+    fn count(&self, list: &str) -> usize {
+        self.text(&format!("{list}/count")).and_then(|count| count.parse().ok()).unwrap_or(0)
+    }
+
+    /// The tracks of one kind, `audio` or `sub`.
+    fn tracks(&self, kind: &str) -> Vec<Track> {
+        let known = |text: Option<String>| text.filter(|text| !text.is_empty());
+        (0..self.count("track-list"))
+            .filter_map(|at| {
+                let of = |name: &str| self.text(&format!("track-list/{at}/{name}"));
+                (of("type")? == kind).then_some(())?;
+                Some(Track {
+                    id: of("id")?.parse().ok()?,
+                    language: known(of("lang")),
+                    title: known(of("title")),
+                    selected: of("selected")? == "yes",
+                })
+            })
+            .collect()
+    }
+
+    fn chapters(&self) -> Vec<Chapter> {
+        (0..self.count("chapter-list"))
+            .filter_map(|at| {
+                let of = |name: &str| self.text(&format!("chapter-list/{at}/{name}"));
+                let title = of("title").filter(|title| !title.is_empty());
+                Some(Chapter { title, start: of("time")?.parse().ok()? })
+            })
+            .collect()
+    }
+
     /// Takes what mpv has said since the last time.
     fn listen(&self) {
         loop {
@@ -254,6 +300,8 @@ pub struct Mpv {
     shared: Arc<Shared>,
     session: Option<Session>,
     muted: bool,
+    speed: f64,
+    volume: f64,
     /// Options added after the usual ones. Tests use this to leave audio out altogether.
     extra: Vec<(&'static str, &'static str)>,
     /// The size of picture the window wants, in pixels.
@@ -277,6 +325,8 @@ impl Mpv {
             shared: Arc::default(),
             session: None,
             muted: false,
+            speed: 1.0,
+            volume: 1.0,
             extra: extra.to_vec(),
             size: (1, 1),
             drawn: (0, 0),
@@ -332,6 +382,9 @@ impl Player for Mpv {
         let mut options: Vec<(&str, &str)> = OPTIONS.to_vec();
         options.push(("mute", if self.muted { "yes" } else { "no" }));
         options.push(("start", &begin));
+        let (speed, volume) = (format!("{:.2}", self.speed), format!("{:.0}", self.volume * 100.0));
+        options.push(("speed", &speed));
+        options.push(("volume", &volume));
         options.extend(self.extra.iter().copied());
         let api = match &self.api {
             Some(api) => api.clone(),
@@ -374,6 +427,52 @@ impl Player for Mpv {
         if let Some(session) = &self.session {
             drop(session.property("mute", if muted { "yes" } else { "no" }));
         }
+    }
+
+    fn tracks(&self, kind: Kind) -> Vec<Track> {
+        let kind = match kind {
+            Kind::Audio => "audio",
+            Kind::Subtitles => "sub",
+        };
+        self.session.as_ref().map(|session| session.tracks(kind)).unwrap_or_default()
+    }
+
+    fn select(&mut self, kind: Kind, track: Option<i64>) {
+        let Some(session) = &self.session else { return };
+        let (name, none) = match kind {
+            Kind::Audio => ("aid", "auto"),
+            Kind::Subtitles => ("sid", "no"),
+        };
+        let track = track.map_or_else(|| none.to_owned(), |id| id.to_string());
+        if let Err(error) = session.property(name, &track) {
+            log::debug!("mpv didn't choose {name} {track}: {error}");
+        }
+    }
+
+    fn speed(&self) -> f64 {
+        self.session.as_ref().and_then(|session| session.double("speed")).unwrap_or(self.speed)
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        self.speed = crate::within(speed);
+        if let Some(session) = &self.session {
+            drop(session.property("speed", &format!("{:.2}", self.speed)));
+        }
+    }
+
+    fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    fn set_volume(&mut self, volume: f64) {
+        self.volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        if let Some(session) = &self.session {
+            drop(session.property("volume", &format!("{:.0}", self.volume * 100.0)));
+        }
+    }
+
+    fn chapters(&self) -> Vec<Chapter> {
+        self.session.as_ref().map(Session::chapters).unwrap_or_default()
     }
 
     fn stop(&mut self) {
@@ -489,6 +588,74 @@ mod tests {
         }
         player.stop();
         assert!(player.frame().is_none());
+    }
+
+    #[test]
+    fn speed_and_volume_are_kept_and_held_in_range() {
+        if let Err(reason) = Api::load() {
+            return println!("libmpv can't be loaded here, so nothing was played: {reason}");
+        }
+        // Set before anything is open, and then carried into it.
+        let mut player = Mpv::with(&[("ao", "null")]);
+        player.set_speed(1.5);
+        player.set_volume(0.25);
+        player.open("av://lavfi:testsrc=duration=30:size=64x48:rate=25", 0.0).unwrap();
+        wait("it to load", || {
+            player.frame();
+            player.status().state == State::Playing
+        });
+        assert_eq!(player.speed(), 1.5);
+        let volume = player.session.as_ref().and_then(|session| session.double("volume")).unwrap();
+        assert!((volume - 25.0).abs() < 0.5, "volume {volume}");
+
+        // Changed while it plays.
+        player.set_speed(0.5);
+        assert_eq!(player.speed(), 0.5);
+        player.set_speed(8.0);
+        assert_eq!(player.speed(), 2.0, "faster than the controls offer");
+        player.set_speed(f64::NAN);
+        assert_eq!(player.speed(), 1.0);
+        player.set_volume(0.8);
+        let volume = player.session.as_ref().and_then(|session| session.double("volume")).unwrap();
+        assert!((volume - 80.0).abs() < 0.5, "volume {volume}");
+        player.mute(true);
+        assert_eq!(player.session.as_ref().and_then(|session| session.flag("mute")), Some(true));
+        // Muting leaves the volume where it was.
+        assert_eq!(player.volume(), 0.8);
+
+        // Stepping moves from where it is, and never before the start.
+        player.step(-100.0);
+        wait("the step", || {
+            player.frame();
+            player.status().position < 2.0
+        });
+    }
+
+    #[test]
+    fn tracks_are_listed_and_chosen() {
+        if let Err(reason) = Api::load() {
+            return println!("libmpv can't be loaded here, so nothing was played: {reason}");
+        }
+        let mut player = Mpv::with(&[("ao", "null")]);
+        // One picture and two sounds, all made up, and none of them heard.
+        let graph = "testsrc=duration=30:size=64x48:rate=25[out0];sine=duration=30[out1];sine=f=880:duration=30[out2]";
+        player.open(&format!("av://lavfi:{graph}"), 0.0).unwrap();
+        wait("it to load", || {
+            player.frame();
+            player.status().state == State::Playing
+        });
+        let audio = player.tracks(Kind::Audio);
+        if audio.len() < 2 {
+            return println!("This mpv made {} sounds from the test graph, so choosing wasn't checked.", audio.len());
+        }
+        assert!(player.tracks(Kind::Subtitles).is_empty());
+        assert_eq!(audio.iter().filter(|track| track.selected).count(), 1);
+        let other = audio.iter().find(|track| !track.selected).unwrap().id;
+        player.select(Kind::Audio, Some(other));
+        let now = player.tracks(Kind::Audio);
+        assert!(now.iter().find(|track| track.id == other).unwrap().selected);
+        // Nothing is marked in this film.
+        assert!(player.chapters().is_empty());
     }
 
     #[test]

@@ -244,6 +244,39 @@ Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, 
 Tests never make a sound: the player's test opens a generated test pattern with `ao=null`. It plays it, and needs libmpv:
 CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so and passes.
 
+### The player's controls, tracks and what's kept
+
+`Player` also does what the controls need, each method with a default that does nothing, so an engine says only what it
+can: `step` (go on or back by seconds), `tracks` and `select` (sound and subtitles, as the engine numbers them), `speed`
+and `set_speed` (0.5 to 2, held in range by the engine), `volume` and `set_volume` (0 to 1, apart from `mute`) and
+`chapters`. Each engine keeps it small: libmpv reads `track-list`, `chapter-list` and sets `aid`, `sid`, `speed`,
+`volume`; AVPlayer uses the asset's media selection groups and `defaultRate`; Android's MediaPlayer uses `getTrackInfo`,
+`selectTrack` and `PlaybackParams`.
+
+**The server names the tracks, the engine switches them.** The playback answer lists the sound and subtitle tracks, with
+language, channels and forced. The app shows those, in words ("English · 5.1"), and matches each to the engine's track
+at the same place when both have as many, and else by language. A track the engine has no match for isn't offered, as it
+would do nothing. Where the server lists none, the engine's own list is used. Nothing here asks the server for another
+stream, so a transcode that only holds one sound track offers only that one; choosing another track of it needs a new
+playback, which is not built.
+
+**The screen.** Back and a Settings button at the top, a seek bar with the time and what's left, and Play or Pause,
+back 10 s and on 30 s below it (the steps can be changed in the kept file). Left and right step when the controls are
+away, and on the seek bar. The bar is a hundred parts that can be pressed, because a press says what it hit and not
+where; there's no dragging yet. Settings is a sheet with Audio, Subtitles (Off first) and Speed, and a list that scrolls.
+It, the buttons and the bar are all stops for focus, so a remote, keyboard, touch and mouse each reach them, and Back
+closes the sheet before it leaves the film. They look the same on every system, as they're one scene.
+
+**Idle.** The controls go after 4 s of playing with no input, and any press, tap or move of focus brings them back. The
+clock ticks once a second only while they're shown. Hidden, or under the sheet, the app is woken only when the film's
+place is next due to be kept (every 10 s) or when it will end, and nothing is redrawn.
+
+**What's kept.** `playing.json`, beside the sign-in and in the same folder: the language of the sound, the language of
+subtitles or off, the speed, and the two steps. Speed goes to the engine as the film opens; the languages once the
+engine says it has loaded and knows its tracks. When someone never chose, the server's choice stands. Tested with the
+made-up server and a player that says it has two sounds and two subtitles; the libmpv test sets speed and volume, and
+lists two sounds when this libmpv can make them from a test graph.
+
 ### Everything else that plays
 
 | | How |
@@ -563,6 +596,7 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Server API | v2, through `witty-client-api`. Only tried on the made-up server: the real one doesn't answer pages or playback yet |
 | Live events | `GET /api/v2/events` on a thread of its own, started at sign-in and stopped at sign-out. It blocks on the socket, with a read timeout of 46 s (the server sends a line every 30 s), and reconnects from the last event after a pause of 1 s doubling to 30 s. `resync`, `libraries`, `me` and `server` mark every kept page out of date: the one on screen is asked for again now, the others when they're shown, each keeping its scroll and focus as a page that is replaced does. `accounts` and `tasks` are logged at debug. A 401 goes to the sign-in screen. Tested against the made-up server, which pushes events, drops the stream and revokes the sign-in |
 | Staying signed in | Kept between starts and checked with `me`: see [Staying signed in](#staying-signed-in). Tested with a folder of its own. There's no Sign out button, as Home is the server's page and has no place for one: `Client::sign_out` is what a later screen will call. Android's folder and the other systems' folders are written from the docs of each, and **haven't been run** |
+| Player controls | Play and pause, steps back and on, a seek bar with time and time left, and a sheet for sound, subtitles and speed, kept per device: see [The player's controls, tracks and what's kept](#the-players-controls-tracks-and-whats-kept). Tested on the made-up server with a player that makes no sound. libmpv's own test (speed, volume, tracks) **has only been written, not run, as no libmpv was on the machine**. AVPlayer's and Android's track switching compile but **haven't been tried on a device**. Android's MediaPlayer lists and chooses sounds, and doesn't draw subtitle tracks. Chapters are read, and not shown yet. No volume control on the screen |
 | Not started | The server's theme, the main menu and frame, pages that open as a layer, the app's own screens for routes such as settings |
 | Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles aren't headings yet: asked of WittyScreens |
 | System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)): text size and contrast reach WittyScreens' window and theme and the app's own screens, bold text reaches the text shaper. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates yet for reduce motion to stop |

@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 
 use android_activity::AndroidApp;
 use jni::errors::Result as Jni;
-use jni::objects::{Global, JObject, JValue};
+use jni::objects::{Global, JObject, JObjectArray, JString, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 use raw_window_handle::RawWindowHandle;
 
-use crate::{Player, State, Status};
+use crate::{Kind, Player, State, Status, Track};
 
 /// How often the player is asked how far it is.
 const ASK: Duration = Duration::from_millis(200);
@@ -27,18 +27,31 @@ enum Order {
     Play,
     Pause,
     Seek(f64),
-    Mute(bool),
+    /// Whether it's silent, and how loud it is otherwise.
+    Sound(bool, f64),
+    Speed(f64),
+    Select(Kind, Option<i64>),
+}
+
+/// What the film has, which its thread reads from Android once it's ready.
+#[derive(Default)]
+struct Tracks {
+    audio: Vec<Track>,
+    subtitles: Vec<Track>,
 }
 
 /// One opened film. Its thread ends when this is dropped, and takes the view away.
 struct Film {
     orders: Sender<Order>,
     status: Arc<Mutex<Status>>,
+    tracks: Arc<Mutex<Tracks>>,
 }
 
 pub struct Android {
     app: AndroidApp,
     muted: bool,
+    volume: f64,
+    speed: f64,
     /// Where the picture goes, in pixels.
     size: Arc<Mutex<(f64, f64)>>,
     film: Option<Film>,
@@ -46,7 +59,7 @@ pub struct Android {
 
 impl Android {
     pub fn new(app: AndroidApp) -> Self {
-        Self { app, muted: false, size: Arc::default(), film: None }
+        Self { app, muted: false, volume: 1.0, speed: 1.0, size: Arc::default(), film: None }
     }
 
     fn order(&self, order: Order) {
@@ -175,9 +188,80 @@ fn number(env: &mut Env, player: &JObject, name: &'static jni::strings::JNIStr) 
     env.call_method(player, name, jni_sig!("()I"), &[])?.i()
 }
 
-fn mute(env: &mut Env, player: &JObject, muted: bool) -> Jni<()> {
-    let volume = JValue::Float(if muted { 0.0 } else { 1.0 });
+fn sound(env: &mut Env, player: &JObject, muted: bool, volume: f64) -> Jni<()> {
+    let volume = JValue::Float(if muted { 0.0 } else { volume as f32 });
     env.call_method(player, jni_str!("setVolume"), jni_sig!("(FF)V"), &[volume, volume])?;
+    Ok(())
+}
+
+/// Plays faster or slower, without changing the pitch.
+fn speed(env: &mut Env, player: &JObject, speed: f64) -> Jni<()> {
+    let params = env.new_object(jni_str!("android/media/PlaybackParams"), jni_sig!("()V"), &[])?;
+    let args = [JValue::Float(speed as f32)];
+    let signature = jni_sig!("(F)Landroid/media/PlaybackParams;");
+    env.call_method(&params, jni_str!("setSpeed"), signature, &args)?;
+    let args = [JValue::Object(&params)];
+    env.call_method(player, jni_str!("setPlaybackParams"), jni_sig!("(Landroid/media/PlaybackParams;)V"), &args)?;
+    Ok(())
+}
+
+/// `MediaPlayer.TrackInfo`'s own numbers for the kinds of track.
+const AUDIO: i32 = 2;
+const TIMED_TEXT: i32 = 3;
+const SUBTITLE: i32 = 4;
+
+/// The sound and subtitle tracks, each with the number Android selects it by.
+fn list(env: &mut Env, player: &JObject) -> Jni<Tracks> {
+    let signature = jni_sig!("()[Landroid/media/MediaPlayer$TrackInfo;");
+    let infos = env.call_method(player, jni_str!("getTrackInfo"), signature, &[])?.l()?;
+    if infos.is_null() {
+        return Ok(Tracks::default());
+    }
+    let infos = JObjectArray::<JObject>::cast_local(env, infos)?;
+    let mut tracks = Tracks::default();
+    for at in 0..infos.len(env)? {
+        let info = infos.get_element(env, at)?;
+        let of = env.call_method(&info, jni_str!("getTrackType"), jni_sig!("()I"), &[])?.i()?;
+        let kind = match of {
+            AUDIO => Kind::Audio,
+            TIMED_TEXT | SUBTITLE => Kind::Subtitles,
+            _ => continue,
+        };
+        let language = env.call_method(&info, jni_str!("getLanguage"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+        let language = if language.is_null() {
+            None
+        } else {
+            let language = env.cast_local::<JString>(language)?;
+            Some(language.try_to_string(env)?).filter(|tag| !tag.is_empty() && tag != "und")
+        };
+        let chosen =
+            env.call_method(player, jni_str!("getSelectedTrack"), jni_sig!("(I)I"), &[JValue::Int(of)])?.i()?;
+        let track = Track { id: at as i64, language, title: None, selected: chosen == at as i32 };
+        match kind {
+            Kind::Audio => tracks.audio.push(track),
+            Kind::Subtitles => tracks.subtitles.push(track),
+        }
+    }
+    Ok(tracks)
+}
+
+/// Chooses a track by its number, or takes subtitles away.
+fn choose(env: &mut Env, player: &JObject, kind: Kind, track: Option<i64>, listed: &Tracks) -> Jni<()> {
+    let tracks = if kind == Kind::Audio { &listed.audio } else { &listed.subtitles };
+    match track {
+        Some(id) if tracks.iter().any(|track| track.id == id) => {
+            let args = [JValue::Int(id as i32)];
+            env.call_method(player, jni_str!("selectTrack"), jni_sig!("(I)V"), &args)?;
+        }
+        None if kind == Kind::Subtitles => {
+            for track in tracks.iter().filter(|track| track.selected) {
+                let args = [JValue::Int(track.id as i32)];
+                env.call_method(player, jni_str!("deselectTrack"), jni_sig!("(I)V"), &args)?;
+            }
+        }
+        // The film's own sound is what it started with, and Android has no way to ask for it again.
+        _ => {}
+    }
     Ok(())
 }
 
@@ -192,6 +276,9 @@ struct Opening {
     url: String,
     start: f64,
     muted: bool,
+    volume: f64,
+    speed: f64,
+    tracks: Arc<Mutex<Tracks>>,
     size: Arc<Mutex<(f64, f64)>>,
     status: Arc<Mutex<Status>>,
     orders: Receiver<Order>,
@@ -223,13 +310,23 @@ impl Opening {
         if !give_surface(env, view, player)? {
             log::warn!("Android made no view for the video");
         }
-        mute(env, player, self.muted)?;
+        sound(env, player, self.muted, self.volume)?;
         // Slow, as it asks the server. That's why this has a thread of its own.
         env.call_method(player, jni_str!("prepare"), jni_sig!("()V"), &[])?;
         if self.start > 0.0 {
             seek(env, player, self.start)?;
         }
+        // Some of what Android has can't be listed, and that's no reason to stop the film.
+        let listed = list(env, player).unwrap_or_else(|error| {
+            env.exception_clear();
+            log::warn!("Android wouldn't list the tracks: {error}");
+            Tracks::default()
+        });
         env.call_method(player, jni_str!("start"), jni_sig!("()V"), &[])?;
+        if (self.speed - 1.0).abs() > f64::EPSILON && speed(env, player, self.speed).is_err() {
+            env.exception_clear();
+        }
+        *lock(&self.tracks) = listed;
 
         let film = (number(env, player, jni_str!("getVideoWidth"))?, number(env, player, jni_str!("getVideoHeight"))?);
         let duration = Some(f64::from(number(env, player, jni_str!("getDuration"))?) / 1000.0).filter(|all| *all > 0.0);
@@ -271,7 +368,28 @@ impl Opening {
                     last = to;
                     seek(env, player, to)?;
                 }
-                Ok(Order::Mute(muted)) => mute(env, player, muted)?,
+                Ok(Order::Sound(muted, volume)) => sound(env, player, muted, volume)?,
+                Ok(Order::Speed(to)) => {
+                    // A speed some phones refuse is no reason to stop the film.
+                    if speed(env, player, to).is_err() {
+                        env.exception_clear();
+                    }
+                    // Setting it can start what was paused.
+                    if !wants {
+                        env.call_method(player, jni_str!("pause"), jni_sig!("()V"), &[])?;
+                    }
+                }
+                Ok(Order::Select(kind, track)) => {
+                    let mut listed = lock(&self.tracks);
+                    if choose(env, player, kind, track, &listed).is_err() {
+                        env.exception_clear();
+                    }
+                    // What Android now says is chosen.
+                    match list(env, player) {
+                        Ok(now) => *listed = now,
+                        Err(_) => env.exception_clear(),
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             }
@@ -307,17 +425,21 @@ impl Player for Android {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         let (orders, receiver) = channel();
         let status = Arc::new(Mutex::new(Status::default()));
+        let tracks = Arc::new(Mutex::new(Tracks::default()));
         let opening = Opening {
             app: self.app.clone(),
             url: url.to_owned(),
             start,
             muted: self.muted,
+            volume: self.volume,
+            speed: self.speed,
+            tracks: tracks.clone(),
             size: self.size.clone(),
             status: status.clone(),
             orders: receiver,
         };
         std::thread::spawn(move || opening.run());
-        self.film = Some(Film { orders, status });
+        self.film = Some(Film { orders, status, tracks });
         Ok(())
     }
 
@@ -339,7 +461,38 @@ impl Player for Android {
 
     fn mute(&mut self, muted: bool) {
         self.muted = muted;
-        self.order(Order::Mute(muted));
+        self.order(Order::Sound(muted, self.volume));
+    }
+
+    fn tracks(&self, kind: Kind) -> Vec<Track> {
+        let Some(film) = &self.film else { return Vec::new() };
+        let tracks = lock(&film.tracks);
+        match kind {
+            Kind::Audio => tracks.audio.clone(),
+            Kind::Subtitles => tracks.subtitles.clone(),
+        }
+    }
+
+    fn select(&mut self, kind: Kind, track: Option<i64>) {
+        self.order(Order::Select(kind, track));
+    }
+
+    fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    fn set_speed(&mut self, speed: f64) {
+        self.speed = crate::within(speed);
+        self.order(Order::Speed(self.speed));
+    }
+
+    fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    fn set_volume(&mut self, volume: f64) {
+        self.volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
+        self.order(Order::Sound(self.muted, self.volume));
     }
 
     fn stop(&mut self) {
