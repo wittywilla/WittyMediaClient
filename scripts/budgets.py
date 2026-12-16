@@ -72,11 +72,13 @@ def measure(folder, keys, log, server_log):
                 "WITTY_NAME": "Sam",
                 "WITTY_PASSWORD": "made-up-password",
                 "WITTY_MUTE": "1",
+                # A folder of its own, so a run never reads or keeps a real sign-in.
+                "WITTY_DATA": tempfile.mkdtemp(prefix="witty-budgets-"),
                 "RUST_LOG": "warn,witty_shell=debug,witty_client=info",
             },
         )
         found = {"Start to first picture (ms)": int(wait_for(log, r"First frame after (\d+) ms")[1])}
-        wait_for(log, "Home is here")
+        wait_for(log, r"\S+ is here")
         time.sleep(10)
         found["Memory on Home, idle (MB)"] = int(ps(client.pid, "rss")) / 1024
         before = frames(log), cpu_seconds(client.pid)
