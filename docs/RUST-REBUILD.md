@@ -87,9 +87,11 @@ function**, so the picture is the same. Tests draw this way too.
 witty-client      the app: screens, navigation, sign-in, the queue, settings
   ├─ witty-shell     window, input, focus, accessibility, when to draw
   │    └─ witty-paint    scene → pixels, on the GPU or in memory
-  ├─ witty-screens      page → scene (SDUI SDK, from the WittyModule repository)
+  ├─ witty-page      page → scene, and a row's items as they're needed
+  │    └─ witty-screens  lays pages out (SDUI SDK, from the WittyModule repository)
   ├─ witty-player    one interface, two engines, subtitles, audio focus
   └─ witty-client-api  typed calls (from the WittyMediaServer repository)
+witty-text        fonts, and measuring and shaping words
 witty-scene       what a screen is: the types all of the above share
 witty-mock-server a made-up server for tests, with made-up titles
 ```
@@ -98,11 +100,20 @@ witty-mock-server a made-up server for tests, with made-up titles
 |---|---|
 | `witty-scene` | GPUs, windows, the network. Plain data, so any tool can make or check one |
 | `witty-paint` | Windows and input. The SDUI previewer and Studio draw with it |
+| `witty-text` | Windows and GPUs, so the SDUI editor can measure words the way the app does |
+| `witty-page` | The server. It says which addresses it needs, and is given the answers |
 | `witty-shell` | The server, pages and playback. Studio uses it for its window |
 | `witty-player` | Pages. It's given an address and a surface |
 
-`witty-scene` holds a stand-in for `witty-screens` until that crate is pushed. The boundary was agreed with the SDUI SDK
-session in both directions.
+`witty-screens` and `witty-client-api` come from their own repositories, at one commit each, set in `Cargo.toml`. The
+boundary was agreed with the SDUI SDK session in both directions.
+
+**A module's own views** hold no sign-in. A view asks the app over a message port (JSON-RPC, `view-bridge.json` in
+WittyModule), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
+web view, so it says the view isn't available there.
+
+**Signing in with a code** uses the server's pairings: the app shows a code, and asks every 3 seconds whether someone
+signed in elsewhere has approved it.
 
 **Threads.** The window thread draws and handles input, and never waits for anything. Network, picture decoding and files
 run on a small pool and send messages back. Each message wakes the window once.
@@ -428,27 +439,42 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 
 | | State |
 |---|---|
-| iPhone simulator (iOS 27.2) | Sign-in by typing, Home, scrolling, video under the controls, pause, seek, progress saved |
-| Apple TV simulator | Home, the remote, video, Back. Not run again since the last change to Back and focus, only built |
-| Android phone emulator | Sign-in, Home, video under the controls, pause, Back, leaving the app and coming back |
-| Android TV emulator | Sign-in, Home, the remote, video, seeking along the row of buttons |
-| macOS | Signs in and gets Home. **Its window and video haven't been looked at**: the screen was locked |
-| Windows, Linux, FreeBSD | Never built or run. No video engine yet: libmpv comes next |
-| CI, with the budgets | Not written |
-| `witty-screens`, `witty-client-api` | Not connected. Stand-ins are in `witty-scene` and `witty-client` |
+| iPhone simulator (iOS 27.2) | Sign-in with a code, Home, a film playing. Typing and seeking were checked before the new API |
+| Apple TV simulator | Home, the remote down to rows that arrive as they're reached, a film, Back |
+| Android phone emulator | Sign-in by typing, Home upright and on its side, clear of the bars and the camera |
+| Android TV emulator | Sign-in, Home to its last row, a film, Back, leaving the app |
+| macOS | Signs in and gets Home. **Its window and video haven't been looked at** |
+| Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Nobody has looked at them. No video engine yet: libmpv comes next |
+| Pages | `witty-screens` lays out every page. Rows fetch their items when near. A module's own views and QR codes of addresses aren't drawn yet |
+| Server API | v2, through `witty-client-api`. Only tried on the made-up server: the real one doesn't answer pages or playback yet |
+| Not started | Live events, keeping the sign-in between starts, the server's theme, every page but Home |
 | Screen readers | The tree is tested in memory. Not tried on any device, and tvOS has no adapter |
-| 32-bit Android | Not built: run `rustup target add armv7-linux-androideabi` in this folder first |
+| iroh, for away from home | 1.7 opens an endpoint on the Apple TV simulator, and links for a real Apple TV (with `-lresolv`) and 32-bit Android. Not in the app yet |
 
 Measured on emulators and simulators on a fast Mac, so not proof for the [reference devices](#the-devices-we-design-for):
 
-| | Memory on Home | CPU while idle | First frame |
-|---|---|---|---|
-| iPhone | 26 to 29 MB, 47 MB playing | 0.01 s in 20 s | |
-| Apple TV | 28 MB | 0.01 s in 15 s | |
-| Android phone | 52 MB | None in 15 s | 0.7 to 2.7 s |
-| Android TV | 54 MB, playing | None in 10 s | 0.2 s |
+| | Memory on Home | CPU while idle |
+|---|---|---|
+| iPhone, before `witty-screens` | 26 to 29 MB, 47 MB playing | 0.01 s in 20 s |
+| Apple TV, before `witty-screens` | 28 MB | 0.01 s in 15 s |
+| Android phone | 50 to 63 MB | None in 10 s |
+| Android TV | 44 to 57 MB | None in 10 s, in the background |
 
-The Android package is 19 MB for one processor.
+`scripts/budgets.py` measures the PC's limits in CI on every change: two processors, 1366×768, drawing without a GPU. CI also
+fails when an Android package is over its 25 MB. Memory while playing, and all the limits for TV boxes and phones, aren't
+measured by CI yet.
+
+### How it looks different from today's apps
+
+| Change | Why |
+|---|---|
+| Signing in with a code is offered next to the password, on every device | Typing with a remote is slow. It was only on some apps |
+| One set of icons, the web app's, on every platform | Each app had its own. Some shapes are Google's Material Icons (Apache 2.0) |
+| The slate and violet theme, from `witty-screens` | It's what the server's pages are designed with. The server's own theme will replace it |
+| Going up to the first row shows the top of the page | Otherwise the title stays cut off above the button |
+| iPhone, iPad and Apple TV start dark | A white flash came before the first drawing |
+
+The owner's coloured server name stays, on every screen that shows it.
 
 ### What we learned
 
@@ -457,6 +483,7 @@ The Android package is 19 MB for one processor.
 - **Android skips our drawing over a video** unless a view is there, so an empty one covers it.
 - **Android's MediaPlayer is a first engine.** At the end of a film it can say it's back at the start. Media3 replaces it.
 - **NativeActivity handles on-screen keyboards badly.** Only key presses were tried. The system's own field is needed.
+- **winit doesn't say what Android's bars and camera cover.** `witty-shell/src/activity.rs` asks the system.
 - **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.
 
 ## Windows handoff
@@ -486,5 +513,8 @@ $env:WITTY_SNAPSHOTS = "$env:TEMP"; cargo test -p witty-paint
 **Only on a Mac:** building or running for iPhone, iPad, Apple TV and macOS, and AVPlayer. Everything else can be done on
 Windows, with Linux and FreeBSD in virtual machines.
 
-**Next step:** connect `witty-screens` (WittyModule, `sdk/sdui-0.10`), write CI with the budgets, then libmpv. On Windows, start with
-`cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has never been tried there. Then the first unfinished step in [Moving over](#moving-over).
+**Where builds go:** on the Mac, set `CARGO_TARGET_DIR` to a folder on the WittyDev disk. The packaging scripts follow it.
+
+**Next step:** libmpv, for video on Windows, Linux and FreeBSD. On Windows, start with
+`cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
+[Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
