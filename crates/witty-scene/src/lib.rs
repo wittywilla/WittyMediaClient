@@ -8,7 +8,7 @@
 
 mod focus;
 
-pub use focus::{Direction, FocusMemory};
+pub use focus::{Direction, step};
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -455,32 +455,11 @@ impl Scene {
         moved
     }
 
-    /// Whether nothing above a place in a scroller that goes up and down takes focus, so that
-    /// what is above can only be seen by scrolling there along with it.
-    fn is_first_row(&self, index: usize, rect: Rect) -> bool {
-        let scroller = &self.scrollers[index];
-        let top = rect.y;
-        let above = |node: &Node| {
-            let (mut rect, mut inside) = (node.rect, node.scroller);
-            while let Some(at) = inside.filter(|at| *at != index) {
-                let Some(within) = self.scrollers.get(at) else { return false };
-                rect = rect.translated(0.0, within.viewport.y);
-                inside = within.parent;
-            }
-            inside.is_some() && rect.y < top
-        };
-        scroller.axis == Axis::Vertical
-            && rect.bottom() + scroller.margin <= scroller.viewport.h
-            && !self.nodes.iter().any(|node| node.focus.is_some() && above(node))
-    }
-
-    /// Scrolls as little as needed to show a node, with the scroller's margin around it. Going to
-    /// the first row shows the top.
+    /// Scrolls as little as needed to show a node, with the scroller's margin around it.
     pub fn reveal(&mut self, id: NodeId) {
         let Some(node) = self.node(id) else { return };
         let (mut rect, mut next) = (node.rect, node.scroller);
         while let Some(index) = next.filter(|index| *index < self.scrollers.len()) {
-            let first = self.is_first_row(index, rect);
             let scroller = &mut self.scrollers[index];
             let (start, end, size) = match scroller.axis {
                 Axis::Horizontal if scroller.reversed => {
@@ -491,13 +470,7 @@ impl Scene {
             };
             let (low, high) = (end + scroller.margin - size, start - scroller.margin);
             // When it doesn't fit with its margins, its start matters more than its end.
-            let offset = if first {
-                0.0
-            } else if high < low {
-                high
-            } else {
-                scroller.offset.clamp(low, high)
-            };
+            let offset = if high < low { high } else { scroller.offset.clamp(low, high) };
             scroller.offset = offset.clamp(0.0, scroller.max_offset());
             let (dx, dy) = match scroller.axis {
                 Axis::Horizontal if scroller.reversed => (scroller.offset, 0.0),

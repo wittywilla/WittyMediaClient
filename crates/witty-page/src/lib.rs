@@ -43,6 +43,8 @@ pub struct Page {
     space: Space,
     theme: screens::Theme,
     view: screens::View,
+    /// Where the first line of stops is on the page. A scene far down the page holds no stops above itself.
+    top: Option<f32>,
 }
 
 /// Measures with the app's letters, in WittyScreens' words.
@@ -88,17 +90,12 @@ fn add(document: &mut Document, mut items: SectionItems) {
     if !items.next.is_empty() {
         section.props.insert("more".into(), serde_json::json!({ "url": items.next }));
     }
-    // They come with no place in the focus order. It's the order they're read in.
-    for item in &mut items.items {
-        if witty_screens::focusable(item, false) {
-            item.focus = Some(witty_screens::Focus { group: items.section.clone(), ..Default::default() });
-        }
-    }
     section.children.append(&mut items.items);
     let mut order = 0;
     number(&mut document.root, &mut order);
 }
 
+/// Numbers what takes focus in the order it's read, which is where Tab goes. Items that came later have no number yet.
 fn number(node: &mut Node, order: &mut u32) {
     if let Some(focus) = &mut node.focus {
         *order += 1;
@@ -129,7 +126,7 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        Self { sheet, space, theme: theme.clone(), view: screens::View::default() }
+        Self { sheet, space, theme: theme.clone(), view: screens::View::default(), top: None }
     }
 
     pub fn document(&self) -> &Document {
@@ -152,12 +149,48 @@ impl Page {
         if let Some(before) = before.filter(|before| before.id == id) {
             self.view = self.view_of(before);
         }
-        let view = &mut self.view;
+        let (view, mut top) = (&mut self.view, None);
         self.sheet.with_dependent_mut(|_, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
+            if laid.scene.covers[0] <= 0.0 {
+                top = laid.scene.stops.iter().map(|stop| stop.rect.y).reduce(f32::min);
+            }
         });
+        self.top = top.or(self.top);
         self.convert(id)
+    }
+
+    /// Notes that focus is on a node, so coming into its row again goes back to it.
+    pub fn focused(&mut self, scene: &Scene, id: NodeId) {
+        let mut view = self.view_of(scene);
+        let laid = &self.sheet.borrow_dependent().scene;
+        if let Some(stop) = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == id) {
+            view.focused(laid, stop);
+        }
+        self.view = view;
+    }
+
+    /// Scrolls a scene of this page so a node is in sight. Rows go as far as they need; the page goes where the page's
+    /// rules say, by what is on the first line of stops and a tenth of the window.
+    pub fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        scene.reveal(id);
+        let laid = &self.sheet.borrow_dependent().scene;
+        let Some(stop) = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == id) else { return };
+        let (view, window) = (self.view_of(scene), window(&self.space));
+        let offset = match self.top.filter(|_| laid.covers[0] > 0.0) {
+            // What the scene holds starts below the top, so what it calls the first line may not be.
+            Some(y) => {
+                let rect = screens::Rect { y, ..Default::default() };
+                let first = screens::Stop { node: "", part: "", rect, scroller: None, focus: None, action: None };
+                let stops = laid.stops.iter().cloned().chain([first]).collect();
+                screens::Scene { height: laid.height, stops, ..Default::default() }.reveal(stop, &view, &window)
+            }
+            None => laid.reveal(stop, &view, &window),
+        };
+        if let Some(page) = scene.scrollers.first_mut() {
+            page.offset = offset;
+        }
     }
 
     /// Where focus goes from a node, by the rules every app and the editor share.
@@ -222,7 +255,7 @@ impl Page {
                 content: row.content,
                 offset: self.view.rows.get(row.node).copied().unwrap_or(0.0),
                 margin: viewport.w * PEEK,
-                reversed: self.space.right_to_left,
+                reversed: row.from_right,
                 covers: row.covers.into(),
             });
         }
@@ -305,20 +338,24 @@ impl Page {
     }
 }
 
+fn window(space: &Space) -> screens::Window {
+    let Insets { top, right, bottom, left } = space.insets;
+    screens::Window {
+        width: space.size.0,
+        height: space.size.1,
+        insets: [top, right, bottom, left],
+        text_scale: space.text_scale,
+        right_to_left: space.right_to_left,
+    }
+}
+
 fn lay_out<'d>(
     document: &'d Document,
     space: &Space,
     theme: &screens::Theme,
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Laid<'d> {
-    let Insets { top, right, bottom, left } = space.insets;
-    let window = screens::Window {
-        width: space.size.0,
-        height: space.size.1,
-        insets: [top, right, bottom, left],
-        text_scale: space.text_scale,
-        right_to_left: space.right_to_left,
-    };
+    let window = window(space);
     Laid { stage: Stage::new(document, &window, theme, &mut Measure(text)), scene: screens::Scene::default() }
 }
 

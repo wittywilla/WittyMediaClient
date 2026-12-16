@@ -1,8 +1,6 @@
 //! Moving focus with a remote, a game controller or arrow keys, by the SDUI rules: left and right stay in a row, up and
 //! down go to the previous or next row in reading order and land where focus last was in it.
 
-use std::collections::HashMap;
-
 use crate::{Node, NodeId, Scene};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,57 +14,37 @@ pub enum Direction {
     Previous,
 }
 
-/// Which member of each row last had focus.
-#[derive(Clone, Debug, Default)]
-pub struct FocusMemory {
-    rows: HashMap<String, NodeId>,
-}
-
 fn row_of(node: &Node) -> Option<&str> {
     node.focus.as_ref()?.group.as_deref()
 }
 
-impl FocusMemory {
-    /// The member of the row `id` is in that last had focus.
-    pub fn recall(&self, scene: &Scene, id: NodeId) -> Option<NodeId> {
-        let remembered = *self.rows.get(row_of(scene.node(id)?)?)?;
-        (row_of(scene.node(remembered)?) == row_of(scene.node(id)?)).then_some(remembered)
-    }
+/// Where focus goes from `from` on a screen the app drew itself, or `None` when it stays put. Pages of the server
+/// have their own rules, in WittyScreens.
+pub fn step(scene: &Scene, from: Option<NodeId>, direction: Direction) -> Option<NodeId> {
+    let mut stops: Vec<(u32, &Node)> =
+        scene.nodes.iter().filter_map(|node| Some((node.focus.as_ref()?.order, node))).collect();
+    stops.sort_by_key(|(order, _)| *order);
+    let stops: Vec<&Node> = stops.into_iter().map(|(_, node)| node).collect();
+    let Some(at) = from.and_then(|id| stops.iter().position(|node| node.id == id)) else {
+        return scene.default_focus.or_else(|| stops.first().map(|node| node.id));
+    };
 
-    pub fn remember(&mut self, scene: &Scene, id: NodeId) {
-        if let Some(row) = scene.node(id).and_then(row_of) {
-            self.rows.insert(row.to_owned(), id);
-        }
+    let here = row_of(stops[at]);
+    let together = |node: &Node| here.is_some() && row_of(node) == here;
+    let next = match direction {
+        Direction::Next => stops.get(at + 1).copied(),
+        Direction::Previous => at.checked_sub(1).map(|index| stops[index]),
+        Direction::Right => stops.get(at + 1).copied().filter(|node| together(node)),
+        Direction::Left => at.checked_sub(1).map(|index| stops[index]).filter(|node| together(node)),
+        Direction::Down => stops[at..].iter().copied().find(|node| node.id != stops[at].id && !together(node)),
+        Direction::Up => stops[..at].iter().rev().copied().find(|node| !together(node)),
+    }?;
+    if !matches!(direction, Direction::Up | Direction::Down) {
+        return Some(next.id);
     }
-
-    /// Where focus goes from `from`, or `None` when it stays put.
-    pub fn step(&self, scene: &Scene, from: Option<NodeId>, direction: Direction) -> Option<NodeId> {
-        let mut stops: Vec<(u32, &Node)> =
-            scene.nodes.iter().filter_map(|node| Some((node.focus.as_ref()?.order, node))).collect();
-        stops.sort_by_key(|(order, _)| *order);
-        let stops: Vec<&Node> = stops.into_iter().map(|(_, node)| node).collect();
-        let Some(at) = from.and_then(|id| stops.iter().position(|node| node.id == id)) else {
-            return scene.default_focus.or_else(|| stops.first().map(|node| node.id));
-        };
-
-        let here = row_of(stops[at]);
-        let together = |node: &Node| here.is_some() && row_of(node) == here;
-        let next = match direction {
-            Direction::Next => stops.get(at + 1).copied(),
-            Direction::Previous => at.checked_sub(1).map(|index| stops[index]),
-            Direction::Right => stops.get(at + 1).copied().filter(|node| together(node)),
-            Direction::Left => at.checked_sub(1).map(|index| stops[index]).filter(|node| together(node)),
-            Direction::Down => stops[at..].iter().copied().find(|node| node.id != stops[at].id && !together(node)),
-            Direction::Up => stops[..at].iter().rev().copied().find(|node| !together(node)),
-        }?;
-        if !matches!(direction, Direction::Up | Direction::Down) {
-            return Some(next.id);
-        }
-        let Some(row) = row_of(next) else { return Some(next.id) };
-        let members = || stops.iter().filter(|node| row_of(node) == Some(row));
-        let remembered = self.rows.get(row).filter(|id| members().any(|node| node.id == **id));
-        remembered.copied().or_else(|| members().next().map(|node| node.id))
-    }
+    // Into a row from above or below, at its first member.
+    let Some(row) = row_of(next) else { return Some(next.id) };
+    stops.iter().find(|node| row_of(node) == Some(row)).map(|node| node.id)
 }
 
 #[cfg(test)]
@@ -85,22 +63,19 @@ mod tests {
     }
 
     #[test]
-    fn rows_keep_left_and_right_and_remember_where_focus_was() {
+    fn rows_keep_left_and_right() {
         let scene = scene();
         let id = NodeId::of;
-        let mut memory = FocusMemory::default();
-        let go = |memory: &FocusMemory, from: &str, direction| memory.step(&scene, Some(id(from)), direction);
+        let go = |from: &str, direction| step(&scene, Some(id(from)), direction);
 
-        assert_eq!(memory.step(&scene, None, Direction::Down), Some(id("hero")));
-        assert_eq!(go(&memory, "hero", Direction::Right), None);
-        assert_eq!(go(&memory, "hero", Direction::Down), Some(id("a1")));
-        assert_eq!(go(&memory, "a1", Direction::Right), Some(id("a2")));
-        assert_eq!(go(&memory, "a2", Direction::Right), None);
-        assert_eq!(go(&memory, "a2", Direction::Down), Some(id("b1")));
-        assert_eq!(go(&memory, "b2", Direction::Up), Some(id("a1")));
-        memory.remember(&scene, id("a2"));
-        assert_eq!(go(&memory, "b2", Direction::Up), Some(id("a2")));
-        assert_eq!(go(&memory, "b2", Direction::Down), None);
-        assert_eq!(go(&memory, "a2", Direction::Next), Some(id("b1")));
+        assert_eq!(step(&scene, None, Direction::Down), Some(id("hero")));
+        assert_eq!(go("hero", Direction::Right), None);
+        assert_eq!(go("hero", Direction::Down), Some(id("a1")));
+        assert_eq!(go("a1", Direction::Right), Some(id("a2")));
+        assert_eq!(go("a2", Direction::Right), None);
+        assert_eq!(go("a2", Direction::Down), Some(id("b1")));
+        assert_eq!(go("b2", Direction::Up), Some(id("a1")));
+        assert_eq!(go("b2", Direction::Down), None);
+        assert_eq!(go("a2", Direction::Next), Some(id("b1")));
     }
 }

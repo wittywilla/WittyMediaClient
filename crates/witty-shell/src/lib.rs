@@ -95,6 +95,14 @@ pub trait App {
         None
     }
 
+    /// Focus has moved to a node, however it got there.
+    fn focused(&mut self, _scene: &Scene, _id: NodeId) {}
+
+    /// Scrolls a scene so a node is in sight. The app may know better than the scene's margins do.
+    fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        scene.reveal(id);
+    }
+
     fn pictures(&mut self) -> &mut Pictures;
 
     /// A picture is on the screen, or nearly, at this many pixels. Called on every frame it's there for, so an app knows

@@ -30,6 +30,12 @@ Desktop (Windows, macOS, Linux, FreeBSD)
     THIRD-PARTY-NOTICES.wittyconnect.txt, which ships beside the helper.
     Not in the FreeBSD package yet.
 
+Rust client (crates/)
+  witty-screens (WittyModule)   from WittyMediaServer's modules, with its own licence
+    Lays out the server's pages, and has the shapes of every icon the client
+    draws. Some of those shapes follow Google's Material Icons (Apache-2.0).
+    Its THIRD_PARTY_LICENSES.md lists them.
+
 Android
   AndroidX: Activity, Core, Lifecycle,
     TvProvider                              Apache-2.0

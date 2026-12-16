@@ -433,6 +433,19 @@ impl App for Client {
         }
     }
 
+    fn focused(&mut self, scene: &Scene, id: NodeId) {
+        if let Screen::Page(page) = &mut self.screen {
+            page.focused(scene, id);
+        }
+    }
+
+    fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        match &self.screen {
+            Screen::Page(page) => page.reveal(scene, id),
+            _ => scene.reveal(id),
+        }
+    }
+
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         self.viewport = Some(*viewport);
         self.ask_for_home();

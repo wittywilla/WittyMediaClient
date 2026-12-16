@@ -472,9 +472,9 @@ measured by CI yet.
 | Change | Why |
 |---|---|
 | Signing in with a code is offered next to the password, on every device | Typing with a remote is slow. It was only on some apps |
-| One set of icons, the web app's, on every platform | Each app had its own. Some shapes are Google's Material Icons (Apache 2.0) |
+| One set of icons, from `witty-screens`, on every platform | Each app had its own. Some shapes are Google's Material Icons (Apache 2.0) |
 | The slate and violet theme, from `witty-screens` | It's what the server's pages are designed with. The server's own theme will replace it |
-| Going up to the first row shows the top of the page | Otherwise the title stays cut off above the button |
+| Going to the first line of stops shows the top of the page, by `witty-screens` | Otherwise the title stays cut off above the button |
 | iPhone, iPad and Apple TV start dark | A white flash came before the first drawing |
 
 The owner's coloured server name stays, on every screen that shows it.

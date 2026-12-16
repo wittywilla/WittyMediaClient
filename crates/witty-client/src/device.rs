@@ -31,7 +31,9 @@ pub fn name() -> &'static str {
 }
 
 fn containers(list: &[&str]) -> Vec<ContainerSupport> {
-    list.iter().map(|name| ContainerSupport { name: (*name).to_owned(), video_codecs: None, audio_codecs: None }).collect()
+    list.iter()
+        .map(|name| ContainerSupport { name: (*name).to_owned(), video_codecs: None, audio_codecs: None })
+        .collect()
 }
 
 fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
@@ -52,8 +54,7 @@ fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
 }
 
 fn audio(codecs: &[&str], channels: i32) -> Vec<AudioSupport> {
-    let support =
-        |codec: &&str| AudioSupport {
+    let support = |codec: &&str| AudioSupport {
         codec: (*codec).to_owned(),
         decodes: None,
         passthrough: None,

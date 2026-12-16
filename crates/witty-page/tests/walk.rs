@@ -45,6 +45,7 @@ impl Walk {
                 .map(|at| {
                     format!(
                         r#"{{"type": "Card", "id": "{name}:{at}", "props": {{"title": "Card {at}", "style": "{style}"}},
+                            "focus": {{"group": "{name}", "order": 0}},
                             "action": {{"type": "navigate", "to": "/item/{at}"}}}}"#
                     )
                 })
@@ -60,7 +61,8 @@ impl Walk {
     fn go(&mut self, direction: Direction) -> bool {
         let Some(next) = self.page.next(&self.scene, self.at, direction) else { return false };
         self.at = next;
-        self.scene.reveal(next);
+        self.page.focused(&self.scene, next);
+        self.page.reveal(&mut self.scene, next);
         if self.scene.outgrown() {
             self.scene = self.page.scene(&self.space, Some(&self.scene), &mut self.text);
             self.layouts += 1;

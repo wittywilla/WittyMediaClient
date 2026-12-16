@@ -4,7 +4,6 @@
 
 mod canvas;
 mod gpu;
-mod icons;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -206,7 +205,9 @@ fn paint(canvas: &mut impl Canvas, scene: &Scene, scale: f32, marks: Marks, text
                 });
             }
             Paint::Icon { name, color: ink } => {
-                if let Some(outline) = icons::outline(name).and_then(|outline| BezPath::from_svg(outline).ok()) {
+                if let Some(outline) =
+                    witty_screens::catalogue::icon(name).and_then(|icon| BezPath::from_svg(&icon.path).ok())
+                {
                     let side = rect.w.min(rect.h);
                     let corner = (rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0);
                     let place = Affine::translate((f64::from(corner.0), f64::from(corner.1)))
@@ -269,9 +270,8 @@ mod tests {
 
     #[test]
     fn every_icon_can_be_drawn() {
-        for group in &witty_screens::catalogue::catalogue().lists.icons {
-            let outline = icons::outline(group).unwrap_or_else(|| panic!("no {group} icon"));
-            assert!(!BezPath::from_svg(outline).unwrap().is_empty(), "{group}");
+        for icon in &witty_screens::catalogue::catalogue().icons.icons {
+            assert!(!BezPath::from_svg(&icon.path).unwrap().is_empty(), "{}", icon.name);
         }
     }
 }

@@ -11,7 +11,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text};
-use witty_scene::{Action, Direction, FocusMemory, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
+use witty_scene::{Action, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
 use crate::access::{Adapter, Request, Requests, tree};
 use crate::draw::{Drawing, Drawn};
@@ -76,7 +76,6 @@ pub fn run(
         access: None,
         text: Text::default(),
         scene: None,
-        memory: FocusMemory::default(),
         places: HashMap::new(),
         hovered: None,
         focused: None,
@@ -115,7 +114,6 @@ struct Shell {
     access: Option<Adapter>,
     text: Text,
     scene: Option<Scene>,
-    memory: FocusMemory,
     /// Where focus was on each screen, for coming back to it.
     places: HashMap<NodeId, NodeId>,
     /// What the mouse is on.
@@ -231,8 +229,8 @@ impl Shell {
     fn focus(&mut self, id: NodeId) {
         let Some(scene) = &mut self.scene else { return };
         self.focused = Some(id);
-        self.memory.remember(scene, id);
-        scene.reveal(id);
+        self.app.focused(scene, id);
+        self.app.reveal(scene, id);
         self.layout |= scene.outgrown();
         self.type_here();
         self.redraw();
@@ -255,14 +253,7 @@ impl Shell {
     fn next(&self, direction: Direction) -> Option<NodeId> {
         let scene = self.scene.as_ref()?;
         let Some(from) = self.focused.filter(|id| scene.node(*id).is_some()) else { return scene.default_focus };
-        let Some(next) = self.app.next(scene, from, direction) else {
-            return self.memory.step(scene, Some(from), direction);
-        };
-        // A row remembers where focus was in it.
-        let up_or_down = matches!(direction, Direction::Up | Direction::Down);
-        let group = |id| scene.node(id)?.focus.as_ref()?.group.as_ref();
-        let recalled = self.memory.recall(scene, next).filter(|_| up_or_down && group(next) != group(from));
-        Some(recalled.unwrap_or(next))
+        self.app.next(scene, from, direction).or_else(|| witty_scene::step(scene, Some(from), direction))
     }
 
     fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
