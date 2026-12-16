@@ -65,7 +65,7 @@ impl Form<'_> {
 
 /// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
 fn base(viewport: &Viewport) -> f32 {
-    (viewport.size.1 / 45.0).clamp(16.0, 30.0)
+    (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
 }
 
 /// Left edge and width of a column in the middle of what the system leaves free.

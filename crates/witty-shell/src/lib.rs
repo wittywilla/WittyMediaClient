@@ -6,6 +6,7 @@
 mod access;
 #[cfg(target_os = "android")]
 mod activity;
+mod comfort;
 mod draw;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
@@ -18,6 +19,8 @@ use std::time::Instant;
 use witty_paint::{Pictures, Text, Video};
 use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 
+pub use access::{announcer, said, tree, unnamed};
+pub use comfort::{Comfort, MOST_TEXT};
 pub use raw_window_handle::RawWindowHandle;
 pub use window::{Waker, run};
 #[cfg(target_os = "android")]
@@ -34,6 +37,8 @@ pub struct Viewport {
     pub insets: Insets,
     /// A television, watched from across the room. Every TV is 1080 points high, so all of them look the same.
     pub tv: bool,
+    /// What the person asked of the system to make the screen easier on them.
+    pub comfort: Comfort,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +67,7 @@ pub struct Ask {
     pub(crate) redraw: bool,
     pub(crate) quit: bool,
     pub(crate) focus: Option<NodeId>,
+    pub(crate) announce: Option<String>,
 }
 
 impl Ask {
@@ -78,6 +84,12 @@ impl Ask {
     /// Moves focus. It's taken after the next scene, so it may be a node that scene will have.
     pub fn focus(&mut self, id: NodeId) {
         self.focus = Some(id);
+    }
+
+    /// Says something to people who can't see the screen, without moving focus: a toast, a result, a change that
+    /// happened by itself. Said politely, so it waits for what the screen reader is saying.
+    pub fn announce(&mut self, words: impl Into<String>) {
+        self.announce = Some(words.into());
     }
 
     pub fn quit(&mut self) {

@@ -127,6 +127,16 @@ impl Page {
         Self { sheet, space, theme: theme.clone(), view: screens::View::default() }
     }
 
+    /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
+    /// contrast is asked for.
+    pub fn set_theme(&mut self, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) {
+        if self.theme != *theme {
+            self.theme = theme.clone();
+            let document = self.document().clone();
+            self.replace(document, text);
+        }
+    }
+
     pub fn document(&self) -> &Document {
         self.sheet.borrow_owner()
     }
@@ -350,6 +360,18 @@ fn lay_out<'d>(
 ) -> Laid<'d> {
     let window = window(space);
     Laid { stage: Stage::new(document, &window, theme, &mut Measure(text)), scene: screens::Scene::default() }
+}
+
+/// A theme for when contrast is asked for: borders and quiet text take the colour of plain text, and so does the ring
+/// around what has focus. What the server chose is still what everything is on and what accents are.
+pub fn stronger(theme: &screens::Theme) -> screens::Theme {
+    let mut stronger = theme.clone();
+    if let Some(plain) = stronger.colours.get("fg").copied() {
+        for token in ["border", "fg2", "focus"] {
+            stronger.colours.insert(token.to_owned(), plain);
+        }
+    }
+    stronger
 }
 
 /// The app's own screens in the colours of the server's pages.

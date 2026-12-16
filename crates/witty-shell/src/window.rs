@@ -13,7 +13,8 @@ use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text};
 use witty_scene::{Action, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
-use crate::access::{Adapter, Request, Requests, tree};
+use crate::access::{Adapter, Request, Requests, announcer, said, tree};
+use crate::comfort::Comfort;
 use crate::draw::{Drawing, Drawn};
 use crate::{App, Ask, Event, Viewport};
 
@@ -91,6 +92,9 @@ pub fn run(
         retry: None,
         frames: 0,
         asked: None,
+        comfort: Comfort::default(),
+        voice: String::new(),
+        to_say: None,
     };
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
@@ -137,6 +141,11 @@ struct Shell {
     frames: u64,
     /// When a key was pressed that hasn't been answered with a frame yet.
     asked: Option<Instant>,
+    /// What the person asked of the system.
+    comfort: Comfort,
+    /// What the screen reader's announcer holds, and what it's to be told next.
+    voice: String,
+    to_say: Option<String>,
 }
 
 fn is_field(node: &Node) -> bool {
@@ -173,6 +182,7 @@ impl Shell {
                 left: points(covered.left).max(side),
             },
             tv: self.tv,
+            comfort: self.comfort,
         })
     }
 
@@ -187,6 +197,9 @@ impl Shell {
         if ask.quit {
             event_loop.exit();
         }
+        if let Some(words) = ask.announce {
+            self.say(words);
+        }
         if let Some(id) = ask.focus {
             self.focused = Some(id);
             self.layout = true;
@@ -197,6 +210,26 @@ impl Shell {
         if self.layout || ask.redraw {
             self.redraw();
         }
+    }
+
+    /// Tells a screen reader something, politely, with the next picture of the screen.
+    fn say(&mut self, words: String) {
+        if !words.trim().is_empty() {
+            self.to_say = Some(words);
+            self.redraw();
+        }
+    }
+
+    /// Asks the system what's wanted again. A change lays everything out again.
+    fn comfort(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let comfort = Comfort::read(event_loop);
+        if comfort != self.comfort {
+            log::info!("Asked of the system: {comfort:?}");
+            self.comfort = comfort;
+            self.layout = true;
+            self.redraw();
+        }
+        self.text.set_bolder(comfort.bold_text);
     }
 
     fn lay_out(&mut self) {
@@ -212,6 +245,10 @@ impl Shell {
         self.focused = kept.or_else(|| self.places.get(&scene.id).copied().filter(there)).or(scene.default_focus);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         crate::presses::take_back(self.app.goes_back());
+        // Another screen is a change that people who can't see it have to be told of.
+        if !same {
+            self.to_say = Some(scene.title.clone()).filter(|title| !title.trim().is_empty()).or(self.to_say.take());
+        }
         self.layout = false;
         self.scene = Some(scene);
         self.type_here();
@@ -449,6 +486,7 @@ impl Shell {
             focused: self.focused.filter(|id| self.ring || scene.node(*id).is_some_and(is_field)),
             hovered: self.hovered,
             pressed: self.press.as_ref().filter(|press| !press.scrolling).and_then(|press| press.on),
+            strong: self.comfort.high_contrast,
         };
         let (pictures, video) = self.app.sources();
         match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video) {
@@ -476,8 +514,16 @@ impl Shell {
             None => log::debug!("Frame {}", self.frames),
         }
         let focused = self.focused;
+        if let Some(words) = self.to_say.take() {
+            self.voice = said(&self.voice, &words);
+        }
+        let voice = &self.voice;
         if let Some(access) = &mut self.access {
-            access.update(|| tree(scene, viewport.scale, focused));
+            access.update(|| {
+                let mut update = tree(scene, viewport.scale, focused);
+                announcer(&mut update, voice);
+                update
+            });
         }
     }
 }
@@ -485,6 +531,7 @@ impl Shell {
 impl ApplicationHandler for Shell {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         if self.window.is_none() {
+            self.comfort(event_loop);
             let attributes = WindowAttributes::default()
                 .with_title(self.title.clone())
                 .with_transparent(true)
@@ -534,6 +581,7 @@ impl ApplicationHandler for Shell {
     }
 
     fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.comfort(event_loop);
         self.tell(Event::Shown, event_loop);
     }
 
@@ -552,6 +600,10 @@ impl ApplicationHandler for Shell {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                // Changing the text size can change the scale, and on most systems asking costs nothing.
+                if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+                    self.comfort(event_loop);
+                }
                 self.layout = true;
                 self.redraw();
             }
@@ -566,6 +618,10 @@ impl ApplicationHandler for Shell {
                 self.draw();
             }
             WindowEvent::Focused(focused) => {
+                // Coming back from Settings is when what was asked for has changed.
+                if focused {
+                    self.comfort(event_loop);
+                }
                 if let Some(access) = &mut self.access {
                     access.window_focus(focused);
                 }

@@ -2,8 +2,38 @@
 
 use std::collections::HashMap;
 
-use accesskit::{Action as Asked, Node, NodeId as Id, Rect, Role as Says, TreeId, TreeInfo, TreeUpdate};
-use witty_scene::{NodeId, Role, Scene};
+use accesskit::{Action as Asked, Live, Node, NodeId as Id, Rect, Role as Says, TreeId, TreeInfo, TreeUpdate};
+use witty_scene::{Access, NodeId, Role, Scene};
+
+/// The node a screen reader is told things through, such as that another page has come. Not part of any scene.
+const ANNOUNCER: Id = Id(u64::MAX);
+
+/// What can be focused or used but has no words for a screen reader. A scene that has any is a bug in whatever made it.
+pub fn unnamed(scene: &Scene) -> Vec<NodeId> {
+    let named = |node: &witty_scene::Node| node.access.as_ref().is_some_and(|access| !access.label.trim().is_empty());
+    let used = |node: &witty_scene::Node| node.focus.is_some() || node.action.is_some();
+    scene.nodes.iter().filter(|node| used(node) && !named(node)).map(|node| node.id).collect()
+}
+
+/// What the announcer should hold to say `words` after it held `before`. A screen reader only speaks what changed, so
+/// the same words twice in a row are told apart by an invisible mark.
+pub fn said(before: &str, words: &str) -> String {
+    if before == words { format!("{words}\u{a0}") } else { words.to_owned() }
+}
+
+/// Adds the announcer to a tree. It's always there, so that changing what it holds is heard as a change; it's polite,
+/// so what it says waits for what the screen reader is saying.
+pub fn announcer(update: &mut TreeUpdate, voice: &str) {
+    let mut said = Node::new(Says::Status);
+    said.set_live(Live::Polite);
+    said.set_live_atomic();
+    said.set_label(voice);
+    said.set_bounds(Rect { x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 });
+    if let Some((_, window)) = update.nodes.iter_mut().find(|(id, _)| *id == Id(NodeId::ROOT.0)) {
+        window.push_child(ANNOUNCER);
+    }
+    update.nodes.push((ANNOUNCER, said));
+}
 
 pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
     let bounds = |rect: witty_scene::Rect| {
@@ -14,7 +44,16 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
     let mut children = Vec::new();
     let mut places: HashMap<NodeId, usize> = HashMap::new();
     for node in &scene.nodes {
-        let Some(access) = &node.access else { continue };
+        // Something to use that has no words is still there to reach, and says what it can do.
+        let unwritten;
+        let access = match &node.access {
+            Some(access) => access,
+            None if node.focus.is_some() || node.action.is_some() => {
+                unwritten = Access::new(Role::Button, "");
+                &unwritten
+            }
+            None => continue,
+        };
         let mut spoken = Node::new(match access.role {
             Role::Group => Says::Group,
             Role::Heading => Says::Heading,
@@ -32,8 +71,14 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             Role::Toolbar => Says::Toolbar,
             Role::Progress => Says::ProgressIndicator,
         });
-        if access.level > 0 {
-            spoken.set_level(access.level.into());
+        // Errors are said when they appear, but wait their turn.
+        if access.role == Role::Alert {
+            spoken.set_live(Live::Polite);
+        }
+        // A heading that doesn't say how deep it is, is the page's own.
+        let level = if access.role == Role::Heading { access.level.max(1) } else { access.level };
+        if level > 0 {
+            spoken.set_level(level.into());
         }
         if let Some((at, all)) = access.place {
             spoken.set_position_in_set(at);

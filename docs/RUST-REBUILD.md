@@ -269,6 +269,22 @@ CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so
 - The app's own screens (connecting, the player, readers) make scenes by hand. There is one painter.
 - **The server's coloured name** is a run of coloured text in a scene. It has a snapshot test in every theme.
 
+### Asked of WittyScreens
+
+For the session that works on `witty-screens`. Each is something the app can't do alone.
+
+- **`Window` has `text_scale` and nothing else for comfort.** Add `reduce_motion`, `high_contrast` and `bold_text`, so
+  that pages decide what they animate, which borders thicken and which weights grow, and the conformance suite can test it.
+  Until then the app applies what it can: `witty_page::stronger` recolours the theme, and `Text` makes letters heavier.
+  The table under Server-driven pages says the app gives reduced motion and contrast; today only the text size goes in.
+- **Row titles aren't headings.** On Home a row is a `list` named by its title, and the title text isn't in the tree, so a
+  screen reader's "next heading" finds nothing, and a title's page has no heading either (its header is a `group`). Give a
+  row's title an access entry of role `heading 2`, and a page's own title `heading 1`.
+- **Cards aren't `listitem`s.** They are buttons with a place ("2 of 6"), which reads well, but a list's items should say
+  so. Role `listitem` with the action would do, where TalkBack and Narrator count them.
+- **Reduced motion for the reveal.** `Stage::reveal` returns where to scroll; a smooth scroll to it is the app's to draw,
+  but the page should say whether it expects one (so an app that animates knows to stop when `reduce_motion` is set).
+
 ## Modules in the app
 
 A module's pages, menus, actions, settings and player controls are SDUI, so they're native here with nothing to add.
@@ -314,9 +330,56 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
 | iPhone, iPad | VoiceOver | AccessKit's iOS adapter, 0.3: new this year |
 | Apple TV | VoiceOver | **No adapter claims tvOS.** The iOS one is built on the same UIKit classes, so we expect to adapt it, and to offer the change upstream |
 
-Also: text size from the system up to 200%, high contrast, reduced motion, captions styled as the system asks, 44-point
-touch targets, and a focus ring that's always visible with a remote, keyboard or controller. A node that can be used but
-has no name fails a test.
+### What the screen reader is given
+
+`witty-shell/src/access.rs` builds the tree from the scene, on every frame that's drawn.
+
+- **Every node that can be focused or used is in the tree** with a role and a name. One that has no words from the page is
+  still there, as a button with no name, and the tests fail for any such node on Home, a title's page and a library.
+- **Focus moves are announced** by the system, because the tree names the focused node (`TreeUpdate::focus`). A screen
+  reader's own cursor moving asks the shell to move focus, and the ring follows.
+- **Rows are lists** named by their title, and each card says its place in the row ("2 of 6") as the page gave it. A
+  heading says how deep it is, and a heading that doesn't is level 1.
+- **Live changes.** The window holds an announcer, a polite live region that is always in the tree. The shell puts the
+  title of every new screen in it, and an app can say anything else with `Ask::announce` (a toast, a result). The same
+  words twice in a row are told apart by an invisible mark, as a screen reader only speaks what changed. An error
+  (`Role::Alert`) is a polite live region too.
+- **Tested:** the tree is built from real pages (Home, a title's page and a library, at phone, desktop and TV sizes) and
+  from the sign-in screen, and the tests check roles, names, values, levels, places in lists, focus and the announcer
+  (`crates/witty-shell/tests/reading.rs`, `crates/witty-client/tests/comfort.rs`).
+- **Not checked:** nothing here can be heard, so no real screen reader (VoiceOver, TalkBack, Narrator, NVDA, Orca) has
+  been tried, on any system. Apple TV has no adapter, so it says nothing yet.
+
+### What the system's settings change
+
+`witty-shell/src/comfort.rs` reads them when the app starts and again whenever it comes to the front (or its scale
+changes), which is when someone has just been in Settings. A change lays everything out again. They reach the app as
+`Viewport::comfort`.
+
+| Setting | Apple (iOS, tvOS) | macOS | Android | Windows | GNOME | KDE |
+|---|---|---|---|---|---|---|
+| Text size | Content size category | none | `font_scale` | Text size (`TextScaleFactor`) | `text-scaling-factor` | `forceFontDPI` |
+| Reduce motion | `UIAccessibility` | `NSWorkspace` | `animator_duration_scale` is 0 | Client-area animation off | `enable-animations` | `AnimationDurationFactor` 0 |
+| Increase contrast | Darker colours | `NSWorkspace` | High contrast text | High contrast on | `high-contrast` | none |
+| Bold text | `UIAccessibility` | none | `font_weight_adjustment` | none | none | none |
+
+Text size is kept between half and twice the usual. What each does:
+
+- **Text size** goes into WittyScreens' `Window::text_scale` through `Space`, so pages are laid out again for it, and
+  scales the app's own screens, which are sized from one base.
+- **Increase contrast** goes into WittyScreens' theme: borders, quiet text and the focus ring take the colour of plain
+  text (`witty_page::stronger`), for pages and for the app's own screens. Painting adds a heavier ring with an edge of the
+  other shade along both sides, so it shows on any background, and draws it on pages that draw their own focus.
+- **Bold text** makes every letter 200 heavier in the one place text is shaped (`witty_text::Text`), measuring and
+  drawing, so layout and painting agree.
+- **Reduce motion** is passed on, but **nothing in the app moves yet** that it could stop: scrolls and focus jump, and
+  nothing fades. WittyScreens has no field for it, so see [Asked of WittyScreens](#asked-of-wittyscreens).
+- **The focus ring is a line around the node**, never only a colour, and shows from the first key press or remote button
+  until the next tap or click (always on a TV).
+
+Not checked: only the tests of the readers' parts (text sizes, GNOME's and KDE's files) and compiling for every target.
+No setting has been changed on a real system and watched. Linux's reading starts `gsettings` each time the window
+comes to the front, which costs a process; if it shows in the budgets it moves to the desktop portal.
 
 ## Remotes, controllers, touch and keyboards
 
@@ -501,7 +564,8 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Live events | `GET /api/v2/events` on a thread of its own, started at sign-in and stopped at sign-out. It blocks on the socket, with a read timeout of 46 s (the server sends a line every 30 s), and reconnects from the last event after a pause of 1 s doubling to 30 s. `resync`, `libraries`, `me` and `server` mark every kept page out of date: the one on screen is asked for again now, the others when they're shown, each keeping its scroll and focus as a page that is replaced does. `accounts` and `tasks` are logged at debug. A 401 goes to the sign-in screen. Tested against the made-up server, which pushes events, drops the stream and revokes the sign-in |
 | Staying signed in | Kept between starts and checked with `me`: see [Staying signed in](#staying-signed-in). Tested with a folder of its own. There's no Sign out button, as Home is the server's page and has no place for one: `Client::sign_out` is what a later screen will call. Android's folder and the other systems' folders are written from the docs of each, and **haven't been run** |
 | Not started | The server's theme, the main menu and frame, pages that open as a layer, the app's own screens for routes such as settings |
-| Screen readers | The tree is tested in memory. Not tried on any device, and tvOS has no adapter |
+| Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles aren't headings yet: asked of WittyScreens |
+| System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)): text size and contrast reach WittyScreens' window and theme and the app's own screens, bold text reaches the text shaper. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates yet for reduce motion to stop |
 | iroh, for away from home | 1.7 opens an endpoint on the Apple TV simulator, and links for a real Apple TV (with `-lresolv`) and 32-bit Android. Not in the app yet |
 
 Measured on emulators and simulators on a fast Mac, so not proof for the [reference devices](#the-devices-we-design-for):

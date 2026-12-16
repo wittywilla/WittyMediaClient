@@ -81,6 +81,7 @@ const VIEW: Viewport = Viewport {
     scale: 1.0,
     insets: Insets { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 },
     tv: false,
+    comfort: witty_shell::Comfort::USUAL,
 };
 
 impl Person {

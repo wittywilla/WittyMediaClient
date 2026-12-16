@@ -4804,6 +4804,7 @@ dependencies = [
 name = "witty-client"
 version = "0.10.0-alpha"
 dependencies = [
+ "accesskit",
  "android_logger",
  "bytes",
  "env_logger",
@@ -4928,6 +4929,7 @@ dependencies = [
  "log",
  "ndk",
  "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit 0.3.2",
  "pollster",
@@ -4935,8 +4937,11 @@ dependencies = [
  "softbuffer",
  "wgpu",
  "winit",
+ "witty-mock-server",
+ "witty-page",
  "witty-paint",
  "witty-scene",
+ "witty-screens",
 ]
 
 [[package]]

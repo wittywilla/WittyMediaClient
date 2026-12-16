@@ -38,6 +38,7 @@ env_logger = { version = "0.11", default-features = false }
 android_logger = { version = "0.15", default-features = false }
 
 [dev-dependencies]
+accesskit.workspace = true
 witty-mock-server.workspace = true
 
 [lints]

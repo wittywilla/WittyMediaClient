@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, Playback};
-use witty_page::{Page, Space, app_theme};
+use witty_page::{Page, Space, app_theme, stronger};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Scene, Theme};
@@ -123,7 +123,12 @@ fn fill(player: &mut dyn Player, viewport: &Viewport) {
 }
 
 fn space(viewport: &Viewport) -> Space {
-    Space { size: viewport.size, insets: viewport.insets, text_scale: 1.0, right_to_left: false }
+    Space {
+        size: viewport.size,
+        insets: viewport.insets,
+        text_scale: viewport.comfort.text_scale,
+        right_to_left: false,
+    }
 }
 
 fn form_for(viewport: &Viewport) -> FormFactor {
@@ -740,6 +745,9 @@ impl App for Client {
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
+        // What the server chose, or stronger when contrast is asked for.
+        let shown = if viewport.comfort.high_contrast { stronger(&self.page_theme) } else { self.page_theme.clone() };
+        self.theme = app_theme(&shown);
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
         if let Some(before) = before {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
@@ -755,7 +763,7 @@ impl App for Client {
             match &mut entry.page {
                 // The page keeps where it was scrolled.
                 Some(page) => page.replace(*document, text),
-                page => *page = Some(Box::new(Page::new(*document, space(viewport), &self.page_theme, text))),
+                page => *page = Some(Box::new(Page::new(*document, space(viewport), &shown, text))),
             }
             if self.opening == Some(id) {
                 self.opening = None;
@@ -794,6 +802,7 @@ impl App for Client {
                 else {
                     return screens::message(viewport, &self.theme, text, "Loading…", false, false);
                 };
+                page.set_theme(&shown, text);
                 let scene = page.scene(&space(viewport), before, text);
                 for url in page.wanted() {
                     if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
