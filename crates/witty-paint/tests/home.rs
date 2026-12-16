@@ -1,8 +1,9 @@
 //! Home, drawn in memory. Set `WITTY_SNAPSHOTS` to a folder to look at the pictures.
 
-use witty_paint::{Pictures, Text, render};
-use witty_scene::sdui::{Document, Insets, layout};
-use witty_scene::{Scene, Theme};
+use witty_page::{Space, parse, still};
+use witty_paint::{Marks, Pictures, Text, render};
+use witty_scene::{Insets, Scene};
+use witty_screens::scene::Theme;
 
 const CASES: [(&str, &str, (f32, f32), f32); 3] = [
     ("desktop", include_str!("../../witty-mock-server/fixtures/home-desktop.json"), (1440.0, 900.0), 1.0),
@@ -11,7 +12,8 @@ const CASES: [(&str, &str, (f32, f32), f32); 3] = [
 ];
 
 fn home(json: &str, size: (f32, f32), text: &mut Text) -> Scene {
-    layout(&Document::parse(json).unwrap(), size, Insets::default(), &Theme::default(), text)
+    let space = Space { size, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
+    still(parse(json.as_bytes()).unwrap(), space, &Theme::sample(), text)
 }
 
 #[test]
@@ -22,7 +24,7 @@ fn home_draws_at_every_size() {
         assert!(scene.nodes.len() > 20, "{name} has only {} nodes", scene.nodes.len());
         let focused = scene.default_focus;
         assert!(focused.is_some(), "{name} has nowhere for focus to start");
-        let pixels = render(&scene, scale, focused, &mut text, &Pictures::default());
+        let pixels = render(&scene, scale, Marks { focused, ..Marks::default() }, &mut text, &Pictures::default());
         assert_eq!(f32::from(pixels.width()), size.0 * scale);
         if let Some(folder) = std::env::var_os("WITTY_SNAPSHOTS") {
             let path = std::path::Path::new(&folder).join(format!("home-{name}.png"));

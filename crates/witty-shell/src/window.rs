@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -6,11 +7,11 @@ use raw_window_handle::HasWindowHandle;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelta, PointerSource, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
-use witty_paint::Text;
-use witty_scene::{Action, Direction, FocusMemory, Node, NodeId, Paint, Rect, Role, Scene, sdui::Insets};
+use witty_paint::{Marks, Text};
+use witty_scene::{Action, Direction, FocusMemory, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
 use crate::access::{Adapter, Request, Requests, tree};
 use crate::draw::{Drawing, Drawn};
@@ -29,11 +30,16 @@ const RETRY: Duration = Duration::from_millis(100);
 
 /// Wakes the window's thread from any other.
 #[derive(Clone)]
-pub struct Waker(EventLoopProxy);
+pub struct Waker(Arc<dyn Fn() + Send + Sync>);
 
 impl Waker {
+    /// One of a test's own, with no window.
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+        Self(Arc::new(wake))
+    }
+
     pub fn wake(&self) {
-        self.0.wake_up();
+        (self.0)();
     }
 }
 
@@ -56,7 +62,10 @@ pub fn run(
         builder.with_android_app(android);
     }
     let event_loop = builder.build().map_err(|error| error.to_string())?;
-    let waker = Waker(event_loop.create_proxy());
+    let waker = Waker::new({
+        let proxy = event_loop.create_proxy();
+        move || proxy.wake_up()
+    });
     let shell = Shell {
         title: title.to_owned(),
         started: Instant::now(),
@@ -68,6 +77,8 @@ pub fn run(
         text: Text::default(),
         scene: None,
         memory: FocusMemory::default(),
+        places: HashMap::new(),
+        hovered: None,
         focused: None,
         tv,
         ring: tv,
@@ -87,6 +98,8 @@ struct Press {
     last: PhysicalPosition<f64>,
     touch: bool,
     scrolling: bool,
+    /// What it began on.
+    on: Option<NodeId>,
 }
 
 struct Shell {
@@ -100,6 +113,10 @@ struct Shell {
     text: Text,
     scene: Option<Scene>,
     memory: FocusMemory,
+    /// Where focus was on each screen, for coming back to it.
+    places: HashMap<NodeId, NodeId>,
+    /// What the mouse is on.
+    hovered: Option<NodeId>,
     focused: Option<NodeId>,
     tv: bool,
     /// Whether focus shows. It does from the first key press until the next tap or click.
@@ -175,14 +192,15 @@ impl Shell {
 
     fn lay_out(&mut self) {
         let Some(viewport) = self.viewport() else { return };
-        let mut scene = self.app.scene(&viewport, &mut self.text);
-        if let Some(before) = &self.scene {
-            scene.keep_scroll(before);
+        let scene = self.app.scene(&viewport, self.scene.as_ref(), &mut self.text);
+        let there = |id: &NodeId| scene.node(*id).is_some_and(|node| node.focus.is_some());
+        let same = self.scene.as_ref().is_some_and(|before| before.id == scene.id);
+        if let (false, Some(before), Some(focused)) = (same, &self.scene, self.focused) {
+            self.places.insert(before.id, focused);
         }
-        let there = self.focused.is_some_and(|id| scene.node(id).is_some_and(|node| node.focus.is_some()));
-        if !there {
-            self.focused = scene.default_focus;
-        }
+        // Something focused that has scrolled far out of sight isn't in the scene, and keeps focus for when it's back.
+        let kept = self.focused.filter(|id| there(id) || (same && scene.outgrown_by(*id, self.scene.as_ref())));
+        self.focused = kept.or_else(|| self.places.get(&scene.id).copied().filter(there)).or(scene.default_focus);
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         crate::presses::take_back(self.app.goes_back());
         self.layout = false;
@@ -204,6 +222,7 @@ impl Shell {
         self.focused = Some(id);
         self.memory.remember(scene, id);
         scene.reveal(id);
+        self.layout |= scene.outgrown();
         self.type_here();
         self.redraw();
     }
@@ -221,8 +240,22 @@ impl Shell {
         taken
     }
 
+    /// Where focus goes. The app may know better than the scene's order does.
+    fn next(&self, direction: Direction) -> Option<NodeId> {
+        let scene = self.scene.as_ref()?;
+        let Some(from) = self.focused.filter(|id| scene.node(*id).is_some()) else { return scene.default_focus };
+        let Some(next) = self.app.next(scene, from, direction) else {
+            return self.memory.step(scene, Some(from), direction);
+        };
+        // A row remembers where focus was in it.
+        let up_or_down = matches!(direction, Direction::Up | Direction::Down);
+        let group = |id| scene.node(id)?.focus.as_ref()?.group.as_ref();
+        let recalled = self.memory.recall(scene, next).filter(|_| up_or_down && group(next) != group(from));
+        Some(recalled.unwrap_or(next))
+    }
+
     fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
-        let next = self.scene.as_ref().and_then(|scene| self.memory.step(scene, self.focused, direction));
+        let next = self.next(direction);
         self.ring = true;
         match next {
             Some(id) => self.focus(id),
@@ -313,13 +346,33 @@ impl Shell {
 
     fn scroll(&mut self, at: PhysicalPosition<f64>, dx: f32, dy: f32) {
         let (x, y) = self.points(at);
-        if self.scene.as_mut().is_some_and(|scene| scene.scroll_at(x, y, dx, dy)) {
+        let Some(scene) = &mut self.scene else { return };
+        if scene.scroll_at(x, y, dx, dy) {
+            self.layout |= scene.outgrown();
             self.redraw();
         }
     }
 
-    fn moved(&mut self, position: PhysicalPosition<f64>) {
+    /// Notes what the mouse is on, and draws only if that changes how something looks.
+    fn hover(&mut self, position: Option<PhysicalPosition<f64>>) {
+        let Some(scene) = &self.scene else { return };
+        let over = position.map(|at| self.points(at)).and_then(|(x, y)| scene.hit(x, y)).map(|node| node.id);
+        if over != self.hovered {
+            let shows =
+                |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
+            let changed = shows(over) || shows(self.hovered);
+            self.hovered = over;
+            if changed {
+                self.redraw();
+            }
+        }
+    }
+
+    fn moved(&mut self, position: PhysicalPosition<f64>, touch: bool) {
         self.pointer = position;
+        if !touch {
+            self.hover(Some(position));
+        }
         let scale = self.scale();
         let Some(press) = self.press.as_mut().filter(|press| press.touch) else { return };
         let far = (position.x - press.start.x).hypot(position.y - press.start.y) > SLOP * scale;
@@ -390,8 +443,12 @@ impl Shell {
         }
         let Some(drawing) = &mut self.drawing else { return };
         // A field always shows that it's the one being typed in.
-        let ring = self.focused.filter(|id| self.ring || scene.node(*id).is_some_and(is_field));
-        match drawing.draw(window, scene, viewport.scale, ring, &mut self.text, self.app.pictures()) {
+        let marks = Marks {
+            focused: self.focused.filter(|id| self.ring || scene.node(*id).is_some_and(is_field)),
+            hovered: self.hovered,
+            pressed: self.press.as_ref().filter(|press| !press.scrolling).and_then(|press| press.on),
+        };
+        match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, self.app.pictures()) {
             Ok(Drawn::Done) => {}
             Ok(Drawn::More) => window.request_redraw(),
             Ok(Drawn::Again) => return window.request_redraw(),
@@ -508,7 +565,7 @@ impl ApplicationHandler for Shell {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
                 }
-                self.moved(position);
+                self.moved(position, matches!(source, PointerSource::Touch { .. }));
             }
             WindowEvent::PointerButton { state, position, primary: true, button, .. } => {
                 let touch = matches!(button, ButtonSource::Touch { .. });
@@ -521,12 +578,23 @@ impl ApplicationHandler for Shell {
                 self.pointer = position;
                 match state {
                     ElementState::Pressed => {
-                        self.press = Some(Press { start: position, last: position, touch, scrolling: false });
+                        let (x, y) = self.points(position);
+                        let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
+                        self.press = Some(Press { start: position, last: position, touch, scrolling: false, on });
+                        self.redraw();
                     }
-                    ElementState::Released => self.released(position, event_loop),
+                    ElementState::Released => {
+                        self.released(position, event_loop);
+                        self.redraw();
+                    }
                 }
             }
-            WindowEvent::PointerLeft { .. } => self.press = None,
+            WindowEvent::PointerLeft { .. } => {
+                if self.press.take().is_some() {
+                    self.redraw();
+                }
+                self.hover(None);
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let scale = self.scale();
                 let (dx, dy) = match delta {

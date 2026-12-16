@@ -7,9 +7,9 @@ use wgpu::{
     CommandEncoder, Device, Extent3d, Queue, TexelCopyBufferLayout, TextureDescriptor, TextureDimension, TextureFormat,
     TextureUsages, TextureView, TextureViewDescriptor,
 };
-use witty_scene::{NodeId, Paint, Scene};
+use witty_scene::{Paint, Scene};
 
-use crate::{Pictures, Text, canvas, paint, pixels};
+use crate::{Marks, Pictures, Text, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
 const UPLOADS_A_FRAME: usize = 4;
@@ -47,7 +47,7 @@ impl Gpu {
         &mut self,
         scene: &Scene,
         scale: f32,
-        focused: Option<NodeId>,
+        marks: Marks,
         text: &mut Text,
         pictures: &mut Pictures,
         device: &Device,
@@ -65,7 +65,7 @@ impl Gpu {
             other => other.insert(vello_hybrid::Scene::new(width, height)),
         };
         let mut canvas = canvas::Hybrid { context, resources: &mut self.resources, uploaded: &self.uploaded };
-        paint(&mut canvas, scene, scale, focused, text, pictures);
+        paint(&mut canvas, scene, scale, marks, text, pictures);
 
         let size = RenderSize { width: width.into(), height: height.into() };
         let context = self.context.as_ref().expect("made above");

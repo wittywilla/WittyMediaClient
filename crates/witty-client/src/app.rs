@@ -1,16 +1,19 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use witty_client_api::types::{FormFactor, Pairing, Playback};
+use witty_page::{Page, Space, app_theme};
 use witty_paint::{Pictures, Pixmap, Text};
 use witty_player::{Player, State, Status};
-use witty_scene::sdui::{self, Document};
-use witty_scene::{Action, NodeId, Scene, Theme};
+use witty_scene::{Action, Direction, NodeId, Scene, Theme};
+use witty_screens::{Document, SectionItems};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 use crate::address;
-use crate::api::{Api, Playback};
+use crate::api::{Api, Window};
 use crate::artwork::{Artwork, decode};
-use crate::screens::{self, CONNECT, FORWARD, Field, PLAY_PAUSE, Playing, REWIND};
+use crate::screens::{self, CANCEL, CONNECT, FORWARD, Field, PAIR, PLAY_PAUSE, Playing, REWIND};
 use crate::work::Work;
 
 const ADDRESS: &str = "address";
@@ -23,10 +26,16 @@ const CONTROLS_STAY: Duration = Duration::from_secs(4);
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const SAVE_NOT_BEFORE: f64 = 5.0;
 const SKIP: f64 = 10.0;
+/// How often the server wants to be asked about a code.
+const ASK_EVERY: Duration = Duration::from_secs(3);
 
 enum Done {
     SignedIn(Result<Api, String>),
+    Pairing(Result<(Api, Pairing), String>),
+    /// The device is signed in once this holds something.
+    Claimed(Result<Option<Api>, String>),
     Home(Result<Box<Document>, String>),
+    Items(String, Result<Box<SectionItems>, String>),
     Playback(String, Result<Playback, String>),
     Picture(String, Option<Arc<Pixmap>>),
     Saved,
@@ -34,15 +43,25 @@ enum Done {
 
 enum Screen {
     Connect { problem: Option<String>, busy: bool },
+    Pair(Code),
     Loading,
-    Page(Box<Document>),
+    Page(Box<Page>),
     Message(String),
     Player(Film),
 }
 
+/// A code on the screen, waiting for someone to approve it.
+struct Code {
+    api: Api,
+    pairing: Pairing,
+    /// `None` while the server is being asked.
+    next_ask: Option<Instant>,
+}
+
 struct Film {
     item: String,
-    offset: f64,
+    /// The server's name for this playing of it, to end it by.
+    playback: String,
     duration: Option<f64>,
     status: Status,
     controls_until: Option<Instant>,
@@ -50,32 +69,37 @@ struct Film {
     next_tick: Instant,
 }
 
-impl Film {
-    fn position(&self) -> f64 {
-        self.status.position + self.offset
-    }
-}
-
 fn fill(player: &mut dyn Player, viewport: &Viewport) {
     player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
 }
 
-fn form_for(viewport: &Viewport) -> &'static str {
+fn space(viewport: &Viewport) -> Space {
+    Space { size: viewport.size, insets: viewport.insets, text_scale: 1.0, right_to_left: false }
+}
+
+fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
     match () {
-        () if viewport.tv => "tv",
+        () if viewport.tv => FormFactor::Tv,
         // A phone on its side is still a phone.
-        () if width.min(height) < 600.0 => "phone",
-        () => "desktop",
+        () if width.min(height) < 600.0 => FormFactor::Phone,
+        () => FormFactor::Desktop,
     }
 }
 
 /// The whole app.
 pub struct Client {
     theme: Theme,
+    page_theme: witty_screens::scene::Theme,
     screen: Screen,
     /// Home, while something is open over it.
-    behind: Option<Box<Document>>,
+    behind: Option<Box<Page>>,
+    /// A page that came, and isn't laid out yet: that takes the window and its letters.
+    arrived: Option<Box<Document>>,
+    /// Rows' items, the same.
+    items: Vec<SectionItems>,
+    /// Addresses of items that have been asked for, so each is asked for once.
+    asked: HashSet<String>,
     address: String,
     name: String,
     password: String,
@@ -87,17 +111,23 @@ pub struct Client {
     /// `None` until there's a window.
     viewport: Option<Viewport>,
     /// The kind of page Home was last asked for.
-    form: &'static str,
+    form: Option<FormFactor>,
 }
 
 impl Client {
     pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>) -> Self {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
+        // The house theme, until the server sends its own.
+        let page_theme = witty_screens::scene::Theme::sample();
         let mut client = Self {
-            theme: Theme::default(),
+            theme: app_theme(&page_theme),
+            page_theme,
             screen: Screen::Connect { problem: None, busy: false },
             behind: None,
+            arrived: None,
+            items: Vec::new(),
+            asked: HashSet::new(),
             address: given("WITTY_ADDRESS"),
             name: given("WITTY_NAME"),
             password: given("WITTY_PASSWORD"),
@@ -107,7 +137,7 @@ impl Client {
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             viewport: None,
-            form: "",
+            form: None,
         };
         if !client.password.is_empty() {
             client.sign_in();
@@ -131,15 +161,49 @@ impl Client {
         });
     }
 
+    /// Asks the server for a code, for a device that's no good for typing on.
+    fn pair(&mut self) {
+        let server = match address::normalise(&self.address) {
+            Ok(server) => server,
+            Err(wrong) => {
+                self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false };
+                return;
+            }
+        };
+        self.screen = Screen::Connect { problem: None, busy: true };
+        self.work.start(move || {
+            let api = Api::new(server);
+            Done::Pairing(api.check().and_then(|()| api.pair()).map(|pairing| (api, pairing)))
+        });
+    }
+
+    /// Asks whether someone has approved the code yet.
+    fn claim(&mut self) {
+        let Screen::Pair(code) = &mut self.screen else { return };
+        if code.next_ask.is_none_or(|ask| Instant::now() < ask) {
+            return;
+        }
+        code.next_ask = None;
+        let (mut api, pairing) = (code.api.clone(), code.pairing.clone());
+        self.work.start(move || Done::Claimed(api.claim(&pairing).map(|approved| approved.then_some(api))));
+    }
+
     /// Asks for Home if it isn't the one for this window: there's none yet, or the window now has another shape.
     fn ask_for_home(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
-        let (form, size) = (form_for(&viewport), viewport.size);
-        if self.form == form {
+        let window = Window { form: form_for(&viewport), size: viewport.size, scale: viewport.scale };
+        if self.form.replace(window.form) == Some(window.form) {
             return;
         }
-        self.form = form;
-        self.work.start(move || Done::Home(api.home(form, size).and_then(|page| Document::parse(&page)).map(Box::new)));
+        self.work.start(move || {
+            let page = api.home(window).and_then(|page| {
+                witty_page::parse(&page).map_err(|error| {
+                    log::warn!("A page that can't be read: {error}");
+                    "The server's page can't be read. The server or this app may need an update.".to_owned()
+                })
+            });
+            Done::Home(page.map(Box::new))
+        });
     }
 
     fn open(&mut self, screen: Screen) {
@@ -155,8 +219,9 @@ impl Client {
                 if let Some(player) = &mut self.player {
                     player.stop();
                 }
+                self.end();
             }
-            Screen::Message(_) => {}
+            Screen::Message(_) | Screen::Pair(_) => {}
             _ => return false,
         }
         match self.behind.take() {
@@ -166,10 +231,22 @@ impl Client {
         true
     }
 
+    /// Tells the server the film is over, so it can stop its work on it.
+    fn end(&self) {
+        let (Screen::Player(film), Some(api)) = (&self.screen, self.api.clone()) else { return };
+        let playback = film.playback.clone();
+        self.work.start(move || {
+            if let Err(error) = api.stop(&playback) {
+                log::warn!("The server didn't hear that the film is over: {error}");
+            }
+            Done::Saved
+        });
+    }
+
     fn play(&mut self, item: String, resume: bool) {
         let Some(api) = self.api.clone() else { return };
         self.work.start(move || {
-            let playback = api.playback(&item, resume);
+            let playback = api.play(&item, resume);
             Done::Playback(item, playback)
         });
     }
@@ -181,7 +258,7 @@ impl Client {
                 if let Some(viewport) = &self.viewport {
                     fill(player.as_mut(), viewport);
                 }
-                player.open(&playback.url, playback.start_at_sec)
+                player.open(playback.url.expose(), playback.position_ms as f64 / 1000.0)
             }
             None => Err("This version of the app can't play video here yet.".into()),
         };
@@ -189,8 +266,8 @@ impl Client {
         self.open(match opened {
             Ok(()) => Screen::Player(Film {
                 item,
-                offset: playback.time_offset_sec,
-                duration: playback.duration_sec,
+                playback: playback.id,
+                duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
                 status: Status::default(),
                 controls_until: Some(now + CONTROLS_STAY),
                 saved: now,
@@ -203,12 +280,12 @@ impl Client {
     fn save(&mut self) {
         let (Screen::Player(film), Some(api)) = (&mut self.screen, self.api.clone()) else { return };
         film.saved = Instant::now();
-        let (item, position, duration) = (film.item.clone(), film.position(), film.duration);
+        let (item, position) = (film.item.clone(), film.status.position);
         if position < SAVE_NOT_BEFORE {
             return;
         }
         self.work.start(move || {
-            if let Err(error) = api.progress(&item, position, duration) {
+            if let Err(error) = api.progress(&item, position) {
                 log::warn!("The place in the film wasn't saved: {error}");
             }
             Done::Saved
@@ -280,24 +357,44 @@ impl Client {
                 }
                 return;
             }
-            Done::SignedIn(Ok(api)) => {
+            Done::Pairing(Ok((api, pairing))) => {
+                self.screen = Screen::Pair(Code { api, pairing, next_ask: Some(Instant::now() + ASK_EVERY) });
+            }
+            Done::Pairing(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
+            // Someone went back while the answer was on its way.
+            Done::Claimed(_) if !matches!(self.screen, Screen::Pair(_)) => return,
+            Done::Claimed(Ok(None)) => {
+                if let Screen::Pair(code) = &mut self.screen {
+                    code.next_ask = Some(Instant::now() + ASK_EVERY);
+                }
+                return;
+            }
+            Done::Claimed(Err(problem)) => {
+                self.screen = Screen::Connect { problem: Some(format!("{problem} Ask for a new code.")), busy: false };
+            }
+            Done::SignedIn(Ok(api)) | Done::Claimed(Ok(Some(api))) => {
                 log::info!("Signed in");
                 // It has done its job, and needn't stay in memory.
                 self.password.clear();
                 self.api = Some(api);
-                self.form = "";
+                self.form = None;
                 self.screen = Screen::Loading;
                 self.ask_for_home();
             }
             Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
             Done::Home(Ok(page)) => {
                 log::info!("Home is here");
-                match self.screen {
-                    Screen::Loading | Screen::Page(_) => self.screen = Screen::Page(page),
-                    _ => self.behind = Some(page),
-                }
+                self.arrived = Some(page);
+                self.asked.clear();
             }
             Done::Home(Err(problem)) => self.screen = Screen::Message(problem),
+            Done::Items(_, Ok(items)) => self.items.push(*items),
+            Done::Items(url, Err(problem)) => {
+                // It's asked for again when the row next comes near.
+                log::warn!("No items at {url}: {problem}");
+                self.asked.remove(&url);
+                return;
+            }
             Done::Playback(item, Ok(playback)) => self.start(item, playback),
             Done::Playback(_, Err(problem)) => self.open(Screen::Message(problem)),
         }
@@ -323,16 +420,30 @@ impl App for Client {
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
         self.work.start(move || {
-            let bytes = api.picture(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
     }
 
-    fn scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene {
+    fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        match &self.screen {
+            Screen::Page(page) => page.next(scene, from, direction),
+            _ => None,
+        }
+    }
+
+    fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         self.viewport = Some(*viewport);
         self.ask_for_home();
-        match &self.screen {
+        if let Some(document) = self.arrived.take() {
+            let page = Box::new(Page::new(*document, space(viewport), &self.page_theme, text));
+            match self.screen {
+                Screen::Loading | Screen::Page(_) => self.screen = Screen::Page(page),
+                _ => self.behind = Some(page),
+            }
+        }
+        match &mut self.screen {
             Screen::Connect { problem, busy } => {
                 let fields = [
                     Field { key: ADDRESS, label: "Server address", value: &self.address, secret: false },
@@ -341,9 +452,25 @@ impl App for Client {
                 ];
                 screens::connect(viewport, &self.theme, text, &fields, problem.as_deref(), *busy)
             }
+            Screen::Pair(code) => screens::pair(viewport, &self.theme, text, &code.pairing.code),
             Screen::Loading => screens::message(viewport, &self.theme, text, "Loading…", false),
             Screen::Message(words) => screens::message(viewport, &self.theme, text, words, true),
-            Screen::Page(page) => sdui::layout(page, viewport.size, viewport.insets, &self.theme, text),
+            Screen::Page(page) => {
+                for items in self.items.drain(..) {
+                    page.fill(items, text);
+                }
+                let scene = page.scene(&space(viewport), before, text);
+                for url in page.wanted() {
+                    if let (Some(api), true) = (self.api.clone(), self.asked.insert(url.to_owned())) {
+                        let url = url.to_owned();
+                        self.work.start(move || {
+                            let items = api.fetch(&url).and_then(|json| witty_page::parse_items(&json));
+                            Done::Items(url, items.map(Box::new))
+                        });
+                    }
+                }
+                scene
+            }
             Screen::Player(film) => {
                 if let Some(player) = &mut self.player {
                     fill(player.as_mut(), viewport);
@@ -352,7 +479,7 @@ impl App for Client {
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
-                    position: film.position(),
+                    position: film.status.position,
                     duration: film.duration,
                     controls: film.controls_until.is_some() || state != State::Playing,
                 };
@@ -365,10 +492,12 @@ impl App for Client {
         match action {
             Action::Play { item, resume } => return self.play(item, resume),
             Action::Back => drop(self.back()),
-            Action::Navigate(_) => {
+            Action::Navigate(_) | Action::Command { .. } => {
                 self.open(Screen::Message("This page isn't in the new app yet.".into()));
             }
             Action::App(CONNECT) => self.sign_in(),
+            Action::App(PAIR) => self.pair(),
+            Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),
             Action::App(REWIND) => self.skip(-SKIP),
             Action::App(FORWARD) => self.skip(SKIP),
@@ -420,13 +549,14 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        matches!(self.screen, Screen::Player(_) | Screen::Message(_))
+        matches!(self.screen, Screen::Player(_) | Screen::Message(_) | Screen::Pair(_))
     }
 
     fn wake(&mut self, ask: &mut Ask) {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
+        self.claim();
         if let Screen::Player(film) = &self.screen {
             let (before, shown) = (film.next_tick, film.controls_until.is_some());
             self.tick();
@@ -444,6 +574,7 @@ impl App for Client {
     fn alarm(&self) -> Option<Instant> {
         match &self.screen {
             Screen::Player(film) => Some(film.next_tick),
+            Screen::Pair(code) => code.next_ask,
             _ => None,
         }
     }

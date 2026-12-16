@@ -8,7 +8,8 @@ ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | tail -1)}
 tools=$(ls -d "$sdk"/build-tools/* | tail -1)
 platform=$(ls -d "$sdk"/platforms/* | tail -1)
 bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin)
-out=target/android
+target_dir=${CARGO_TARGET_DIR:-target}
+out=$target_dir/android
 rm -rf "$out"
 mkdir -p "$out/apk"
 
@@ -25,7 +26,7 @@ for abi in "${@:-arm64-v8a}"; do
 		RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
 		cargo build --release --target "$target" --lib -p witty-client
 	mkdir -p "$out/apk/lib/$abi"
-	cp "target/$target/release/libwitty_client.so" "$out/apk/lib/$abi/"
+	cp "$target_dir/$target/release/libwitty_client.so" "$out/apk/lib/$abi/"
 done
 
 "$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk"

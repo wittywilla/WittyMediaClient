@@ -1,5 +1,7 @@
 //! The scene as a screen reader's tree, and each system's adapter for it.
 
+use std::collections::HashMap;
+
 use accesskit::{Action as Asked, Node, NodeId as Id, Rect, Role as Says, TreeId, TreeInfo, TreeUpdate};
 use witty_scene::{NodeId, Role, Scene};
 
@@ -8,8 +10,9 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
         let pixel = |points: f32| f64::from(points * scale);
         Rect { x0: pixel(rect.x), y0: pixel(rect.y), x1: pixel(rect.right()), y1: pixel(rect.bottom()) }
     };
-    let mut nodes = Vec::new();
+    let mut nodes: Vec<(Id, Node)> = Vec::new();
     let mut children = Vec::new();
+    let mut places: HashMap<NodeId, usize> = HashMap::new();
     for node in &scene.nodes {
         let Some(access) = &node.access else { continue };
         let mut spoken = Node::new(match access.role {
@@ -22,7 +25,20 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             Role::TextField => Says::TextInput,
             Role::Slider => Says::Slider,
             Role::Alert => Says::Alert,
+            Role::Main => Says::Main,
+            Role::List => Says::List,
+            Role::ListItem => Says::ListItem,
+            Role::Tab => Says::Tab,
+            Role::Toolbar => Says::Toolbar,
+            Role::Progress => Says::ProgressIndicator,
         });
+        if access.level > 0 {
+            spoken.set_level(access.level.into());
+        }
+        if let Some((at, all)) = access.place {
+            spoken.set_position_in_set(at);
+            spoken.set_size_of_set(all);
+        }
         // Plain text is its own content; everything else has a name.
         match access.role {
             Role::Text => spoken.set_value(access.label.as_str()),
@@ -30,7 +46,7 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
         }
         if let Some(value) = &access.value {
             match access.role {
-                Role::Button | Role::Link | Role::Text => spoken.set_description(value.as_str()),
+                Role::Button | Role::Link | Role::Text | Role::ListItem => spoken.set_description(value.as_str()),
                 _ => spoken.set_value(value.as_str()),
             }
         }
@@ -44,10 +60,17 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
         if node.scroller.is_some() {
             spoken.add_action(Asked::ScrollIntoView);
         }
-        children.push(Id(node.id.0));
-        nodes.push((Id(node.id.0), spoken));
+        let id = Id(node.id.0);
+        let inside = access.parent.and_then(|parent| places.get(&parent)).copied();
+        match inside {
+            Some(parent) => nodes[parent].1.push_child(id),
+            None => children.push(id),
+        }
+        places.insert(node.id, nodes.len());
+        nodes.push((id, spoken));
     }
-    let focus = focused.map(|id| Id(id.0)).filter(|id| children.contains(id)).unwrap_or(Id(NodeId::ROOT.0));
+    let focus = focused.filter(|id| places.contains_key(id)).unwrap_or(NodeId::ROOT);
+    let focus = Id(focus.0);
 
     let mut window = Node::new(Says::Window);
     window.set_label(scene.title.as_str());

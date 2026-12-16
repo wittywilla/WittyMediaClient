@@ -4,11 +4,9 @@
 //! screens. One painter draws it, so every platform looks the same, and the accessibility tree comes from the same
 //! data, so what is drawn and what is spoken can't drift apart.
 //!
-//! The shape of [`Scene`] is the boundary agreed with the SDUI SDK. When its `witty-sdui` crate lands, that crate
-//! produces the scene for server-driven pages and [`sdui`] here goes.
+//! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
 
 mod focus;
-pub mod sdui;
 
 pub use focus::{Direction, FocusMemory};
 
@@ -59,7 +57,7 @@ impl Rect {
 }
 
 /// A colour: red, green, blue and opacity, not premultiplied.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rgba(pub [u8; 4]);
 
 impl Rgba {
@@ -89,8 +87,17 @@ impl Rgba {
     }
 }
 
-/// The colours every screen is drawn with. Names follow the server's theme tokens.
-#[derive(Clone, Debug, PartialEq)]
+/// What the system covers at each edge of the window, in points.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Insets {
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub left: f32,
+}
+
+/// The colours every screen of the app's own is drawn with. Names follow the server's theme tokens.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Theme {
     pub background: Rgba,
     pub card: Rgba,
@@ -101,22 +108,6 @@ pub struct Theme {
     pub on_accent: Rgba,
     pub danger: Rgba,
     pub focus: Rgba,
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            background: Rgba([0x0b, 0x2a, 0x4a, 255]),
-            card: Rgba([0x19, 0x4a, 0x74, 255]),
-            border: Rgba([0x2e, 0x5b, 0x82, 255]),
-            text: Rgba([0xea, 0xf6, 0xff, 255]),
-            text_secondary: Rgba([0xb0, 0xd3, 0xe8, 255]),
-            accent: Rgba([0x38, 0xc6, 0xf4, 255]),
-            on_accent: Rgba([0x00, 0x24, 0x3a, 255]),
-            danger: Rgba([0xff, 0xb5, 0xbc, 255]),
-            focus: Rgba([0x7f, 0xdc, 0xff, 255]),
-        }
-    }
 }
 
 /// Identifies a node across redraws. The same key always gives the same ID.
@@ -135,18 +126,24 @@ impl NodeId {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
     /// Left for left-to-right text, right for right-to-left.
     #[default]
     Start,
     Center,
+    /// Whatever the text's own direction is.
+    Left,
+    Right,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
     pub size: f32,
-    pub bold: bool,
+    /// From one line to the next. 0 is what suits the size.
+    pub line: f32,
+    /// 100 to 900.
+    pub weight: u16,
     pub color: Rgba,
     pub align: Align,
     /// Text past this many lines is cut, with an ellipsis.
@@ -155,11 +152,11 @@ pub struct TextStyle {
 
 impl TextStyle {
     pub const fn new(size: f32, color: Rgba) -> Self {
-        Self { size, bold: false, color, align: Align::Start, max_lines: 1 }
+        Self { size, line: 0.0, weight: 400, color, align: Align::Start, max_lines: 1 }
     }
 
     pub const fn bold(mut self) -> Self {
-        self.bold = true;
+        self.weight = 700;
         self
     }
 
@@ -178,6 +175,7 @@ impl TextStyle {
 pub struct TextSize {
     pub width: f32,
     pub height: f32,
+    pub lines: u32,
 }
 
 /// Measures text for layout. The painter implements it with the fonts it draws with, so nothing is ever measured with
@@ -208,11 +206,22 @@ pub enum Paint {
         text: String,
         style: TextStyle,
     },
-    /// A picture from the server, cropped to fill its box. `placeholder` shows until it arrives, or if it never does.
+    /// A picture from the server. `placeholder` shows until it arrives, or if it never does.
     Image {
         url: String,
+        /// Cropped to fill its box, or whole inside it.
+        fill: bool,
         radius: f32,
         placeholder: Rgba,
+    },
+    /// One of the app's icons, by the catalogue's name.
+    Icon {
+        name: String,
+        color: Rgba,
+    },
+    /// A QR code, dark on light so that every camera reads it.
+    Code {
+        text: String,
     },
     /// Where the video shows. The platform's player draws it under the scene, so this is cut out of everything below.
     Video,
@@ -224,6 +233,17 @@ pub struct Focus {
     pub order: u32,
     /// The row or grid it belongs to. A node with no group is a group of one.
     pub group: Option<String>,
+}
+
+/// When a node is drawn. Focus and the pointer move without a new scene: what they change is in it already.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum When {
+    #[default]
+    Always,
+    /// While the node named has focus, and focus shows.
+    Focused(NodeId),
+    Hovered(NodeId),
+    Pressed(NodeId),
 }
 
 /// What a screen reader calls a node.
@@ -238,6 +258,12 @@ pub enum Role {
     TextField,
     Slider,
     Alert,
+    Main,
+    List,
+    ListItem,
+    Tab,
+    Toolbar,
+    Progress,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -246,11 +272,17 @@ pub struct Access {
     pub label: String,
     /// What a field holds, or how far a slider is, in words.
     pub value: Option<String>,
+    /// How deep a heading is. 0 when it isn't said.
+    pub level: u8,
+    /// What it's inside, which comes before it in the scene.
+    pub parent: Option<NodeId>,
+    /// Its place in a list, from 1, and how long the whole list is.
+    pub place: Option<(usize, usize)>,
 }
 
 impl Access {
     pub fn new(role: Role, label: impl Into<String>) -> Self {
-        Self { role, label: label.into(), value: None }
+        Self { role, label: label.into(), value: None, level: 0, parent: None, place: None }
     }
 
     pub fn value(mut self, value: impl Into<String>) -> Self {
@@ -268,6 +300,11 @@ pub enum Action {
         resume: bool,
     },
     Back,
+    /// A command of the server's catalogue.
+    Command {
+        op: String,
+        item: String,
+    },
     /// One of the app's own, by name.
     App(&'static str),
 }
@@ -279,6 +316,7 @@ pub struct Node {
     pub rect: Rect,
     pub scroller: Option<usize>,
     pub paint: Paint,
+    pub when: When,
     pub focus: Option<Focus>,
     pub action: Option<Action>,
     pub access: Option<Access>,
@@ -301,6 +339,10 @@ pub struct Scroller {
     pub offset: f32,
     /// How much room to keep around a focused node when scrolling to it.
     pub margin: f32,
+    /// Read from the right: it starts at its right end, and the offset goes left.
+    pub reversed: bool,
+    /// The offsets this scene holds everything for. Past them it takes a new scene.
+    pub covers: (f32, f32),
 }
 
 impl Scroller {
@@ -313,13 +355,19 @@ impl Scroller {
     }
 }
 
+/// Nothing is missing from the scene, wherever it's scrolled.
+pub const EVERYTHING: (f32, f32) = (0.0, f32::INFINITY);
+
 /// One whole screen. `nodes` are in the order they're painted and read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
+    /// The same for the same screen, so coming back to it finds focus where it was.
+    pub id: NodeId,
     pub title: String,
     pub size: (f32, f32),
     pub background: Rgba,
-    pub focus_color: Rgba,
+    /// The ring around what has focus. `None` when the scene has nodes that show it.
+    pub ring: Option<Rgba>,
     pub nodes: Vec<Node>,
     pub scrollers: Vec<Scroller>,
     /// Where focus starts.
@@ -328,11 +376,13 @@ pub struct Scene {
 
 impl Scene {
     pub fn new(title: impl Into<String>, size: (f32, f32), theme: &Theme) -> Self {
+        let title = title.into();
         Self {
-            title: title.into(),
+            id: NodeId::of(&title),
+            title,
             size,
             background: theme.background,
-            focus_color: theme.focus,
+            ring: Some(theme.focus),
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,
@@ -341,7 +391,16 @@ impl Scene {
 
     /// Adds a node and gives it back, to set the rest of it.
     pub fn push(&mut self, key: &str, rect: Rect, scroller: Option<usize>, paint: Paint) -> &mut Node {
-        self.nodes.push(Node { id: NodeId::of(key), rect, scroller, paint, focus: None, action: None, access: None });
+        self.nodes.push(Node {
+            id: NodeId::of(key),
+            rect,
+            scroller,
+            paint,
+            when: When::Always,
+            focus: None,
+            action: None,
+            access: None,
+        });
         self.nodes.last_mut().expect("just pushed")
     }
 
@@ -357,6 +416,7 @@ impl Scene {
         let ((x, y), clip) = self.frame(scroller.parent);
         let viewport = scroller.viewport.translated(x, y);
         let origin = match scroller.axis {
+            Axis::Horizontal if scroller.reversed => (viewport.x + scroller.offset, viewport.y),
             Axis::Horizontal => (viewport.x - scroller.offset, viewport.y),
             Axis::Vertical => (viewport.x, viewport.y - scroller.offset),
         };
@@ -386,6 +446,7 @@ impl Scene {
                 .find(|&index| self.scrollers[index].axis == axis && self.frame(Some(index)).1.contains(x, y));
             if let Some(index) = under {
                 let scroller = &mut self.scrollers[index];
+                let delta = if scroller.reversed { -delta } else { delta };
                 let offset = (scroller.offset + delta).clamp(0.0, scroller.max_offset());
                 moved |= offset != scroller.offset;
                 scroller.offset = offset;
@@ -400,6 +461,9 @@ impl Scene {
         let (mut rect, mut next) = (node.rect, node.scroller);
         while let Some(scroller) = next.and_then(|index| self.scrollers.get_mut(index)) {
             let (start, end, size) = match scroller.axis {
+                Axis::Horizontal if scroller.reversed => {
+                    (scroller.viewport.w - rect.right(), scroller.viewport.w - rect.x, scroller.viewport.w)
+                }
                 Axis::Horizontal => (rect.x, rect.right(), scroller.viewport.w),
                 Axis::Vertical => (rect.y, rect.bottom(), scroller.viewport.h),
             };
@@ -408,6 +472,7 @@ impl Scene {
             let offset = if high < low { high } else { scroller.offset.clamp(low, high) };
             scroller.offset = offset.clamp(0.0, scroller.max_offset());
             let (dx, dy) = match scroller.axis {
+                Axis::Horizontal if scroller.reversed => (scroller.offset, 0.0),
                 Axis::Horizontal => (-scroller.offset, 0.0),
                 Axis::Vertical => (0.0, -scroller.offset),
             };
@@ -416,13 +481,18 @@ impl Scene {
         }
     }
 
-    /// Takes scroll positions from the scene this one replaces, so a refresh doesn't jump.
-    pub fn keep_scroll(&mut self, previous: &Self) {
-        for scroller in &mut self.scrollers {
-            if let Some(before) = previous.scrollers.iter().find(|before| before.id == scroller.id) {
-                scroller.offset = before.offset.clamp(0.0, scroller.max_offset());
-            }
-        }
+    /// Whether a node of the scene before isn't in this one only because it's far from what's on the screen.
+    pub fn outgrown_by(&self, id: NodeId, before: Option<&Self>) -> bool {
+        let everything = self.scrollers.iter().all(|scroller| scroller.covers == EVERYTHING);
+        !everything && before.is_some_and(|before| before.id == self.id && before.node(id).is_some())
+    }
+
+    /// Whether something has scrolled past what this scene holds.
+    pub fn outgrown(&self) -> bool {
+        self.scrollers.iter().any(|scroller| {
+            let (from, to) = scroller.covers;
+            scroller.offset < from || scroller.offset > to.max(from)
+        })
     }
 }
 
@@ -440,6 +510,8 @@ mod tests {
             content: 400.0,
             offset: 0.0,
             margin: 10.0,
+            reversed: false,
+            covers: EVERYTHING,
         });
         scene.scrollers.push(Scroller {
             id: NodeId::of("row"),
@@ -449,6 +521,8 @@ mod tests {
             content: 300.0,
             offset: 0.0,
             margin: 10.0,
+            reversed: false,
+            covers: EVERYTHING,
         });
         scene.push("far", Rect::new(220.0, 0.0, 50.0, 50.0), Some(1), Paint::None).action = Some(Action::Back);
         scene
@@ -467,6 +541,13 @@ mod tests {
     fn revealing_a_node_scrolls_every_level_it_is_in() {
         let mut scene = scrolling();
         let id = NodeId::of("far");
+        let mut reversed = scene.clone();
+        reversed.scrollers[1].reversed = true;
+        reversed.nodes[0].rect.x = -170.0;
+        reversed.reveal(id);
+        assert_eq!(reversed.scrollers[1].offset, 180.0);
+        assert_eq!(reversed.on_screen(&reversed.nodes[0]).0, Rect::new(10.0, 40.0, 50.0, 50.0));
+
         assert!(scene.hit(50.0, 50.0).is_none());
         scene.reveal(id);
         assert_eq!((scene.scrollers[0].offset, scene.scrollers[1].offset), (160.0, 180.0));

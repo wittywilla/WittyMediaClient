@@ -4,10 +4,11 @@
 set -eu
 cd "$(dirname "$0")/../.."
 target=$1
-out="target/$target/release/WittyMediaClient.app"
+target_dir=${CARGO_TARGET_DIR:-target}
+out="$target_dir/$target/release/WittyMediaClient.app"
 rm -rf "$out"
 mkdir -p "$out"
-cp "target/$target/release/witty-client" "$out/"
+cp "$target_dir/$target/release/witty-client" "$out/"
 cp packaging/ios/Info.plist "$out/"
 case $target in
 *tvos*) platform=AppleTVSimulator family='<array><integer>3</integer></array>' ;;

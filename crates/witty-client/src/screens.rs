@@ -1,13 +1,16 @@
 //! The app's own screens, as scenes. Server-driven pages aren't here: the server sends those.
 
 use witty_paint::Text;
-use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
+use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
 pub const REWIND: &str = "rewind";
 pub const FORWARD: &str = "forward";
+/// Signs in with a code, with nothing to type but the address.
+pub const PAIR: &str = "pair";
+pub const CANCEL: &str = "cancel";
 const FIELDS: &str = "connect-fields";
 
 /// One line of the sign-in form.
@@ -25,6 +28,7 @@ struct Form<'a> {
     width: f32,
     y: f32,
     order: u32,
+    size: f32,
 }
 
 impl Form<'_> {
@@ -34,6 +38,21 @@ impl Form<'_> {
         let paint = Paint::Text { text: words.to_owned(), style };
         self.scene.push(key, rect, None, paint).access = Some(Access::new(role, words));
         self.y += height;
+    }
+
+    fn button(&mut self, key: &'static str, words: &str, (fill, ink): (Rgba, Rgba), works: bool) {
+        let size = self.size;
+        let rect = Rect::new(self.x, self.y, self.width, size * 2.8);
+        let focus = self.focus();
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+        let node = self.scene.push(key, rect, None, paint);
+        node.focus = focus;
+        node.action = works.then_some(Action::App(key));
+        node.access = Some(Access::new(Role::Button, words));
+        let style = TextStyle::new(size, ink).bold().centered();
+        let inside = Rect::new(self.x, rect.y + size * 0.75, self.width, size * 1.3);
+        self.scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
+        self.y += rect.h + size * 0.8;
     }
 
     fn focus(&mut self) -> Option<Focus> {
@@ -64,8 +83,8 @@ pub fn connect(
 ) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new("Connect", viewport.size, theme), text, x, width, y: 0.0, order: 0 };
-    let height = size * (7.0 + fields.len() as f32 * 5.0);
+    let mut form = Form { scene: Scene::new("Connect", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let height = size * (10.6 + fields.len() as f32 * 5.0);
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
 
@@ -103,18 +122,40 @@ pub fn connect(
         form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
         form.y += size * 0.8;
     }
-    let rect = Rect::new(x, form.y, width, size * 2.8);
     let words = if busy { "Connecting…" } else { "Sign in" };
-    let focus = form.focus();
-    let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: rect.h / 2.0, border: None };
-    let node = form.scene.push(CONNECT, rect, None, paint);
-    node.focus = focus;
-    node.action = (!busy).then_some(Action::App(CONNECT));
-    node.access = Some(Access::new(Role::Button, words));
-    let style = TextStyle::new(size, theme.on_accent).bold().centered();
-    let inside = Rect::new(x, rect.y + size * 0.75, width, size * 1.3);
-    form.scene.push("connect/label", inside, None, Paint::Text { text: words.into(), style });
+    form.button(CONNECT, words, (theme.accent, theme.on_accent), !busy);
+    form.button(PAIR, "Use a code instead", (theme.card, theme.text), !busy);
     form.scene.default_focus = fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The code another device signs this one in with.
+pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut Text, code: &str) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 30.0);
+    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    form.y = (viewport.size.1 * 0.2).max(viewport.insets.top + size);
+    form.line("title", "Sign in with a code", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
+    form.y += size;
+    let words = "On a phone or computer that's signed in, choose to add a device and type this code:";
+    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(5), Role::Text);
+    form.y += size * 1.5;
+    form.line("code", code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
+    // One letter at a time, or a screen reader tries to say it as a word.
+    let spoken = code.chars().map(String::from).collect::<Vec<_>>().join(" ");
+    if let Some(node) = form.scene.nodes.last_mut() {
+        node.access = Some(Access::new(Role::Text, spoken));
+    }
+    form.y += size * 1.5;
+    form.line(
+        "wait",
+        "This screen goes on by itself.",
+        TextStyle::new(size * 0.9, theme.text_secondary).lines(2),
+        Role::Text,
+    );
+    form.y += size * 1.5;
+    form.button(CANCEL, "Cancel", (theme.card, theme.text), true);
+    form.scene.default_focus = Some(NodeId::of(CANCEL));
     form.scene
 }
 
@@ -162,7 +203,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let (width, height) = viewport.size;
     let size = base(viewport);
     let mut scene = Scene::new("Player", viewport.size, theme);
-    scene.background = witty_scene::Rgba::TRANSPARENT;
+    scene.background = Rgba::TRANSPARENT;
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
 
     // Covers the picture, so a tap anywhere shows or hides the controls.
@@ -175,8 +216,8 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let left = size * 2.0 + viewport.insets.left;
     let right = width - size * 2.0 - viewport.insets.right;
     let shade = Rect::new(0.0, height - size * 10.0, width, size * 10.0);
-    let black = |opacity: u8| witty_scene::Rgba([0, 0, 0, opacity]);
-    let white = witty_scene::Rgba([255; 4]);
+    let black = |opacity: u8| Rgba([0, 0, 0, opacity]);
+    let white = Rgba([255; 4]);
     let paint = Paint::Box { fill: Fill::Vertical(black(0), black(210)), radius: 0.0, border: None };
     scene.push("shade", shade, None, paint);
 

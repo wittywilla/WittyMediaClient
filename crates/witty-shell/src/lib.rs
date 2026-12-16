@@ -14,7 +14,7 @@ mod window;
 use std::time::Instant;
 
 use witty_paint::{Pictures, Text};
-use witty_scene::{Action, NodeId, Scene, sdui::Insets};
+use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 
 pub use raw_window_handle::RawWindowHandle;
 pub use window::{Waker, run};
@@ -84,8 +84,14 @@ impl Ask {
 }
 
 pub trait App {
-    /// The whole screen as it is now. Called when the window or the app changed, never to redraw the same thing.
-    fn scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene;
+    /// The whole screen as it is now. Called when the window or the app changed, or when someone scrolled past what the
+    /// last scene holds; never to redraw the same thing. `before` is the scene on the screen, and how far it's scrolled.
+    fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene;
+
+    /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
+    fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {
+        None
+    }
 
     fn pictures(&mut self) -> &mut Pictures;
 

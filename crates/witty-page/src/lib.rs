@@ -1,0 +1,422 @@
+//! A server-driven page in the app. WittyScreens decides what goes where; this turns that into a [`Scene`], and keeps
+//! where the page is scrolled, so coming back to it finds it as it was.
+
+use std::collections::HashMap;
+
+use self_cell::self_cell;
+use witty_scene::{
+    Access, Action, Align, Axis, Direction, Fill, Focus, Insets, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
+    TextStyle, Theme, When,
+};
+use witty_screens::{Document, Node, PropsExt, SectionItems, Stage, scene as screens};
+
+/// Room kept around a node when it's scrolled to, as a part of the window: what comes next is in sight too.
+const PEEK: f32 = 0.12;
+/// No scene has this ID for a node, so nothing finds one that's only for looking at.
+const UNNAMED: NodeId = NodeId(0);
+
+struct Laid<'d> {
+    stage: Stage<'d>,
+    scene: screens::Scene<'d>,
+}
+
+self_cell!(
+    struct Sheet {
+        owner: Document,
+        #[covariant]
+        dependent: Laid,
+    }
+);
+
+/// What the page is laid out for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Space {
+    pub size: (f32, f32),
+    pub insets: Insets,
+    /// How much larger a person wants text. 1 is usual.
+    pub text_scale: f32,
+    pub right_to_left: bool,
+}
+
+pub struct Page {
+    sheet: Sheet,
+    space: Space,
+    theme: screens::Theme,
+    view: screens::View,
+}
+
+/// Measures with the app's letters, in WittyScreens' words.
+struct Measure<'a>(&'a mut dyn witty_scene::TextMeasure);
+
+impl screens::TextMeasure for Measure<'_> {
+    fn measure(&mut self, text: &str, style: &screens::TextStyle, width: f32, lines: u32) -> screens::TextSize {
+        let style = text_style(style, screens::Colour::default(), lines, Align::Start);
+        let size = self.0.measure(text, &style, width);
+        screens::TextSize { width: size.width, lines: size.lines }
+    }
+}
+
+/// Reads a page. The words of an error are for a log.
+pub fn parse(json: &[u8]) -> Result<Document, String> {
+    let version = serde_json::from_slice::<serde_json::Value>(json).map_err(|error| error.to_string())?;
+    if version["version"] != witty_screens::VERSION {
+        return Err(format!("the page is version {}, not {}", version["version"], witty_screens::VERSION));
+    }
+    serde_json::from_value(version).map_err(|error| error.to_string())
+}
+
+/// Reads some of a section's items, as [`Page::wanted`] asks for.
+pub fn parse_items(json: &[u8]) -> Result<SectionItems, String> {
+    serde_json::from_slice(json).map_err(|error| error.to_string())
+}
+
+/// Puts a section's next items in a document.
+fn add(document: &mut Document, mut items: SectionItems) {
+    let sections = &mut document.root.children;
+    let Some(at) = sections.iter().position(|section| section.id == items.section) else { return };
+    let section = &mut sections[at];
+    if items.replace {
+        section.children.clear();
+    }
+    if items.state == "empty" && section.children.is_empty() {
+        sections.remove(at);
+        return;
+    }
+    section.state.clear();
+    section.props.remove("more");
+    section.props.append(&mut items.props);
+    if !items.next.is_empty() {
+        section.props.insert("more".into(), serde_json::json!({ "url": items.next }));
+    }
+    // They come with no place in the focus order. It's the order they're read in.
+    for item in &mut items.items {
+        if witty_screens::focusable(item, false) {
+            item.focus = Some(witty_screens::Focus { group: items.section.clone(), ..Default::default() });
+        }
+    }
+    section.children.append(&mut items.items);
+    let mut order = 0;
+    number(&mut document.root, &mut order);
+}
+
+fn number(node: &mut Node, order: &mut u32) {
+    if let Some(focus) = &mut node.focus {
+        *order += 1;
+        focus.order = *order;
+    }
+    for child in &mut node.children {
+        number(child, order);
+    }
+}
+
+impl Page {
+    /// Where the items are that the page needs soon, for what was last drawn.
+    pub fn wanted(&self) -> impl Iterator<Item = &str> {
+        self.sheet.borrow_dependent().scene.wanted.iter().map(|wanted| wanted.url)
+    }
+
+    /// Takes items that came.
+    pub fn fill(&mut self, items: SectionItems, text: &mut dyn witty_scene::TextMeasure) {
+        let mut document = self.document().clone();
+        add(&mut document, items);
+        self.replace(document, text);
+    }
+
+    pub fn new(
+        document: Document,
+        space: Space,
+        theme: &screens::Theme,
+        text: &mut dyn witty_scene::TextMeasure,
+    ) -> Self {
+        let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
+        Self { sheet, space, theme: theme.clone(), view: screens::View::default() }
+    }
+
+    pub fn document(&self) -> &Document {
+        self.sheet.borrow_owner()
+    }
+
+    /// Puts a newer version of the page in its place, scrolled as it was.
+    pub fn replace(&mut self, document: Document, text: &mut dyn witty_scene::TextMeasure) {
+        self.sheet = Sheet::new(document, |document| lay_out(document, &self.space, &self.theme, text));
+    }
+
+    /// The page as it is now. `before` is the scene on the screen, which knows how far people have scrolled.
+    pub fn scene(&mut self, space: &Space, before: Option<&Scene>, text: &mut dyn witty_scene::TextMeasure) -> Scene {
+        if self.space != *space {
+            self.space = space.clone();
+            let document = self.document().clone();
+            self.replace(document, text);
+        }
+        let id = self.id();
+        if let Some(before) = before.filter(|before| before.id == id) {
+            self.view = self.view_of(before);
+        }
+        let view = &mut self.view;
+        self.sheet.with_dependent_mut(|_, laid| {
+            view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
+            laid.scene = laid.stage.scene(view, &mut Measure(text));
+        });
+        self.convert(id)
+    }
+
+    /// Where focus goes from a node, by the rules every app and the editor share.
+    pub fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        let towards = match direction {
+            Direction::Up => screens::Towards::Up,
+            Direction::Down => screens::Towards::Down,
+            Direction::Left => screens::Towards::Left,
+            Direction::Right => screens::Towards::Right,
+            Direction::Next | Direction::Previous => return None,
+        };
+        let laid = &self.sheet.borrow_dependent().scene;
+        let from = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == from)?;
+        let next = &laid.stops[laid.next(from, towards, &self.view_of(scene))?];
+        Some(part_id(next.node, next.part))
+    }
+
+    fn id(&self) -> NodeId {
+        let page = &self.document().page;
+        NodeId::of(&format!("page/{}/{}", page.id, page.route))
+    }
+
+    /// How far everything in a scene of this page is scrolled. Rows that are out of sight keep what they had.
+    fn view_of(&self, scene: &Scene) -> screens::View {
+        let mut view = self.view.clone();
+        view.page = scene.scrollers.first().map_or(0.0, |page| page.offset);
+        for row in &self.sheet.borrow_dependent().scene.scrollers {
+            let id = NodeId::of(row.node);
+            if let Some(now) = scene.scrollers.iter().find(|scroller| scroller.id == id) {
+                view.rows.insert(row.node.to_owned(), now.offset);
+            }
+        }
+        view
+    }
+
+    fn convert(&self, id: NodeId) -> Scene {
+        let laid = self.sheet.borrow_dependent();
+        let (stage, from) = (&laid.stage, &laid.scene);
+        let document = self.document();
+        let mut scene = Scene::new(document.page.title.as_str(), self.space.size, &app_theme(&self.theme));
+        (scene.id, scene.ring) = (id, None);
+        let (width, height) = self.space.size;
+        let window = Rect::new(0.0, 0.0, width, height);
+        scene.scrollers.push(Scroller {
+            id: NodeId::of("page"),
+            parent: None,
+            viewport: window,
+            axis: Axis::Vertical,
+            content: stage.height,
+            offset: self.view.page,
+            margin: height * PEEK,
+            reversed: false,
+            covers: from.covers.into(),
+        });
+        for row in &from.scrollers {
+            let viewport = rect(row.rect);
+            scene.scrollers.push(Scroller {
+                id: NodeId::of(row.node),
+                parent: Some(0),
+                viewport,
+                axis: Axis::Horizontal,
+                content: row.content,
+                offset: self.view.rows.get(row.node).copied().unwrap_or(0.0),
+                margin: viewport.w * PEEK,
+                reversed: self.space.right_to_left,
+                covers: row.covers.into(),
+            });
+        }
+        // Places in a row are from the page's corner; a scene's are from the row's.
+        let place = |at: screens::Rect, row: Option<usize>| {
+            let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
+            (rect(at).translated(-origin.0, -origin.1), Some(row.map_or(0, |row| row + 1)))
+        };
+        for piece in &from.pieces {
+            let Some(paint) = self.paint(&piece.paint) else { continue };
+            let (rect, scroller) = place(piece.rect, piece.scroller);
+            let node = scene.push("", rect, scroller, paint);
+            let of = part_id(piece.node, piece.part);
+            node.id = UNNAMED;
+            node.when = match piece.when {
+                screens::When::Always => When::Always,
+                screens::When::Focused => When::Focused(of),
+                screens::When::Hovered => When::Hovered(of),
+                screens::When::Pressed => When::Pressed(of),
+            };
+        }
+
+        let mut stops: HashMap<NodeId, &screens::Stop> =
+            from.stops.iter().map(|stop| (part_id(stop.node, stop.part), stop)).collect();
+        for entry in &from.access {
+            let id = part_id(entry.node, entry.part);
+            let (rect, scroller) = place(entry.rect, entry.scroller);
+            let node = scene.push("", rect, scroller, Paint::None);
+            node.id = id;
+            node.access = access(entry, |parent| part_id(from.access[parent].node, from.access[parent].part));
+            if let Some(stop) = stops.remove(&id) {
+                (node.focus, node.action) = (focus(stop), stop.action.as_deref().and_then(action));
+            }
+        }
+        // Every stop should have words. One that doesn't can still be reached, and says so in the log.
+        for stop in from.stops.iter().filter(|stop| stops.contains_key(&part_id(stop.node, stop.part))) {
+            log::debug!("{} {} has no words for a screen reader", stop.node, stop.part);
+            let (rect, scroller) = place(stop.rect, stop.scroller);
+            let node = scene.push("", rect, scroller, Paint::None);
+            node.id = part_id(stop.node, stop.part);
+            (node.focus, node.action) = (focus(stop), stop.action.as_deref().and_then(action));
+        }
+        let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
+        scene.default_focus = start.or(from.stops.first()).map(|stop| part_id(stop.node, stop.part));
+        scene
+    }
+
+    fn paint(&self, paint: &screens::Paint) -> Option<Paint> {
+        Some(match paint {
+            screens::Paint::Box { fill, line, thick, corner } => Paint::Box {
+                fill: Fill::Solid(rgba(*fill)),
+                radius: *corner,
+                border: (*thick > 0.0).then(|| (*thick, rgba(*line))),
+            },
+            screens::Paint::Fade { from, to, down, corner } => {
+                let (from, to) = (rgba(*from), rgba(*to));
+                let fill = match (down, self.space.right_to_left) {
+                    (true, _) => Fill::Vertical(from, to),
+                    (false, false) => Fill::Horizontal(from, to),
+                    (false, true) => Fill::Horizontal(to, from),
+                };
+                Paint::Box { fill, radius: *corner, border: None }
+            }
+            screens::Paint::Text { text, style, colour, lines, align } => {
+                let align = match (align, self.space.right_to_left) {
+                    (screens::Align::Centre, _) => Align::Center,
+                    (screens::Align::Start, false) | (screens::Align::End, true) => Align::Left,
+                    (screens::Align::Start, true) | (screens::Align::End, false) => Align::Right,
+                };
+                Paint::Text { text: text.clone().into_owned(), style: text_style(style, *colour, *lines, align) }
+            }
+            screens::Paint::Picture { url, fill, corner, before } => {
+                Paint::Image { url: (*url).to_owned(), fill: *fill, radius: *corner, placeholder: rgba(*before) }
+            }
+            screens::Paint::Icon { name, colour } => Paint::Icon { name: (*name).to_owned(), color: rgba(*colour) },
+            screens::Paint::Code { value, route: false } => Paint::Code { text: (*value).to_owned() },
+            // A route needs the server's address, which a page doesn't know yet; and nothing draws a module's view.
+            screens::Paint::Code { .. } | screens::Paint::View { .. } => return None,
+        })
+    }
+}
+
+fn lay_out<'d>(
+    document: &'d Document,
+    space: &Space,
+    theme: &screens::Theme,
+    text: &mut dyn witty_scene::TextMeasure,
+) -> Laid<'d> {
+    let Insets { top, right, bottom, left } = space.insets;
+    let window = screens::Window {
+        width: space.size.0,
+        height: space.size.1,
+        insets: [top, right, bottom, left],
+        text_scale: space.text_scale,
+        right_to_left: space.right_to_left,
+    };
+    Laid { stage: Stage::new(document, &window, theme, &mut Measure(text)), scene: screens::Scene::default() }
+}
+
+/// The app's own screens in the colours of the server's pages.
+pub fn app_theme(theme: &screens::Theme) -> Theme {
+    let color = |token: &str| rgba(theme.colour(token));
+    Theme {
+        background: color("bg"),
+        card: color("bg3"),
+        border: color("border"),
+        text: color("fg"),
+        text_secondary: color("fg2"),
+        accent: color("accent"),
+        on_accent: color("accentFg"),
+        danger: color("danger"),
+        focus: color("focus"),
+    }
+}
+
+fn part_id(node: &str, part: &str) -> NodeId {
+    if part.is_empty() { NodeId::of(node) } else { NodeId::of(&format!("{node}#{part}")) }
+}
+
+fn rect(from: screens::Rect) -> Rect {
+    Rect::new(from.x, from.y, from.w, from.h)
+}
+
+fn rgba(from: screens::Colour) -> Rgba {
+    Rgba(from.parts())
+}
+
+fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, align: Align) -> TextStyle {
+    TextStyle {
+        size: style.size,
+        line: style.line,
+        weight: style.weight,
+        color: rgba(colour),
+        align,
+        max_lines: lines as usize,
+    }
+}
+
+fn focus(stop: &screens::Stop) -> Option<Focus> {
+    // A stop with several parts gives them all its own place, so they keep the order they come in.
+    let order = stop.focus.map_or(u32::MAX, |focus| focus.order);
+    let group = stop.focus.map(|focus| focus.group.clone()).filter(|group| !group.is_empty());
+    Some(Focus { order, group })
+}
+
+fn access(entry: &screens::Access, id: impl Fn(usize) -> NodeId) -> Option<Access> {
+    let (name, level) = entry.role.split_once(' ').unwrap_or((&entry.role, ""));
+    let role = match name {
+        "main" => Role::Main,
+        "heading" => Role::Heading,
+        "button" => Role::Button,
+        "link" => Role::Link,
+        "img" | "image" => Role::Image,
+        "list" | "grid" => Role::List,
+        "listitem" => Role::ListItem,
+        "tab" => Role::Tab,
+        "toolbar" => Role::Toolbar,
+        "progressbar" | "meter" => Role::Progress,
+        "textbox" | "searchbox" => Role::TextField,
+        "slider" => Role::Slider,
+        "alert" => Role::Alert,
+        "text" | "status" | "paragraph" => Role::Text,
+        "none" | "separator" => return None,
+        _ => Role::Group,
+    };
+    let mut access = Access::new(role, entry.label.as_str());
+    access.level = level.parse().unwrap_or(0);
+    access.parent = entry.parent.map(id);
+    access.place = entry.place.map(|[at, all]| (at, all));
+    access.value = entry.progress.map(|percent| format!("{percent}%"));
+    Some(access)
+}
+
+fn action(from: &witty_screens::Action) -> Option<Action> {
+    Some(match from.kind.as_str() {
+        "navigate" => Action::Navigate(from.to.clone()),
+        "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
+        "back" => Action::Back,
+        "command" => Action::Command { op: from.op.clone(), item: from.item.clone() },
+        "native" => Action::Navigate(format!("native:{}", from.to)),
+        "external" => Action::Navigate(from.url.clone()),
+        other => {
+            log::warn!("Nothing does {other}");
+            return None;
+        }
+    })
+}
+
+/// For what needs a page with nothing scrolled, such as a picture of it.
+pub fn still(
+    document: Document,
+    space: Space,
+    theme: &screens::Theme,
+    text: &mut dyn witty_scene::TextMeasure,
+) -> Scene {
+    Page::new(document, space.clone(), theme, text).scene(&space, None, text)
+}

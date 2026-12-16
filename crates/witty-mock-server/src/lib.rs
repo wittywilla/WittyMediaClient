@@ -50,7 +50,7 @@ impl Mock {
         format!("http://{}", self.address)
     }
 
-    /// Every request so far, such as `GET /api/v1/capabilities`.
+    /// Every request so far, such as `GET /api/v2/server`.
     pub fn seen(&self) -> Vec<String> {
         self.seen.lock().unwrap().clone()
     }
@@ -78,6 +78,16 @@ fn say(request: Request, status: u16, body: &Value) {
     reply(request, status, "application/json", body.to_string().into_bytes());
 }
 
+fn refuse(request: Request, status: u16, words: &str) {
+    let body = json!({"title": "It can't be done", "status": status, "code": "made-up", "detail": words});
+    reply(request, status, "application/problem+json", body.to_string().into_bytes());
+}
+
+fn signed_in_as() -> Value {
+    json!({"token": TOKEN, "account": {"id": "made-up-account", "name": NAME, "role": "admin",
+        "createdAt": "2026-01-01T00:00:00Z"}})
+}
+
 fn answer(mut request: Request, film: Option<&[u8]>) {
     let url = request.url().to_owned();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
@@ -88,44 +98,76 @@ fn answer(mut request: Request, film: Option<&[u8]>) {
         request.headers().iter().any(|h| h.field.equiv("Authorization") && h.value.as_str() == bearer.as_str());
 
     match path {
-        "/api/v1/capabilities" => say(
+        "/api/v2/server" => say(
             request,
             200,
-            &json!({"server": "WittyMediaServer", "name": "Test server", "version": "0.10.0-alpha", "apiVersion": 1,
-                "apiRevision": 20, "apiVersions": [1], "setupRequired": false, "features": []}),
+            &json!({"product": "WittyMediaServer", "name": "Test server", "id": "made-up-server", "api": "2.0.0",
+                "setupRequired": false}),
         ),
-        "/api/v1/login" => {
+        "/api/v2/sessions" => {
             let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
             if asked["name"] == NAME && asked["password"] == PASSWORD {
-                say(request, 200, &json!({"token": TOKEN, "user": {"id": 1, "name": NAME}}));
+                say(request, 200, &signed_in_as());
             } else {
-                say(request, 401, &json!({"error": "That name or password isn't right."}));
+                refuse(request, 401, "That name or password isn't right.");
             }
+        }
+        "/api/v2/pairings" => say(
+            request,
+            200,
+            &json!({"id": "made-up-pairing", "code": "K7MP2Q", "secret": "made-up-secret",
+                "expiresAt": "2030-01-01T00:00:00Z"}),
+        ),
+        // Nobody approves it here: asking is enough.
+        "/api/v2/pairings/made-up-pairing/claim" => {
+            say(request, 200, &json!({"approved": true, "signedIn": signed_in_as()}));
         }
         // The film carries a token of its own, as a player can't send headers.
         "/api/media/film.mp4" if query_has(&format!("st={STREAM}")) => match film {
             Some(film) => send_film(request, film),
-            None => say(request, 404, &json!({"error": "There's no film on this test server."})),
+            None => refuse(request, 404, "There's no film on this test server."),
         },
-        _ if !signed_in => say(request, 401, &json!({"error": "Sign in again."})),
-        "/api/v1/sdui/pages/home" => {
-            let page = PAGES.iter().find(|(form, _)| query_has(&format!("formFactor={form}")));
+        _ if !signed_in => refuse(request, 401, "Sign in again."),
+        "/api/v2/screens/home" => {
+            let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+            let page = PAGES.iter().find(|(form, _)| asked["formFactor"] == *form);
             let (_, page) = page.unwrap_or(&PAGES[2]);
             reply(request, 200, "application/json", page.as_bytes().to_vec());
         }
-        _ if path.starts_with("/api/v1/items/") && path.ends_with("/playback") => say(
+        _ if get && path.contains("/pages/home/sections/") => match section(path) {
+            Some(items) => say(request, 200, &items),
+            None => refuse(request, 404, "Not found."),
+        },
+        _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => say(
             request,
             200,
-            &json!({"decision": "direct", "protocol": "file", "url": format!("/api/media/film.mp4?st={STREAM}"),
-                "startAtSec": 0, "timeOffsetSec": 0, "durationSec": 20.0}),
+            &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+                "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
+                "audioTracks": [], "subtitleTracks": []}),
         ),
-        _ if path.starts_with("/api/v1/items/") && path.ends_with("/progress") => say(request, 200, &json!({})),
+        _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => reply(request, 204, "", Vec::new()),
+        _ if path.starts_with("/api/v2/playbacks/") => reply(request, 204, "", Vec::new()),
         _ if get && (path.starts_with("/api/items/") || path.starts_with("/api/channels/")) => {
             let picture = pattern(path, 480, if path.ends_with("poster") { 720 } else { 270 });
             reply(request, 200, "image/png", picture);
         }
-        _ => say(request, 404, &json!({"error": "Not found."})),
+        _ => refuse(request, 404, "Not found."),
     }
+}
+
+/// The items of a row that came without them: the ones of another row, under names of their own.
+fn section(path: &str) -> Option<Value> {
+    let name = path.strip_suffix("/items")?.rsplit('/').next()?;
+    let page: Value = serde_json::from_str(PAGES[0].1).ok()?;
+    let row = page["root"]["children"].as_array()?.iter().find(|row| row["id"] == "foryou")?;
+    let mut items = row["children"].clone();
+    for (at, item) in items.as_array_mut()?.iter_mut().enumerate() {
+        item["id"] = json!(format!("{name}:{at}"));
+        item.as_object_mut()?.remove("focus");
+    }
+    let mut props = row["props"].clone();
+    props["title"] = json!(format!("More of {name}"));
+    Some(json!({"version": page["version"], "section": name, "items": items, "props": props}))
 }
 
 fn send_film(request: Request, film: &[u8]) {

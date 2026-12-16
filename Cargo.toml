@@ -13,9 +13,15 @@ publish = false
 [workspace.dependencies]
 witty-scene = { path = "crates/witty-scene" }
 witty-paint = { path = "crates/witty-paint" }
+witty-text = { path = "crates/witty-text" }
+witty-page = { path = "crates/witty-page" }
 witty-shell = { path = "crates/witty-shell" }
 witty-player = { path = "crates/witty-player" }
 witty-mock-server = { path = "crates/witty-mock-server" }
+
+# From the other repositories, at one commit each.
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "4d62e16cea78b2c37b8a2ba8e2aa57079cdab89e" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "75e4023bf167571ae3418177692cb87ebd502063" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.
@@ -27,7 +33,6 @@ parley = "0.14"
 winit = "=0.31.0-beta.5"
 accesskit = "0.25"
 
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
 

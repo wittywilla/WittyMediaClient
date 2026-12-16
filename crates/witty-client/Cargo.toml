@@ -14,16 +14,19 @@ default-run = "witty-client"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+bytes = "1"
+pollster = "0.4"
+witty-client-api.workspace = true
 witty-scene.workspace = true
+witty-screens.workspace = true
+witty-page.workspace = true
 witty-paint.workspace = true
 witty-player.workspace = true
 witty-shell.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-serde.workspace = true
-serde_json.workspace = true
-ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip", "json"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 url = "2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -33,6 +36,7 @@ env_logger = { version = "0.11", default-features = false }
 android_logger = { version = "0.15", default-features = false }
 
 [dev-dependencies]
+serde_json.workspace = true
 witty-mock-server.workspace = true
 
 [lints]

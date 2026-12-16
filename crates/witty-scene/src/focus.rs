@@ -27,6 +27,12 @@ fn row_of(node: &Node) -> Option<&str> {
 }
 
 impl FocusMemory {
+    /// The member of the row `id` is in that last had focus.
+    pub fn recall(&self, scene: &Scene, id: NodeId) -> Option<NodeId> {
+        let remembered = *self.rows.get(row_of(scene.node(id)?)?)?;
+        (row_of(scene.node(remembered)?) == row_of(scene.node(id)?)).then_some(remembered)
+    }
+
     pub fn remember(&mut self, scene: &Scene, id: NodeId) {
         if let Some(row) = scene.node(id).and_then(row_of) {
             self.rows.insert(row.to_owned(), id);

@@ -5,14 +5,19 @@ use wgpu::{
     BufferDescriptor, BufferUsages, Extent3d, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureDescriptor,
     TextureDimension, TextureFormat, TextureUsages,
 };
-use witty_paint::{Gpu, Pictures, Pixmap, Text, render};
-use witty_scene::sdui::{Document, Insets, layout};
-use witty_scene::{Paint, Scene, Theme};
+use witty_page::{Space, parse, still};
+use witty_paint::{Gpu, Marks, Pictures, Pixmap, Text, render};
+use witty_scene::{Insets, Paint, Scene};
+use witty_screens::scene::Theme;
 
 // 1280 pixels of 4 bytes is a multiple of 256, which copying from a texture needs.
 const SIZE: (f32, f32) = (1280.0, 800.0);
 /// Out of 255, on average. The two renderers smooth edges a little differently.
 const CLOSE: f64 = 1.0;
+
+fn marks(scene: &Scene) -> Marks {
+    Marks { focused: scene.default_focus, ..Marks::default() }
+}
 
 /// A diagonal of two colours for each picture on the page, so one that is turned, stretched or missing shows.
 fn pictures(scene: &Scene) -> Pictures {
@@ -59,8 +64,7 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures) -> Option<P
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more =
-            gpu.render(scene, 1.0, scene.default_focus, text, pictures, &device, &queue, &mut encoder, &view).unwrap();
+        let more = gpu.render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view).unwrap();
         queue.submit([encoder.finish()]);
         if !more {
             break;
@@ -85,10 +89,11 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures) -> Option<P
 
 #[test]
 fn the_gpu_draws_what_memory_draws() {
-    let page = Document::parse(include_str!("../../witty-mock-server/fixtures/home-desktop.json")).unwrap();
+    let page = parse(include_bytes!("../../witty-mock-server/fixtures/home-desktop.json")).unwrap();
     let mut text = Text::default();
-    let scene = layout(&page, SIZE, Insets::default(), &Theme::default(), &mut text);
-    let memory = render(&scene, 1.0, scene.default_focus, &mut text, &pictures(&scene));
+    let space = Space { size: SIZE, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
+    let scene = still(page, space, &Theme::sample(), &mut text);
+    let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene));
     let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene)) else {
         assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
         eprintln!("No GPU here, so there's nothing to compare");

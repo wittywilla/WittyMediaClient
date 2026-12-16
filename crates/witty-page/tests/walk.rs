@@ -1,0 +1,118 @@
+//! Walks through whole pages as a remote does, laying them out again only when the shell would.
+
+use std::collections::BTreeSet;
+
+use witty_page::{Page, Space, parse, parse_items};
+use witty_scene::{Direction, Insets, NodeId, Scene};
+use witty_screens::scene::Theme;
+use witty_text::Text;
+
+const PAGES: [(&str, &[u8], (f32, f32)); 3] = [
+    ("desktop", include_bytes!("../../witty-mock-server/fixtures/home-desktop.json"), (1440.0, 900.0)),
+    ("tv", include_bytes!("../../witty-mock-server/fixtures/home-tv-hd.json"), (1920.0, 1080.0)),
+    ("phone", include_bytes!("../../witty-mock-server/fixtures/home-phone.json"), (393.0, 852.0)),
+];
+
+struct Walk {
+    page: Page,
+    space: Space,
+    scene: Scene,
+    at: NodeId,
+    text: Text,
+    layouts: usize,
+}
+
+impl Walk {
+    fn new(page: &[u8], size: (f32, f32), right_to_left: bool) -> Self {
+        let space = Space { size, insets: Insets::default(), text_scale: 1.0, right_to_left };
+        let mut text = Text::default();
+        let mut page = Page::new(parse(page).unwrap(), space.clone(), &Theme::sample(), &mut text);
+        let scene = page.scene(&space, None, &mut text);
+        let at = scene.default_focus.unwrap();
+        let mut walk = Self { page, space, scene, at, text, layouts: 1 };
+        walk.fill();
+        walk
+    }
+
+    /// Gives rows that are near what they ask for, six cards each, as a server would a moment later.
+    fn fill(&mut self) {
+        let wanted: Vec<String> = self.page.wanted().map(str::to_owned).collect();
+        for url in &wanted {
+            let name = url.rsplit('/').nth(1).unwrap();
+            let row = self.page.document().root.children.iter().find(|row| row.id == name).unwrap();
+            let style = row.props["cardStyle"].as_str().unwrap().to_owned();
+            let cards: Vec<String> = (0..6)
+                .map(|at| {
+                    format!(
+                        r#"{{"type": "Card", "id": "{name}:{at}", "props": {{"title": "Card {at}", "style": "{style}"}},
+                            "action": {{"type": "navigate", "to": "/item/{at}"}}}}"#
+                    )
+                })
+                .collect();
+            let json = format!(r#"{{"version": 9, "section": "{name}", "items": [{}]}}"#, cards.join(","));
+            self.page.fill(parse_items(json.as_bytes()).unwrap(), &mut self.text);
+        }
+        if !wanted.is_empty() {
+            self.scene = self.page.scene(&self.space, Some(&self.scene), &mut self.text);
+        }
+    }
+
+    fn go(&mut self, direction: Direction) -> bool {
+        let Some(next) = self.page.next(&self.scene, self.at, direction) else { return false };
+        self.at = next;
+        self.scene.reveal(next);
+        if self.scene.outgrown() {
+            self.scene = self.page.scene(&self.space, Some(&self.scene), &mut self.text);
+            self.layouts += 1;
+            self.fill();
+        }
+        let node = self.scene.node(next).expect("what has focus is in the scene");
+        let (rect, clip) = self.scene.on_screen(node);
+        let seen = rect.intersect(&clip);
+        assert!(seen.w > rect.w * 0.5 && seen.h > rect.h.min(clip.h) * 0.5, "focus went out of sight: {node:?}");
+        true
+    }
+}
+
+#[test]
+fn a_remote_reaches_the_end_of_every_page_and_comes_back() {
+    for (name, json, size) in PAGES {
+        let mut walk = Walk::new(json, size, false);
+        let start = walk.at;
+        let mut rows = 0;
+        while walk.go(Direction::Down) {
+            rows += 1;
+            assert!(rows < 200, "{name} goes round in circles");
+        }
+        assert!(rows > 5, "{name} has only {rows} rows");
+        assert!(walk.layouts < rows, "{name} was laid out {} times for {rows} rows", walk.layouts);
+        while walk.go(Direction::Up) {}
+        let top = walk.scene.node(walk.at).unwrap().rect.y;
+        assert!(top <= walk.scene.node(start).unwrap().rect.y, "{name} didn't come back to its top");
+    }
+}
+
+#[test]
+fn rows_go_to_their_end_in_both_reading_directions() {
+    for (right_to_left, on, back) in
+        [(false, Direction::Right, Direction::Left), (true, Direction::Left, Direction::Right)]
+    {
+        let mut walk = Walk::new(PAGES[1].1, PAGES[1].2, right_to_left);
+        // Recommended is long enough to scroll.
+        while !walk.scene.scrollers.iter().any(|row| {
+            let here = walk.scene.node(walk.at).and_then(|node| node.scroller);
+            row.content > row.viewport.w
+                && here.is_some_and(|here| walk.scene.scrollers[here].id == row.id)
+                && here != Some(0)
+        }) {
+            assert!(walk.go(Direction::Down), "no row scrolls");
+        }
+        let mut seen = BTreeSet::from([walk.at]);
+        while walk.go(on) {
+            assert!(seen.insert(walk.at), "right to left: {right_to_left}: it goes round in circles");
+        }
+        assert!(seen.len() > 3, "right to left: {right_to_left}: only {} in the row", seen.len());
+        while walk.go(back) {}
+        assert_eq!(Some(walk.at), seen.iter().copied().find(|id| *id == walk.at));
+    }
+}

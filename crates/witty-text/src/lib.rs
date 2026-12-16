@@ -21,8 +21,9 @@ const KEEP: usize = 2048;
 struct Key {
     text: String,
     size: u32,
-    bold: bool,
-    center: bool,
+    line: u32,
+    weight: u16,
+    align: Align,
     lines: usize,
     width: u32,
 }
@@ -50,8 +51,9 @@ impl Text {
         let key = Key {
             text: text.to_owned(),
             size: style.size.to_bits(),
-            bold: style.bold,
-            center: style.align == Align::Center,
+            line: style.line.to_bits(),
+            weight: style.weight,
+            align: style.align,
             lines: style.max_lines,
             width: max_width.to_bits(),
         };
@@ -79,11 +81,20 @@ impl Text {
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(FontFamily::named(FAMILY));
-        builder.push_default(LineHeight::FontSizeRelative(1.3));
-        builder.push_default(StyleProperty::FontWeight(if style.bold { FontWeight::BOLD } else { FontWeight::NORMAL }));
+        builder.push_default(if style.line > 0.0 {
+            LineHeight::Absolute(style.line)
+        } else {
+            LineHeight::FontSizeRelative(1.3)
+        });
+        builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
         let mut layout = builder.build(text);
         // Lines are placed as they're broken, so this has to come first.
-        let align = if style.align == Align::Center { Alignment::Center } else { Alignment::Start };
+        let align = match style.align {
+            Align::Start => Alignment::Start,
+            Align::Center => Alignment::Center,
+            Align::Left => Alignment::Left,
+            Align::Right => Alignment::Right,
+        };
         layout.set_alignment(align, AlignmentOptions::default());
         layout.break_all_lines(Some(max_width));
         layout
@@ -116,7 +127,7 @@ impl TextMeasure for Text {
     fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize {
         let layout = self.layout(text, style, max_width);
         // Rounded up: a box a hair narrower than its text would wrap it.
-        TextSize { width: layout.width().ceil(), height: layout.height().ceil() }
+        TextSize { width: layout.width().ceil(), height: layout.height().ceil(), lines: layout.len() as u32 }
     }
 }
 

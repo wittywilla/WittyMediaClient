@@ -4,24 +4,44 @@
 
 mod canvas;
 mod gpu;
-mod text;
+mod icons;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use canvas::Canvas;
+use qrcodegen::{QrCode, QrCodeEcc};
 use vello_cpu::color::AlphaColor;
 use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
 use vello_cpu::peniko::Gradient;
-use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene};
+use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::Gpu;
-pub use text::Text;
 pub use vello_cpu::Pixmap;
+pub use witty_text::Text;
 
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
 const TOLERANCE: f64 = 0.1;
 const RING: f32 = 3.0;
+
+/// What has focus and what the pointer is on, as far as it shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub focused: Option<NodeId>,
+    pub hovered: Option<NodeId>,
+    pub pressed: Option<NodeId>,
+}
+
+impl Marks {
+    fn shows(&self, when: When) -> bool {
+        match when {
+            When::Always => true,
+            When::Focused(id) => self.focused == Some(id),
+            When::Hovered(id) => self.hovered == Some(id) && self.pressed != Some(id),
+            When::Pressed(id) => self.pressed == Some(id),
+        }
+    }
+}
 
 /// Pictures by address. The app puts them in as they arrive.
 ///
@@ -70,12 +90,12 @@ impl Pictures {
 }
 
 /// Draws a scene in memory. `scale` is pixels per point.
-pub fn render(scene: &Scene, scale: f32, focused: Option<NodeId>, text: &mut Text, pictures: &Pictures) -> Pixmap {
+pub fn render(scene: &Scene, scale: f32, marks: Marks, text: &mut Text, pictures: &Pictures) -> Pixmap {
     let (width, height) = pixels(scene.size, scale);
     let mut resources = vello_cpu::Resources::new();
     let mut context = vello_cpu::RenderContext::new(width, height);
     let mut canvas = canvas::Cpu { context: &mut context, resources: &mut resources };
-    paint(&mut canvas, scene, scale, focused, text, pictures);
+    paint(&mut canvas, scene, scale, marks, text, pictures);
     context.flush();
     let mut target = Pixmap::new(width, height);
     context.render(&mut target, &mut resources);
@@ -106,14 +126,7 @@ fn rounded(rect: Rect, radius: f32) -> BezPath {
     }
 }
 
-fn paint(
-    canvas: &mut impl Canvas,
-    scene: &Scene,
-    scale: f32,
-    focused: Option<NodeId>,
-    text: &mut Text,
-    pictures: &Pictures,
-) {
+fn paint(canvas: &mut impl Canvas, scene: &Scene, scale: f32, marks: Marks, text: &mut Text, pictures: &Pictures) {
     let window = Rect::new(0.0, 0.0, scene.size.0, scene.size.1);
     let base = Affine::scale(f64::from(scale));
     canvas.transform(base);
@@ -124,6 +137,9 @@ fn paint(
 
     let mut ring = None;
     for node in &scene.nodes {
+        if !marks.shows(node.when) {
+            continue;
+        }
         let (rect, clip) = scene.on_screen(node);
         // The ring is outside the node, so a node at the very edge can be out of sight while its ring isn't.
         if rect.intersect(&clip).is_empty() {
@@ -158,7 +174,9 @@ fn paint(
                         canvas.gradient(Gradient::new_linear(line.0, line.1).with_stops([color(*from), color(*to)]));
                     }
                 }
-                canvas.fill(&rounded(rect, *corner));
+                if *fill != Fill::Solid(Rgba::TRANSPARENT) {
+                    canvas.fill(&rounded(rect, *corner));
+                }
                 if let Some((width, line)) = border {
                     canvas.solid(color(*line));
                     let half = width / 2.0;
@@ -166,18 +184,53 @@ fn paint(
                     canvas.stroke(&rounded(inside, corner - half), Stroke::new(f64::from(*width)));
                 }
             }
-            Paint::Image { url, radius: corner, placeholder } => {
+            Paint::Image { url, fill, radius: corner, placeholder } => {
                 radius = *corner;
                 let path = rounded(rect, *corner);
-                canvas.solid(color(*placeholder));
-                canvas.fill(&path);
+                if placeholder.0[3] > 0 {
+                    canvas.solid(color(*placeholder));
+                    canvas.fill(&path);
+                }
                 canvas.picture(url, pictures, &path, &|w, h| {
+                    if !fill {
+                        let fit = (rect.w / w).min(rect.h / h);
+                        let middle = (rect.x + (rect.w - w * fit) / 2.0, rect.y + (rect.h - h * fit) / 2.0);
+                        return Affine::translate((f64::from(middle.0), f64::from(middle.1)))
+                            * Affine::scale(f64::from(fit));
+                    }
                     let fit = (rect.w / w).max(rect.h / h);
                     let x = rect.x + (rect.w - w * fit) / 2.0;
                     // Faces and titles are near the top of artwork, so when it's too tall, more comes off the bottom.
                     let y = rect.y + (rect.h - h * fit) / 3.0;
                     Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(f64::from(fit))
                 });
+            }
+            Paint::Icon { name, color: ink } => {
+                if let Some(outline) = icons::outline(name).and_then(|outline| BezPath::from_svg(outline).ok()) {
+                    let side = rect.w.min(rect.h);
+                    let corner = (rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0);
+                    let place = Affine::translate((f64::from(corner.0), f64::from(corner.1)))
+                        * Affine::scale(f64::from(side) / 24.0);
+                    canvas.solid(color(*ink));
+                    canvas.fill(&(place * outline));
+                }
+            }
+            Paint::Code { text: words } => {
+                // The quiet edge around a code is part of it: cameras need four blocks.
+                if let Ok(code) = QrCode::encode_text(words, QrCodeEcc::Medium) {
+                    canvas.solid(color(Rgba([255; 4])));
+                    canvas.fill(&rounded(rect, 0.0));
+                    let block = rect.w.min(rect.h) / (code.size() + 8) as f32;
+                    let mut blocks = BezPath::new();
+                    for (x, y) in (0..code.size()).flat_map(|y| (0..code.size()).map(move |x| (x, y))) {
+                        if code.get_module(x, y) {
+                            let at = |cell: i32| (cell + 4) as f32 * block;
+                            blocks.extend(rounded(Rect::new(rect.x + at(x), rect.y + at(y), block, block), 0.0));
+                        }
+                    }
+                    canvas.solid(color(Rgba([0, 0, 0, 255])));
+                    canvas.fill(&blocks);
+                }
             }
             Paint::Text { text: words, style } => {
                 let layout = text.layout(words, style, rect.w);
@@ -194,18 +247,31 @@ fn paint(
         if clipped {
             canvas.pop_clip();
         }
-        if focused == Some(node.id) {
+        if scene.ring.is_some() && marks.focused == Some(node.id) {
             ring = Some((rect, clip, radius));
         }
     }
 
     // Last, so nothing covers it.
-    if let Some((rect, clip, radius)) = ring {
+    if let (Some((rect, clip, radius)), Some(line)) = (ring, scene.ring) {
         let out = RING / 2.0 + 2.0;
         let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
         canvas.push_clip(&rounded(clip, 0.0));
-        canvas.solid(color(scene.focus_color));
+        canvas.solid(color(line));
         canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(RING)));
         canvas.pop_clip();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_icon_can_be_drawn() {
+        for group in &witty_screens::catalogue::catalogue().lists.icons {
+            let outline = icons::outline(group).unwrap_or_else(|| panic!("no {group} icon"));
+            assert!(!BezPath::from_svg(outline).unwrap().is_empty(), "{group}");
+        }
     }
 }

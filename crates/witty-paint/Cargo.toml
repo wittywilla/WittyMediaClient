@@ -10,15 +10,20 @@ publish.workspace = true
 
 [dependencies]
 witty-scene.workspace = true
+witty-text.workspace = true
 vello_hybrid.workspace = true
 vello_common.workspace = true
 vello_cpu.workspace = true
 wgpu.workspace = true
 parley.workspace = true
 log.workspace = true
+qrcodegen = "1.8"
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 pollster = "0.4"
+serde_json.workspace = true
+witty-page.workspace = true
+witty-screens.workspace = true
