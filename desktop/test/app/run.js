@@ -1121,9 +1121,10 @@ async function onTv() {
     // Every button on a TV is a pill, and a focused field shows the ring and not a second, accent outline.
     const connect = await inPage(`(() => { const b = Array.from(document.querySelectorAll('button')).find((x) => x.textContent === ${JSON.stringify(S.connect)}); return { radius: parseFloat(getComputedStyle(b).borderTopLeftRadius), height: b.getBoundingClientRect().height } })()`)
     assert.ok(connect.radius >= connect.height / 2, JSON.stringify(connect))
-    // A 1px border is one device pixel: 0.666667px in CSS on a display scaled to 150%.
-    const border = await inPage("(() => { const w = parseFloat(getComputedStyle(document.querySelector('.field fieldset')).borderTopWidth); return { w, px: w * devicePixelRatio } })()")
-    assert.ok(border.w > 0 && border.w <= 1 && Math.round(border.px) === 1, JSON.stringify(border))
+    // A 1px border, which Chromium draws a whole number of device pixels wide, rounded down: one on a display
+    // scaled to 150% (0.666667px in CSS), and two on a Mac's Retina display (1px in CSS).
+    const border = await inPage("(() => { const w = parseFloat(getComputedStyle(document.querySelector('.field fieldset')).borderTopWidth); return { w, px: w * devicePixelRatio, ratio: devicePixelRatio } })()")
+    assert.ok(border.w > 0 && border.w <= 1 && Math.round(border.px) === Math.max(1, Math.floor(border.ratio)), JSON.stringify(border))
     await shot('tv-address')
     await key('Escape')
     await onHeading(S.addTitle)
