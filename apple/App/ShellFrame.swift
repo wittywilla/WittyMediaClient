@@ -43,8 +43,15 @@ enum FrameNav: String {
 }
 
 private struct FrameNavKey: EnvironmentKey { static let defaultValue = FrameNav.bottomTabs }
+private struct UnderOverlayTabsKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
+    /// Top tabs are laid over the page here: a page that opens with a picture runs under them (TopTabsRoom).
+    var underOverlayTabs: Bool {
+        get { self[UnderOverlayTabsKey.self] }
+        set { self[UnderOverlayTabsKey.self] = newValue }
+    }
+
     var frameNav: FrameNav {
         get { self[FrameNavKey.self] }
         set { self[FrameNavKey.self] = newValue }
@@ -389,9 +396,12 @@ struct TopTabsSlot: ViewModifier {
         if nav != .topTabs {
             content
         } else if overlay {
+            // An inset, not an overlay (#153): a page without a picture at its top starts below the tabs, and only a page
+            // that opens with one runs under them (it ignores the top of its safe area: TopTabsRoom).
             content
                 .stripSolidity($solid)
-                .overlay(alignment: .top) { if shown { TopTabsBar(height: height, overlay: true, solid: solid, finish: finish) } }
+                .safeAreaInset(edge: .top, spacing: 0) { if shown { TopTabsBar(height: height, overlay: true, solid: solid, finish: finish) } }
+                .environment(\.underOverlayTabs, shown)
         } else {
             // Above the stack, not an inset of it: a page pushed onto it lays out below the tabs, its Back with it.
             VStack(spacing: 0) {

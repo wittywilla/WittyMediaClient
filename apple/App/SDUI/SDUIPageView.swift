@@ -187,6 +187,7 @@ struct SDUIPageBody: View {
     @Environment(\.sduiTheme) private var theme
     @Environment(\.sduiInPlayFrame) private var inPlayFrame
     @Environment(\.sduiIsLayer) private var isLayer
+    @Environment(\.underOverlayTabs) private var underOverlayTabs
     let screen: SDUIScreen
     let offline: Bool
     let customise: (() -> Void)?
@@ -214,6 +215,12 @@ struct SDUIPageBody: View {
 
     /// The page's heading is drawn on a touch screen, and on a TV for a layer (docs/SDUI.md: a layer shows its title
     /// at its top), unless what the page starts with is its own heading.
+    /// Whether the page opens with a picture that may run under top tabs laid over it (TopTabsRoom).
+    private var opensWithPicture: Bool {
+        guard let first = sections.first else { return false }
+        return TopTabsRoom.runsUnder(first: first.type, layout: first.props.text("layout"), hasPicture: first.picture != nil || first.poster != nil)
+    }
+
     private var showsTitle: Bool {
         guard !layout.isTV || isLayer, !screen.title.isEmpty else { return false }
         return !["Hero", "DetailHeader"].contains(sections.first?.type ?? "")
@@ -310,6 +317,8 @@ struct SDUIPageBody: View {
         // The page keeps inside its own safe area, which the rows run under so that a lifted card isn't cut off.
         .ignoresSafeArea(.container, edges: .horizontal)
         #else
+        // Under top tabs laid over the page, only a page that opens with a picture runs under them (#153).
+        .ignoresSafeArea(.container, edges: underOverlayTabs && opensWithPicture ? .top : [])
         .refreshable { await store.refresh(center) }
         #if os(iOS)
         // Not on visionOS, which has no on-screen keyboard to put away.
