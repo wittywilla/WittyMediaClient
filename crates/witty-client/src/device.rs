@@ -4,13 +4,16 @@
 use witty_client_api::types::HdrFormat;
 use witty_client_api::types::{AudioSupport, ContainerSupport, PlaybackDevice, SubtitleSupport, VideoSupport};
 
-/// The names the server's contract gives.
-pub const PLATFORM: &str = if cfg!(target_os = "tvos") {
+/// The name the server's contract gives this system. Android on a television is a platform of its own.
+pub fn platform(tv: bool) -> &'static str {
+    if cfg!(target_os = "android") && tv { "androidtv" } else { PLATFORM }
+}
+
+const PLATFORM: &str = if cfg!(target_os = "tvos") {
     "tvos"
 } else if cfg!(target_os = "ios") {
     "ios"
 } else if cfg!(target_os = "android") {
-    // Android TV says so when it starts; see `platform`.
     "android"
 } else {
     "desktop"

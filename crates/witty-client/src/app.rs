@@ -112,6 +112,8 @@ pub struct Client {
     viewport: Option<Viewport>,
     /// The kind of page Home was last asked for.
     form: Option<FormFactor>,
+    /// Whether this is a television, as the shell last said.
+    tv: bool,
 }
 
 impl Client {
@@ -138,6 +140,7 @@ impl Client {
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             viewport: None,
             form: None,
+            tv: false,
         };
         if !client.password.is_empty() {
             client.sign_in();
@@ -171,9 +174,10 @@ impl Client {
             }
         };
         self.screen = Screen::Connect { problem: None, busy: true };
+        let tv = self.tv;
         self.work.start(move || {
             let api = Api::new(server);
-            Done::Pairing(api.check().and_then(|()| api.pair()).map(|pairing| (api, pairing)))
+            Done::Pairing(api.check().and_then(|()| api.pair(tv)).map(|pairing| (api, pairing)))
         });
     }
 
@@ -447,6 +451,7 @@ impl App for Client {
     }
 
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        self.tv = viewport.tv;
         self.viewport = Some(*viewport);
         self.ask_for_home();
         if let Some(document) = self.arrived.take() {

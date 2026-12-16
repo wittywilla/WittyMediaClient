@@ -119,8 +119,8 @@ impl Api {
     }
 
     /// Asks for a code that signs this device in once someone approves it.
-    pub fn pair(&self) -> Result<Pairing, String> {
-        let body = NewPairing { device: device::name().to_owned(), platform: device::PLATFORM.to_owned() };
+    pub fn pair(&self, tv: bool) -> Result<Pairing, String> {
+        let body = NewPairing { device: device::name().to_owned(), platform: device::platform(tv).to_owned() };
         self.call(async |client| client.start_pairing(&body).await)
     }
 
@@ -134,7 +134,7 @@ impl Api {
 
     pub fn home(&self, window: Window) -> Result<Bytes, String> {
         let body = ScreenRequest {
-            platform: device::PLATFORM.to_owned(),
+            platform: device::platform(window.form == FormFactor::Tv).to_owned(),
             form_factor: window.form,
             width: window.size.0.round() as i32,
             height: window.size.1.round() as i32,
