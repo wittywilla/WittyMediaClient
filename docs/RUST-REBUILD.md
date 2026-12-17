@@ -435,7 +435,7 @@ skip. Nothing above the shell knows what was pressed.
 - `Options::size` and `Options::position` open the window there (logical points); a position on a screen that has gone is
   moved onto the main one, and sizes are kept between 320x200 and the biggest screen. `App::closing(&Geometry)` is told
   the size, position and whether it was fullscreen (the windowed place) once, before the window closes.
-- `Ask::fullscreen(bool)` (borderless, current screen) and `Ask::title(String)`; neither does anything on phones and TVs.
+- `Ask::fullscreen(bool)` (borderless, current screen) and `Ask::title(String)`; neither does anything on phones and TVs. `Options::fullscreen` opens it full screen, with `size` and `position` as the windowed place to go back to.
 
 Focus moves by the SDUI rules: left and right stay in a row, up and down change rows and return to where you were.
 

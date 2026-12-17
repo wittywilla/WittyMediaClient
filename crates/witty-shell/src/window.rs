@@ -59,6 +59,9 @@ pub struct Options {
     /// Where the window opens, in points from the top left of the desktop, such as what [`App::closing`] was told. Moved
     /// onto a screen if the one it was on has gone.
     pub position: Option<(i32, i32)>,
+    /// Opens full screen, as [`App::closing`] was told it was; `size` and `position` are then where it goes back to.
+    /// Not on a phone or TV, which are always full screen.
+    pub fullscreen: bool,
 }
 
 /// Opens a window and runs an app in it until it quits. On a phone or TV this never returns.
@@ -697,6 +700,9 @@ impl ApplicationHandler for Shell {
             }
             window.set_visible(true);
             self.window = Some(window);
+            if self.options.fullscreen {
+                self.set_fullscreen(true);
+            }
         }
         if let Some(window) = &self.window {
             match Drawing::new(window) {
