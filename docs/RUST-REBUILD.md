@@ -424,6 +424,19 @@ skip. Nothing above the shell knows what was pressed.
 
 **Customise** is one more action: C on a keyboard, and Menu or Options held down on a remote (`Event::Customise`).
 
+**Keys, the window and options (for apps that are not browsing a page).** `witty_shell::run(title, Options, make)`:
+
+- `Event::Key { key: Key, ctrl, shift, alt }` is every key the shell has no event of its own for (`Key` is `Char(char)`,
+  lower case, or `Named(NamedKey)`: PageUp, PageDown, Home, End, Space, Backspace, Delete, Insert, F1-F24, the media
+  keys, volume keys). `ctrl` is the platform's command key: Control, and Command on a Mac. Anything pressed with it is
+  always a `Key`, even in a text field; text typed into a field is `Event::Type`.
+- `Options::own_keys` stops the shell taking Space (select) and C (customise), and the play/pause key, for itself: the
+  app gets them as `Key`. Enter, arrows, Tab and Escape keep moving focus and going back.
+- `Options::size` and `Options::position` open the window there (logical points); a position on a screen that has gone is
+  moved onto the main one, and sizes are kept between 320x200 and the biggest screen. `App::closing(&Geometry)` is told
+  the size, position and whether it was fullscreen (the windowed place) once, before the window closes.
+- `Ask::fullscreen(bool)` (borderless, current screen) and `Ask::title(String)`; neither does anything on phones and TVs.
+
 Focus moves by the SDUI rules: left and right stay in a row, up and down change rows and return to where you were.
 
 **Typing.** Desktop text fields are ours, with the system's input methods through `winit`. On phones, tablets and TVs, the

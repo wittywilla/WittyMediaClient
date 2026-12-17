@@ -27,7 +27,9 @@ pub fn start() -> Result<(), String> {
         env_logger::Env::default().default_filter_or("warn,witty_client=info,witty_shell=info"),
     )
     .init();
-    witty_shell::run(TITLE, |waker| Box::new(Client::new(&waker, witty_player::new(), keep::folder())))
+    witty_shell::run(TITLE, witty_shell::Options::default(), |waker| {
+        Box::new(Client::new(&waker, witty_player::new(), keep::folder()))
+    })
 }
 
 #[cfg(target_os = "android")]
@@ -45,7 +47,9 @@ fn android_main(android: witty_shell::AndroidApp) {
     let player = witty_player::new(android.clone());
     // The app's own folder, which no other app can read.
     let folder = android.internal_data_path();
-    if let Err(error) = witty_shell::run(TITLE, android, |waker| Box::new(Client::new(&waker, Ok(player), folder))) {
+    if let Err(error) = witty_shell::run(TITLE, witty_shell::Options::default(), android, |waker| {
+        Box::new(Client::new(&waker, Ok(player), folder))
+    }) {
         log::error!("{error}");
     }
 }

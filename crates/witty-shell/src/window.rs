@@ -16,7 +16,10 @@ use witty_scene::{Action, Direction, Insets, Node, NodeId, Paint, Rect, Role, Sc
 use crate::access::{Adapter, Request, Requests, announcer, said, tree};
 use crate::comfort::Comfort;
 use crate::draw::{Drawing, Drawn};
-use crate::{App, Ask, Event, Viewport};
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+use crate::geometry::{Screen, place};
+use crate::keys::{Modifiers, key_of};
+use crate::{App, Ask, Event, Geometry, Viewport};
 
 /// How far a finger moves before it's a scroll and not a tap, in points.
 const SLOP: f64 = 10.0;
@@ -44,9 +47,24 @@ impl Waker {
     }
 }
 
+/// What an app chooses about its window and its keys, before it opens.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Options {
+    /// Gets every key as [`Event::Key`], Space and C as well, which otherwise select and customise. Enter, arrows, Tab
+    /// and Escape still move focus and go back. The play/pause key comes as a key and not as [`Event::PlayPause`].
+    pub own_keys: bool,
+    /// How big the window opens, in points, for a window that has a size to choose (not on a phone or TV). Made to
+    /// fit the screens there are.
+    pub size: Option<(f32, f32)>,
+    /// Where the window opens, in points from the top left of the desktop, such as what [`App::closing`] was told. Moved
+    /// onto a screen if the one it was on has gone.
+    pub position: Option<(i32, i32)>,
+}
+
 /// Opens a window and runs an app in it until it quits. On a phone or TV this never returns.
 pub fn run(
     title: &str,
+    options: Options,
     #[cfg(target_os = "android")] android: crate::AndroidApp,
     make: impl FnOnce(Waker) -> Box<dyn App> + 'static,
 ) -> Result<(), String> {
@@ -69,6 +87,7 @@ pub fn run(
     });
     let shell = Shell {
         title: title.to_owned(),
+        options,
         started: Instant::now(),
         app: make(waker.clone()),
         requests: Requests { queue: Arc::new(Mutex::new(Vec::new())), waker },
@@ -95,6 +114,8 @@ pub fn run(
         comfort: Comfort::default(),
         voice: String::new(),
         to_say: None,
+        windowed: None,
+        closed: false,
     };
     event_loop.run_app(Box::new(shell)).map_err(|error| error.to_string())
 }
@@ -110,6 +131,7 @@ struct Press {
 
 struct Shell {
     title: String,
+    options: Options,
     started: Instant,
     app: Box<dyn App>,
     requests: Requests,
@@ -146,6 +168,51 @@ struct Shell {
     /// What the screen reader's announcer holds, and what it's to be told next.
     voice: String,
     to_say: Option<String>,
+    /// The window's place when it wasn't fullscreen.
+    windowed: Option<Geometry>,
+    /// The app has been told the window is closing.
+    closed: bool,
+}
+
+/// Where a window is, in points.
+fn geometry(window: &dyn Window) -> Geometry {
+    let scale = window.scale_factor();
+    let size = window.surface_size();
+    Geometry {
+        size: ((f64::from(size.width) / scale) as f32, (f64::from(size.height) / scale) as f32),
+        position: window
+            .outer_position()
+            .ok()
+            .map(|at| ((f64::from(at.x) / scale) as i32, (f64::from(at.y) / scale) as i32)),
+        fullscreen: window.fullscreen().is_some(),
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+/// The screens, in points. Those that don't say where they are are left out.
+fn screens(event_loop: &dyn ActiveEventLoop) -> Vec<Screen> {
+    let primary = event_loop.primary_monitor();
+    let mut screens: Vec<_> = event_loop
+        .available_monitors()
+        .filter_map(|monitor| {
+            let (at, mode) = (monitor.position()?, monitor.current_video_mode()?);
+            let scale = monitor.scale_factor().max(0.1);
+            let size = mode.size();
+            let first = primary.as_ref() == Some(&monitor);
+            Some((
+                first,
+                Screen {
+                    x: (f64::from(at.x) / scale) as i32,
+                    y: (f64::from(at.y) / scale) as i32,
+                    w: (f64::from(size.width) / scale) as f32,
+                    h: (f64::from(size.height) / scale) as f32,
+                },
+            ))
+        })
+        .collect();
+    // The main screen first, which is where a lost window goes.
+    screens.sort_by_key(|(first, _)| !first);
+    screens.into_iter().map(|(_, screen)| screen).collect()
 }
 
 fn is_field(node: &Node) -> bool {
@@ -194,8 +261,14 @@ impl Shell {
 
     /// Does what the app asked for while it handled something.
     fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
+        if let Some(title) = ask.title {
+            self.set_title(title);
+        }
+        if let Some(on) = ask.fullscreen {
+            self.set_fullscreen(on);
+        }
         if ask.quit {
-            event_loop.exit();
+            self.close(event_loop);
         }
         if let Some(words) = ask.announce {
             self.say(words);
@@ -210,6 +283,44 @@ impl Shell {
         if self.layout || ask.redraw {
             self.redraw();
         }
+    }
+
+    fn set_title(&mut self, title: String) {
+        if let Some(window) = &self.window {
+            window.set_title(&title);
+        }
+        self.title = title;
+    }
+
+    #[cfg_attr(any(target_os = "android", target_os = "ios", target_os = "tvos"), expect(unused_variables))]
+    fn set_fullscreen(&mut self, on: bool) {
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let Some(window) = &self.window {
+            if on && window.fullscreen().is_none() {
+                self.windowed = Some(geometry(window.as_ref()));
+            }
+            window.set_fullscreen(on.then_some(winit::monitor::Fullscreen::Borderless(None)));
+        }
+    }
+
+    /// Keeps where the window is, to give the app when it closes.
+    fn remember(&mut self) {
+        if let Some(window) = self.window.as_ref().filter(|window| window.fullscreen().is_none()) {
+            self.windowed = Some(geometry(window.as_ref()));
+        }
+    }
+
+    /// Tells the app the window is going, once, and ends the loop.
+    fn close(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let first = !std::mem::replace(&mut self.closed, true);
+        if let (true, true, Some(window)) = (first, cfg!(not(any(target_os = "ios", target_os = "tvos"))), &self.window)
+        {
+            let fullscreen = window.fullscreen().is_some();
+            let place = if fullscreen { self.windowed } else { None };
+            let place = place.unwrap_or_else(|| geometry(window.as_ref()));
+            self.app.closing(&Geometry { fullscreen, ..place });
+        }
+        event_loop.exit();
     }
 
     /// Tells a screen reader something, politely, with the next picture of the screen.
@@ -342,15 +453,29 @@ impl Shell {
 
     /// `held` is a key that is being held down, or that a remote's button held down made.
     fn key(&mut self, key: &Key, typed: Option<&str>, held: bool, event_loop: &dyn ActiveEventLoop) {
+        let own = self.options.own_keys;
+        let modifiers = Modifiers::of(self.modifiers);
+        let command = self.modifiers.control_key() || self.modifiers.meta_key();
+        let plain = key_of(key);
+        let tell = |shell: &mut Self, key: Option<crate::Key>| {
+            if let Some(key) = key {
+                let Modifiers { ctrl, shift, alt } = modifiers;
+                shell.tell(Event::Key { key, ctrl, shift, alt }, event_loop);
+            }
+        };
+        // Shortcuts are the app's, whatever has focus.
+        if command {
+            return tell(self, plain);
+        }
         let Key::Named(named) = key else {
-            let words = typed.filter(|_| !self.modifiers.control_key() && !self.modifiers.meta_key());
-            match words {
-                Some(" ") if self.field().is_none() => self.confirm(event_loop),
-                Some("c" | "C") if self.field().is_none() && !self.modifiers.alt_key() => {
+            match typed {
+                Some(words) if self.field().is_some() => self.typed(words, event_loop),
+                Some(" ") if !own => self.confirm(event_loop),
+                Some("c" | "C") if !own && !self.modifiers.alt_key() => {
                     self.tell(Event::Customise, event_loop);
                 }
-                Some(words) => self.typed(words, event_loop),
-                None => {}
+                _ if self.field().is_none() => tell(self, plain),
+                _ => {}
             }
             return;
         };
@@ -370,15 +495,16 @@ impl Shell {
                 self.tell(Event::Back, event_loop);
             }
             NamedKey::ContextMenu if held => drop(self.tell(Event::Customise, event_loop)),
+            NamedKey::MediaPlayPause if own => tell(self, plain),
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
             }
-            NamedKey::Backspace => {
+            NamedKey::Backspace if self.field().is_some() => {
                 if let Some(field) = self.field() {
                     self.tell(Event::Erase(field), event_loop);
                 }
             }
-            _ => {}
+            _ => tell(self, plain),
         }
     }
 
@@ -544,7 +670,15 @@ impl ApplicationHandler for Shell {
                 .with_visible(false);
             // Phones and TVs give the size.
             #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-            let attributes = attributes.with_surface_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
+            let attributes = {
+                let (size, position) = place(self.options.size, self.options.position, &screens(event_loop));
+                let (width, height) = size.unwrap_or((1280.0, 800.0));
+                let attributes = attributes.with_surface_size(winit::dpi::LogicalSize::new(width, height));
+                match position {
+                    Some((x, y)) => attributes.with_position(winit::dpi::LogicalPosition::new(x, y)),
+                    None => attributes,
+                }
+            };
             let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
                 Ok(window) => window.into(),
                 Err(error) => {
@@ -603,8 +737,10 @@ impl ApplicationHandler for Shell {
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => self.close(event_loop),
+            WindowEvent::Moved(_) => self.remember(),
             WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.remember();
                 // Changing the text size can change the scale, and on most systems asking costs nothing.
                 if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
                     self.comfort(event_loop);

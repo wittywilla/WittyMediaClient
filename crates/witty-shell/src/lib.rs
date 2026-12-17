@@ -9,6 +9,8 @@ mod activity;
 mod clock;
 mod comfort;
 mod draw;
+mod geometry;
+mod keys;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -23,8 +25,10 @@ use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 pub use access::{announcer, said, tree, unnamed};
 pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
+pub use geometry::Geometry;
+pub use keys::{Key, NamedKey};
 pub use raw_window_handle::RawWindowHandle;
-pub use window::{Waker, run};
+pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
 
@@ -62,6 +66,15 @@ pub enum Event {
     /// The app is going out of sight, and may be ended there without another word.
     Hidden,
     Shown,
+    /// A key the shell has no event for. A key held down repeats it. Anything pressed with the platform's command key
+    /// (`ctrl` is Control, and on a Mac Command too) always comes here, and so does every key the shell would take for itself when
+    /// [`Options::own_keys`] is set. Text for a field with focus is [`Event::Type`] instead.
+    Key {
+        key: Key,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    },
 }
 
 /// What an app may ask of the shell.
@@ -72,6 +85,8 @@ pub struct Ask {
     pub(crate) quit: bool,
     pub(crate) focus: Option<NodeId>,
     pub(crate) announce: Option<String>,
+    pub(crate) fullscreen: Option<bool>,
+    pub(crate) title: Option<String>,
 }
 
 impl Ask {
@@ -94,6 +109,17 @@ impl Ask {
     /// happened by itself. Said politely, so it waits for what the screen reader is saying.
     pub fn announce(&mut self, words: impl Into<String>) {
         self.announce = Some(words.into());
+    }
+
+    /// Makes the window fill the screen it is on, without a border, or puts it back. Does nothing on a phone or TV,
+    /// which are always full.
+    pub fn fullscreen(&mut self, on: bool) {
+        self.fullscreen = Some(on);
+    }
+
+    /// Names the window, in its title bar and in the list of windows. Does nothing where windows have no title.
+    pub fn title(&mut self, title: impl Into<String>) {
+        self.title = Some(title.into());
     }
 
     pub fn quit(&mut self) {
@@ -165,6 +191,11 @@ pub trait App {
     fn alarm(&self) -> Option<Instant> {
         None
     }
+
+    /// The window is about to close, with the place it had in the desktop, for an app that wants it back there next time
+    /// (see [`Options`]). Called once, on a window that closes by itself or because the app quit. Not called on a
+    /// phone or TV, where the system ends an app without asking.
+    fn closing(&mut self, _geometry: &Geometry) {}
 
     /// The window is there, and video can be put under it. Called again if the system makes a new one.
     fn attach(&mut self, _window: RawWindowHandle) {}
