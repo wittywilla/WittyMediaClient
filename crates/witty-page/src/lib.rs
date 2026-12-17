@@ -22,6 +22,8 @@ const UNNAMED: NodeId = NodeId(0);
 struct Laid<'d> {
     stage: Stage<'d>,
     scene: screens::Scene<'d>,
+    /// The page's dock, which doesn't scroll with it.
+    dock: Option<witty_screens::DockScene<'d>>,
 }
 
 self_cell!(
@@ -60,8 +62,15 @@ impl Default for Space {
     }
 }
 
+/// The button that opens a page's dock as a sheet, when the window is too small for a bar, and the press that closes it.
+pub const OPTIONS: &str = "page/options";
+/// The sheet itself: pressing it does nothing, so that only what's outside it closes it.
+pub const OPTIONS_SHEET: &str = "page/options/sheet";
+
 pub struct Page {
     sheet: Sheet,
+    /// The dock's sheet is open.
+    options: bool,
     space: Space,
     theme: screens::Theme,
     view: screens::View,
@@ -146,7 +155,7 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        Self { sheet, space, theme: theme.clone(), view: screens::View::default() }
+        Self { sheet, options: false, space, theme: theme.clone(), view: screens::View::default() }
     }
 
     /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
@@ -157,6 +166,16 @@ impl Page {
             let document = self.document().clone();
             self.replace(document, text);
         }
+    }
+
+    /// Opens or closes the sheet of the page's dock, which a window too small for a bar has behind an Options button.
+    pub fn set_options(&mut self, open: bool) {
+        self.options = open;
+    }
+
+    /// Whether the dock's sheet is open, which Back closes.
+    pub fn options_open(&self) -> bool {
+        self.options && self.sheet.borrow_dependent().dock.as_ref().is_some_and(|dock| dock.sheet)
     }
 
     pub fn document(&self) -> &Document {
@@ -183,6 +202,7 @@ impl Page {
         self.sheet.with_dependent_mut(|_, laid| {
             view.page = view.page.clamp(0.0, (laid.stage.height - space.size.1).max(0.0));
             laid.scene = laid.stage.scene(view, &mut Measure(text));
+            laid.dock = laid.stage.dock(view, &mut Measure(text));
         });
         self.convert(id)
     }
@@ -266,6 +286,73 @@ impl Page {
         view
     }
 
+    /// The dock: a bar fixed at the foot, or on a small window a button that opens it as a sheet over the page.
+    fn add_dock(&self, scene: &mut Scene, dock: &witty_screens::DockScene<'_>) {
+        let (width, height) = self.space.size;
+        let rtl = self.space.right_to_left;
+        let shown = Rect::new(0.0, 0.0, width, height);
+        let role = |name: &str| rgba(self.theme.role("Dock", name));
+        let put = |scene: &mut Scene| {
+            let how = How {
+                rtl,
+                prefix: "dock/",
+                none: None,
+                base: scene.scrollers.len(),
+                frame: false,
+                top: height - dock.scene.height,
+            };
+            append(scene, &dock.scene, &how);
+        };
+        if !dock.sheet {
+            return put(scene);
+        }
+        if self.options {
+            let scrim = scene.push(
+                "page/options/scrim",
+                shown,
+                None,
+                Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 140])), radius: 0.0, border: None },
+            );
+            scrim.action = Some(Action::App(OPTIONS));
+            let sheet = Rect::new(0.0, height - dock.scene.height, width, dock.scene.height);
+            let backing = scene.push("page/options/sheet", sheet, None, Paint::None);
+            backing.action = Some(Action::App(OPTIONS_SHEET));
+            put(scene);
+            let first = scene.nodes.iter().find(|node| node.focus.is_some() && node.rect.y >= sheet.y);
+            scene.default_focus = first.map(|node| node.id).or(scene.default_focus);
+            return;
+        }
+        let title = self
+            .document()
+            .root
+            .children
+            .iter()
+            .find(|node| node.component == "Dock")
+            .map_or("Options", |dock| dock.props.text_or("title", "Options"));
+        let size = 16.0 * self.space.text_scale;
+        let button = Rect::new(0.0, 0.0, title.chars().count() as f32 * size * 0.6 + size * 2.5, size * 2.75);
+        let gap = size;
+        let x = if rtl { gap } else { width - button.w - gap };
+        let button = Rect { x, y: height - self.space.insets.bottom - button.h - gap, ..button };
+        let node = scene.push(
+            "page/options",
+            button,
+            None,
+            Paint::Box {
+                fill: Fill::Solid(role("background")),
+                radius: button.h / 2.0,
+                border: Some((1.0, role("border"))),
+            },
+        );
+        node.access = Some(Access::new(Role::Button, title));
+        node.focus = Some(Focus { order: u32::MAX, group: Some("options".into()) });
+        node.action = Some(Action::App(OPTIONS));
+        let at = Rect::new(button.x, button.y + (button.h - size * 1.25) / 2.0, button.w, size * 1.25);
+        let label = TextStyle { size, line: 0.0, weight: 600, color: role("text"), align: Align::Center, max_lines: 1 };
+        let text = scene.push("", at, None, Paint::Text { text: title.to_owned(), style: label });
+        text.id = UNNAMED;
+    }
+
     fn convert(&self, id: NodeId) -> Scene {
         let laid = self.sheet.borrow_dependent();
         let (stage, from) = (&laid.stage, &laid.scene);
@@ -299,10 +386,13 @@ impl Page {
                 covers: row.covers.into(),
             });
         }
-        let how = How { rtl: self.space.right_to_left, prefix: "", none: Some(0), base: 1, frame: false };
+        let how = How { rtl: self.space.right_to_left, prefix: "", none: Some(0), base: 1, frame: false, top: 0.0 };
         append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
+        if let Some(dock) = &laid.dock {
+            self.add_dock(&mut scene, dock);
+        }
         scene
     }
 }
@@ -318,6 +408,8 @@ struct How {
     base: usize,
     /// What it holds is the frame's: its stops are asked of the frame.
     frame: bool,
+    /// How far down the window what is in no scroller starts.
+    top: f32,
 }
 
 /// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
@@ -325,7 +417,7 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
     // Places in a row are from the page's corner; a scene's are from the row's.
     let place = |at: screens::Rect, row: Option<usize>| {
         let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
-        (rect(at).translated(-origin.0, -origin.1), row.map(|row| row + how.base).or(how.none))
+        (rect(at).translated(-origin.0, -origin.1 + how.top), row.map(|row| row + how.base).or(how.none))
     };
     let id = |node: &str, part: &str| part_id(how.prefix, node, part);
     for piece in &from.pieces {
@@ -423,7 +515,11 @@ fn lay_out<'d>(
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Laid<'d> {
     let window = window(space);
-    Laid { stage: Stage::new(document, &window, theme, &mut Measure(text)), scene: screens::Scene::default() }
+    Laid {
+        stage: Stage::new(document, &window, theme, &mut Measure(text)),
+        scene: screens::Scene::default(),
+        dock: None,
+    }
 }
 
 /// The app's own screens in the colours of the server's pages.

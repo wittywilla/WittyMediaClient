@@ -222,7 +222,7 @@ impl Chrome {
             });
         }
         self.ids = from.stops.iter().map(|stop| part_id(PREFIX, stop.node, stop.part)).collect();
-        let how = How { rtl: self.base.right_to_left, prefix: PREFIX, none: None, base: first, frame: true };
+        let how = How { rtl: self.base.right_to_left, prefix: PREFIX, none: None, base: first, frame: true, top: 0.0 };
         append(scene, &from, &how);
     }
 

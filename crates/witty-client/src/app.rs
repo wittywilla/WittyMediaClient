@@ -621,7 +621,19 @@ impl Client {
     }
 
     /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
+    /// Opens or closes the sheet of the page's dock.
+    fn options(&mut self, open: bool) {
+        if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
+            page.set_options(open);
+        }
+    }
+
     fn back(&mut self) -> bool {
+        // The dock's sheet closes first.
+        if matches!(self.screen, Screen::Page) && self.page().is_some_and(Page::options_open) {
+            self.options(false);
+            return true;
+        }
         // The sheet goes first, and the film goes on.
         if let Screen::Player(film) = &mut self.screen
             && film.sheet.take().is_some()
@@ -1445,6 +1457,11 @@ impl App for Client {
             Action::Command { op, .. } if op == "customise" => _ = self.customise(),
             Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
             Action::App(name) if self.arranging(name, ask) => {}
+            Action::App(witty_page::OPTIONS) => {
+                let open = self.page().is_some_and(Page::options_open);
+                self.options(!open);
+            }
+            Action::App(witty_page::OPTIONS_SHEET) => {}
             Action::App(CUSTOMISE) => _ = self.customise(),
             Action::App(VERIFY | CODE) => self.verify(),
             Action::App(RETRY) => self.retry(),
@@ -1526,7 +1543,9 @@ impl App for Client {
         match self.screen {
             Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
             Screen::Customise(_) => true,
-            Screen::Page => self.trail.len() > 1 || self.to_menu().is_some(),
+            Screen::Page => {
+                self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
+            }
             Screen::Loading => self.trail.len() > 1,
             Screen::Connect { .. } => false,
         }
