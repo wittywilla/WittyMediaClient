@@ -4908,7 +4908,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=7a24d5311cc9fd027acf5bdfed605ad56ce1e44a#7a24d5311cc9fd027acf5bdfed605ad56ce1e44a"
+source = "git+https://github.com/wittywilla/WittyModule?rev=bc41817#bc4181796b5141e953938b94faf8ce1ddfea3f66"
 dependencies = [
  "jiff",
  "regex",
@@ -4953,6 +4953,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "fontique",
  "parley",
+ "serde_json",
  "witty-scene",
 ]
 

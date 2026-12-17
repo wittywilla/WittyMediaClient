@@ -12,7 +12,8 @@ use witty_scene::{Align, TextMeasure, TextSize, TextStyle};
 /// The app brings its own letters, so text is the same width on every platform. The system's fonts are only for
 /// scripts these don't have.
 const FAMILY: &str = "Inter";
-const FONTS: [&[u8]; 2] = [include_bytes!("../fonts/Inter-Regular.ttf"), include_bytes!("../fonts/Inter-Bold.ttf")];
+/// WittyScreens' own Inter, with a weight axis from 100 to 900: the same letters in every app and in a browser.
+const FONTS: [&[u8]; 1] = [include_bytes!(env!("WITTY_INTER"))];
 
 /// Layouts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;
