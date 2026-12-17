@@ -1138,9 +1138,10 @@ fn a_change_of_look_redraws_the_frame() {
     sam.server.look("classic");
     sam.server.send("me");
     sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/menu") >= 2);
+    // Films is at the left in both looks, so what tells the sidebar is that Films has gone down.
     sam.until("a sidebar", |scene| {
         scene.nodes.iter().any(|node| {
-            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.x < 300.0
+            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.y > top.y
         }) && scene.scrollers[0].viewport.w > 0.0
     });
     let side = place(&sam);
