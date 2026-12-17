@@ -441,15 +441,21 @@ fn back_comes_to_the_page_as_it_was_left() {
 #[test]
 fn see_all_opens_a_library_and_back_goes_through_each_page() {
     let mut sam = Person::new();
+    // Only the desktop's Home has a row with a See all.
+    sam.view = DESKTOP;
     sam.signs_in();
-    sam.press("See all, Recommended for you");
+    // The row is far down the page.
+    sam.scene.scroll_at(700.0, 450.0, 0.0, 4000.0);
+    sam.look();
+    sam.press("See all, Recently added in Films");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
     sam.press("Film 2,");
     sam.until("the title's page", |scene| on(scene, "detail", "/item/102"));
     sam.back();
     assert!(on(&sam.scene, "library", "/library/1"));
     sam.back();
-    sam.until("Home", home);
+    // Home comes back where it was scrolled to.
+    sam.until("Home", |scene| scene.id == NodeId::of("page/home//") || words(scene).contains(&"Unwatched in 4K"));
     assert_eq!(sam.homes(), 1);
     assert_eq!(sam.asked_about("library", "library", "1"), 1);
 }

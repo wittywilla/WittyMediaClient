@@ -7,11 +7,8 @@ use witty_scene::{Direction, NodeId, Scene};
 use witty_screens::scene::Theme;
 use witty_text::Text;
 
-const PAGES: [(&str, &[u8], (f32, f32)); 3] = [
-    ("desktop", include_bytes!("../../witty-mock-server/fixtures/home-desktop.json"), (1440.0, 900.0)),
-    ("tv", include_bytes!("../../witty-mock-server/fixtures/home-tv-hd.json"), (1920.0, 1080.0)),
-    ("phone", include_bytes!("../../witty-mock-server/fixtures/home-phone.json"), (393.0, 852.0)),
-];
+const PAGES: [(&str, &str, (f32, f32)); 3] =
+    [("desktop", "desktop", (1440.0, 900.0)), ("tv", "tv", (1920.0, 1080.0)), ("phone", "phone", (393.0, 852.0))];
 
 struct Walk {
     page: Page,
@@ -78,8 +75,8 @@ impl Walk {
 
 #[test]
 fn a_remote_reaches_the_end_of_every_page_and_comes_back() {
-    for (name, json, size) in PAGES {
-        let mut walk = Walk::new(json, size, false);
+    for (name, form, size) in PAGES {
+        let mut walk = Walk::new(&witty_mock_server::page("home", form, "").unwrap(), size, false);
         let start = walk.at;
         let mut rows = 0;
         while walk.go(Direction::Down) {
@@ -100,7 +97,7 @@ fn rows_go_to_their_end_in_both_reading_directions() {
     for (right_to_left, on, back) in
         [(false, Direction::Right, Direction::Left), (true, Direction::Left, Direction::Right)]
     {
-        let mut walk = Walk::new(PAGES[1].1, PAGES[1].2, right_to_left);
+        let mut walk = Walk::new(&witty_mock_server::page("home", PAGES[1].1, "").unwrap(), PAGES[1].2, right_to_left);
         // Recommended is long enough to scroll.
         while !walk.scene.scrollers.iter().any(|row| {
             let here = walk.scene.node(walk.at).and_then(|node| node.scroller);

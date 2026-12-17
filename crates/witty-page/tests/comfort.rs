@@ -5,7 +5,9 @@ use witty_scene::{Paint, Scene};
 use witty_screens::scene::Theme;
 use witty_text::Text;
 
-const HOME: &[u8] = include_bytes!("../../witty-mock-server/fixtures/home-phone.json");
+fn home() -> Vec<u8> {
+    witty_mock_server::page("home", "phone", "").unwrap()
+}
 
 fn space(text_scale: f32) -> Space {
     Space { size: (393.0, 852.0), text_scale, ..Space::default() }
@@ -28,7 +30,7 @@ fn larger_text_reaches_the_window_wittyscreens_lays_out() {
     let mut sizes = Vec::new();
     for scale in [1.0, 1.5, 2.0] {
         let space = space(scale);
-        let mut page = Page::new(parse(HOME).unwrap(), space.clone(), &Theme::sample(), &mut text);
+        let mut page = Page::new(parse(&home()).unwrap(), space.clone(), &Theme::sample(), &mut text);
         sizes.push(biggest(&page.scene(&space, None, &mut text)));
     }
     assert!((sizes[1] / sizes[0] - 1.5).abs() < 0.01 && (sizes[2] / sizes[0] - 2.0).abs() < 0.01, "{sizes:?}");
@@ -37,7 +39,7 @@ fn larger_text_reaches_the_window_wittyscreens_lays_out() {
 #[test]
 fn a_change_of_text_size_lays_a_kept_page_out_again() {
     let mut text = Text::default();
-    let mut page = Page::new(parse(HOME).unwrap(), space(1.0), &Theme::sample(), &mut text);
+    let mut page = Page::new(parse(&home()).unwrap(), space(1.0), &Theme::sample(), &mut text);
     let before = biggest(&page.scene(&space(1.0), None, &mut text));
     let after = biggest(&page.scene(&space(1.3), None, &mut text));
     assert!(after > before * 1.29, "{before} then {after}");
@@ -47,7 +49,7 @@ fn a_change_of_text_size_lays_a_kept_page_out_again() {
 fn contrast_and_bold_reach_the_window_wittyscreens_draws_for() {
     let mut text = Text::default();
     let scene = |space: Space, text: &mut Text| {
-        let mut page = Page::new(parse(HOME).unwrap(), space.clone(), &Theme::sample(), text);
+        let mut page = Page::new(parse(&home()).unwrap(), space.clone(), &Theme::sample(), text);
         page.scene(&space, None, text)
     };
     let usual = scene(space(1.0), &mut text);

@@ -90,7 +90,7 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Opti
 
 #[test]
 fn the_gpu_draws_what_memory_draws() {
-    let page = parse(include_bytes!("../../witty-mock-server/fixtures/home-desktop.json")).unwrap();
+    let page = parse(&witty_mock_server::page("home", "desktop", "").unwrap()).unwrap();
     let mut text = Text::default();
     let space = Space { size: SIZE, ..Space::default() };
     let scene = still(page, space, &Theme::sample(), &mut text);

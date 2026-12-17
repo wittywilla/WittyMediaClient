@@ -4875,6 +4875,7 @@ dependencies = [
  "vello_cpu",
  "vello_hybrid",
  "wgpu",
+ "witty-mock-server",
  "witty-page",
  "witty-scene",
  "witty-screens",

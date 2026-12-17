@@ -120,27 +120,41 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
     serde_json::to_vec(&page).ok()
 }
 
-const PAGES: [(&str, &str); 3] = [
-    ("tv", include_str!("../fixtures/home-tv-hd.json")),
-    ("phone", include_str!("../fixtures/home-phone.json")),
-    ("desktop", include_str!("../fixtures/home-desktop.json")),
+/// Home for each shape of window: the golden case of `witty-screens` that is made for it.
+const HOMES: [(&str, &str); 3] = [
+    ("tv", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-tv-hd.json"))),
+    ("phone", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-phone.json"))),
+    ("desktop", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-desktop.json"))),
 ];
+
+/// Home as `witty-screens` renders it for a window of this shape, arranged the way `own` says (`None` for a profile that
+/// hasn't arranged it). The rules of arranging are the crate's, not copied here.
+fn home(form: &str, own: Option<&Personal>) -> Option<Value> {
+    let (_, text) = HOMES.iter().find(|(shape, _)| *shape == form).unwrap_or(&HOMES[2]);
+    let mut case: witty_screens::canned::Case = serde_json::from_str(text).ok()?;
+    if let Some(own) = own {
+        case.input.request.personal = Some(own.clone());
+        case.input.request.can_personalise = true;
+    }
+    serde_json::to_value(case.input.run().ok()?.document?).ok()
+}
 
 /// A page the made-up server answers, as the server would send it to a window of this shape: `tv`, `phone` or
 /// `desktop`. `screen` is `home`, `detail` (about a title: `about` is its number) or `library` (`about` is its number).
 /// `None` for a page that isn't made up here.
 pub fn page(screen: &str, form: &str, about: &str) -> Option<Vec<u8>> {
-    let (_, home) = PAGES.iter().find(|(shape, _)| *shape == form).unwrap_or(&PAGES[2]);
-    if screen == "home" {
-        return Some(home.as_bytes().to_vec());
+    serde_json::to_vec(&page_for(screen, form, about, None)?).ok()
+}
+
+/// [`page`], as a profile that arranged Home sees it.
+fn page_for(screen: &str, form: &str, about: &str, own: Option<&Personal>) -> Option<Value> {
+    let home = home(form, own)?;
+    match screen {
+        "home" => Some(home),
+        "detail" => detail(&home, about),
+        "library" => library(&home, about),
+        _ => None,
     }
-    let home: Value = serde_json::from_str(home).ok()?;
-    let page = match screen {
-        "detail" => detail(&home, about)?,
-        "library" => library(&home, about)?,
-        _ => return None,
-    };
-    serde_json::to_vec(&page).ok()
 }
 
 /// The numbers that stand in for titles: 101 is Film 1.
@@ -369,65 +383,6 @@ fn who(token: &str) -> &'static str {
     if token == TOKEN_ADULT { ADULT } else { NAME }
 }
 
-/// The sections of a page in the order a profile's arrangement puts them: pinned ones first, in the order they were
-/// pinned, then the ones it ordered, then the rest as they were.
-fn arrange(page: &mut Value, own: &Personal) {
-    let Some(info) = page["personal"].as_object_mut().map(|info| info.clone()) else { return };
-    let allows = |what: &str| info["allow"].as_array().is_some_and(|all| all.iter().any(|one| one == what));
-    let place = |list: &[String], id: &str| list.iter().position(|one| one == id);
-    let (order, hidden, pinned) = (&own.order, &own.hidden, &own.pinned);
-    let ids: Vec<String> = info["sections"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|row| row["id"].as_str().map(str::to_owned))
-        .collect();
-    let mut ranked: Vec<(usize, (u8, usize, usize))> = ids
-        .iter()
-        .enumerate()
-        .map(|(at, id)| {
-            let rank =
-                match (place(pinned, id).filter(|_| allows("pin")), place(order, id).filter(|_| allows("reorder"))) {
-                    (Some(pin), _) => (0, pin, at),
-                    (None, Some(put)) => (1, put, at),
-                    (None, None) => (2, at, at),
-                };
-            (at, rank)
-        })
-        .collect();
-    ranked.sort_by_key(|(_, rank)| *rank);
-    let rows = info["sections"].as_array().cloned().unwrap_or_default();
-    let mut sections = Vec::new();
-    for (at, _) in &ranked {
-        let mut row = rows[*at].clone();
-        let id = ids[*at].clone();
-        row["hidden"] = json!(allows("hide") && hidden.contains(&id));
-        row["pinned"] = json!(allows("pin") && pinned.contains(&id));
-        sections.push(row);
-    }
-    let shown = |id: &str| !(allows("hide") && hidden.contains(&id.to_owned()));
-    let mut children: Vec<Value> = page["root"]["children"].as_array().cloned().unwrap_or_default();
-    children.retain(|child| child["id"].as_str().is_none_or(shown));
-    let rank_of = |id: &str| ranked.iter().position(|(at, _)| ids[*at] == id).unwrap_or(usize::MAX);
-    children.sort_by_key(|child| rank_of(child["id"].as_str().unwrap_or_default()));
-    if allows("cardSize") {
-        for child in &mut children {
-            let id = child["id"].as_str().unwrap_or_default().to_owned();
-            if let (Some(size), true) = (own.card_size.get(&id), child["props"].get("cardSize").is_some()) {
-                child["props"]["cardSize"] = json!(size);
-            }
-        }
-    }
-    page["root"]["children"] = Value::Array(children);
-    page["personal"]["sections"] = Value::Array(sections);
-    if allows("density") && !own.density.is_empty() {
-        page["personal"]["density"] = json!(own.density);
-        if own.density != "comfortable" {
-            page["root"]["props"]["density"] = json!(own.density);
-        }
-    }
-}
-
 /// Keeps a connection open and writes events to it, until it's cut or the app goes.
 fn stream(request: Request, state: &State) {
     let last = request.headers().iter().find(|h| h.field.equiv("Last-Event-ID")).map(|h| h.value.to_string());
@@ -551,24 +506,22 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 asked["params"][if screen == "detail" { "item" } else { "library" }].as_str().unwrap_or_default();
             let form = asked["formFactor"].as_str().unwrap_or_default();
             // A page is drawn in the frame when it says which look it was made for.
-            let framed = |page: Vec<u8>| {
-                let mut page: Value = serde_json::from_slice(&page).unwrap_or_default();
+            let framed = |mut page: Value| {
                 let look = state.look.lock().unwrap().clone();
                 if !state.no_menu.load(Ordering::Relaxed) {
                     page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
                 }
                 page
             };
-            match page(screen, form, about) {
-                Some(page) if screen == "home" => {
-                    let mut page = framed(page);
+            // What a person arranged replaces what everyone starts from.
+            let own = (screen == "home")
+                .then(|| {
                     let kept = state.arranged.lock().unwrap();
                     let key = |who: &str| (who.to_owned(), screen.to_owned());
-                    // What a person arranged replaces what everyone starts from.
-                    let own = kept.get(&key(me)).or_else(|| kept.get(&key(""))).cloned().unwrap_or_default();
-                    arrange(&mut page, &own);
-                    reply(request, 200, "application/json", page.to_string().into_bytes());
-                }
+                    kept.get(&key(me)).or_else(|| kept.get(&key(""))).cloned()
+                })
+                .flatten();
+            match page_for(screen, form, about, own.as_ref()) {
                 Some(page) => reply(request, 200, "application/json", framed(page).to_string().into_bytes()),
                 None => refuse(request, 404, "That isn't here. Go back and try something else."),
             }
@@ -641,7 +594,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
 /// The items of a row that came without them: the ones of another row, under names of their own.
 fn section(path: &str) -> Option<Value> {
     let name = path.strip_suffix("/items")?.rsplit('/').next()?;
-    let page: Value = serde_json::from_str(PAGES[0].1).ok()?;
+    let page = home("tv", None)?;
     let row = page["root"]["children"].as_array()?.iter().find(|row| row["id"] == "foryou")?;
     let mut items = row["children"].clone();
     for (at, item) in items.as_array_mut()?.iter_mut().enumerate() {
