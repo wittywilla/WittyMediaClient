@@ -590,9 +590,15 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** contrast and bold on the app's own screens (sign-in, settings, the player's controls). It's the one part of the last batch not yet committed. CI has not run on the head yet: these commits carry `[skip ci]`, so run `gh workflow run rust --ref rust-rebuild` and check it.
+- **In flight:** nothing is in flight. CI run 50153216451 was started on the head. Contrast and bold on the app's own screens (sign-in, settings, the player's controls) were never done: the brief that should have carried them didn't.
+- **Owed to SDUI (sdk/witty-0.10):**
+  - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
+  - 2999231: two new settings rows and a device scope.
+    - A `colour` row: `#rrggbb` with a picker.
+    - A `folder` row: admin pages only, picked with the server's folder browser.
+    - `scope: "device"`: stored in the app's data folder, never sent to the server.
 - **Next 3:**
-  1. Send WittyMediaPlayer the head rev, `rev = "bc41817"` for witty-screens, and the shell API: `Event::Key`, `Ask::fullscreen`, `Ask::title`, geometry and `own_keys`.
+  1. Contrast and bold on the app's own screens, then the SDUI forms above.
   2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
