@@ -11,7 +11,7 @@ fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.toml");
     let target = std::env::var("TARGET").unwrap();
     let output = Command::new(cargo)
-        .args(["metadata", "--format-version=1", "--offline", "--filter-platform", &target, "--manifest-path"])
+        .args(["metadata", "--format-version=1", "--filter-platform", &target, "--manifest-path"])
         .arg(&manifest)
         .output()
         .expect("cargo metadata starts");

@@ -597,6 +597,11 @@ Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
     - A `colour` row: `#rrggbb` with a picker.
     - A `folder` row: admin pages only, picked with the server's folder browser.
     - `scope: "device"`: stored in the app's data folder, never sent to the server.
+- **Owed to WittyMediaPlayer:** HDR video and YUV planes.
+  - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
+  - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
+  - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
+  - Send the player the rev when it's in.
 - **Next 3:**
   1. Contrast and bold on the app's own screens, then the SDUI forms above.
   2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.

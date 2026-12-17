@@ -716,7 +716,8 @@ fn a_page_is_asked_for_with_what_it_is_about_in_the_body_and_not_in_the_address(
     go(&mut sam, "/library/1");
     sam.until("the library", |scene| on(scene, "library", "/library/1"));
     go(&mut sam, "/album/3?album=Made%20Up&artist=Nobody");
-    sam.waits_for("asked", |sam| sam.asked("POST /api/v2/screens/detail") == 2);
+    // The server notes what was asked before it has read the body, so wait for the bodies themselves.
+    sam.waits_for("asked", |sam| sam.server.bodies().iter().filter(|(page, _)| page != "menu").count() >= 4);
 
     let bodies: Vec<_> = sam.server.bodies().into_iter().filter(|(page, _)| page != "menu").collect();
     let params = |at: usize| bodies[at].1["params"].clone();
