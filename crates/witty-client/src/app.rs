@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
-use witty_page::{Page, Space, app_theme, stronger};
+use witty_page::{Chrome, Page, Space, app_theme, parse_menu};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
-use witty_scene::{Action, Direction, NodeId, Scene, Theme};
-use witty_screens::{Document, Personal, SectionItems};
+use witty_scene::{Action, Direction, NodeId, Rect, Scene, Theme};
+use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 use crate::address;
@@ -17,6 +17,7 @@ use crate::api::{Api, SignIn, Window};
 use crate::artwork::{Artwork, decode};
 use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
+use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
 use crate::keep::{self, Kept};
 use crate::router;
@@ -66,6 +67,8 @@ enum Done {
         url: String,
         result: Result<Box<SectionItems>, String>,
     },
+    /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
+    Frame(FormFactor, Result<Option<Box<Menu>>, String>, Box<Result<ServerName, String>>),
     Playback(String, Result<Playback, String>),
     Picture(String, Option<Arc<Pixmap>>),
     /// How a page is arranged now, for whom it was asked.
@@ -195,7 +198,21 @@ fn space(viewport: &Viewport) -> Space {
         insets: viewport.insets,
         text_scale: viewport.comfort.text_scale,
         right_to_left: false,
+        reduce_motion: viewport.comfort.reduce_motion,
+        high_contrast: viewport.comfort.high_contrast,
+        bold_text: viewport.comfort.bold_text,
     }
+}
+
+/// The opposite way.
+fn against(direction: Direction) -> Option<Direction> {
+    Some(match direction {
+        Direction::Up => Direction::Down,
+        Direction::Down => Direction::Up,
+        Direction::Left => Direction::Right,
+        Direction::Right => Direction::Left,
+        Direction::Next | Direction::Previous => return None,
+    })
 }
 
 fn form_for(viewport: &Viewport) -> FormFactor {
@@ -245,6 +262,22 @@ pub struct Client {
     /// The server's live updates, while signed in.
     events: Option<Events>,
     waker: Waker,
+    /// The menu and the server's name, as the server last sent them, and the frame made of them.
+    menu: Option<Menu>,
+    server: ServerName,
+    chrome: Option<Chrome>,
+    /// The frame has to be made again from them.
+    frame_new: bool,
+    /// They have to be asked for again, and the shape of window they were asked for.
+    frame_stale: bool,
+    frame_form: Option<FormFactor>,
+    /// Whether the server's having no menu was said already.
+    no_menu_said: bool,
+    /// Focus is in the frame, and where what has it is on the screen.
+    in_frame: bool,
+    focus_rect: Rect,
+    /// When the clock the frame shows next changes.
+    clock_due: Option<Instant>,
 }
 
 impl Client {
@@ -279,6 +312,16 @@ impl Client {
             folder,
             events: None,
             waker: waker.clone(),
+            menu: None,
+            server: ServerName::default(),
+            chrome: None,
+            frame_new: false,
+            frame_stale: false,
+            frame_form: None,
+            no_menu_said: false,
+            in_frame: false,
+            focus_rect: Rect::default(),
+            clock_due: None,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -335,6 +378,8 @@ impl Client {
         self.arrived.clear();
         self.items.clear();
         self.opening = None;
+        (self.menu, self.chrome, self.frame_form, self.clock_due) = (None, None, None, None);
+        self.in_frame = false;
         self.password.clear();
         self.code.clear();
         self.screen = Screen::Connect { problem, busy: false };
@@ -351,6 +396,7 @@ impl Client {
         self.code.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
         self.api = Some(api);
+        self.frame_stale = true;
         self.trail.clear();
         self.push("/");
         self.screen = Screen::Loading;
@@ -358,10 +404,12 @@ impl Client {
 
     /// Something every page may show has changed. The one on screen is asked for again now, the others when they're shown.
     fn changed(&mut self) {
+        self.frame_stale = true;
         for entry in &mut self.trail {
             entry.changed = entry.changed.wrapping_add(1);
         }
         self.pull();
+        self.pull_frame();
     }
 
     /// Adds a place to the trail, and asks for its page.
@@ -432,6 +480,35 @@ impl Client {
             });
             Done::Page { id, started, result: result.map(Box::new) }
         });
+    }
+
+    /// Asks for the menu and the server's name, for this window.
+    fn pull_frame(&mut self) {
+        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
+        let form = form_for(&viewport);
+        if !self.frame_stale && self.frame_form == Some(form) {
+            return;
+        }
+        (self.frame_stale, self.frame_form) = (false, Some(form));
+        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        self.work.start(move || {
+            let menu = api.menu(window).and_then(|menu| {
+                menu.map(|json| {
+                    parse_menu(&json).map(Box::new).map_err(|error| {
+                        log::warn!("A menu that can't be read: {error}");
+                        "The server's menu can't be read.".to_owned()
+                    })
+                })
+                .transpose()
+            });
+            Done::Frame(form, menu, Box::new(api.server_info().map(|info| frame::server_name(&info))))
+        });
+    }
+
+    /// Where Back goes first, when it goes to the menu: from a page, with focus not in the menu already.
+    fn to_menu(&self) -> Option<NodeId> {
+        let chrome = self.chrome.as_ref().filter(|chrome| chrome.back_to_menu())?;
+        (matches!(self.screen, Screen::Page) && !self.in_frame).then(|| chrome.enter(self.focus_rect)).flatten()
     }
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
@@ -995,7 +1072,9 @@ impl Client {
             }
             Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
             // Signed out while it was on its way.
-            Done::Page { .. } | Done::Items { .. } | Done::Playback(..) if self.api.is_none() => return,
+            Done::Page { .. } | Done::Items { .. } | Done::Playback(..) | Done::Frame(..) if self.api.is_none() => {
+                return;
+            }
             Done::Page { id, started, result } => {
                 // Back may have left it while it was on its way.
                 let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
@@ -1063,6 +1142,27 @@ impl Client {
                     Err(problem) => view.note = Some(problem),
                 }
             }
+            Done::Frame(form, menu, server) => {
+                // Asked for again if the window has changed shape since.
+                if self.frame_form != Some(form) {
+                    return;
+                }
+                match menu {
+                    Ok(Some(menu)) => self.menu = Some(*menu),
+                    Ok(None) => {
+                        if !std::mem::replace(&mut self.no_menu_said, true) {
+                            log::info!("The server can't make a menu yet: pages have the whole screen");
+                        }
+                        (self.menu, self.chrome) = (None, None);
+                    }
+                    Err(problem) => log::warn!("No menu: {problem}"),
+                }
+                match *server {
+                    Ok(server) => self.server = server,
+                    Err(problem) => log::warn!("No server name: {problem}"),
+                }
+                self.frame_new = true;
+            }
             Done::Playback(item, Ok(playback)) => self.start(item, playback),
             Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
         }
@@ -1106,10 +1206,44 @@ impl App for Client {
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
-        self.page().and_then(|page| page.next(scene, from, direction))
+        let page = self.page()?;
+        let Some(chrome) = self.chrome.as_ref().filter(|chrome| chrome.is_shown()) else {
+            return page.next(scene, from, direction);
+        };
+        let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
+        // Staying where it is says there's nowhere to go, which the shell's own order would otherwise find.
+        let stay = || (direction != Direction::Next && direction != Direction::Previous).then_some(from);
+        match chrome.stop_of(from) {
+            Some(stop) => chrome
+                .next(stop, direction)
+                .or_else(|| {
+                    // Out of the frame, into the page it lies beside.
+                    let out = chrome.edge().and_then(against) == Some(direction);
+                    out.then(|| page.towards(scene, rect(from), direction)).flatten()
+                })
+                .or_else(stay),
+            None => page
+                .next(scene, from, direction)
+                .or_else(|| {
+                    let into = chrome.edge() == Some(direction);
+                    into.then(|| chrome.enter(rect(from))).flatten()
+                })
+                .or_else(stay),
+        }
     }
 
-    fn focused(&mut self, scene: &Scene, id: NodeId) {
+    fn scrolled(&mut self, scene: &Scene) -> bool {
+        let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
+        matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
+    }
+
+    fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
+        let _ = scene;
+        let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
+        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
+    }
+
+    fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
         // Moving about the controls is using them.
         if let Screen::Player(film) = &mut self.screen
             && film.sheet.is_none()
@@ -1117,11 +1251,20 @@ impl App for Client {
         {
             film.show_controls();
         }
-        if matches!(self.screen, Screen::Page)
-            && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
-        {
-            page.focused(scene, id);
+        let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
+        self.in_frame = stop.is_some();
+        if let Some(node) = scene.node(id) {
+            self.focus_rect = scene.on_screen(node).0;
         }
+        if matches!(self.screen, Screen::Page) {
+            if stop.is_none()
+                && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
+            {
+                page.focused(scene, id);
+            }
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.focus_in(stop));
+        }
+        false
     }
 
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
@@ -1134,8 +1277,7 @@ impl App for Client {
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
-        // What the server chose, or stronger when contrast is asked for.
-        let shown = if viewport.comfort.high_contrast { stronger(&self.page_theme) } else { self.page_theme.clone() };
+        let shown = self.page_theme.clone();
         self.theme = app_theme(&shown);
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
         if let Some(before) = before {
@@ -1144,6 +1286,17 @@ impl App for Client {
             }
         }
         self.pull();
+        self.pull_frame();
+        let frame_space = space(viewport);
+        if std::mem::take(&mut self.frame_new) {
+            let kept = self.chrome.take();
+            self.chrome = self.menu.clone().and_then(|menu| match kept {
+                Some(old) => old.renewed(menu, self.server.clone(), text),
+                None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
+            });
+        } else if let Some(chrome) = &mut self.chrome {
+            chrome.set_look(&frame_space, &shown, text);
+        }
         for (id, document) in std::mem::take(&mut self.arrived) {
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
@@ -1152,7 +1305,13 @@ impl App for Client {
             match &mut entry.page {
                 // The page keeps where it was scrolled.
                 Some(page) => page.replace(*document, text),
-                page => *page = Some(Box::new(Page::new(*document, space(viewport), &shown, text))),
+                page => {
+                    let space = match &self.chrome {
+                        Some(chrome) => chrome.page_space(&document),
+                        None => space(viewport),
+                    };
+                    *page = Some(Box::new(Page::new(*document, space, &shown, text)));
+                }
             }
             if self.opening == Some(id) {
                 self.opening = None;
@@ -1205,12 +1364,29 @@ impl App for Client {
                     return screens::message(viewport, &self.theme, text, "Loading…", false, false);
                 };
                 page.set_theme(&shown, text);
-                let mut scene = page.scene(&space(viewport), before, text);
+                let here = match &self.chrome {
+                    Some(chrome) => chrome.page_space(page.document()),
+                    None => space(viewport),
+                };
+                let mut scene = page.scene(&here, before, text);
+                if let Some(chrome) = &mut self.chrome {
+                    chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
+                    self.clock_due = None;
+                    if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
+                        chrome.set_clock(&time);
+                        self.clock_due = Some(due);
+                    } else {
+                        chrome.set_clock("");
+                    }
+                }
                 // On a phone there's no key to press, so arranging has a button of its own.
                 if form_for(viewport) == FormFactor::Phone
                     && page.document().personal.as_ref().is_some_and(|info| info.editable)
                 {
                     screens::overflow(&mut scene, viewport, &self.theme);
+                }
+                if let Some(chrome) = &mut self.chrome {
+                    chrome.paint(&mut scene, before, text);
                 }
                 for url in page.wanted() {
                     if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
@@ -1259,6 +1435,12 @@ impl App for Client {
         match action {
             Action::Play { item, resume } => return self.play(item, resume),
             Action::Back => drop(self.back()),
+            Action::Frame(stop) => {
+                let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
+                if let Some(action) = picked {
+                    return self.act(action, ask);
+                }
+            }
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == "customise" => _ = self.customise(),
             Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
@@ -1305,7 +1487,10 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. });
         match event {
             Event::Back => {
-                if !self.back() {
+                // On a television, Back from a page goes to the menu before it goes back.
+                if let Some(to) = self.to_menu() {
+                    ask.focus(to);
+                } else if !self.back() {
                     return false;
                 }
             }
@@ -1341,7 +1526,8 @@ impl App for Client {
         match self.screen {
             Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
             Screen::Customise(_) => true,
-            Screen::Page | Screen::Loading => self.trail.len() > 1,
+            Screen::Page => self.trail.len() > 1 || self.to_menu().is_some(),
+            Screen::Loading => self.trail.len() > 1,
             Screen::Connect { .. } => false,
         }
     }
@@ -1359,6 +1545,11 @@ impl App for Client {
         }
         if self.api.as_ref().is_some_and(Api::ended) {
             self.leave(false, Some("You were signed out. Sign in again.".into()));
+            ask.refresh();
+        }
+        // The frame's clock shows the new minute.
+        if self.clock_due.is_some_and(|due| due <= Instant::now()) {
+            self.clock_due = None;
             ask.refresh();
         }
         self.claim();
@@ -1381,10 +1572,11 @@ impl App for Client {
     }
 
     fn alarm(&self) -> Option<Instant> {
-        match &self.screen {
+        let screen = match &self.screen {
             Screen::Player(film) => Some(film.next_tick),
             Screen::Pair(code) => code.next_ask,
             _ => None,
-        }
+        };
+        screen.into_iter().chain(self.clock_due).min()
     }
 }

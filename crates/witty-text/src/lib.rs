@@ -33,8 +33,6 @@ pub struct Text {
     layouts: LayoutContext<()>,
     done: HashMap<Key, (u64, Arc<Layout<()>>)>,
     uses: u64,
-    /// Heavier letters, as the system's Bold Text asks.
-    bolder: bool,
 }
 
 impl Default for Text {
@@ -43,32 +41,18 @@ impl Default for Text {
         for font in FONTS {
             fonts.collection.register_fonts(Blob::new(Arc::new(font)), None);
         }
-        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0, bolder: false }
+        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0 }
     }
 }
 
-/// How much heavier letters are made when the system asks for it: regular becomes semibold, and what is bold stays so.
-const BOLDER: u16 = 200;
-const HEAVIEST: u16 = 900;
-
 impl Text {
-    /// Makes every letter heavier, measured and drawn, or as it was. What was measured before is measured again.
-    pub fn set_bolder(&mut self, bolder: bool) {
-        self.bolder = bolder;
-    }
-
-    /// The weight letters are really shaped with.
-    pub fn weight(&self, asked: u16) -> u16 {
-        if self.bolder { asked.saturating_add(BOLDER).min(HEAVIEST) } else { asked }
-    }
-
     /// Text broken into lines no wider than `max_width`, ending in an ellipsis when there is more than fits.
     pub fn layout(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Arc<Layout<()>> {
         let key = Key {
             text: text.to_owned(),
             size: style.size.to_bits(),
             line: style.line.to_bits(),
-            weight: self.weight(style.weight),
+            weight: style.weight,
             align: style.align,
             lines: style.max_lines,
             width: max_width.to_bits(),
@@ -94,7 +78,6 @@ impl Text {
     }
 
     fn shape(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Layout<()> {
-        let weight = self.weight(style.weight);
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
         builder.push_default(FontFamily::named(FAMILY));
@@ -103,7 +86,7 @@ impl Text {
         } else {
             LineHeight::FontSizeRelative(1.3)
         });
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(weight.into())));
+        builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
         let mut layout = builder.build(text);
         // Lines are placed as they're broken, so this has to come first.
         let align = match style.align {

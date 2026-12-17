@@ -7,7 +7,7 @@ use wgpu::{
 };
 use witty_page::{Space, parse, still};
 use witty_paint::{Gpu, Marks, Pictures, Pixmap, Text, Video, render};
-use witty_scene::{Insets, Paint, Rect, Scene, Theme as Colours};
+use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
 
 // 1280 pixels of 4 bytes is a multiple of 256, which copying from a texture needs.
@@ -92,7 +92,7 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Opti
 fn the_gpu_draws_what_memory_draws() {
     let page = parse(include_bytes!("../../witty-mock-server/fixtures/home-desktop.json")).unwrap();
     let mut text = Text::default();
-    let space = Space { size: SIZE, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
+    let space = Space { size: SIZE, ..Space::default() };
     let scene = still(page, space, &Theme::sample(), &mut text);
     let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene), None);
     let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene), None) else {

@@ -3,7 +3,7 @@
 use accesskit::{Live, Node, NodeId as Id, Role as Says, TreeUpdate};
 use witty_page::{Page, Space, parse};
 use witty_paint::Text;
-use witty_scene::{Insets, NodeId, Scene};
+use witty_scene::{NodeId, Scene};
 use witty_screens::scene::Theme;
 use witty_shell::{announcer, said, tree, unnamed};
 
@@ -12,7 +12,7 @@ const FORMS: [(&str, (f32, f32)); 3] =
 
 fn scene(screen: &str, form: &str, about: &str, size: (f32, f32)) -> Scene {
     let json = witty_mock_server::page(screen, form, about).unwrap();
-    let space = Space { size, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
+    let space = Space { size, ..Space::default() };
     let mut text = Text::default();
     Page::new(parse(&json).unwrap(), space.clone(), &Theme::sample(), &mut text).scene(&space, None, &mut text)
 }

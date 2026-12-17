@@ -59,23 +59,3 @@ fn larger_text_reaches_the_apps_own_screens() {
     let larger = title_size(&sign_in(Comfort { text_scale: 1.5, ..Comfort::USUAL }));
     assert!((larger / usual - 1.5).abs() < 0.01, "{usual} became {larger}");
 }
-
-#[test]
-fn contrast_reaches_the_apps_own_screens() {
-    let colours = |scene: &Scene| {
-        let border = scene.nodes.iter().find_map(|node| match &node.paint {
-            Paint::Box { border: Some((_, line)), .. } => Some(*line),
-            _ => None,
-        });
-        (border, scene.ring)
-    };
-    let usual = colours(&sign_in(Comfort::USUAL));
-    let strong = colours(&sign_in(Comfort { high_contrast: true, ..Comfort::USUAL }));
-    assert_ne!(usual, strong);
-    // The edge of a field and the ring around focus are the colour of the words in it.
-    let plain = sign_in(Comfort::USUAL).nodes.iter().find_map(|node| match &node.paint {
-        Paint::Text { style, .. } if style.size > 30.0 => Some(style.color),
-        _ => None,
-    });
-    assert_eq!((strong.0, strong.1), (plain, plain));
-}

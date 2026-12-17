@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use witty_page::{Page, Space, parse, parse_items};
-use witty_scene::{Direction, Insets, NodeId, Scene};
+use witty_scene::{Direction, NodeId, Scene};
 use witty_screens::scene::Theme;
 use witty_text::Text;
 
@@ -24,7 +24,7 @@ struct Walk {
 
 impl Walk {
     fn new(page: &[u8], size: (f32, f32), right_to_left: bool) -> Self {
-        let space = Space { size, insets: Insets::default(), text_scale: 1.0, right_to_left };
+        let space = Space { size, right_to_left, ..Space::default() };
         let mut text = Text::default();
         let mut page = Page::new(parse(page).unwrap(), space.clone(), &Theme::sample(), &mut text);
         let scene = page.scene(&space, None, &mut text);

@@ -1,0 +1,320 @@
+//! The frame around a page: the main menu and the regions beside it. WittyScreens' `Frame` decides where each goes; this
+//! keeps what it shows, puts it into the page's scene, and says where focus goes between the frame and the page.
+
+use std::sync::Arc;
+
+use self_cell::self_cell;
+use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Rect, Scene, Scroller};
+use witty_screens::{Document, Frame, FrameState, Menu, ServerName, scene as screens};
+
+use crate::{How, Measure, Space, action, append, part_id, rect, window};
+
+/// What the frame's IDs start with, so none is mistaken for a page's.
+const PREFIX: &str = "frame/";
+/// Room kept around a menu entry when it's scrolled to, as a part of the menu.
+const PEEK: f32 = 0.12;
+
+struct Parts {
+    menu: Menu,
+    server: ServerName,
+}
+
+self_cell!(
+    struct Built {
+        owner: Arc<Parts>,
+        #[covariant]
+        dependent: Frame,
+    }
+);
+
+/// Reads the menu the server sends.
+pub fn parse_menu(json: &[u8]) -> Result<Menu, String> {
+    let menu: Menu = serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    match menu.version == witty_screens::VERSION {
+        true => Ok(menu),
+        false => Err(format!("the menu is version {}, not {}", menu.version, witty_screens::VERSION)),
+    }
+}
+
+/// Measures roughly. Only the frame's words are measured with it, never where a stop is, so it serves to ask what
+/// happens where, and a real measure is for drawing.
+struct Rough;
+
+impl screens::TextMeasure for Rough {
+    fn measure(&mut self, text: &str, style: &screens::TextStyle, _: f32, _: u32) -> screens::TextSize {
+        screens::TextSize { width: text.chars().count() as f32 * style.size * 0.5, lines: 1 }
+    }
+}
+
+fn build(parts: &Arc<Parts>, space: &Space, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) -> Built {
+    Built::new(parts.clone(), |parts| {
+        let shell = parts.menu.shell.clone().unwrap_or_default();
+        Frame::new(&parts.menu, &shell, &window(space), theme, &parts.server, &mut Measure(text))
+    })
+}
+
+/// Whether a page is drawn in the frame: a page that isn't has the whole screen.
+pub fn framed(document: &Document) -> bool {
+    document.layout.as_ref().is_some_and(|layout| layout.shell.is_some())
+}
+
+/// The frame, and what it shows now.
+pub struct Chrome {
+    built: Built,
+    parts: Arc<Parts>,
+    /// The window it was laid out for, before it took room from it.
+    base: Space,
+    theme: screens::Theme,
+    state: FrameState,
+    /// How far the frame's own parts are scrolled, and which stop focus was last on in each of its groups.
+    view: screens::View,
+    /// What the page on screen puts in the frame. `None`: the page has no frame.
+    shown: Option<Document>,
+    /// Where each stop of the frame is, in the scene last made.
+    ids: Vec<NodeId>,
+    /// Focus is in the frame, and the pointer is.
+    inside: bool,
+    pointer: bool,
+}
+
+impl Chrome {
+    /// `None` when the menu says nothing of how to draw the frame.
+    pub fn new(
+        menu: Menu,
+        server: ServerName,
+        space: &Space,
+        theme: &screens::Theme,
+        text: &mut dyn witty_scene::TextMeasure,
+    ) -> Option<Self> {
+        menu.shell.as_ref()?;
+        let parts = Arc::new(Parts { menu, server });
+        let built = build(&parts, space, theme, text);
+        Some(Self {
+            built,
+            parts,
+            base: space.clone(),
+            theme: theme.clone(),
+            state: FrameState::default(),
+            view: screens::View::default(),
+            shown: None,
+            ids: Vec::new(),
+            inside: false,
+            pointer: false,
+        })
+    }
+
+    /// The same frame for another menu or server name, with what it was showing.
+    #[must_use]
+    pub fn renewed(self, menu: Menu, server: ServerName, text: &mut dyn witty_scene::TextMeasure) -> Option<Self> {
+        let mut next = Self::new(menu, server, &self.base, &self.theme, text)?;
+        (next.state, next.shown) = (self.state, self.shown);
+        Some(next)
+    }
+
+    /// Lays the frame out again when the window or the theme changed.
+    pub fn set_look(&mut self, space: &Space, theme: &screens::Theme, text: &mut dyn witty_scene::TextMeasure) {
+        if self.base != *space || self.theme != *theme {
+            (self.base, self.theme) = (space.clone(), theme.clone());
+            self.built = build(&self.parts, space, theme, text);
+        }
+    }
+
+    fn frame(&self) -> &Frame<'_> {
+        self.built.borrow_dependent()
+    }
+
+    /// The window a page is laid out in: the screen, less what the frame takes. A page that has no frame has all of it.
+    pub fn page_space(&self, document: &Document) -> Space {
+        if !framed(document) {
+            return self.base.clone();
+        }
+        let screens::Window { width, height, insets: [top, right, bottom, left], .. } =
+            self.frame().page(Some(document));
+        Space { size: (width, height), insets: witty_scene::Insets { top, right, bottom, left }, ..self.base.clone() }
+    }
+
+    /// Notes which page is on screen: which entry it belongs under, what it puts in the frame, and whether it's scrolled
+    /// under the frame. `true` when the frame looks different for it.
+    pub fn show(&mut self, document: &Document, scrolled: bool) -> bool {
+        let before = (self.state.clone(), self.shown.as_ref().map(|shown| shown.regions.clone()));
+        self.shown = framed(document).then(|| Document { regions: document.regions.clone(), ..Document::default() });
+        let page = &document.page;
+        let plain = |route: &str| route.split('?').next().unwrap_or_default().to_owned();
+        let items = &self.parts.menu.items;
+        let entry = items
+            .iter()
+            .find(|entry| !page.route.is_empty() && entry.route == page.route)
+            .or_else(|| items.iter().find(|entry| !page.route.is_empty() && plain(&entry.route) == plain(&page.route)));
+        self.state.current = entry.map_or_else(String::new, |entry| entry.id.clone());
+        self.state.route.clone_from(&page.route);
+        // A library's drawer stays while its own pages are open.
+        if let Some(entry) = entry {
+            let library = entry.params.get("library").and_then(|library| library.parse::<i64>().ok());
+            if entry.drawer.is_none() || library != self.state.drawer {
+                self.state.drawer = None;
+            }
+        }
+        self.state.scrolled = scrolled && self.overlays();
+        let regions = self.shown.as_ref().map(|shown| shown.regions.clone());
+        before != (self.state.clone(), regions)
+    }
+
+    /// Whether the page is under the frame as it scrolls, which then has a surface of its own.
+    pub fn overlays(&self) -> bool {
+        self.frame().overlays()
+    }
+
+    /// Whether the page on screen shows the frame.
+    pub fn is_shown(&self) -> bool {
+        self.shown.is_some()
+    }
+
+    /// Whether the page is scrolled under the frame, as the frame last drew it.
+    pub fn scrolled(&self) -> bool {
+        self.state.scrolled
+    }
+
+    /// Tells the frame the page's scroll, and says whether it looks different for it.
+    pub fn scroll(&mut self, scrolled: bool) -> bool {
+        let scrolled = scrolled && self.shown.is_some() && self.overlays();
+        std::mem::replace(&mut self.state.scrolled, scrolled) != scrolled
+    }
+
+    /// Whether the frame has a clock to show: where the look puts one, and in a page's status bar.
+    pub fn wants_clock(&self) -> bool {
+        let placed = self.parts.menu.shell.as_ref().and_then(|shell| shell.placements.get("clock"));
+        let status =
+            self.shown.as_ref().and_then(|shown| shown.regions.as_ref()).is_some_and(|r| !r.status_bar.is_empty());
+        let screen = matches!(self.parts.menu.form_factor.as_str(), "tv" | "headset");
+        self.shown.is_some() && (status || (screen && placed.is_some_and(|place| place.visible == Some(true))))
+    }
+
+    /// Sets the time the clock shows. `true` when it changed.
+    pub fn set_clock(&mut self, time: &str) -> bool {
+        let time = if self.wants_clock() { time } else { "" };
+        time != std::mem::replace(&mut self.state.clock, time.to_owned())
+    }
+
+    /// Adds the frame to a scene of the page: over it, the same screen. `before` is the scene on the screen, which knows
+    /// how far the frame's own parts are scrolled.
+    pub fn paint(&mut self, scene: &mut Scene, before: Option<&Scene>, text: &mut dyn witty_scene::TextMeasure) {
+        self.ids.clear();
+        let Some(shown) = &self.shown else { return };
+        let from = self.built.borrow_dependent().scene(&self.state, Some(shown), &mut Measure(text));
+        let first = scene.scrollers.len();
+        for row in &from.scrollers {
+            let id = NodeId::of(&format!("{PREFIX}{}", row.node));
+            let asked = before.and_then(|before| before.scrollers.iter().find(|scroller| scroller.id == id));
+            let offset = asked.map_or_else(|| self.view.rows.get(row.node).copied().unwrap_or(0.0), |s| s.offset);
+            self.view.rows.insert(row.node.to_owned(), offset);
+            let viewport = rect(row.rect);
+            let (axis, size) = if row.down { (Axis::Vertical, viewport.h) } else { (Axis::Horizontal, viewport.w) };
+            scene.scrollers.push(Scroller {
+                id,
+                parent: None,
+                viewport,
+                axis,
+                content: row.content,
+                offset,
+                margin: size * PEEK,
+                reversed: row.from_right,
+                covers: EVERYTHING,
+            });
+        }
+        self.ids = from.stops.iter().map(|stop| part_id(PREFIX, stop.node, stop.part)).collect();
+        let how = How { rtl: self.base.right_to_left, prefix: PREFIX, none: None, base: first, frame: true };
+        append(scene, &from, &how);
+    }
+
+    /// The place of a node among the frame's stops, when it is one.
+    pub fn stop_of(&self, id: NodeId) -> Option<usize> {
+        self.ids.iter().position(|stop| *stop == id)
+    }
+
+    /// The way from the page into the menu.
+    pub fn edge(&self) -> Option<Direction> {
+        self.shown.as_ref()?;
+        Some(match self.frame().edge()? {
+            screens::Towards::Up => Direction::Up,
+            screens::Towards::Down => Direction::Down,
+            screens::Towards::Left => Direction::Left,
+            screens::Towards::Right => Direction::Right,
+        })
+    }
+
+    /// Whether Back on the page goes to the menu before it goes back: on a television.
+    pub fn back_to_menu(&self) -> bool {
+        self.shown.is_some() && self.frame().back_to_menu()
+    }
+
+    /// Runs `ask` on the frame's scene as it is now.
+    fn asking<T>(&self, ask: impl FnOnce(&Frame<'_>, &screens::Scene<'_>) -> T) -> Option<T> {
+        let shown = self.shown.as_ref()?;
+        let frame = self.frame();
+        Some(ask(frame, &frame.scene(&self.state, Some(shown), &mut Rough)))
+    }
+
+    /// Where focus goes into the frame from a place on the screen: the current entry, else the nearest.
+    pub fn enter(&self, from: Rect) -> Option<NodeId> {
+        let from = screens::Rect { x: from.x, y: from.y, w: from.w, h: from.h };
+        let stop = self.asking(|frame, scene| frame.enter(scene, &self.state, from, &self.view))??;
+        self.ids.get(stop).copied()
+    }
+
+    /// Where focus goes from one of the frame's stops, inside the frame.
+    pub fn next(&self, stop: usize, direction: Direction) -> Option<NodeId> {
+        let towards = match direction {
+            Direction::Up => screens::Towards::Up,
+            Direction::Down => screens::Towards::Down,
+            Direction::Left => screens::Towards::Left,
+            Direction::Right => screens::Towards::Right,
+            Direction::Next | Direction::Previous => return None,
+        };
+        let next = self.asking(|_, scene| scene.next(stop, towards, &self.view))??;
+        self.ids.get(next).copied()
+    }
+
+    /// A menu that opens is open while focus or the pointer is in it. `true` when that changes how the frame looks.
+    fn opened(&mut self) -> bool {
+        let open = self.inside || self.pointer;
+        std::mem::replace(&mut self.state.open, open) != open
+    }
+
+    /// The pointer is on one of the frame's stops, or has left them. `true` when the frame looks different for it.
+    pub fn hover(&mut self, over: bool) -> bool {
+        self.pointer = over;
+        self.opened()
+    }
+
+    /// Focus is on one of the frame's stops, or has left it. `true` when the frame looks different for it.
+    pub fn focus_in(&mut self, stop: Option<usize>) -> bool {
+        self.inside = stop.is_some();
+        let mut changed = self.opened();
+        match stop {
+            Some(stop) => {
+                let at = self.asking(|_, scene| {
+                    scene.stops.get(stop).and_then(|s| Some((s.node.to_owned(), s.focus?.group.clone())))
+                });
+                if let Some((node, group)) = at.flatten().filter(|(_, group)| !group.is_empty()) {
+                    self.view.remembered.insert(group, node);
+                }
+            }
+            None => {
+                // What was opened to choose from closes when focus goes back to the page.
+                changed |= self.state.more || !self.state.group.is_empty();
+                self.state.more = false;
+                self.state.group.clear();
+            }
+        }
+        changed
+    }
+
+    /// What using a stop of the frame does: an action for the app, or nothing when it only opened or closed something.
+    pub fn pick(&mut self, stop: usize) -> Option<Action> {
+        let shown = self.shown.as_ref()?;
+        let frame = self.built.borrow_dependent();
+        let scene = frame.scene(&self.state, Some(shown), &mut Rough);
+        let picked = frame.pick(&scene, stop, &mut self.state)?;
+        action(&picked)
+    }
+}

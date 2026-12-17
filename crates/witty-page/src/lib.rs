@@ -10,6 +10,10 @@ use witty_scene::{
 };
 use witty_screens::{Document, Node, PropsExt, SectionItems, Stage, scene as screens};
 
+mod frame;
+
+pub use frame::{Chrome, framed, parse_menu};
+
 /// Room kept around a node when it's scrolled to, as a part of the window: what comes next is in sight too.
 const PEEK: f32 = 0.12;
 /// No scene has this ID for a node, so nothing finds one that's only for looking at.
@@ -36,6 +40,24 @@ pub struct Space {
     /// How much larger a person wants text. 1 is usual.
     pub text_scale: f32,
     pub right_to_left: bool,
+    /// What the person asked of their system: WittyScreens lays pages out and draws them for these.
+    pub reduce_motion: bool,
+    pub high_contrast: bool,
+    pub bold_text: bool,
+}
+
+impl Default for Space {
+    fn default() -> Self {
+        Self {
+            size: (0.0, 0.0),
+            insets: Insets::default(),
+            text_scale: 1.0,
+            right_to_left: false,
+            reduce_motion: false,
+            high_contrast: false,
+            bold_text: false,
+        }
+    }
 }
 
 pub struct Page {
@@ -177,7 +199,7 @@ impl Page {
     pub fn focused(&mut self, scene: &Scene, id: NodeId) {
         let mut view = self.view_of(scene);
         let laid = &self.sheet.borrow_dependent().scene;
-        if let Some(stop) = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == id) {
+        if let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) {
             view.focused(laid, stop);
         }
         self.view = view;
@@ -188,7 +210,7 @@ impl Page {
     pub fn reveal(&self, scene: &mut Scene, id: NodeId) {
         scene.reveal(id);
         let laid = &self.sheet.borrow_dependent().scene;
-        let Some(stop) = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == id) else { return };
+        let Some(stop) = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == id) else { return };
         let (view, window) = (self.view_of(scene), window(&self.space));
         let offset = laid.reveal(stop, &view, &window);
         if let Some(page) = scene.scrollers.first_mut() {
@@ -206,9 +228,24 @@ impl Page {
             Direction::Next | Direction::Previous => return None,
         };
         let laid = &self.sheet.borrow_dependent().scene;
-        let from = laid.stops.iter().position(|stop| part_id(stop.node, stop.part) == from)?;
+        let from = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == from)?;
         let next = &laid.stops[laid.next(from, towards, &self.view_of(scene))?];
-        Some(part_id(next.node, next.part))
+        Some(part_id("", next.node, next.part))
+    }
+
+    /// Where focus goes coming into the page from a place outside it, `from` on the screen: the stop nearest that way.
+    pub fn towards(&self, scene: &Scene, from: Rect, direction: Direction) -> Option<NodeId> {
+        let towards = match direction {
+            Direction::Up => screens::Towards::Up,
+            Direction::Down => screens::Towards::Down,
+            Direction::Left => screens::Towards::Left,
+            Direction::Right => screens::Towards::Right,
+            Direction::Next | Direction::Previous => return None,
+        };
+        let laid = &self.sheet.borrow_dependent().scene;
+        let from = screens::Rect { x: from.x, y: from.y, w: from.w, h: from.h };
+        let stop = &laid.stops[laid.towards(from, towards, &self.view_of(scene))?];
+        Some(part_id("", stop.node, stop.part))
     }
 
     fn id(&self) -> NodeId {
@@ -262,86 +299,110 @@ impl Page {
                 covers: row.covers.into(),
             });
         }
-        // Places in a row are from the page's corner; a scene's are from the row's.
-        let place = |at: screens::Rect, row: Option<usize>| {
-            let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
-            (rect(at).translated(-origin.0, -origin.1), Some(row.map_or(0, |row| row + 1)))
-        };
-        for piece in &from.pieces {
-            let Some(paint) = self.paint(&piece.paint) else { continue };
-            let (rect, scroller) = place(piece.rect, piece.scroller);
-            let node = scene.push("", rect, scroller, paint);
-            let of = part_id(piece.node, piece.part);
-            node.id = UNNAMED;
-            node.when = match piece.when {
-                screens::When::Always => When::Always,
-                screens::When::Focused => When::Focused(of),
-                screens::When::Hovered => When::Hovered(of),
-                screens::When::Pressed => When::Pressed(of),
-            };
-        }
-
-        let mut stops: HashMap<NodeId, &screens::Stop> =
-            from.stops.iter().map(|stop| (part_id(stop.node, stop.part), stop)).collect();
-        for entry in &from.access {
-            let id = part_id(entry.node, entry.part);
-            let (rect, scroller) = place(entry.rect, entry.scroller);
-            let node = scene.push("", rect, scroller, Paint::None);
-            node.id = id;
-            node.access = access(entry, |parent| part_id(from.access[parent].node, from.access[parent].part));
-            if let Some(stop) = stops.remove(&id) {
-                (node.focus, node.action) = (focus(stop), stop.action.as_deref().and_then(action));
-            }
-        }
-        // Every stop should have words. One that doesn't can still be reached, and says so in the log.
-        for stop in from.stops.iter().filter(|stop| stops.contains_key(&part_id(stop.node, stop.part))) {
-            log::debug!("{} {} has no words for a screen reader", stop.node, stop.part);
-            let (rect, scroller) = place(stop.rect, stop.scroller);
-            let node = scene.push("", rect, scroller, Paint::None);
-            node.id = part_id(stop.node, stop.part);
-            (node.focus, node.action) = (focus(stop), stop.action.as_deref().and_then(action));
-        }
+        let how = How { rtl: self.space.right_to_left, prefix: "", none: Some(0), base: 1, frame: false };
+        append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
-        scene.default_focus = start.or(from.stops.first()).map(|stop| part_id(stop.node, stop.part));
+        scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
         scene
-    }
-
-    fn paint(&self, paint: &screens::Paint) -> Option<Paint> {
-        Some(match paint {
-            screens::Paint::Box { fill, line, thick, corner } => Paint::Box {
-                fill: Fill::Solid(rgba(*fill)),
-                radius: *corner,
-                border: (*thick > 0.0).then(|| (*thick, rgba(*line))),
-            },
-            screens::Paint::Fade { from, to, down, corner } => {
-                let (from, to) = (rgba(*from), rgba(*to));
-                let fill = match (down, self.space.right_to_left) {
-                    (true, _) => Fill::Vertical(from, to),
-                    (false, false) => Fill::Horizontal(from, to),
-                    (false, true) => Fill::Horizontal(to, from),
-                };
-                Paint::Box { fill, radius: *corner, border: None }
-            }
-            screens::Paint::Text { text, style, colour, lines, align } => {
-                let align = match (align, self.space.right_to_left) {
-                    (screens::Align::Centre, _) => Align::Center,
-                    (screens::Align::Start, false) | (screens::Align::End, true) => Align::Left,
-                    (screens::Align::Start, true) | (screens::Align::End, false) => Align::Right,
-                };
-                Paint::Text { text: text.clone().into_owned(), style: text_style(style, *colour, *lines, align) }
-            }
-            screens::Paint::Picture { url, fill, corner, before } => {
-                Paint::Image { url: (*url).to_owned(), fill: *fill, radius: *corner, placeholder: rgba(*before) }
-            }
-            screens::Paint::Icon { name, colour } => Paint::Icon { name: (*name).to_owned(), color: rgba(*colour) },
-            screens::Paint::Code { value, route: false } => Paint::Code { text: (*value).to_owned() },
-            // A route needs the server's address, which a page doesn't know yet; and nothing draws a module's view.
-            screens::Paint::Code { .. } | screens::Paint::View { .. } => return None,
-        })
     }
 }
 
-fn window(space: &Space) -> screens::Window {
+/// How a scene of WittyScreens' is put into one of ours.
+struct How {
+    rtl: bool,
+    /// What the IDs of what it holds start with, so a page's and the frame's can't be mistaken for each other.
+    prefix: &'static str,
+    /// Where what is in no scroller of its own goes: the page scrolls, the frame doesn't.
+    none: Option<usize>,
+    /// Where its scrollers start among ours.
+    base: usize,
+    /// What it holds is the frame's: its stops are asked of the frame.
+    frame: bool,
+}
+
+/// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
+fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
+    // Places in a row are from the page's corner; a scene's are from the row's.
+    let place = |at: screens::Rect, row: Option<usize>| {
+        let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
+        (rect(at).translated(-origin.0, -origin.1), row.map(|row| row + how.base).or(how.none))
+    };
+    let id = |node: &str, part: &str| part_id(how.prefix, node, part);
+    for piece in &from.pieces {
+        let Some(paint) = paint(&piece.paint, how.rtl) else { continue };
+        let (rect, scroller) = place(piece.rect, piece.scroller);
+        let node = scene.push("", rect, scroller, paint);
+        let of = id(piece.node, piece.part);
+        node.id = UNNAMED;
+        node.when = match piece.when {
+            screens::When::Always => When::Always,
+            screens::When::Focused => When::Focused(of),
+            screens::When::Hovered => When::Hovered(of),
+            screens::When::Pressed => When::Pressed(of),
+        };
+    }
+
+    let act = |at: usize, stop: &screens::Stop| match how.frame {
+        true => Some(Action::Frame(at)),
+        false => stop.action.as_deref().and_then(action),
+    };
+    let mut stops: HashMap<NodeId, (usize, &screens::Stop)> =
+        from.stops.iter().enumerate().map(|(at, stop)| (id(stop.node, stop.part), (at, stop))).collect();
+    for entry in &from.access {
+        let this = id(entry.node, entry.part);
+        let (rect, scroller) = place(entry.rect, entry.scroller);
+        let node = scene.push("", rect, scroller, Paint::None);
+        node.id = this;
+        node.access = access(entry, |parent| id(from.access[parent].node, from.access[parent].part));
+        if let Some((at, stop)) = stops.remove(&this) {
+            (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
+        }
+    }
+    // Every stop should have words. One that doesn't can still be reached, and says so in the log.
+    for (at, stop) in from.stops.iter().enumerate().filter(|(_, stop)| stops.contains_key(&id(stop.node, stop.part))) {
+        log::debug!("{} {} has no words for a screen reader", stop.node, stop.part);
+        let (rect, scroller) = place(stop.rect, stop.scroller);
+        let node = scene.push("", rect, scroller, Paint::None);
+        node.id = id(stop.node, stop.part);
+        (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
+    }
+}
+
+fn paint(paint: &screens::Paint, rtl: bool) -> Option<Paint> {
+    Some(match paint {
+        screens::Paint::Box { fill, line, thick, corner } => Paint::Box {
+            fill: Fill::Solid(rgba(*fill)),
+            radius: *corner,
+            border: (*thick > 0.0).then(|| (*thick, rgba(*line))),
+        },
+        screens::Paint::Fade { from, to, down, corner } => {
+            let (from, to) = (rgba(*from), rgba(*to));
+            let fill = match (down, rtl) {
+                (true, _) => Fill::Vertical(from, to),
+                (false, false) => Fill::Horizontal(from, to),
+                (false, true) => Fill::Horizontal(to, from),
+            };
+            Paint::Box { fill, radius: *corner, border: None }
+        }
+        screens::Paint::Text { text, style, colour, lines, align } => {
+            let align = match (align, rtl) {
+                (screens::Align::Centre, _) => Align::Center,
+                (screens::Align::Start, false) | (screens::Align::End, true) => Align::Left,
+                (screens::Align::Start, true) | (screens::Align::End, false) => Align::Right,
+            };
+            Paint::Text { text: text.clone().into_owned(), style: text_style(style, *colour, *lines, align) }
+        }
+        screens::Paint::Picture { url, fill, corner, before } => {
+            Paint::Image { url: (*url).to_owned(), fill: *fill, radius: *corner, placeholder: rgba(*before) }
+        }
+        screens::Paint::Icon { name, colour } => Paint::Icon { name: (*name).to_owned(), color: rgba(*colour) },
+        screens::Paint::Code { value, route: false } => Paint::Code { text: (*value).to_owned() },
+        // A route needs the server's address, which a page doesn't know yet; and nothing draws a module's view.
+        screens::Paint::Code { .. } | screens::Paint::View { .. } => return None,
+    })
+}
+
+pub(crate) fn window(space: &Space) -> screens::Window {
     let Insets { top, right, bottom, left } = space.insets;
     screens::Window {
         width: space.size.0,
@@ -349,6 +410,9 @@ fn window(space: &Space) -> screens::Window {
         insets: [top, right, bottom, left],
         text_scale: space.text_scale,
         right_to_left: space.right_to_left,
+        reduce_motion: space.reduce_motion,
+        high_contrast: space.high_contrast,
+        bold_text: space.bold_text,
     }
 }
 
@@ -360,18 +424,6 @@ fn lay_out<'d>(
 ) -> Laid<'d> {
     let window = window(space);
     Laid { stage: Stage::new(document, &window, theme, &mut Measure(text)), scene: screens::Scene::default() }
-}
-
-/// A theme for when contrast is asked for: borders and quiet text take the colour of plain text, and so does the ring
-/// around what has focus. What the server chose is still what everything is on and what accents are.
-pub fn stronger(theme: &screens::Theme) -> screens::Theme {
-    let mut stronger = theme.clone();
-    if let Some(plain) = stronger.colours.get("fg").copied() {
-        for token in ["border", "fg2", "focus"] {
-            stronger.colours.insert(token.to_owned(), plain);
-        }
-    }
-    stronger
 }
 
 /// The app's own screens in the colours of the server's pages.
@@ -390,8 +442,11 @@ pub fn app_theme(theme: &screens::Theme) -> Theme {
     }
 }
 
-fn part_id(node: &str, part: &str) -> NodeId {
-    if part.is_empty() { NodeId::of(node) } else { NodeId::of(&format!("{node}#{part}")) }
+fn part_id(prefix: &str, node: &str, part: &str) -> NodeId {
+    match part.is_empty() {
+        true => NodeId::of(&format!("{prefix}{node}")),
+        false => NodeId::of(&format!("{prefix}{node}#{part}")),
+    }
 }
 
 fn rect(from: screens::Rect) -> Rect {
@@ -413,9 +468,10 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
     }
 }
 
-fn focus(stop: &screens::Stop) -> Option<Focus> {
-    // A stop with several parts gives them all its own place, so they keep the order they come in.
-    let order = stop.focus.map_or(u32::MAX, |focus| focus.order);
+fn focus(stop: &screens::Stop, frame: bool) -> Option<Focus> {
+    // A stop with several parts gives them all its own place, so they keep the order they come in. The frame's come
+    // first, as the menu does on a web page.
+    let order = if frame { 0 } else { stop.focus.map_or(u32::MAX, |focus| focus.order) };
     let group = stop.focus.map(|focus| focus.group.clone()).filter(|group| !group.is_empty());
     Some(Focus { order, group })
 }
@@ -436,6 +492,8 @@ fn access(entry: &screens::Access, id: impl Fn(usize) -> NodeId) -> Option<Acces
         "textbox" | "searchbox" => Role::TextField,
         "slider" => Role::Slider,
         "alert" => Role::Alert,
+        "navigation" => Role::Navigation,
+        "timer" => Role::Timer,
         "text" | "status" | "paragraph" => Role::Text,
         "none" | "separator" => return None,
         _ => Role::Group,
@@ -445,6 +503,7 @@ fn access(entry: &screens::Access, id: impl Fn(usize) -> NodeId) -> Option<Acces
     access.parent = entry.parent.map(id);
     access.place = entry.place.map(|[at, all]| (at, all));
     access.value = entry.progress.map(|percent| format!("{percent}%"));
+    (access.selected, access.expanded) = (entry.selected, entry.expanded);
     Some(access)
 }
 

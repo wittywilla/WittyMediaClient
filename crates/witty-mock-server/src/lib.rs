@@ -46,6 +46,10 @@ struct State {
     recovery_used: AtomicBool,
     /// Once set, arranging pages answers 501, as a server that can't yet does.
     cannot_arrange: AtomicBool,
+    /// The look the menu and the pages are made for.
+    look: Mutex<String>,
+    /// Once set, the menu answers 501, and pages have no frame, as a server that can't yet does.
+    no_menu: AtomicBool,
 }
 
 impl State {
@@ -55,6 +59,65 @@ impl State {
         let event = format!("id: {id}\ndata: {}\n\n", json!({"kind": kind}));
         self.streams.lock().unwrap().retain(|stream| stream.send(Some(event.clone())).is_ok());
     }
+}
+
+/// The looks the made-up server offers, and what each makes of the menu on a desktop: a bar along the top, a sidebar, a
+/// rail that opens a drawer, and a rail that doesn't. On a phone they are all a bar of tabs along the foot, and on a
+/// television the first is a menu across the top and the third one down the side.
+pub const LOOKS: [&str; 4] = ["lumen", "classic", "rail", "compact"];
+/// The colour of the server's name's second part, as it's written.
+pub const NAME_COLOUR: &str = "#3b82f6";
+/// The two ends of the gradient the last part of the name is drawn in.
+pub const NAME_GRADIENT: [&str; 2] = ["#ff5f6d", "#ffc371"];
+
+/// The server's name in coloured parts: the text colour, a colour of its own, the theme's accent and a gradient.
+fn name_parts() -> Value {
+    json!([
+        {"text": "Test ", "color": {"kind": "fg"}},
+        {"text": "se", "color": {"kind": "static", "hex": NAME_COLOUR}, "bold": true},
+        {"text": "r", "color": {"kind": "accent"}},
+        {"text": "ver", "color": {"kind": "gradient", "stops": NAME_GRADIENT, "angle": 90}}
+    ])
+}
+
+/// How the made-up server's look draws the frame on a device: `desktop`, `phone` or `tv`.
+fn shell(look: &str, form: &str) -> Option<Value> {
+    let look = witty_screens::catalogue::experience(look)?;
+    let mut shell = serde_json::to_value(witty_screens::shell_for(look, form)).ok()?;
+    // A television shows the time.
+    if form == "tv" {
+        shell["placements"]["clock"]["visible"] = json!(true);
+    }
+    Some(shell)
+}
+
+/// The main menu as the server sends it to a device, for a look: Home, two libraries, Search and Settings. `None` for a
+/// look the server doesn't have.
+pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
+    let view = |library: u32, id: &str, label: &str, icon: &str, sort: &str| {
+        let route = format!("/library/{library}?sort={sort}");
+        json!({"id": id, "label": label, "icon": icon, "route": route,
+            "params": {"library": library.to_string(), "sort": sort}})
+    };
+    let library = |number: u32, label: &str, icon: &str| {
+        json!({"id": format!("library-{number}"), "label": label, "icon": icon, "kind": "page",
+            "route": format!("/library/{number}"), "placement": "primary", "page": "library",
+            "params": {"library": number.to_string()},
+            "drawer": {"title": label, "icon": icon, "count": LIBRARY, "views": [
+                view(number, "recent", "Recently added", "plus", "added"),
+                view(number, "all", "All", "list", "title")]}})
+    };
+    let page = json!({"version": witty_screens::VERSION, "formFactor": form, "overflow": "more", "shell": shell(look, form)?,
+        "items": [
+            {"id": "home", "label": "Home", "icon": "home", "kind": "page", "route": "/", "placement": "primary",
+                "page": "home"},
+            library(1, "Films", "movie"),
+            library(2, "Shows", "show"),
+            {"id": "search", "label": "Search", "icon": "search", "kind": "page", "route": "/search",
+                "placement": "primary", "page": "search"},
+            {"id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "route": "/settings",
+                "placement": "end", "screen": "settings"}]});
+    serde_json::to_vec(&page).ok()
 }
 
 const PAGES: [(&str, &str); 3] = [
@@ -197,6 +260,18 @@ impl Mock {
     /// Tells every open live stream that something changed: `kind` is `libraries`, `tasks` and so on.
     pub fn send(&self, kind: &str) {
         self.state.send(kind);
+    }
+
+    /// Chooses the look the menu and the pages are made for from now on: one of [`LOOKS`]. Say `send("me")` for apps
+    /// to ask again.
+    pub fn look(&self, look: &str) {
+        assert!(LOOKS.contains(&look), "{look} isn't a look of the made-up server");
+        *self.state.look.lock().unwrap() = look.to_owned();
+    }
+
+    /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
+    pub fn no_menu(&self, none: bool) {
+        self.state.no_menu.store(none, Ordering::Relaxed);
     }
 
     /// Makes arranging pages answer 501, or stop doing so.
@@ -402,7 +477,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/server" => say(
             request,
             200,
-            &json!({"product": "WittyMediaServer", "name": "Test server", "id": "made-up-server", "api": "2.0.0",
+            &json!({"product": "WittyMediaServer", "name": "Test server", "nameParts": name_parts(),
+                "mark": {"kind": "letter", "shown": "T"}, "id": "made-up-server", "api": "2.0.0",
                 "setupRequired": false}),
         ),
         "/api/v2/sessions" => {
@@ -453,6 +529,18 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         "/api/v2/me" => say(request, 200, &account_json(me)),
+        "/api/v2/menu" => {
+            let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+            state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
+            if state.no_menu.load(Ordering::Relaxed) {
+                return refuse(request, 501, "The menu isn't built yet.");
+            }
+            let look = state.look.lock().unwrap().clone();
+            match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
+                Some(menu) => reply(request, 200, "application/json", menu),
+                None => refuse(request, 404, "No such look."),
+            }
+        }
         "/api/v2/events" => stream(request, state),
         "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
@@ -461,9 +549,19 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             state.bodies.lock().unwrap().push((screen.to_owned(), asked.clone()));
             let about =
                 asked["params"][if screen == "detail" { "item" } else { "library" }].as_str().unwrap_or_default();
-            match page(screen, asked["formFactor"].as_str().unwrap_or_default(), about) {
+            let form = asked["formFactor"].as_str().unwrap_or_default();
+            // A page is drawn in the frame when it says which look it was made for.
+            let framed = |page: Vec<u8>| {
+                let mut page: Value = serde_json::from_slice(&page).unwrap_or_default();
+                let look = state.look.lock().unwrap().clone();
+                if !state.no_menu.load(Ordering::Relaxed) {
+                    page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
+                }
+                page
+            };
+            match page(screen, form, about) {
                 Some(page) if screen == "home" => {
-                    let mut page: Value = serde_json::from_slice(&page).unwrap_or_default();
+                    let mut page = framed(page);
                     let kept = state.arranged.lock().unwrap();
                     let key = |who: &str| (who.to_owned(), screen.to_owned());
                     // What a person arranged replaces what everyone starts from.
@@ -471,7 +569,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     arrange(&mut page, &own);
                     reply(request, 200, "application/json", page.to_string().into_bytes());
                 }
-                Some(page) => reply(request, 200, "application/json", page),
+                Some(page) => reply(request, 200, "application/json", framed(page).to_string().into_bytes()),
                 None => refuse(request, 404, "That isn't here. Go back and try something else."),
             }
         }

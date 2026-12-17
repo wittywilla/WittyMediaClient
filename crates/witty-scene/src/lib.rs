@@ -264,6 +264,10 @@ pub enum Role {
     Tab,
     Toolbar,
     Progress,
+    /// A group of links to the places in the app.
+    Navigation,
+    /// A clock.
+    Timer,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -278,11 +282,24 @@ pub struct Access {
     pub parent: Option<NodeId>,
     /// Its place in a list, from 1, and how long the whole list is.
     pub place: Option<(usize, usize)>,
+    /// It is the current one: the menu entry of the page that is open.
+    pub selected: bool,
+    /// It opens a list or a drawer, and whether that is open now.
+    pub expanded: Option<bool>,
 }
 
 impl Access {
     pub fn new(role: Role, label: impl Into<String>) -> Self {
-        Self { role, label: label.into(), value: None, level: 0, parent: None, place: None }
+        Self {
+            role,
+            label: label.into(),
+            value: None,
+            level: 0,
+            parent: None,
+            place: None,
+            selected: false,
+            expanded: None,
+        }
     }
 
     pub fn value(mut self, value: impl Into<String>) -> Self {
@@ -307,6 +324,8 @@ pub enum Action {
     },
     /// One of the app's own, by name.
     App(&'static str),
+    /// A stop of the frame around the page, by its place in the frame's stops: the app asks the frame what it does.
+    Frame(usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]

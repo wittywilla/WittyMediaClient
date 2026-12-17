@@ -20,8 +20,8 @@ witty-player = { path = "crates/witty-player" }
 witty-mock-server = { path = "crates/witty-mock-server" }
 
 # From the other repositories, at one commit each.
-witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "b31a0e193791fd276433f8110f8c06825630c24e" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "73351d7c3c801d409e419fa140508e82fe235735" }
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "7a24d5311cc9fd027acf5bdfed605ad56ce1e44a" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "bf4b8135cd7ced87d910fa92d65644b1e502a6ff" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.

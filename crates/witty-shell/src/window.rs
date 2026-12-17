@@ -229,7 +229,6 @@ impl Shell {
             self.layout = true;
             self.redraw();
         }
-        self.text.set_bolder(comfort.bold_text);
     }
 
     fn lay_out(&mut self) {
@@ -266,9 +265,9 @@ impl Shell {
     fn focus(&mut self, id: NodeId) {
         let Some(scene) = &mut self.scene else { return };
         self.focused = Some(id);
-        self.app.focused(scene, id);
+        self.layout |= self.app.focused(scene, id);
         self.app.reveal(scene, id);
-        self.layout |= scene.outgrown();
+        self.layout |= scene.outgrown() | self.app.scrolled(scene);
         self.type_here();
         self.redraw();
     }
@@ -392,7 +391,7 @@ impl Shell {
         let (x, y) = self.points(at);
         let Some(scene) = &mut self.scene else { return };
         if scene.scroll_at(x, y, dx, dy) {
-            self.layout |= scene.outgrown();
+            self.layout |= scene.outgrown() | self.app.scrolled(scene);
             self.redraw();
         }
     }
@@ -406,7 +405,9 @@ impl Shell {
                 |id: Option<NodeId>| id.is_some_and(|id| scene.nodes.iter().any(|node| node.when == When::Hovered(id)));
             let changed = shows(over) || shows(self.hovered);
             self.hovered = over;
-            if changed {
+            let changes = self.app.hovered(scene, over);
+            self.layout |= changes;
+            if changed || changes {
                 self.redraw();
             }
         }
@@ -491,7 +492,6 @@ impl Shell {
             focused: self.focused.filter(|id| self.ring || scene.node(*id).is_some_and(is_field)),
             hovered: self.hovered,
             pressed: self.press.as_ref().filter(|press| !press.scrolling).and_then(|press| press.on),
-            strong: self.comfort.high_contrast,
         };
         let (pictures, video) = self.app.sources();
         match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video) {

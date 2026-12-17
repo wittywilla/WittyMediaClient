@@ -70,7 +70,15 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             Role::Tab => Says::Tab,
             Role::Toolbar => Says::Toolbar,
             Role::Progress => Says::ProgressIndicator,
+            Role::Navigation => Says::Navigation,
+            Role::Timer => Says::Timer,
         });
+        if access.selected {
+            spoken.set_selected(true);
+        }
+        if let Some(open) = access.expanded {
+            spoken.set_expanded(open);
+        }
         // Errors are said when they appear, but wait their turn.
         if access.role == Role::Alert {
             spoken.set_live(Live::Polite);

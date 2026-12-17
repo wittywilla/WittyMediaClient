@@ -301,53 +301,50 @@ lists two sounds when this libmpv can make them from a test graph.
 - The conformance suite compares scenes, so it finds a difference before any pixels are looked at.
 - The app's own screens (connecting, the player, readers) make scenes by hand. There is one painter.
 - **The server's coloured name** is a run of coloured text in a scene. It has a snapshot test in every theme.
+- **The frame** (the main menu and the regions around a page) is WittyScreens' `Frame`: see [The frame](#the-frame).
 
 ### Asked of WittyScreens
 
 For the session that works on `witty-screens`. Each is something the app can't do alone.
 
-- **`Window` has `text_scale` and nothing else for comfort.** Add `reduce_motion`, `high_contrast` and `bold_text`, so
-  that pages decide what they animate, which borders thicken and which weights grow, and the conformance suite can test it.
-  Until then the app applies what it can: `witty_page::stronger` recolours the theme, and `Text` makes letters heavier.
-  The table under Server-driven pages says the app gives reduced motion and contrast; today only the text size goes in.
-- **Row titles aren't headings.** On Home a row is a `list` named by its title, and the title text isn't in the tree, so a
-  screen reader's "next heading" finds nothing, and a title's page has no heading either (its header is a `group`). Give a
-  row's title an access entry of role `heading 2`, and a page's own title `heading 1`.
-- **Cards aren't `listitem`s.** They are buttons with a place ("2 of 6"), which reads well, but a list's items should say
-  so. Role `listitem` with the action would do, where TalkBack and Narrator count them.
-- **Reduced motion for the reveal.** `Stage::reveal` returns where to scroll; a smooth scroll to it is the app's to draw,
-  but the page should say whether it expects one (so an app that animates knows to stop when `reduce_motion` is set).
+- **A gradient in the server's name has an angle.** The server sends `angle` (90 is left to right) beside a gradient's
+  `stops`, and `NameColour` has no field for it, so every gradient is drawn left to right, a letter at a time. Add
+  `angle` to `NameColour`, and draw by it.
+- **The badge can be the app's picture.** The server's `mark` has a kind (`letter`, `initials`, `text`, `image`) and what
+  it `shown`; `ServerName::mark` is only the text. For `image` the app gives an empty mark, so the frame draws the
+  name's first letter, and not the app's own picture. Add a kind (or an `image` flag) so the frame leaves a place for it.
+- **Part colours come with `accent` and `color` both.** The app sends `color` only (kind `accent` for the theme's accent),
+  and leaves `accent` false, as the server has one way to say it.
 
-## Modules in the app
+### The frame
 
-A module's pages, menus, actions, settings and player controls are SDUI, so they're native here with nothing to add.
+`witty_page::Chrome` holds WittyScreens' `Frame` and what it shows. The app asks for it, and doesn't place any piece of it.
 
-**Custom views** are small web apps, for what SDUI can't draw. They get the system's web view (WKWebView, Android WebView,
-WebView2, WebKitGTK) in a slot in the scene, and only while one is open:
-
-- each loads from its own isolated origin, with no cookies, storage or sign-in of the app's;
-- it talks through the module SDK's typed bridge, carried on the web view's message channel;
-- it's given the module's short-lived view token, never the person's session;
-- it can't navigate anywhere else.
-
-**Apple TV has no web view.** There a module needs an SDUI alternative, or the app says the view isn't available on that
-device. We've asked the module SDK session to have `witty check` require an alternative from any view that claims to
-work on a TV.
-
-Games of the server's own run as a stream from the server, not in a web view.
-
-## The client API
-
-`witty-client-api` comes from the server's repository, generated from its hand-written OpenAPI 3.1 documents, and takes
-the transport it's given: HTTPS at home, or peer to peer away from home. The app has no hand-written calls once it's
-used. Until the server has the sign-in and browsing parts, `witty-client` has a small module with the calls the first
-slice needs.
-
-Kept from today's apps, with the same test cases (`shared/data`):
-
-- what a typed address means, and refusing plain HTTP to anything public;
-- proving the server's identity with a fresh signature before any sign-in is sent;
-- never putting a session token in an address, and hiding secrets in logs.
+- **The menu** is `POST /api/v2/menu` (`renderMenu`, with the same request as a page), answered as WittyScreens' `Menu`. A
+  server that answers 501 has none yet: the app logs that once and draws every page over the whole screen. It's asked for
+  again after sign-in, on every `me`, `server`, `libraries` and `resync` event, and when the window changes shape.
+- **The server's name** is `GET /api/v2/server`: `nameParts` (a colour each: `fg`, `accent`, `token`, `static`, `gradient`;
+  an unknown kind is drawn as `fg`) and `mark`, put into `ServerName`. A `server` event asks for it again. What the
+  contract has that `ServerName` hasn't is under [Asked of WittyScreens](#asked-of-wittyscreens). The Settings fields
+  `nameColouring`, `nameSpans` and `nameMark`, and `getNetwork`, `changePort` and `restartServer`, belong to the settings
+  screens and aren't built.
+- **A page has a frame when its document has `layout.shell`.** The page is laid out in `frame.page(doc)`, from the screen's
+  top left, and the frame's scene is painted over it in the same scene (IDs start with `frame/`). The frame is made again
+  only when the menu, the name, the window or the theme change, and its scene only when its state does.
+- **Focus.** Moving the page's way off its last stop goes into the menu (`edge()`: up, down, left or right, mirrored for a
+  language read from the right) to the current entry (`enter`); moving the other way out of the menu goes to the page's
+  nearest stop. On a television Back from a page goes to the menu first (`back_to_menu()`), and a second Back goes back.
+  Using an entry asks the frame (`pick`): an entry opens its route through the router, and More, a group or a drawer only
+  opens. A rail opens while focus or the pointer is in it. The shell's focus memory and the accessibility tree cover the
+  frame's nodes: the current entry is `selected`, and More, a group or a rail says whether it is `expanded`.
+- **What it shows.** The current entry comes from the page on screen. The clock is only there where the look puts one (a
+  television) or a page's status bar has one: one timer wakes the app on the minute, and nothing is drawn between. `scrolled`
+  comes from the page's offset, and only a look whose bar lies over the page cares.
+- **Tested** with the made-up server's four looks (a bar along the top, a sidebar, a rail, a rail that opens a drawer) on a
+  desktop, a phone and a television: focus walks from the page into the menu and back for top, side, rail, bottom and
+  television menus; Back on a television goes to the menu first; a library in the menu opens its page; the name's colours
+  reach the painted scene; the right-to-left mirror; a 501 leaves the page the whole screen; a change of look redraws.
+  **Not tried on a real server or on any device's screen reader.**
 
 ## Accessibility
 
@@ -371,8 +368,9 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   still there, as a button with no name, and the tests fail for any such node on Home, a title's page and a library.
 - **Focus moves are announced** by the system, because the tree names the focused node (`TreeUpdate::focus`). A screen
   reader's own cursor moving asks the shell to move focus, and the ring follows.
-- **Rows are lists** named by their title, and each card says its place in the row ("2 of 6") as the page gave it. A
-  heading says how deep it is, and a heading that doesn't is level 1.
+- **Rows are lists** named by their title, and each card is a list item that says its place in the row ("2 of 6"), as
+  WittyScreens' scene gives it: row titles are headings of level 2, and a page's title level 1. The menu is a
+  navigation, its current entry selected, and More, a group or an open rail says whether it is expanded.
 - **Live changes.** The window holds an announcer, a polite live region that is always in the tree. The shell puts the
   title of every new screen in it, and an app can say anything else with `Ask::announce` (a toast, a result). The same
   words twice in a row are told apart by an invisible mark, as a screen reader only speaks what changed. An error
@@ -398,15 +396,12 @@ changes), which is when someone has just been in Settings. A change lays everyth
 
 Text size is kept between half and twice the usual. What each does:
 
-- **Text size** goes into WittyScreens' `Window::text_scale` through `Space`, so pages are laid out again for it, and
-  scales the app's own screens, which are sized from one base.
-- **Increase contrast** goes into WittyScreens' theme: borders, quiet text and the focus ring take the colour of plain
-  text (`witty_page::stronger`), for pages and for the app's own screens. Painting adds a heavier ring with an edge of the
-  other shade along both sides, so it shows on any background, and draws it on pages that draw their own focus.
-- **Bold text** makes every letter 200 heavier in the one place text is shaped (`witty_text::Text`), measuring and
-  drawing, so layout and painting agree.
-- **Reduce motion** is passed on, but **nothing in the app moves yet** that it could stop: scrolls and focus jump, and
-  nothing fades. WittyScreens has no field for it, so see [Asked of WittyScreens](#asked-of-wittyscreens).
+- **Text size, contrast, bold and motion** go into WittyScreens' `Window` (`text_scale`, `high_contrast`, `bold_text`,
+  `reduce_motion`) through `Space`, so pages and the frame are laid out and drawn for them: secondary text as strong as the
+  rest, a thicker focus ring, every weight a step heavier and measured so. A change lays everything out again. Under
+  reduce motion `Scene.still` is true, and the page jumps to what it reveals: the app never glides, so it always does. The
+  app's own screens (sign-in, the player, arranging a page) follow the text size only: contrast and bold aren't applied
+  to them since the app's own versions were removed in favour of the crate's.
 - **The focus ring is a line around the node**, never only a colour, and shows from the first key press or remote button
   until the next tap or click (always on a TV).
 
@@ -600,10 +595,11 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Staying signed in | Kept between starts and checked with `me`: see [Staying signed in](#staying-signed-in). Tested with a folder of its own. There's no Sign out button, as Home is the server's page and has no place for one: `Client::sign_out` is what a later screen will call. Android's folder and the other systems' folders are written from the docs of each, and **haven't been run** |
 | Player controls | Play and pause, steps back and on, a seek bar with time and time left, and a sheet for sound, subtitles and speed, kept per device: see [The player's controls, tracks and what's kept](#the-players-controls-tracks-and-whats-kept). Tested on the made-up server with a player that makes no sound. libmpv's own test (speed, volume, tracks) **has only been written, not run, as no libmpv was on the machine**. AVPlayer's and Android's track switching compile but **haven't been tried on a device**. Android's MediaPlayer lists and chooses sounds, and doesn't draw subtitle tracks. Chapters are read, and not shown yet. No volume control on the screen |
 | Two-factor sign-in | An account that wants a code answers the password with 401 `code_needed`. The app then shows a second step, "Enter the six digits from your authenticator app, or a recovery code", and sends the credentials again with `code`. 403 `code_wrong` says the code was wrong or had already been used, and the same step is shown empty to try again; Cancel goes back to the form with the address and name kept. The password stays in memory only until the sign-in completes or is left. The kept sign-in works afterwards, with no code. The client doesn't use `ProfileSwitch`, so there's nothing to do there. Tested against the made-up server (Robin, code `123456`, recovery code `made-up-recovery`, which works once). **Not tried on a real server** |
-| Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built; it comes with WittyScreens' frame. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
-| Not started | The server's theme, the main menu and frame (and arranging the main menu), pages that open as a layer, the app's own screens for routes such as settings |
-| Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles aren't headings yet: asked of WittyScreens |
-| System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)): text size and contrast reach WittyScreens' window and theme and the app's own screens, bold text reaches the text shaper. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates yet for reduce motion to stop |
+| Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
+| The frame | The main menu and the regions around a page are drawn by WittyScreens' `Frame` from the server's `renderMenu` and the server's coloured name: see [The frame](#the-frame). Tested against the made-up server; the iPhone and Apple TV simulators were run against it. **Not tried on a real server, an Android device or a real Apple TV.** The server's own picture for the badge and a gradient's angle aren't drawn: asked of WittyScreens |
+| Not started | The server's theme, arranging the main menu, pages that open as a layer, the app's own screens for routes such as settings |
+| Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles are headings and cards list items, from WittyScreens 7a24d53 |
+| System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)) and reach WittyScreens' window, so pages and the frame follow them; the app's own screens follow the text size only. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates, so reduce motion has nothing to stop |
 | iroh, for away from home | 1.7 opens an endpoint on the Apple TV simulator, and links for a real Apple TV (with `-lresolv`) and 32-bit Android. Not in the app yet |
 
 Measured on emulators and simulators on a fast Mac, so not proof for the [reference devices](#the-devices-we-design-for):

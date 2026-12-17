@@ -4829,7 +4829,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=73351d7c3c801d409e419fa140508e82fe235735#73351d7c3c801d409e419fa140508e82fe235735"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=bf4b8135cd7ced87d910fa92d65644b1e502a6ff#bf4b8135cd7ced87d910fa92d65644b1e502a6ff"
 dependencies = [
  "bytes",
  "http",
@@ -4907,7 +4907,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=b31a0e193791fd276433f8110f8c06825630c24e#b31a0e193791fd276433f8110f8c06825630c24e"
+source = "git+https://github.com/wittywilla/WittyModule?rev=7a24d5311cc9fd027acf5bdfed605ad56ce1e44a#7a24d5311cc9fd027acf5bdfed605ad56ce1e44a"
 dependencies = [
  "jiff",
  "regex",
@@ -4927,6 +4927,7 @@ dependencies = [
  "accesskit_macos",
  "accesskit_unix",
  "accesskit_windows",
+ "libc",
  "log",
  "ndk",
  "objc2 0.6.5",

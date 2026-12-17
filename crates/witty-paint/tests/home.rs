@@ -2,7 +2,7 @@
 
 use witty_page::{Space, parse, still};
 use witty_paint::{Marks, Pictures, Text, render};
-use witty_scene::{Insets, Scene};
+use witty_scene::Scene;
 use witty_screens::scene::Theme;
 
 const CASES: [(&str, &str, (f32, f32), f32); 3] = [
@@ -12,7 +12,7 @@ const CASES: [(&str, &str, (f32, f32), f32); 3] = [
 ];
 
 fn home(json: &str, size: (f32, f32), text: &mut Text) -> Scene {
-    let space = Space { size, insets: Insets::default(), text_scale: 1.0, right_to_left: false };
+    let space = Space { size, ..Space::default() };
     still(parse(json.as_bytes()).unwrap(), space, &Theme::sample(), text)
 }
 

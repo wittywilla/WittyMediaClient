@@ -40,9 +40,6 @@ pub struct Marks {
     pub focused: Option<NodeId>,
     pub hovered: Option<NodeId>,
     pub pressed: Option<NodeId>,
-    /// Contrast is asked for: the focus ring is heavier, has an edge of the other shade so it shows on anything, and is
-    /// there even on pages that draw their own.
-    pub strong: bool,
 }
 
 impl Marks {
@@ -286,48 +283,20 @@ fn paint(
         if clipped {
             canvas.pop_clip();
         }
-        if ring_of(scene, marks).is_some() && marks.focused == Some(node.id) {
+        if scene.ring.is_some() && marks.focused == Some(node.id) {
             ring = Some((rect, clip, radius));
         }
     }
 
     // Last, so nothing covers it.
-    if let (Some((rect, clip, radius)), Some(look)) = (ring, ring_of(scene, marks)) {
-        let out = look.width / 2.0 + 2.0;
+    if let (Some((rect, clip, radius)), Some(line)) = (ring, scene.ring) {
+        let out = RING / 2.0 + 2.0;
         let around = Rect::new(rect.x - out, rect.y - out, rect.w + out * 2.0, rect.h + out * 2.0);
         canvas.push_clip(&rounded(clip, 0.0));
-        if let Some(edge) = look.edge {
-            // Wider than the ring, so it shows along both sides.
-            canvas.solid(color(edge));
-            canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(look.width + 4.0)));
-        }
-        canvas.solid(color(look.line));
-        canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(look.width)));
+        canvas.solid(color(line));
+        canvas.stroke(&rounded(around, radius + out), Stroke::new(f64::from(RING)));
         canvas.pop_clip();
     }
-}
-
-/// How the ring around what has focus looks.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RingLook {
-    pub line: Rgba,
-    pub width: f32,
-    /// A second shade along both sides, so that the ring is seen on any background.
-    pub edge: Option<Rgba>,
-}
-
-/// The ring a scene draws, or `None` when it has none. A scene that draws its own focus is given one anyway when
-/// contrast is asked for: a ring is a shape, and what it stands out from is the picture behind it, so it's the plainest
-/// shade there is against the background, with the other along its edges.
-pub fn ring_of(scene: &Scene, marks: Marks) -> Option<RingLook> {
-    if !marks.strong {
-        return scene.ring.map(|line| RingLook { line, width: RING, edge: None });
-    }
-    let [r, g, b, a] = scene.background.0;
-    let light = a > 0 && (0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b)) > 140.0;
-    let (black, white) = (Rgba([0, 0, 0, 255]), Rgba([255; 4]));
-    let (line, edge) = if light { (black, white) } else { (white, black) };
-    Some(RingLook { line, width: RING * 1.5, edge: Some(edge) })
 }
 
 #[cfg(test)]

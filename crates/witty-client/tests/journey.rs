@@ -10,7 +10,7 @@ use witty_client::Client;
 use witty_mock_server::{ADULT, CODE, Mock, NAME, PASSWORD, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
-use witty_scene::{Access, Action, Insets, NodeId, Paint, Role, Scene};
+use witty_scene::{Access, Action, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 /// What the silent player was told, and what it says it has.
@@ -119,6 +119,8 @@ struct Person {
     woken: Receiver<()>,
     text: Text,
     scene: Scene,
+    /// The window it's in.
+    view: Viewport,
     /// Where this person's app keeps things: never the real one.
     folder: PathBuf,
 }
@@ -149,7 +151,7 @@ impl Person {
         let mut text = Text::default();
         let mut app = app;
         let scene = app.scene(&VIEW, None, &mut text);
-        Self { app, server: Mock::start("127.0.0.1:0", None).unwrap(), player, woken, text, scene, folder }
+        Self { app, server: Mock::start("127.0.0.1:0", None).unwrap(), player, woken, text, scene, view: VIEW, folder }
     }
 
     fn open(folder: &Path) -> (Client, Receiver<()>, Silent) {
@@ -164,7 +166,7 @@ impl Person {
     /// Closes the app and opens it again, with the same folder.
     fn restart(&mut self) {
         (self.app, self.woken, self.player) = Self::open(&self.folder);
-        self.scene = self.app.scene(&VIEW, None, &mut self.text);
+        self.scene = self.app.scene(&self.view, None, &mut self.text);
     }
 
     /// How many times Home was asked for.
@@ -197,7 +199,7 @@ impl Person {
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&VIEW, Some(&self.scene), &mut self.text);
+        self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
     }
 
     /// Waits for something to be on the screen, as a person would.
@@ -710,7 +712,7 @@ fn a_page_is_asked_for_with_what_it_is_about_in_the_body_and_not_in_the_address(
     go(&mut sam, "/album/3?album=Made%20Up&artist=Nobody");
     sam.waits_for("asked", |sam| sam.asked("POST /api/v2/screens/detail") == 2);
 
-    let bodies = sam.server.bodies();
+    let bodies: Vec<_> = sam.server.bodies().into_iter().filter(|(page, _)| page != "menu").collect();
     let params = |at: usize| bodies[at].1["params"].clone();
     assert_eq!((bodies[0].0.as_str(), bodies[0].1["params"].is_null()), ("home", true), "{bodies:?}");
     assert_eq!(params(1), serde_json::json!({"item": "104"}));
@@ -956,4 +958,209 @@ fn a_server_that_cannot_arrange_yet_says_so_plainly_and_the_screen_goes_on() {
     sam.press("Done");
     sam.waits_for("kept", |sam| sam.server.arranged(NAME, "home").is_some());
     assert_eq!(sam.server.arranged(NAME, "home").unwrap().hidden, ["libraries"]);
+}
+
+// The frame around a page.
+
+const DESKTOP: Viewport = Viewport { size: (1440.0, 900.0), scale: 1.0, ..VIEW };
+const TV: Viewport = Viewport { size: (1920.0, 1080.0), tv: true, ..VIEW };
+
+impl Person {
+    /// Signs in a window of this shape, to a server whose look is one of the made-up ones, and waits for the menu.
+    fn framed(view: Viewport, look: &str) -> Self {
+        let mut sam = Self::new();
+        sam.server.look(look);
+        sam.view = view;
+        sam.signs_in_as(NAME);
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam
+    }
+
+    fn at(&self) -> NodeId {
+        self.scene.default_focus.unwrap()
+    }
+
+    /// Whether a node is a stop of the frame.
+    fn in_frame(&self, id: NodeId) -> bool {
+        let group = self.scene.node(id).and_then(|node| node.focus.as_ref()?.group.clone());
+        group.is_some_and(|group| group.starts_with("frame."))
+    }
+
+    /// Moves focus one way, as the window would: where the app says, with the screen made again when it changes.
+    fn go_to(&mut self, from: NodeId, direction: Direction) -> NodeId {
+        let Some(to) = self.app.next(&self.scene, from, direction) else { return from };
+        if self.app.focused(&self.scene, to) {
+            self.look();
+        }
+        self.app.reveal(&mut self.scene, to);
+        to
+    }
+
+    fn label(&self, id: NodeId) -> String {
+        self.scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.label.clone()).unwrap_or_default()
+    }
+}
+
+fn opposite(direction: Direction) -> Direction {
+    match direction {
+        Direction::Up => Direction::Down,
+        Direction::Down => Direction::Up,
+        Direction::Left => Direction::Right,
+        _ => Direction::Left,
+    }
+}
+
+#[test]
+fn focus_walks_from_the_page_into_the_menu_and_back_for_every_style() {
+    let styles = [
+        ("top", DESKTOP, "lumen", Direction::Up),
+        ("side", DESKTOP, "classic", Direction::Left),
+        ("rail", DESKTOP, "compact", Direction::Left),
+        ("bottom", VIEW, "lumen", Direction::Down),
+        ("tv", TV, "lumen", Direction::Up),
+        ("tv side", TV, "compact", Direction::Left),
+    ];
+    for (name, view, look, edge) in styles {
+        let mut sam = Person::framed(view, look);
+        let start = sam.at();
+        assert!(!sam.in_frame(start), "{name}: focus starts in the page");
+        // Out of the page, one way, until it's in the menu.
+        let mut at = start;
+        for _ in 0..80 {
+            at = sam.go_to(at, edge);
+            if sam.in_frame(at) {
+                break;
+            }
+        }
+        assert!(sam.in_frame(at), "{name}: never reached the menu");
+        // It lands on the entry the page is under.
+        assert_eq!(sam.label(at), "Home", "{name}");
+        // And leaves the same way it came.
+        for _ in 0..4 {
+            at = sam.go_to(at, opposite(edge));
+            if !sam.in_frame(at) {
+                break;
+            }
+        }
+        assert!(!sam.in_frame(at), "{name}: never got back to the page");
+    }
+}
+
+#[test]
+fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
+    let mut tv = Person::framed(TV, "lumen");
+    go(&mut tv, "/library/1");
+    tv.until("the library", |scene| on(scene, "library", "/library/1"));
+    let at = tv.at();
+    tv.app.focused(&tv.scene, at);
+    assert!(tv.app.goes_back());
+    let mut ask = Ask::default();
+    assert!(tv.app.event(Event::Back, &mut ask));
+    let to = ask.focusing().expect("Back asks for focus in the menu");
+    tv.scene = tv.app.scene(&tv.view, Some(&tv.scene), &mut tv.text);
+    assert!(tv.in_frame(to));
+    // Still on the same page.
+    assert!(on(&tv.scene, "library", "/library/1"));
+    tv.app.focused(&tv.scene, to);
+    // From the menu, Back goes back.
+    tv.back();
+    tv.until("Home", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn a_library_in_the_menu_opens_its_page() {
+    let mut sam = Person::framed(DESKTOP, "classic");
+    sam.press("Films");
+    sam.until("the library", |scene| on(scene, "library", "/library/1"));
+    // It's the entry now.
+    let current = sam.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.selected));
+    assert_eq!(current.map(|access| access.label.as_str()), Some("Films"));
+    assert!(sam.asked_about("library", "library", "1") > 0);
+}
+
+#[test]
+fn the_names_colours_reach_the_painted_scene() {
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    let colour = |sam: &Person, text: &str| {
+        sam.scene.nodes.iter().find_map(|node| match &node.paint {
+            Paint::Text { text: said, style, .. } if said == text => Some(style.color),
+            _ => None,
+        })
+    };
+    let own = Rgba::parse(witty_mock_server::NAME_COLOUR).unwrap();
+    assert_eq!(colour(&sam, "se"), Some(own));
+    // The gradient is drawn a letter at a time, from its first colour towards its last.
+    let [from, to] = witty_mock_server::NAME_GRADIENT.map(|hex| Rgba::parse(hex).unwrap());
+    let (first, last) = (colour(&sam, "v"), colour(&sam, "r"));
+    assert_eq!(first, Some(from));
+    assert!(last.is_some_and(|last| last != from && last != own));
+    assert_ne!(to, from);
+    // The text colour part is the frame's own.
+    assert!(colour(&sam, "Test ").is_some());
+    sam.look();
+}
+
+#[test]
+fn a_server_without_a_menu_leaves_the_page_the_whole_screen() {
+    let mut sam = Person::new();
+    sam.server.no_menu(true);
+    sam.view = DESKTOP;
+    sam.signs_in();
+    sam.waits_for("asked for the menu", |sam| sam.saw("POST /api/v2/menu"));
+    sam.look();
+    assert!(!words(&sam.scene).contains(&"Films"));
+    assert!(sam.scene.nodes.iter().all(|node| {
+        !node
+            .focus
+            .as_ref()
+            .is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
+    }));
+    assert_eq!(sam.scene.scrollers[0].viewport.w, DESKTOP.size.0);
+}
+
+#[test]
+fn a_change_of_look_redraws_the_frame() {
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    let place = |sam: &Person| {
+        let node =
+            sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.label == "Films"));
+        sam.scene.on_screen(node.unwrap()).0
+    };
+    // Along the top: Films is high up.
+    let top = place(&sam);
+    assert!(top.y < 100.0 && top.x > 100.0);
+    sam.server.look("classic");
+    sam.server.send("me");
+    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/menu") >= 2);
+    sam.until("a sidebar", |scene| {
+        scene.nodes.iter().any(|node| {
+            node.access.as_ref().is_some_and(|access| access.label == "Films") && scene.on_screen(node).0.x < 300.0
+        }) && scene.scrollers[0].viewport.w > 0.0
+    });
+    let side = place(&sam);
+    assert!(side.y > top.y && side.x < top.x, "{top:?} then {side:?}: a sidebar lists them down the side");
+}
+
+#[test]
+fn the_server_says_when_its_name_changes() {
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    let before = sam.asked("GET /api/v2/server");
+    sam.server.send("server");
+    sam.waits_for("asked for the name again", |sam| sam.asked("GET /api/v2/server") > before);
+}
+
+#[test]
+fn a_television_shows_the_time_and_asks_for_a_new_minute() {
+    let mut tv = Person::framed(TV, "lumen");
+    tv.look();
+    let clock = tv.scene.nodes.iter().find_map(|node| node.access.as_ref().filter(|access| access.role == Role::Timer));
+    let time = clock.map(|access| access.label.clone()).unwrap_or_default();
+    assert_eq!((time.len(), time.as_bytes().get(2)), (5, Some(&b':')), "{time:?}");
+    // One timer, on the minute, and nothing else wakes the app for it.
+    assert!(tv.app.alarm().is_some());
+    // A desktop's look has no clock.
+    let mut pc = Person::framed(DESKTOP, "lumen");
+    pc.look();
+    assert!(pc.scene.nodes.iter().all(|node| node.access.as_ref().is_none_or(|access| access.role != Role::Timer)));
+    assert!(pc.app.alarm().is_none());
 }

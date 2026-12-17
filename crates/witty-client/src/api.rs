@@ -11,7 +11,7 @@ use ureq::http::{Request, Response};
 use witty_client_api::types::{
     Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
     Playback, PlaybackRequest, Problem, ProgressInput, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
-    ScreenParams, ScreenRequest,
+    ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
@@ -246,9 +246,9 @@ impl Api {
         Ok(self.token.is_some())
     }
 
-    /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
-    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
-        let body = ScreenRequest {
+    /// What is asked of the server for a page or the menu, in this window.
+    fn asking(window: Window, params: Option<ScreenParams>) -> ScreenRequest {
+        ScreenRequest {
             platform: device::platform(window.form == FormFactor::Tv).to_owned(),
             form_factor: window.form,
             width: window.size.0.round() as i32,
@@ -257,9 +257,30 @@ impl Api {
             locale: "en-GB".into(),
             capabilities: None,
             native_views: None,
-            params: Some(params(&target.params)).filter(|found| *found != ScreenParams::default()),
-        };
+            params,
+        }
+    }
+
+    /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
+    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
+        let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
+        let body = Self::asking(window, params);
         self.call(async |client| client.render_screen(&target.page, &body).await)
+    }
+
+    /// The main menu, for this window. A server that can't make one yet gives `None`, and pages have the screen.
+    pub fn menu(&self, window: Window) -> Result<Option<Bytes>, String> {
+        let body = Self::asking(window, None);
+        match self.attempt(async |client| client.render_menu(&body).await) {
+            Ok(menu) => Ok(Some(menu)),
+            Err(Failed { status: 501, .. }) => Ok(None),
+            Err(failed) => Err(failed.words),
+        }
+    }
+
+    /// What the server calls itself, and how its name is drawn.
+    pub fn server_info(&self) -> Result<ServerInfo, String> {
+        self.call(async |client| client.get_server().await)
     }
 
     /// How a page is arranged now, for this person or for everyone. Nothing arranged is an empty one.

@@ -6,6 +6,7 @@
 mod access;
 #[cfg(target_os = "android")]
 mod activity;
+mod clock;
 mod comfort;
 mod draw;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -20,6 +21,7 @@ use witty_paint::{Pictures, Text, Video};
 use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 
 pub use access::{announcer, said, tree, unnamed};
+pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use raw_window_handle::RawWindowHandle;
 pub use window::{Waker, run};
@@ -97,6 +99,11 @@ impl Ask {
     pub fn quit(&mut self) {
         self.quit = true;
     }
+
+    /// Where the app asked focus to go, which a test of an app can read.
+    pub fn focusing(&self) -> Option<NodeId> {
+        self.focus
+    }
 }
 
 pub trait App {
@@ -109,12 +116,26 @@ pub trait App {
         None
     }
 
-    /// Focus has moved to a node, however it got there.
-    fn focused(&mut self, _scene: &Scene, _id: NodeId) {}
+    /// Focus has moved to a node, however it got there. `true` when the screen changes with it, such as a menu that
+    /// opens, so the scene is asked for again.
+    fn focused(&mut self, _scene: &Scene, _id: NodeId) -> bool {
+        false
+    }
+
+    /// The pointer is on a node, or on none. `true` when the screen changes with it.
+    fn hovered(&mut self, _scene: &Scene, _id: Option<NodeId>) -> bool {
+        false
+    }
 
     /// Scrolls a scene so a node is in sight. The app may know better than the scene's margins do.
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
         scene.reveal(id);
+    }
+
+    /// Something scrolled, or focus moved to what scrolled it. `true` when the screen changes with it, such as a bar that
+    /// takes a surface once the page is under it.
+    fn scrolled(&mut self, _scene: &Scene) -> bool {
+        false
     }
 
     fn pictures(&mut self) -> &mut Pictures;
