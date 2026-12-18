@@ -1541,7 +1541,7 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
             .map(|node| sam.scene.on_screen(node).0)
             .find(|at| at.w > 100.0);
         let (Some(first), Some(second)) = (first, sam.rect_of("Look")) else {
-            panic!("{look}: no dock among {:?}", words(&sam.scene).iter().rev().take(12).collect::<Vec<_>>());
+            panic!("{look}: no dock among {:?}", sam.scene.nodes.iter().filter(|n| n.access.is_some() && sam.scene.on_screen(n).0.x > 1100.0).map(|n| (n.access.as_ref().unwrap().label.clone(), sam.scene.on_screen(n).0)).collect::<Vec<_>>());
         };
         // A column: one under the other, as wide as each other, with its right edge at the screen's.
         assert!(second.y > first.y && (second.x - first.x).abs() < 1.0, "{look}: {first:?} then {second:?}");
