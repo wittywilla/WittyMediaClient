@@ -855,7 +855,7 @@ impl Client {
     }
 
     /// A profile of the list was picked: signed in with a tap, or asked for its password first.
-    fn choose(&mut self, at: usize) {
+    fn pick_profile(&mut self, at: usize) {
         let Screen::Who { api, profiles, busy: false, switching, .. } = &self.screen else { return };
         let Some(profile) = profiles.get(at) else { return };
         if profile.needs_password {
@@ -2102,7 +2102,7 @@ impl App for Client {
                 self.screen = Screen::Connect { problem: None, busy: false };
             }
             Action::App(name) if name.starts_with(PROFILE) => {
-                self.choose(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
+                self.pick_profile(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
             }
             Action::App(other) => log::error!("Nothing does {other}"),
         }
