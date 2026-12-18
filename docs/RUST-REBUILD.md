@@ -241,6 +241,47 @@ Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, 
    The window draws again only when mpv says there's a new frame, so idle and paused cost nothing. Drawing in memory
    still copies each frame into a picture, which is the price of having no GPU.
 
+### HDR and YUV frames
+
+`witty_paint::Video` is what an app hands over for the `Paint::Video` node (the libmpv path stays 8-bit RGBA and SDR):
+
+```rust
+pub struct Video<'a> {
+    pub width: u32, pub height: u32,
+    pub pixels: Pixels<'a>,
+    pub hdr: Option<Hdr>,        // None = SDR
+    pub full_range: bool,        // YUV only: all codes rather than 16-235 (64-940 in 10 bits)
+    pub serial: u64,             // changes when the picture does; the GPU takes bytes only then
+}
+pub enum Pixels<'a> {
+    Rgba(&'a [u8]),              // 8-bit, tight rows, opaque
+    Nv12(Planes<'a>),            // 8-bit 4:2:0, Y then interleaved UV
+    P010(Planes<'a>),            // 10-bit 4:2:0, little-endian u16, code << 6
+}
+pub struct Planes<'a> { pub y: &'a [u8], pub y_stride: usize, pub uv: &'a [u8], pub uv_stride: usize } // strides in bytes
+pub struct Hdr { pub transfer: Transfer /* Pq | Hlg */, pub primaries: Primaries /* Bt2020 */, pub peak_nits: Option<f32> }
+```
+
+Decisions, with reasons:
+
+1. **The frame is converted into the film's own RGBA texture by one render pass, and the scene draws that like before.**
+   Vello's drawing path doesn't change, so nothing else could drift. The converter (pipeline, uniform) is only made when
+   a frame is not plain SDR RGBA; those frames are copied straight in, as they always were, so the low-end budgets are
+   untouched.
+2. **The shader is the player's `video.wgsl`**: `pq_to_light`, the Reinhard roll-off (white at 400 nits), the
+   BT.2020 to BT.709 matrix, and the `yuv2rgb` matrix uniform (column by column). Changes: the plane textures are read with
+   `textureLoad` and chroma is smoothed by hand, so 10-bit works on GPUs and APIs without 16-bit normalised textures
+   (P010's samples are uploaded as pairs of bytes in R8 and Rgba8 textures, and put together in the shader). HLG was added
+   (inverse curve, system gamma 1.2 adjusted for the screen's peak, then the same roll-off).
+3. **Matrices:** BT.709 for SDR and BT.2020 for HDR, limited or full range per `full_range`, built by one function
+   (`yuv_matrix`) that both the shader's uniform and the CPU use. `peak_nits` sets HLG's screen peak (1000 when unknown);
+   PQ is mapped as the player does and doesn't need it. Chroma is centre-sited, which is close enough for 4:2:0.
+4. **Without a GPU** (`render`, vello_cpu) the same conversion runs on the CPU (`Video::to_rgba`): correct, slower, and it
+   is the reference the GPU test compares with. A frame whose bytes are shorter than its size says is not drawn.
+5. **Tests:** the WGSL is parsed and validated with naga; the PQ and HLG curves, the matrices, NV12 and P010 are checked
+   on made-up pixels with known values; a GPU test (skipped without a GPU) compares the shader with the CPU on six
+   frame kinds.
+
 Tests never make a sound: the player's test opens a generated test pattern with `ao=null`. It plays it, and needs libmpv:
 CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so and passes.
 
@@ -287,9 +328,12 @@ The module ships effects as data (`effects.json`, WGSL files, `transitions.json`
 - **Slots.** `Paint::View` is the one new scene paint: the app fills a `Views` map by slot name on every frame (`App::views`, asked only when the scene has a view node). The shell passes the GPU's device and queue (`Handles`) when it has them. A texture is only drawn on the GPU path.
 - **No GPU, or a weak machine (VIS-022).** The same listening feeds `skyline::rects`: up to 64 bars as plain rectangles, one colour, drawn by our own painting as `View::Bars`. On the memory path this is all there is; effects need a GPU. The `"visualizer"` capability is sent in both cases, so the server offers it.
 - **Idle is nothing.** `Session::set_playing(false)` turns the tap off, drops the clock and leaves no alarm: `tick` returns `None`, `next_frame_in` is `None`, and the client drops the whole show when the player screen goes. Paused music stops drawing instead of using the core's 5 fps quiet mode, which would only keep a still picture alive.
-- **The sound.** `Player::tap(Arc<SampleTap>) -> bool` is where an engine would copy what it plays. No engine does yet. libmpv has no call for the decoded sound (its audio filters can't hand samples out, only metadata), AVPlayer needs a `MTAudioProcessingTap` on an `AVAudioMix`, and Android needs the `Visualizer` API: none of the three were built here, because none could be checked on a real device in this run. Until then the session says so (`Hearing::Pattern(reason)`) and uses the core's `PatternTap`, a moving made-up pattern, rather than a still picture. Feeding silence would have looked like a broken effect.
-- **Music is told by `mimeType`.** The playback answer has no media kind, so `audio/*` means music. A screen with a proper now-playing page will replace this.
-- **Settings.** The module's settings page isn't read yet; the session runs on the core's defaults with the visualizer on, calm mode following the system's reduce-motion. `Session::set_settings` takes them when the page is wired.
+- **The sound: decoded again beside the player, by its position (`Follower`).** No engine hands over what it plays: libmpv has no call for decoded sound (its audio filters only pass metadata out), AVPlayer's `MTAudioProcessingTap` and Android's `Visualizer` would be two more, different ways to get the same numbers, and the second needs the RECORD_AUDIO permission, which a music app shouldn't have to ask for. So one pure-Rust way serves every engine alike: a thread opens the playback address by `Range` requests (`RangeSource`), decodes it with Symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, in MP4, MKV and Ogg), and writes into the core's `SampleTap` only as far as 0.25 s past the player's position. The client says the player's position on every frame; a jump forward or back moves the decoder (`seek`), a pause or a tap nobody wants stops it (it parks; nothing is decoded), and the tap's delay is that 0.25 s, so what the core reads is what is being heard. Not followed, and said so (`Hearing::Pattern(reason)`, the core's moving pattern): HLS or any stream the server makes on the fly (there is no file to read in pieces, and no length), a server that doesn't do ranges, Opus (Symphonia 0.5 has no Opus decoder; the day it has, it is one more feature flag), anything not sound. Accepted by the owner as the one way for every engine, because three native taps (libav by `libloading`, `MTAudioProcessingTap`, Android `Visualizer`) would each be a second, different way to the same numbers, and Android's needs RECORD_AUDIO. The cost is a second read of the file and a little decoding while the visualizer shows, for audio only. The libav-by-`libloading` route was not taken: hand-declared libav structs differ between ffmpeg majors, and the copies that libmpv's builds carry are static and export nothing.
+- **Where the files come from.** `GET /api/v2/modules/wittyvisualizer/files/<path>` (the id, `wittyvisualizer`, is the one in the module's own `witty.json`; id and route are one constant each in `visualizer.rs`). `?v=<version>` is left off: the client doesn't read installed modules' versions yet (the module list isn't asked for), and the server answers without the long cache until it does.
+- **Music is told by the playback answer's `hasVideo`** (and `kind`, kept). The generated `Playback` doesn't have them yet, so `api.rs` reads them out of the answer itself (`PlaybackExtra`): the one place to delete when the types do.
+- **Settings.** `visualizer::load` reads the module's settings page (`GET /api/v2/modules/wittyvisualizer/settings/main`, through the forms code's `Api::module_settings`) with the files and turns its values into the core's `Settings` with `Settings::from_loose`; if the page can't be had, the core's defaults, with the visualizer on. They are read once, when the files are fetched.
+- **The flashing note.** The first time, the player screen shows a card ("Show it" / "Not now") and the visualizer draws nothing until it is accepted; "Not now" turns it off for that track. That it was read is a device-scope row (`wittyvisualizer` / `flashingNoticeRead`) in `device.json` (`here.rs`), never sent to the server.
+- **The theme accent** goes to the session as `#rrggbb` and is the palette when the setting `colour` is `theme`.
 - **Proven on:** Vulkan and Direct3D 12 on an NVIDIA laptop GPU (Windows, `WGPU_BACKEND=dx12`): all 18 of the module's effects draw, a transition runs, and a black-and-white strobe in the sound can't swing the picture by 0.1 of the light in a third of a second. Not proven: Metal (the Mac was too busy to build), GL ES, lavapipe, a low-end machine's frame times.
 
 ### Everything else that plays
@@ -668,11 +712,7 @@ Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
 - **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "449fadc"`) is green on every platform in CI run 50195564514.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
-- **Owed to WittyMediaPlayer:** HDR video and YUV planes.
-  - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
-  - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
-  - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
-  - Send the player the rev when it's in.
+- **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**
   1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
