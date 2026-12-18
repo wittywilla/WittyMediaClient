@@ -47,7 +47,7 @@ pub struct Viewport {
     pub comfort: Comfort,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// The Back button, Escape, or a remote's Menu button.
     Back,
