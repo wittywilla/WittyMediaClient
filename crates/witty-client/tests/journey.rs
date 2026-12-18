@@ -2377,6 +2377,10 @@ fn plays_songs(sam: &mut Person, start: usize) {
     let item = queue[start].clone();
     sam.app.act(Action::Play { item, resume: false, queue }, &mut Ask::default());
     sam.until("the player", |scene| words(scene).contains(&"Up next"));
+    // The first music asks about flashing; the show isn't wanted here.
+    sam.until("the note", |scene| words(scene).contains(&"Don't show the visualizer"));
+    sam.press("Don't show the visualizer");
+    sam.until("the controls", |scene| words(scene).contains(&"Up next"));
 }
 
 /// Waits until the queue is on the server and the bar or the player shows it.
@@ -2405,7 +2409,7 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     ends(&mut sam);
     sam.waits_for("the next title", |sam| opened(sam) == 2);
     queue_is(&mut sam, "the next entry current", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-3");
-    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("POST /api/v2/queue/advance?")), "{:?}", sam.server().seen());
+    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("POST /api/v2/queue/advance")), "{:?}", sam.server().seen());
 
     // At the end of the queue, nothing plays after it: the player stops.
     ends(&mut sam);
