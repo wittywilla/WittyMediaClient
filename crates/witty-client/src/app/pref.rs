@@ -77,12 +77,11 @@ impl Client {
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
-                let speaks = match press {
-                    Press::SignOut | Press::ChooseServer | Press::Open(_) => None,
-                    _ => Some(()),
-                };
+                let speaks = !matches!(press, Press::SignOut | Press::ChooseServer | Press::Open(_));
                 let effect = view.press(press.clone(), &cx);
-                speaks.and_then(|()| view.note.as_ref()).map(|note| ask.announce(note.words.clone()));
+                if speaks && let Some(note) = &view.note {
+                    ask.announce(note.words.clone());
+                }
                 effect
             }
             Some(Act::Field(field)) => {

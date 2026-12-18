@@ -147,8 +147,9 @@ impl Draft {
             let mut looks = vec![Look::PLAIN; length];
             for span in &settings.name_spans {
                 let look = Look { hue: hue_of(&span.color), bold: span.bold.unwrap_or(false) };
-                for at in span.from.max(0) as usize..(span.to.max(0) as usize).min(length) {
-                    looks[at] = look.clone();
+                let (from, to) = (span.from.max(0) as usize, (span.to.max(0) as usize).min(length));
+                for slot in looks.iter_mut().take(to).skip(from) {
+                    *slot = look.clone();
                 }
             }
             return Self { name, looks, quick: Quick::Hand, mark };
@@ -287,12 +288,6 @@ impl Draft {
                 at = end;
             }
         });
-    }
-
-    #[cfg(test)]
-    pub fn preset_gradient(&mut self, stops: &[&str], angle: i32) {
-        let hue = Hue::Gradient { stops: stops.iter().map(|stop| (*stop).to_owned()).collect(), angle };
-        self.by_hand(|looks| looks.iter_mut().for_each(|look| *look = Look { hue: hue.clone(), bold: false }));
     }
 
     /// The parts of the name as they are drawn: neighbouring letters that look the same are one.

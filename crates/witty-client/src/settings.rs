@@ -609,9 +609,9 @@ impl View {
                 ),
                 Tone::Quiet,
             ),
-            self.line(Field::CurrentPassword, "Current password".into()),
-            self.line(Field::NewPassword, "New password".into()),
-            self.line(Field::RepeatPassword, "Repeat the new password".into()),
+            self.line(Field::CurrentPassword, "Current password"),
+            self.line(Field::NewPassword, "New password"),
+            self.line(Field::RepeatPassword, "Repeat the new password"),
             Item::Chips(vec![Chip::new("Change password", Press::ChangePassword).main().works(self.busy == 0)]),
         ]
     }
@@ -645,7 +645,7 @@ impl View {
                 Item::Code(setup.uri.clone()),
                 Item::Text("Key".into(), Tone::Quiet),
                 Item::Mono(vec![groups_of_four(&setup.secret)]),
-                self.line(Field::TwoCode, "The six digits the app shows".into()),
+                self.line(Field::TwoCode, "The six digits the app shows"),
                 Item::Chips(vec![
                     Chip::new("Turn on", Press::TwoTurnOn).main().works(self.busy == 0),
                     Chip::new("Cancel", Press::TwoCancel),
@@ -672,10 +672,10 @@ impl View {
                 "This can't be undone, so the server wants your password again. It asks only now and then.".into(),
                 Tone::Quiet,
             ),
-            self.line(Field::ConfirmPassword, "Your password".into()),
+            self.line(Field::ConfirmPassword, "Your password"),
         ];
         if needs_code {
-            items.push(self.line(Field::ConfirmCode, "A code from your authenticator app, or a recovery code".into()));
+            items.push(self.line(Field::ConfirmCode, "A code from your authenticator app, or a recovery code"));
         }
         items.push(Item::Chips(vec![
             Chip::new("Confirm", Press::ConfirmGo).main().works(self.busy == 0),
@@ -699,7 +699,7 @@ impl View {
                     .into(),
                 Tone::Quiet,
             ),
-            self.line(Field::ServerName, "Name".into()),
+            self.line(Field::ServerName, "Name"),
             Item::Heading("Colouring".into()),
             Item::Chips(vec![
                 Chip::new("Every second word", Press::Colouring(Quick::Auto)).chosen(draft.quick == Quick::Auto),
@@ -753,7 +753,7 @@ impl View {
                 })
                 .collect(),
         ));
-        items.push(self.line(Field::Hex, "Or a colour code, such as #3a7bd5".into()));
+        items.push(self.line(Field::Hex, "Or a colour code, such as #3a7bd5"));
         items.push(Item::Chips(vec![Chip::new("Use this code", Press::UseHex)]));
         items.push(Item::Text("Gradients: from the start of the letters to the end".into(), Tone::Quiet));
         items.push(Item::Chips(
@@ -785,7 +785,7 @@ impl View {
             mark(NameMarkKind::Image, "Picture"),
         ]));
         if draft.mark.kind == NameMarkKind::Text {
-            items.push(self.line(Field::MarkText, "One or two characters".into()));
+            items.push(self.line(Field::MarkText, "One or two characters"));
         }
         if draft.mark.kind == NameMarkKind::Image {
             items.push(Item::Text(
@@ -868,7 +868,7 @@ impl View {
                     .into(),
                 Tone::Bad,
             ));
-            items.push(self.line(Field::Port, "New port, from 1 to 65535".into()));
+            items.push(self.line(Field::Port, "New port, from 1 to 65535"));
             items.push(Item::Chips(vec![Chip::new("Use this port", Press::SavePort).main().works(self.busy == 0)]));
         }
         items.push(Item::Heading("Restart".into()));
@@ -1025,7 +1025,7 @@ impl View {
                 if settings.parents_pin_set { "A PIN is set." } else { "No PIN is set." }.into(),
                 if settings.parents_pin_set { Tone::Good } else { Tone::Quiet },
             ),
-            self.line(Field::Pin, "Four to twelve digits".into()),
+            self.line(Field::Pin, "Four to twelve digits"),
             Item::Chips(vec![
                 Chip::new(if settings.parents_pin_set { "Change PIN" } else { "Set PIN" }, Press::SetPin).works(self.busy == 0),
                 Chip::new("Remove PIN", Press::RemovePin).danger().works(settings.parents_pin_set && self.busy == 0),
@@ -1384,30 +1384,6 @@ impl View {
             _ => {}
         }
         Effect::None
-    }
-
-    /// The server is asked to restart: this page has nothing to press until it's back.
-    #[cfg(test)]
-    pub fn restarting(&self) -> bool {
-        self.networking.restarting
-    }
-
-    /// The account, once the server has said.
-    #[cfg(test)]
-    pub fn account(&self) -> Option<&Account> {
-        self.account.as_ref()
-    }
-
-    /// The port the server will answer on after it starts again.
-    #[cfg(test)]
-    pub fn next_port(&self) -> Option<i32> {
-        self.networking.network.as_ref().map(|network| network.next_port)
-    }
-
-    /// The name draft's letters that are chosen. For tests.
-    #[cfg(test)]
-    fn picked(&self) -> Vec<usize> {
-        self.naming.picked.iter().copied().collect()
     }
 
     /// Tells the page the colours of the surfaces the name sits on, for its check of what can be read.

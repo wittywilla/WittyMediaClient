@@ -2025,3 +2025,6 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     customising(&mut sam);
     assert_eq!(sections(&sam.scene), first);
 }
+
+#[path = "settings_journeys.rs"]
+mod settings_journeys;
