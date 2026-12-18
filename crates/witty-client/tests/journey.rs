@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use witty_client::Client;
+use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, Mock, NAME, PASSWORD, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
@@ -1171,4 +1171,178 @@ fn a_television_shows_the_time_and_asks_for_a_new_minute() {
     pc.look();
     assert!(pc.scene.nodes.iter().all(|node| node.access.as_ref().is_none_or(|access| access.role != Role::Timer)));
     assert!(pc.app.alarm().is_none());
+}
+
+// A module's view in the corner.
+
+/// A host that draws nothing, and notes which views it was told to stop.
+#[derive(Clone, Default)]
+struct Views(Arc<Mutex<Vec<String>>>);
+
+impl Views {
+    fn stopped(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl ViewHost for Views {
+    fn stop(&mut self, view: &str) {
+        self.0.lock().unwrap().push(view.to_owned());
+    }
+}
+
+const CHANNEL: &str = "madeup.channel";
+const LABEL: &str = "Made-up channel";
+
+fn channel(to: &str) -> CornerView {
+    CornerView { view: CHANNEL.into(), label: LABEL.into(), to: to.into() }
+}
+
+impl Person {
+    /// A person in a window of this shape, whose Home has a view that keeps playing in the corner once it's left.
+    fn with_corner(view: Viewport, look: &str) -> (Self, Views) {
+        let mut sam = Self::framed(view, look);
+        let host = Views::default();
+        sam.app.set_view_host(Box::new(host.clone()));
+        assert!(sam.app.play_in_corner(channel("/")));
+        go(&mut sam, "/library/1");
+        sam.until("the library", |scene| on(scene, "library", "/library/1"));
+        (sam, host)
+    }
+
+    /// Where the corner's view is, if it is.
+    fn corner_view(&self) -> Option<witty_scene::Rect> {
+        let node = self.scene.nodes.iter().find(|node| node.id == NodeId::of("frame/corner/view"))?;
+        Some(self.scene.on_screen(node).0)
+    }
+}
+
+#[test]
+fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_frame() {
+    for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (VIEW, "lumen"), (TV, "lumen")] {
+        let (sam, host) = Person::with_corner(view, look);
+        let at = sam.corner_view().unwrap_or_else(|| panic!("{look}: no corner among {:?}", words(&sam.scene)));
+        // At the end edge of the screen, in 16:9, and inside it.
+        assert!(at.right() <= view.size.0 && at.bottom() <= view.size.1 && at.x > view.size.0 / 2.0, "{look}: {at:?}");
+        assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
+        assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
+        // After everything of the frame, so over it.
+        assert_eq!(sam.scene.nodes.last().map(|node| node.id), Some(NodeId::of("frame/corner/view")), "{look}");
+        assert!(host.stopped().is_empty(), "{look}");
+        assert_eq!(sam.app.corner(), Some(&channel("/")));
+    }
+}
+
+#[test]
+fn the_corner_stays_through_more_pages_and_a_new_frame() {
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    go(&mut sam, "/detail/101");
+    sam.look();
+    assert!(sam.corner_view().is_some());
+    // A new look makes the frame again, and the corner is in it.
+    sam.server.look("classic");
+    sam.server.send("me");
+    sam.waits_for("asked again", |sam| sam.asked("POST /api/v2/menu") >= 2);
+    sam.until("the corner in the sidebar's look", |scene| drawn(scene, LABEL));
+    assert!(sam.corner_view().is_some());
+    assert!(host.stopped().is_empty());
+}
+
+#[test]
+fn close_stops_the_view_and_clears_the_corner() {
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    sam.press(&format!("Close {LABEL}"));
+    assert_eq!(host.stopped(), [CHANNEL]);
+    assert_eq!(sam.app.corner(), None);
+    assert!(sam.corner_view().is_none());
+    assert!(!drawn(&sam.scene, LABEL));
+    // Nothing is left to stop, whatever happens next.
+    go(&mut sam, "/");
+    sam.until("Home", |scene| on(scene, "home", "/"));
+    assert_eq!(host.stopped(), [CHANNEL]);
+}
+
+#[test]
+fn open_goes_to_the_views_page_and_the_view_plays_there_without_stopping() {
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    sam.press(&format!("Open {LABEL}"));
+    sam.until("its page", |scene| on(scene, "home", "/"));
+    assert_eq!(sam.app.corner(), None);
+    assert!(sam.corner_view().is_none());
+    assert!(host.stopped().is_empty());
+}
+
+#[test]
+fn the_view_leaves_the_corner_when_its_page_comes_back_by_other_ways() {
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    // Back, then the page it plays on is on screen.
+    sam.back();
+    sam.until("Home", |scene| on(scene, "home", "/"));
+    assert_eq!(sam.app.corner(), None);
+    assert!(sam.corner_view().is_none());
+    assert!(host.stopped().is_empty());
+}
+
+#[test]
+fn another_view_takes_the_corner_and_the_first_is_stopped_and_signing_out_stops_it_too() {
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let other = CornerView { view: "madeup.call".into(), label: "Made-up call".into(), to: "/library/2".into() };
+    assert!(sam.app.play_in_corner(other.clone()));
+    assert_eq!(host.stopped(), [CHANNEL]);
+    sam.look();
+    assert!(drawn(&sam.scene, "Made-up call") && !drawn(&sam.scene, LABEL));
+    // Playing the same view again keeps it going.
+    assert!(sam.app.play_in_corner(other));
+    assert_eq!(host.stopped(), [CHANNEL]);
+    sam.app.sign_out();
+    assert_eq!(host.stopped(), [CHANNEL, "madeup.call"]);
+    assert_eq!(sam.app.corner(), None);
+}
+
+#[test]
+fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
+    for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (VIEW, "lumen"), (TV, "lumen"), (TV, "compact")] {
+        let (mut sam, _) = Person::with_corner(view, look);
+        let (open, close) = (sam.focus(&format!("Open {LABEL}")), sam.focus(&format!("Close {LABEL}")));
+        for id in [open, close] {
+            assert!(sam.in_frame(id), "{look}");
+        }
+        // Walk every way from where focus starts: the buttons are among what it comes to.
+        let mut seen = std::collections::HashSet::new();
+        let mut todo = vec![sam.at()];
+        while let Some(from) = todo.pop() {
+            if !seen.insert(from) || seen.len() > 600 {
+                continue;
+            }
+            for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+                todo.extend(sam.app.next(&sam.scene, from, direction));
+            }
+        }
+        assert!(seen.contains(&open) && seen.contains(&close), "{look}: the keys can't reach the corner's buttons");
+    }
+}
+
+#[test]
+fn the_corner_stands_above_the_pages_dock() {
+    let corner_over = |dock: bool| {
+        let mut sam = Person::new();
+        sam.server.dock(dock);
+        sam.server.look("lumen");
+        sam.view = DESKTOP;
+        sam.signs_in_as(NAME);
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        assert!(sam.app.play_in_corner(channel("/")));
+        go(&mut sam, "/library/1");
+        sam.until("the library", |scene| on(scene, "library", "/library/1"));
+        let view = sam.corner_view().expect("a corner");
+        let look = sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|a| a.label == "Look"));
+        (view, look.map(|node| sam.scene.on_screen(node).0))
+    };
+    let (bare, none) = corner_over(false);
+    assert!(none.is_none());
+    let (high, bar) = corner_over(true);
+    let bar = bar.expect("the dock's bar");
+    assert!(bar.y > 800.0, "the bar is at the foot: {bar:?}");
+    assert!(high.bottom() < bar.y, "the corner {high:?} is over the bar {bar:?}");
+    assert!(high.y < bare.y, "the dock lifts the corner: {high:?} against {bare:?}");
 }

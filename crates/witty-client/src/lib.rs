@@ -4,6 +4,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod corner;
 mod customise;
 mod device;
 mod events;
@@ -17,6 +18,7 @@ mod tracks;
 mod work;
 
 pub use app::Client;
+pub use corner::{CornerView, ViewHost};
 
 const TITLE: &str = "WittyMediaClient";
 

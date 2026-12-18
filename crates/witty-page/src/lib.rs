@@ -12,7 +12,7 @@ use witty_screens::{Document, Node, PropsExt, SectionItems, Stage, scene as scre
 
 mod frame;
 
-pub use frame::{Chrome, framed, parse_menu};
+pub use frame::{Chrome, CornerEnd, framed, parse_menu};
 
 /// Room kept around a node when it's scrolled to, as a part of the window: what comes next is in sight too.
 const PEEK: f32 = 0.12;
@@ -171,6 +171,12 @@ impl Page {
     /// Opens or closes the sheet of the page's dock, which a window too small for a bar has behind an Options button.
     pub fn set_options(&mut self, open: bool) {
         self.options = open;
+    }
+
+    /// How high the dock is when it is a bar at the foot, as the scene last made has it. 0: it has none there, or it is
+    /// a button that opens a sheet.
+    pub fn dock_height(&self) -> f32 {
+        self.sheet.borrow_dependent().dock.as_ref().filter(|dock| !dock.sheet).map_or(0.0, |dock| dock.scene.height)
     }
 
     /// Whether the dock's sheet is open, which Back closes.

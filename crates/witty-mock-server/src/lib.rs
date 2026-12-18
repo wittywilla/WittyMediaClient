@@ -50,6 +50,8 @@ struct State {
     look: Mutex<String>,
     /// Once set, the menu answers 501, and pages have no frame, as a server that can't yet does.
     no_menu: AtomicBool,
+    /// Once set, every page has a dock of two buttons.
+    dock: AtomicBool,
 }
 
 impl State {
@@ -279,6 +281,11 @@ impl Mock {
         *self.state.look.lock().unwrap() = look.to_owned();
     }
 
+    /// Gives every page a dock of two buttons, or takes it away again.
+    pub fn dock(&self, on: bool) {
+        self.state.dock.store(on, Ordering::Relaxed);
+    }
+
     /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
     pub fn no_menu(&self, none: bool) {
         self.state.no_menu.store(none, Ordering::Relaxed);
@@ -506,6 +513,17 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 let look = state.look.lock().unwrap().clone();
                 if !state.no_menu.load(Ordering::Relaxed) {
                     page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
+                }
+                if state.dock.load(Ordering::Relaxed) {
+                    let button = |id: &str, label: &str, order: u32| {
+                        json!({"type": "Button", "id": id, "props": {"label": label, "icon": "settings"},
+                            "action": {"type": "native", "to": id}, "focus": {"order": order, "group": "dock"}})
+                    };
+                    page["root"]["children"].as_array_mut().into_iter().for_each(|children| {
+                        children.push(json!({"type": "Dock", "id": "dock",
+                            "props": {"title": "Options", "placement": "bottom"},
+                            "children": [button("settings", "Settings", 900), button("look", "Look", 901)]}));
+                    });
                 }
                 page
             };
