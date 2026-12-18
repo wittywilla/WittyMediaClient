@@ -887,7 +887,7 @@ impl Client {
         let Some(profile) = profiles.get(at) else { return };
         // The one this device is signed in as: nothing to move to, so back to where it was.
         if *switching && api.name() == Some(profile.name.as_str()) {
-            drop(self.back());
+            _ = self.back();
             return;
         }
         if profile.needs_password {
