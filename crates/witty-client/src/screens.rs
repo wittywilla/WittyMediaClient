@@ -97,12 +97,12 @@ impl Form<'_> {
 }
 
 /// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
-fn base(viewport: &Viewport) -> f32 {
+pub(crate) fn base(viewport: &Viewport) -> f32 {
     (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
 }
 
 /// Left edge and width of a column in the middle of what the system leaves free.
-fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
+pub(crate) fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     let width = (free - 48.0).min(widest);
     (viewport.insets.left + (free - width) / 2.0, width)
@@ -464,7 +464,11 @@ pub fn message(
 
 /// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is
 /// made once.
-fn numbered(table: &'static OnceLock<Vec<&'static str>>, prefix: &str, count: usize) -> &'static [&'static str] {
+pub(crate) fn numbered(
+    table: &'static OnceLock<Vec<&'static str>>,
+    prefix: &str,
+    count: usize,
+) -> &'static [&'static str] {
     table.get_or_init(|| (0..count).map(|at| &*Box::leak(format!("{prefix}{at}").into_boxed_str())).collect())
 }
 
@@ -957,23 +961,23 @@ fn choices(scene: &mut Scene, key: &str, rect: Rect, scroller: Option<usize>, la
 }
 
 /// A rounded button with words in it, in the style of the screens of the app.
-struct Chip<'a> {
-    key: &'static str,
-    words: &'a str,
-    spoken: String,
-    rect: Rect,
-    works: bool,
+pub(crate) struct Chip<'a> {
+    pub(crate) key: &'static str,
+    pub(crate) words: &'a str,
+    pub(crate) spoken: String,
+    pub(crate) rect: Rect,
+    pub(crate) works: bool,
     /// `None` for a button; for one of several choices, whether it is the one chosen.
-    chosen: Option<bool>,
+    pub(crate) chosen: Option<bool>,
     /// The choices it is one of, when it is one.
-    group: Option<NodeId>,
-    focus: Focus,
-    scroller: Option<usize>,
+    pub(crate) group: Option<NodeId>,
+    pub(crate) focus: Focus,
+    pub(crate) scroller: Option<usize>,
     /// The colours when it's neither chosen nor the main one.
-    plain: (Rgba, Rgba),
+    pub(crate) plain: (Rgba, Rgba),
 }
 
-fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
+pub(crate) fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
     let Chip { key, words, spoken, rect, works, chosen, group, focus, scroller, plain } = chip;
     let (fill, ink) = match (chosen == Some(true), works) {
         (true, _) => (theme.accent, theme.on_accent),
@@ -996,7 +1000,7 @@ fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
 }
 
 /// Buttons side by side across a width, all as wide as each other.
-fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> impl Iterator<Item = Rect> {
+pub(crate) fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> impl Iterator<Item = Rect> {
     let each = (width - gap * count.saturating_sub(1) as f32) / count.max(1) as f32;
     (0..count).map(move |at| Rect::new(x + at as f32 * (each + gap), y, each, height))
 }

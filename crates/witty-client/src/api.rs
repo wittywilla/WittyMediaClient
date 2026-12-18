@@ -26,7 +26,7 @@ const LARGEST: u64 = 24 * 1024 * 1024;
 const PRODUCT: &str = "WittyMediaServer";
 
 /// Carries requests to one server, and to no other.
-struct Http {
+pub(crate) struct Http {
     agent: Agent,
     server: Arc<str>,
     /// What a playback answer says that the generated types don't have yet (see [`PlaybackExtra`]).
@@ -161,12 +161,12 @@ impl Api {
     }
 
     /// Makes a call, and puts what went wrong in words for the screen.
-    fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
+    pub(crate) fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
         self.attempt(work).map_err(|failed| failed.words)
     }
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
-    fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
+    pub(crate) fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
         let client =
             Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
         let client = match &self.token {
@@ -383,6 +383,11 @@ impl Api {
         self.call(async |client| client.reset_page_personal(screen, &query).await)
     }
 
+    /// For long transfers of files: it has no time limit of its own, only how long it may be silent.
+    pub(crate) fn transfer_agent(&self) -> Agent {
+        self.stream.clone()
+    }
+
     /// Reads an address of the contract the generated calls only name, with the sign-in.
     fn read(&self, path: &str) -> Result<Bytes, String> {
         self.exchange(Request::get(path), Bytes::new())
@@ -394,21 +399,31 @@ impl Api {
         self.exchange(request, Bytes::from(body.to_string()))
     }
 
-    fn exchange(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, String> {
+    fn exchange(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, String> {
+        self.exchange_raw(request, body).map_err(|failed| failed.words)
+    }
+
+    /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
+    pub(crate) fn exchange_raw(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
         request = request.header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
-        let request = request.body(body).map_err(|error| error.to_string())?;
+        let request =
+            request.body(body).map_err(|error| Failed { words: error.to_string(), status: 0, code: String::new() })?;
         let http = Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() };
-        let answer = pollster::block_on(http.send(request))
-            .map_err(|error| self.failed(Error::Transport(error.into())).words)?;
+        let answer =
+            pollster::block_on(http.send(request)).map_err(|error| self.failed(Error::Transport(error.into())))?;
         if answer.status().is_success() {
             return Ok(answer.into_body());
         }
         match serde_json::from_slice::<Problem>(answer.body()) {
-            Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem))).words),
-            Err(_) => Err(self.failed(Error::Contract(format!("status {}", answer.status()))).words),
+            Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem)))),
+            Err(_) => {
+                let mut failed = self.failed(Error::Contract(format!("status {}", answer.status())));
+                failed.status = i32::from(answer.status().as_u16());
+                Err(failed)
+            }
         }
     }
 
@@ -487,7 +502,7 @@ impl Api {
     }
 
     /// Only ever this server's: an address in a page can't send the sign-in anywhere else.
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
 }
@@ -590,10 +605,10 @@ fn params(from: &[(&'static str, String)]) -> ScreenParams {
 }
 
 /// Why a call failed, in words, and what the server called it.
-struct Failed {
-    words: String,
-    status: i32,
-    code: String,
+pub(crate) struct Failed {
+    pub words: String,
+    pub status: i32,
+    pub code: String,
 }
 
 /// What came of signing in.

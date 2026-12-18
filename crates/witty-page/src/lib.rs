@@ -828,7 +828,15 @@ fn action(from: &witty_screens::Action) -> Option<Action> {
         "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
         "back" => Action::Back,
         "command" => Action::Command { op: from.op.clone(), item: from.item.clone() },
-        "native" => Action::Navigate(format!("native:{}", from.to)),
+        // A button of a title's page that is about the title (Download) says which, so the app can open its own screen for it.
+        "native" => {
+            let item = if from.item.is_empty() { from.params.text("item") } else { from.item.as_str() };
+            Action::Navigate(if item.is_empty() {
+                format!("native:{}", from.to)
+            } else {
+                format!("native:{}/{item}", from.to)
+            })
+        }
         "external" => Action::Navigate(from.url.clone()),
         other => {
             log::warn!("Nothing does {other}");

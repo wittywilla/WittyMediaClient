@@ -7,6 +7,7 @@ mod artwork;
 mod corner;
 mod customise;
 mod device;
+mod downloads;
 mod events;
 mod frame;
 mod habits;
