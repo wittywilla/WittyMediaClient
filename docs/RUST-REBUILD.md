@@ -279,7 +279,7 @@ lists two sounds when this libmpv can make them from a test graph.
 
 ### The visualizer
 
-The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `9aa9756` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
+The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `449fadc` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
 
 - **Where the files come from.** The client asks the server for the module's assets the first time music plays (`/api/modules/wittyvisualizer/assets/<file>`). That route is a guess: the SDK says the host serves the files "as module assets" but the client API has no call for it, so the path is one constant in `crates/witty-client/src/visualizer.rs`. Without the module, or on a server that doesn't have it, there is simply no visualizer. Tests use a made-up pack of two effects in `crates/witty-visualizer/tests/pack`, and, with `WITTY_VISUALIZER_DIST` set to the module's `dist/`, the real 18.
 - **Each effect is checked with naga when the files load.** One that doesn't compile is left out with a log line, so a bad file can't take the driver down or hide the others.
@@ -666,7 +666,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "9aa9756"`) is green on every platform in CI run 50195564514.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "449fadc"`) is green on every platform in CI run 50195564514.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes.
   - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
