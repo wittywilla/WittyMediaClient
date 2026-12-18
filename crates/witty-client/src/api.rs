@@ -381,8 +381,7 @@ impl Api {
         value: &serde_json::Value,
     ) -> Result<(), String> {
         let body = serde_json::json!({"scope": scope, "values": {key: value}});
-        self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body)
-            .map(drop)
+        self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
     }
 
     /// The folders in a folder on the server's computer, for an administrator picking one. Nothing: its places.
@@ -455,8 +454,13 @@ fn folder_by_default() -> bool {
 impl Listing {
     /// The folders, by name and whole path. Files aren't offered.
     pub fn folders(&self) -> Vec<(String, String)> {
-        let mut folders: Vec<_> =
-            self.entries.iter().chain(&self.places).filter(|entry| entry.dir).map(|entry| (entry.name.clone(), entry.path.clone())).collect();
+        let mut folders: Vec<_> = self
+            .entries
+            .iter()
+            .chain(&self.places)
+            .filter(|entry| entry.dir)
+            .map(|entry| (entry.name.clone(), entry.path.clone()))
+            .collect();
         folders.sort_by_key(|(name, _)| name.to_lowercase());
         folders
     }

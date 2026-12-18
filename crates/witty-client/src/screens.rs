@@ -1154,8 +1154,9 @@ pub fn module_settings(
     let title = if form.page.title.is_empty() { "Settings" } else { form.page.title.as_str() };
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(title, &style, width).height;
-    scene.push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: title.into(), style }).access =
-        Some(Access::new(Role::Heading, title));
+    scene
+        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: title.into(), style })
+        .access = Some(Access::new(Role::Heading, title));
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
@@ -1257,7 +1258,8 @@ pub fn module_settings(
             let ink = if may { theme.text } else { theme.text_secondary };
             let paint = Paint::Text { text: row.label.clone(), style: TextStyle::new(size, ink).bold() };
             let spoken = if may { row.label.clone() } else { format!("{}, set by an administrator", row.label) };
-            scene.push(&format!("modform/row/{at}/label"), Rect::new(pad, line, inner_w, title_h), scroller, paint)
+            scene
+                .push(&format!("modform/row/{at}/label"), Rect::new(pad, line, inner_w, title_h), scroller, paint)
                 .access = Some(Access::new(Role::Text, spoken));
             line += title_h;
         }
@@ -1275,7 +1277,14 @@ pub fn module_settings(
             if row.kind == "colour" {
                 let square = size * 1.1;
                 let rect = Rect::new(left, line + size * 0.05, square, square);
-                sample(&mut scene, &format!("modform/row/{at}/sample"), rect, form.value(row).as_str().unwrap_or(""), theme, scroller);
+                sample(
+                    &mut scene,
+                    &format!("modform/row/{at}/sample"),
+                    rect,
+                    form.value(row).as_str().unwrap_or(""),
+                    theme,
+                    scroller,
+                );
                 left += square + size * 0.5;
             }
             let rect = Rect::new(left, line, list.w - left - pad, size * 1.2);
@@ -1289,7 +1298,9 @@ pub fn module_settings(
         let buttons: Vec<&(usize, &crate::modform::Control)> =
             mine.iter().filter(|(_, control)| control.does != Do::Type).collect();
         for chunk in buttons.chunks(3) {
-            for (rect, (number, control)) in across(pad, line, inner_w, chip_h, gap, chunk.len()).zip(chunk.iter().copied()) {
+            for (rect, (number, control)) in
+                across(pad, line, inner_w, chip_h, gap, chunk.len()).zip(chunk.iter().copied())
+            {
                 let Some(key) = control_name(*number) else { continue };
                 stop += 1;
                 let focus = Focus { order: 1_000 + stop, group: Some(format!("modform/row/{at}")) };
@@ -1316,10 +1327,18 @@ pub fn module_settings(
             let now = form.text(row);
             let count = now.chars().count();
             // A secret says how much is typed, and nothing of what.
-            let (shown, spoken) =
-                if row.kind == "secret" { ("•".repeat(count), format!("{count} characters")) } else { (now.clone(), now) };
+            let (shown, spoken) = if row.kind == "secret" {
+                ("•".repeat(count), format!("{count} characters"))
+            } else {
+                (now.clone(), now)
+            };
             let rect = Rect::new(pad, line, inner_w, chip_h);
-            typed(&mut scene, theme, size, Typed { key, label: &control.spoken, shown: &shown, spoken, rect, focus, scroller });
+            typed(
+                &mut scene,
+                theme,
+                size,
+                Typed { key, label: &control.spoken, shown: &shown, spoken, rect, focus, scroller },
+            );
             first = first.or(control.works.then_some(key));
             line += chip_h + gap;
         }
@@ -1345,8 +1364,9 @@ pub fn pick_colour(
     let words = format!("Colour for {}", pick.label);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
-    scene.push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style }).access =
-        Some(Access::new(Role::Heading, words));
+    scene
+        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style })
+        .access = Some(Access::new(Role::Heading, words));
     y += height + size * 0.8;
 
     // Four across and four down, as big as the room allows and no bigger than a thumb needs.
@@ -1377,11 +1397,26 @@ pub fn pick_colour(
     let paint = Paint::Text { text: "Code, such as #3a7bd5".into(), style: label };
     scene.push("modform/hex/label", Rect::new(x, y, width, size * 1.2), None, paint);
     y += size * 1.4;
-    sample(&mut scene, "modform/sample", Rect::new(x, y, chip_h, chip_h), pick.colour().as_deref().unwrap_or(""), theme, None);
+    sample(
+        &mut scene,
+        "modform/sample",
+        Rect::new(x, y, chip_h, chip_h),
+        pick.colour().as_deref().unwrap_or(""),
+        theme,
+        None,
+    );
     order += 1;
     let rect = Rect::new(x + chip_h + gap, y, width - chip_h - gap, chip_h);
     let focus = Focus { order, group: Some("modform/code".into()) };
-    let field = Typed { key: HEX, label: "Colour code", shown: &pick.text, spoken: pick.text.clone(), rect, focus, scroller: None };
+    let field = Typed {
+        key: HEX,
+        label: "Colour code",
+        shown: &pick.text,
+        spoken: pick.text.clone(),
+        rect,
+        focus,
+        scroller: None,
+    };
     typed(&mut scene, theme, size, field);
     y += chip_h + gap;
     if let Some(note) = note {
@@ -1396,7 +1431,8 @@ pub fn pick_colour(
     for (rect, (key, words, main)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
         let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
         let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-        let paint = Chip { key, words, spoken: words.into(), rect, works: true, chosen: false, focus, scroller: None, plain };
+        let paint =
+            Chip { key, words, spoken: words.into(), rect, works: true, chosen: false, focus, scroller: None, plain };
         chip(&mut scene, theme, size, paint);
     }
     scene.default_focus = first.map(NodeId::of);
@@ -1418,8 +1454,9 @@ pub fn pick_folder(
     let words = format!("Folder for {}", pick.label);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
-    scene.push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style }).access =
-        Some(Access::new(Role::Heading, words));
+    scene
+        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style })
+        .access = Some(Access::new(Role::Heading, words));
     y += height + size * 0.6;
 
     let here = if pick.path.is_empty() { "The server's places".to_owned() } else { pick.path.clone() };
@@ -1483,7 +1520,17 @@ pub fn pick_folder(
         let rect = Rect::new(0.0, at as f32 * (chip_h + gap), list.w, chip_h);
         let focus = Focus { order: at as u32 + 1, group: Some("modform/folders".into()) };
         let plain = (theme.card, theme.text);
-        let paint = Chip { key, words, spoken: spoken.clone(), rect, works: !pick.loading, chosen: false, focus, scroller, plain };
+        let paint = Chip {
+            key,
+            words,
+            spoken: spoken.clone(),
+            rect,
+            works: !pick.loading,
+            chosen: false,
+            focus,
+            scroller,
+            plain,
+        };
         chip(&mut scene, theme, size, paint);
         first = first.or(Some(*key));
     }

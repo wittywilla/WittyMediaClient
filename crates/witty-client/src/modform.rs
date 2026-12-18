@@ -269,7 +269,12 @@ impl Form {
                 "enum" => {
                     for option in &row.options {
                         let chosen = value.as_str() == Some(option.value.as_str());
-                        add(Do::Set(Value::from(option.value.clone())), &option.label, format!("{label} {}", option.label), chosen);
+                        add(
+                            Do::Set(Value::from(option.value.clone())),
+                            &option.label,
+                            format!("{label} {}", option.label),
+                            chosen,
+                        );
                     }
                 }
                 "int" => {
@@ -420,7 +425,13 @@ mod tests {
     use super::*;
 
     fn row(kind: &str, key: &str, scope: &str) -> SettingRow {
-        SettingRow { kind: kind.into(), label: key.to_uppercase(), key: key.into(), scope: scope.into(), ..SettingRow::default() }
+        SettingRow {
+            kind: kind.into(),
+            label: key.to_uppercase(),
+            key: key.into(),
+            scope: scope.into(),
+            ..SettingRow::default()
+        }
     }
 
     fn form(admin: bool) -> Form {
@@ -464,7 +475,8 @@ mod tests {
     #[test]
     fn a_number_stops_at_its_ends() {
         let mut form = form(true);
-        let steps = |form: &Form| form.controls().into_iter().filter(|c| matches!(c.does, Do::Step(_))).collect::<Vec<_>>();
+        let steps =
+            |form: &Form| form.controls().into_iter().filter(|c| matches!(c.does, Do::Step(_))).collect::<Vec<_>>();
         let up = steps(&form)[1].clone();
         assert_eq!(form.press(&up).map(|change| change.value), Some(Value::from(4)));
         assert!(!steps(&form)[1].works, "past the largest");

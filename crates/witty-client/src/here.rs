@@ -32,9 +32,10 @@ impl Here {
     }
 
     /// Sets a value, and keeps all of them.
-    pub fn set(&mut self, folder: &Path, module: &str, key: &str, value: Value) {
+    pub fn set(&mut self, folder: Option<&Path>, module: &str, key: &str, value: Value) {
         self.0.entry(module.to_owned()).or_default().insert(key.to_owned(), value);
-        if let Err(error) = self.write(folder) {
+        // With nowhere to keep it, it lasts until the app closes.
+        if let Some(Err(error)) = folder.map(|folder| self.write(folder)) {
             log::warn!("A setting wasn't kept on this device: {error}");
         }
     }
@@ -63,8 +64,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("witty-here-test-{}", std::process::id()));
         let mut here = Here::load(&folder);
         assert_eq!(here.get("guide", "tint"), None);
-        here.set(&folder, "guide", "tint", Value::from("#336699"));
-        here.set(&folder, "guide", "rows", Value::from(6));
+        here.set(Some(&folder), "guide", "tint", Value::from("#336699"));
+        here.set(Some(&folder), "guide", "rows", Value::from(6));
         let again = Here::load(&folder);
         assert_eq!(again.get("guide", "tint"), Some(&Value::from("#336699")));
         assert_eq!(again.get("guide", "rows"), Some(&Value::from(6)));
