@@ -76,6 +76,8 @@ pub struct Api {
     token: Option<Secret>,
     /// The account's name, once it's known.
     name: Option<String>,
+    /// The account's id, once it's known.
+    account: Option<String>,
     /// Whether the account runs the server, once that's known.
     admin: bool,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
@@ -126,6 +128,7 @@ impl Api {
             server: server.into(),
             token: None,
             name: None,
+            account: None,
             admin: false,
             ended: Arc::default(),
             identity: Arc::default(),
@@ -248,6 +251,7 @@ impl Api {
         self.admin = signed_in.account.role == Role::Admin;
         self.token = Some(signed_in.token);
         self.name = Some(signed_in.account.name);
+        self.account = Some(signed_in.account.id);
     }
 
     /// The profiles the server offers to pick from ("Who's watching?"), and whether it shows them here at all.
@@ -272,7 +276,7 @@ impl Api {
                 self.keep(signed_in);
                 Ok(Switch::Done)
             }
-            Err(Failed { status: 403, code, .. }) if code == "parent-pin" => Ok(Switch::PinNeeded),
+            Err(Failed { status: 403, code, .. }) if code == "parents_pin" => Ok(Switch::PinNeeded),
             Err(failed) => Err(failed.words),
         }
     }
@@ -281,12 +285,26 @@ impl Api {
     pub fn me(&mut self) -> Result<(), String> {
         let account = self.call(async |client| client.get_me().await)?;
         self.admin = account.role == Role::Admin;
+        self.account = Some(account.id);
         Ok(())
     }
 
+    /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
+    /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
+    pub fn kept_on_device(&self) -> bool {
+        let Some(account) = self.account.clone() else { return false };
+        self.call(async |client| client.get_limits(&account).await)
+            .map_err(|problem| log::warn!("The limits of this account weren't had: {problem}"))
+            .is_ok_and(|limits| limits.kept_on_device == Some(true))
+    }
+
     /// Ends this sign-in on the server.
-    pub fn sign_out(&self) -> Result<(), String> {
-        self.call(async |client| client.delete_session("current").await)
+    pub fn sign_out(&self) -> Result<Left, String> {
+        match self.attempt(async |client| client.delete_session("current").await) {
+            Ok(()) => Ok(Left::Done),
+            Err(Failed { status: 403, code, .. }) if code == "parents_pin" => Ok(Left::PinNeeded),
+            Err(failed) => Err(failed.words),
+        }
     }
 
     /// Asks for the live stream, from after the last event seen.
@@ -605,6 +623,14 @@ struct Failed {
     words: String,
     status: i32,
     code: String,
+}
+
+/// What came of signing out.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Left {
+    Done,
+    /// The account is kept on this device, and leaving it takes the parents' PIN: it's for switching.
+    PinNeeded,
 }
 
 /// What came of signing in.

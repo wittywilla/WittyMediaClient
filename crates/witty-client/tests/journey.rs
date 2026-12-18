@@ -2250,6 +2250,68 @@ fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks
     assert!(kit.asked("POST /api/v2/sessions/switch") >= 2);
 }
 
+/// Signs in as an account and opens the profiles from the frame's button.
+fn opens_the_profiles(name: &str) -> Person {
+    let mut person = Person::framed(DESKTOP, "classic");
+    person.app.sign_out();
+    person.restart();
+    person.server().kids_pin(name == KIDS);
+    person.signs_in_as(name);
+    person.until("Home", home);
+    assert!(person.waits_for_the_menu(), "the made-up menu is drawn");
+    person.press("Profiles");
+    person.until("the profiles", |scene| words(scene).contains(&WHO));
+    person
+}
+
+#[test]
+fn a_profile_kept_on_its_device_offers_switching_and_no_signing_out() {
+    mock_only!();
+    let mut kit = opens_the_profiles(KIDS);
+    assert!(kit.saw("GET /api/v2/accounts/made-up-Kit/limits"), "asked up front, not when a switch failed");
+    assert!(!words(&kit.scene).contains(&"Sign out"), "{:?}", words(&kit.scene));
+    // Switching is what it offers, with the parents' PIN; a wrong one asks again.
+    kit.picks(GUEST);
+    kit.until("the PIN", |scene| words(scene).contains(&"Leaving this profile takes a parent's PIN"));
+    kit.type_in("Parents' PIN", "0000");
+    kit.press("Continue");
+    kit.until("it's wrong", |scene| words(scene).contains(&"That PIN isn't right."));
+    assert!(kit.kept(), "still signed in as the kids profile");
+    assert_eq!(kit.asked("DELETE /api/v2/sessions/current"), 0);
+}
+
+#[test]
+fn a_profile_that_is_not_kept_on_its_device_can_sign_out_from_the_profiles() {
+    mock_only!();
+    let mut sam = opens_the_profiles(NAME);
+    sam.press("Sign out");
+    sam.until("the sign-in screen", asks_to_sign_in);
+    assert!(!sam.kept());
+    assert_eq!(sam.asked("DELETE /api/v2/sessions/current"), 1);
+}
+
+#[test]
+fn the_server_refusing_a_sign_out_that_the_limits_allowed_is_told_as_switching() {
+    mock_only!();
+    let mut kit = Person::framed(DESKTOP, "classic");
+    kit.app.sign_out();
+    kit.restart();
+    kit.server().kids_pin(true);
+    // The limits are out of date: they don't say the profile is kept on its device.
+    kit.server().limits_stale(true);
+    kit.signs_in_as(KIDS);
+    kit.until("Home", home);
+    assert!(kit.waits_for_the_menu());
+    kit.press("Profiles");
+    kit.until("the profiles", |scene| words(scene).contains(&WHO));
+    kit.press("Sign out");
+    kit.until("the word on it", |scene| {
+        words(scene).iter().any(|said| said.starts_with("Leaving this profile takes the parents' PIN"))
+    });
+    assert!(!words(&kit.scene).contains(&"Sign out"), "not offered again");
+    assert!(kit.kept(), "still signed in");
+}
+
 #[test]
 fn a_server_that_lists_no_profiles_says_to_type_a_name() {
     mock_only!();

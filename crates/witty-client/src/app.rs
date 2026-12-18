@@ -18,7 +18,7 @@ use witty_visualizer::core::settings::Settings;
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Switch, Window};
+use crate::api::{Api, Left, Listing, Loaded, PlaybackExtra, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -33,8 +33,8 @@ use crate::router;
 use crate::screens::{
     self, CANCEL, CHANGE_SERVER, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS,
     FOR_EVERYONE, FOR_ME, FORWARD, FOUND, Field, HIDE, MANAGE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, REMOVE,
-    REMOVE_OLD, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIZES, Tab, UNDO, UP,
-    VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+    REMOVE_OLD, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIGN_OUT, SIZES, Tab,
+    UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
@@ -65,7 +65,10 @@ const TRAIL: usize = 32;
 enum Done {
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
-    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool),
+    /// Moving to another one also says whether leaving the account takes the parents' PIN.
+    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool, bool),
+    /// Signing out was tried on the server.
+    Left(Result<Left, String>),
     /// A profile was picked: the answer, and what to go back to if it isn't a yes.
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
@@ -404,6 +407,9 @@ pub struct Client {
     show: Option<Show>,
     /// The profile this device last signed in as, where "Who's watching?" starts.
     last: Option<keep::Last>,
+    /// The account that is signed in is kept on this device, so leaving it takes the parents' PIN: the profiles offer
+    /// switching, and no signing out.
+    kept_on_device: bool,
     /// A server was used before, so the form offers the list of them.
     used_before: bool,
     /// The servers used before.
@@ -468,6 +474,7 @@ impl Client {
             show: None,
             last: folder_last,
             used_before: false,
+            kept_on_device: false,
             book,
             browser: None,
             discovery: (discover::GROUP, Rules::default()),
@@ -992,7 +999,7 @@ impl Client {
             self.work.start(move || {
                 let api = Api::new(server);
                 let listed = api.check().and_then(|()| api.profiles());
-                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false)
+                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false, false)
             });
             return;
         }
@@ -1011,8 +1018,26 @@ impl Client {
         }
         self.work.start(move || {
             let listed = api.profiles();
-            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true)
+            // Asked now, so the screen knows whether to offer signing out before anyone tries it.
+            let kept = api.kept_on_device();
+            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true, kept)
         });
+    }
+
+    /// Signs this device out, and forgets it here when the server has let it go.
+    fn ask_to_sign_out(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (true, None);
+        }
+        self.work.start(move || Done::Left(api.sign_out()));
+    }
+
+    /// A word on the list of profiles, which can be used again.
+    fn say_on_profiles(&mut self, words: &str) {
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (false, Some(words.to_owned()));
+        }
     }
 
     /// A profile of the list was picked: signed in with a tap, or asked for its password first.
@@ -1671,22 +1696,29 @@ impl Client {
                     .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
                 self.screen = Screen::Code { api, problem, busy: false };
             }
-            Done::Profiles(Ok((api, true, profiles)), switching) if !profiles.is_empty() => {
+            Done::Profiles(Ok((api, true, profiles)), switching, kept) if !profiles.is_empty() => {
                 self.password.clear();
+                self.kept_on_device = kept;
                 self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
             }
-            Done::Profiles(Ok(_), true) => {
+            Done::Profiles(Ok(_), true, _) => {
                 self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
             }
-            Done::Profiles(Ok(_), false) => {
+            Done::Profiles(Ok(_), false, _) => {
                 let words = "Type a name and password to sign in.";
                 self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
             }
             // Someone went back while the answer was on its way.
-            Done::Profiles(Err(_), true) => return,
-            Done::Profiles(Err(problem), false) => {
+            Done::Profiles(Err(_), true, _) => return,
+            Done::Profiles(Err(problem), false, _) => {
                 self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
+            Done::Left(Ok(Left::Done)) => self.leave(false, None),
+            Done::Left(Ok(Left::PinNeeded)) => {
+                self.kept_on_device = true;
+                self.say_on_profiles("Leaving this profile takes the parents' PIN. Switch to another profile instead.");
+            }
+            Done::Left(Err(problem)) => self.say_on_profiles(&problem),
             Done::Picked(Ok((api, Entered::Done)), picked) => {
                 log::info!("Signed in as a profile");
                 if picked.switching {
@@ -2073,7 +2105,12 @@ impl App for Client {
                         last: last == Some(profile.name.as_str()),
                     })
                     .collect();
-                let page = screens::WhoPage { problem: problem.as_deref(), busy: *busy, switching: *switching };
+                let page = screens::WhoPage {
+                    problem: problem.as_deref(),
+                    busy: *busy,
+                    switching: *switching,
+                    sign_out: !self.kept_on_device,
+                };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::who(viewport, theme, text, &tiles, &page)
                 })
@@ -2352,6 +2389,7 @@ impl App for Client {
             Action::App(PASSWORD) => self.sign_in(),
             Action::App(ENTER) => self.enter_secret(),
             Action::App(CHANGE_SERVER) => self.choose_server(),
+            Action::App(SIGN_OUT) => self.ask_to_sign_out(),
             Action::App(ENTER_ADDRESS) => {
                 (self.address, self.name) = (String::new(), String::new());
                 self.password.clear();

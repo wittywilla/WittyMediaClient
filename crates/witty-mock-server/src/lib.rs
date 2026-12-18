@@ -69,6 +69,8 @@ struct State {
     profiles_hidden: AtomicBool,
     /// Once set, leaving the kids profile takes the parents' PIN.
     kids_pin: AtomicBool,
+    /// Once set, the limits don't say the kids profile is kept on its device, though it is.
+    limits_stale: AtomicBool,
 }
 
 impl State {
@@ -363,6 +365,11 @@ impl Mock {
         self.state.kids_pin.store(wanted, Ordering::Relaxed);
     }
 
+    /// Makes what the limits say about the kids profile out of date, so that only signing out finds out.
+    pub fn limits_stale(&self, wanted: bool) {
+        self.state.limits_stale.store(wanted, Ordering::Relaxed);
+    }
+
     /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
     pub fn revoke(&self) {
         self.state.revoked.store(true, Ordering::Relaxed);
@@ -622,7 +629,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             let pin = asked["parentsPin"].as_str();
             if me == KIDS && state.kids_pin.load(Ordering::Relaxed) && pin != Some(PIN) && asked["password"] != PASSWORD
             {
-                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parent-pin",
+                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parents_pin",
                     "detail": "Leaving this profile takes the parents' PIN."});
                 return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
             }
@@ -646,7 +653,22 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
         }
         "/api/v2/events" => stream(request, state),
-        "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
+        // An account kept on its device can't be signed out of without the parents' PIN.
+        "/api/v2/sessions/current" if *request.method() == Method::Delete => {
+            if me == KIDS && state.kids_pin.load(Ordering::Relaxed) {
+                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parents_pin",
+                    "detail": "Leaving this profile takes the parents' PIN."});
+                return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
+            }
+            reply(request, 204, "", Vec::new());
+        }
+        // What an account is limited to: only whether it is kept on its device, which the kids profile is once a
+        // parents' PIN is set. A test can make the answer out of date.
+        _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
+            let kept =
+                me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
+            say(request, 200, &json!({"keptOnDevice": kept}));
+        }
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
             let asked: Value = body(&mut request, state);
             let screen = path.rsplit('/').next().unwrap_or_default();

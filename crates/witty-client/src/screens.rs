@@ -42,6 +42,8 @@ pub const RETRY: &str = "retry";
 pub const PROFILE: &str = "profile/";
 /// Signs in as someone who isn't listed, by name and password.
 pub const OTHER: &str = "other";
+/// Signs this device out, from the list of profiles.
+pub const SIGN_OUT: &str = "sign-out";
 /// Opens the list of servers to choose from.
 pub const CHANGE_SERVER: &str = "change-server";
 /// In that list: a server used before, one found on the network, the button to remove one, and the rest.
@@ -260,6 +262,8 @@ pub struct WhoPage<'a> {
     pub busy: bool,
     /// Signed in already, and moving to another profile: no other account, no other server.
     pub switching: bool,
+    /// Signing out is offered, which a profile kept on its device doesn't.
+    pub sign_out: bool,
 }
 
 /// "Who's watching?": the profiles as tiles in rows, the same on every device, and ways to sign in as someone else.
@@ -270,7 +274,7 @@ pub fn who(
     profiles: &[Who<'_>],
     page: &WhoPage<'_>,
 ) -> Scene {
-    let WhoPage { problem, busy, switching } = *page;
+    let WhoPage { problem, busy, switching, sign_out } = *page;
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -284,7 +288,7 @@ pub fn who(
     // The tiles: as many in a row as fit, centred, each a picture with its name and a mark under it. Smaller when
     // there are so many that they wouldn't fit the window.
     let (grid_x, grid_width) = column(viewport, size * 44.0);
-    let buttons = if switching { 1.0 } else { 4.0 };
+    let buttons = if switching { 1.0 + f32::from(u8::from(sign_out)) } else { 4.0 };
     let room = (viewport.size.1 - form.y - viewport.insets.bottom - size * (2.0 + buttons * 3.6)).max(size * 8.0);
     let mut avatar = (size * 6.5).clamp(96.0, 200.0);
     let (mut columns, mut rows);
@@ -345,6 +349,9 @@ pub fn who(
     for &(key, words, main, works) in others {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         form.button(key, words, colours, works);
+    }
+    if switching && sign_out {
+        form.button(SIGN_OUT, "Sign out", (theme.card, theme.text), !busy);
     }
     if switching {
         form.button(CANCEL, "Cancel", (theme.card, theme.text), !busy);

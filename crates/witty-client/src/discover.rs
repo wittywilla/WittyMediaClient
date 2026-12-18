@@ -69,8 +69,8 @@ fn missing(packet: &[u8]) -> Vec<(String, u16)> {
     let mut wanted = Vec::new();
     for pointer in records.iter().filter(|record| record.kind == 12 && record.name == SERVICE) {
         let Some((instance, _)) = name_at(packet, pointer.at) else { continue };
-        for kind in [33, 16] {
-            if !records.iter().any(|record| record.kind == kind && record.name == instance) {
+        for kind in [33_u16, 16] {
+            if !records.iter().any(|record| record.kind == usize::from(kind) && record.name == instance) {
                 wanted.push((instance.clone(), kind));
             }
         }
