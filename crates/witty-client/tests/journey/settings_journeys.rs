@@ -15,6 +15,21 @@ fn open_page(sam: &mut Person, row: &str, title: &str) {
     until_said(sam, title);
 }
 
+/// Types into the line whose name starts so, and looks again, as a person would after a key.
+fn write(sam: &mut Person, label: &str, words_typed: &str) {
+    let id = sam
+        .scene
+        .nodes
+        .iter()
+        .find(|node| {
+            node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label.starts_with(label))
+        })
+        .unwrap_or_else(|| panic!("no {label} among {:?}", words(&sam.scene)))
+        .id;
+    assert!(sam.app.event(Event::Type(id, words_typed.into()), &mut Ask::default()));
+    sam.look();
+}
+
 /// Takes everything out of a line, a letter at a time, as a keyboard does.
 fn clear(sam: &mut Person, label: &str) {
     let id = sam
@@ -84,32 +99,32 @@ fn a_password_is_changed_and_a_wrong_one_is_told() {
     mock_only!();
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Password", "Current password");
-    sam.type_in("Current password", "not-the-password");
-    sam.type_in("New password", "another-made-up-one");
-    sam.type_in("Repeat the new password", "another-made-up-two");
+    write(&mut sam, "Current password", "not-the-password");
+    write(&mut sam, "New password", "another-made-up-one");
+    write(&mut sam, "Repeat the new password", "another-made-up-two");
     sam.press("Change password");
     assert!(said(&sam, "two new passwords are different"));
     assert_eq!(sam.asked("PUT /api/v2/me/password"), 0);
-    sam.type_in("New password", "short");
+    write(&mut sam, "New password", "short");
     clear(&mut sam, "Repeat the new password");
     clear(&mut sam, "New password");
-    sam.type_in("New password", "short");
+    write(&mut sam, "New password", "short");
     sam.press("Change password");
     assert!(said(&sam, "at least 8"));
     assert_eq!(sam.asked("PUT /api/v2/me/password"), 0);
     // Fill it in again, rightly except for the current password.
     sam.back();
     open_page(&mut sam, "Password", "Current password");
-    sam.type_in("Current password", "not-the-password");
-    sam.type_in("New password", "another-made-up-one");
-    sam.type_in("Repeat the new password", "another-made-up-one");
+    write(&mut sam, "Current password", "not-the-password");
+    write(&mut sam, "New password", "another-made-up-one");
+    write(&mut sam, "Repeat the new password", "another-made-up-one");
     sam.press("Change password");
     until_said(&mut sam, "isn't your password");
     sam.back();
     open_page(&mut sam, "Password", "Current password");
-    sam.type_in("Current password", PASSWORD);
-    sam.type_in("New password", "another-made-up-one");
-    sam.type_in("Repeat the new password", "another-made-up-one");
+    write(&mut sam, "Current password", PASSWORD);
+    write(&mut sam, "New password", "another-made-up-one");
+    write(&mut sam, "Repeat the new password", "another-made-up-one");
     sam.press("Change password");
     until_said(&mut sam, "Your password is changed");
     // The password is a secret: what was typed is never spoken.
@@ -124,21 +139,21 @@ fn two_step_sign_in_is_turned_on_with_the_password_again_and_off_again() {
     sam.press("Turn on");
     // The server wants the password again, and what was asked is done after it has it.
     sam.until("the password asked for", |scene| words(scene).contains(&"Your password again"));
-    sam.type_in("Your password", "wrong-made-up");
+    write(&mut sam, "Your password", "wrong-made-up");
     sam.press("Confirm");
     until_said(&mut sam, "isn't your password");
     clear(&mut sam, "Your password");
-    sam.type_in("Your password", PASSWORD);
+    write(&mut sam, "Your password", PASSWORD);
     sam.press("Confirm");
     until_said(&mut sam, "Scan this");
     // The secret is a code to scan, and written for typing.
     assert!(sam.scene.nodes.iter().any(|node| matches!(node.paint, Paint::Code { .. })));
     assert!(said(&sam, "JBSW Y3DP EHPK 3PXP"));
-    sam.type_in("The six digits", "000000");
+    write(&mut sam, "The six digits", "000000");
     sam.press("Turn on");
     until_said(&mut sam, "That code isn't right");
     clear(&mut sam, "The six digits");
-    sam.type_in("The six digits", CODE);
+    write(&mut sam, "The six digits", CODE);
     sam.press("Turn on");
     until_said(&mut sam, "made-up-code-1");
     assert!(said(&sam, "won't be shown again"));
@@ -156,7 +171,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Server name and badge", "Preview");
     clear(&mut sam, "Name");
-    sam.type_in("Name", "Moon");
+    write(&mut sam, "Name", "Moon");
     sam.press("Rainbow");
     sam.look();
     // The preview's letters with their colours, in the order they are drawn.
@@ -215,7 +230,7 @@ fn a_badge_of_its_own_is_chosen_and_kept() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Server name and badge", "Preview");
     sam.press("Your own");
-    sam.type_in("One or two characters", "WM");
+    write(&mut sam, "One or two characters", "WM");
     sam.press("Save");
     until_said(&mut sam, "Saved");
     sam.server().send("server");
@@ -234,11 +249,11 @@ fn the_port_is_changed_with_a_warning_and_the_app_follows_the_server_after_a_res
         let url = before.rsplit(':').next().unwrap().parse::<u32>().unwrap();
         url + 1
     };
-    sam.type_in("New port", &port.to_string());
+    write(&mut sam, "New port", &port.to_string());
     sam.press("Use this port");
     // The password is asked for again, and the change is made after it.
     sam.until("the password asked for", |scene| words(scene).contains(&"Your password again"));
-    sam.type_in("Your password", PASSWORD);
+    write(&mut sam, "Your password", PASSWORD);
     sam.press("Confirm");
     until_said(&mut sam, "after it starts again");
     sam.press("Restart the server");
@@ -265,7 +280,9 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
     sam.press("Search");
-    assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Search" && a.selected)));
+    assert!(sam.scene.nodes.iter().any(|node| {
+        node.access.as_ref().is_some_and(|a| a.label == "Search" && a.value.as_deref() == Some("selected"))
+    }));
     sam.press("Larger");
     sam.press("Reduce");
     // Nothing is sent to the server.
