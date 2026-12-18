@@ -4918,7 +4918,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=449fadc#449fadcaf909d36bec5025662143509c15c62d97"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1592897#15928971f6e63b1f5f53f42f61cbb911db09496f"
 dependencies = [
  "jiff",
  "regex-lite",
@@ -4931,7 +4931,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-assets"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=449fadc#449fadcaf909d36bec5025662143509c15c62d97"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1592897#15928971f6e63b1f5f53f42f61cbb911db09496f"
 
 [[package]]
 name = "witty-shell"
@@ -4988,7 +4988,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=449fadc#449fadcaf909d36bec5025662143509c15c62d97"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1592897#15928971f6e63b1f5f53f42f61cbb911db09496f"
 dependencies = [
  "serde",
 ]
