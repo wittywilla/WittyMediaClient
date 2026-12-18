@@ -979,7 +979,8 @@ impl Person {
         sam.server.look(look);
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        // The menu and the page's own rows, which come after the page: what is on the screen no longer changes by itself.
+        sam.until("the menu and Home", |scene| words(scene).contains(&"Films") && home(scene));
         sam
     }
 
