@@ -4868,6 +4868,7 @@ name = "witty-paint"
 version = "0.10.0-alpha"
 dependencies = [
  "log",
+ "naga",
  "parley",
  "pollster",
  "qrcodegen",

@@ -3,7 +3,9 @@
 //! they can't drift apart.
 
 mod canvas;
+mod convert;
 mod gpu;
+mod video;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,18 +19,8 @@ use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::Gpu;
 pub use vello_cpu::Pixmap;
+pub use video::{Hdr, Pixels, Planes, Primaries, Transfer, Video};
 pub use witty_text::Text;
-
-/// The newest picture of a film, drawn by an engine into memory, for where the scene has its video.
-#[derive(Clone, Copy, Debug)]
-pub struct Video<'a> {
-    pub width: u32,
-    pub height: u32,
-    /// 8-bit RGBA, rows one after the other with no gaps, and opaque.
-    pub pixels: &'a [u8],
-    /// Changes whenever the picture does. The GPU only takes the pixels again when it has.
-    pub serial: u64,
-}
 
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
 const TOLERANCE: f64 = 0.1;

@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
 use witty_page::{Chrome, Page, Space, app_theme, parse_menu};
-use witty_paint::{Pictures, Pixmap, Text, Video};
+use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
@@ -1198,7 +1198,9 @@ impl App for Client {
         let video = self.player.as_mut().filter(|_| playing).and_then(|player| player.frame()).map(|frame| Video {
             width: frame.width,
             height: frame.height,
-            pixels: frame.pixels,
+            pixels: Pixels::Rgba(frame.pixels),
+            hdr: None,
+            full_range: false,
             serial: frame.serial,
         });
         (&mut self.artwork.pictures, video)

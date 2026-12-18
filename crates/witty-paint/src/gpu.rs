@@ -9,6 +9,7 @@ use wgpu::{
 };
 use witty_scene::{Paint, Scene};
 
+use crate::convert::{Converter, FILM, Layout, Source};
 use crate::{Marks, Pictures, Text, Video, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
@@ -21,6 +22,8 @@ pub struct Gpu {
     context: Option<vello_hybrid::Scene>,
     uploaded: HashMap<String, Uploaded>,
     video: Option<Film>,
+    /// Made when the first film that needs it plays: SDR RGBA never does.
+    converter: Option<Converter>,
     bindings: TextureBindings,
     next: u64,
 }
@@ -32,6 +35,8 @@ struct Film {
     width: u32,
     height: u32,
     serial: u64,
+    /// What the frames are turned into colour from, when they aren't plain RGBA.
+    source: Option<Source>,
 }
 
 /// A picture the GPU has.
@@ -54,6 +59,7 @@ impl Gpu {
             context: None,
             uploaded: HashMap::new(),
             video: None,
+            converter: None,
             bindings: TextureBindings::new(),
             next: 0,
         }
@@ -75,7 +81,7 @@ impl Gpu {
         video: Option<Video<'_>>,
     ) -> Result<bool, String> {
         let more = self.upload(scene, pictures, device, queue);
-        self.upload_video(video, device, queue);
+        self.upload_video(video, device, queue, encoder);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
             Some(context) if (context.width(), context.height()) == (width, height) => {
@@ -97,27 +103,54 @@ impl Gpu {
         Ok(more)
     }
 
-    /// Writes the film's newest frame into its texture, which is made again only when the size changes.
-    fn upload_video(&mut self, video: Option<Video<'_>>, device: &Device, queue: &Queue) {
-        let Some(video) = video.filter(|video| (1..=u32::from(u16::MAX)).contains(&video.width.max(video.height)))
-        else {
+    /// Writes the film's newest frame into its texture, which is made again only when the size or the layout changes.
+    /// Planes and HDR frames are turned into colour by the shader on the way, in one pass over the film's texture.
+    fn upload_video(&mut self, video: Option<Video<'_>>, device: &Device, queue: &Queue, encoder: &mut CommandEncoder) {
+        let limit = device.limits().max_texture_dimension_2d;
+        let usable = |video: &Video| {
+            (1..=u32::from(u16::MAX)).contains(&video.width.max(video.height))
+                && video.is_whole()
+                && Layout::of(video).widest(video.width, video.height) <= limit
+        };
+        let Some(video) = video.filter(usable) else {
             if let Some(film) = self.video.take() {
                 self.bindings.remove(film.id);
             }
             return;
         };
-        if self.video.as_ref().is_none_or(|film| (film.width, film.height) != (video.width, video.height)) {
+        let convert = Layout::needs_conversion(&video);
+        let layout = Layout::of(&video);
+        let same = |film: &Film| {
+            (film.width, film.height) == (video.width, video.height)
+                && film.source.as_ref().map(Source::layout) == convert.then_some(layout)
+        };
+        if self.video.as_ref().is_none_or(|film| !same(film)) {
             if let Some(film) = self.video.take() {
                 self.bindings.remove(film.id);
             }
             self.next += 1;
             let id = TextureId(self.next);
-            let texture = create(device, video.width, video.height);
+            let texture = create(device, video.width, video.height, convert);
             self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
-            self.video = Some(Film { id, texture, width: video.width, height: video.height, serial: 0 });
+            let source = convert.then(|| {
+                let converter = self.converter.get_or_insert_with(|| Converter::new(device));
+                converter.source(device, layout, video.width, video.height)
+            });
+            self.video = Some(Film { id, texture, width: video.width, height: video.height, serial: 0, source });
         }
+        // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
+        // with the serial. A frame is only written when the serial moves.
         if let Some(film) = self.video.as_mut().filter(|film| film.serial != video.serial) {
-            write(queue, &film.texture, video.width, video.height, video.pixels);
+            match (&film.source, &self.converter, video.pixels) {
+                (Some(source), Some(converter), _) => {
+                    let view = film.texture.create_view(&TextureViewDescriptor::default());
+                    converter.convert(source, &video, queue, encoder, &view);
+                }
+                (None, _, crate::Pixels::Rgba(pixels)) => {
+                    write(queue, &film.texture, video.width, video.height, pixels)
+                }
+                _ => {}
+            }
             film.serial = video.serial;
         }
     }
@@ -160,20 +193,24 @@ impl Gpu {
 
 fn texture(picture: &Pixmap, device: &Device, queue: &Queue) -> TextureView {
     let (width, height) = (picture.width().into(), picture.height().into());
-    let texture = create(device, width, height);
+    let texture = create(device, width, height, false);
     write(queue, &texture, width, height, picture.data_as_u8_slice());
     texture.create_view(&TextureViewDescriptor::default())
 }
 
-fn create(device: &Device, width: u32, height: u32) -> Texture {
+fn create(device: &Device, width: u32, height: u32, render: bool) -> Texture {
     device.create_texture(&TextureDescriptor {
         label: None,
         size: Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: 1,
         sample_count: 1,
         dimension: TextureDimension::D2,
-        format: TextureFormat::Rgba8Unorm,
-        usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+        format: FILM,
+        usage: if render {
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::RENDER_ATTACHMENT
+        } else {
+            TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST
+        },
         view_formats: &[],
     })
 }
