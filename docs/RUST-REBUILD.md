@@ -948,6 +948,16 @@ Windows, with Linux and FreeBSD in virtual machines.
 `cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
 
+### The play queue
+
+- The queue is the server's: one per sign-in, changed with `?version=<n>` (`428` without it, `412 stale_queue` with `current` when old), at most 1000 entries and 100 played. The client never works out an order; the server's shuffle, repeat and next-up answers are drawn as they come. Writes go one at a time (`edits` in the client), each at the version the one before made. A stale answer redraws the queue from `Problem.current` and sends the edit again once if the entry it is about is still there; otherwise the screen says the queue changed.
+- `witty-client-api` is pinned to the library branch with the queue (`lib/playroutes`); move it back to `rust-server-0.10` when the library PRs merge.
+- A title ends: if it is the queue's current entry the client asks `advanceQueue {next, from: entryId}`; `from` is what stops two players at the end from moving the queue twice (the second gets the queue unchanged and stops quietly). Otherwise the server's `Playback.next` plays when its `autoplay` is set. Previous within the first 3 s goes back an entry, later it restarts the title.
+- The countdown card shows in the last `countdownSec` seconds when `autoplay` and `countdownSec > 0` (Play now, Cancel); 0 (songs) goes straight on. Cancel stops it going on and ends the player when the title ends.
+- Words and layout follow the web player: the Up next pill left of Settings opens the sheet with Up next as its first tab (Shuffle switch, "Repeat: off/all/one" button, rows "Play ...", "Now playing: ..." with no buttons, "Move ... up/down", "Remove ...", "Nothing plays after this."). Music has no separate screen: Back from music leaves it playing in a bar over the page (Previous, Play/Pause, Next, Open, Stop); a film stops. The same slot offers "Continue from <device>" when nothing plays here and another sign-in has a queue.
+- Page actions: `play` takes `params.queue` (the titles in order) to make the list the queue and start at the item; the commands `queue.next` and `queue.add` take an item. The server's catalogue has no queue ops yet.
+- A paused title in the bar is looked at every 30 s, and nothing ticks after it stops. The journeys for all of this run only against the made-up server (`mock_only!`).
+
 ### Who's watching and profiles
 
 - A name left empty asks the server for its profiles (`GET /profiles`); when it lists them they are tiles (`Who's watching?`), when it doesn't the form asks for a name and password. A tile of a profile that needs no password signs in with a tap (`POST /sessions` without a password); one with a password asks for it on its own screen, and a wrong one is asked again. Back goes a step: password, list, form.

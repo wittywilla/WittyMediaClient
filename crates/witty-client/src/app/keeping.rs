@@ -2,7 +2,7 @@
 //! copy with no server, and starting on the list when the server can't be reached. The kept titles themselves are
 //! `crate::downloads`; this is only how the app puts them to use.
 
-use witty_client_api::types::{Playback, PlaybackMethod};
+use witty_client_api::types::{Playback, PlaybackKind, PlaybackMethod};
 
 use super::*;
 
@@ -140,10 +140,17 @@ impl Client {
             subtitle_track: None,
             audio_tracks: Vec::new(),
             subtitle_tracks: Vec::new(),
+            kind: if local.audio_only { PlaybackKind::Music } else { PlaybackKind::Film },
+            has_video: !local.audio_only,
+            next: None,
+            segments: Vec::new(),
+            stereo3d: None,
+            route: None,
+            chapters: Vec::new(),
         };
-        let extra = PlaybackExtra { kind: None, has_video: !local.audio_only };
-        self.start(local.item, playback, extra);
-        if let Screen::Player(film) = &mut self.screen {
+        let named = Named { title: local.title, ..Named::default() };
+        self.start(local.item, playback, named, true);
+        if let Some(film) = &mut self.film {
             film.local = Some(id.to_owned());
         }
     }
@@ -165,7 +172,7 @@ impl Client {
         log::info!("No server: {problem}");
         let next_try = Instant::now() + TRY_EVERY;
         self.offline = Some(Offline { problem, next_try, trying: false });
-        if !matches!(self.screen, Screen::Player(_)) {
+        if !matches!(self.screen, Screen::Player) {
             self.open_downloads();
         }
     }

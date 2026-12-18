@@ -431,6 +431,11 @@ pub enum Action {
     Play {
         item: String,
         resume: bool,
+        /// The titles it is one of, in order, when the page offers it as a place in a list or an album ("play from
+        /// here"): they become the queue, and this one plays. Empty: just this title.
+        queue: Vec<String>,
+        /// Where in `queue` it starts, when the page says (`params.start`). Without it, where the title is in it.
+        start: Option<usize>,
     },
     Back,
     /// A command of the server's catalogue, or a module's (`<module>:<op>`). The app sends it to the server as it is.

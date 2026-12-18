@@ -138,6 +138,7 @@ pub struct Snapshot {
 #[derive(Clone, Debug)]
 pub struct Local {
     pub item: String,
+    pub title: String,
     pub url: String,
     pub position_ms: i64,
     pub runtime_ms: Option<i64>,
@@ -371,6 +372,7 @@ impl Downloads {
         let ended = item.runtime_ms.is_some_and(|all| item.position_ms > all / 100 * 92);
         Ok(Local {
             item: item.item.clone(),
+            title: item.title.clone(),
             url: url.into(),
             position_ms: if ended { 0 } else { item.position_ms },
             runtime_ms: item.runtime_ms,

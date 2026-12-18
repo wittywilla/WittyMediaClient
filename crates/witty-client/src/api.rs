@@ -3,17 +3,18 @@
 use std::io::Read;
 
 use crate::range::RangeSource;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, ListFolderQuery, NewPairing, Pairing,
-    PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest, Problem, Profile, ProfileSwitch,
-    ProgressInput, ResetPagePersonalQuery, Role, SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, ListFolderQuery,
+    NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest, Problem, Profile,
+    ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role, SavePagePersonalQuery, ScreenParams,
+    ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
@@ -23,6 +24,7 @@ use crate::device;
 use crate::router::Target;
 
 mod ops;
+mod queue;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
@@ -32,24 +34,6 @@ const PRODUCT: &str = "WittyMediaServer";
 pub(crate) struct Http {
     agent: Agent,
     server: Arc<str>,
-    /// What a playback answer says that the generated types don't have yet (see [`PlaybackExtra`]).
-    extra: Arc<Mutex<Option<PlaybackExtra>>>,
-}
-
-/// What a playback answer carries beyond the generated `Playback`: `kind` and `hasVideo`. The client reads them from the
-/// answer itself until `witty-client-api` has them; this is the one place that does.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-pub struct PlaybackExtra {
-    /// `music`, `film`, `episode`, `clip`, `recording`, `live` or `other`.
-    #[serde(default)]
-    pub kind: Option<String>,
-    /// Whether there's a picture. An answer that doesn't say is taken to have one.
-    #[serde(rename = "hasVideo", default = "yes")]
-    pub has_video: bool,
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl Transport for Http {
@@ -57,15 +41,11 @@ impl Transport for Http {
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
-        let playback = parts.uri.path().ends_with("/playback");
         parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
         let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
         body.into_reader().take(LARGEST).read_to_end(&mut bytes)?;
-        if playback && parts.status.is_success() {
-            *self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = serde_json::from_slice(&bytes).ok();
-        }
         Ok(Response::from_parts(parts, bytes.into()))
     }
 }
@@ -85,7 +65,6 @@ pub struct Api {
     admin: bool,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
-    extra: Arc<Mutex<Option<PlaybackExtra>>>,
     /// What the server said it is when it was checked: its identity and its name.
     identity: Arc<std::sync::OnceLock<(String, String)>>,
 }
@@ -135,7 +114,6 @@ impl Api {
             admin: false,
             ended: Arc::default(),
             identity: Arc::default(),
-            extra: Arc::default(),
         }
     }
 
@@ -181,8 +159,7 @@ impl Api {
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
     pub(crate) fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client =
-            Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -196,17 +173,23 @@ impl Api {
                 if problem.status == 401 && self.token.is_some() {
                     self.ended.store(true, Ordering::Relaxed);
                 }
-                Failed { words: says(&problem), status: problem.status, code: problem.code, field: problem.field }
+                Failed {
+                    words: says(&problem),
+                    status: problem.status,
+                    code: problem.code,
+                    field: problem.field,
+                    current: problem.current.map(Box::new),
+                }
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
                 let words = "The server didn't answer. Check that it's on and that you're on the same network.";
-                Failed { words: words.into(), status: 0, code: String::new(), field: None }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
             Error::Contract(error) => {
                 log::warn!("An answer that can't be read: {error}");
                 let words = "The server's answer can't be read. The server or this app may need an update.";
-                Failed { words: words.into(), status: 0, code: String::new(), field: None }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
         }
     }
@@ -441,9 +424,14 @@ impl Api {
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
-        let request =
-            request.body(body).map_err(|error| Failed { words: error.to_string(), status: 0, code: String::new() })?;
-        let http = Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() };
+        let request = request.body(body).map_err(|error| Failed {
+            words: error.to_string(),
+            status: 0,
+            code: String::new(),
+            field: None,
+            current: None,
+        })?;
+        let http = Http { agent: self.agent.clone(), server: self.server.clone() };
         let answer =
             pollster::block_on(http.send(request)).map_err(|error| self.failed(Error::Transport(error.into())))?;
         if answer.status().is_success() {
@@ -460,22 +448,50 @@ impl Api {
     }
 
     /// Asks to play a title. Its address comes back whole.
-    pub fn play(&self, item: &str, resume: bool) -> Result<(Playback, PlaybackExtra), String> {
-        let body = PlaybackRequest {
+    pub fn play(&self, item: &str, resume: bool) -> Result<Playback, String> {
+        let body = Self::playing(resume);
+        let playback = self.call(async |client| client.start_playback(item, &body).await)?;
+        Ok(self.whole(playback))
+    }
+
+    /// What is asked to play a title: where this device can play, and whether to go on from the kept place.
+    fn playing(resume: bool) -> PlaybackRequest {
+        PlaybackRequest {
             device: device::plays(),
             position_ms: (!resume).then_some(0),
             max_bitrate_kbps: None,
             audio_track: None,
             subtitle_track: None,
-        };
-        let mut playback = self.call(async |client| client.start_playback(item, &body).await)?;
+            audio_language: None,
+            subtitle_language: None,
+            force_transcode: None,
+            burn_subtitles: None,
+            video_track: None,
+            collection: None,
+            measured_kbps: None,
+            streaming: None,
+        }
+    }
+
+    /// A playback whose address is whole, to open as it is.
+    fn whole(&self, mut playback: Playback) -> Playback {
         playback.url = Secret::new(self.url(playback.url.expose()));
-        let extra = self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take().unwrap_or_default();
-        Ok((playback, extra))
+        playback
+    }
+
+    /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
+    pub fn picture_url(&self, id: &str) -> Option<String> {
+        let query = GetPictureQuery { width: 160, height: 160 };
+        self.call(async |client| client.get_picture_path(id, &query)).ok()
+    }
+
+    /// What a title is called, when nothing else says.
+    pub fn title(&self, item: &str) -> Option<String> {
+        self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)
     }
 
     pub fn stop(&self, playback: &str) -> Result<(), String> {
-        self.call(async |client| client.stop_playback(playback).await)
+        self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }
 
     pub fn progress(&self, item: &str, position: f64) -> Result<(), String> {
@@ -618,6 +634,8 @@ pub(crate) struct Failed {
     pub code: String,
     /// The part of the request that was wrong, when the server says (a JSON Pointer).
     pub field: Option<String>,
+    /// The queue as it is now, when the server refused a change to one that had moved on.
+    pub current: Option<Box<Queue>>,
 }
 
 /// Why a command didn't run, as the page shows it.

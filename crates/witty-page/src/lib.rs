@@ -849,7 +849,12 @@ fn sections_of(document: &Document) -> HashMap<String, String> {
 pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
     Some(match from.kind.as_str() {
         "navigate" => Action::Navigate(from.to.clone()),
-        "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
+        "play" => Action::Play {
+            item: from.item.clone(),
+            resume: from.params.flag("resume", false),
+            queue: from.params.array("queue").iter().filter_map(|id| id.as_str().map(str::to_owned)).collect(),
+            start: usize::try_from(from.params.int("start", -1)).ok(),
+        },
         "back" => Action::Back,
         "command" => Action::Command {
             op: from.op.clone(),

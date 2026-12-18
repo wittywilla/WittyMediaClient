@@ -5064,7 +5064,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=93e2f22a94ed9391a5099010ffd2e904a64c1e2e#93e2f22a94ed9391a5099010ffd2e904a64c1e2e"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=4976973d182400e93b6826134b216344a1e031c6#4976973d182400e93b6826134b216344a1e031c6"
 dependencies = [
  "bytes",
  "http",

@@ -15,6 +15,8 @@ mod account;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
+pub mod queue;
+
 /// An administrator.
 pub const NAME: &str = "Sam";
 pub const PASSWORD: &str = "made-up-password";
@@ -89,13 +91,24 @@ struct State {
     taken_back: Mutex<Vec<String>>,
     /// Once set, the menu has an entry for the Downloads screen.
     menu_downloads: AtomicBool,
+    /// The play queue of each sign-in.
+    queues: Mutex<queue::Queues>,
 }
 
 impl State {
     /// Tells every open live stream that something changed.
     fn send(&self, kind: &str) {
+        self.send_event(json!({"kind": kind}));
+    }
+
+    /// The same, with the event's own id: the queue's version.
+    fn send_with(&self, kind: &str, id: &str) {
+        self.send_event(json!({"kind": kind, "id": id}));
+    }
+
+    fn send_event(&self, data: Value) {
         let id = self.next_event.fetch_add(1, Ordering::Relaxed) + 1;
-        let event = format!("id: {id}\ndata: {}\n\n", json!({"kind": kind}));
+        let event = format!("id: {id}\ndata: {data}\n\n");
         self.streams.lock().unwrap().retain(|stream| stream.send(Some(event.clone())).is_ok());
     }
 }
@@ -313,7 +326,8 @@ fn serve(
     std::thread::spawn(move || {
         while let Ok(request) = server.recv() {
             seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
-            let (taken, live, seen, film, state) = (server.clone(), live.clone(), seen.clone(), film.clone(), state.clone());
+            let (taken, live, seen, film, state) =
+                (server.clone(), live.clone(), seen.clone(), film.clone(), state.clone());
             std::thread::spawn(move || {
                 answer(request, film.as_deref(), &state);
                 let moved = state.kept.restart_to.lock().unwrap().take();
@@ -368,6 +382,56 @@ impl Mock {
     /// to ask for the menu again.
     pub fn dock_at_side(&self, side: bool) {
         self.state.dock_side.store(side, Ordering::Relaxed);
+    }
+
+    /// Makes an account's other sign-in, a device of its own, have a queue: its titles, and which of them plays.
+    pub fn other_device(&self, who: &str, device: &str, items: &[&str], current: usize) {
+        let session = format!("other-{device}");
+        self.state.queues.lock().unwrap().seed(&session, who, device, items, current);
+    }
+
+    /// The queue of an account's sign-in, as the server keeps it.
+    pub fn queue(&self, who: &str) -> Value {
+        let token = account(who).map_or(TOKEN, |(token, _)| token);
+        self.state.queues.lock().unwrap().of(token, who)
+    }
+
+    /// Adds a title to an account's queue as another screen of the same sign-in would, and tells the live streams.
+    pub fn add_from_elsewhere(&self, who: &str, item: &str, next: bool) {
+        let token = account(who).map_or(TOKEN, |(token, _)| token);
+        let version = {
+            let mut queues = self.state.queues.lock().unwrap();
+            queues.add_elsewhere(token, who, item, next);
+            queues.of(token, who)["version"].as_i64().unwrap_or(0)
+        };
+        self.state.send_with("queue", &version.to_string());
+    }
+
+    /// Takes an entry out of an account's queue as another screen of the same sign-in would, and tells the streams.
+    pub fn remove_from_elsewhere(&self, who: &str, entry: &str) {
+        let token = account(who).map_or(TOKEN, |(token, _)| token);
+        let version = {
+            let mut queues = self.state.queues.lock().unwrap();
+            queues.remove_elsewhere(token, who, entry);
+            queues.of(token, who)["version"].as_i64().unwrap_or(0)
+        };
+        self.state.send_with("queue", &version.to_string());
+    }
+
+    /// Says a version of the queue changed, with nothing having changed.
+    pub fn send_queue_event(&self, version: &str) {
+        self.state.send_with("queue", version);
+    }
+
+    /// Goes to the queue's next entry as a second player of the same sign-in would when its title ends.
+    pub fn advance_from_elsewhere(&self, who: &str) {
+        let token = account(who).map_or(TOKEN, |(token, _)| token);
+        let version = {
+            let mut queues = self.state.queues.lock().unwrap();
+            queues.advance_elsewhere(token, who);
+            queues.of(token, who)["version"].as_i64().unwrap_or(0)
+        };
+        self.state.send_with("queue", &version.to_string());
     }
 
     /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
@@ -643,6 +707,28 @@ fn folder(path: &str) -> Result<Value, (u16, &'static str)> {
         _ if !path.starts_with('/') => Err((400, "Give a whole path, such as /srv/media.")),
         _ => Err((404, "That folder can't be found.")),
     }
+}
+
+/// How to play a title, as the server answers: a made-up item whose id starts with "song" is music with no picture in
+/// it, and what plays after it is the queue's next entry, or the next episode.
+fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Value {
+    let made = queue::title(item);
+    let (kind, has_video, runtime) =
+        made.as_ref().map_or(("film", true, 20_000), |made| (made.playing(), made.has_video, made.runtime_ms));
+    let mut answer = json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+        "kind": kind, "hasVideo": has_video,
+        "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": runtime,
+        "audioTracks": [
+            {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
+            {"index": 1, "codec": "made-up", "language": "fr", "channels": 2, "default": false, "forced": false}],
+        "subtitleTracks": [
+            {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
+            {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}],
+        "chapters": []});
+    if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
+        answer["next"] = next;
+    }
+    answer
 }
 
 fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
@@ -967,6 +1053,20 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 }
                 "ask" if asked["params"]["confirm"] != json!(true) => refuse(request, 422, "Ask first."),
                 "ask" => say(request, 200, &json!({"message": "Asked and done.", "tone": "info"})),
+                // The queue's own commands: a title goes next, or last, and the queue's stream says so.
+                op @ ("queue.next" | "queue.add") => {
+                    let item = asked["item"].as_str().unwrap_or_default();
+                    let added =
+                        state.queues.lock().unwrap().add_title(token.unwrap_or(TOKEN), me, item, op == "queue.next");
+                    match added {
+                        Some(version) => {
+                            state.send_with("queue", &version.to_string());
+                            let words = if op == "queue.next" { "Plays next" } else { "Added to the queue" };
+                            say(request, 200, &json!({"message": words, "tone": "success"}));
+                        }
+                        None => refuse(request, 404, "There is no such title."),
+                    }
+                }
                 "guide:greet" => say(request, 200, &json!({"message": "Hello from the guide module.", "tone": "info"})),
                 "later" => {
                     let problem = json!({"title": "Not yet", "status": 501, "code": "planned"});
@@ -1003,34 +1103,46 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if path.starts_with("/api/v2/offline/") || path == "/api/v2/me/limits" => {
             offline(request, path, film, state, me);
         }
+        _ if path == "/api/v2/queue" || path == "/api/v2/queues" || path.starts_with("/api/v2/queue/") => {
+            let method = request.method().as_str().to_owned();
+            let asked = if matches!(method.as_str(), "PUT" | "POST" | "PATCH") {
+                body(&mut request, state)
+            } else {
+                Value::Null
+            };
+            let session = token.unwrap_or(TOKEN);
+            let answered =
+                state.queues.lock().unwrap().answer((session, me), &method, &path["/api/v2".len()..], query, &asked);
+            let Some(mut answer) = answered else { return refuse(request, 404, "Not found.") };
+            if let Some(version) = answer.changed {
+                state.send_with("queue", &version.to_string());
+            }
+            // Going to another entry answers with the way to play it, as playing any title does.
+            if let Some(item) = answer.body.as_object_mut().and_then(|body| body.remove("play")) {
+                answer.body["playback"] = playback(state, (session, me), item.as_str().unwrap_or_default());
+            }
+            say(request, answer.status, &answer.body)
+        }
         _ if get && path.starts_with("/api/v2/items/") && !path["/api/v2/items/".len()..].contains('/') => {
             let id = &path["/api/v2/items/".len()..];
-            let song = id.starts_with("song");
-            let name = if song { "Song 1".to_owned() } else { title(id).unwrap_or_else(|| "Film".to_owned()) };
-            say(
-                request,
-                200,
-                &json!({"id": id, "libraryId": "1", "kind": if song { "track" } else { "movie" }, "title": name,
-                    "runtimeMs": 20_000, "addedAt": "2026-01-01T00:00:00Z",
-                    "progress": {"positionMs": 5_000, "watched": false}}),
-            );
+            let made = queue::title(id).map(|made| (made.name, made.kind));
+            // A made-up song of the downloads' tests has no entry in the queue's titles.
+            match made.or_else(|| id.starts_with("song").then(|| ("Song 1".to_owned(), "track"))) {
+                Some((name, kind)) => say(
+                    request,
+                    200,
+                    &json!({"id": id, "libraryId": "1", "kind": kind, "title": name, "runtimeMs": 20_000,
+                        "addedAt": "2026-01-01T00:00:00Z", "progress": {"positionMs": 5_000, "watched": false}}),
+                ),
+                None => refuse(request, 404, "Not found."),
+            }
+        }
+        _ if get && path.starts_with("/api/v2/pictures/") => {
+            reply(request, 200, "image/png", pattern(path, 160, 160));
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => {
-            // A made-up item whose id starts with "song" is music: no picture in it.
-            let song = path["/api/v2/items/".len()..].starts_with("song");
-            say(
-                request,
-                200,
-                &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
-                "kind": if song { "music" } else { "film" }, "hasVideo": !song,
-                "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
-                "audioTracks": [
-                    {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
-                    {"index": 1, "codec": "made-up", "language": "fr", "channels": 2, "default": false, "forced": false}],
-                "subtitleTracks": [
-                    {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
-                    {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}]}),
-            )
+            let item = &path["/api/v2/items/".len()..path.len() - "/playback".len()];
+            say(request, 200, &playback(state, (token.unwrap_or(TOKEN), me), item))
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => {
             // What a device says it got to, kept for tests to look at.
