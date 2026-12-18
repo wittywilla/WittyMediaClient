@@ -555,7 +555,7 @@ pub enum Standing {
 }
 
 /// One entry of the queue, as the Up next tab draws it.
-pub struct Entry {
+pub struct Place {
     pub title: String,
     pub subtitle: Option<String>,
     /// The title and what it is from, as one line, for a screen reader.
@@ -567,7 +567,7 @@ pub struct Entry {
 pub struct Coming<'a> {
     pub shuffle: bool,
     pub repeat: &'static str,
-    pub entries: &'a [Entry],
+    pub entries: &'a [Place],
     /// The one that plays is the last, so nothing plays after it.
     pub last: bool,
     /// How many more entries there are than are drawn.

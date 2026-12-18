@@ -2566,14 +2566,14 @@ impl App for Client {
                 let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 // The queue's buttons are there while the title is the queue's current entry.
                 let queue = queue.filter(|queue| queue::is_playing(queue, &film.item));
-                let entries: Vec<screens::Entry> = match (&film.sheet, queue) {
+                let entries: Vec<screens::Place> = match (&film.sheet, queue) {
                     (Some(sheet), Some(queue)) if sheet.tab == Tab::Queue => {
                         let at = queue::current_index(queue);
                         queue
                             .items
                             .iter()
                             .enumerate()
-                            .map(|(place, entry)| screens::Entry {
+                            .map(|(place, entry)| screens::Place {
                                 title: entry.title.clone(),
                                 subtitle: entry.subtitle.clone().filter(|sub| !sub.is_empty()),
                                 line: queue::line(entry),
