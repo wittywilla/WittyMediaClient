@@ -22,11 +22,12 @@ use crate::visualizer::{self, Show};
 mod pref;
 
 use crate::address;
-use crate::api::{Api, Loaded, PlaybackExtra, Refused, SignIn, Switch, Window};
+use crate::api::{Api, Left, Loaded, PlaybackExtra, Refused, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
+use crate::discover::{self, Browser, Rules};
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
@@ -35,10 +36,12 @@ use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
 use crate::router;
 use crate::screens::{
-    self, CANCEL, CHANGE_SERVER, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, FOR_EVERYONE, FOR_ME,
-    FORWARD, Field, HIDE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS,
-    SETTINGS, SHEET, SIZES, Tab, UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+    self, CANCEL, CHANGE_SERVER, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS,
+    FOR_EVERYONE, FOR_ME, FORWARD, FOUND, Field, HIDE, MANAGE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, REMOVE,
+    REMOVE_OLD, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIGN_OUT, SIZES, Tab,
+    UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
+use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::work::Work;
 
@@ -46,6 +49,8 @@ use crate::work::Work;
 pub const CORNER_VIEW: &str = "frame/corner/view";
 const ADDRESS: &str = "address";
 const NAME: &str = "name";
+/// Where this app keeps its own device settings among the modules'.
+const HERE: &str = "witty-client";
 const PASSWORD: &str = "password";
 /// The player's clock, and its controls going away.
 const TICK: Duration = Duration::from_secs(1);
@@ -71,7 +76,10 @@ enum Done {
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
-    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool),
+    /// Moving to another one also says whether leaving the account takes the parents' PIN.
+    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool, bool),
+    /// Signing out was tried on the server.
+    Left(Result<Left, String>),
     /// A profile was picked: the answer, and what to go back to if it isn't a yes.
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
@@ -152,6 +160,19 @@ enum Screen {
     Settings(Box<Form>),
     /// The app's own settings: the account, this device, and for an administrator the server's name and network.
     Preferences(Box<Preferences>),
+    /// The servers used before and those found on the network, to choose one from.
+    Servers(Choosing),
+}
+
+/// The list of servers, and how it is shown.
+#[derive(Default)]
+struct Choosing {
+    /// Each server used before has a button to remove it.
+    manage: bool,
+    /// How far the list is scrolled, as the last scene had it.
+    scrolled: Option<f32>,
+    /// The list was just opened, so there is no scene of it to read the scroll from.
+    fresh: bool,
 }
 
 /// What is asked of someone who picked a profile.
@@ -409,8 +430,17 @@ pub struct Client {
     show: Option<Show>,
     /// The profile this device last signed in as, where "Who's watching?" starts.
     last: Option<keep::Last>,
-    /// A server was used before, so the form offers to let go of it.
+    /// The account that is signed in is kept on this device, so leaving it takes the parents' PIN: the profiles offer
+    /// switching, and no signing out.
+    kept_on_device: bool,
+    /// A server was used before, so the form offers the list of them.
     used_before: bool,
+    /// The servers used before.
+    book: Book,
+    /// Asking the network for servers: only while the list of them is open.
+    browser: Option<Browser>,
+    /// Where servers are asked for, which only a test changes.
+    discovery: (std::net::SocketAddr, Rules),
 }
 
 impl Client {
@@ -421,7 +451,9 @@ impl Client {
         // The house theme, until the server sends its own.
         let page_theme = witty_screens::scene::Theme::sample();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
-        let folder_last = folder.as_deref().and_then(keep::last);
+        let book = folder.as_deref().map(Book::load).unwrap_or_default();
+        let folder_last =
+            folder.as_deref().zip(book.latest()).and_then(|(folder, latest)| keep::last(folder, &latest.url));
         let mut client = Self {
             theme: app_theme(&page_theme),
             page_theme,
@@ -468,6 +500,10 @@ impl Client {
             show: None,
             last: folder_last,
             used_before: false,
+            kept_on_device: false,
+            book,
+            browser: None,
+            discovery: (discover::GROUP, Rules::default()),
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -477,10 +513,101 @@ impl Client {
         // What's given wins over what's kept.
         if !client.password.is_empty() {
             client.sign_in();
-        } else if let Some(kept) = client.folder.as_deref().and_then(keep::load) {
-            client.resume(kept);
+        } else if let Some(latest) = client.book.latest().cloned() {
+            // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
+            match client.folder.as_deref().and_then(|folder| keep::load(folder, &latest.url)) {
+                Some(kept) => client.resume(kept),
+                None => {
+                    client.used_before = true;
+                    client.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
+                }
+            }
         }
         client
+    }
+
+    /// Looks for servers somewhere other than the network, which only a test has a use for.
+    #[doc(hidden)]
+    pub fn find_servers_at(&mut self, group: std::net::SocketAddr, rules: Rules) {
+        self.discovery = (group, rules);
+        self.browser = None;
+        self.browse();
+    }
+
+    /// The network is asked for servers while their list is on the screen, and not at any other time.
+    fn browse(&mut self) {
+        if !matches!(self.screen, Screen::Servers(_)) {
+            self.browser = None;
+        } else if self.browser.is_none() {
+            self.browser = Some(Browser::start(self.discovery.0, self.discovery.1, &self.waker));
+        }
+    }
+
+    /// The servers heard that aren't in the book already.
+    fn found_servers(&self) -> Vec<discover::Found> {
+        let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        heard
+            .into_iter()
+            .filter(|found| !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id))
+            .collect()
+    }
+
+    /// Where a server used before is now: where it was heard at, if that's elsewhere, or where it was.
+    fn address_of(&self, saved: &Saved) -> String {
+        let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        heard
+            .into_iter()
+            .find(|found| !saved.id.is_empty() && found.id == saved.id)
+            .map_or_else(|| saved.url.clone(), |found| found.url)
+    }
+
+    fn saved_first(&self) -> bool {
+        self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true)
+    }
+
+    /// How many servers a removal of those not reached for this many days takes.
+    fn unreached(&self, days: u64) -> usize {
+        self.book.unreached_count(now(), days)
+    }
+
+    /// Opens the list of servers.
+    fn choose_server(&mut self) {
+        self.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
+    }
+
+    /// Goes on with a server from the list: back in if its sign-in was kept, otherwise to asking who's watching.
+    fn use_server(&mut self, url: String) {
+        self.name.clear();
+        self.password.clear();
+        self.last = self.folder.as_deref().and_then(|folder| keep::last(folder, &url));
+        self.used_before = true;
+        match self.folder.as_deref().and_then(|folder| keep::load(folder, &url)) {
+            Some(kept) => self.resume(kept),
+            None => {
+                self.address = url;
+                self.sign_in();
+            }
+        }
+    }
+
+    /// Lets go of a server used before, and of everything kept for it.
+    fn forget_server(&mut self, saved: &Saved) {
+        self.book.remove(&saved.url);
+        if let Some(folder) = &self.folder {
+            keep::forget_server(folder, &saved.url);
+            self.book.save(folder);
+        }
+        if self.last.as_ref().is_some_and(|last| last.server == saved.url) {
+            self.last = None;
+        }
+    }
+
+    /// The server that is in use now, as far as it is known.
+    fn current_server(&self) -> Option<String> {
+        match &self.api {
+            Some(api) => Some(api.server().to_owned()),
+            None => address::normalise(&self.address).ok(),
+        }
     }
 
     /// Goes on with a sign-in kept from before, if the server still takes it.
@@ -556,8 +683,8 @@ impl Client {
     /// Goes back to signing in. Whoever's there keeps the address and name to start from.
     fn leave(&mut self, tell_server: bool, problem: Option<String>) {
         self.events = None;
-        if let Some(folder) = &self.folder {
-            keep::forget(folder);
+        if let (Some(folder), Some(server)) = (&self.folder, self.current_server()) {
+            keep::forget(folder, &server);
         }
         if let (Some(api), true) = (self.api.take(), tell_server) {
             self.work.start(move || {
@@ -595,6 +722,7 @@ impl Client {
             keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
         }
         self.used_before = true;
+        self.remember_server(&api);
         if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
             let last = keep::Last { server: api.server().to_owned(), name: name.to_owned() };
             keep::remember(folder, &last);
@@ -611,6 +739,19 @@ impl Client {
         let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
         self.push(opens.as_deref().unwrap_or("/"));
         self.screen = Screen::Loading;
+    }
+
+    /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
+    /// kept for a server this one took the place of goes.
+    fn remember_server(&mut self, api: &Api) {
+        let (id, name) = api.identity().cloned().unwrap_or_default();
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, last_seen: 0 }, now());
+        if let Some(folder) = &self.folder {
+            self.book.save(folder);
+            for old in gone.entries {
+                keep::forget_server(folder, &old.url);
+            }
+        }
     }
 
     /// Something every page may show has changed. The one on screen is asked for again now, the others when they're shown.
@@ -973,7 +1114,7 @@ impl Client {
             self.work.start(move || {
                 let api = Api::new(server);
                 let listed = api.check().and_then(|()| api.profiles());
-                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false)
+                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false, false)
             });
             return;
         }
@@ -992,8 +1133,26 @@ impl Client {
         }
         self.work.start(move || {
             let listed = api.profiles();
-            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true)
+            // Asked now, so the screen knows whether to offer signing out before anyone tries it.
+            let kept = api.kept_on_device();
+            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true, kept)
         });
+    }
+
+    /// Signs this device out, and forgets it here when the server has let it go.
+    fn ask_to_sign_out(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (true, None);
+        }
+        self.work.start(move || Done::Left(api.sign_out()));
+    }
+
+    /// A word on the list of profiles, which can be used again.
+    fn say_on_profiles(&mut self, words: &str) {
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (false, Some(words.to_owned()));
+        }
     }
 
     /// A profile of the list was picked: signed in with a tap, or asked for its password first.
@@ -1167,7 +1326,8 @@ impl Client {
             | Screen::Customise(_)
             | Screen::Settings(_)
             | Screen::Preferences(_)
-            | Screen::Who { .. } => {}
+            | Screen::Who { .. }
+            | Screen::Servers(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -1665,22 +1825,29 @@ impl Client {
                     .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
                 self.screen = Screen::Code { api, problem, busy: false };
             }
-            Done::Profiles(Ok((api, true, profiles)), switching) if !profiles.is_empty() => {
+            Done::Profiles(Ok((api, true, profiles)), switching, kept) if !profiles.is_empty() => {
                 self.password.clear();
+                self.kept_on_device = kept;
                 self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
             }
-            Done::Profiles(Ok(_), true) => {
+            Done::Profiles(Ok(_), true, _) => {
                 self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
             }
-            Done::Profiles(Ok(_), false) => {
+            Done::Profiles(Ok(_), false, _) => {
                 let words = "Type a name and password to sign in.";
                 self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
             }
             // Someone went back while the answer was on its way.
-            Done::Profiles(Err(_), true) => return,
-            Done::Profiles(Err(problem), false) => {
+            Done::Profiles(Err(_), true, _) => return,
+            Done::Profiles(Err(problem), false, _) => {
                 self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
+            Done::Left(Ok(Left::Done)) => self.leave(false, None),
+            Done::Left(Ok(Left::PinNeeded)) => {
+                self.kept_on_device = true;
+                self.say_on_profiles("Leaving this profile takes the parents' PIN. Switch to another profile instead.");
+            }
+            Done::Left(Err(problem)) => self.say_on_profiles(&problem),
             Done::Picked(Ok((api, Entered::Done)), picked) => {
                 log::info!("Signed in as a profile");
                 if picked.switching {
@@ -1997,6 +2164,7 @@ impl App for Client {
         let viewport = &adjusted;
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
+        self.browse();
         let shown = self.page_theme.clone();
         self.theme = app_theme(&shown);
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
@@ -2072,7 +2240,12 @@ impl App for Client {
                         last: last == Some(profile.name.as_str()),
                     })
                     .collect();
-                let page = screens::WhoPage { problem: problem.as_deref(), busy: *busy, switching: *switching };
+                let page = screens::WhoPage {
+                    problem: problem.as_deref(),
+                    busy: *busy,
+                    switching: *switching,
+                    sign_out: !self.kept_on_device,
+                };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::who(viewport, theme, text, &tiles, &page)
                 })
@@ -2097,6 +2270,46 @@ impl App for Client {
             Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
             }),
+            Screen::Servers(choosing) => {
+                // Where the list was scrolled to is only in the scene on the screen, and found servers come and go.
+                if let Some(before) = before
+                    && !std::mem::take(&mut choosing.fresh)
+                    && before.id == NodeId::of("Servers")
+                {
+                    choosing.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                let now = now();
+                let card = |saved: &Saved| screens::Card {
+                    name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
+                    line: Book::reached(saved, now),
+                    stale: Book::stale(saved, now),
+                };
+                let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+                let found: Vec<screens::Card> = heard
+                    .iter()
+                    .filter(|found| {
+                        !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id)
+                    })
+                    .map(|found| screens::Card { name: found.name.clone(), line: host_of(&found.url), stale: false })
+                    .collect();
+                let old: Vec<(u64, usize)> = servers::PERIODS
+                    .into_iter()
+                    .map(|days| (days, self.book.unreached_count(now, days)))
+                    .filter(|(_, count)| *count > 0)
+                    .collect();
+                let page = screens::Servers {
+                    saved: &used,
+                    found: &found,
+                    manage: choosing.manage,
+                    old: &old,
+                    saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
+                    scrolled: choosing.scrolled,
+                };
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::servers(viewport, theme, text, &page)
+                })
+            }
             Screen::Customise(view) => {
                 // Where the list was scrolled to is only in the scene on the screen.
                 if let Some(before) = before
@@ -2321,11 +2534,47 @@ impl App for Client {
             Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
             Action::App(PASSWORD) => self.sign_in(),
             Action::App(ENTER) => self.enter_secret(),
-            Action::App(CHANGE_SERVER) => {
+            Action::App(CHANGE_SERVER) => self.choose_server(),
+            Action::App(SIGN_OUT) => self.ask_to_sign_out(),
+            Action::App(ENTER_ADDRESS) => {
                 (self.address, self.name) = (String::new(), String::new());
                 self.password.clear();
-                self.used_before = false;
                 self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(MANAGE) => {
+                if let Screen::Servers(choosing) = &mut self.screen {
+                    choosing.manage = !choosing.manage;
+                }
+            }
+            Action::App(SAVED_FIRST) => {
+                let first = !self.saved_first();
+                self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
+            }
+            Action::App(name) if name.starts_with(REMOVE_OLD) => {
+                let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
+                if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
+                    for saved in self.book.remove_unreached(now(), days) {
+                        self.forget_server(&saved);
+                    }
+                }
+            }
+            Action::App(name) if name.starts_with(REMOVE) => {
+                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.forget_server(&saved);
+                }
+            }
+            Action::App(name) if name.starts_with(SAVED) => {
+                let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.use_server(self.address_of(&saved));
+                }
+            }
+            Action::App(name) if name.starts_with(FOUND) => {
+                let at = screens::numbered_by(name, FOUND).unwrap_or(usize::MAX);
+                if let Some(found) = self.found_servers().get(at) {
+                    self.use_server(found.url.clone());
+                }
             }
             Action::App(OTHER) => {
                 self.name.clear();
@@ -2336,6 +2585,7 @@ impl App for Client {
             }
             Action::App(other) => log::error!("Nothing does {other}"),
         }
+        self.browse();
         ask.refresh();
     }
 
@@ -2400,6 +2650,7 @@ impl App for Client {
             }
             _ => return false,
         }
+        self.browse();
         ask.refresh();
         true
     }
@@ -2412,7 +2663,7 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
             Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) => true,
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
@@ -2426,6 +2677,11 @@ impl App for Client {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
+        // A server that was heard, or let go of, changes the list.
+        if matches!(self.screen, Screen::Servers(_)) {
+            ask.refresh();
+        }
+        self.browse();
         while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
             match heard {
                 Heard::Changed => self.changed(),
@@ -2491,6 +2747,18 @@ impl App for Client {
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()
     }
+}
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
+}
+
+/// An address as a person reads it: without the scheme.
+fn host_of(url: &str) -> String {
+    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
 }
 
 #[cfg(test)]

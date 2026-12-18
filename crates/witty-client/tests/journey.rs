@@ -243,7 +243,11 @@ impl Person {
         let waker = Waker::new(move || {
             let _ = wake.send(());
         });
-        (Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.to_path_buf())), woken, player)
+        let mut client = Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.to_path_buf()));
+        // Nothing here asks the real network for servers: what is asked goes where nothing listens.
+        client
+            .find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules { quiet: true, ..Default::default() });
+        (client, woken, player)
     }
 
     /// Closes the app and opens it again, with the same folder.
@@ -277,6 +281,7 @@ impl Person {
         let address = self.address();
         let tap = matches!(name, KIDS | GUEST);
         let (name, password) = real().map_or((name, if tap { "" } else { PASSWORD }), |real| real.account(name));
+        self.at_the_form();
         self.type_in("Server address", &address);
         self.type_in("Name", name);
         // A profile with no password signs in with a tap: nothing is typed for it.
@@ -422,14 +427,14 @@ fn a_wrong_address_says_so() {
 }
 
 fn asks_to_sign_in(scene: &Scene) -> bool {
-    words(scene).contains(&"Server address")
+    words(scene).contains(&"Server address") || words(scene).contains(&"Enter an address")
 }
 
 #[test]
 fn the_sign_in_is_kept_between_starts() {
     let mut sam = Person::new();
     sam.signs_in();
-    assert!(sam.folder.join("sign-in.json").exists());
+    assert!(sam.kept());
 
     // The same folder: no typing, no password.
     sam.restart();
@@ -446,7 +451,7 @@ fn the_sign_in_is_kept_between_starts() {
     if sam.mock.is_some() {
         sam.waits_for("told", |sam| sam.saw("DELETE /api/v2/sessions/current"));
     }
-    assert!(!sam.folder.join("sign-in.json").exists());
+    assert!(!sam.kept());
     sam.restart();
     assert!(asks_to_sign_in(&sam.scene));
 }
@@ -459,7 +464,7 @@ fn a_kept_sign_in_the_server_ended_is_forgotten() {
     sam.server().revoke();
     sam.restart();
     sam.until("the sign-in screen", |scene| words(scene).contains(&"You were signed out. Sign in again."));
-    assert!(!sam.folder.join("sign-in.json").exists());
+    assert!(!sam.kept());
 }
 
 #[test]
@@ -776,7 +781,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
         kept.contains(r#""audio":"fr""#) && kept.contains(r#""language":"de""#) && kept.contains(r#""speed":1.5"#),
         "{kept}"
     );
-    assert!(sam.folder.join("sign-in.json").exists());
+    assert!(sam.kept());
 
     // Untouched, the controls go away by themselves, and nothing wakes the app for a few seconds after that.
     let before = Instant::now();
@@ -1081,7 +1086,12 @@ fn an_administrator_arranges_a_page_for_everyone_and_puts_it_back() {
 
 /// What the server answers to a call made without the app: the status and the problem's code.
 fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> (u16, String) {
-    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    // A call that gets no answer fails in seconds, with the call in the message, and never waits for ever.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into();
     let url = format!("{server}{path}");
     let mut request = ureq::http::Request::builder().method(method).uri(url);
     if let Some(token) = token {
@@ -1091,7 +1101,7 @@ fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Optio
         Some(body) => agent.run(request.body(body.to_string()).unwrap()),
         None => agent.run(request.body(String::new()).unwrap()),
     };
-    let mut answer = answer.unwrap();
+    let mut answer = answer.unwrap_or_else(|error| panic!("{method} {path} got no answer in 15 seconds: {error}"));
     let text = answer.body_mut().read_to_string().unwrap_or_default();
     (answer.status().as_u16(), text)
 }
@@ -2006,7 +2016,7 @@ fn each_account_signs_in_and_sees_its_home() {
         person.signs_in_as(name);
         person.until("Home", home);
         assert!(!asks_to_sign_in(&person.scene), "{name}");
-        assert!(person.folder.join("sign-in.json").exists(), "{name}: the sign-in is kept");
+        assert!(person.kept(), "{name}: the sign-in is kept");
         // Only the administrator is offered arranging a page for everyone.
         customising(&mut person);
         assert_eq!(words(&person.scene).contains(&"For everyone"), name == NAME, "{name}");
@@ -2025,7 +2035,7 @@ fn a_wrong_password_says_so_and_keeps_nothing() {
     // A problem is said, in the server's words, and the form is there to try again.
     sam.until("what's wrong", |scene| words(scene).len() > before && asks_to_sign_in(scene));
     assert!(!home(&sam.scene));
-    assert!(!sam.folder.join("sign-in.json").exists());
+    assert!(!sam.kept());
 }
 
 #[test]
@@ -2128,6 +2138,7 @@ impl Person {
     /// Gives only the address, and waits for the profiles to be listed. `false` when this server lists none here.
     fn asks_who(&mut self) -> bool {
         let address = self.address();
+        self.at_the_form();
         self.type_in("Server address", &address);
         self.press("Sign in");
         self.until("the profiles, or a word about them", |scene| {
@@ -2156,8 +2167,30 @@ impl Person {
         }
     }
 
+    /// A device that has used a server before starts at the list of servers: the form is one press away.
+    fn at_the_form(&mut self) {
+        if words(&self.scene).contains(&"Enter an address") {
+            self.press("Enter an address");
+        }
+    }
+
+    /// The sign-ins kept, each in the folder of its own server.
+    fn kept_files(&self) -> Vec<PathBuf> {
+        let Ok(servers) = std::fs::read_dir(self.folder.join("servers")) else { return Vec::new() };
+        servers
+            .filter_map(Result::ok)
+            .map(|server| server.path().join("sign-in.json"))
+            .filter(|file| file.exists())
+            .collect()
+    }
+
+    /// Whether a sign-in is kept.
+    fn kept(&self) -> bool {
+        !self.kept_files().is_empty()
+    }
+
     fn kept_name(&self) -> String {
-        let kept = std::fs::read_to_string(self.folder.join("sign-in.json")).unwrap_or_default();
+        let kept = self.kept_files().first().map(std::fs::read_to_string).and_then(Result::ok).unwrap_or_default();
         serde_json::from_str::<serde_json::Value>(&kept)
             .ok()
             .and_then(|kept| kept["name"].as_str().map(str::to_owned))
@@ -2184,7 +2217,7 @@ fn a_profile_with_a_password_is_not_signed_in_with_a_tap() {
     sam.press("Sign in");
     sam.until("what's wrong", |scene| asks_to_sign_in(scene) && words(scene).len() > 6);
     assert!(!home(&sam.scene));
-    assert!(!sam.folder.join("sign-in.json").exists());
+    assert!(!sam.kept());
 }
 
 #[test]
@@ -2301,6 +2334,70 @@ fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks
     assert!(kit.asked("POST /api/v2/sessions/switch") >= 2);
 }
 
+/// Signs in as an account and opens the profiles from the frame's button.
+fn opens_the_profiles(name: &str) -> Person {
+    let mut person = Person::framed(DESKTOP, "classic");
+    person.app.sign_out();
+    person.restart();
+    person.server().kids_pin(name == KIDS);
+    person.signs_in_as(name);
+    person.until("Home", home);
+    assert!(person.waits_for_the_menu(), "the made-up menu is drawn");
+    person.press("Profiles");
+    person.until("the profiles", |scene| words(scene).contains(&WHO));
+    person
+}
+
+#[test]
+fn a_profile_kept_on_its_device_offers_switching_and_no_signing_out() {
+    mock_only!();
+    let mut kit = opens_the_profiles(KIDS);
+    assert!(kit.saw("GET /api/v2/accounts/made-up-Kit/limits"), "asked up front, not when a switch failed");
+    assert!(!words(&kit.scene).contains(&"Sign out"), "{:?}", words(&kit.scene));
+    // Switching is what it offers, with the parents' PIN; a wrong one asks again.
+    kit.picks(GUEST);
+    kit.until("the PIN", |scene| words(scene).contains(&"Leaving this profile takes a parent's PIN"));
+    kit.type_in("Parents' PIN", "0000");
+    kit.press("Continue");
+    kit.until("it's wrong", |scene| words(scene).contains(&"That PIN isn't right."));
+    assert!(kit.kept(), "still signed in as the kids profile");
+    // Only the sign-out that set the test up.
+    assert_eq!(kit.asked("DELETE /api/v2/sessions/current"), 1);
+}
+
+#[test]
+fn a_profile_that_is_not_kept_on_its_device_can_sign_out_from_the_profiles() {
+    mock_only!();
+    let mut sam = opens_the_profiles(NAME);
+    let before = sam.asked("DELETE /api/v2/sessions/current");
+    sam.press("Sign out");
+    sam.until("the sign-in screen", asks_to_sign_in);
+    assert!(!sam.kept());
+    assert_eq!(sam.asked("DELETE /api/v2/sessions/current"), before + 1);
+}
+
+#[test]
+fn the_server_refusing_a_sign_out_that_the_limits_allowed_is_told_as_switching() {
+    mock_only!();
+    let mut kit = Person::framed(DESKTOP, "classic");
+    kit.app.sign_out();
+    kit.restart();
+    kit.server().kids_pin(true);
+    // The limits are out of date: they don't say the profile is kept on its device.
+    kit.server().limits_stale(true);
+    kit.signs_in_as(KIDS);
+    kit.until("Home", home);
+    assert!(kit.waits_for_the_menu());
+    kit.press("Profiles");
+    kit.until("the profiles", |scene| words(scene).contains(&WHO));
+    kit.press("Sign out");
+    kit.until("the word on it", |scene| {
+        words(scene).iter().any(|said| said.starts_with("Leaving this profile takes the parents' PIN"))
+    });
+    assert!(!words(&kit.scene).contains(&"Sign out"), "not offered again");
+    assert!(kit.kept(), "still signed in");
+}
+
 #[test]
 fn a_server_that_lists_no_profiles_says_to_type_a_name() {
     mock_only!();
@@ -2374,33 +2471,186 @@ fn the_profile_this_device_last_used_has_focus_first_and_a_password_has_a_padloc
     assert!(at.is_some_and(|at| at.label.starts_with(&called(KIDS))), "focus starts on the last profile");
 }
 
+fn field_value(person: &Person, label: &str) -> String {
+    person
+        .scene
+        .nodes
+        .iter()
+        .find_map(|node| {
+            node.access.as_ref().filter(|a| a.role == Role::TextField && a.label == label).map(|a| a.value.clone())
+        })
+        .flatten()
+        .unwrap_or_default()
+}
+
+/// Uses the thing a scene has under this name, as a tap on it would.
+fn use_key(person: &mut Person, key: &str) {
+    let node =
+        person.scene.node(NodeId::of(key)).unwrap_or_else(|| panic!("no {key} among {:?}", words(&person.scene)));
+    let action = node.action.clone().unwrap_or_else(|| panic!("{key} does nothing"));
+    person.app.act(action, &mut Ask::default());
+    person.look();
+}
+
 #[test]
-fn change_server_lets_go_of_the_address_from_the_form_and_from_the_profiles() {
+fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
     let mut sam = Person::new();
     sam.signs_in_as(KIDS);
     sam.until("Home", home);
     sam.app.sign_out();
     sam.look();
-    // A server that was used is offered to be let go of.
+    // The form offers the servers used before.
     assert!(asks_to_sign_in(&sam.scene));
     sam.press("Change server");
-    let value = |sam: &Person, label: &str| {
-        sam.scene.nodes.iter().find_map(|node| {
-            node.access.as_ref().filter(|a| a.role == Role::TextField && a.label == label).map(|a| a.value.clone())
-        })
-    };
-    assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
-    assert!(!words(&sam.scene).contains(&"Change server"), "nothing to let go of now");
+    assert!(words(&sam.scene).contains(&"Choose a server"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Used before"));
+    // Back is the form again, as it was.
+    sam.app.event(Event::Back, &mut Ask::default());
+    sam.look();
+    assert!(words(&sam.scene).contains(&"Server address"));
+    sam.press("Change server");
+    sam.press("Enter an address");
+    assert_eq!(field_value(&sam, "Server address"), "");
 
-    // And from the list of profiles.
+    // From the profiles, too.
     sam.restart();
     if !sam.asks_who() {
         eprintln!("skipped: this server lists no profiles here");
         return;
     }
     sam.press("Change server");
-    assert!(asks_to_sign_in(&sam.scene));
-    assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
+    assert!(words(&sam.scene).contains(&"Choose a server"));
+}
+
+#[test]
+fn a_server_used_before_is_listed_and_chosen_again() {
+    let mut sam = Person::new();
+    sam.signs_in_as(KIDS);
+    sam.until("Home", home);
+    sam.app.sign_out();
+    // The next start is at the list, with the server in it, and its sign-in apart in a folder of its own.
+    sam.restart();
+    assert!(words(&sam.scene).contains(&"Choose a server"), "{:?}", words(&sam.scene));
+    let card = sam.scene.node(NodeId::of("server/0")).and_then(|node| node.access.clone());
+    assert!(card.is_some_and(|card| card.label.ends_with("Reached today")), "{:?}", words(&sam.scene));
+    use_key(&mut sam, "server/0");
+    // No sign-in was kept, so it's who's watching, on that server.
+    sam.until("the profiles, or a word about them", |scene| {
+        words(scene).contains(&WHO) || words(scene).contains(&"Type a name and password to sign in.")
+    });
+    if words(&sam.scene).contains(&WHO) {
+        sam.picks(KIDS);
+        sam.until("Home", home);
+    }
+}
+
+#[test]
+fn removing_a_server_forgets_what_was_kept_for_it() {
+    let mut sam = Person::new();
+    sam.signs_in_as(KIDS);
+    sam.until("Home", home);
+    assert_eq!(sam.kept_files().len(), 1, "one server, one folder");
+    sam.app.sign_out();
+    sam.restart();
+    assert!(words(&sam.scene).contains(&"Choose a server"));
+    sam.press("Remove servers");
+    use_key(&mut sam, "remove/0");
+    assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
+    assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
+    // Nothing is left to go to but typing an address.
+    sam.restart();
+    assert!(words(&sam.scene).contains(&"Server address"));
+}
+
+#[test]
+fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in_as(KIDS);
+    sam.until("Home", home);
+    sam.app.sign_out();
+    sam.restart();
+    sam.look();
+    sam.press("Saved servers first: on");
+    assert!(words(&sam.scene).contains(&"Saved servers first: off"));
+    let kept = std::fs::read_to_string(sam.folder.join("device.json")).unwrap();
+    assert!(kept.contains("saved-first"), "{kept}");
+    sam.restart();
+    assert!(words(&sam.scene).contains(&"Saved servers first: off"));
+}
+
+/// Answers the question for servers the way a server on the network does, with one made-up server. Where it listens
+/// stands in for the network's own group, so no test touches the real network. Returns where it listens and how many
+/// questions it has had.
+#[cfg(not(target_vendor = "apple"))]
+fn announcer(url: String, name: &'static str) -> (std::net::SocketAddr, std::sync::Arc<AtomicU32>) {
+    use std::net::UdpSocket;
+    let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let at = socket.local_addr().unwrap();
+    let port: u16 = url.rsplit(':').next().unwrap().parse().unwrap();
+    let text = [format!("id={}", "ab".repeat(16)), format!("name={name}"), "tls=0".to_owned()];
+    let asked = std::sync::Arc::new(AtomicU32::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        let mut packet = [0_u8; 1500];
+        socket.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        while let Ok((length, from)) = socket.recv_from(&mut packet) {
+            // A question from the app, not an empty one that wakes it.
+            if length > 12 {
+                count.fetch_add(1, Ordering::Relaxed);
+                let text: Vec<&str> = text.iter().map(String::as_str).collect();
+                let answer = witty_client::announcement(
+                    &format!("{name} (abab)"),
+                    &text,
+                    port,
+                    "wms-abababab.local",
+                    [127, 0, 0, 1],
+                );
+                let _ = socket.send_to(&answer, from);
+            }
+        }
+    });
+    (at, asked)
+}
+
+// Apple systems find servers through the system's own DNS-SD, which a test can't stand in for.
+#[cfg(not(target_vendor = "apple"))]
+#[test]
+fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
+    mock_only!();
+    let mut sam = Person::new();
+    let (group, asked) = announcer(sam.server().url(), "Den");
+    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true, quiet: false });
+    // Nothing asks the network until the list of servers is open.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
+    sam.press("Find servers");
+    sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on your network"));
+    assert!(
+        sam.scene
+            .node(NodeId::of("found/0"))
+            .and_then(|node| node.access.clone())
+            .is_some_and(|a| a.label.starts_with("Den"))
+    );
+    assert!(asked.load(Ordering::Relaxed) >= 1);
+    // Leaving the list stops the asking.
+    sam.app.event(Event::Back, &mut Ask::default());
+    sam.look();
+    std::thread::sleep(Duration::from_millis(200));
+    let then = asked.load(Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(asked.load(Ordering::Relaxed), then);
+    // And choosing it signs in there: it's who's watching.
+    sam.press("Find servers");
+    sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
+    use_key(&mut sam, "found/0");
+    sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    sam.picks(KIDS);
+    sam.until("Home", home);
+    // It is now one used before.
+    sam.app.sign_out();
+    sam.restart();
+    assert!(sam.scene.node(NodeId::of("server/0")).is_some());
 }
 
 // A button's command goes to the server, which knows every op: the app has no table of them.

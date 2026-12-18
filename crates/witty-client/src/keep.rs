@@ -38,15 +38,24 @@ pub fn folder() -> Option<PathBuf> {
     found.filter(|folder| folder.is_absolute()).map(|folder| folder.join(FOLDER))
 }
 
-/// What was kept, if anything readable was.
-pub fn load(folder: &Path) -> Option<Kept> {
-    let bytes = std::fs::read(folder.join(FILE)).ok()?;
+/// Where what is kept for one server lives: a folder of its own, named by the server's address.
+pub fn server_folder(folder: &Path, server: &str) -> PathBuf {
+    // FNV-1a: the same name for the same address in every run, and nothing a person typed in a path.
+    let hash = server
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
+    folder.join("servers").join(format!("{hash:016x}"))
+}
+
+/// What was kept for this server, if anything readable was.
+pub fn load(folder: &Path, server: &str) -> Option<Kept> {
+    let bytes = std::fs::read(server_folder(folder, server).join(FILE)).ok()?;
     serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()
 }
 
 /// Keeps it, for only its owner to read where the system has owners.
 pub fn save(folder: &Path, kept: &Kept) {
-    if let Err(error) = write(folder, kept) {
+    if let Err(error) = write(&server_folder(folder, &kept.server), kept) {
         log::warn!("The sign-in wasn't kept: {error}");
     }
 }
@@ -67,7 +76,7 @@ fn write(folder: &Path, kept: &Kept) -> std::io::Result<()> {
 
 const LAST: &str = "last-profile.json";
 
-/// The profile this device last signed in as, and on which server. Signing out leaves it: it's where "Who's watching?"
+/// The profile this device last signed in as on a server. Signing out leaves it: it's where "Who's watching?"
 /// starts.
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct Last {
@@ -75,26 +84,36 @@ pub struct Last {
     pub name: String,
 }
 
-pub fn last(folder: &Path) -> Option<Last> {
-    serde_json::from_slice(&std::fs::read(folder.join(LAST)).ok()?).ok()
+pub fn last(folder: &Path, server: &str) -> Option<Last> {
+    serde_json::from_slice(&std::fs::read(server_folder(folder, server).join(LAST)).ok()?).ok()
 }
 
 pub fn remember(folder: &Path, last: &Last) {
+    let at = server_folder(folder, &last.server);
     let write = || -> std::io::Result<()> {
-        std::fs::create_dir_all(folder)?;
-        std::fs::write(folder.join(LAST), serde_json::to_vec(last)?)
+        std::fs::create_dir_all(&at)?;
+        std::fs::write(at.join(LAST), serde_json::to_vec(last)?)
     };
     if let Err(error) = write() {
         log::warn!("The profile wasn't remembered: {error}");
     }
 }
 
-/// Forgets it.
-pub fn forget(folder: &Path) {
-    match std::fs::remove_file(folder.join(FILE)) {
+/// Forgets the sign-in kept for a server.
+pub fn forget(folder: &Path, server: &str) {
+    match std::fs::remove_file(server_folder(folder, server).join(FILE)) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => log::warn!("The kept sign-in wasn't deleted: {error}"),
+    }
+}
+
+/// Forgets everything kept for a server: its sign-in and its last profile.
+pub fn forget_server(folder: &Path, server: &str) {
+    if let Err(error) = std::fs::remove_dir_all(server_folder(folder, server))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        log::warn!("What was kept for a server wasn't deleted: {error}");
     }
 }
 
@@ -107,15 +126,18 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("witty-keep-test-{}", std::process::id()));
         let kept = Kept { server: "http://made-up".into(), name: "Sam".into(), token: "made-up-token".into() };
         save(&folder, &kept);
-        assert_eq!(load(&folder), Some(kept));
+        assert_eq!(load(&folder, "http://made-up"), Some(kept));
+        // Another server's is its own.
+        assert_eq!(load(&folder, "http://another"), None);
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(folder.join(FILE)).unwrap().permissions().mode();
+            let mode =
+                std::fs::metadata(server_folder(&folder, "http://made-up").join(FILE)).unwrap().permissions().mode();
             assert_eq!(mode & 0o077, 0, "others can read it");
         }
-        forget(&folder);
-        assert_eq!(load(&folder), None);
+        forget(&folder, "http://made-up");
+        assert_eq!(load(&folder, "http://made-up"), None);
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

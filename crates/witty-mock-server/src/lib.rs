@@ -73,6 +73,8 @@ struct State {
     profiles_hidden: AtomicBool,
     /// Once set, leaving the kids profile takes the parents' PIN.
     kids_pin: AtomicBool,
+    /// Once set, the limits don't say the kids profile is kept on its device, though it is.
+    limits_stale: AtomicBool,
 }
 
 impl State {
@@ -281,8 +283,9 @@ struct Live {
     address: SocketAddr,
 }
 
-/// Four threads that answer what comes to a listener. A restart to another port moves them to a new listener, and the old
-/// one stops.
+/// One thread takes the requests that come to a listener, and each is answered on a thread of its own: a request that
+/// never finishes (a body that doesn't come, a stream) holds only its own thread, and can't leave the rest unanswered.
+/// A restart to another port moves the taking to a new listener, and the old one stops.
 fn serve(
     server: Arc<Server>,
     live: &Arc<Mutex<Live>>,
@@ -290,33 +293,28 @@ fn serve(
     film: &Arc<Option<Vec<u8>>>,
     state: &Arc<State>,
 ) {
-    // A player keeps one connection open while the app asks for other things.
-    for _ in 0..4 {
-        let (server, live, seen, film, state) =
-            (server.clone(), live.clone(), seen.clone(), film.clone(), state.clone());
-        std::thread::spawn(move || {
-            while let Ok(request) = server.recv() {
-                seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
+    let (live, seen, film, state) = (live.clone(), seen.clone(), film.clone(), state.clone());
+    std::thread::spawn(move || {
+        while let Ok(request) = server.recv() {
+            seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
+            let (taken, live, seen, film, state) = (server.clone(), live.clone(), seen.clone(), film.clone(), state.clone());
+            std::thread::spawn(move || {
                 answer(request, film.as_deref(), &state);
                 let moved = state.kept.restart_to.lock().unwrap().take();
-                if let Some(port) = moved {
-                    let mut now = live.lock().unwrap();
-                    let at = SocketAddr::new(now.address.ip(), port);
-                    if let Ok(next) = Server::http(at) {
-                        let next = Arc::new(next);
-                        state.kept.listening(port);
-                        *now = Live { server: next.clone(), address: at };
-                        drop(now);
-                        serve(next, &live, &seen, &film, &state);
-                        for _ in 0..4 {
-                            server.unblock();
-                        }
-                        return;
-                    }
+                let Some(port) = moved else { return };
+                let mut now = live.lock().unwrap();
+                let at = SocketAddr::new(now.address.ip(), port);
+                if let Ok(next) = Server::http(at) {
+                    let next = Arc::new(next);
+                    state.kept.listening(port);
+                    *now = Live { server: next.clone(), address: at };
+                    drop(now);
+                    serve(next, &live, &seen, &film, &state);
+                    taken.unblock();
                 }
-            }
-        });
-    }
+            });
+        }
+    });
 }
 
 impl Mock {
@@ -401,6 +399,11 @@ impl Mock {
     /// Makes leaving the kids profile take the parents' PIN.
     pub fn kids_pin(&self, wanted: bool) {
         self.state.kids_pin.store(wanted, Ordering::Relaxed);
+    }
+
+    /// Makes what the limits say about the kids profile out of date, so that only signing out finds out.
+    pub fn limits_stale(&self, wanted: bool) {
+        self.state.limits_stale.store(wanted, Ordering::Relaxed);
     }
 
     /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
@@ -701,7 +704,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             let pin = asked["parentsPin"].as_str();
             if me == KIDS && state.kids_pin.load(Ordering::Relaxed) && pin != Some(PIN) && asked["password"] != PASSWORD
             {
-                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parent-pin",
+                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parents_pin",
                     "detail": "Leaving this profile takes the parents' PIN."});
                 return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
             }
@@ -725,7 +728,22 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
         }
         "/api/v2/events" => stream(request, state),
-        "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
+        // An account kept on its device can't be signed out of without the parents' PIN.
+        "/api/v2/sessions/current" if *request.method() == Method::Delete => {
+            if me == KIDS && state.kids_pin.load(Ordering::Relaxed) {
+                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parents_pin",
+                    "detail": "Leaving this profile takes the parents' PIN."});
+                return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
+            }
+            reply(request, 204, "", Vec::new());
+        }
+        // What an account is limited to: only whether it is kept on its device, which the kids profile is once a
+        // parents' PIN is set. A test can make the answer out of date.
+        _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
+            let kept =
+                me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
+            say(request, 200, &json!({"keptOnDevice": kept}));
+        }
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
             let asked: Value = body(&mut request, state);
             let screen = path.rsplit('/').next().unwrap_or_default();
