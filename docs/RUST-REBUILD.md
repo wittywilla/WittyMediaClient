@@ -178,8 +178,8 @@ casting) through our own player API. Until it replaces them, the table below des
 set by the coordinator:
 
 1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
-   `--enable-nonfree`), and the build checks it. **Nothing ships to a store** until the owner settles the app-store licence
-   exception.
+   `--enable-nonfree`), and the build checks it. Where FFmpeg is linked statically (iOS and tvOS), each release also ships
+   what the LGPL asks for relinking: the app's object files, or a documented way to rebuild it against another FFmpeg.
 2. **Only what is used.** The build enables only the decoders and demuxers the app needs, and CI prints a size line per
    platform so growth is seen.
 3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
@@ -736,9 +736,10 @@ No logic lives there. A shim passes a call on, and is too thin to need its own t
 **Will stores take it?** Apps that draw their own UI are accepted by both big stores, many games and well-known apps among
 them. What reviewers check is that system behaviour is kept: the back gesture, text entry, accessibility, the safe area.
 
-**The licence needs a decision.** The client is GPL-3.0. The App Store's terms are widely read as incompatible with the GPL
-unless the copyright holder allows it. The owner can add an additional permission for app stores, which is
-[a decision below](#decisions-for-the-owner). FFmpeg and libmpv are built in their LGPL form, as separate libraries.
+**The licence: decided (2026-12-18).** The client is GPL-3.0, and the App Store's terms are widely read as incompatible
+with the GPL unless the copyright holder allows it. The owner has allowed it: `LICENSE` ends with an additional permission
+under GPL-3.0 section 7 to convey the app through app stores whose terms add restrictions, as long as the Corresponding
+Source stays available. It covers only our own code; FFmpeg keeps its LGPL terms (see the playback conditions above).
 
 ## Testing and CI
 
@@ -844,10 +845,10 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 1. **The toolkit: our own thin shell** on winit, Vello, Parley and AccessKit. *Recommended.* The alternative is Slint,
    which has ready-made widgets, but we found no Apple TV support and it would lay pages out a second time.
-2. **Two playback engines** behind one interface. *Recommended.* The alternative, libmpv alone, is simpler but loses Dolby
-   Vision and AirPlay.
-3. **An App Store permission added to the GPL** for this client. *Recommended*, and needed before an App Store release.
-   Anyone who has contributed code has to agree.
+2. **Playback engine: decided (2026-12-18).** One engine everywhere: WittyMediaPlayer's `wmp-media`, shared with the
+   player module, in place of the two-engine plan. See "Playback" above for the conditions.
+3. **App Store permission: decided (2026-12-18).** Added to `LICENSE` as a GPL-3.0 section 7 additional permission, by
+   the owner as copyright holder.
 4. **Apple minimum: iOS and tvOS 16.** Android stays at 6. Older Apple devices would keep the browser.
 5. **A Windows code-signing certificate.** A purchase. Without it, Windows warns people about the installer.
 6. **Apple Vision Pro:** left out of 0.10.0-alpha, as it wasn't in the list. The stack compiles for similar targets, so it
