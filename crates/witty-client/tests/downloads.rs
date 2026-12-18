@@ -68,6 +68,14 @@ impl Player for Silent {
     }
 }
 
+const DESKTOP: Viewport = Viewport {
+    size: (1280.0, 800.0),
+    scale: 1.0,
+    insets: Insets { top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 },
+    tv: false,
+    comfort: witty_shell::Comfort::USUAL,
+};
+
 const VIEW: Viewport = Viewport {
     size: (393.0, 852.0),
     scale: 1.0,
@@ -83,6 +91,7 @@ struct Person {
     woken: Receiver<()>,
     text: Text,
     scene: Scene,
+    view: Viewport,
     folder: PathBuf,
 }
 
@@ -117,7 +126,7 @@ impl Person {
         let mut text = Text::default();
         let mut app = app;
         let scene = app.scene(&VIEW, None, &mut text);
-        Self { app, mock: Some(mock), player, woken, text, scene, folder }
+        Self { app, mock: Some(mock), player, woken, text, scene, view: VIEW, folder }
     }
 
     fn open(folder: &std::path::Path) -> (Client, Receiver<()>, Silent) {
@@ -135,11 +144,11 @@ impl Person {
 
     fn restart(&mut self) {
         (self.app, self.woken, self.player) = Self::open(&self.folder);
-        self.scene = self.app.scene(&VIEW, None, &mut self.text);
+        self.scene = self.app.scene(&self.view, None, &mut self.text);
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&VIEW, Some(&self.scene), &mut self.text);
+        self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
     }
 
     fn until(&mut self, what: &str, there: impl Fn(&Scene) -> bool) {
@@ -369,4 +378,18 @@ fn reachable(scene: &Scene) {
             assert!(node.focus.is_some(), "{:?} does something and can't be reached by the keys", node.id);
         }
     }
+}
+
+#[test]
+fn the_servers_menu_entry_opens_the_list() {
+    let mut sam = Person::new();
+    sam.view = DESKTOP;
+    sam.mock().look("classic");
+    sam.mock().downloads_in_menu(true);
+    sam.signs_in();
+    sam.until("the menu", |scene| has(scene, "Downloads"));
+    sam.press("Downloads");
+    sam.until("the list", |scene| drawn(scene, "Nothing is kept on this device yet"));
+    sam.press("Back");
+    sam.until("Home again", home);
 }

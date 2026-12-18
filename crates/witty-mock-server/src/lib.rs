@@ -81,6 +81,8 @@ struct State {
     licence_secs: AtomicU64,
     /// Titles the server takes back.
     taken_back: Mutex<Vec<String>>,
+    /// Once set, the menu has an entry for the Downloads screen.
+    menu_downloads: AtomicBool,
 }
 
 impl State {
@@ -151,8 +153,6 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
             library(2, "Shows", "show"),
             {"id": "search", "label": "Search", "icon": "search", "kind": "page", "route": "/search",
                 "placement": "primary", "page": "search"},
-            {"id": "downloads", "label": "Downloads", "icon": "download", "kind": "native", "route": "/downloads",
-                "placement": "end", "screen": "downloads"},
             {"id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "route": "/settings",
                 "placement": "end", "screen": "settings"},
             {"id": "profiles", "label": "Profiles", "icon": "profile", "kind": "native", "route": "/profiles",
@@ -377,6 +377,11 @@ impl Mock {
     /// Makes leaving the kids profile take the parents' PIN.
     pub fn kids_pin(&self, wanted: bool) {
         self.state.kids_pin.store(wanted, Ordering::Relaxed);
+    }
+
+    /// Puts the Downloads screen in the menu, or takes it out again. Say `send("me")` for apps to ask again.
+    pub fn downloads_in_menu(&self, on: bool) {
+        self.state.menu_downloads.store(on, Ordering::Relaxed);
     }
 
     /// Makes the calls for keeping titles on a device answer 501, or stop doing so.
@@ -688,9 +693,18 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             let look = state.look.lock().unwrap().clone();
             match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
-                Some(menu) if state.dock_side.load(Ordering::Relaxed) => {
+                Some(menu)
+                    if state.dock_side.load(Ordering::Relaxed) || state.menu_downloads.load(Ordering::Relaxed) =>
+                {
                     let mut menu: Value = serde_json::from_slice(&menu).unwrap_or_default();
-                    dock_to_side(&mut menu["shell"]);
+                    if state.dock_side.load(Ordering::Relaxed) {
+                        dock_to_side(&mut menu["shell"]);
+                    }
+                    if state.menu_downloads.load(Ordering::Relaxed) {
+                        let entry = json!({"id": "downloads", "label": "Downloads", "icon": "download", "kind": "native",
+                            "route": "/downloads", "placement": "end", "screen": "downloads"});
+                        menu["items"].as_array_mut().into_iter().for_each(|items| items.push(entry.clone()));
+                    }
                     reply(request, 200, "application/json", menu.to_string().into_bytes());
                 }
                 Some(menu) => reply(request, 200, "application/json", menu),
