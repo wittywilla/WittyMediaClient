@@ -32,13 +32,7 @@ pub struct Habits {
 
 impl Default for Habits {
     fn default() -> Self {
-        Self {
-            audio: None,
-            subtitles: Subtitles::Server,
-            speed: 1.0,
-            back: 10.0,
-            forward: 30.0,
-        }
+        Self { audio: None, subtitles: Subtitles::Server, speed: 1.0, back: 10.0, forward: 30.0 }
     }
 }
 

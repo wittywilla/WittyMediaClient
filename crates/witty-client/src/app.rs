@@ -896,7 +896,14 @@ impl Client {
         if film.audio_only && !film.declined && self.show.is_none() {
             let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
             let accent = Some(visualizer::hex(self.theme.accent));
-            self.show = Some(Show::new(pack.clone(), self.visualizer_settings.clone(), api.clone(), film.url.clone(), calm, accent));
+            self.show = Some(Show::new(
+                pack.clone(),
+                self.visualizer_settings.clone(),
+                api.clone(),
+                film.url.clone(),
+                calm,
+                accent,
+            ));
         }
     }
 

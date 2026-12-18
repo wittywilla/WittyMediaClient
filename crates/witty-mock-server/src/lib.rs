@@ -688,9 +688,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             // A made-up item whose id starts with "song" is music: no picture in it.
             let song = path["/api/v2/items/".len()..].starts_with("song");
             say(
-            request,
-            200,
-            &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+                request,
+                200,
+                &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
                 "kind": if song { "music" } else { "film" }, "hasVideo": !song,
                 "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
                 "audioTracks": [

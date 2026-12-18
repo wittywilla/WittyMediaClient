@@ -7,9 +7,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use witty_paint::{Handles, View, Views};
 use witty_scene::Rgba;
-use serde::Deserialize;
 use witty_visualizer::core::settings::{Loose, Settings};
 use witty_visualizer::{Follow, Follower, MediaSource, Pack, Renderer, Session, skyline};
 
@@ -93,7 +93,14 @@ pub struct Show {
 }
 
 impl Show {
-    pub fn new(pack: Arc<Pack>, settings: Settings, api: Api, url: String, reduce_motion: bool, accent: Option<String>) -> Self {
+    pub fn new(
+        pack: Arc<Pack>,
+        settings: Settings,
+        api: Api,
+        url: String,
+        reduce_motion: bool,
+        accent: Option<String>,
+    ) -> Self {
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
