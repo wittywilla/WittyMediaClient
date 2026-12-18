@@ -1710,10 +1710,10 @@ fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangem
     sam.press("Undo");
     assert_eq!(sections(&sam.scene)[0], "Featured");
     sam.press("Arrange like Minimal Home");
-    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    assert_eq!(sam.server().arranged(NAME, "home"), None);
     sam.press("Done");
-    sam.waits_for("kept", |sam| sam.server.arranged(NAME, "home").is_some());
-    let kept = sam.server.arranged(NAME, "home").unwrap();
+    sam.waits_for("kept", |sam| sam.server().arranged(NAME, "home").is_some());
+    let kept = sam.server().arranged(NAME, "home").unwrap();
     assert_eq!(kept.order[..2], ["jump", "libraries"]);
     assert!(kept.hidden.contains(&"hero".to_owned()) && !kept.hidden.contains(&"jump".to_owned()));
     assert!(kept.pinned.is_empty());
@@ -1734,8 +1734,8 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
     sam.press("Blue, #1e88e5");
     assert!(selected(&sam.scene, "Blue"));
     sam.press("Use this colour");
-    sam.waits_for("kept", |sam| sam.server.setting(NAME, "tint").is_some());
-    assert_eq!(sam.server.setting(NAME, "tint"), Some(serde_json::json!("#1e88e5")));
+    sam.waits_for("kept", |sam| sam.server().setting(NAME, "tint").is_some());
+    assert_eq!(sam.server().setting(NAME, "tint"), Some(serde_json::json!("#1e88e5")));
     assert!(words(&sam.scene).contains(&"Tint: #1e88e5"));
 
     // A code is typed too, and what isn't a colour is refused without asking the server.
@@ -1748,14 +1748,14 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
     erase_all(&mut sam, "Colour code");
     sam.type_in("Colour code", "FF00ff");
     sam.press("Use this colour");
-    sam.waits_for("kept again", |sam| sam.server.setting(NAME, "tint") == Some(serde_json::json!("#ff00ff")));
+    sam.waits_for("kept again", |sam| sam.server().setting(NAME, "tint") == Some(serde_json::json!("#ff00ff")));
 
     // It comes back from the server, for this account only.
     sam.back();
     sam.until("the page", home);
     sam.app.act(Action::Navigate("/settings/guide/main".into()), &mut Ask::default());
     sam.until("the colour again", |scene| words(scene).contains(&"Tint: #ff00ff"));
-    assert_eq!(sam.server.setting(ADULT, "tint"), None);
+    assert_eq!(sam.server().setting(ADULT, "tint"), None);
 }
 
 #[test]
@@ -1766,13 +1766,13 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
     opens_settings(&mut kim);
     assert!(words(&kim.scene).contains(&"Tint: #336699"));
     assert!(!words(&kim.scene).iter().any(|said| said.contains("Keep recordings in")), "{:?}", words(&kim.scene));
-    assert!(!kim.server.seen().iter().any(|seen| seen.contains("/fs")));
+    assert!(!kim.server().seen().iter().any(|seen| seen.contains("/fs")));
     // What an administrator sets for the server can be seen but not changed.
     kim.type_in("Guide key", "sneaky");
     kim.look();
     kim.press("Guide key");
     assert_eq!(kim.asked("PUT /api/v2/modules"), 0);
-    assert_eq!(kim.server.setting("", "apiKey"), None);
+    assert_eq!(kim.server().setting("", "apiKey"), None);
 
     let mut sam = Person::new();
     sam.signs_in();
@@ -1793,11 +1793,11 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
         })
     });
     sam.press("Use /srv/media/recordings");
-    sam.waits_for("kept", |sam| sam.server.setting("", "recordings").is_some());
-    assert_eq!(sam.server.setting("", "recordings"), Some(serde_json::json!("/srv/media/recordings")));
+    sam.waits_for("kept", |sam| sam.server().setting("", "recordings").is_some());
+    assert_eq!(sam.server().setting("", "recordings"), Some(serde_json::json!("/srv/media/recordings")));
     assert!(words(&sam.scene).contains(&"Keep recordings in: /srv/media/recordings"));
     // The server refuses the folder browser to someone who isn't an administrator, too.
-    let server = sam.server.url();
+    let server = sam.server().url();
     let (_, signed) = call(
         &server,
         "POST",
@@ -1820,12 +1820,12 @@ fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
     assert!(!words(&sam.scene).iter().any(|said| said.contains("made-up-secret")));
     sam.look();
     sam.press("Guide key");
-    sam.waits_for("kept", |sam| sam.server.setting("", "apiKey").is_some());
+    sam.waits_for("kept", |sam| sam.server().setting("", "apiKey").is_some());
     sam.until("set", |scene| words(scene).contains(&"Guide key: Set"));
     // Typing nothing and pressing Return sends nothing more.
-    let before = sam.server.sent().len();
+    let before = sam.server().sent().len();
     sam.press("Guide key");
-    assert_eq!(sam.server.sent().len(), before);
+    assert_eq!(sam.server().sent().len(), before);
     assert!(!words(&sam.scene).iter().any(|said| said.contains("made-up-secret")));
 }
 
@@ -1852,12 +1852,12 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o077, 0, "others can read it");
     }
     // Nothing of it went to the server, in an address or in a body, and the server has no value for it.
-    let everything = format!("{:?} {:?} {:?}", sam.server.seen(), sam.server.sent(), sam.server.bodies());
+    let everything = format!("{:?} {:?} {:?}", sam.server().seen(), sam.server().sent(), sam.server().bodies());
     for word in ["screenTint", "d81b60", "rows", "\"rows\""] {
         assert!(!everything.contains(word), "{word} reached the server: {everything}");
     }
-    assert_eq!(sam.server.setting(NAME, "rows"), None);
-    assert_eq!(sam.server.setting(NAME, "screenTint"), None);
+    assert_eq!(sam.server().setting(NAME, "rows"), None);
+    assert_eq!(sam.server().setting(NAME, "screenTint"), None);
 
     // It is still there after the app is closed and opened again, and the server isn't asked for it.
     sam.restart();
