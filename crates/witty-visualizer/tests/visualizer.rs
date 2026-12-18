@@ -296,3 +296,32 @@ fn the_flash_guard_holds_back_a_strobe_on_the_gpu() {
     }
     assert!(worst < 0.1, "swung {worst}");
 }
+
+/// With `WITTY_VISUALIZER_DIST` set to the module's `dist/` folder, the module's own 18 effects load, compile and draw.
+#[test]
+fn the_modules_own_files_draw_when_they_are_there() {
+    let Ok(dir) = std::env::var("WITTY_VISUALIZER_DIST") else { return };
+    let Some((device, queue, name)) = gpu() else { return };
+    let pack = Arc::new(pack_in(PathBuf::from(dir)));
+    eprintln!("{} effects, {} transitions, drawing with {name}", pack.effects.len(), pack.transitions.len());
+    assert_eq!(pack.effects.len(), 18, "every effect compiles");
+    assert_eq!(pack.transitions.len(), 4);
+    let mut renderer = Renderer::new(&device, &queue, pack.clone());
+    for effect in &pack.effects {
+        let mut session =
+            Session::new(pack.clone(), Settings { effect: Some(effect.id.clone()), ..Settings::default() }, false, false, 9);
+        session.set_fed(false, "A pattern, for the test.");
+        session.set_playing(true);
+        let mut t = 0.0;
+        let mut seen = 0.0f64;
+        for _ in 0..40 {
+            t += 1.0 / 60.0;
+            if let Some(plan) = session.tick(t) {
+                renderer.draw(&plan, 128, 72);
+                let (w, h) = renderer.size().unwrap();
+                seen = seen.max(light(&read(&device, &queue, renderer.picture().unwrap(), w, h)));
+            }
+        }
+        assert!(seen > 0.001, "{} drew nothing", effect.id);
+    }
+}
