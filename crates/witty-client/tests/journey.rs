@@ -1054,6 +1054,23 @@ fn an_administrator_arranges_a_page_for_everyone_and_puts_it_back() {
     sam.until("the section back", |scene| words(scene).contains(&top.as_str()));
 }
 
+/// What the server answers to a call made without the app: the status and the problem's code.
+fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> (u16, String) {
+    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    let url = format!("{server}{path}");
+    let mut request = ureq::http::Request::builder().method(method).uri(url);
+    if let Some(token) = token {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let answer = match body {
+        Some(body) => agent.run(request.body(body.to_string()).unwrap()),
+        None => agent.run(request.body(String::new()).unwrap()),
+    };
+    let mut answer = answer.unwrap();
+    let text = answer.body_mut().read_to_string().unwrap_or_default();
+    (answer.status().as_u16(), text)
+}
+
 #[test]
 fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it() {
     let mut kim = Person::new();
