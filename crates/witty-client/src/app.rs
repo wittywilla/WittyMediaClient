@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
-use witty_page::{Chrome, Page, Space, app_theme, parse_menu};
+use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
-use witty_scene::{Action, Direction, NodeId, Rect, Scene, Theme};
+use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
@@ -20,6 +20,7 @@ use crate::visualizer::{self, Show};
 use crate::address;
 use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Window};
 use crate::artwork::{Artwork, decode};
+use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
 use crate::frame;
@@ -36,6 +37,8 @@ use crate::screens::{
 use crate::tracks::{self, Choice};
 use crate::work::Work;
 
+/// The place a corner's view is drawn in.
+pub const CORNER_VIEW: &str = "frame/corner/view";
 const ADDRESS: &str = "address";
 const NAME: &str = "name";
 const PASSWORD: &str = "password";
@@ -218,6 +221,12 @@ impl Film {
     }
 }
 
+/// What stands where the corner's view goes until a host draws the view there: its ground.
+fn corner_placeholder(scene: &mut Scene, view: Rect, theme: &Theme) {
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 6.0, border: None };
+    scene.push(CORNER_VIEW, view, None, paint);
+}
+
 fn fill(player: &mut dyn Player, viewport: &Viewport) {
     player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
 }
@@ -310,6 +319,9 @@ pub struct Client {
     focus_rect: Rect,
     /// When the clock the frame shows next changes.
     clock_due: Option<Instant>,
+    /// The view that keeps playing in the corner, and what hosts the views.
+    corner: Option<CornerView>,
+    views: Option<Box<dyn ViewHost>>,
     /// The visualizer module's files, once they came, and whether they were asked for (once per run).
     pack: Option<Arc<Pack>>,
     /// The person's visualizer settings, as the module's settings page had them when the files came.
@@ -361,6 +373,8 @@ impl Client {
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
+            corner: None,
+            views: None,
             pack: None,
             visualizer_settings: visualizer::defaults(),
             pack_asked: false,
@@ -395,6 +409,55 @@ impl Client {
         });
     }
 
+    /// What draws and runs a module's views, which Close in the corner stops.
+    pub fn set_view_host(&mut self, host: Box<dyn ViewHost>) {
+        self.views = Some(host);
+    }
+
+    /// A module's view keeps playing in the corner at the end edge, its page left or about to be. Opening it goes to
+    /// `to`, and closing it stops the view. Another view in the corner is stopped. `false`: this platform has no
+    /// corner (Apple TV).
+    pub fn play_in_corner(&mut self, view: CornerView) -> bool {
+        if !corner::SUPPORTED {
+            return false;
+        }
+        if self.corner.as_ref().is_some_and(|old| old.view != view.view) {
+            self.stop_corner();
+        }
+        self.corner = Some(view);
+        true
+    }
+
+    /// The view that plays in the corner.
+    pub fn corner(&self) -> Option<&CornerView> {
+        self.corner.as_ref()
+    }
+
+    /// Stops the view in the corner, if any, and clears the corner.
+    fn stop_corner(&mut self) {
+        Self::stop_view(&mut self.corner, &mut self.views);
+    }
+
+    fn stop_view(corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+        if let (Some(corner), Some(host)) = (corner.take(), views) {
+            host.stop(&corner.view);
+        }
+    }
+
+    /// Takes what the frame says happened to the corner: Close stops its view, and Open or its page coming back leaves
+    /// it playing, on its page.
+    fn corner_ended(&mut self) {
+        Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+    }
+
+    fn end_corner(chrome: &mut Option<Chrome>, corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+        let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
+        match end {
+            CornerEnd::Closed => Self::stop_view(corner, views),
+            CornerEnd::Opened | CornerEnd::Returned => *corner = None,
+        }
+    }
+
     /// Signs out: the sign-in is forgotten here, and ended on the server.
     pub fn sign_out(&mut self) {
         self.leave(true, None);
@@ -422,6 +485,7 @@ impl Client {
         self.items.clear();
         self.opening = None;
         (self.menu, self.chrome, self.frame_form, self.clock_due) = (None, None, None, None);
+        self.stop_corner();
         self.in_frame = false;
         self.password.clear();
         self.code.clear();
@@ -1678,7 +1742,15 @@ impl App for Client {
                 };
                 let mut scene = page.scene(&here, before, text);
                 if let Some(chrome) = &mut self.chrome {
+                    chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
                     chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
+                    chrome.set_dock(page.dock_height());
+                    // A dock that is a column at the side goes where the frame leaves room for it.
+                    if let Some((width, height)) = page.side_dock()
+                        && let Some(at) = chrome.dock_at(page.document(), width, height)
+                    {
+                        page.place_side_dock(&mut scene, at);
+                    }
                     self.clock_due = None;
                     if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
                         chrome.set_clock(&time);
@@ -1695,7 +1767,12 @@ impl App for Client {
                 }
                 if let Some(chrome) = &mut self.chrome {
                     chrome.paint(&mut scene, before, text);
+                    if let Some(view) = chrome.corner_view() {
+                        corner_placeholder(&mut scene, view, &self.theme);
+                    }
                 }
+                // Its page came on screen: the view plays there again.
+                Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
                 for url in page.wanted() {
                     if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
                         let (url, id, epoch) = (url.to_owned(), *id, *epoch);
@@ -1753,6 +1830,7 @@ impl App for Client {
             Action::Back => drop(self.back()),
             Action::Frame(stop) => {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
+                self.corner_ended();
                 if let Some(action) = picked {
                     return self.act(action, ask);
                 }
@@ -1902,8 +1980,7 @@ impl App for Client {
         }
         let read = self.notice_read();
         if let Some(show) = &mut self.show {
-            let playing = read
-                && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
+            let playing = read && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
             let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
             match show.wake(playing, position) {
                 (_, true) => ask.refresh(),
