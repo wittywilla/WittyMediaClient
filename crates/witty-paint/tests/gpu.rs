@@ -56,6 +56,9 @@ fn with_gpu(
         .get_or_init(|| {
             let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
             let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
+            // Say which kind of device this is, so a log shows whether the comparison ran on real hardware.
+            let info = adapter.get_info();
+            eprintln!("GPU: {} ({:?}, {:?})", info.name, info.device_type, info.backend);
             let wants = wgpu::DeviceDescriptor {
                 required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
                 ..Default::default()
