@@ -2340,7 +2340,7 @@ fn command(sam: &mut Person, op: &str, (item, section): (&str, &str), (params, c
 }
 
 fn sent_to(sam: &Person, op: &str) -> Vec<serde_json::Value> {
-    let start = format!("POST /api/v2/commands/{op} ");
+    let start = format!("POST /api/v2/commands/{} ", op.replace(':', "%3A"));
     sam.server()
         .sent()
         .iter()
