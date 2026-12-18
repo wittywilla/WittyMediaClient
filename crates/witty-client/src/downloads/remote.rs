@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use bytes::Bytes;
 use serde::Deserialize;
 use ureq::http::Request;
-use witty_client_api::types::{PlaybackMethod, PlaybackRequest};
+use witty_client_api::types::{LimitFeature, PlaybackMethod, PlaybackRequest};
 
 use crate::api::{Api, Failed};
 use crate::device;
@@ -189,14 +189,10 @@ impl Api {
         }
     }
 
-    /// Whether this profile may keep downloads: `features.downloads` of what it may do. Not saying is yes.
+    /// Whether this profile may keep downloads: its limits do not turn the feature off. Not saying is yes.
     pub fn downloads_allowed(&self) -> Result<bool, String> {
-        let request = Request::get("/api/v2/me/limits");
-        match self.exchange_raw(request, Bytes::new()) {
-            Ok(bytes) => {
-                let said: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| unreadable(&error))?;
-                Ok(said["features"]["downloads"].as_bool().unwrap_or(true))
-            }
+        match self.limits() {
+            Ok(limits) => Ok(!limits.off.is_some_and(|off| off.contains(&LimitFeature::Downloads))),
             Err(failed) if missing(&failed) => Ok(true),
             Err(failed) => Err(failed.words),
         }

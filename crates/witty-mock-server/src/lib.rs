@@ -889,12 +889,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             reply(request, 204, "", Vec::new());
         }
-        // What an account is limited to: only whether it is kept on its device, which the kids profile is once a
-        // parents' PIN is set. A test can make the answer out of date.
+        // What an account is limited to: whether it is kept on its device, which the kids profile is once a parents'
+        // PIN is set (a test can make that answer out of date), and whether downloads are off for it.
         _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
             let kept =
                 me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
-            say(request, 200, &json!({"keptOnDevice": kept}));
+            let off: &[&str] = if state.downloads_off.load(Ordering::Relaxed) { &["downloads"] } else { &[] };
+            say(request, 200, &json!({"keptOnDevice": kept, "off": off}));
         }
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
             let asked: Value = body(&mut request, state);
@@ -1100,7 +1101,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 None => refuse(request, 404, "Not a file of that module."),
             }
         }
-        _ if path.starts_with("/api/v2/offline/") || path == "/api/v2/me/limits" => {
+        _ if path.starts_with("/api/v2/offline/") => {
             offline(request, path, film, state, me);
         }
         _ if path == "/api/v2/queue" || path == "/api/v2/queues" || path.starts_with("/api/v2/queue/") => {
@@ -1240,10 +1241,6 @@ fn send_film(request: Request, film: &[u8], throttle_ms: u64) {
 /// The calls for keeping titles on a device, and what a profile may do.
 fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State, me: &str) {
     let off = state.downloads_off.load(Ordering::Relaxed);
-    if path == "/api/v2/me/limits" {
-        let features = json!({"downloads": !off, "games": true, "sharing": true});
-        return say(request, 200, &json!({"features": features, "role": me}));
-    }
     if state.no_offline.load(Ordering::Relaxed) {
         return refuse(request, 501, "Keeping titles on a device isn't built yet.");
     }

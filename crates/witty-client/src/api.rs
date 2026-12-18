@@ -11,10 +11,10 @@ use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, ListFolderQuery,
-    NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest, Problem, Profile,
-    ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role, SavePagePersonalQuery, ScreenParams,
-    ScreenRequest, ServerInfo,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, Limits,
+    ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
+    Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
+    ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
@@ -278,10 +278,19 @@ impl Api {
     /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
     /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
     pub fn kept_on_device(&self) -> bool {
-        let Some(account) = self.account.clone() else { return false };
-        self.call(async |client| client.get_limits(&account).await)
-            .map_err(|problem| log::warn!("The limits of this account weren't had: {problem}"))
+        self.limits()
+            .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
             .is_ok_and(|limits| limits.kept_on_device == Some(true))
+    }
+
+    /// What this account is limited to: `getLimits` for the account `getMe` names, which is asked once for the id when
+    /// the sign-in has not said it yet.
+    pub(crate) fn limits(&self) -> Result<Limits, Failed> {
+        let account = match &self.account {
+            Some(account) => account.clone(),
+            None => self.attempt(async |client| client.get_me().await)?.id,
+        };
+        self.attempt(async |client| client.get_limits(&account).await)
     }
 
     /// Ends this sign-in on the server.
