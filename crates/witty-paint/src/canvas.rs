@@ -26,6 +26,8 @@ pub trait Canvas {
     fn picture(&mut self, url: &str, pictures: &Pictures, path: &BezPath, place: Place);
     /// Fills a path with the film's picture, which `place` puts on the screen's points.
     fn video(&mut self, video: &Video, path: &BezPath, place: Affine);
+    /// Fills a path with the app's texture for a slot, which `place` puts on the screen's points. Only the GPU has these.
+    fn view(&mut self, slot: &str, path: &BezPath, place: Affine);
     fn fill(&mut self, path: &BezPath);
     fn stroke(&mut self, path: &BezPath, stroke: Stroke);
     fn push_clip(&mut self, path: &BezPath);
@@ -35,7 +37,7 @@ pub trait Canvas {
 
 /// The two renderers have the same methods but no trait in common.
 macro_rules! canvas {
-    ($name:ident, $picture:expr, $video:expr) => {
+    ($name:ident, $picture:expr, $video:expr, $view:expr) => {
         impl Canvas for $name<'_> {
             fn transform(&mut self, transform: Affine) {
                 self.context.set_transform(transform);
@@ -59,6 +61,11 @@ macro_rules! canvas {
             fn video(&mut self, video: &Video, path: &BezPath, place: Affine) {
                 let draw: fn(&mut Self, &Video, &BezPath, Affine) = $video;
                 draw(self, video, path, place);
+            }
+
+            fn view(&mut self, slot: &str, path: &BezPath, place: Affine) {
+                let draw: fn(&mut Self, &str, &BezPath, Affine) = $view;
+                draw(self, slot, path, place);
             }
 
             fn fill(&mut self, path: &BezPath) {
@@ -118,12 +125,16 @@ canvas!(
         let sampler = ImageSampler::new().with_quality(ImageQuality::Low);
         this.context.set_paint(PaintType::Image(Image { image: ImageSource::Pixmap(picture), sampler }));
         this.context.fill_path(path);
-    }
+    },
+    // A texture only exists on the GPU: the app gives plain rectangles where there is none.
+    |_, _, _, _| {}
 );
 
 pub struct Hybrid<'a> {
     /// The film's texture, and its size.
     pub video: Option<(TextureId, u16, u16)>,
+    /// The textures the app made for its slots, and their sizes.
+    pub views: &'a HashMap<String, (TextureId, u16, u16)>,
     pub context: &'a mut vello_hybrid::Scene,
     pub resources: &'a mut vello_hybrid::Resources,
     pub uploaded: &'a HashMap<String, Uploaded>,
@@ -143,6 +154,13 @@ canvas!(
     },
     |this, _, path, place| {
         let Some((id, width, height)) = this.video else { return };
+        let whole = SampleRect { source_region: RectU16::new(0, 0, width, height), transform: place };
+        this.context.push_clip_path(path);
+        this.context.draw_texture_rects(id, ImageQuality::Low, [whole]);
+        this.context.pop_clip_path();
+    },
+    |this, slot, path, place| {
+        let Some((id, width, height)) = this.views.get(slot).copied() else { return };
         let whole = SampleRect { source_region: RectU16::new(0, 0, width, height), transform: place };
         this.context.push_clip_path(path);
         this.context.draw_texture_rects(id, ImageQuality::Low, [whole]);

@@ -255,7 +255,8 @@ impl Api {
             height: window.size.1.round() as i32,
             scale_percent: (window.scale * 100.0).round() as i32,
             locale: "en-GB".into(),
-            capabilities: None,
+            // The visualizer is drawn with the GPU, or as plain bars without one, so every window can show it.
+            capabilities: Some(vec!["visualizer".into()]),
             native_views: None,
             params,
         }
@@ -311,11 +312,21 @@ impl Api {
 
     /// Reads an address of the contract the generated calls only name, with the sign-in.
     fn read(&self, path: &str) -> Result<Bytes, String> {
-        let mut request = Request::get(path).header("Accept", "application/json");
+        self.exchange(Request::get(path), Bytes::new())
+    }
+
+    /// Sends a body of JSON to an address the generated calls only name, with the sign-in.
+    fn send_json(&self, method: &str, path: &str, body: &serde_json::Value) -> Result<Bytes, String> {
+        let request = Request::builder().method(method).uri(path).header("Content-Type", "application/json");
+        self.exchange(request, Bytes::from(body.to_string()))
+    }
+
+    fn exchange(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, String> {
+        request = request.header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
-        let request = request.body(Bytes::new()).map_err(|error| error.to_string())?;
+        let request = request.body(body).map_err(|error| error.to_string())?;
         let http = Http { agent: self.agent.clone(), server: self.server.clone() };
         let answer = pollster::block_on(http.send(request))
             .map_err(|error| self.failed(Error::Transport(error.into())).words)?;
@@ -351,6 +362,38 @@ impl Api {
         self.call(async |client| client.save_progress(item, &body).await)
     }
 
+    /// A module's settings page, and what it holds for this account: the server's values and the account's own. Values
+    /// that belong to the device aren't the server's, and secrets are never sent.
+    pub fn module_settings(&self, module: &str, page: &str) -> Result<Loaded, String> {
+        let bytes = self.read(&format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)))?;
+        serde_json::from_slice(&bytes).map_err(|error| {
+            log::warn!("A settings page that can't be read: {error}");
+            "The server's answer can't be read. The server or this app may need an update.".to_owned()
+        })
+    }
+
+    /// Keeps one value of the server's or of this account's. A device's values are never sent: they have no call.
+    pub fn keep_setting(
+        &self,
+        module: &str,
+        page: &str,
+        scope: &str,
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<(), String> {
+        let body = serde_json::json!({"scope": scope, "values": {key: value}});
+        self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
+    }
+
+    /// The folders in a folder on the server's computer, for an administrator picking one. Nothing: its places.
+    pub fn folders(&self, path: &str) -> Result<Listing, String> {
+        let bytes = self.read(&format!("/api/v2/fs?path={}", encode(path)))?;
+        serde_json::from_slice::<Listing>(&bytes).map_err(|error| {
+            log::warn!("A folder that can't be read: {error}");
+            "The server's answer can't be read. The server or this app may need an update.".to_owned()
+        })
+    }
+
     /// What is at an address the server's page gives: a picture, or more of the page.
     pub fn fetch(&self, path: &str) -> Result<Vec<u8>, String> {
         let mut request = self.agent.get(self.url(path));
@@ -373,6 +416,67 @@ impl Api {
     fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
+}
+
+/// What a module's settings page came with.
+#[derive(serde::Deserialize)]
+pub struct Loaded {
+    pub page: witty_screens::SettingsPage,
+    #[serde(default)]
+    pub values: serde_json::Map<String, serde_json::Value>,
+}
+
+/// What is in one folder of the server's computer.
+#[derive(serde::Deserialize, Default, Debug, PartialEq)]
+pub struct Listing {
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    entries: Vec<Entry>,
+    /// Where to start from, when no folder was asked for.
+    #[serde(default)]
+    places: Vec<Entry>,
+}
+
+#[derive(serde::Deserialize, Debug, PartialEq)]
+struct Entry {
+    name: String,
+    path: String,
+    #[serde(default = "folder_by_default")]
+    dir: bool,
+}
+
+fn folder_by_default() -> bool {
+    true
+}
+
+impl Listing {
+    /// The folders, by name and whole path. Files aren't offered.
+    pub fn folders(&self) -> Vec<(String, String)> {
+        let mut folders: Vec<_> = self
+            .entries
+            .iter()
+            .chain(&self.places)
+            .filter(|entry| entry.dir)
+            .map(|entry| (entry.name.clone(), entry.path.clone()))
+            .collect();
+        folders.sort_by_key(|(name, _)| name.to_lowercase());
+        folders
+    }
+}
+
+/// Makes a word safe to put in an address. A slash stays, as folders' names are paths.
+fn encode(word: &str) -> String {
+    let mut out = String::with_capacity(word.len());
+    for byte in word.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(byte as char),
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 /// What a server's complaint says, in words for the screen. A call it doesn't have yet is said plainly.

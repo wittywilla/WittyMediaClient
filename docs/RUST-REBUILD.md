@@ -277,13 +277,28 @@ engine says it has loaded and knows its tracks. When someone never chose, the se
 made-up server and a player that says it has two sounds and two subtitles; the libmpv test sets speed and volume, and
 lists two sounds when this libmpv can make them from a test graph.
 
+### The visualizer
+
+The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `9aa9756` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
+
+- **Where the files come from.** The client asks the server for the module's assets the first time music plays (`/api/modules/wittyvisualizer/assets/<file>`). That route is a guess: the SDK says the host serves the files "as module assets" but the client API has no call for it, so the path is one constant in `crates/witty-client/src/visualizer.rs`. Without the module, or on a server that doesn't have it, there is simply no visualizer. Tests use a made-up pack of two effects in `crates/witty-visualizer/tests/pack`, and, with `WITTY_VISUALIZER_DIST` set to the module's `dist/`, the real 18.
+- **Each effect is checked with naga when the files load.** One that doesn't compile is left out with a log line, so a bad file can't take the driver down or hide the others.
+- **Drawing.** One effect pass into a texture of its own (a second one for an effect that reads its last picture), then, while one effect gives way to the next (1.5 s), the other effect and the transition's pass over the two: that is the two targets. Then the module's flash guard (`guard` then `present`) always, with no setting that skips it. The result is a plain `Rgba8Unorm` texture, handed to the painter as `View::Texture` in the scene node `Paint::View { slot: "visualizer.<effect>" }`. The picture is drawn at most 1280 px on its longer side and stretched; the core's `Budget` lowers it further under load.
+- **Slots.** `Paint::View` is the one new scene paint: the app fills a `Views` map by slot name on every frame (`App::views`, asked only when the scene has a view node). The shell passes the GPU's device and queue (`Handles`) when it has them. A texture is only drawn on the GPU path.
+- **No GPU, or a weak machine (VIS-022).** The same listening feeds `skyline::rects`: up to 64 bars as plain rectangles, one colour, drawn by our own painting as `View::Bars`. On the memory path this is all there is; effects need a GPU. The `"visualizer"` capability is sent in both cases, so the server offers it.
+- **Idle is nothing.** `Session::set_playing(false)` turns the tap off, drops the clock and leaves no alarm: `tick` returns `None`, `next_frame_in` is `None`, and the client drops the whole show when the player screen goes. Paused music stops drawing instead of using the core's 5 fps quiet mode, which would only keep a still picture alive.
+- **The sound.** `Player::tap(Arc<SampleTap>) -> bool` is where an engine would copy what it plays. No engine does yet. libmpv has no call for the decoded sound (its audio filters can't hand samples out, only metadata), AVPlayer needs a `MTAudioProcessingTap` on an `AVAudioMix`, and Android needs the `Visualizer` API: none of the three were built here, because none could be checked on a real device in this run. Until then the session says so (`Hearing::Pattern(reason)`) and uses the core's `PatternTap`, a moving made-up pattern, rather than a still picture. Feeding silence would have looked like a broken effect.
+- **Music is told by `mimeType`.** The playback answer has no media kind, so `audio/*` means music. A screen with a proper now-playing page will replace this.
+- **Settings.** The module's settings page isn't read yet; the session runs on the core's defaults with the visualizer on, calm mode following the system's reduce-motion. `Session::set_settings` takes them when the page is wired.
+- **Proven on:** Vulkan and Direct3D 12 on an NVIDIA laptop GPU (Windows, `WGPU_BACKEND=dx12`): all 18 of the module's effects draw, a transition runs, and a black-and-white strobe in the sound can't swing the picture by 0.1 of the light in a third of a second. Not proven: Metal (the Mac was too busy to build), GL ES, lavapipe, a low-end machine's frame times.
+
 ### Everything else that plays
 
 | | How |
 |---|---|
 | **Live TV** | HLS in either engine. Time shift moves in the playlist's window; "go to live" is its end. Changing channel keeps the last picture until the next one is ready |
 | **Discs and their menus** | The server plays the disc and sends the picture, highlights and buttons. The app draws the highlights as a scene and sends key presses back |
-| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, and is off on low-end devices |
+| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, or as plain bars where there is none (see "The visualizer") |
 | **Karaoke, audiobooks, podcasts, radio** | The same player, with stems, speed and chapters |
 | **Books, comics, photos** | Drawn by us. Photos are decoded at screen size; comics keep three pages in memory |
 | **Game streaming** | WebRTC in Rust, with the video handed to the system's decoder and shown at once, without the player's buffering |
@@ -315,6 +330,35 @@ For the session that works on `witty-screens`. Each is something the app can't d
   name's first letter, and not the app's own picture. Add a kind (or an `image` flag) so the frame leaves a place for it.
 - **Part colours come with `accent` and `color` both.** The app sends `color` only (kind `accent` for the theme's accent),
   and leaves `accent` false, as the server has one way to say it.
+
+### Module settings and whole-page presets
+
+A module only describes its settings (witty-screens' `SettingsPage`); this app draws them (`screens::module_settings`,
+the model is `modform.rs`). Rows: `bool`, `enum`, `int`, `string`, `secret`, `info`, and the two new ones. A `colour`
+row opens a picker with a grid of sixteen named swatches and a field for the code (`#rrggbb`, the `#` optional); a
+`folder` row opens a list-and-descend picker over the server's folders, and is **not drawn for anyone who isn't an
+administrator**, and nor is anything on an `admin` page. A `server` row is shown to everyone but only changed by an
+administrator. Every control is reachable by keys, remote, touch and mouse, has a name for a screen reader, and looks the
+same on every system.
+
+**The contract the client asks of the server.** It isn't in the pinned `witty-client-api`, so the client reads and writes
+these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the made-up server implements them.
+
+- `GET /api/v2/modules/{module}/settings/{page}` returns `{"page": <witty-screens SettingsPage>, "values": {key: value}}`: server-scope and this account's profile-scope values; never device-scope ones. A `secret` row's entry is `true` (set) or `false` (not set), never the value.
+- `PUT /api/v2/modules/{module}/settings/{page}` takes `{"scope": "server"|"profile", "values": {key: value}}` and answers 204. The server validates each with `witty_screens::check_setting`. It is applied all or nothing. 422 for a bad value, an unknown key, or scope `device`, and the problem names the bad key; 403 for scope `server` from a non-administrator.
+- `GET /api/v2/fs?path=<percent-encoded, slashes kept>` (administrators only) returns `{"path", "parent": str|null, "sep", "entries": [{"name","path","dir": bool}], "places": [{"name","path"}]}`. With no path it returns `places`. 403 for a non-administrator, 404 for a folder that isn't there. The client lists entries where `dir` is true or absent.
+- The route `/settings/{module}/{page}` opens the settings screen; a server page links to it with a navigate action.
+- Device-scope rows are kept only in `device.json` (0600) in the app's data folder, as `{module: {key: value}}`, and are never sent.
+
+**Why it's built this way.**
+- Each change is kept as it is made (one key per `PUT`), as the other apps do, so a refusal belongs to one row: the row goes back to what the server has and shows the server's words under it.
+- A secret is only sent when a new one is typed and Return is pressed. What is typed is never read back, and the screen says only "Set" or "Not set".
+- A device's values live in their own file beside `sign-in.json` and `playing.json`, so no call can carry them; there is no request that takes `scope: device`. Without a data folder they last until the app closes.
+- The folder picker shows only folders, starts at the server's places when nothing is chosen, and "Use this folder" is only offered once a folder is open, so what comes back is always a whole path.
+
+**Presets.** The page editor offers whole-page presets (`kind: "page"`) of the page's own kind (`pageKinds`; none named means any page): the catalogue's stock ones, and any that `Customise::open` is given. Choosing one is the same change as moving and hiding by hand (Undo, kept with Done through `PersonalChange`): the sections it names come first in its order, the others are hidden, pins are cleared. **A profile's arrangement can't add a section,** so what a preset has that the page doesn't isn't added, and the screen says how many. Module page presets (SDK 7c16b38) are therefore only ordering, and the server has to list them for the app: the client has nowhere to get them yet, and passes none. Applying one as the page itself belongs to the administrators' page editing.
+
+**Not tried on a real server or any device:** the server doesn't have these addresses yet.
 
 ### The frame
 
@@ -620,20 +664,15 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
 - **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "9aa9756"`) is green on every platform in CI run 50195564514.
-- **Owed to SDUI (sdk/witty-0.10):**
-  - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
-  - 2999231: two new settings rows and a device scope.
-    - A `colour` row: `#rrggbb` with a picker.
-    - A `folder` row: admin pages only, picked with the server's folder browser.
-    - `scope: "device"`: stored in the app's data folder, never sent to the server.
+- **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes.
   - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
   - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
   - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
   - Send the player the rev when it's in.
 - **Next 3:**
-  1. The SDUI forms above.
-  2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
+  1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
+  2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 

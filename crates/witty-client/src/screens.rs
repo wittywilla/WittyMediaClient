@@ -347,6 +347,8 @@ pub struct Playing<'a> {
     pub back: f64,
     pub forward: f64,
     pub sheet: Option<Sheet<'a>>,
+    /// The slot of the visualizer behind the controls, for music.
+    pub visualizer: Option<&'a str>,
 }
 
 pub fn clock(seconds: f64) -> String {
@@ -397,6 +399,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let mut scene = Scene::new("Player", viewport.size, theme);
     scene.background = Rgba::TRANSPARENT;
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
+    if let Some(slot) = playing.visualizer {
+        scene.push("visualizer", Rect::new(0.0, 0.0, width, height), None, Paint::View { slot: slot.to_owned() });
+    }
 
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);
@@ -671,6 +676,17 @@ pub fn row_button(name: &str) -> Option<(usize, usize)> {
     ROW_KINDS.iter().enumerate().find_map(|(kind, prefix)| Some((kind, numbered_by(name, prefix)?)))
 }
 
+/// The most presets the list offers.
+pub const MOST_PRESETS: usize = 16;
+/// A preset's button is named by this and its place in the list the page offers.
+pub const PRESET: &str = "customise/preset/";
+
+/// The name of the button of the preset in this place.
+pub fn preset_name(at: usize) -> Option<&'static str> {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, PRESET, MOST_PRESETS).get(at).copied()
+}
+
 pub fn density_key(density: Density) -> &'static str {
     match density {
         Density::Compact => "density/compact",
@@ -816,7 +832,11 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
             + usize::from(!row.locked && row.size.is_some());
         pad * 2.0 + title_h + lines as f32 * (chip_h + gap)
     };
-    let content: f32 = rows.iter().map(|row| height_of(row) + between).sum::<f32>().max(list.h.min(chip_h));
+    // Presets, when the page has any and lets sections move or hide, are the first card of the list.
+    let presets = if view.can_preset() { &view.presets()[..view.presets().len().min(MOST_PRESETS)] } else { &[] };
+    let presets_h =
+        if presets.is_empty() { 0.0 } else { pad * 2.0 + title_h + presets.len() as f32 * (chip_h + gap) + between };
+    let content: f32 = presets_h + rows.iter().map(|row| height_of(row) + between).sum::<f32>().max(list.h.min(chip_h));
     let most = (content - list.h).max(0.0);
     scene.scrollers.push(Scroller {
         id: NodeId::of("customise/list"),
@@ -832,6 +852,40 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     let scroller = Some(scene.scrollers.len() - 1);
     let mut top = 0.0;
     let mut first = None;
+    if !presets.is_empty() {
+        let card = Rect::new(0.0, 0.0, list.w, presets_h - between);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+        scene.push("customise/presets", card, scroller, paint);
+        let inner = Rect::new(pad, pad, list.w - pad * 2.0, title_h);
+        let paint = Paint::Text { text: "Start from a preset".into(), style: TextStyle::new(size, theme.text).bold() };
+        scene.push("customise/presets/title", inner, scroller, paint).access =
+            Some(Access::new(Role::Heading, "Start from a preset"));
+        let mut line = pad + title_h + gap;
+        for (at, preset) in presets.iter().enumerate() {
+            let Some(key) = preset_name(at) else { continue };
+            let rect = Rect::new(pad, line, list.w - pad * 2.0, chip_h);
+            let spoken = if preset.description.is_empty() {
+                format!("Arrange like {}", preset.label)
+            } else {
+                format!("Arrange like {}: {}", preset.label, preset.description)
+            };
+            let focus = Focus { order: 500 + at as u32, group: Some("customise/presets".into()) };
+            let paint = Chip {
+                key,
+                words: &preset.label,
+                spoken,
+                rect,
+                works: working,
+                chosen: false,
+                focus,
+                scroller,
+                plain: (theme.background, theme.text),
+            };
+            chip(&mut scene, theme, size, paint);
+            line += chip_h + gap;
+        }
+        top = presets_h;
+    }
     for (at, row) in rows.iter().enumerate() {
         let card = Rect::new(0.0, top, list.w, height_of(row));
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
@@ -1015,4 +1069,484 @@ impl TextMeasure for Heavier<'_> {
         let style = if self.bold { heavier(*style) } else { *style };
         self.text.measure(text, &style, max_width)
     }
+}
+
+/// The buttons and fields of a settings page's rows are named by this and their place in the page.
+pub const FORM_CONTROL: &str = "modform/c/";
+/// The most buttons and fields a settings page has.
+pub const MOST_CONTROLS: usize = 128;
+/// A swatch of the colour picker, and a folder of the folder picker, are named by these and their place.
+pub const SWATCH: &str = "modform/swatch/";
+pub const FOLDER: &str = "modform/folder/";
+/// The most folders one folder lists.
+pub const MOST_FOLDERS: usize = 128;
+pub const FORM_DONE: &str = "modform/done";
+pub const PICK_USE: &str = "modform/use";
+pub const PICK_CANCEL: &str = "modform/cancel";
+pub const FOLDER_UP: &str = "modform/up";
+/// The field for a colour's code.
+pub const HEX: &str = "modform/hex";
+
+/// The name of the button or field in this place of a settings page.
+pub fn control_name(at: usize) -> Option<&'static str> {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, FORM_CONTROL, MOST_CONTROLS).get(at).copied()
+}
+
+pub fn swatch_name(at: usize) -> Option<&'static str> {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, SWATCH, crate::modform::SWATCHES.len()).get(at).copied()
+}
+
+pub fn folder_name(at: usize) -> Option<&'static str> {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, FOLDER, MOST_FOLDERS).get(at).copied()
+}
+
+/// A colour written as `#rrggbb`.
+pub fn colour_of(hex: &str) -> Option<Rgba> {
+    let hex = hex.strip_prefix('#')?;
+    (hex.len() == 6).then_some(())?;
+    let byte = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    Some(Rgba([byte(0)?, byte(2)?, byte(4)?, 255]))
+}
+
+/// A little square of a colour, as a picture of it. It says nothing to a screen reader: the words beside it do.
+fn sample(scene: &mut Scene, key: &str, rect: Rect, hex: &str, theme: &Theme, scroller: Option<usize>) {
+    let fill = colour_of(hex).unwrap_or(theme.card);
+    let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h * 0.2, border: Some((2.0, theme.border)) };
+    scene.push(key, rect, scroller, paint);
+}
+
+/// A field that is typed into, in the style of the sign-in's.
+struct Typed<'a> {
+    key: &'static str,
+    label: &'a str,
+    shown: &'a str,
+    spoken: String,
+    rect: Rect,
+    focus: Focus,
+    scroller: Option<usize>,
+}
+
+fn typed(scene: &mut Scene, theme: &Theme, size: f32, field: Typed<'_>) {
+    let Typed { key, label, shown, spoken, rect, focus, scroller } = field;
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.border)) };
+    let node = scene.push(key, rect, scroller, paint);
+    node.focus = Some(focus);
+    node.action = Some(Action::App(key));
+    node.access = Some(Access::new(Role::TextField, label).value(spoken));
+    let inside = Rect::new(rect.x + size * 0.8, rect.y + (rect.h - size * 1.3) / 2.0, rect.w - size * 1.6, size * 1.3);
+    let paint = Paint::Text { text: shown.to_owned(), style: TextStyle::new(size, theme.text) };
+    scene.push(&format!("{key}/{FIELDS}"), inside, scroller, paint);
+}
+
+/// A module's settings page: each row with what changes it, and Done.
+pub fn module_settings(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    form: &crate::modform::Form,
+) -> Scene {
+    use crate::modform::Do;
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let mut scene = Scene::new("Settings", viewport.size, theme);
+    let (chip_h, gap) = (size * 2.6, size * 0.5);
+    let plain = (theme.background, theme.text);
+    let mut y = viewport.insets.top + size;
+
+    let title = if form.page.title.is_empty() { "Settings" } else { form.page.title.as_str() };
+    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let height = text.measure(title, &style, width).height;
+    scene
+        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: title.into(), style })
+        .access = Some(Access::new(Role::Heading, title));
+    y += height + size * 0.8;
+
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let mut foot = bar_y;
+    let said = if form.loading { Some(("Loading…", theme.text_secondary)) } else { None };
+    let said = said.or(form.note.as_deref().map(|note| (note, theme.danger)));
+    if let Some((note, ink)) = said {
+        let style = TextStyle::new(size * 0.95, ink).lines(3);
+        let height = text.measure(note, &style, width).height;
+        foot -= height + size * 0.6;
+        let paint = Paint::Text { text: note.to_owned(), style };
+        scene.push("modform/note", Rect::new(x, foot, width, height), None, paint).access =
+            Some(Access::new(Role::Alert, note));
+    }
+    let focus = Focus { order: 100_000, group: Some("modform/bar".into()) };
+    let done = Chip {
+        key: FORM_DONE,
+        words: "Done",
+        spoken: "Done".into(),
+        rect: Rect::new(x, bar_y, width, chip_h),
+        works: true,
+        chosen: false,
+        focus,
+        scroller: None,
+        plain: (theme.accent, theme.on_accent),
+    };
+    chip(&mut scene, theme, size, done);
+
+    let controls = form.controls();
+    let rows = form.rows();
+    let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
+    let (pad, between) = (size * 0.7, size * 0.6);
+    let inner_w = list.w - pad * 2.0;
+    let help_style = TextStyle::new(size * 0.85, theme.text_secondary).lines(4);
+    // What each row needs: the height of its words, how many lines of buttons, and whether it has a field.
+    let danger_style = TextStyle::new(size * 0.85, theme.danger).lines(4);
+    let plans: Vec<(f32, usize, bool, f32)> = rows
+        .iter()
+        .enumerate()
+        .map(|(at, (_, row))| {
+            let mine = || controls.iter().filter(|control| control.row == at);
+            let buttons = mine().filter(|control| control.does != Do::Type).count();
+            let field = mine().any(|control| control.does == Do::Type);
+            let words = if row.kind == "info" { &row.label } else { &row.help };
+            let help = if words.is_empty() { 0.0 } else { text.measure(words, &help_style, inner_w).height };
+            let why = form.refused.get(&row.key).map_or(0.0, |why| text.measure(why, &danger_style, inner_w).height);
+            (help, buttons.div_ceil(3), field, why)
+        })
+        .collect();
+    let title_h = size * 1.4;
+    let height_of = |at: usize, row: &witty_screens::SettingRow| {
+        let value_line = if matches!(row.kind.as_str(), "info" | "string") { 0.0 } else { size * 1.3 };
+        let (help, lines, field, why) = plans[at];
+        let label = if row.kind == "info" { 0.0 } else { title_h };
+        let field = if field { chip_h + gap } else { 0.0 };
+        pad * 2.0 + label + help + value_line + lines as f32 * (chip_h + gap) + field + why
+    };
+    let mut heads = 0;
+    let mut content = 0.0;
+    for (at, (group, row)) in rows.iter().enumerate() {
+        if at == 0 || rows[at - 1].0 != *group {
+            heads += 1;
+        }
+        content += height_of(at, row) + between;
+    }
+    content += heads as f32 * size * 2.4;
+    let most = (content - list.h).max(0.0);
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("modform/list"),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content,
+        offset: form.scrolled.unwrap_or(0.0).clamp(0.0, most),
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    let mut top = 0.0;
+    let mut first = None;
+    let mut stop = 0u32;
+    for (at, (group, row)) in rows.iter().enumerate() {
+        if at == 0 || rows[at - 1].0 != *group {
+            let words = form.page.groups[*group].title.clone();
+            if !words.is_empty() {
+                let style = TextStyle::new(size * 0.85, theme.text_secondary).bold();
+                let paint = Paint::Text { text: words.clone(), style };
+                let rect = Rect::new(0.0, top + size * 0.6, list.w, size * 1.2);
+                scene.push(&format!("modform/group/{group}"), rect, scroller, paint).access =
+                    Some(Access::new(Role::Heading, words));
+            }
+            top += size * 2.4;
+        }
+        let height = height_of(at, row);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint);
+        let mut line = top + pad;
+        if row.kind != "info" {
+            let may = form.may(row);
+            let ink = if may { theme.text } else { theme.text_secondary };
+            let paint = Paint::Text { text: row.label.clone(), style: TextStyle::new(size, ink).bold() };
+            let spoken = if may { row.label.clone() } else { format!("{}, set by an administrator", row.label) };
+            scene
+                .push(&format!("modform/row/{at}/label"), Rect::new(pad, line, inner_w, title_h), scroller, paint)
+                .access = Some(Access::new(Role::Text, spoken));
+            line += title_h;
+        }
+        let words = if row.kind == "info" { row.label.as_str() } else { row.help.as_str() };
+        if !words.is_empty() {
+            let rect = Rect::new(pad, line, inner_w, plans[at].0);
+            let paint = Paint::Text { text: words.to_owned(), style: help_style };
+            scene.push(&format!("modform/row/{at}/help"), rect, scroller, paint).access =
+                Some(Access::new(Role::Text, words));
+            line += plans[at].0;
+        }
+        if !matches!(row.kind.as_str(), "info" | "string") {
+            let told = form.told(row);
+            let mut left = pad;
+            if row.kind == "colour" {
+                let square = size * 1.1;
+                let rect = Rect::new(left, line + size * 0.05, square, square);
+                sample(
+                    &mut scene,
+                    &format!("modform/row/{at}/sample"),
+                    rect,
+                    form.value(row).as_str().unwrap_or(""),
+                    theme,
+                    scroller,
+                );
+                left += square + size * 0.5;
+            }
+            let rect = Rect::new(left, line, list.w - left - pad, size * 1.2);
+            let paint = Paint::Text { text: told.clone(), style: TextStyle::new(size * 0.95, theme.text_secondary) };
+            scene.push(&format!("modform/row/{at}/value"), rect, scroller, paint).access =
+                Some(Access::new(Role::Text, format!("{}: {told}", row.label)));
+            line += size * 1.3;
+        }
+        let mine: Vec<(usize, &crate::modform::Control)> =
+            controls.iter().enumerate().filter(|(_, control)| control.row == at).collect();
+        let buttons: Vec<&(usize, &crate::modform::Control)> =
+            mine.iter().filter(|(_, control)| control.does != Do::Type).collect();
+        for chunk in buttons.chunks(3) {
+            for (rect, (number, control)) in
+                across(pad, line, inner_w, chip_h, gap, chunk.len()).zip(chunk.iter().copied())
+            {
+                let Some(key) = control_name(*number) else { continue };
+                stop += 1;
+                let focus = Focus { order: 1_000 + stop, group: Some(format!("modform/row/{at}")) };
+                first = first.or(control.works.then_some(key));
+                let paint = Chip {
+                    key,
+                    words: &control.words,
+                    spoken: control.spoken.clone(),
+                    rect,
+                    works: control.works,
+                    chosen: control.chosen,
+                    focus,
+                    scroller,
+                    plain,
+                };
+                chip(&mut scene, theme, size, paint);
+            }
+            line += chip_h + gap;
+        }
+        for (number, control) in mine.iter().filter(|(_, control)| control.does == Do::Type) {
+            let Some(key) = control_name(*number) else { continue };
+            stop += 1;
+            let focus = Focus { order: 1_000 + stop, group: Some(format!("modform/row/{at}")) };
+            let now = form.text(row);
+            let count = now.chars().count();
+            // A secret says how much is typed, and nothing of what.
+            let (shown, spoken) = if row.kind == "secret" {
+                ("•".repeat(count), format!("{count} characters"))
+            } else {
+                (now.clone(), now)
+            };
+            let rect = Rect::new(pad, line, inner_w, chip_h);
+            typed(
+                &mut scene,
+                theme,
+                size,
+                Typed { key, label: &control.spoken, shown: &shown, spoken, rect, focus, scroller },
+            );
+            first = first.or(control.works.then_some(key));
+            line += chip_h + gap;
+        }
+        if let Some(why) = form.refused.get(&row.key) {
+            let rect = Rect::new(pad, line, inner_w, plans[at].3);
+            let paint = Paint::Text { text: why.clone(), style: danger_style };
+            scene.push(&format!("modform/row/{at}/refused"), rect, scroller, paint).access =
+                Some(Access::new(Role::Alert, format!("{}: {why}", row.label)));
+        }
+        top += height + between;
+    }
+    scene.default_focus = Some(NodeId::of(first.unwrap_or(FORM_DONE)));
+    scene
+}
+
+/// Picking a colour: the swatches in a grid, the code, and the colour that would be used.
+pub fn pick_colour(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    pick: &crate::modform::ColourPick,
+    note: Option<&str>,
+) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 26.0);
+    let mut scene = Scene::new("PickColour", viewport.size, theme);
+    let (chip_h, gap) = (size * 2.6, size * 0.5);
+    let mut y = viewport.insets.top + size;
+    let words = format!("Colour for {}", pick.label);
+    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let height = text.measure(&words, &style, width).height;
+    let paint = Paint::Text { text: words.clone(), style };
+    scene.push("modform/title", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Heading, words));
+    y += height + size * 0.8;
+
+    // Four across and four down, as big as the room allows and no bigger than a thumb needs.
+    let columns = 4;
+    let cell = ((width - gap * (columns - 1) as f32) / columns as f32).min(size * 4.5);
+    let grid_w = cell * columns as f32 + gap * (columns - 1) as f32;
+    let mut order = 0;
+    let mut first = None;
+    for (at, (name, hex)) in crate::modform::SWATCHES.iter().enumerate() {
+        let (col, row) = (at % columns, at / columns);
+        let (left, above) = (x + (width - grid_w) / 2.0 + col as f32 * (cell + gap), y + row as f32 * (cell + gap));
+        let rect = Rect::new(left, above, cell, cell);
+        let Some(key) = swatch_name(at) else { continue };
+        order += 1;
+        let chosen = pick.colour().as_deref() == Some(*hex);
+        let border = if chosen { (4.0, theme.accent) } else { (1.0, theme.border) };
+        let fill = Fill::Solid(colour_of(hex).unwrap_or(theme.card));
+        let node = scene.push(key, rect, None, Paint::Box { fill, radius: cell * 0.2, border: Some(border) });
+        node.focus = Some(Focus { order, group: Some("modform/swatches".into()) });
+        node.action = Some(Action::App(key));
+        let access = Access::new(Role::Button, format!("{name}, {hex}"));
+        node.access = Some(if chosen { access.value("selected") } else { access });
+        first = first.or(Some(key));
+    }
+    y += 4.0 * (cell + gap) + size * 0.4;
+
+    let label = TextStyle::new(size * 0.85, theme.text_secondary);
+    let paint = Paint::Text { text: "Code, such as #3a7bd5".into(), style: label };
+    scene.push("modform/hex/label", Rect::new(x, y, width, size * 1.2), None, paint);
+    y += size * 1.4;
+    sample(
+        &mut scene,
+        "modform/sample",
+        Rect::new(x, y, chip_h, chip_h),
+        pick.colour().as_deref().unwrap_or(""),
+        theme,
+        None,
+    );
+    order += 1;
+    let rect = Rect::new(x + chip_h + gap, y, width - chip_h - gap, chip_h);
+    let focus = Focus { order, group: Some("modform/code".into()) };
+    let field = Typed {
+        key: HEX,
+        label: "Colour code",
+        shown: &pick.text,
+        spoken: pick.text.clone(),
+        rect,
+        focus,
+        scroller: None,
+    };
+    typed(&mut scene, theme, size, field);
+    y += chip_h + gap;
+    if let Some(note) = note {
+        let style = TextStyle::new(size * 0.95, theme.danger).lines(3);
+        let height = text.measure(note, &style, width).height;
+        let paint = Paint::Text { text: note.to_owned(), style };
+        scene.push("modform/note", Rect::new(x, y, width, height), None, paint).access =
+            Some(Access::new(Role::Alert, note));
+    }
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let bar = [(PICK_CANCEL, "Cancel", false), (PICK_USE, "Use this colour", true)];
+    for (rect, (key, words, main)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
+        let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
+        let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        let paint =
+            Chip { key, words, spoken: words.into(), rect, works: true, chosen: false, focus, scroller: None, plain };
+        chip(&mut scene, theme, size, paint);
+    }
+    scene.default_focus = first.map(NodeId::of);
+    scene
+}
+
+/// Picking a folder of the server's computer: where it is, the way up, and the folders in it.
+pub fn pick_folder(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    pick: &crate::modform::FolderPick,
+) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let mut scene = Scene::new("PickFolder", viewport.size, theme);
+    let (chip_h, gap) = (size * 2.6, size * 0.5);
+    let mut y = viewport.insets.top + size;
+    let words = format!("Folder for {}", pick.label);
+    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let height = text.measure(&words, &style, width).height;
+    let paint = Paint::Text { text: words.clone(), style };
+    scene.push("modform/title", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Heading, words));
+    y += height + size * 0.6;
+
+    let here = if pick.path.is_empty() { "The server's places".to_owned() } else { pick.path.clone() };
+    let style = TextStyle::new(size * 0.95, theme.text_secondary).lines(2);
+    let height = text.measure(&here, &style, width).height;
+    let paint = Paint::Text { text: here.clone(), style };
+    scene.push("modform/here", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Text, format!("Looking in {here}")));
+    y += height + size * 0.6;
+
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let mut foot = bar_y;
+    let said = if pick.loading { Some(("Loading…", theme.text_secondary)) } else { None };
+    let said = said.or(pick.note.as_deref().map(|note| (note, theme.danger)));
+    if let Some((note, ink)) = said {
+        let style = TextStyle::new(size * 0.95, ink).lines(3);
+        let height = text.measure(note, &style, width).height;
+        foot -= height + size * 0.6;
+        let paint = Paint::Text { text: note.to_owned(), style };
+        scene.push("modform/note", Rect::new(x, foot, width, height), None, paint).access =
+            Some(Access::new(Role::Alert, note));
+    }
+    let can_use = !pick.path.is_empty() && !pick.loading;
+    let bar = [(PICK_CANCEL, "Cancel", false, true), (PICK_USE, "Use this folder", true, can_use)];
+    for (rect, (key, words, main, works)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
+        let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
+        let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        let spoken = if main { format!("Use {here}") } else { words.to_owned() };
+        let paint = Chip { key, words, spoken, rect, works, chosen: false, focus, scroller: None, plain };
+        chip(&mut scene, theme, size, paint);
+    }
+
+    // The way up first, then the folders, in a list that scrolls.
+    let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
+    let mut entries: Vec<(&'static str, String, String)> = Vec::new();
+    if pick.parent.is_some() || !pick.path.is_empty() {
+        entries.push((FOLDER_UP, "Up one folder".into(), "Up one folder".into()));
+    }
+    let shown = pick.folders.len().min(MOST_FOLDERS);
+    for (at, (name, _)) in pick.folders[..shown].iter().enumerate() {
+        if let Some(key) = folder_name(at) {
+            entries.push((key, name.clone(), format!("Open {name}")));
+        }
+    }
+    let content = entries.len() as f32 * (chip_h + gap);
+    let most = (content - list.h).max(0.0);
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("modform/folders"),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content,
+        offset: pick.scrolled.unwrap_or(0.0).clamp(0.0, most),
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    let mut first = None;
+    for (at, (key, words, spoken)) in entries.iter().enumerate() {
+        let rect = Rect::new(0.0, at as f32 * (chip_h + gap), list.w, chip_h);
+        let focus = Focus { order: at as u32 + 1, group: Some("modform/folders".into()) };
+        let plain = (theme.card, theme.text);
+        let paint = Chip {
+            key,
+            words,
+            spoken: spoken.clone(),
+            rect,
+            works: !pick.loading,
+            chosen: false,
+            focus,
+            scroller,
+            plain,
+        };
+        chip(&mut scene, theme, size, paint);
+        first = first.or(Some(*key));
+    }
+    scene.default_focus = Some(NodeId::of(first.unwrap_or(PICK_CANCEL)));
+    scene
 }
