@@ -45,7 +45,6 @@ impl Target {
                 | TextureUsages::COPY_SRC
                 | TextureUsages::COPY_DST,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         Self { texture, view }
@@ -173,7 +172,6 @@ impl Renderer {
             format: TextureFormat::R8Unorm,
             usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
             view_formats: &[],
-            texture_binding_view_dimension: None,
         });
         let buffer = |size: usize| {
             device.create_buffer(&BufferDescriptor {
