@@ -58,11 +58,6 @@ impl Download {
     pub fn expired(&self, now: u64) -> bool {
         self.expires_at.is_some_and(|end| end <= now)
     }
-
-    /// Whether the file can be played: all of it is here, and the licence hasn't ended.
-    pub fn playable(&self, now: u64) -> bool {
-        self.state == State::Done && !self.expired(now)
-    }
 }
 
 /// Every download of every account that used this device, and what each account may do.

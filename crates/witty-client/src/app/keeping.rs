@@ -204,7 +204,7 @@ impl Client {
                 })
             }
             Screen::Sizes(choosing) => {
-                let free = self.folder.as_deref().and_then(|folder| downloads::free_space(folder));
+                let free = self.folder.as_deref().and_then(downloads::free_space);
                 let view = dscreen::Sizes {
                     title: choosing.offer.as_ref().map_or("", |offer| offer.title.as_str()),
                     loading: choosing.offer.is_none() && choosing.problem.is_none(),
