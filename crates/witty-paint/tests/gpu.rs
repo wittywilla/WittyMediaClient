@@ -169,20 +169,20 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
 
     // Made-up frames: a ramp of brightness across, and chroma that changes down the picture.
     let luma8: Vec<u8> = (0..width * height).map(|at| (16 + (at % width) * 219 / width) as u8).collect();
-    let chroma8: Vec<u8> =
-        (0..width * height / 4).flat_map(|at| [(64 + (at / (width / 2)) * 4) as u8, (200 - at % (width / 2)) as u8]).collect();
+    let chroma8: Vec<u8> = (0..width * height / 4)
+        .flat_map(|at| [(64 + (at / (width / 2)) * 4) as u8, (200 - at % (width / 2)) as u8])
+        .collect();
     let ten = |codes: Vec<u16>| -> Vec<u8> { codes.into_iter().flat_map(|code| (code << 6).to_le_bytes()).collect() };
     let luma10 = ten((0..width * height).map(|at| (64 + (at % width) * 876 / width) as u16).collect());
-    let chroma10 = ten(
-        (0..width * height / 4)
-            .flat_map(|at| [(256 + (at / (width / 2)) * 16) as u16, (800 - (at % (width / 2)) * 4) as u16])
-            .collect(),
-    );
+    let chroma10 = ten((0..width * height / 4)
+        .flat_map(|at| [(256 + (at / (width / 2)) * 16) as u16, (800 - (at % (width / 2)) * 4) as u16])
+        .collect());
     let hlg = Some(Hdr { transfer: Transfer::Hlg, primaries: Primaries::Bt2020, peak_nits: Some(800.0) });
     let pq = Some(Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: None });
     let nv12 = Planes { y: &luma8, y_stride: width, uv: &chroma8, uv_stride: width };
     let p010 = Planes { y: &luma10, y_stride: width * 2, uv: &chroma10, uv_stride: width * 2 };
-    let rgba: Vec<u8> = (0..width * height).flat_map(|at| [(at % width * 4) as u8, 90, (at / width * 5) as u8, 255]).collect();
+    let rgba: Vec<u8> =
+        (0..width * height).flat_map(|at| [(at % width * 4) as u8, 90, (at / width * 5) as u8, 255]).collect();
     let cases = [
         ("nv12 sdr", Pixels::Nv12(nv12), None, false),
         ("nv12 full range", Pixels::Nv12(nv12), None, true),
