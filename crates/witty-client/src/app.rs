@@ -392,7 +392,11 @@ impl Client {
 
     /// Stops the view in the corner, if any, and clears the corner.
     fn stop_corner(&mut self) {
-        if let (Some(corner), Some(host)) = (self.corner.take(), &mut self.views) {
+        Self::stop_view(&mut self.corner, &mut self.views);
+    }
+
+    fn stop_view(corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+        if let (Some(corner), Some(host)) = (corner.take(), views) {
             host.stop(&corner.view);
         }
     }
@@ -400,10 +404,18 @@ impl Client {
     /// Takes what the frame says happened to the corner: Close stops its view, and Open or its page coming back leaves
     /// it playing, on its page.
     fn corner_ended(&mut self) {
-        let Some((_, end)) = self.chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
+        Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+    }
+
+    fn end_corner(
+        chrome: &mut Option<Chrome>,
+        corner: &mut Option<CornerView>,
+        views: &mut Option<Box<dyn ViewHost>>,
+    ) {
+        let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
         match end {
-            CornerEnd::Closed => self.stop_corner(),
-            CornerEnd::Opened | CornerEnd::Returned => self.corner = None,
+            CornerEnd::Closed => Self::stop_view(corner, views),
+            CornerEnd::Opened | CornerEnd::Returned => *corner = None,
         }
     }
 
@@ -1476,7 +1488,7 @@ impl App for Client {
                     }
                 }
                 // Its page came on screen: the view plays there again.
-                self.corner_ended();
+                Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
                 for url in page.wanted() {
                     if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
                         let (url, id, epoch) = (url.to_owned(), *id, *epoch);
