@@ -7,17 +7,24 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use witty_paint::{Handles, View, Views};
-use witty_player::Player;
 use witty_scene::Rgba;
-use witty_visualizer::core::settings::Settings;
-use witty_visualizer::{Pack, Renderer, Session, skyline};
+use witty_visualizer::core::settings::{Loose, Settings};
+use witty_visualizer::{Follow, Follower, MediaSource, Pack, Renderer, Session, skyline};
 
 use crate::api::Api;
 
-/// Where the server serves the module's files. The server's route for module assets is the one place this is written.
-const ASSETS: &str = "/api/modules/wittyvisualizer/assets/";
-
+/// The module's id, as its `witty.json` says (WittyVisualizer, branch rust-0.10).
+pub const MODULE: &str = "wittyvisualizer";
+/// The device-scope row (in `device.json`) that says the note about flashing was read.
+pub const NOTICE: &str = "flashingNoticeRead";
+/// The module's settings page.
+const PAGE: &str = "main";
+/// Where the server serves a file the module's `witty.json` declares: `GET /api/v2/modules/{module}/files/{path}`.
+fn files(path: &str) -> String {
+    format!("/api/v2/modules/{MODULE}/files/{path}")
+}
 /// The most pixels along the longer side that the effects are drawn at. The picture is stretched to the screen, and soft
 /// effects don't need more; a weak machine is helped further by the frame budget.
 const LONGEST: f32 = 1280.0;
@@ -28,41 +35,85 @@ const BARS: usize = 48;
 /// What a person without a GPU sees the bars in.
 const BAR_COLOUR: Rgba = Rgba([110, 168, 254, 255]);
 
-/// Why the pattern moves, said when it does.
-const NO_TAP: &str = "This player can't share its sound yet, so the picture follows a pattern.";
+/// Why the pattern moves, said when it does: the reason the file couldn't be followed comes after it.
+const NO_SOUND: &str = "The sound of this one can't be read here, so the picture follows a pattern";
 
-/// Asks the server for the module's files. Run off the window's thread.
-pub fn load(api: &Api) -> Result<Pack, String> {
-    Pack::load(|name| {
-        let bytes = api.fetch(&format!("{ASSETS}{name}"))?;
+/// The person's visualizer settings: the module's settings page (`main`), the values the server has kept for this
+/// account, through `Settings::from_loose`. If the page can't be had, the core's defaults: being on the music screen is
+/// asking for the visualizer, so it is on.
+fn settings(api: &Api) -> Settings {
+    let mut settings = match api.module_settings(MODULE, PAGE) {
+        Ok(loaded) => Loose::deserialize(serde_json::Value::Object(loaded.values))
+            .map(|values| Settings::from_loose(&values))
+            .unwrap_or_default(),
+        Err(why) => {
+            log::info!("The visualizer's settings can't be read: {why}");
+            Settings::default()
+        }
+    };
+    settings.on = true;
+    settings
+}
+
+/// The settings before the page has come: the core's, with the visualizer on.
+pub fn defaults() -> Settings {
+    Settings { on: true, ..Settings::default() }
+}
+
+/// A colour as `#rrggbb`, for the theme's accent.
+pub fn hex(Rgba([r, g, b, _]): Rgba) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Asks the server for the module's files and its settings. Run off the window's thread.
+///
+/// `?v=<module version>` (for long-lived caching) is left off: the client doesn't read the installed modules' versions
+/// yet, and the server answers a file without it just as well, only with the short cache.
+pub fn load(api: &Api) -> Result<(Pack, Settings), String> {
+    let pack = Pack::load(|name| {
+        let bytes = api.fetch(&files(name))?;
         String::from_utf8(bytes).map_err(|_| format!("{name} isn't text"))
-    })
+    })?;
+    Ok((pack, settings(api)))
 }
 
 /// One showing, from the moment music plays on the player screen until it goes.
 pub struct Show {
     session: Session,
     renderer: Option<Renderer>,
+    /// Decodes the file's own sound beside the player. The player's place goes in on every frame.
+    follower: Follower,
     started: Instant,
     /// When the next frame is due, while it plays.
     due: Option<Instant>,
     /// A frame was made that the window hasn't drawn.
     fresh: bool,
+    /// Something has been drawn, so there's a picture to keep showing while paused.
+    shown: bool,
 }
 
 impl Show {
-    pub fn new(pack: Arc<Pack>, player: &mut dyn Player, reduce_motion: bool, accent: Option<String>) -> Self {
-        // Showing with the player is the point of being here, so a person's saved "off" is the settings page's to say.
-        let settings = Settings { on: true, ..Settings::default() };
+    pub fn new(
+        pack: Arc<Pack>,
+        settings: Settings,
+        api: Api,
+        url: String,
+        reduce_motion: bool,
+        accent: Option<String>,
+    ) -> Self {
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |since| since.as_nanos() as u64);
         let mut session = Session::new(pack, settings, reduce_motion, software, seed);
         session.set_accent(accent);
-        let fed = player.tap(session.tap());
-        session.set_fed(fed, NO_TAP);
-        Self { session, renderer: None, started: Instant::now(), due: None, fresh: false }
+        // Until the file is open and followed, the pattern moves; then it's the sound.
+        session.set_fed(false, NO_SOUND);
+        let follower = Follower::start(
+            move || api.ranged(&url).map(|source| Box::new(source) as Box<dyn MediaSource>),
+            session.tap(),
+        );
+        Self { session, renderer: None, follower, started: Instant::now(), due: None, fresh: false, shown: false }
     }
 
     /// The scene's slot for what's showing, such as `visualizer.skyline`.
@@ -86,19 +137,29 @@ impl Show {
 
     /// Makes the next frame if one is due, and says whether the window has anything new to draw, and whether the slot's
     /// name changed (a new effect), which needs the scene again.
-    pub fn wake(&mut self, playing: bool) -> (bool, bool) {
+    pub fn wake(&mut self, playing: bool, position: f64) -> (bool, bool) {
         self.playing(playing);
+        self.follower.set_place(position, playing);
+        match self.follower.state() {
+            Follow::Following => self.session.set_fed(true, ""),
+            Follow::Failed(why) => self.session.set_fed(false, &format!("{NO_SOUND}: {why}.")),
+            Follow::Opening => {}
+        }
         if !self.due.is_some_and(|due| due <= Instant::now()) {
             return (false, false);
         }
         let before = self.slot();
         self.fresh = self.session.tick(self.started.elapsed().as_secs_f64()).is_some();
+        self.shown |= self.fresh;
         self.due = self.session.next_frame_in().map(|seconds| Instant::now() + Duration::from_secs_f64(seconds));
         (self.fresh, self.slot() != before)
     }
 
     /// Puts what the slot shows into the window's views: the effect's texture, or plain bars.
     pub fn views(&mut self, gpu: Option<&Handles>, views: &mut Views, size: (f32, f32), scale: f32) {
+        if !self.shown {
+            return;
+        }
         let slot = self.slot();
         match gpu {
             Some(handles) => {

@@ -753,10 +753,21 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             Some(items) => say(request, 200, &items),
             None => refuse(request, 404, "Not found."),
         },
-        _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => say(
-            request,
-            200,
-            &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+        // The visualizer module's files: a made-up pack of two small effects, in the module's own data format.
+        _ if get && path.starts_with("/api/v2/modules/wittyvisualizer/files/") => {
+            match visualizer_file(&path["/api/v2/modules/wittyvisualizer/files/".len()..]) {
+                Some(text) => reply(request, 200, "text/plain; charset=utf-8", text.as_bytes().to_vec()),
+                None => refuse(request, 404, "Not a file of that module."),
+            }
+        }
+        _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => {
+            // A made-up item whose id starts with "song" is music: no picture in it.
+            let song = path["/api/v2/items/".len()..].starts_with("song");
+            say(
+                request,
+                200,
+                &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+                "kind": if song { "music" } else { "film" }, "hasVideo": !song,
                 "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
                 "audioTracks": [
                     {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
@@ -764,7 +775,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 "subtitleTracks": [
                     {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
                     {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}]}),
-        ),
+            )
+        }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => reply(request, 204, "", Vec::new()),
         _ if path.starts_with("/api/v2/playbacks/") => reply(request, 204, "", Vec::new()),
         _ if get && (path.starts_with("/api/items/") || path.starts_with("/api/channels/")) => {
@@ -776,6 +788,28 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
 }
 
 /// The items of a row that came without them: the ones of another row, under names of their own.
+/// A file of the made-up visualizer pack.
+fn visualizer_file(name: &str) -> Option<&'static str> {
+    macro_rules! pack {
+        ($($name:literal),*) => {
+            match name {
+                $($name => Some(include_str!(concat!("../../witty-visualizer/tests/pack/", $name))),)*
+                _ => None,
+            }
+        };
+    }
+    pack!(
+        "effects.json",
+        "lib.wgsl",
+        "entry.wgsl",
+        "guard.json",
+        "transitions.json",
+        "palettes.json",
+        "effects/pulse.wgsl",
+        "effects/trail.wgsl"
+    )
+}
+
 fn section(path: &str) -> Option<Value> {
     let name = path.strip_suffix("/items")?.rsplit('/').next()?;
     let page = home("tv", None)?;
