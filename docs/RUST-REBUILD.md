@@ -736,7 +736,7 @@ No logic lives there. A shim passes a call on, and is too thin to need its own t
 **Will stores take it?** Apps that draw their own UI are accepted by both big stores, many games and well-known apps among
 them. What reviewers check is that system behaviour is kept: the back gesture, text entry, accessibility, the safe area.
 
-**The licence: decided (2026-12-18).** The client is GPL-3.0, and the App Store's terms are widely read as incompatible
+**The licence: decided (2026-12-18).** The client is GPL-3.0, and app stores' terms are widely read as incompatible
 with the GPL unless the copyright holder allows it. The owner has allowed it: `LICENSE` ends with an additional permission
 under GPL-3.0 section 7 to convey the app through app stores whose terms add restrictions, as long as the Corresponding
 Source stays available. It covers only our own code; FFmpeg keeps its LGPL terms (see the playback conditions above).
@@ -847,7 +847,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
    which has ready-made widgets, but we found no Apple TV support and it would lay pages out a second time.
 2. **Playback engine: decided (2026-12-18).** One engine everywhere: WittyMediaPlayer's `wmp-media`, shared with the
    player module, in place of the two-engine plan. See "Playback" above for the conditions.
-3. **App Store permission: decided (2026-12-18).** Added to `LICENSE` as a GPL-3.0 section 7 additional permission, by
+3. **App-store permission: decided (2026-12-18).** Added to `LICENSE` as a GPL-3.0 section 7 additional permission, by
    the owner as copyright holder.
 4. **Apple minimum: iOS and tvOS 16.** Android stays at 6. Older Apple devices would keep the browser.
 5. **A Windows code-signing certificate.** A purchase. Without it, Windows warns people about the installer.
