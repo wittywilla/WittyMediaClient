@@ -333,4 +333,88 @@ mod tests {
     fn the_settings_name_a_place_of_the_menu_only_when_the_app_can_open_it() {
         assert!(destinations(None).is_empty());
     }
+
+    use witty_paint::Text;
+    use witty_scene::{Insets, Paint, Rgba};
+    use witty_shell::{App, Comfort, Waker};
+
+    fn client(prefs: Prefs) -> Client {
+        let mut client = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
+        client.prefs = prefs;
+        client
+    }
+
+    fn drawn(client: &mut Client, system: Comfort) -> Scene {
+        let view = Viewport { size: (393.0, 852.0), scale: 1.0, insets: Insets::default(), tv: false, comfort: system };
+        client.scene(&view, None, &mut Text::default())
+    }
+
+    fn inks(scene: &Scene) -> Vec<(f32, u16, Rgba)> {
+        scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::Text { style, .. } => Some((style.size, style.weight, style.color)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn this_devices_text_size_makes_every_word_larger_or_smaller_than_the_systems() {
+        let biggest = |scene: &Scene| inks(scene).iter().map(|(size, ..)| *size).fold(0.0, f32::max);
+        let usual = biggest(&drawn(&mut client(Prefs::default()), Comfort::USUAL));
+        let larger = biggest(&drawn(&mut client(Prefs { text: Some(1.5), ..Prefs::default() }), Comfort::USUAL));
+        assert!((larger / usual - 1.5).abs() < 0.01, "{usual} became {larger}");
+        // It wins over what the system says, either way.
+        let system = Comfort { text_scale: 2.0, ..Comfort::USUAL };
+        let smaller = biggest(&drawn(&mut client(Prefs { text: Some(1.0), ..Prefs::default() }), system));
+        assert!((smaller - usual).abs() < 0.01, "{smaller} is not {usual}");
+        let follows = biggest(&drawn(&mut client(Prefs::default()), system));
+        assert!((follows / usual - 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn this_devices_bold_text_is_heavier_and_usual_cancels_the_systems() {
+        let weights = |scene: &Scene| inks(scene).into_iter().map(|(_, weight, _)| weight).collect::<Vec<_>>();
+        let usual = weights(&drawn(&mut client(Prefs::default()), Comfort::USUAL));
+        let bold = weights(&drawn(&mut client(Prefs { bold: Some(true), ..Prefs::default() }), Comfort::USUAL));
+        assert_eq!(usual.len(), bold.len());
+        assert!(usual.iter().zip(&bold).all(|(before, after)| *after == (before + 200).min(900)));
+        let system = Comfort { bold_text: true, ..Comfort::USUAL };
+        let cancelled = weights(&drawn(&mut client(Prefs { bold: Some(false), ..Prefs::default() }), system));
+        assert_eq!(cancelled, usual);
+    }
+
+    #[test]
+    fn this_devices_contrast_draws_the_words_in_fewer_inks() {
+        let inks_of = |scene: &Scene| {
+            let mut colours: Vec<String> = inks(scene).into_iter().map(|(.., colour)| format!("{colour:?}")).collect();
+            colours.sort();
+            colours.dedup();
+            colours.len()
+        };
+        let usual = inks_of(&drawn(&mut client(Prefs::default()), Comfort::USUAL));
+        let high = inks_of(&drawn(&mut client(Prefs { contrast: Some(true), ..Prefs::default() }), Comfort::USUAL));
+        assert!(high < usual, "{usual} inks became {high}");
+        let system = Comfort { high_contrast: true, ..Comfort::USUAL };
+        let off = inks_of(&drawn(&mut client(Prefs { contrast: Some(false), ..Prefs::default() }), system));
+        assert_eq!(off, usual);
+    }
+
+    #[test]
+    fn this_devices_reduce_motion_reaches_what_animates() {
+        // The pages' space and the music visualizer both read the window's comfort as the app kept it.
+        let calm = |prefs: Prefs, system: Comfort| {
+            let mut client = client(prefs);
+            drawn(&mut client, system);
+            let viewport = client.viewport.expect("the window was drawn");
+            (viewport.comfort.reduce_motion, super::super::space(&viewport).reduce_motion)
+        };
+        assert_eq!(calm(Prefs::default(), Comfort::USUAL), (false, false));
+        assert_eq!(calm(Prefs { motion: Some(true), ..Prefs::default() }, Comfort::USUAL), (true, true));
+        let system = Comfort { reduce_motion: true, ..Comfort::USUAL };
+        assert_eq!(calm(Prefs::default(), system), (true, true));
+        assert_eq!(calm(Prefs { motion: Some(false), ..Prefs::default() }, system), (false, false));
+    }
 }

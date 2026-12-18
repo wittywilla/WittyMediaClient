@@ -2,6 +2,7 @@
 //! badge, its network, and what this device keeps for itself. They run against the made-up server.
 
 use super::*;
+use witty_scene::Checked;
 
 /// Opens the settings from the menu, as a person does.
 fn open_settings(sam: &mut Person) {
@@ -280,9 +281,11 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
     sam.press("Films");
-    assert!(sam.scene.nodes.iter().any(|node| {
-        node.access.as_ref().is_some_and(|a| a.label == "Films" && a.value.as_deref() == Some("selected"))
-    }));
+    assert!(
+        sam.scene.nodes.iter().any(|node| {
+            node.access.as_ref().is_some_and(|a| a.label == "Films" && a.checked == Some(Checked::Yes))
+        })
+    );
     sam.press("Larger");
     sam.press("Reduce");
     // Nothing is sent to the server.
@@ -290,4 +293,68 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     // The sign-in is kept, so the app opens where this device says.
     sam.restart();
     sam.until("Films, where it opens", |scene| on(scene, "library", "/library/1"));
+}
+
+/// What a screen reader is told of the node with this label and role.
+fn access<'a>(sam: &'a Person, role: Role, label: &str) -> &'a Access {
+    sam.scene
+        .nodes
+        .iter()
+        .filter_map(|node| node.access.as_ref())
+        .find(|access| access.role == role && access.label.starts_with(label))
+        .unwrap_or_else(|| panic!("no {role:?} {label} among {:?}", words(&sam.scene)))
+}
+
+#[test]
+fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
+    mock_only!();
+    let mut sam = signed_in_framed();
+    open_page(&mut sam, "This device,", "Opens on");
+    // The sizes are one group, named by their heading, and exactly one is chosen.
+    let group = sam
+        .scene
+        .nodes
+        .iter()
+        .find(|node| node.access.as_ref().is_some_and(|a| a.role == Role::RadioGroup && a.label == "Text size"))
+        .expect("the sizes are a group");
+    let radios: Vec<&Access> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter_map(|node| node.access.as_ref())
+        .filter(|a| a.role == Role::Radio && a.parent == Some(group.id))
+        .collect();
+    assert_eq!(radios.len(), 6, "as the system sets it, and five sizes");
+    assert_eq!(radios.iter().filter(|a| a.checked == Some(Checked::Yes)).count(), 1);
+    assert_eq!(access(&sam, Role::Radio, "As the system sets it").checked, Some(Checked::Yes));
+    sam.press("Larger");
+    assert_eq!(access(&sam, Role::Radio, "Larger").checked, Some(Checked::Yes));
+    assert_eq!(access(&sam, Role::Radio, "As the system sets it").checked, Some(Checked::No));
+    sam.back();
+    // A switch says whether it is on, and pressing it turns it the other way.
+    open_page(&mut sam, "Signing in and kids", "Parents' PIN");
+    sam.until("the settings", |scene| {
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.role == Role::Switch)
+    });
+    assert_eq!(access(&sam, Role::Switch, "Adults without limits").checked, Some(Checked::Yes));
+    sam.press("Adults without limits");
+    sam.until("the switch off", |scene| {
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| {
+            a.role == Role::Switch && a.label.starts_with("Adults without limits") && a.checked == Some(Checked::No)
+        })
+    });
+    assert!(
+        sam.server().sent().iter().any(|sent| sent.starts_with("PATCH /api/v2/settings") && sent.contains("false"))
+    );
+    // Saving says so politely, without interrupting.
+    assert!(sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.role == Role::Status));
+    sam.back();
+    // The name's letters are tick boxes.
+    open_page(&mut sam, "Server name and badge", "Preview");
+    assert_eq!(access(&sam, Role::Checkbox, "T, letter 1").checked, Some(Checked::No));
+    sam.press("T, letter 1");
+    assert_eq!(access(&sam, Role::Checkbox, "T, letter 1").checked, Some(Checked::Yes));
+    assert_eq!(access(&sam, Role::Switch, "Bold").checked, Some(Checked::No));
+    // A button that can't be used now says so.
+    assert!(access(&sam, Role::Button, "Save").disabled);
 }

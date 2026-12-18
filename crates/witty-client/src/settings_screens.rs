@@ -12,7 +12,7 @@ use witty_screens::ServerName;
 use witty_shell::Viewport;
 
 use crate::brand;
-use crate::screens::{Chip as Button, Typed, base, chip, column, numbered, sample, typed};
+use crate::screens::{Chip as Button, Typed, base, chip, choices, column, numbered, sample, typed};
 use crate::settings::{Chip, Field, Item, Letter, Note, Page, Tone};
 
 /// What a button or line is named, with its place among the page's.
@@ -84,7 +84,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         foot -= height + size * 0.6;
         let paint = Paint::Text { text: words.to_owned(), style };
         let node = scene.push("pref/note", Rect::new(x, foot, width, height), None, paint);
-        node.access = Some(Access::new(if alert { Role::Alert } else { Role::Text }, words));
+        node.access = Some(Access::new(if alert { Role::Alert } else { Role::Status }, words));
     }
     let back = if show.deeper { "Back" } else { "Done" };
     let focus = Focus { order: 1_000_000, group: Some("pref/bar".into()) };
@@ -94,7 +94,8 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         spoken: back.into(),
         rect: Rect::new(x, bar_y, width, chip_h),
         works: true,
-        chosen: false,
+        chosen: None,
+        group: None,
         focus,
         scroller: None,
         plain: (theme.card, theme.text),
@@ -125,6 +126,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         act: 0,
         order: 0,
         first: None,
+        heading: String::new(),
         names: show.names,
         groups: 0,
     };
@@ -151,6 +153,8 @@ struct Laying<'a> {
     act: usize,
     order: u32,
     first: Option<&'static str>,
+    /// The words of the last heading, which name the choices under it.
+    heading: String,
     names: &'a witty_screens::scene::Theme,
     groups: usize,
 }
@@ -185,6 +189,7 @@ impl Laying<'_> {
         let size = self.size;
         match item {
             Item::Heading(words) => {
+                self.heading.clone_from(words);
                 if at > 0 {
                     self.top += size * 0.9;
                 }
@@ -199,10 +204,11 @@ impl Laying<'_> {
                     Tone::Good => self.theme.accent,
                 };
                 let style = TextStyle::new(size * 0.95, ink).lines(60);
-                let role = if *tone == Tone::Bad { Role::Alert } else { Role::Text };
+                let role = Role::Text;
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
             }
-            Item::Row { label, value, press: _ } => self.row(at, label, value),
+            Item::Row { label, value, press: _ } => self.row(at, label, value, None),
+            Item::Switch { label, on, works, .. } => self.switch(at, label, *on, *works),
             Item::Chips(chips) => self.chips(at, chips),
             Item::Letters(letters) => self.letters(at, letters),
             Item::Field { field, label, value } => self.field(at, *field, label, value),
@@ -230,7 +236,12 @@ impl Laying<'_> {
         }
     }
 
-    fn row(&mut self, at: usize, label: &str, value: &str) {
+    fn switch(&mut self, at: usize, label: &str, on: bool, works: bool) {
+        let _ = works;
+        self.row(at, label, if on { "On" } else { "Off" }, Some(on));
+    }
+
+    fn row(&mut self, at: usize, label: &str, value: &str, state: Option<bool>) {
         let size = self.size;
         let Some(key) = self.take() else { return };
         let height = size * 3.0;
@@ -244,8 +255,12 @@ impl Laying<'_> {
         let node = self.scene.push(key, rect, self.scroller, paint);
         node.focus = Some(focus);
         node.action = Some(Action::App(key));
-        let spoken = if value.is_empty() { label.to_owned() } else { format!("{label}, {value}") };
-        node.access = Some(Access::new(Role::Button, spoken));
+        node.access = Some(match state {
+            Some(on) => Access::new(Role::Switch, label).checked(on),
+            None => {
+                Access::new(Role::Button, if value.is_empty() { label.to_owned() } else { format!("{label}, {value}") })
+            }
+        });
         let pad = size * 0.9;
         let style = TextStyle::new(size, self.theme.text).bold();
         let mid = (height - size * 1.3) / 2.0;
@@ -279,6 +294,12 @@ impl Laying<'_> {
         let mut line = 0;
         self.groups += 1;
         let mut group = format!("pref/chips/{}/{line}", self.groups);
+        // Choices of which one is chosen are told as a group, named by the heading above them.
+        let choosing = !chips.is_empty() && chips.iter().all(|chip| chip.radio);
+        let choices_of = choosing.then(|| {
+            let rect = Rect::new(0.0, self.top, self.width, height);
+            choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
+        });
         for chip_of in chips {
             let swatch = if chip_of.swatch.is_some() { size * 1.76 } else { 0.0 };
             let wanted =
@@ -304,7 +325,8 @@ impl Laying<'_> {
                 spoken: chip_of.spoken.clone(),
                 rect,
                 works: chip_of.works,
-                chosen: chip_of.chosen,
+                chosen: chip_of.radio.then_some(chip_of.chosen),
+                group: choices_of,
                 focus,
                 scroller: self.scroller,
                 plain,
@@ -317,7 +339,6 @@ impl Laying<'_> {
             }
             left += wanted + gap;
         }
-        let _ = at;
         self.top += height + size * 0.6;
     }
 
@@ -338,15 +359,20 @@ impl Laying<'_> {
                 let button = Button {
                     key,
                     words: &shown,
-                    spoken,
+                    spoken: spoken.clone(),
                     rect,
                     works: true,
-                    chosen: letter.chosen,
+                    chosen: Some(letter.chosen),
+                    group: None,
                     focus,
                     scroller: self.scroller,
                     plain: (self.theme.card, self.theme.text),
                 };
                 chip(self.scene, self.theme, size, button);
+                // A letter is picked or not, which is a tick box and not one of several choices.
+                if let Some(node) = self.scene.nodes.iter_mut().find(|node| node.id == NodeId::of(key)) {
+                    node.access = Some(Access::new(Role::Checkbox, spoken).checked(letter.chosen));
+                }
             }
             self.top += side + gap;
         }

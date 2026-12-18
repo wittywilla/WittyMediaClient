@@ -196,6 +196,8 @@ pub struct Chip {
     pub spoken: String,
     pub press: Press,
     pub chosen: bool,
+    /// One of several choices, of which one is chosen, rather than a button that does something.
+    pub radio: bool,
     pub works: bool,
     /// A colour shown in the button, as `#rrggbb`.
     pub swatch: Option<String>,
@@ -212,6 +214,7 @@ impl Chip {
             words,
             press,
             chosen: false,
+            radio: false,
             works: true,
             swatch: None,
             main: false,
@@ -221,6 +224,7 @@ impl Chip {
 
     fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
+        self.radio = true;
         self
     }
 
@@ -270,6 +274,13 @@ pub enum Item {
         press: Press,
     },
     Chips(Vec<Chip>),
+    /// Something that is on or off: pressing it turns it the other way.
+    Switch {
+        label: String,
+        on: bool,
+        press: Press,
+        works: bool,
+    },
     Letters(Vec<Letter>),
     Field {
         field: Field,
@@ -770,7 +781,7 @@ impl View {
                 .collect(),
         ));
         let bold = draft.all_bold(picked);
-        items.push(Item::Chips(vec![Chip::new("Bold", Press::Bold(!bold)).chosen(bold).spoken("Bold")]));
+        items.push(Item::Switch { label: "Bold".into(), on: bold, press: Press::Bold(!bold), works: true });
         items.push(Item::Heading("Badge".into()));
         items.push(Item::Text(
             "The small square beside the name, where there's no room for the whole of it.".into(),
@@ -1000,16 +1011,17 @@ impl View {
                 Tone::Quiet,
             )];
         };
-        let on_off = |now: bool, make: fn(bool) -> Press| {
-            Item::Chips(vec![
-                Chip::new("On", make(true)).chosen(now).works(self.busy == 0),
-                Chip::new("Off", make(false)).chosen(!now).works(self.busy == 0),
-            ])
+        let works = self.busy == 0;
+        let on_off = |label: &str, now: bool, make: fn(bool) -> Press| Item::Switch {
+            label: label.into(),
+            on: now,
+            press: make(!now),
+            works,
         };
         vec![
             Item::Heading("Who looks after the kids' accounts".into()),
             Item::Text("Adults without limits may look after them too, or only administrators do.".into(), Tone::Quiet),
-            on_off(settings.adults_manage_kids, Press::AdultsManage),
+            on_off("Adults without limits look after kids", settings.adults_manage_kids, Press::AdultsManage),
             Item::Heading("The sign-in screen".into()),
             Item::Chips(vec![
                 Chip::new("Pictures to pick from", Press::SignInScreen(SignInScreen::Profiles))
@@ -1019,7 +1031,7 @@ impl View {
             ]),
             Item::Heading("Profiles away from home".into()),
             Item::Text("Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.".into(), Tone::Quiet),
-            on_off(settings.profiles_away, Press::ProfilesAway),
+            on_off("Show profiles away from home", settings.profiles_away, Press::ProfilesAway),
             Item::Heading("Parents' PIN".into()),
             Item::Text(
                 if settings.parents_pin_set { "A PIN is set." } else { "No PIN is set." }.into(),
@@ -1397,7 +1409,7 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {
         match item {
-            Item::Row { press, .. } => out.push(Act::Press(press.clone())),
+            Item::Row { press, .. } | Item::Switch { press, .. } => out.push(Act::Press(press.clone())),
             Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
             Item::Field { field, .. } => out.push(Act::Field(*field)),
