@@ -7,6 +7,7 @@ mod artwork;
 mod corner;
 mod customise;
 mod device;
+mod discover;
 mod events;
 mod frame;
 mod habits;
@@ -17,12 +18,15 @@ mod modform;
 mod range;
 mod router;
 mod screens;
+mod servers;
 mod tracks;
 mod visualizer;
 mod work;
 
 pub use app::Client;
 pub use corner::{CornerView, ViewHost};
+#[doc(hidden)]
+pub use discover::{GROUP as MDNS_GROUP, Rules as FindRules, announcement};
 
 const TITLE: &str = "WittyMediaClient";
 

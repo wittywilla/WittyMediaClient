@@ -81,6 +81,8 @@ pub struct Api {
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
     extra: Arc<Mutex<Option<PlaybackExtra>>>,
+    /// What the server said it is when it was checked: its identity and its name.
+    identity: Arc<std::sync::OnceLock<(String, String)>>,
 }
 
 /// How long the live stream may be silent. The server sends a line every 30 seconds.
@@ -126,6 +128,7 @@ impl Api {
             name: None,
             admin: false,
             ended: Arc::default(),
+            identity: Arc::default(),
             extra: Arc::default(),
         }
     }
@@ -140,6 +143,11 @@ impl Api {
 
     pub fn server(&self) -> &str {
         &self.server
+    }
+
+    /// The identity and name the server gave when it was checked, if it was.
+    pub fn identity(&self) -> Option<&(String, String)> {
+        self.identity.get()
     }
 
     pub fn name(&self) -> Option<&str> {
@@ -204,7 +212,10 @@ impl Api {
             Some(found) if found.setup_required => {
                 Err("That server isn't set up yet. Finish setting it up in a browser first.".into())
             }
-            Some(_) => Ok(()),
+            Some(found) => {
+                let _ = self.identity.set((found.id, found.name));
+                Ok(())
+            }
             None => Err(format!(
                 "No {PRODUCT} this app works with answered at {}. Check the address, and that the server is on and up to \
                  date.",

@@ -42,8 +42,18 @@ pub const RETRY: &str = "retry";
 pub const PROFILE: &str = "profile/";
 /// Signs in as someone who isn't listed, by name and password.
 pub const OTHER: &str = "other";
-/// Forgets the server that was used, to type another's address.
+/// Opens the list of servers to choose from.
 pub const CHANGE_SERVER: &str = "change-server";
+/// In that list: a server used before, one found on the network, the button to remove one, and the rest.
+pub const SAVED: &str = "server/";
+pub const FOUND: &str = "found/";
+pub const REMOVE: &str = "remove/";
+pub const ENTER_ADDRESS: &str = "enter-address";
+pub const MANAGE: &str = "manage-servers";
+pub const REMOVE_OLD: &str = "remove-old/";
+pub const SAVED_FIRST: &str = "saved-first";
+/// The most servers the list has room for: those used before, and those found.
+pub const MOST_SERVERS: usize = 40;
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
@@ -184,10 +194,8 @@ pub fn connect(
 ) -> Scene {
     let words = if busy { "Connecting…" } else { "Sign in" };
     let mut buttons = vec![(CONNECT, words, true, !busy), (PAIR, "Use a code instead", false, !busy)];
-    // A server that was used before can be let go of, to type another's address.
-    if known {
-        buttons.push((CHANGE_SERVER, "Change server", false, !busy));
-    }
+    // Servers used before, and those found on the network, are chosen from a list.
+    buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
     entry(viewport, theme, text, &page)
@@ -1798,4 +1806,200 @@ pub fn pick_folder(
     }
     scene.default_focus = Some(NodeId::of(first.unwrap_or(PICK_CANCEL)));
     scene
+}
+
+fn saved_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, SAVED, MOST_SERVERS)
+}
+
+fn found_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, FOUND, MOST_SERVERS)
+}
+
+fn remove_old_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, REMOVE_OLD, 8)
+}
+
+fn remove_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, REMOVE, MOST_SERVERS)
+}
+
+/// One server on the list: its name, and a line under it.
+pub struct Card {
+    pub name: String,
+    pub line: String,
+    /// Not reached for long.
+    pub stale: bool,
+}
+
+/// What the list of servers shows.
+pub struct Servers<'a> {
+    pub saved: &'a [Card],
+    pub found: &'a [Card],
+    /// Whether each server used before has a button to remove it.
+    pub manage: bool,
+    /// Each time a removal of the servers not reached for that many days is offered, with how many it would take.
+    pub old: &'a [(u64, usize)],
+    /// Whether those used before are listed above those found.
+    pub saved_first: bool,
+    pub scrolled: Option<f32>,
+}
+
+/// Choosing a server: those used before, those found on the network, and typing an address. Everything under the
+/// title scrolls, so a long list never pushes a button off the screen.
+pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Servers<'_>) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 30.0);
+    let mut scene = Scene::new("Servers", viewport.size, theme);
+    let top = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
+    let title = "Choose a server";
+    let style = TextStyle::new(size * 1.7, theme.text).bold().lines(2);
+    let height = text.measure(title, &style, width).height;
+    scene.push("title", Rect::new(x, top, width, height), None, Paint::Text { text: title.into(), style }).access =
+        Some(Access::new(Role::Heading, title));
+    let below = top + height + size;
+    let list = Rect::new(x, below, width, (viewport.size.1 - viewport.insets.bottom - below - size).max(size * 8.0));
+    let scroller = Some(scene.scrollers.len());
+    // Where things go is worked out before the scroller is made, as its content is as tall as all of them.
+    let (card_h, button_h, gap) = (size * 4.4, size * 2.8, size * 0.6);
+    enum Item<'a> {
+        Heading(&'static str),
+        Card(&'static str, &'a Card),
+        Remove(&'static str, &'a Card),
+        Button(&'static str, String, bool),
+    }
+    let mut items: Vec<Item<'_>> = Vec::new();
+    let saved = |items: &mut Vec<Item<'_>>| {
+        if page.saved.is_empty() {
+            return;
+        }
+        items.push(Item::Heading("Used before"));
+        for (at, card) in page.saved.iter().enumerate().take(MOST_SERVERS) {
+            items.push(Item::Card(saved_names()[at], card));
+            if page.manage {
+                items.push(Item::Remove(remove_names()[at], card));
+            }
+        }
+    };
+    let found = |items: &mut Vec<Item<'_>>| {
+        if page.found.is_empty() {
+            return;
+        }
+        items.push(Item::Heading("Found on your network"));
+        for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
+            items.push(Item::Card(found_names()[at], card));
+        }
+    };
+    if page.saved_first {
+        saved(&mut items);
+        found(&mut items);
+    } else {
+        found(&mut items);
+        saved(&mut items);
+    }
+    let nothing = page.saved.is_empty() && page.found.is_empty();
+    items.push(Item::Button(ENTER_ADDRESS, "Enter an address".into(), nothing));
+    if !page.saved.is_empty() {
+        items.push(Item::Button(MANAGE, if page.manage { "Done removing" } else { "Remove servers" }.into(), false));
+    }
+    if page.manage {
+        for (at, (days, count)) in page.old.iter().enumerate() {
+            let servers = if *count == 1 { "1 server" } else { &format!("{count} servers") };
+            let words = format!("Remove {servers} not reached for {days} days");
+            items.push(Item::Button(remove_old_names()[at], words, false));
+        }
+    }
+    let first = if page.saved_first { "Saved servers first: on" } else { "Saved servers first: off" };
+    items.push(Item::Button(SAVED_FIRST, first.into(), false));
+    items.push(Item::Button(CANCEL, "Back".into(), false));
+    let heading_h = size * 1.4;
+    let height_of = |item: &Item<'_>| match item {
+        Item::Heading(_) => heading_h + gap * 0.5,
+        Item::Card(..) => card_h + gap,
+        Item::Remove(..) | Item::Button(..) => button_h + gap,
+    };
+    let content: f32 = items.iter().map(height_of).sum();
+    let most = (content - list.h).max(0.0);
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("servers/list"),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content,
+        offset: page.scrolled.unwrap_or(0.0).clamp(0.0, most),
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let mut y = 0.0;
+    let mut order = 0;
+    for item in &items {
+        let step = height_of(item);
+        match item {
+            Item::Heading(words) => {
+                let rect = Rect::new(0.0, y, width, heading_h);
+                let style = TextStyle::new(size * 0.9, theme.text_secondary).bold();
+                scene
+                    .push(&format!("heading/{words}"), rect, scroller, Paint::Text { text: (*words).into(), style })
+                    .access = Some(Access::new(Role::Heading, *words));
+            }
+            Item::Card(key, card) => {
+                order += 1;
+                let rect = Rect::new(0.0, y, width, card_h);
+                let paint =
+                    Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+                let node = scene.push(key, rect, scroller, paint);
+                node.focus = Some(Focus { order, group: None });
+                node.action = Some(Action::App(*key));
+                let spoken =
+                    if card.line.is_empty() { card.name.clone() } else { format!("{}, {}", card.name, card.line) };
+                node.access = Some(Access::new(Role::Button, spoken));
+                let name = Rect::new(rect.x + size, rect.y + size * 0.6, rect.w - size * 2.0, size * 1.4);
+                let style = TextStyle::new(size, theme.text).bold();
+                scene.push(&format!("{key}/name"), name, scroller, Paint::Text { text: card.name.clone(), style });
+                let line = Rect::new(name.x, name.bottom() + size * 0.1, name.w, size * 1.2);
+                let colour = if card.stale { theme.danger } else { theme.text_secondary };
+                let style = TextStyle::new(size * 0.8, colour);
+                scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: card.line.clone(), style });
+            }
+            Item::Remove(key, card) => {
+                order += 1;
+                let rect = Rect::new(0.0, y, width, button_h);
+                let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
+                let words = format!("Remove {}", card.name);
+                let node = scene.push(key, rect, scroller, paint);
+                node.focus = Some(Focus { order, group: None });
+                node.action = Some(Action::App(*key));
+                node.access = Some(Access::new(Role::Button, words.as_str()));
+                let style = TextStyle::new(size * 0.95, theme.danger).bold().centered();
+                let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
+                scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words, style });
+            }
+            Item::Button(key, words, main) => {
+                order += 1;
+                let rect = Rect::new(0.0, y, width, button_h);
+                let colours = if *main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+                let paint = Paint::Box { fill: Fill::Solid(colours.0), radius: rect.h / 2.0, border: None };
+                let node = scene.push(key, rect, scroller, paint);
+                node.focus = Some(Focus { order, group: None });
+                node.action = Some(Action::App(*key));
+                node.access = Some(Access::new(Role::Button, words.as_str()));
+                let style = TextStyle::new(size, colours.1).bold().centered();
+                let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
+                scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.clone(), style });
+            }
+        }
+        y += step;
+    }
+    scene.default_focus = scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id);
+    scene
+}
+
+/// Which server on the list a button is for: `None` for any other name.
+pub fn server_button(name: &str) -> Option<(&'static str, usize)> {
+    [SAVED, FOUND, REMOVE].into_iter().find_map(|prefix| Some((prefix, numbered_by(name, prefix)?)))
 }
