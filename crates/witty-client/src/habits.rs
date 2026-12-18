@@ -99,6 +99,7 @@ mod tests {
             speed: 1.5,
             back: 5.0,
             forward: 45.0,
+            visualizer_notice: true,
         };
         save(&folder, &habits);
         assert_eq!(load(&folder), habits);
