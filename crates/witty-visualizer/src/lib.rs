@@ -3,11 +3,13 @@
 //! plain bars instead (VIS-022). No code of the module runs here.
 
 mod data;
+mod follow;
 mod gpu;
 mod session;
 pub mod skyline;
 
 pub use data::{Effect, Guard, Pack, Transition};
+pub use follow::{Follow, Follower, MediaSource};
 pub use gpu::Renderer;
 pub use session::{Fading, Hearing, Plan, Session, TRANSITION_SECONDS};
 pub use witty_visualizer_core as core;
