@@ -14,6 +14,7 @@ mod here;
 mod keep;
 mod languages;
 mod modform;
+mod range;
 mod router;
 mod screens;
 mod tracks;

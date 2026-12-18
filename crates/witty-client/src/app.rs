@@ -13,11 +13,12 @@ use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
+use witty_visualizer::core::settings::Settings;
 
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, Listing, Loaded, SignIn, Window};
+use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Window};
 use crate::artwork::{Artwork, decode};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -31,7 +32,7 @@ use crate::router;
 use crate::screens::{
     self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
     PAIR, PIN, PLAY_PAUSE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIZES, Tab, UNDO, UP,
-    VERIFY,
+    VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
 use crate::tracks::{self, Choice};
 use crate::work::Work;
@@ -78,9 +79,9 @@ enum Done {
     },
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
     Frame(FormFactor, Result<Option<Box<Menu>>, String>, Box<Result<ServerName, String>>),
-    Playback(String, Result<Playback, String>),
+    Playback(String, Result<(Playback, PlaybackExtra), String>),
     /// The visualizer module's files, or why they aren't there.
-    Visualizer(Result<Box<Pack>, String>),
+    Visualizer(Result<Box<(Pack, Settings)>, String>),
     Picture(String, Option<Arc<Pixmap>>),
     /// How a page is arranged now, for whom it was asked.
     Kept(String, PersonalFor, Result<Personal, String>),
@@ -171,6 +172,10 @@ struct Film {
     item: String,
     /// Music, which has the visualizer where a film has its picture.
     audio_only: bool,
+    /// Its address, for the visualizer to read the sound from.
+    url: String,
+    /// The visualizer was turned down for this one.
+    declined: bool,
     /// What the server says is in it, to name the engine's tracks by.
     audio: Vec<Track>,
     subtitles: Vec<Track>,
@@ -319,6 +324,8 @@ pub struct Client {
     views: Option<Box<dyn ViewHost>>,
     /// The visualizer module's files, once they came, and whether they were asked for (once per run).
     pack: Option<Arc<Pack>>,
+    /// The person's visualizer settings, as the module's settings page had them when the files came.
+    visualizer_settings: Settings,
     pack_asked: bool,
     show: Option<Show>,
 }
@@ -369,6 +376,7 @@ impl Client {
             corner: None,
             views: None,
             pack: None,
+            visualizer_settings: visualizer::defaults(),
             pack_asked: false,
             show: None,
         };
@@ -893,7 +901,7 @@ impl Client {
         });
     }
 
-    fn start(&mut self, item: String, playback: Playback) {
+    fn start(&mut self, item: String, playback: Playback, extra: PlaybackExtra) {
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
@@ -909,7 +917,9 @@ impl Client {
         self.screen = match opened {
             Ok(()) => Screen::Player(Film {
                 item,
-                audio_only: playback.mime_type.starts_with("audio/"),
+                audio_only: !extra.has_video,
+                url: playback.url.expose().to_owned(),
+                declined: false,
                 audio: playback.audio_tracks,
                 subtitles: playback.subtitle_tracks,
                 applied: false,
@@ -938,13 +948,26 @@ impl Client {
     }
 
     /// Starts the visualizer for the music on the player screen, once its files are here.
+    /// Whether the flashing note was read on this device.
+    fn notice_read(&self) -> bool {
+        self.here.get(visualizer::MODULE, visualizer::NOTICE).and_then(serde_json::Value::as_bool).unwrap_or(false)
+    }
+
     fn show_if_music(&mut self) {
-        let (Screen::Player(film), Some(pack), Some(player)) = (&self.screen, &self.pack, &mut self.player) else {
+        let (Screen::Player(film), Some(pack), Some(api)) = (&self.screen, &self.pack, &self.api) else {
             return;
         };
-        if film.audio_only && self.show.is_none() {
+        if film.audio_only && !film.declined && self.show.is_none() {
             let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
-            self.show = Some(Show::new(pack.clone(), player.as_mut(), calm, None));
+            let accent = Some(visualizer::hex(self.theme.accent));
+            self.show = Some(Show::new(
+                pack.clone(),
+                self.visualizer_settings.clone(),
+                api.clone(),
+                film.url.clone(),
+                calm,
+                accent,
+            ));
         }
     }
 
@@ -1457,12 +1480,14 @@ impl Client {
                 }
                 self.frame_new = true;
             }
-            Done::Visualizer(Ok(pack)) => {
-                self.pack = Some(Arc::new(*pack));
+            Done::Visualizer(Ok(loaded)) => {
+                let (pack, settings) = *loaded;
+                self.pack = Some(Arc::new(pack));
+                self.visualizer_settings = settings;
                 self.show_if_music();
             }
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
-            Done::Playback(item, Ok(playback)) => self.start(item, playback),
+            Done::Playback(item, Ok((playback, extra))) => self.start(item, playback, extra),
             Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
         }
         ask.refresh();
@@ -1789,6 +1814,7 @@ impl App for Client {
                         scrolled: sheet.scrolled,
                     }),
                     visualizer: slot.as_deref(),
+                    notice: slot.is_some() && !self.notice_read(),
                 };
                 {
                     let theme = screens::comfortable(&viewport.comfort, &self.theme);
@@ -1831,6 +1857,17 @@ impl App for Client {
             Action::App(FORWARD) => self.step(self.habits.forward),
             Action::App(SETTINGS) => self.open_sheet(),
             Action::App(CLOSE) => drop(self.back()),
+            Action::App(VISUALIZER_ACCEPT) => {
+                self.here.set(self.folder.as_deref(), visualizer::MODULE, visualizer::NOTICE, true.into());
+                ask.refresh();
+            }
+            Action::App(VISUALIZER_DECLINE) => {
+                self.show = None;
+                if let Screen::Player(film) = &mut self.screen {
+                    film.declined = true;
+                }
+                ask.refresh();
+            }
             Action::App(SHEET) => {}
             Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
             Action::App(name) if name.starts_with(CHOOSE) => {
@@ -1943,9 +1980,11 @@ impl App for Client {
         if !matches!(self.screen, Screen::Player(_)) {
             self.show = None;
         }
+        let read = self.notice_read();
         if let Some(show) = &mut self.show {
-            let playing = self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
-            match show.wake(playing) {
+            let playing = read && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
+            let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
+            match show.wake(playing, position) {
                 (_, true) => ask.refresh(),
                 (true, false) => ask.redraw(),
                 (false, false) => {}
