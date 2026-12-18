@@ -1383,7 +1383,7 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
     sam.app.act(Action::Play { item: "song-1".into(), resume: false }, &mut Ask::default());
     sam.until("the note about flashing", |scene| words(scene).contains(&"A note about flashing"));
     sam.waits_for("the module's files", |sam| sam.saw("GET /api/v2/modules/wittyvisualizer/files/effects.json"));
-    assert!(sam.app.alarm().is_none(), "it draws before the note was read");
+    assert!(!visualizer(&sam.scene), "it draws before the note was read");
 
     // Once the note is read, the show runs and asks to be woken for its frames.
     sam.press("Show the visualizer");
