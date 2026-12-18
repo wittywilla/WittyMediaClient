@@ -1919,10 +1919,9 @@ fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_
     sam.press("Open Gone");
     sam.until("the server's words", |scene| words(scene).contains(&"That folder can't be found."));
     sam.press("Up one folder");
-    sam.until("the folder above", |scene| words(scene).contains(&"Open Media") && !words(scene).contains(&"Open Gone"));
-
-    sam.press("Open Media");
-    sam.until("what is in it", |scene| words(scene).contains(&"Open Huge"));
+    sam.until("the folder above", |scene| {
+        words(scene).contains(&"Looking in /srv/media") && words(scene).contains(&"Open Huge")
+    });
     sam.press("Open Huge");
     sam.until("a cut off list", |scene| {
         words(scene).contains(&"This folder has more than the list holds, so some of it isn't shown.")
