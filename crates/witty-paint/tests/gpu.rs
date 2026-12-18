@@ -8,7 +8,9 @@ use wgpu::{
     TextureDimension, TextureFormat, TextureUsages,
 };
 use witty_page::{Space, parse, still};
-use witty_paint::{Gpu, Hdr, Marks, Pictures, Pixels, Pixmap, Planes, Primaries, Text, Transfer, Video, render};
+use witty_paint::{
+    Gpu, Hdr, Marks, Pictures, Pixels, Pixmap, Planes, Primaries, Text, Transfer, Video, View, Views, render,
+};
 use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
 
@@ -39,7 +41,15 @@ fn pictures(scene: &Scene) -> Pictures {
     pictures
 }
 
-fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Option<Video<'_>>) -> Option<Pixmap> {
+type MakeViews<'a> = &'a dyn Fn(&wgpu::Device, &wgpu::Queue) -> Views;
+
+fn with_gpu(
+    scene: &Scene,
+    text: &mut Text,
+    pictures: &mut Pictures,
+    video: Option<Video<'_>>,
+    make_views: MakeViews<'_>,
+) -> Option<Pixmap> {
     // One device for the whole run: some drivers (software Vulkan) hang when a process makes several.
     static DEVICE: OnceLock<Option<(wgpu::Device, wgpu::Queue)>> = OnceLock::new();
     let (device, queue) = DEVICE
@@ -67,13 +77,15 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Opti
         view_formats: &[],
     });
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+    let views = make_views(device, queue);
     let mut gpu = Gpu::new(device, format, width, height);
     // A few pictures go up in each frame, so it takes a few frames.
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more =
-            gpu.render(scene, 1.0, marks(scene), text, pictures, device, queue, &mut encoder, &view, video).unwrap();
+        let more = gpu
+            .render(scene, 1.0, marks(scene), text, pictures, device, queue, &mut encoder, &view, video, &views)
+            .unwrap();
         queue.submit([encoder.finish()]);
         if !more {
             break;
@@ -102,8 +114,8 @@ fn the_gpu_draws_what_memory_draws() {
     let mut text = Text::default();
     let space = Space { size: SIZE, ..Space::default() };
     let scene = still(page, space, &Theme::sample(), &mut text);
-    let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene), None);
-    let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene), None) else {
+    let memory = render(&scene, 1.0, marks(&scene), &mut text, &pictures(&scene), None, &Views::default());
+    let Some(gpu) = with_gpu(&scene, &mut text, &mut pictures(&scene), None, &|_, _| Views::default()) else {
         assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
         eprintln!("No GPU here, so there's nothing to compare");
         return;
@@ -144,15 +156,15 @@ fn the_film_is_drawn_where_the_scene_says() {
         full_range: false,
         serial: 1,
     };
-    let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video));
+    let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
     let at = |x: usize, y: usize| memory.data()[y * usize::from(memory.width()) + x];
     // Inside, the picture's own colours. Outside, nothing.
     assert_eq!((at(100 + 10, 100 + 20).r, at(100 + 10, 100 + 20).g, at(100 + 10, 100 + 20).b), (10, 20, 90));
     assert_eq!(at(50, 50).a, 0);
-    let without = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None);
+    let without = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None, &Views::default());
     assert_eq!(without.data()[(100 + 20) * 1280 + 110].a, 0);
 
-    let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video)) else {
+    let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video), &|_, _| Views::default()) else {
         assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
         eprintln!("No GPU here, so there's nothing to compare");
         return;
@@ -220,4 +232,65 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
         let apart = apart as f64 / (width * height * 4) as f64;
         assert!(apart < 1.5, "{name}: they are {apart:.2} apart");
     }
+}
+
+/// What an app draws into a slot goes where the scene has it: a GPU texture on the GPU, plain bars with none.
+#[test]
+fn a_slot_shows_what_the_app_drew() {
+    let mut scene = Scene::new("Slot", SIZE, &Colours::default());
+    scene.push("viz", Rect::new(100.0, 100.0, 400.0, 200.0), None, Paint::View { slot: "visualizer.test".into() });
+    let mut text = Text::default();
+
+    // Without a GPU: four bars of one colour, each a plain rectangle.
+    let mut bars = Views::default();
+    let rects = (0..4).map(|i| [i as f32 * 0.25 + 0.05, 0.5, 0.15, 0.5]).collect();
+    bars.set("visualizer.test", View::Bars { rects, color: witty_scene::Rgba([200, 40, 40, 255]) });
+    let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None, &bars);
+    let at = |x: usize, y: usize| memory.data()[y * usize::from(memory.width()) + x];
+    // The bottom half of the slot: inside the second bar, in the gap after it, and above the bars.
+    assert_eq!((at(100 + 120, 100 + 150).r, at(100 + 120, 100 + 150).a), (200, 255));
+    assert_eq!(at(100 + 90, 100 + 150).a, 0);
+    assert_eq!(at(100 + 120, 100 + 50).a, 0);
+    let silent = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None, &Views::default());
+    assert_eq!(
+        silent.data()[(100 + 150) * usize::from(silent.width()) + 220].a,
+        0,
+        "nothing where the app has nothing"
+    );
+
+    // With a GPU: a texture of the app's own, here one flat colour.
+    let make = |device: &wgpu::Device, queue: &wgpu::Queue| {
+        let size = Extent3d { width: 8, height: 8, depth_or_array_layers: 1 };
+        let texture = device.create_texture(&TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let pixels: Vec<u8> = (0..64).flat_map(|_| [10u8, 200, 30, 255]).collect();
+        queue.write_texture(
+            texture.as_image_copy(),
+            &pixels,
+            TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(32), rows_per_image: None },
+            size,
+        );
+        let mut views = Views::default();
+        views.set(
+            "visualizer.test",
+            View::Texture { view: texture.create_view(&wgpu::TextureViewDescriptor::default()), width: 8, height: 8 },
+        );
+        views
+    };
+    let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), None, &make) else {
+        assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+        return;
+    };
+    let at = |x: usize, y: usize| gpu.data()[y * usize::from(gpu.width()) + x];
+    let inside = at(100 + 200, 100 + 100);
+    assert!(inside.g > 150 && inside.r < 60 && inside.a == 255, "{inside:?}");
+    assert_eq!(at(50, 50).a, 0);
 }

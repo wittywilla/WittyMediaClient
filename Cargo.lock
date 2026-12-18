@@ -4824,6 +4824,7 @@ dependencies = [
  "witty-scene",
  "witty-screens",
  "witty-shell",
+ "witty-visualizer",
 ]
 
 [[package]]
@@ -4901,6 +4902,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit 0.3.2",
  "raw-window-handle",
+ "witty-visualizer-core",
 ]
 
 [[package]]
@@ -4962,6 +4964,27 @@ dependencies = [
  "parley",
  "witty-scene",
  "witty-screens-assets",
+]
+
+[[package]]
+name = "witty-visualizer"
+version = "0.10.0-alpha"
+dependencies = [
+ "log",
+ "naga",
+ "pollster",
+ "serde",
+ "serde_json",
+ "wgpu",
+ "witty-visualizer-core",
+]
+
+[[package]]
+name = "witty-visualizer-core"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyModule?rev=f187cea#f187cea963290bed0b072bbfe61860ee493d9eb1"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

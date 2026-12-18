@@ -42,6 +42,10 @@ struct State {
     bodies: Mutex<Vec<(String, Value)>>,
     /// How each account arranged each page, and how everyone did: `(who, page)`, where who is empty for everyone.
     arranged: Mutex<HashMap<(String, String), Personal>>,
+    /// Every body that was sent and read, as text, with the request's method and address.
+    sent: Mutex<Vec<String>>,
+    /// What a module's settings page keeps, by the account that set it (empty for the server's), then the key.
+    settings: Mutex<HashMap<(String, String), Value>>,
     /// Whether the recovery code has been used.
     recovery_used: AtomicBool,
     /// Once set, arranging pages answers 501, as a server that can't yet does.
@@ -299,6 +303,16 @@ impl Mock {
         self.state.bodies.lock().unwrap().clone()
     }
 
+    /// Every request body the server read, as `METHOD address body`.
+    pub fn sent(&self) -> Vec<String> {
+        self.state.sent.lock().unwrap().clone()
+    }
+
+    /// What the module's settings hold for an account, or for the server when the name is empty.
+    pub fn setting(&self, who: &str, key: &str) -> Option<Value> {
+        self.state.settings.lock().unwrap().get(&(who.to_owned(), key.to_owned())).cloned()
+    }
+
     /// Closes every open live stream, as a network that drops would.
     pub fn cut(&self) {
         for stream in self.state.streams.lock().unwrap().drain(..) {
@@ -410,6 +424,49 @@ fn stream(request: Request, state: &State) {
     });
 }
 
+/// Reads a request's body as JSON, and keeps what it was.
+fn body(request: &mut Request, state: &State) -> Value {
+    let mut text = String::new();
+    let _ = request.as_reader().read_to_string(&mut text);
+    state.sent.lock().unwrap().push(format!("{} {} {text}", request.method(), request.url()));
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+/// The settings page of a made-up module: a colour, a folder, a number, and a colour that only this device keeps.
+fn settings_page() -> Value {
+    json!({"id": "main", "title": "Guide", "groups": [
+        {"title": "Look", "rows": [
+            {"kind": "colour", "label": "Tint", "key": "tint", "scope": "profile", "default": "#336699"},
+            {"kind": "colour", "label": "This screen's tint", "key": "screenTint", "scope": "device", "default": "#112233"},
+            {"kind": "int", "label": "Rows on this screen", "key": "rows", "scope": "device", "default": 6, "min": 2, "max": 12},
+            {"kind": "bool", "label": "Show the clock", "key": "clock", "scope": "profile", "default": true}
+        ]},
+        {"title": "Recordings", "rows": [
+            {"kind": "folder", "label": "Keep recordings in", "key": "recordings", "scope": "server", "default": ""},
+            {"kind": "secret", "label": "Guide key", "key": "apiKey", "scope": "server"},
+            {"kind": "info", "label": "Recordings are kept until they are deleted."}
+        ]}
+    ]})
+}
+
+/// A made-up folder tree for the folder browser: what is in a folder, and the one above it.
+fn folder(path: &str) -> Option<Value> {
+    let dir = |name: &str, at: &str| json!({"name": name, "path": at, "dir": true});
+    match path {
+        "" => Some(json!({"path": "", "parent": null, "sep": "/",
+            "places": [{"name": "Media", "path": "/srv/media", "group": "places"}]})),
+        "/srv/media" => Some(json!({"path": path, "parent": "/srv", "sep": "/", "entries": [
+            dir("Recordings", "/srv/media/recordings"), dir("Home movies", "/srv/media/home"),
+            {"name": "notes.txt", "path": "/srv/media/notes.txt", "dir": false}]})),
+        "/srv" => Some(json!({"path": path, "parent": "/", "sep": "/", "entries": [dir("media", "/srv/media")]})),
+        "/" => Some(json!({"path": path, "parent": null, "sep": "/", "entries": [dir("srv", "/srv")]})),
+        "/srv/media/recordings" | "/srv/media/home" => {
+            Some(json!({"path": path, "parent": "/srv/media", "sep": "/", "entries": []}))
+        }
+        _ => None,
+    }
+}
+
 fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
     let url = request.url().to_owned();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
@@ -433,7 +490,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 "setupRequired": false}),
         ),
         "/api/v2/sessions" => {
-            let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+            let asked: Value = body(&mut request, state);
             let name = asked["name"].as_str().unwrap_or_default().to_owned();
             if account(&name).is_none() || asked["password"] != PASSWORD {
                 return refuse(request, 401, "That name or password isn't right.");
@@ -481,7 +538,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         "/api/v2/me" => say(request, 200, &account_json(me)),
         "/api/v2/menu" => {
-            let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+            let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
             if state.no_menu.load(Ordering::Relaxed) {
                 return refuse(request, 501, "The menu isn't built yet.");
@@ -495,7 +552,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/events" => stream(request, state),
         "/api/v2/sessions/current" if *request.method() == Method::Delete => reply(request, 204, "", Vec::new()),
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
-            let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+            let asked: Value = body(&mut request, state);
             let screen = path.rsplit('/').next().unwrap_or_default();
             state.bodies.lock().unwrap().push((screen.to_owned(), asked.clone()));
             let about =
@@ -542,7 +599,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     say(request, 200, &serde_json::to_value(kept).unwrap_or_default());
                 }
                 Method::Put => {
-                    let asked: Value = serde_json::from_reader(request.as_reader()).unwrap_or_default();
+                    let asked: Value = body(&mut request, state);
                     let Ok(personal) = serde_json::from_value::<Personal>(asked["personal"].clone()) else {
                         return refuse(request, 422, "That isn't an arrangement.");
                     };
@@ -559,6 +616,61 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     reply(request, 204, "", Vec::new());
                 }
                 _ => refuse(request, 405, "Not that."),
+            }
+        }
+        "/api/v2/modules/guide/settings/main" => match request.method() {
+            Method::Get => {
+                let values: serde_json::Map<String, Value> = state
+                    .settings
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|((who, _), _)| who.is_empty() || who == me)
+                    .map(|((_, key), value)| {
+                        // A secret is never sent back, only that it is set.
+                        let secret = key == "apiKey";
+                        (key.clone(), if secret { Value::Bool(true) } else { value.clone() })
+                    })
+                    .collect();
+                say(request, 200, &json!({"page": settings_page(), "values": values}));
+            }
+            Method::Put => {
+                let asked = body(&mut request, state);
+                let (Some(values), Some(scope)) = (asked["values"].as_object(), asked["scope"].as_str()) else {
+                    return refuse(request, 422, "Say the scope and the values.");
+                };
+                if scope == "device" {
+                    return refuse(request, 422, "A device keeps its own.");
+                }
+                if scope == "server" && !account(me).is_some_and(|(_, admin)| admin) {
+                    return refuse(request, 403, "Only an administrator sets those.");
+                }
+                let page: witty_screens::SettingsPage = serde_json::from_value(settings_page()).unwrap_or_default();
+                let rows: Vec<_> = page.groups.iter().flat_map(|group| group.rows.iter()).collect();
+                for (key, value) in values {
+                    let Some(row) = rows.iter().find(|row| &row.key == key && row.scope == scope) else {
+                        return refuse(request, 422, "That isn't a setting.");
+                    };
+                    if let Err(problem) = witty_screens::check_setting(row, value) {
+                        return refuse(request, 422, &problem);
+                    }
+                }
+                let who = if scope == "server" { String::new() } else { me.to_owned() };
+                for (key, value) in values {
+                    state.settings.lock().unwrap().insert((who.clone(), key.clone()), value.clone());
+                }
+                reply(request, 204, "", Vec::new());
+            }
+            _ => refuse(request, 405, "Not that."),
+        },
+        "/api/v2/fs" => {
+            if !account(me).is_some_and(|(_, admin)| admin) {
+                return refuse(request, 403, "Only an administrator can look at the server's folders.");
+            }
+            let asked = query.strip_prefix("path=").unwrap_or_default().replace("%2F", "/");
+            match folder(&asked) {
+                Some(listing) => say(request, 200, &listing),
+                None => refuse(request, 404, "That folder can't be found."),
             }
         }
         _ if get && path.contains("/pages/home/sections/") => match section(path) {

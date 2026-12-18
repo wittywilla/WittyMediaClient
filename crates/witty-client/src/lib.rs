@@ -9,11 +9,14 @@ mod device;
 mod events;
 mod frame;
 mod habits;
+mod here;
 mod keep;
 mod languages;
+mod modform;
 mod router;
 mod screens;
 mod tracks;
+mod visualizer;
 mod work;
 
 pub use app::Client;
