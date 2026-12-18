@@ -264,9 +264,9 @@ mod tests {
         let white = map_down([0.508_078; 3]);
         // 100 nits of grey: 1 / (1 + 1/4), then the screen's curve.
         near(white[0], (1.0_f32 / 1.25).powf(1.0 / 2.2), 0.01);
-        // Brighter is brighter, and never past what the screen has.
+        // 1000 nits is brighter, and clips: the roll-off's white is 400 nits, as the player has it.
         let bright = map_down([0.75; 3]);
-        assert!(bright[0] > white[0] && bright[0] <= 1.0);
+        assert!(bright[0] > white[0] && bright[0] > 1.0, "{bright:?}");
         near(bright[0], bright[2], 0.01);
     }
 
@@ -355,8 +355,8 @@ mod tests {
         let frame = video(Pixels::P010(planes(&y, 4, &uv, 4)), PQ, false);
         let rgba = frame.to_rgba().unwrap();
         assert_eq!(&rgba[..3], &[0, 0, 0]);
-        // Grey in, grey out, and the brighter one brighter.
-        assert!(rgba[4] > 100 && rgba[4] < 220, "{}", rgba[4]);
+        // Grey in, grey out. 100 nits sits just under the roll-off's white: 0.8 to the power of 1/2.2.
+        near(f32::from(rgba[4]), 255.0 * (1.0_f32 / 1.25).powf(1.0 / 2.2), 3.0);
         near(f32::from(rgba[4]), f32::from(rgba[5]), 2.0);
         assert!(rgba[8] > rgba[4], "{} {}", rgba[8], rgba[4]);
         assert_eq!(rgba[7], 255);
