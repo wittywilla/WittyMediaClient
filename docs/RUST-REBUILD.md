@@ -590,7 +590,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "dcf5cd0"`) is green on every platform in CI run 50195564514.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "f187cea"`) is green on every platform in CI run 50195564514.
 - **Owed to SDUI (sdk/witty-0.10):**
   - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
   - 2999231: two new settings rows and a device scope.
