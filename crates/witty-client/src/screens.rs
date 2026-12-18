@@ -1873,34 +1873,26 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         Button(&'static str, String, bool),
     }
     let mut items: Vec<Item<'_>> = Vec::new();
-    let saved = |items: &mut Vec<Item<'_>>| {
-        if page.saved.is_empty() {
-            return;
-        }
-        items.push(Item::Heading("Used before"));
+    let mut used: Vec<Item<'_>> = Vec::new();
+    if !page.saved.is_empty() {
+        used.push(Item::Heading("Used before"));
         for (at, card) in page.saved.iter().enumerate().take(MOST_SERVERS) {
-            items.push(Item::Card(saved_names()[at], card));
+            used.push(Item::Card(saved_names()[at], card));
             if page.manage {
-                items.push(Item::Remove(remove_names()[at], card));
+                used.push(Item::Remove(remove_names()[at], card));
             }
         }
-    };
-    let found = |items: &mut Vec<Item<'_>>| {
-        if page.found.is_empty() {
-            return;
-        }
-        items.push(Item::Heading("Found on your network"));
-        for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
-            items.push(Item::Card(found_names()[at], card));
-        }
-    };
-    if page.saved_first {
-        saved(&mut items);
-        found(&mut items);
-    } else {
-        found(&mut items);
-        saved(&mut items);
     }
+    let mut heard: Vec<Item<'_>> = Vec::new();
+    if !page.found.is_empty() {
+        heard.push(Item::Heading("Found on your network"));
+        for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
+            heard.push(Item::Card(found_names()[at], card));
+        }
+    }
+    let (first, second) = if page.saved_first { (used, heard) } else { (heard, used) };
+    items.extend(first);
+    items.extend(second);
     let nothing = page.saved.is_empty() && page.found.is_empty();
     items.push(Item::Button(ENTER_ADDRESS, "Enter an address".into(), nothing));
     if !page.saved.is_empty() {
@@ -1908,7 +1900,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     }
     if page.manage {
         for (at, (days, count)) in page.old.iter().enumerate() {
-            let servers = if *count == 1 { "1 server" } else { &format!("{count} servers") };
+            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
             let words = format!("Remove {servers} not reached for {days} days");
             items.push(Item::Button(remove_old_names()[at], words, false));
         }
