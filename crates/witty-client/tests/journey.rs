@@ -2284,10 +2284,11 @@ fn a_profile_kept_on_its_device_offers_switching_and_no_signing_out() {
 fn a_profile_that_is_not_kept_on_its_device_can_sign_out_from_the_profiles() {
     mock_only!();
     let mut sam = opens_the_profiles(NAME);
+    let before = sam.asked("DELETE /api/v2/sessions/current");
     sam.press("Sign out");
     sam.until("the sign-in screen", asks_to_sign_in);
     assert!(!sam.kept());
-    assert_eq!(sam.asked("DELETE /api/v2/sessions/current"), 1);
+    assert_eq!(sam.asked("DELETE /api/v2/sessions/current"), before + 1);
 }
 
 #[test]
@@ -2490,7 +2491,7 @@ fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
     sam.press("Saved servers first: on");
     assert!(words(&sam.scene).contains(&"Saved servers first: off"));
     let kept = std::fs::read_to_string(sam.folder.join("device.json")).unwrap();
-    assert!(kept.contains("savedFirst"), "{kept}");
+    assert!(kept.contains("saved-first"), "{kept}");
     sam.restart();
     assert!(words(&sam.scene).contains(&"Saved servers first: off"));
 }
