@@ -1154,7 +1154,7 @@ impl Person {
         }
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("Home", home);
+        sam.until("Home", |scene| on(scene, "home", "/"));
         // The menu comes after the page.
         let end = Instant::now() + Duration::from_secs(8);
         while !has_frame(&sam.scene) && Instant::now() < end {
