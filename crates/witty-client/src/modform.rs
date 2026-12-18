@@ -137,6 +137,8 @@ impl FolderPick {
 
     /// Goes to a folder, which has to be asked for.
     pub fn go(&mut self, path: &str) {
+        // Down into a folder, the way back is the one it was in; if it can't be listed, that still holds.
+        self.parent = path.starts_with(&self.path).then(|| self.path.clone());
         self.path = path.to_owned();
         self.loading = true;
         self.more = false;
