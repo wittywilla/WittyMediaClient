@@ -364,6 +364,8 @@ impl Downloads {
         if !path.is_file() {
             return Err("The file has gone from this device.".into());
         }
+        // A file address wants a whole path.
+        let path = std::path::absolute(&path).unwrap_or(path);
         let url = url::Url::from_file_path(&path).map_err(|()| "The file's place can't be told to the player.")?;
         // Past nearly the end, it begins again.
         let ended = item.runtime_ms.is_some_and(|all| item.position_ms > all / 100 * 92);
