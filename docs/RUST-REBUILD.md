@@ -169,7 +169,24 @@ fail when one is broken. Real reference devices are checked by hand before a rel
 
 ## Video and audio
 
-### Why two engines
+### Decision: one engine, WittyMediaPlayer (2026-12-18)
+
+`wmp-media` (WittyMediaPlayer) becomes the one engine on every platform, and replaces libmpv, AVPlayer and Media3 in later
+steps. Two engines per platform meant two sets of bugs, two ways to draw, and a different picture and sound from one device
+to the next; one engine we own can be the same everywhere, and can take what the system players give (picture in picture,
+casting) through our own player API. Until it replaces them, the table below describes what runs today. Conditions on it,
+set by the coordinator:
+
+1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
+   `--enable-nonfree`), and the build checks it. **Nothing ships to a store** until the owner settles the app-store licence
+   exception.
+2. **Only what is used.** The build enables only the decoders and demuxers the app needs, and CI prints a size line per
+   platform so growth is seen.
+3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
+   (`AVSampleBufferDisplayLayer` on Apple, the system's on Android) and the route picker (`AVRoutePickerView` and the
+   others) are calls of `Player`, so every app gets them.
+
+### Why two engines (today's, until that lands)
 
 | | System player (AVPlayer, Media3) | libmpv |
 |---|---|---|
@@ -470,9 +487,9 @@ Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Ever
 - **Confirm-me is generic.** Any call that answers 403 `confirm_needed` becomes a "Confirm it's you" page; the password (and a code, when the account has two-step sign-in) goes to `confirmMe`, and the call that was refused is tried again. A confirmation lasts 10 minutes on the server, so one prompt covers what follows.
 - **The name preview is the frame's.** `brand::runs` applies the frame's rules (text, accent, theme token, fixed, gradient letter by letter) to the draft, so what the editor shows is what the frame draws. A journey saves a name and compares the colours of the preview's letters with the frame's. The editor always sends serverName, nameColouring, nameSpans and nameMark together, so the server never sees half a change. WittyScreens keeps its own gradient mixing private; asking it to expose the runs would let this duplicate go.
 - **Quick colouring.** "Every second word", "All plain" and "Letter by letter" map to `nameColouring` `auto`, `one` and spans. Choosing letters first narrows a colour to them; with none chosen a colour goes on the whole name. Contrast is checked against the frame's background and badge surface and only warns.
-- **Network.** Changing the port asks for the password, then warns that every other app and TV needs the new address. A restart waits for the server by its id, at the same address and at the new port, and the app follows it (the sign-in is kept at the new address). A server set by flag or variable can't change its port here.
+- **Network.** Changing the port warns that every other app and TV needs the new address; neither it nor the restart asks for the password (the server only confirms two-step sign-in, creating, deleting and resetting accounts, and approving a pairing, as an administrator: the client's confirm-me is generic, so it follows whatever the server asks). A restart waits for the server by its id, at the same address and at the new port, and the app follows it (the sign-in is kept at the new address). A server set by flag or variable can't change its port here.
 - **This device** (`prefs.rs`, `device.json` key `app`, never sent): where the app opens (any menu place the app can open), text size, reduce motion, stronger contrast, bold text, each also "as the system sets it". They shadow the system's comfort settings in `Client::scene`, so every screen follows. **While watching** edits `playing.json` (speed, skip steps, subtitles, sound language): the same file the player writes.
-- **Not here, and why:** logo upload (the generated API has no call for it; the picture badge draws the first letter), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu and themes (the server's own pages).
+- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu and themes (the server's own pages).
 
 ### Downloads and offline
 
@@ -518,7 +535,7 @@ add:**
 - `GET /api/v2/offline/items/{id}`: `{title, kind, runtimeMs, hasVideo, positionMs, expiresDays?, options: [{quality, label, bytes?}]}`. 403 `feature-off` for a profile with downloads off. A 404 or 501 means the server has none, and the client offers the title as it is (one size, from the generated calls).
 - `POST /api/v2/offline/items/{id}` with `{quality}`: `{url, bytes?, contentType?, extension?, expiresAt?}`. `url` is a file address for one reading in pieces (`Range`, a length, a stream token like playback's), on the signed-in server. It's asked for again at each resume, as a token ends. A server must be able to make the smaller sizes: a download can't be an HLS stream.
 - `POST /api/v2/offline/renew` with `{items: [item ids]}`: `{items: {id: {expiresAt?, revoked}}}`. `revoked` means the account may no longer keep it (a new limit, or the title is gone): the client deletes the copy.
-- `GET /api/v2/me/limits` is generated as an untyped object: the client reads `features.downloads` from it.
+- Whether downloads are on for the profile is `getLimits` (the generated call, with the account id from `getMe`): `off` lists `downloads` when they are not. The same helper answers `keptOnDevice` for the sign-out check.
 
 **Licences, kids, and who sees what.** A copy has the end the server gave (`expiresAt`, or `expiresDays` from when it was
 asked for) and says "Expires in N days"; after it, the copy stays listed as Expired, can only be deleted, and isn't
@@ -838,15 +855,16 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 ## Resume here
 
-Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
+Updated 2026-12-18, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "6c277c9"`) is green on every platform in CI run 50195564514.
+- **In flight:** the integration branch `rust-rebuild-integrate` has the six finished branches merged onto `rust-rebuild` (WittyModule `rev = "6c277c9"`, `witty-client-api` at the library branch `lib/playroutes`, 4976973d1): server folders (`fs`), page commands (`commands`), the app's own settings (`settings`), choosing a server (`servers`), downloads (`downloads`) and the play queue (`queue`). Its CI is run by the main session; it has not been looked at on a device.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**
   1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
-  3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
+  3. The remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current. Settings, downloads, servers and the queue are built (see What's built); the badge's picture waits for the server's upload route.
+- **Decided:** WittyMediaPlayer's `wmp-media` is the one engine on every platform later: see [Decision: one engine](#decision-one-engine-wittymediaplayer-2026-12-18).
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 
 ## What's built
@@ -955,7 +973,7 @@ Windows, with Linux and FreeBSD in virtual machines.
 - A title ends: if it is the queue's current entry the client asks `advanceQueue {next, from: entryId}`; `from` is what stops two players at the end from moving the queue twice (the second gets the queue unchanged and stops quietly). Otherwise the server's `Playback.next` plays when its `autoplay` is set. Previous within the first 3 s goes back an entry, later it restarts the title.
 - The countdown card shows in the last `countdownSec` seconds when `autoplay` and `countdownSec > 0` (Play now, Cancel); 0 (songs) goes straight on. Cancel stops it going on and ends the player when the title ends.
 - Words and layout follow the web player: the Up next pill left of Settings opens the sheet with Up next as its first tab (Shuffle switch, "Repeat: off/all/one" button, rows "Play ...", "Now playing: ..." with no buttons, "Move ... up/down", "Remove ...", "Nothing plays after this."). Music has no separate screen: Back from music leaves it playing in a bar over the page (Previous, Play/Pause, Next, Open, Stop); a film stops. The same slot offers "Continue from <device>" when nothing plays here and another sign-in has a queue.
-- Page actions: `play` takes `params.queue` (the titles in order) to make the list the queue and start at the item; the commands `queue.next` and `queue.add` take an item. The server's catalogue has no queue ops yet.
+- Page actions: `play` takes `params.queue` (the titles in order) to make the list the queue and start at the item; `params.start` says where it starts (otherwise where the item is in the list). The commands `queue.next` and `queue.add` take an item and are ordinary page commands, sent through `runCommand` like any other: the client has no special case for them, and the server changes the queue and says so on the queue's event (and in the Answer).
 - A paused title in the bar is looked at every 30 s, and nothing ticks after it stops. The journeys for all of this run only against the made-up server (`mock_only!`).
 
 ### Who's watching and profiles
