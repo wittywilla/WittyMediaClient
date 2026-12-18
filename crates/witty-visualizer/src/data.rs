@@ -5,9 +5,6 @@ use serde::Deserialize;
 use witty_visualizer_core::cycle::{CycleItem, Motion};
 use witty_visualizer_core::palettes::PaletteDef;
 
-/// What the files are called, next to `effects.json`.
-pub const FILES: [&str; 3] = ["effects.json", "transitions.json", "guard.json"];
-
 /// The most an effect's source may be, so a bad file can't fill memory.
 const MOST_SOURCE: usize = 64 * 1024;
 

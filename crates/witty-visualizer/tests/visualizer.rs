@@ -213,7 +213,7 @@ fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture, w: 
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
-    let data = slice.get_mapped_range().expect("mapped");
+    let data = slice.get_mapped_range();
     let mut out = Vec::new();
     for y in 0..h as usize {
         out.extend_from_slice(&data[y * row as usize..y * row as usize + (w * 4) as usize]);
