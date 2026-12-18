@@ -1711,6 +1711,7 @@ fn erase_all(person: &mut Person, label: &str) {
 #[test]
 fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangement() {
     mock_only!();
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     customising(&mut sam);
@@ -1740,6 +1741,7 @@ fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangem
 
 #[test]
 fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
+    mock_only!();
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
@@ -1779,6 +1781,7 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
 
 #[test]
 fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folders() {
+    mock_only!();
     mock_only!();
     let mut kim = Person::new();
     kim.signs_in_as(ADULT);
@@ -1831,6 +1834,7 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
 #[test]
 fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
     mock_only!();
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1850,6 +1854,7 @@ fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
 
 #[test]
 fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
+    mock_only!();
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
@@ -1887,6 +1892,7 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
 
 #[test]
 fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_when_a_list_is_cut_off() {
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1923,7 +1929,7 @@ fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_
     });
 
     // The server says what is wrong with a path that isn't a whole path or isn't a folder.
-    let server = sam.server.url();
+    let server = sam.server().url();
     let (_, signed) = call(
         &server,
         "POST",
