@@ -14,6 +14,7 @@ mod languages;
 mod router;
 mod screens;
 mod tracks;
+mod visualizer;
 mod work;
 
 pub use app::Client;

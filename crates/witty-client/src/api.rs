@@ -255,7 +255,8 @@ impl Api {
             height: window.size.1.round() as i32,
             scale_percent: (window.scale * 100.0).round() as i32,
             locale: "en-GB".into(),
-            capabilities: None,
+            // The visualizer is drawn with the GPU, or as plain bars without one, so every window can show it.
+            capabilities: Some(vec!["visualizer".into()]),
             native_views: None,
             params,
         }

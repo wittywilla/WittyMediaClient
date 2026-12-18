@@ -10,7 +10,11 @@ use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
+use witty_paint::{Handles, Views};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
+use witty_visualizer::Pack;
+
+use crate::visualizer::{self, Show};
 
 use crate::address;
 use crate::api::{Api, SignIn, Window};
@@ -70,6 +74,8 @@ enum Done {
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
     Frame(FormFactor, Result<Option<Box<Menu>>, String>, Box<Result<ServerName, String>>),
     Playback(String, Result<Playback, String>),
+    /// The visualizer module's files, or why they aren't there.
+    Visualizer(Result<Box<Pack>, String>),
     Picture(String, Option<Arc<Pixmap>>),
     /// How a page is arranged now, for whom it was asked.
     Kept(String, PersonalFor, Result<Personal, String>),
@@ -143,6 +149,8 @@ struct Sheet {
 
 struct Film {
     item: String,
+    /// Music, which has the visualizer where a film has its picture.
+    audio_only: bool,
     /// What the server says is in it, to name the engine's tracks by.
     audio: Vec<Track>,
     subtitles: Vec<Track>,
@@ -278,6 +286,10 @@ pub struct Client {
     focus_rect: Rect,
     /// When the clock the frame shows next changes.
     clock_due: Option<Instant>,
+    /// The visualizer module's files, once they came, and whether they were asked for (once per run).
+    pack: Option<Arc<Pack>>,
+    pack_asked: bool,
+    show: Option<Show>,
 }
 
 impl Client {
@@ -322,6 +334,9 @@ impl Client {
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
+            pack: None,
+            pack_asked: false,
+            show: None,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -707,6 +722,7 @@ impl Client {
         self.screen = match opened {
             Ok(()) => Screen::Player(Film {
                 item,
+                audio_only: playback.mime_type.starts_with("audio/"),
                 audio: playback.audio_tracks,
                 subtitles: playback.subtitle_tracks,
                 applied: false,
@@ -721,6 +737,28 @@ impl Client {
             }),
             Err(problem) => Screen::Message(problem),
         };
+        // Music has the visualizer behind it. Its files are asked for once, the first time.
+        self.show = None;
+        if matches!(&self.screen, Screen::Player(film) if film.audio_only) {
+            if !self.pack_asked
+                && let Some(api) = self.api.clone()
+            {
+                self.pack_asked = true;
+                self.work.start(move || Done::Visualizer(visualizer::load(&api).map(Box::new)));
+            }
+            self.show_if_music();
+        }
+    }
+
+    /// Starts the visualizer for the music on the player screen, once its files are here.
+    fn show_if_music(&mut self) {
+        let (Screen::Player(film), Some(pack), Some(player)) = (&self.screen, &self.pack, &mut self.player) else {
+            return;
+        };
+        if film.audio_only && self.show.is_none() {
+            let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
+            self.show = Some(Show::new(pack.clone(), player.as_mut(), calm, None));
+        }
     }
 
     fn save(&mut self) {
@@ -1175,6 +1213,11 @@ impl Client {
                 }
                 self.frame_new = true;
             }
+            Done::Visualizer(Ok(pack)) => {
+                self.pack = Some(Arc::new(*pack));
+                self.show_if_music();
+            }
+            Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Playback(item, Ok(playback)) => self.start(item, playback),
             Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
         }
@@ -1202,6 +1245,12 @@ impl App for Client {
             serial: frame.serial,
         });
         (&mut self.artwork.pictures, video)
+    }
+
+    fn views(&mut self, gpu: Option<&Handles>, views: &mut Views) {
+        if let (Some(show), Some(viewport)) = (&mut self.show, &self.viewport) {
+            show.views(gpu, views, viewport.size, viewport.scale);
+        }
     }
 
     fn showing(&mut self, url: &str, width: u32, height: u32) {
@@ -1438,6 +1487,7 @@ impl App for Client {
                     sheet.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let rows = film.sheet.as_ref().map(|sheet| Self::rows(film, sheet)).unwrap_or_default();
+                let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
@@ -1451,6 +1501,7 @@ impl App for Client {
                         rows: &rows,
                         scrolled: sheet.scrolled,
                     }),
+                    visualizer: slot.as_deref(),
                 };
                 {
                     let theme = screens::comfortable(&viewport.comfort, &self.theme);
@@ -1591,6 +1642,17 @@ impl App for Client {
             ask.refresh();
         }
         self.claim();
+        if !matches!(self.screen, Screen::Player(_)) {
+            self.show = None;
+        }
+        if let Some(show) = &mut self.show {
+            let playing = self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
+            match show.wake(playing) {
+                (_, true) => ask.refresh(),
+                (true, false) => ask.redraw(),
+                (false, false) => {}
+            }
+        }
         // Only when mpv says there's a new picture: a film that's paused, or isn't there, draws nothing.
         if self.player.as_ref().is_some_and(|player| player.waiting()) {
             ask.redraw();
@@ -1615,6 +1677,6 @@ impl App for Client {
             Screen::Pair(code) => code.next_ask,
             _ => None,
         };
-        screen.into_iter().chain(self.clock_due).min()
+        screen.into_iter().chain(self.clock_due).chain(self.show.as_ref().and_then(Show::alarm)).min()
     }
 }

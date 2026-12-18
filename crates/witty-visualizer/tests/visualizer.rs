@@ -83,12 +83,12 @@ fn the_skyline_fallback_draws_one_bar_per_share_of_the_spectrum() {
     let bars = skyline::heights(&frame, 4);
     assert_eq!(bars.len(), 4);
     assert!(bars[1] > 0.75 && bars[0] < 0.1 && bars[2] < 0.1 && bars[3] < 0.1, "{bars:?}");
-    let rects: Vec<[f32; 4]> = bars.iter().enumerate().map(|(i, h)| skyline::bar_rect(i, 4, *h, 400.0, 100.0)).collect();
-    // Each bar stands on the bottom, inside its slot, and a silent frame is still a row of slivers.
+    let rects = skyline::rects(&frame, 4);
+    // Each bar stands on the bottom, inside its quarter, and a silent frame is still a row of slivers.
     for (i, [x, y, w, h]) in rects.iter().enumerate() {
-        assert!((y + h - 100.0).abs() < 1e-3);
-        assert!(*x >= i as f32 * 100.0 && x + w <= (i + 1) as f32 * 100.0);
-        assert!(*h >= 2.0);
+        assert!((y + h - 1.0).abs() < 1e-5);
+        assert!(*x >= i as f32 * 0.25 && x + w <= (i + 1) as f32 * 0.25);
+        assert!(*h > 0.0);
     }
     assert!(rects[1][3] > rects[0][3] * 5.0);
     let quiet = skyline::heights(&AudioFrame::new(), 64);

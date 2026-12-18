@@ -20,11 +20,21 @@ pub fn heights(frame: &AudioFrame, count: usize) -> Vec<f32> {
         .collect()
 }
 
-/// A bar's rectangle in a picture `width` by `height`: x, y, width and height, from the bottom, with a gap of a fifth
-/// of the bar between bars. A bar that is silent is still a sliver, so the row reads as a row.
-pub fn bar_rect(index: usize, count: usize, height_of: f32, width: f32, height: f32) -> [f32; 4] {
-    let slot = width / count as f32;
+/// The smallest share of the height a bar has, so a silent row still reads as a row.
+const SLIVER: f32 = 0.015;
+
+/// A bar's rectangle as shares of the slot (x, y, width, height, from the top left), standing on the bottom, with a gap
+/// of a fifth of its slot between bars.
+pub fn bar_rect(index: usize, count: usize, height_of: f32) -> [f32; 4] {
+    let slot = 1.0 / count.max(1) as f32;
     let bar = slot * 0.8;
-    let tall = (height * height_of.clamp(0.0, 1.0)).max(2.0_f32.min(height));
-    [index as f32 * slot + (slot - bar) / 2.0, height - tall, bar, tall]
+    let tall = height_of.clamp(0.0, 1.0).max(SLIVER);
+    [index as f32 * slot + (slot - bar) / 2.0, 1.0 - tall, bar, tall]
+}
+
+/// All of the bars for a heard moment, ready for the painter's plain-rectangle view.
+pub fn rects(frame: &AudioFrame, count: usize) -> Vec<[f32; 4]> {
+    let bars = heights(frame, count);
+    let count = bars.len();
+    bars.iter().enumerate().map(|(index, height)| bar_rect(index, count, *height)).collect()
 }

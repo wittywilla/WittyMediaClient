@@ -83,6 +83,8 @@ pub struct Session {
     fading: Option<Fading>,
     transitions_used: usize,
     silent: AudioFrame,
+    last_dt: f32,
+    ticked: bool,
 }
 
 impl Session {
@@ -117,6 +119,8 @@ impl Session {
             fading: None,
             transitions_used: 0,
             silent: AudioFrame::new(),
+            last_dt: 0.0,
+            ticked: false,
         };
         session.effect = session.first();
         session
@@ -183,6 +187,7 @@ impl Session {
         self.playing = playing;
         self.tap.set_enabled(playing);
         self.last = None;
+        self.ticked = false;
     }
 
     pub fn playing(&self) -> bool {
@@ -333,15 +338,28 @@ impl Session {
         uniforms.set_audio(heard);
         uniforms.set_palette(&self.palettes.out);
         self.uniforms = uniforms;
-        Some(Plan {
-            uniforms,
+        self.last_dt = dt as f32;
+        self.ticked = true;
+        self.latest()
+    }
+
+    /// What to draw for the frame the last [`Session::tick`] made, again: the window may draw more than once for a
+    /// frame that was heard once. `None` before the first frame, and after the session stops playing.
+    pub fn latest(&self) -> Option<Plan<'_>> {
+        (self.ticked && self.playing).then(|| Plan {
+            uniforms: self.uniforms,
             effect: self.effect,
             fading: self.fading.clone(),
             audio: &self.analyzer.frame().texture,
             scale: self.budget.scale,
-            guard: GuardLimits::for_calm(calm),
-            dt: dt as f32,
+            guard: GuardLimits::for_calm(self.calm()),
+            dt: self.last_dt,
         })
+    }
+
+    /// The module's files this session runs.
+    pub fn pack(&self) -> Arc<Pack> {
+        self.pack.clone()
     }
 
     /// The last thing heard, for drawing the plain bars.
