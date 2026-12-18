@@ -1483,6 +1483,8 @@ pub fn pick_folder(
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
     let mut foot = bar_y;
     let said = if pick.loading { Some(("Loading…", theme.text_secondary)) } else { None };
+    let cut = "This folder has more than the list holds, so some of it isn't shown.";
+    let said = said.or(pick.more.then_some((cut, theme.text_secondary)));
     let said = said.or(pick.note.as_deref().map(|note| (note, theme.danger)));
     if let Some((note, ink)) = said {
         let style = TextStyle::new(size * 0.95, ink).lines(3);

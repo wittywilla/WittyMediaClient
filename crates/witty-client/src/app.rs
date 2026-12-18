@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
-use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
+use witty_client_api::types::{FolderListing, FormFactor, Pairing, PersonalFor, Playback, Track};
 use witty_page::{Chrome, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
@@ -17,7 +17,7 @@ use witty_visualizer::Pack;
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, Listing, Loaded, SignIn, Window};
+use crate::api::{Api, Loaded, SignIn, Window};
 use crate::artwork::{Artwork, decode};
 use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
@@ -88,7 +88,7 @@ enum Done {
     /// A value was kept by the server.
     SettingKept(String, Result<(), String>),
     /// What is in a folder of the server's computer.
-    Folders(String, Result<Listing, String>),
+    Folders(String, Result<FolderListing, String>),
     Saved,
 }
 

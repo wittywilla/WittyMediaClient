@@ -449,21 +449,48 @@ fn settings_page() -> Value {
     ]})
 }
 
-/// A made-up folder tree for the folder browser: what is in a folder, and the one above it.
-fn folder(path: &str) -> Option<Value> {
+/// A made-up folder tree for the folder browser, as the server answers `GET /api/v2/fs`: with no path only the places
+/// to start from; with an absolute path its folders first, then files, each by name, the folder it is in (left out at a
+/// root), the separator, and `more` when it has more than the list holds. A relative path or a file is 400, a folder
+/// that isn't there 404 and one that can't be opened 403, each with words to show.
+fn folder(path: &str) -> Result<Value, (u16, &'static str)> {
     let dir = |name: &str, at: &str| json!({"name": name, "path": at, "dir": true});
-    match path {
-        "" => Some(json!({"path": "", "parent": null, "sep": "/",
-            "places": [{"name": "Media", "path": "/srv/media", "group": "places"}]})),
-        "/srv/media" => Some(json!({"path": path, "parent": "/srv", "sep": "/", "entries": [
-            dir("Recordings", "/srv/media/recordings"), dir("Home movies", "/srv/media/home"),
-            {"name": "notes.txt", "path": "/srv/media/notes.txt", "dir": false}]})),
-        "/srv" => Some(json!({"path": path, "parent": "/", "sep": "/", "entries": [dir("media", "/srv/media")]})),
-        "/" => Some(json!({"path": path, "parent": null, "sep": "/", "entries": [dir("srv", "/srv")]})),
-        "/srv/media/recordings" | "/srv/media/home" => {
-            Some(json!({"path": path, "parent": "/srv/media", "sep": "/", "entries": []}))
+    let file = |name: &str, at: &str| json!({"name": name, "path": at, "dir": false});
+    let listing = |parent: Option<&str>, entries: Vec<Value>, more: bool| {
+        let mut out = json!({"path": path, "sep": "/", "entries": entries, "places": []});
+        if let Some(parent) = parent {
+            out["parent"] = json!(parent);
         }
-        _ => None,
+        if more {
+            out["more"] = json!(true);
+        }
+        Ok(out)
+    };
+    match path {
+        "" => Ok(json!({"path": "", "sep": "/", "entries": [], "places": [
+            {"name": "Media", "path": "/srv/media"},
+            {"name": "Home", "path": "/home/made-up"},
+            {"name": "Disk", "path": "/mnt/disk"}]})),
+        "/" => listing(None, vec![dir("home", "/home"), dir("srv", "/srv")], false),
+        "/srv" => listing(Some("/"), vec![dir("media", "/srv/media")], false),
+        "/srv/media" => listing(
+            Some("/srv"),
+            vec![
+                dir("Home movies", "/srv/media/home"),
+                dir("Gone", "/srv/media/gone"),
+                dir("Huge", "/srv/media/huge"),
+                dir("Locked", "/srv/media/locked"),
+                dir("Recordings", "/srv/media/recordings"),
+                file("notes.txt", "/srv/media/notes.txt"),
+            ],
+            false,
+        ),
+        "/srv/media/recordings" | "/srv/media/home" => listing(Some("/srv/media"), Vec::new(), false),
+        "/srv/media/huge" => listing(Some("/srv/media"), vec![dir("part 1", "/srv/media/huge/1")], true),
+        "/srv/media/notes.txt" => Err((400, "That is a file, not a folder.")),
+        "/srv/media/locked" => Err((403, "The server isn't allowed to open this folder.")),
+        _ if !path.starts_with('/') => Err((400, "Give a whole path, such as /srv/media.")),
+        _ => Err((404, "That folder can't be found.")),
     }
 }
 
@@ -667,10 +694,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             if !account(me).is_some_and(|(_, admin)| admin) {
                 return refuse(request, 403, "Only an administrator can look at the server's folders.");
             }
-            let asked = query.strip_prefix("path=").unwrap_or_default().replace("%2F", "/");
+            let asked = query.strip_prefix("path=").unwrap_or_default().replace("%2F", "/").replace("%20", " ");
             match folder(&asked) {
-                Some(listing) => say(request, 200, &listing),
-                None => refuse(request, 404, "That folder can't be found."),
+                Ok(listing) => say(request, 200, &listing),
+                Err((status, words)) => refuse(request, status, words),
             }
         }
         _ if get && path.contains("/pages/home/sections/") => match section(path) {
