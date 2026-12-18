@@ -1,5 +1,7 @@
 //! The GPU has to draw what [`render`] draws. Set `WITTY_SNAPSHOTS` to a folder to look at both.
 
+use std::sync::OnceLock;
+
 use vello_cpu::peniko::color::PremulRgba8;
 use wgpu::{
     BufferDescriptor, BufferUsages, Extent3d, TexelCopyBufferInfo, TexelCopyBufferLayout, TextureDescriptor,
@@ -38,13 +40,19 @@ fn pictures(scene: &Scene) -> Pictures {
 }
 
 fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Option<Video<'_>>) -> Option<Pixmap> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
-    let wants = wgpu::DeviceDescriptor {
-        required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
-        ..Default::default()
-    };
-    let (device, queue) = pollster::block_on(adapter.request_device(&wants)).unwrap();
+    // One device for the whole run: some drivers (software Vulkan) hang when a process makes several.
+    static DEVICE: OnceLock<Option<(wgpu::Device, wgpu::Queue)>> = OnceLock::new();
+    let (device, queue) = DEVICE
+        .get_or_init(|| {
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+            let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).ok()?;
+            let wants = wgpu::DeviceDescriptor {
+                required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+                ..Default::default()
+            };
+            Some(pollster::block_on(adapter.request_device(&wants)).unwrap())
+        })
+        .as_ref()?;
     let (width, height) = (SIZE.0 as u32, SIZE.1 as u32);
     let size = Extent3d { width, height, depth_or_array_layers: 1 };
     let format = TextureFormat::Rgba8Unorm;
@@ -59,13 +67,13 @@ fn with_gpu(scene: &Scene, text: &mut Text, pictures: &mut Pictures, video: Opti
         view_formats: &[],
     });
     let view = target.create_view(&wgpu::TextureViewDescriptor::default());
-    let mut gpu = Gpu::new(&device, format, width, height);
+    let mut gpu = Gpu::new(device, format, width, height);
     // A few pictures go up in each frame, so it takes a few frames.
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let more =
-            gpu.render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view, video).unwrap();
+            gpu.render(scene, 1.0, marks(scene), text, pictures, device, queue, &mut encoder, &view, video).unwrap();
         queue.submit([encoder.finish()]);
         if !more {
             break;
