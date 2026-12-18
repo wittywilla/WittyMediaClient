@@ -2498,7 +2498,7 @@ fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
 /// Answers the question for servers the way a server on the network does, with one made-up server. Where it listens
 /// stands in for the network's own group, so no test touches the real network. Returns where it listens and how many
 /// questions it has had.
-fn announcer(url: String, name: &str) -> (std::net::SocketAddr, std::sync::Arc<AtomicU32>) {
+fn announcer(url: String, name: &'static str) -> (std::net::SocketAddr, std::sync::Arc<AtomicU32>) {
     use std::net::UdpSocket;
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
     let at = socket.local_addr().unwrap();
