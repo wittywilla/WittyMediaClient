@@ -1295,7 +1295,12 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
     // Files aren't offered, only folders.
     assert!(!words(&sam.scene).iter().any(|said| said.contains("notes.txt")));
     sam.press("Open Recordings");
-    sam.until("the folder", |scene| words(scene).contains(&"Looking in /srv/media/recordings"));
+    sam.until("the folder, listed", |scene| {
+        scene.nodes.iter().any(|node| {
+            node.action.is_some()
+                && node.access.as_ref().is_some_and(|access| access.label == "Use /srv/media/recordings")
+        })
+    });
     sam.press("Use /srv/media/recordings");
     sam.waits_for("kept", |sam| sam.server.setting("", "recordings").is_some());
     assert_eq!(sam.server.setting("", "recordings"), Some(serde_json::json!("/srv/media/recordings")));

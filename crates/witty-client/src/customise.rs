@@ -525,7 +525,10 @@ mod tests {
     fn module_preset(id: &str, kinds: &[&str], sections: &[&str]) -> Preset {
         let page = witty_screens::Page {
             kind: kinds.first().copied().unwrap_or("home").into(),
-            sections: sections.iter().map(|id| witty_screens::Section { id: (*id).into(), ..Default::default() }).collect(),
+            sections: sections
+                .iter()
+                .map(|id| witty_screens::Section { id: (*id).into(), ..Default::default() })
+                .collect(),
             ..Default::default()
         };
         Preset {
