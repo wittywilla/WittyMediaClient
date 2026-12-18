@@ -1406,14 +1406,14 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         sam.signs_in_as(NAME);
         sam.until("the menu", |scene| words(scene).contains(&"Films"));
         sam.settles();
-        // The menu has a Settings of its own: the dock's is the one at the end edge.
+        // The menu has a Settings of its own, an icon in a bar: the dock's is a wide button.
         let first = sam
             .scene
             .nodes
             .iter()
             .filter(|node| node.access.as_ref().is_some_and(|a| a.label == "Settings"))
             .map(|node| sam.scene.on_screen(node).0)
-            .max_by(|a, b| a.x.total_cmp(&b.x));
+            .find(|at| at.w > 100.0);
         let (Some(first), Some(second)) = (first, sam.rect_of("Look")) else {
             panic!("{look}: no dock among {:?}", words(&sam.scene));
         };
