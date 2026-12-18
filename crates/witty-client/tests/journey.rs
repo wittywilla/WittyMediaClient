@@ -2038,6 +2038,20 @@ impl Person {
         self.press(&name);
     }
 
+    /// Waits for the frame's menu, which comes after the page. `false` when this server draws none.
+    fn waits_for_the_menu(&mut self) -> bool {
+        let end = Instant::now() + Duration::from_secs(8);
+        while !has_frame(&self.scene) && Instant::now() < end {
+            let _ = self.woken.recv_timeout(Duration::from_millis(50));
+            self.app.wake(&mut Ask::default());
+            self.look();
+        }
+        has_frame(&self.scene) && {
+            self.settles();
+            true
+        }
+    }
+
     fn kept_name(&self) -> String {
         let kept = std::fs::read_to_string(self.folder.join("sign-in.json")).unwrap_or_default();
         serde_json::from_str::<serde_json::Value>(&kept)
@@ -2124,6 +2138,7 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.restart();
     sam.signs_in_as(ADULT);
     sam.until("Home", home);
+    sam.waits_for_the_menu();
     if !sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label.starts_with("Profiles"))) {
         eprintln!("skipped: the server's menu has no profile button");
         return;
@@ -2158,6 +2173,7 @@ fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks
     kit.server().kids_pin(true);
     kit.signs_in_as(KIDS);
     kit.until("Home", home);
+    assert!(kit.waits_for_the_menu(), "the made-up menu is drawn");
     kit.press("Profiles");
     kit.until("the profiles", |scene| words(scene).contains(&WHO));
     kit.picks(GUEST);
@@ -2197,7 +2213,12 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
         .map(|node| (node.id, node.focus.is_some(), node.access.as_ref().map(|a| a.label.clone())))
         .collect();
     assert!(tiles.len() >= 3, "{tiles:?}");
-    let reached = sam.reachable();
+    // The shell's own order moves between the app's own screens' stops.
+    let mut reached = std::collections::HashSet::new();
+    let mut at = sam.scene.default_focus;
+    while let Some(id) = at.filter(|id| reached.insert(*id)) {
+        at = witty_scene::step(&sam.scene, Some(id), Direction::Down);
+    }
     for (id, focusable, label) in tiles {
         assert!(
             focusable && label.is_some_and(|label| !label.is_empty()),
