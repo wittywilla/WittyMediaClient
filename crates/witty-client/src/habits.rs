@@ -28,11 +28,14 @@ pub struct Habits {
     /// Seconds the back button goes, and the forward one.
     pub back: f64,
     pub forward: f64,
+    /// Whether the note that the visualizer may flash was read. Kept here, on this device, until the module settings'
+    /// device scope can hold it.
+    pub visualizer_notice: bool,
 }
 
 impl Default for Habits {
     fn default() -> Self {
-        Self { audio: None, subtitles: Subtitles::Server, speed: 1.0, back: 10.0, forward: 30.0 }
+        Self { audio: None, subtitles: Subtitles::Server, speed: 1.0, back: 10.0, forward: 30.0, visualizer_notice: false }
     }
 }
 

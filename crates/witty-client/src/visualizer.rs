@@ -15,8 +15,12 @@ use witty_visualizer::{Pack, Renderer, Session, skyline};
 
 use crate::api::Api;
 
-/// Where the server serves the module's files. The server's route for module assets is the one place this is written.
-const ASSETS: &str = "/api/modules/wittyvisualizer/assets/";
+/// Where the server serves a file the module's `witty.json` declares: `GET /api/v2/modules/{module}/files/{path}`. The
+/// module's id and this route are the one place either is written.
+const FILES: &str = "/api/v2/modules/wittyvisualizer/files/";
+/// The module's version, for `?v=` so a cache may keep the files for long. Until the client reads the installed
+/// modules' versions it's left off, and the server answers without the long cache.
+const VERSION: Option<&str> = None;
 
 /// The most pixels along the longer side that the effects are drawn at. The picture is stretched to the screen, and soft
 /// effects don't need more; a weak machine is helped further by the frame budget.
@@ -31,10 +35,24 @@ const BAR_COLOUR: Rgba = Rgba([110, 168, 254, 255]);
 /// Why the pattern moves, said when it does.
 const NO_TAP: &str = "This player can't share its sound yet, so the picture follows a pattern.";
 
+/// The person's visualizer settings. The one place to read them from the module's settings page
+/// (`GET /api/sdui/modules/wittyvisualizer/settings`, through the client's module-settings support, which is on
+/// `rust-rebuild-forms`): `Settings::from_loose` takes what that page answers. Until that lands these are the core's
+/// defaults, with the visualizer on, since being on the music screen is asking for it.
+fn settings() -> Settings {
+    Settings { on: true, ..Settings::default() }
+}
+
+/// A colour as `#rrggbb`, for the theme's accent.
+pub fn hex(Rgba([r, g, b, _]): Rgba) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
 /// Asks the server for the module's files. Run off the window's thread.
 pub fn load(api: &Api) -> Result<Pack, String> {
     Pack::load(|name| {
-        let bytes = api.fetch(&format!("{ASSETS}{name}"))?;
+        let version = VERSION.map(|v| format!("?v={v}")).unwrap_or_default();
+        let bytes = api.fetch(&format!("{FILES}{name}{version}"))?;
         String::from_utf8(bytes).map_err(|_| format!("{name} isn't text"))
     })
 }
@@ -48,12 +66,13 @@ pub struct Show {
     due: Option<Instant>,
     /// A frame was made that the window hasn't drawn.
     fresh: bool,
+    /// Something has been drawn, so there's a picture to keep showing while paused.
+    shown: bool,
 }
 
 impl Show {
     pub fn new(pack: Arc<Pack>, player: &mut dyn Player, reduce_motion: bool, accent: Option<String>) -> Self {
-        // Showing with the player is the point of being here, so a person's saved "off" is the settings page's to say.
-        let settings = Settings { on: true, ..Settings::default() };
+        let settings = settings();
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -62,7 +81,7 @@ impl Show {
         session.set_accent(accent);
         let fed = player.tap(session.tap());
         session.set_fed(fed, NO_TAP);
-        Self { session, renderer: None, started: Instant::now(), due: None, fresh: false }
+        Self { session, renderer: None, started: Instant::now(), due: None, fresh: false, shown: false }
     }
 
     /// The scene's slot for what's showing, such as `visualizer.skyline`.
@@ -93,12 +112,16 @@ impl Show {
         }
         let before = self.slot();
         self.fresh = self.session.tick(self.started.elapsed().as_secs_f64()).is_some();
+        self.shown |= self.fresh;
         self.due = self.session.next_frame_in().map(|seconds| Instant::now() + Duration::from_secs_f64(seconds));
         (self.fresh, self.slot() != before)
     }
 
     /// Puts what the slot shows into the window's views: the effect's texture, or plain bars.
     pub fn views(&mut self, gpu: Option<&Handles>, views: &mut Views, size: (f32, f32), scale: f32) {
+        if !self.shown {
+            return;
+        }
         let slot = self.slot();
         match gpu {
             Some(handles) => {

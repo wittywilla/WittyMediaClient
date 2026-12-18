@@ -568,7 +568,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => say(
             request,
             200,
-            &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4",
+            &json!({"id": "made-up-playback", "method": "direct", "reasons": [], "mimeType": "video/mp4", "kind": "film", "hasVideo": true,
                 "url": format!("/api/media/film.mp4?st={STREAM}"), "positionMs": 0, "runtimeMs": 20_000,
                 "audioTracks": [
                     {"index": 0, "codec": "made-up", "language": "en", "channels": 6, "default": true, "forced": false},
