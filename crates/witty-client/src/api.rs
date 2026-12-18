@@ -1,8 +1,10 @@
 //! The server, over HTTP. The calls come from `witty-client-api`; this carries them, in the background threads' time.
 
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+
+use crate::range::RangeSource;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -116,7 +118,16 @@ impl Api {
         };
         let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
         let stream = config().timeout_per_read(Some(SILENCE)).build().into();
-        Self { agent, stream, server: server.into(), token: None, name: None, admin: false, ended: Arc::default(), extra: Arc::default() }
+        Self {
+            agent,
+            stream,
+            server: server.into(),
+            token: None,
+            name: None,
+            admin: false,
+            ended: Arc::default(),
+            extra: Arc::default(),
+        }
     }
 
     /// A server and a sign-in kept from before. Whether it still holds is for [`Api::me`] to find out.
@@ -156,7 +167,8 @@ impl Api {
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
     fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
+        let client =
+            Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -250,6 +262,12 @@ impl Api {
             Ok(answer) => Stream::Failed(answer.status().to_string()),
             Err(error) => Stream::Failed(error.to_string()),
         }
+    }
+
+    /// A file that can be read in pieces, as the visualizer follows the music: `url` is a whole address, as playback gives it.
+    /// Opening it asks for the first bytes, to learn whether the server does ranges and how long the file is.
+    pub fn ranged(&self, url: &str) -> Result<RangeSource, String> {
+        RangeSource::open(self.stream.clone(), url.to_owned())
     }
 
     /// Asks for a code that signs this device in once someone approves it.

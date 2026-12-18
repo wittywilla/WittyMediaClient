@@ -8,10 +8,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_paint::{Handles, View, Views};
-use witty_player::Player;
 use witty_scene::Rgba;
 use witty_visualizer::core::settings::Settings;
-use witty_visualizer::{Pack, Renderer, Session, skyline};
+use witty_visualizer::{Follow, Follower, MediaSource, Pack, Renderer, Session, skyline};
 
 use crate::api::Api;
 
@@ -32,8 +31,8 @@ const BARS: usize = 48;
 /// What a person without a GPU sees the bars in.
 const BAR_COLOUR: Rgba = Rgba([110, 168, 254, 255]);
 
-/// Why the pattern moves, said when it does.
-const NO_TAP: &str = "This player can't share its sound yet, so the picture follows a pattern.";
+/// Why the pattern moves, said when it does: the reason the file couldn't be followed comes after it.
+const NO_SOUND: &str = "The sound of this one can't be read here, so the picture follows a pattern";
 
 /// The person's visualizer settings. The one place to read them from the module's settings page
 /// (`GET /api/sdui/modules/wittyvisualizer/settings`, through the client's module-settings support, which is on
@@ -61,6 +60,8 @@ pub fn load(api: &Api) -> Result<Pack, String> {
 pub struct Show {
     session: Session,
     renderer: Option<Renderer>,
+    /// Decodes the file's own sound beside the player. The player's place goes in on every frame.
+    follower: Follower,
     started: Instant,
     /// When the next frame is due, while it plays.
     due: Option<Instant>,
@@ -71,7 +72,7 @@ pub struct Show {
 }
 
 impl Show {
-    pub fn new(pack: Arc<Pack>, player: &mut dyn Player, reduce_motion: bool, accent: Option<String>) -> Self {
+    pub fn new(pack: Arc<Pack>, api: Api, url: String, reduce_motion: bool, accent: Option<String>) -> Self {
         let settings = settings();
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
@@ -79,9 +80,13 @@ impl Show {
             .map_or(1, |since| since.as_nanos() as u64);
         let mut session = Session::new(pack, settings, reduce_motion, software, seed);
         session.set_accent(accent);
-        let fed = player.tap(session.tap());
-        session.set_fed(fed, NO_TAP);
-        Self { session, renderer: None, started: Instant::now(), due: None, fresh: false, shown: false }
+        // Until the file is open and followed, the pattern moves; then it's the sound.
+        session.set_fed(false, NO_SOUND);
+        let follower = Follower::start(
+            move || api.ranged(&url).map(|source| Box::new(source) as Box<dyn MediaSource>),
+            session.tap(),
+        );
+        Self { session, renderer: None, follower, started: Instant::now(), due: None, fresh: false, shown: false }
     }
 
     /// The scene's slot for what's showing, such as `visualizer.skyline`.
@@ -105,8 +110,14 @@ impl Show {
 
     /// Makes the next frame if one is due, and says whether the window has anything new to draw, and whether the slot's
     /// name changed (a new effect), which needs the scene again.
-    pub fn wake(&mut self, playing: bool) -> (bool, bool) {
+    pub fn wake(&mut self, playing: bool, position: f64) -> (bool, bool) {
         self.playing(playing);
+        self.follower.set_place(position, playing);
+        match self.follower.state() {
+            Follow::Following => self.session.set_fed(true, ""),
+            Follow::Failed(why) => self.session.set_fed(false, &format!("{NO_SOUND}: {why}.")),
+            Follow::Opening => {}
+        }
         if !self.due.is_some_and(|due| due <= Instant::now()) {
             return (false, false);
         }

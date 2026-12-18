@@ -11,10 +11,7 @@ mod apple;
 #[cfg(any(all(not(target_os = "android"), not(target_vendor = "apple")), all(test, target_vendor = "apple")))]
 mod mpv;
 
-use std::sync::Arc;
-
 use raw_window_handle::RawWindowHandle;
-use witty_visualizer_core::tap::SampleTap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Status {
@@ -129,14 +126,6 @@ pub trait Player {
     /// The marked places of what's open. Empty when there are none, or the engine can't say.
     fn chapters(&self) -> Vec<Chapter> {
         Vec::new()
-    }
-
-    /// Asks the engine to copy what it plays into a tap, for the visualizer: interleaved 16-bit stereo, written from the
-    /// audio thread, which costs one atomic read while the tap is off. Returns whether the engine does. None does yet:
-    /// libmpv has no way to hand over what it decodes, and AVPlayer's and Android's taps are not built, so the
-    /// visualizer shows its pattern and says so.
-    fn tap(&mut self, _tap: Arc<SampleTap>) -> bool {
-        false
     }
 
     /// Ends playback and takes the picture away.

@@ -10,7 +10,6 @@ publish.workspace = true
 
 [dependencies]
 raw-window-handle = "0.6"
-witty-visualizer-core.workspace = true
 
 # libmpv is loaded when the app starts, not linked, so building needs nothing installed.
 [target.'cfg(not(target_os = "android"))'.dependencies]

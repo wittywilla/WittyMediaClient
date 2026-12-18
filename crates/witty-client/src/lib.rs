@@ -11,6 +11,7 @@ mod frame;
 mod habits;
 mod keep;
 mod languages;
+mod range;
 mod router;
 mod screens;
 mod tracks;

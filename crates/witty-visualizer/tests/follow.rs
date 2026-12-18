@@ -112,7 +112,10 @@ fn a_pause_and_nobody_listening_decode_nothing() {
 #[test]
 fn a_file_that_isnt_sound_is_said_so_and_a_missing_one_too() {
     let tap = Arc::new(SampleTap::new());
-    let junk = Follower::start(|| Ok(Box::new(Cursor::new(b"this is not a sound".to_vec())) as Box<dyn MediaSource>), tap.clone());
+    let junk = Follower::start(
+        || Ok(Box::new(Cursor::new(b"this is not a sound".to_vec())) as Box<dyn MediaSource>),
+        tap.clone(),
+    );
     wait("it to give up", || matches!(junk.state(), Follow::Failed(_)));
     let missing = Follower::start(|| Err("no such file".into()), tap);
     wait("it to give up", || missing.state() == Follow::Failed("no such file".into()));

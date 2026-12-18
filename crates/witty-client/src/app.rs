@@ -26,9 +26,9 @@ use crate::habits::{self, Habits, Subtitles};
 use crate::keep::{self, Kept};
 use crate::router;
 use crate::screens::{
-    self, CANCEL, CHOOSE, CLOSE, VISUALIZER_ACCEPT, VISUALIZER_DECLINE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
+    self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
     PAIR, PIN, PLAY_PAUSE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIZES, Tab, UNDO, UP,
-    VERIFY,
+    VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
 use crate::tracks::{self, Choice};
 use crate::work::Work;
@@ -151,6 +151,8 @@ struct Film {
     item: String,
     /// Music, which has the visualizer where a film has its picture.
     audio_only: bool,
+    /// Its address, for the visualizer to read the sound from.
+    url: String,
     /// The visualizer was turned down for this one.
     declined: bool,
     /// What the server says is in it, to name the engine's tracks by.
@@ -725,6 +727,7 @@ impl Client {
             Ok(()) => Screen::Player(Film {
                 item,
                 audio_only: !extra.has_video,
+                url: playback.url.expose().to_owned(),
                 declined: false,
                 audio: playback.audio_tracks,
                 subtitles: playback.subtitle_tracks,
@@ -755,13 +758,13 @@ impl Client {
 
     /// Starts the visualizer for the music on the player screen, once its files are here.
     fn show_if_music(&mut self) {
-        let (Screen::Player(film), Some(pack), Some(player)) = (&self.screen, &self.pack, &mut self.player) else {
+        let (Screen::Player(film), Some(pack), Some(api)) = (&self.screen, &self.pack, &self.api) else {
             return;
         };
         if film.audio_only && !film.declined && self.show.is_none() {
             let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
             let accent = Some(visualizer::hex(self.theme.accent));
-            self.show = Some(Show::new(pack.clone(), player.as_mut(), calm, accent));
+            self.show = Some(Show::new(pack.clone(), api.clone(), film.url.clone(), calm, accent));
         }
     }
 
@@ -1667,7 +1670,8 @@ impl App for Client {
         if let Some(show) = &mut self.show {
             let playing = self.habits.visualizer_notice
                 && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
-            match show.wake(playing) {
+            let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
+            match show.wake(playing, position) {
                 (_, true) => ask.refresh(),
                 (true, false) => ask.redraw(),
                 (false, false) => {}
