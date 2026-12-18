@@ -11,13 +11,14 @@ use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
-    Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput, ResetPagePersonalQuery, Role,
-    SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
+    CommandRequest, Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange,
+    PersonalFor, Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput, ResetPagePersonalQuery,
+    Role, SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
 
+use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
@@ -182,17 +183,17 @@ impl Api {
                 if problem.status == 401 && self.token.is_some() {
                     self.ended.store(true, Ordering::Relaxed);
                 }
-                Failed { words: says(&problem), status: problem.status, code: problem.code }
+                Failed { words: says(&problem), status: problem.status, code: problem.code, field: problem.field }
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
                 let words = "The server didn't answer. Check that it's on and that you're on the same network.";
-                Failed { words: words.into(), status: 0, code: String::new() }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None }
             }
             Error::Contract(error) => {
                 log::warn!("An answer that can't be read: {error}");
                 let words = "The server's answer can't be read. The server or this app may need an update.";
-                Failed { words: words.into(), status: 0, code: String::new() }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None }
             }
         }
     }
@@ -468,6 +469,25 @@ impl Api {
         })
     }
 
+    /// Sends a button's command to the server, which knows what it is. What it answers is what to do next.
+    pub fn command(&self, op: &str, request: &CommandRequest) -> Result<Answer, Refused> {
+        let sent = self.attempt(async |client| client.run_command(op, request).await);
+        let refused = |failed: Failed| Refused {
+            words: match failed.status {
+                501 => "This server can't run that yet. It may need an update.".to_owned(),
+                _ => failed.words,
+            },
+            status: failed.status,
+            control: failed
+                .field
+                .as_deref()
+                .and_then(|at| at.rsplit('/').find(|part| !part.is_empty()))
+                .map(str::to_owned),
+        };
+        let bytes = sent.map_err(refused)?;
+        Answer::read(&bytes).map_err(|words| Refused { words, status: 0, control: None })
+    }
+
     /// What is at an address the server's page gives: a picture, or more of the page.
     pub fn fetch(&self, path: &str) -> Result<Vec<u8>, String> {
         let mut request = self.agent.get(self.url(path));
@@ -594,6 +614,18 @@ struct Failed {
     words: String,
     status: i32,
     code: String,
+    /// The part of the request that was wrong, when the server says (a JSON Pointer).
+    field: Option<String>,
+}
+
+/// Why a command didn't run, as the page shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refused {
+    /// Words that can be shown as they are.
+    pub words: String,
+    pub status: i32,
+    /// The control it names, for a 422 that does: the last part of the field.
+    pub control: Option<String>,
 }
 
 /// What came of signing in.

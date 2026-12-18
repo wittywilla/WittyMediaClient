@@ -38,6 +38,8 @@ pub const VERIFY: &str = "verify";
 pub const CODE: &str = "code";
 /// Asks for a page again.
 pub const RETRY: &str = "retry";
+/// The yes of a question a command asks before it is sent. Its no is Back.
+pub const COMMAND_YES: &str = "command/yes";
 /// A profile in "Who's watching?": the name and its number, as with a sheet's rows.
 pub const PROFILE: &str = "profile/";
 /// Signs in as someone who isn't listed, by name and password.
@@ -460,6 +462,55 @@ pub fn message(
         }
     }
     scene
+}
+
+/// A question with Yes and No, for what a button asks before it does something.
+pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, words: &str) -> Scene {
+    let size = base(viewport);
+    let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
+    let (x, width) = column(viewport, size * 32.0);
+    let style = TextStyle::new(size, theme.text).lines(6).centered();
+    let height = text.measure(words, &style, width).height;
+    let y = viewport.size.1 / 2.0 - height;
+    let paint = Paint::Text { text: words.into(), style };
+    scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
+    let (button, gap) = (size * 8.0, size);
+    let all = button * 2.0 + gap;
+    for (at, (key, label, action)) in
+        [(COMMAND_YES, "Yes", Action::App(COMMAND_YES)), ("back", "No", Action::Back)].into_iter().enumerate()
+    {
+        let rect =
+            Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
+        let fill = if at == 0 { theme.accent } else { theme.card };
+        let node =
+            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None });
+        node.focus = Some(Focus { order: at as u32 + 1, group: None });
+        node.action = Some(action);
+        node.access = Some(Access::new(Role::Button, label));
+        let color = if at == 0 { theme.on_accent } else { theme.text };
+        let style = TextStyle::new(size, color).bold().centered();
+        let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
+        scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: label.into(), style });
+        // No is where focus starts: nothing is done unless it was meant.
+        if at == 1 {
+            scene.default_focus = Some(NodeId::of(key));
+        }
+    }
+    scene
+}
+
+/// A few words over the page for a moment, for what a command said: it isn't focused, and a screen reader hears it.
+pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let height = size * 4.0;
+    let rect = Rect::new(x, viewport.size.1 - height - size * 2.0, width, height);
+    let line = if bad { theme.danger } else { theme.accent };
+    let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
+    scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 2.0, rect.h - size * 1.6);
+    scene.push("toast/words", inside, None, Paint::Text { text: words.into(), style });
 }
 
 /// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is

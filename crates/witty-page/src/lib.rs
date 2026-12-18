@@ -205,6 +205,7 @@ impl Page {
             frame: false,
             top: at.y,
             left: at.x,
+            sections: None,
         };
         append(scene, &dock.scene, &how);
     }
@@ -374,6 +375,7 @@ impl Page {
                 frame: false,
                 top: height - dock.scene.height,
                 left: 0.0,
+                sections: None,
             };
             append(scene, &dock.scene, &how);
         };
@@ -468,6 +470,7 @@ impl Page {
             frame: false,
             top: 0.0,
             left: 0.0,
+            sections: Some(&sections_of(self.document())),
         };
         append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
@@ -481,8 +484,10 @@ impl Page {
 }
 
 /// How a scene of WittyScreens' is put into one of ours.
-struct How {
+struct How<'a> {
     rtl: bool,
+    /// The section each node of the page is in, by the node's ID, for the commands that say where they were pressed.
+    sections: Option<&'a HashMap<String, String>>,
     /// What the IDs of what it holds start with, so a page's and the frame's can't be mistaken for each other.
     prefix: &'static str,
     /// Where what is in no scroller of its own goes: the page scrolls, the frame doesn't.
@@ -498,7 +503,7 @@ struct How {
 }
 
 /// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
-fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
+fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
     // Places in a row are from the page's corner; a scene's are from the row's.
     let place = |at: screens::Rect, row: Option<usize>| {
         let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
@@ -521,7 +526,10 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
 
     let act = |at: usize, stop: &screens::Stop| match how.frame {
         true => Some(Action::Frame(at)),
-        false => stop.action.as_deref().and_then(action),
+        false => stop.action.as_deref().and_then(|from| {
+            let section = how.sections.and_then(|sections| sections.get(stop.node)).map_or("", String::as_str);
+            action(from, section)
+        }),
     };
     let mut stops: HashMap<NodeId, (usize, &screens::Stop)> =
         from.stops.iter().enumerate().map(|(at, stop)| (id(stop.node, stop.part), (at, stop))).collect();
@@ -701,12 +709,34 @@ fn access(entry: &screens::Access, id: impl Fn(usize) -> NodeId) -> Option<Acces
     Some(access)
 }
 
-fn action(from: &witty_screens::Action) -> Option<Action> {
+/// The section of the page each node is in, by the node's ID: the page's top-level nodes are its sections.
+fn sections_of(document: &Document) -> HashMap<String, String> {
+    fn walk(node: &Node, section: &str, into: &mut HashMap<String, String>) {
+        into.insert(node.id.clone(), section.to_owned());
+        for child in &node.children {
+            walk(child, section, into);
+        }
+    }
+    let mut into = HashMap::new();
+    for section in &document.root.children {
+        walk(section, &section.id, &mut into);
+    }
+    into
+}
+
+/// What an action of WittyScreens' does in this app. `section` is where on the page it was pressed.
+pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
     Some(match from.kind.as_str() {
         "navigate" => Action::Navigate(from.to.clone()),
         "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
         "back" => Action::Back,
-        "command" => Action::Command { op: from.op.clone(), item: from.item.clone() },
+        "command" => Action::Command {
+            op: from.op.clone(),
+            item: from.item.clone(),
+            section: section.to_owned(),
+            params: if from.params.is_empty() { String::new() } else { serde_json::to_string(&from.params).ok()? },
+            confirm: from.confirm.clone(),
+        },
         "native" => Action::Navigate(format!("native:{}", from.to)),
         "external" => Action::Navigate(from.url.clone()),
         other => {
@@ -724,4 +754,33 @@ pub fn still(
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Scene {
     Page::new(document, space.clone(), theme, text).scene(&space, None, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_keeps_where_it_was_pressed_what_it_declared_and_what_it_asks_first() {
+        let document: Document = serde_json::from_value(serde_json::json!({
+            "version": 9,
+            "page": {"id": "home", "kind": "home", "title": "Home"},
+            "root": {"type": "Page", "id": "page", "children": [
+                {"type": "Row", "id": "featured", "children": [{"type": "Button", "id": "b1"}]},
+                {"type": "Row", "id": "later", "children": [{"type": "Button", "id": "b2"}]}
+            ]}
+        }))
+        .unwrap();
+        let sections = sections_of(&document);
+        assert_eq!((sections["b1"].as_str(), sections["b2"].as_str()), ("featured", "later"));
+        let from: witty_screens::Action = serde_json::from_value(serde_json::json!({
+            "type": "command", "op": "guide:greet", "item": "104", "params": {"shuffle": true}, "confirm": "Sure?"
+        }))
+        .unwrap();
+        let Some(Action::Command { op, item, section, params, confirm }) = action(&from, &sections["b1"]) else {
+            panic!("a command is a command");
+        };
+        assert_eq!((op.as_str(), item.as_str(), section.as_str()), ("guide:greet", "104", "featured"));
+        assert_eq!((params.as_str(), confirm.as_str()), (r#"{"shuffle":true}"#, "Sure?"));
+    }
 }

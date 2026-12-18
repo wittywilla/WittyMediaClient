@@ -4,6 +4,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod command;
 mod corner;
 mod customise;
 mod device;
