@@ -1900,8 +1900,9 @@ impl App for Client {
         if !matches!(self.screen, Screen::Player(_)) {
             self.show = None;
         }
+        let read = self.notice_read();
         if let Some(show) = &mut self.show {
-            let playing = self.notice_read()
+            let playing = read
                 && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
             let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
             match show.wake(playing, position) {
