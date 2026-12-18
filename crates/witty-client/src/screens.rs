@@ -35,6 +35,12 @@ pub const VERIFY: &str = "verify";
 pub const CODE: &str = "code";
 /// Asks for a page again.
 pub const RETRY: &str = "retry";
+/// A profile in "Who's watching?": the name and its number, as with a sheet's rows.
+pub const PROFILE: &str = "profile/";
+/// Signs in as someone who isn't listed, by name and password.
+pub const OTHER: &str = "other";
+/// Goes on with the password or PIN that was typed.
+pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
 
 /// One line of the sign-in form.
@@ -197,6 +203,116 @@ pub fn code(
         problem,
         buttons: &buttons,
     };
+    entry(viewport, theme, text, &page)
+}
+
+/// The colour a profile's picture is drawn in.
+pub fn picture_colour(colour: Option<&witty_client_api::types::PictureColour>) -> Rgba {
+    use witty_client_api::types::PictureColour as C;
+    match colour {
+        Some(C::Red) => Rgba([220, 68, 68, 255]),
+        Some(C::Orange) => Rgba([234, 130, 40, 255]),
+        Some(C::Yellow) => Rgba([200, 160, 20, 255]),
+        Some(C::Green) => Rgba([52, 160, 90, 255]),
+        Some(C::Teal) => Rgba([30, 150, 160, 255]),
+        Some(C::Blue) => Rgba([60, 110, 220, 255]),
+        Some(C::Purple) => Rgba([130, 80, 210, 255]),
+        Some(C::Pink) => Rgba([210, 80, 150, 255]),
+        _ => Rgba([100, 110, 130, 255]),
+    }
+}
+
+/// One of the profiles to pick from.
+pub struct Who<'a> {
+    pub name: &'a str,
+    /// What the picture stands for, as its colour.
+    pub colour: Rgba,
+    /// Whether it takes a password, and not only a tap.
+    pub password: bool,
+}
+
+/// "Who's watching?": a tile for each profile, and ways to sign in as someone else.
+pub fn who(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    profiles: &[Who<'_>],
+    problem: Option<&str>,
+    busy: bool,
+    switching: bool,
+) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 26.0);
+    let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    form.y = (viewport.insets.top + size * 2.0).max(viewport.size.1 * 0.08);
+    form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
+    form.y += size * 1.2;
+    if let Some(problem) = problem {
+        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+        form.y += size * 0.8;
+    }
+    let tile = size * 3.6;
+    for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
+        let key = format!("{PROFILE}{at}");
+        let rect = Rect::new(x, form.y, width, tile);
+        let focus = form.focus();
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 14.0, border: Some((1.0, theme.border)) };
+        let node = form.scene.push(&key, rect, None, paint);
+        node.focus = focus;
+        node.action = (!busy).then(|| Action::App(profile_names()[at]));
+        let label = if profile.password { profile.name.to_owned() } else { format!("{}, no password", profile.name) };
+        node.access = Some(Access::new(Role::Button, label));
+        let disc = Rect::new(x + size * 0.6, form.y + size * 0.5, tile - size, tile - size);
+        let paint = Paint::Box { fill: Fill::Solid(profile.colour), radius: disc.h / 2.0, border: None };
+        form.scene.push(&format!("{key}/picture"), disc, None, paint);
+        let initial = profile.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+        let letter = Rect::new(disc.x, disc.y + disc.h * 0.2, disc.w, disc.h * 0.6);
+        let style = TextStyle::new(size * 1.3, WHITE).bold().centered();
+        form.scene.push(&format!("{key}/initial"), letter, None, Paint::Text { text: initial, style });
+        let words =
+            Rect::new(disc.right() + size, form.y + (tile - size * 1.3) / 2.0, width - tile - size * 2.0, size * 1.3);
+        let style = TextStyle::new(size * 1.1, theme.text).bold();
+        form.scene.push(&format!("{key}/name"), words, None, Paint::Text { text: profile.name.to_owned(), style });
+        form.y += tile + size * 0.6;
+    }
+    form.y += size * 0.6;
+    // Someone signed in moves between the profiles listed, and leaves it by Cancel.
+    let other = [(OTHER, "Use another account", false, !busy), (PAIR, "Use a code instead", false, !busy)];
+    let others: &[(&'static str, &str, bool, bool)] = if switching { &[] } else { &other };
+    for &(key, words, main, works) in others {
+        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        form.button(key, words, colours, works);
+    }
+    if switching {
+        form.button(CANCEL, "Cancel", (theme.card, theme.text), !busy);
+    }
+    form.scene.default_focus = (!profiles.is_empty()).then(|| NodeId::of(&format!("{PROFILE}0")));
+    form.scene
+}
+
+fn profile_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, PROFILE, MOST_ROWS)
+}
+
+/// The password a profile asks for, or the parents' PIN to leave one that wants it.
+pub fn secret(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    name: &str,
+    pin: bool,
+    value: &str,
+    problem: Option<&str>,
+    busy: bool,
+) -> Scene {
+    let fields = [Field { key: "password", label: if pin { "Parents' PIN" } else { "Password" }, value, secret: true }];
+    let words = if busy { "Checking…" } else { "Continue" };
+    let buttons = [(ENTER, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
+    let title = if pin { "Parents' PIN".to_owned() } else { name.to_owned() };
+    let intro = if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" };
+    let page =
+        Entry { scene: "Secret", title: &title, intro: Some(intro), fields: &fields, problem, buttons: &buttons };
     entry(viewport, theme, text, &page)
 }
 

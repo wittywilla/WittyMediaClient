@@ -10,8 +10,8 @@ use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
     Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
-    Playback, PlaybackRequest, Problem, ProgressInput, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
-    ScreenParams, ScreenRequest, ServerInfo,
+    Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput, ResetPagePersonalQuery, Role,
+    SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
@@ -178,23 +178,55 @@ impl Api {
         }
     }
 
-    /// Signs in. An account with two-factor sign-in answers that a code is needed, and again with the code.
-    pub fn sign_in(&mut self, name: &str, password: &str, code: Option<&str>) -> Result<SignIn, String> {
+    /// Signs in. No password signs in with a tap, which the server allows only for a profile it lists as having none.
+    /// An account with two-factor sign-in answers that a code is needed, and again with the code.
+    pub fn sign_in(&mut self, name: &str, password: Option<&str>, code: Option<&str>) -> Result<SignIn, String> {
         let body = Credentials {
             name: name.to_owned(),
-            password: Some(Secret::new(password)),
+            password: password.map(Secret::new),
             code: code.map(str::to_owned),
             device: device::name().to_owned(),
         };
         match self.attempt(async |client| client.create_session(&body).await) {
             Ok(signed_in) => {
-                self.admin = signed_in.account.role == Role::Admin;
-                self.token = Some(signed_in.token);
-                self.name = Some(signed_in.account.name);
+                self.keep(signed_in);
                 Ok(SignIn::Done)
             }
             Err(Failed { status: 401, code, .. }) if code == "code_needed" => Ok(SignIn::CodeNeeded),
             Err(Failed { status: 403, code, .. }) if code == "code_wrong" => Ok(SignIn::CodeWrong),
+            Err(failed) => Err(failed.words),
+        }
+    }
+
+    fn keep(&mut self, signed_in: witty_client_api::types::SignedIn) {
+        self.admin = signed_in.account.role == Role::Admin;
+        self.token = Some(signed_in.token);
+        self.name = Some(signed_in.account.name);
+    }
+
+    /// The profiles the server offers to pick from ("Who's watching?"), and whether it shows them here at all.
+    pub fn profiles(&self) -> Result<(bool, Vec<Profile>), String> {
+        let list = self.call(async |client| client.list_profiles().await)?;
+        Ok((list.shown, list.profiles))
+    }
+
+    /// Moves this device to another profile, which ends this sign-in. A profile that is being left may want the
+    /// parents' PIN first.
+    pub fn switch(&mut self, name: &str, password: Option<&str>, pin: Option<&str>) -> Result<Switch, String> {
+        let body = ProfileSwitch {
+            name: name.to_owned(),
+            password: password.map(Secret::new),
+            device: device::name().to_owned(),
+            parents_pin: pin.map(Secret::new),
+            code: None,
+        };
+        // A wrong password or PIN leaves this device signed in as it was.
+        match self.attempt(async |client| client.switch_profile(&body).await) {
+            Ok(signed_in) => {
+                self.keep(signed_in);
+                Ok(Switch::Done)
+            }
+            Err(Failed { status: 403, code, .. }) if code == "parent-pin" => Ok(Switch::PinNeeded),
             Err(failed) => Err(failed.words),
         }
     }
@@ -530,4 +562,12 @@ pub enum SignIn {
     CodeNeeded,
     /// The code was wrong, or was one that had been used.
     CodeWrong,
+}
+
+/// What came of moving to another profile.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Switch {
+    Done,
+    /// The profile being left takes the parents' PIN to leave.
+    PinNeeded,
 }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use witty_client::{Client, CornerView, ViewHost};
-use witty_mock_server::{ADULT, CODE, Mock, NAME, PASSWORD, RECOVERY, TWO_FACTOR};
+use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Access, Action, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
@@ -22,6 +22,8 @@ struct Real {
     data: PathBuf,
     admin: (String, String),
     adult: (String, String),
+    /// A kids profile that signs in with a tap: no password.
+    kids: (String, String),
     /// The scanned films, one title each. Empty: the server can't scan yet.
     films: Vec<String>,
 }
@@ -32,6 +34,7 @@ impl Real {
         let account = match name {
             NAME => &self.admin,
             ADULT => &self.adult,
+            KIDS => &self.kids,
             other => panic!("the real server has no account like {other}'s"),
         };
         (&account.0, &account.1)
@@ -58,6 +61,7 @@ fn real() -> Option<&'static Real> {
             data: PathBuf::from(need("WITTY_DATA")),
             admin: (need("WITTY_E2E_ADMIN"), need("WITTY_E2E_ADMIN_PASSWORD")),
             adult: (need("WITTY_E2E_ADULT"), need("WITTY_E2E_ADULT_PASSWORD")),
+            kids: (need("WITTY_E2E_KIDS"), String::new()),
             films: films.lines().map(str::trim).filter(|title| !title.is_empty()).map(str::to_owned).collect(),
         })
     })
@@ -271,10 +275,14 @@ impl Person {
     /// Fills in the form and presses Sign in, and waits for nothing.
     fn signs_in_as(&mut self, name: &str) {
         let address = self.address();
-        let (name, password) = real().map_or((name, PASSWORD), |real| real.account(name));
+        let tap = matches!(name, KIDS | GUEST);
+        let (name, password) = real().map_or((name, if tap { "" } else { PASSWORD }), |real| real.account(name));
         self.type_in("Server address", &address);
         self.type_in("Name", name);
-        self.type_in("Password", password);
+        // A profile with no password signs in with a tap: nothing is typed for it.
+        if !password.is_empty() {
+            self.type_in("Password", password);
+        }
         self.press("Sign in");
     }
 
@@ -2001,4 +2009,200 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     sam.until("the first arrangement", |scene| words(scene).contains(&top.as_str()));
     customising(&mut sam);
     assert_eq!(sections(&sam.scene), first);
+}
+
+// Who's watching, and signing in with a tap.
+
+const WHO: &str = "Who's watching?";
+
+/// How a profile is called on a real server, or on the made-up one.
+fn called(name: &str) -> String {
+    real().map_or(name, |real| real.account(name).0).to_owned()
+}
+
+impl Person {
+    /// Gives only the address, and waits for the profiles to be listed. `false` when this server lists none here.
+    fn asks_who(&mut self) -> bool {
+        let address = self.address();
+        self.type_in("Server address", &address);
+        self.press("Sign in");
+        self.until("the profiles, or a word about them", |scene| {
+            words(scene).contains(&WHO) || words(scene).contains(&"Type a name and password to sign in.")
+        });
+        words(&self.scene).contains(&WHO)
+    }
+
+    /// Picks a profile of the list.
+    fn picks(&mut self, name: &str) {
+        let name = called(name);
+        self.press(&name);
+    }
+
+    fn kept_name(&self) -> String {
+        let kept = std::fs::read_to_string(self.folder.join("sign-in.json")).unwrap_or_default();
+        serde_json::from_str::<serde_json::Value>(&kept)
+            .ok()
+            .and_then(|kept| kept["name"].as_str().map(str::to_owned))
+            .unwrap_or_default()
+    }
+}
+
+#[test]
+fn a_profile_with_no_password_signs_in_with_a_tap_and_stays_signed_in() {
+    let mut kit = Person::new();
+    kit.signs_in_as(KIDS);
+    kit.until("Home", home);
+    assert_eq!(kit.kept_name(), called(KIDS));
+    kit.restart();
+    kit.until("Home without typing", home);
+}
+
+#[test]
+fn a_profile_with_a_password_is_not_signed_in_with_a_tap() {
+    let mut sam = Person::new();
+    let address = sam.address();
+    sam.type_in("Server address", &address);
+    sam.type_in("Name", &called(ADULT));
+    sam.press("Sign in");
+    sam.until("what's wrong", |scene| asks_to_sign_in(scene) && words(scene).len() > 6);
+    assert!(!home(&sam.scene));
+    assert!(!sam.folder.join("sign-in.json").exists());
+}
+
+#[test]
+fn whos_watching_lists_the_profiles_and_a_tap_or_a_password_signs_in() {
+    let mut sam = Person::new();
+    if !sam.asks_who() {
+        eprintln!("skipped: this server lists no profiles here");
+        return;
+    }
+    // Each profile is a tile a screen reader names, and a profile with no password says so.
+    assert!(words(&sam.scene).iter().any(|said| said.starts_with(&called(KIDS)) && said.ends_with("no password")));
+    assert!(words(&sam.scene).contains(&"Use another account") && words(&sam.scene).contains(&"Use a code instead"));
+    sam.picks(KIDS);
+    sam.until("Home", home);
+    assert_eq!(sam.kept_name(), called(KIDS));
+    sam.app.sign_out();
+
+    // One with a password asks for it, and goes back to the list from there.
+    sam.look();
+    assert!(sam.asks_who());
+    sam.picks(ADULT);
+    sam.until("the password", |scene| words(scene).contains(&"Type the password to sign in"));
+    sam.back();
+    sam.until("the list", |scene| words(scene).contains(&WHO));
+    sam.picks(ADULT);
+    sam.until("the password", |scene| words(scene).contains(&"Type the password to sign in"));
+    sam.type_in("Password", "not-the-password");
+    sam.press("Continue");
+    sam.until("what's wrong", |scene| words(scene).len() > 5 && !words(scene).contains(&WHO) && !home(scene));
+    assert!(words(&sam.scene).contains(&"Type the password to sign in"), "asked again: {:?}", words(&sam.scene));
+    let right = real().map_or(PASSWORD, |real| real.account(ADULT).1).to_owned();
+    sam.type_in("Password", &right);
+    sam.press("Continue");
+    sam.until("Home", home);
+    assert_eq!(sam.kept_name(), called(ADULT));
+}
+
+#[test]
+fn using_another_account_goes_to_the_name_and_password_form() {
+    let mut sam = Person::new();
+    if !sam.asks_who() {
+        eprintln!("skipped: this server lists no profiles here");
+        return;
+    }
+    sam.press("Use another account");
+    assert!(asks_to_sign_in(&sam.scene));
+    assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Name")));
+}
+
+#[test]
+fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    // Who is it that signed in? Not the kids profile.
+    sam.app.sign_out();
+    sam.look();
+    sam.signs_in_as(ADULT);
+    sam.until("Home", home);
+    if !sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label.starts_with("Profiles"))) {
+        eprintln!("skipped: the server's menu has no profile button");
+        return;
+    }
+    sam.press("Profiles");
+    sam.until("the profiles", |scene| {
+        words(scene).contains(&WHO) || words(scene).iter().any(|s| s.contains("other profiles"))
+    });
+    if !words(&sam.scene).contains(&WHO) {
+        eprintln!("skipped: this server offers no other profiles here");
+        return;
+    }
+    // Signed in already, there's moving to another and nothing else.
+    assert!(!words(&sam.scene).contains(&"Use another account"));
+    sam.picks(KIDS);
+    sam.until("Home as the other profile", |scene| !words(scene).contains(&WHO) && home(scene));
+    assert_eq!(sam.kept_name(), called(KIDS));
+    // Cancel goes back to where it was left, from the list.
+    sam.press("Profiles");
+    sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    sam.press("Cancel");
+    sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
+    assert_eq!(sam.kept_name(), called(KIDS));
+}
+
+#[test]
+fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks_again() {
+    mock_only!();
+    let mut kit = Person::framed(DESKTOP, "classic");
+    kit.app.sign_out();
+    kit.look();
+    kit.server().kids_pin(true);
+    kit.signs_in_as(KIDS);
+    kit.until("Home", home);
+    kit.press("Profiles");
+    kit.until("the profiles", |scene| words(scene).contains(&WHO));
+    kit.picks(GUEST);
+    kit.until("the PIN", |scene| words(scene).contains(&"Leaving this profile takes a parent's PIN"));
+    kit.type_in("Parents' PIN", "0000");
+    kit.press("Continue");
+    kit.until("it's wrong", |scene| words(scene).contains(&"That PIN isn't right."));
+    kit.type_in("Parents' PIN", PIN);
+    kit.press("Continue");
+    kit.until("Home as the guest", |scene| !words(scene).contains(&WHO) && home(scene));
+    assert_eq!(kit.kept_name(), GUEST);
+    // Going to a profile with a password of its own needs no PIN: the password proves it.
+    assert!(kit.asked("POST /api/v2/sessions/switch") >= 2);
+}
+
+#[test]
+fn a_server_that_lists_no_profiles_says_to_type_a_name() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().profiles(false);
+    assert!(!sam.asks_who());
+    assert!(asks_to_sign_in(&sam.scene));
+}
+
+#[test]
+fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
+    let mut sam = Person::new();
+    if !sam.asks_who() {
+        eprintln!("skipped: this server lists no profiles here");
+        return;
+    }
+    let tiles: Vec<_> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter(|node| node.action.is_some() && node.id != NodeId::of("cancel"))
+        .map(|node| (node.id, node.focus.is_some(), node.access.as_ref().map(|a| a.label.clone())))
+        .collect();
+    assert!(tiles.len() >= 3, "{tiles:?}");
+    let reached = sam.reachable();
+    for (id, focusable, label) in tiles {
+        assert!(
+            focusable && label.is_some_and(|label| !label.is_empty()),
+            "{id:?} can't be used with keys or a screen reader"
+        );
+        assert!(reached.contains(&id), "keys never reach {id:?}");
+    }
 }
