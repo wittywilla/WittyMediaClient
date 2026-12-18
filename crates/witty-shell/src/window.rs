@@ -222,7 +222,7 @@ fn screens(event_loop: &dyn ActiveEventLoop) -> Vec<Screen> {
 }
 
 fn is_field(node: &Node) -> bool {
-    node.access.as_ref().is_some_and(|access| access.role == Role::TextField)
+    node.access.as_ref().is_some_and(|access| matches!(access.role, Role::TextField | Role::SearchField))
 }
 
 impl Shell {

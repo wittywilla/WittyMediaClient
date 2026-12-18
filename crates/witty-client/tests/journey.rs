@@ -10,7 +10,7 @@ use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, Mock, NAME, PASSWORD, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
-use witty_scene::{Access, Action, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
+use witty_scene::{Access, Action, Checked, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
@@ -676,6 +676,14 @@ fn value_of(scene: &Scene, label: &str) -> Option<String> {
     said.and_then(|access| access.value.clone())
 }
 
+/// Whether a screen reader is told that the one of several choices that says this is the one chosen. `None` for what
+/// isn't one of several.
+fn chosen_of(scene: &Scene, label: &str) -> Option<Checked> {
+    let said =
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label.starts_with(label));
+    said.and_then(|access| access.checked)
+}
+
 /// Everything that can be reached is on the screen, and not cut off or outside it.
 fn all_reachable(scene: &Scene) {
     for node in scene.nodes.iter().filter(|node| node.focus.is_some()) {
@@ -722,15 +730,15 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     sam.press("Audio, subtitles and speed");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable(&sam.scene);
-    assert_eq!(value_of(&sam.scene, "English · 5.1").as_deref(), Some("selected"));
-    assert_eq!(value_of(&sam.scene, "French · Stereo"), None);
+    assert_eq!(chosen_of(&sam.scene, "English · 5.1"), Some(Checked::Yes));
+    assert_eq!(chosen_of(&sam.scene, "French · Stereo"), Some(Checked::No));
     sam.press("French");
     assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()), "{:?}", sam.player.told());
-    assert_eq!(value_of(&sam.scene, "French · Stereo").as_deref(), Some("selected"));
+    assert_eq!(chosen_of(&sam.scene, "French · Stereo"), Some(Checked::Yes));
 
     sam.press("Subtitles");
     assert!(words(&sam.scene).contains(&"Off"));
-    assert_eq!(value_of(&sam.scene, "Off").as_deref(), Some("selected"));
+    assert_eq!(chosen_of(&sam.scene, "Off"), Some(Checked::Yes));
     sam.press("German");
     assert!(sam.player.told().contains(&"select Subtitles Some(21)".to_owned()));
     sam.press("Off");
@@ -738,7 +746,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     sam.press("German");
 
     sam.press("Speed");
-    assert_eq!(value_of(&sam.scene, "Normal").as_deref(), Some("selected"));
+    assert_eq!(chosen_of(&sam.scene, "Normal"), Some(Checked::Yes));
     sam.press("1.5×");
     assert_eq!(sam.player.speed(), 1.5);
 
@@ -869,7 +877,7 @@ fn sections(scene: &Scene) -> Vec<String> {
 }
 
 fn selected(scene: &Scene, label: &str) -> bool {
-    value_of(scene, label).as_deref() == Some("selected")
+    chosen_of(scene, label) == Some(Checked::Yes)
 }
 
 /// Whether the arranging screen can be used: what the server keeps has come.

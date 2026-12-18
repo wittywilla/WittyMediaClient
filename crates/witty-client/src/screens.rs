@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
+    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextSize, TextStyle, Theme,
 };
 use witty_shell::{Comfort, Viewport};
@@ -524,7 +524,8 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         scene.push("remaining", Rect::new(left + half, line, half, size * 1.3), None, paint).access =
             Some(Access::new(Role::Text, format!("{left_over} left")));
         let said = format!("{} of {}", clock(playing.position), clock(duration));
-        seek_bar(&mut scene, theme, track, (playing.position / duration).clamp(0.0, 1.0) as f32, said, size);
+        let range = Range::new(0.0, duration, playing.position.clamp(0.0, duration));
+        seek_bar(&mut scene, theme, track, (playing.position / duration).clamp(0.0, 1.0) as f32, (said, range), size);
     } else {
         let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 3.0, border: None };
         scene.push("track", track, None, paint);
@@ -533,7 +534,8 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
 }
 
 /// The bar, a knob on it, and a hundred parts to press, because a press says only what it hit.
-fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: String, size: f32) {
+fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: (String, Range), size: f32) {
+    let (said, range) = said;
     let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
     scene.push("track", track, None, line(WHITE.with_opacity(0.35)));
     let played = Rect { w: track.w * done, ..track };
@@ -550,7 +552,7 @@ fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: Stri
     let node = scene.push("seek", hit, None, Paint::None);
     node.focus = Some(Focus { order: 3, group: None });
     node.action = Some(Action::App("controls"));
-    node.access = Some(Access::new(Role::Slider, "Seek").value(said));
+    node.access = Some(Access::new(Role::Slider, "Seek").value(said).range(range));
     let part = track.w / SEEK_PARTS as f32;
     for (at, name) in seek_names().iter().enumerate() {
         let rect = Rect::new(track.x + part * at as f32, hit.y, part, hit.h);
@@ -580,6 +582,9 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
     // Tabs share the width, in a row that left and right move along.
     let tab_h = size * 2.8;
     let each = (inner.w - size * 0.5 * 2.0) / 3.0;
+    let strip = scene.push("sheet/tabs", Rect::new(inner.x, inner.y, inner.w, tab_h), None, Paint::None);
+    strip.access = Some(Access::new(Role::TabList, "Playback settings"));
+    let strip = strip.id;
     for (at, tab) in Tab::ALL.into_iter().enumerate() {
         let rect = Rect::new(inner.x + at as f32 * (each + size * 0.5), inner.y, each, tab_h);
         let on = tab == sheet.tab;
@@ -588,8 +593,7 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
         let node = scene.push(tab.key(), rect, None, paint);
         node.focus = Some(Focus { order: at as u32 + 1, group: Some("sheet/tabs".into()) });
         node.action = Some(Action::App(tab.key()));
-        let access = Access::new(Role::Tab, tab.label());
-        node.access = Some(if on { access.value("selected") } else { access });
+        node.access = Some(Access::new(Role::Tab, tab.label()).selected(on).inside(strip).at(at + 1, Tab::ALL.len()));
         let style = TextStyle::new(size * 0.95, color).bold().centered();
         let inside = Rect::new(rect.x, rect.y + (tab_h - size * 1.3) / 2.0, rect.w, size * 1.3);
         scene.push(&format!("{}/label", tab.key()), inside, None, Paint::Text { text: tab.label().into(), style });
@@ -624,6 +628,7 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
             Some(Access::new(Role::Text, words));
     }
     let names = choose_names();
+    let group = choices(scene, "sheet/choices", list, None, sheet.tab.label());
     for (at, row) in rows.iter().enumerate() {
         let rect = Rect::new(0.0, at as f32 * pitch, list.w, row_h);
         let (fill, color) = match (row.chosen, row.works) {
@@ -635,8 +640,8 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
         let node = scene.push(names[at], rect, scroller, paint);
         node.focus = Some(Focus { order: 10 + at as u32, group: None });
         node.action = row.works.then_some(Action::App(names[at]));
-        let access = Access::new(Role::Button, row.label.as_str());
-        node.access = Some(if row.chosen { access.value("selected") } else { access });
+        let access = Access::new(Role::Radio, row.label.as_str()).checked(row.chosen).inside(group);
+        node.access = Some(access.disabled(!row.works).at(at + 1, rows.len()));
         let style = TextStyle::new(size, color).bold();
         let inside = Rect::new(rect.x + size, rect.y + (row_h - size * 1.3) / 2.0, rect.w - size * 2.0, size * 1.3);
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
@@ -695,6 +700,13 @@ pub fn density_key(density: Density) -> &'static str {
     }
 }
 
+/// The choices that are one of each other: a node of no size of its own, that holds them for a screen reader.
+fn choices(scene: &mut Scene, key: &str, rect: Rect, scroller: Option<usize>, label: impl Into<String>) -> NodeId {
+    let node = scene.push(key, rect, scroller, Paint::None);
+    node.access = Some(Access::new(Role::RadioGroup, label));
+    node.id
+}
+
 /// A rounded button with words in it, in the style of the screens of the app.
 struct Chip<'a> {
     key: &'static str,
@@ -702,7 +714,10 @@ struct Chip<'a> {
     spoken: String,
     rect: Rect,
     works: bool,
-    chosen: bool,
+    /// `None` for a button; for one of several choices, whether it is the one chosen.
+    chosen: Option<bool>,
+    /// The choices it is one of, when it is one.
+    group: Option<NodeId>,
     focus: Focus,
     scroller: Option<usize>,
     /// The colours when it's neither chosen nor the main one.
@@ -710,8 +725,8 @@ struct Chip<'a> {
 }
 
 fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
-    let Chip { key, words, spoken, rect, works, chosen, focus, scroller, plain } = chip;
-    let (fill, ink) = match (chosen, works) {
+    let Chip { key, words, spoken, rect, works, chosen, group, focus, scroller, plain } = chip;
+    let (fill, ink) = match (chosen == Some(true), works) {
         (true, _) => (theme.accent, theme.on_accent),
         (false, true) => plain,
         (false, false) => (plain.0, theme.text_secondary),
@@ -720,8 +735,12 @@ fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
     let node = scene.push(key, rect, scroller, paint);
     node.focus = Some(focus);
     node.action = works.then_some(Action::App(key));
-    let access = Access::new(Role::Button, spoken);
-    node.access = Some(if chosen { access.value("selected") } else { access });
+    let access = match chosen {
+        Some(on) => Access::new(Role::Radio, spoken).checked(on),
+        None => Access::new(Role::Button, spoken),
+    };
+    let access = if let Some(group) = group { access.inside(group) } else { access };
+    node.access = Some(access.disabled(!works));
     let style = TextStyle::new(size * 0.9, ink).bold().centered();
     let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.2) / 2.0, rect.w, size * 1.2);
     scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.into(), style });
@@ -758,6 +777,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     };
     if view.admin {
         let scopes = [(FOR_ME, "For me", PersonalFor::Me), (FOR_EVERYONE, "For everyone", PersonalFor::Everyone)];
+        let group = choices(&mut scene, "customise/scope", Rect::new(x, y, width, chip_h), None, "Who it is for");
         for (rect, (key, words, scope)) in across(x, y, width, chip_h, gap, scopes.len()).zip(scopes) {
             let focus = next_focus("customise/scope");
             let chosen = view.scope == scope;
@@ -765,7 +785,18 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                 &mut scene,
                 theme,
                 size,
-                Chip { key, words, spoken: words.into(), rect, works: working, chosen, focus, scroller: None, plain },
+                Chip {
+                    key,
+                    words,
+                    spoken: words.into(),
+                    rect,
+                    works: working,
+                    chosen: Some(chosen),
+                    group: Some(group),
+                    focus,
+                    scroller: None,
+                    plain,
+                },
             );
         }
         y += chip_h + size * 0.8;
@@ -779,6 +810,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
             Paint::Text { text: "Density".into(), style },
         );
         y += size * 1.4;
+        let group = choices(&mut scene, "customise/densities", Rect::new(x, y, width, chip_h), None, "Density");
         for (rect, density) in across(x, y, width, chip_h, gap, Density::ALL.len()).zip(Density::ALL) {
             let focus = next_focus("customise/density");
             let spoken = format!("Density {}", density.label());
@@ -788,7 +820,18 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                 &mut scene,
                 theme,
                 size,
-                Chip { key, words, spoken, rect, works: working, chosen, focus, scroller: None, plain },
+                Chip {
+                    key,
+                    words,
+                    spoken,
+                    rect,
+                    works: working,
+                    chosen: Some(chosen),
+                    group: Some(group),
+                    focus,
+                    scroller: None,
+                    plain,
+                },
             );
         }
         y += chip_h + size * 0.8;
@@ -818,7 +861,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
             &mut scene,
             theme,
             size,
-            Chip { key, words, spoken, rect, works, chosen: false, focus, scroller: None, plain: colours },
+            Chip { key, words, spoken, rect, works, chosen: None, group: None, focus, scroller: None, plain: colours },
         );
     }
 
@@ -876,7 +919,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                 spoken,
                 rect,
                 works: working,
-                chosen: false,
+                chosen: None,
+                group: None,
                 focus,
                 scroller,
                 plain: (theme.background, theme.text),
@@ -918,16 +962,16 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         let mut line = top + pad + title_h + gap;
         let mut stops = 0;
         if !row.locked && (view.allow.reorder || view.allow.hide || view.allow.pin) {
-            let mut buttons: Vec<(usize, &str, String, bool, bool)> = Vec::new();
+            let mut buttons: Vec<(usize, &str, String, bool)> = Vec::new();
             let title = &row.title;
             if view.allow.reorder {
-                buttons.push((UP, "Up", format!("Move {title} up"), view.can_step(at, true), false));
-                buttons.push((DOWN, "Down", format!("Move {title} down"), view.can_step(at, false), false));
+                buttons.push((UP, "Up", format!("Move {title} up"), view.can_step(at, true)));
+                buttons.push((DOWN, "Down", format!("Move {title} down"), view.can_step(at, false)));
             }
             if view.allow.hide {
                 let (words, spoken) =
                     if row.hidden { ("Show", format!("Show {title}")) } else { ("Hide", format!("Hide {title}")) };
-                buttons.push((HIDE, words, spoken, true, false));
+                buttons.push((HIDE, words, spoken, true));
             }
             if view.allow.pin {
                 let (words, spoken) = if row.pinned {
@@ -935,9 +979,9 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                 } else {
                     ("Pin", format!("Pin {title} to top"))
                 };
-                buttons.push((PIN, words, spoken, true, false));
+                buttons.push((PIN, words, spoken, true));
             }
-            for (rect, (kind, words, spoken, works, chosen)) in
+            for (rect, (kind, words, spoken, works)) in
                 across(pad, line, list.w - pad * 2.0, chip_h, gap, buttons.len()).zip(buttons)
             {
                 let Some(key) = row_name(kind, at) else { continue };
@@ -952,7 +996,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                     spoken,
                     rect,
                     works,
-                    chosen,
+                    chosen: None,
+                    group: None,
                     focus,
                     scroller,
                     plain: (theme.background, theme.text),
@@ -963,6 +1008,14 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         }
         if let (false, Some(now)) = (row.locked, row.size.filter(|_| view.allow.card_size)) {
             let rects = across(pad, line, list.w - pad * 2.0, chip_h, gap, Size::ALL.len());
+            let whole = Rect::new(pad, line, list.w - pad * 2.0, chip_h);
+            let sizes = choices(
+                &mut scene,
+                &format!("customise/row/{at}/sizes"),
+                whole,
+                scroller,
+                format!("Card size for {}", row.title),
+            );
             for (rect, (place, size_of)) in rects.zip(Size::ALL.into_iter().enumerate()) {
                 let Some(key) = row_name(SIZES + place, at) else { continue };
                 stops += 1;
@@ -975,7 +1028,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                     spoken,
                     rect,
                     works: working,
-                    chosen: now == size_of,
+                    chosen: Some(now == size_of),
+                    group: Some(sizes),
                     focus,
                     scroller,
                     plain: (theme.background, theme.text),
@@ -1008,7 +1062,8 @@ pub fn overflow(scene: &mut Scene, viewport: &Viewport, theme: &Theme) {
         spoken: "Customise this page".into(),
         rect,
         works: true,
-        chosen: false,
+        chosen: None,
+        group: None,
         focus,
         scroller: None,
         plain,
@@ -1183,7 +1238,8 @@ pub fn module_settings(
         spoken: "Done".into(),
         rect: Rect::new(x, bar_y, width, chip_h),
         works: true,
-        chosen: false,
+        chosen: None,
+        group: None,
         focus,
         scroller: None,
         plain: (theme.accent, theme.on_accent),
@@ -1304,6 +1360,11 @@ pub fn module_settings(
             controls.iter().enumerate().filter(|(_, control)| control.row == at).collect();
         let buttons: Vec<&(usize, &crate::modform::Control)> =
             mine.iter().filter(|(_, control)| control.does != Do::Type).collect();
+        let group = mine.iter().any(|(_, control)| control.chosen.is_some()).then(|| {
+            let high = buttons.chunks(3).len() as f32 * (chip_h + gap) - gap;
+            let whole = Rect::new(pad, line, inner_w, high);
+            choices(&mut scene, &format!("modform/row/{at}/choices"), whole, scroller, row.label.as_str())
+        });
         for chunk in buttons.chunks(3) {
             for (rect, (number, control)) in
                 across(pad, line, inner_w, chip_h, gap, chunk.len()).zip(chunk.iter().copied())
@@ -1319,6 +1380,7 @@ pub fn module_settings(
                     rect,
                     works: control.works,
                     chosen: control.chosen,
+                    group,
                     focus,
                     scroller,
                     plain,
@@ -1388,6 +1450,8 @@ pub fn pick_colour(
     let grid_w = cell * columns as f32 + gap * (columns - 1) as f32;
     let mut order = 0;
     let mut first = None;
+    let grid = Rect::new(x + (width - grid_w) / 2.0, y, grid_w, 4.0 * (cell + gap) - gap);
+    let group = choices(&mut scene, "modform/swatches", grid, None, "Colours");
     for (at, (name, hex)) in crate::modform::SWATCHES.iter().enumerate() {
         let (col, row) = (at % columns, at / columns);
         let (left, above) = (x + (width - grid_w) / 2.0 + col as f32 * (cell + gap), y + row as f32 * (cell + gap));
@@ -1400,8 +1464,12 @@ pub fn pick_colour(
         let node = scene.push(key, rect, None, Paint::Box { fill, radius: cell * 0.2, border: Some(border) });
         node.focus = Some(Focus { order, group: Some("modform/swatches".into()) });
         node.action = Some(Action::App(key));
-        let access = Access::new(Role::Button, format!("{name}, {hex}"));
-        node.access = Some(if chosen { access.value("selected") } else { access });
+        node.access = Some(
+            Access::new(Role::Radio, format!("{name}, {hex}"))
+                .checked(chosen)
+                .inside(group)
+                .at(at + 1, crate::modform::SWATCHES.len()),
+        );
         first = first.or(Some(key));
     }
     y += 4.0 * (cell + gap) + size * 0.4;
@@ -1444,8 +1512,18 @@ pub fn pick_colour(
     for (rect, (key, words, main)) in across(x, bar_y, width, chip_h, gap, bar.len()).zip(bar) {
         let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
         let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-        let paint =
-            Chip { key, words, spoken: words.into(), rect, works: true, chosen: false, focus, scroller: None, plain };
+        let paint = Chip {
+            key,
+            words,
+            spoken: words.into(),
+            rect,
+            works: true,
+            chosen: None,
+            group: None,
+            focus,
+            scroller: None,
+            plain,
+        };
         chip(&mut scene, theme, size, paint);
     }
     scene.default_focus = first.map(NodeId::of);
@@ -1498,7 +1576,7 @@ pub fn pick_folder(
         let focus = Focus { order: 100_000 + rect.x as u32, group: Some("modform/bar".into()) };
         let plain = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         let spoken = if main { format!("Use {here}") } else { words.to_owned() };
-        let paint = Chip { key, words, spoken, rect, works, chosen: false, focus, scroller: None, plain };
+        let paint = Chip { key, words, spoken, rect, works, chosen: None, group: None, focus, scroller: None, plain };
         chip(&mut scene, theme, size, paint);
     }
 
@@ -1539,7 +1617,8 @@ pub fn pick_folder(
             spoken: spoken.clone(),
             rect,
             works: !pick.loading,
-            chosen: false,
+            chosen: None,
+            group: None,
             focus,
             scroller,
             plain,

@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use accesskit::{Action as Asked, Live, Node, NodeId as Id, Rect, Role as Says, TreeId, TreeInfo, TreeUpdate};
-use witty_scene::{Access, NodeId, Role, Scene};
+use accesskit::{Action as Asked, Live, Node, NodeId as Id, Rect, Role as Says, Toggled, TreeId, TreeInfo, TreeUpdate};
+use witty_scene::{Access, Checked, NodeId, Role, Scene};
 
 /// The node a screen reader is told things through, such as that another page has come. Not part of any scene.
 const ANNOUNCER: Id = Id(u64::MAX);
@@ -35,6 +35,39 @@ pub fn announcer(update: &mut TreeUpdate, voice: &str) {
     update.nodes.push((ANNOUNCER, said));
 }
 
+/// What each of ours is to a screen reader. Nothing is left a group that is more than one.
+pub fn says(role: Role) -> Says {
+    match role {
+        Role::Group => Says::Group,
+        Role::Heading => Says::Heading,
+        Role::Text => Says::Label,
+        Role::Button => Says::Button,
+        Role::Link => Says::Link,
+        Role::Image => Says::Image,
+        Role::TextField => Says::TextInput,
+        Role::SearchField => Says::SearchInput,
+        Role::Slider => Says::Slider,
+        Role::Alert => Says::Alert,
+        Role::Status => Says::Status,
+        Role::Main => Says::Main,
+        Role::List => Says::List,
+        Role::ListItem => Says::ListItem,
+        Role::Tab => Says::Tab,
+        Role::TabList => Says::TabList,
+        Role::Toolbar => Says::Toolbar,
+        Role::Progress => Says::ProgressIndicator,
+        Role::Navigation => Says::Navigation,
+        Role::Timer => Says::Timer,
+        Role::Checkbox => Says::CheckBox,
+        Role::Switch => Says::Switch,
+        Role::Radio => Says::RadioButton,
+        Role::RadioGroup => Says::RadioGroup,
+        Role::ComboBox => Says::ComboBox,
+        Role::Region => Says::Region,
+        Role::Form => Says::Form,
+    }
+}
+
 pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
     let bounds = |rect: witty_scene::Rect| {
         let pixel = |points: f32| f64::from(points * scale);
@@ -54,30 +87,30 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
             None => continue,
         };
-        let mut spoken = Node::new(match access.role {
-            Role::Group => Says::Group,
-            Role::Heading => Says::Heading,
-            Role::Text => Says::Label,
-            Role::Button => Says::Button,
-            Role::Link => Says::Link,
-            Role::Image => Says::Image,
-            Role::TextField => Says::TextInput,
-            Role::Slider => Says::Slider,
-            Role::Alert => Says::Alert,
-            Role::Main => Says::Main,
-            Role::List => Says::List,
-            Role::ListItem => Says::ListItem,
-            Role::Tab => Says::Tab,
-            Role::Toolbar => Says::Toolbar,
-            Role::Progress => Says::ProgressIndicator,
-            Role::Navigation => Says::Navigation,
-            Role::Timer => Says::Timer,
-        });
+        let mut spoken = Node::new(says(access.role));
         if access.selected {
             spoken.set_selected(true);
         }
         if let Some(open) = access.expanded {
             spoken.set_expanded(open);
+        }
+        if let Some(checked) = access.checked {
+            spoken.set_toggled(match checked {
+                Checked::No => Toggled::False,
+                Checked::Yes => Toggled::True,
+                Checked::Mixed => Toggled::Mixed,
+            });
+        }
+        if access.disabled {
+            spoken.set_disabled();
+        }
+        if let Some(range) = access.range {
+            spoken.set_min_numeric_value(range.min);
+            spoken.set_max_numeric_value(range.max);
+            spoken.set_numeric_value(range.now);
+            if let Some(step) = range.step {
+                spoken.set_numeric_value_step(step);
+            }
         }
         // Errors are said when they appear, but wait their turn.
         if access.role == Role::Alert {
@@ -104,7 +137,8 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
         }
         spoken.set_bounds(bounds(scene.on_screen(node).0));
-        if node.action.is_some() {
+        // Something that can't be used now has no actions, so that a screen reader doesn't offer any.
+        if node.action.is_some() && !access.disabled {
             spoken.add_action(Asked::Click);
         }
         if node.focus.is_some() {

@@ -293,6 +293,7 @@ impl Chrome {
         self.ids = from.stops.iter().map(|stop| part_id(PREFIX, stop.node, stop.part)).collect();
         let how = How {
             rtl: self.base.right_to_left,
+            document: None,
             prefix: PREFIX,
             none: None,
             base: first,

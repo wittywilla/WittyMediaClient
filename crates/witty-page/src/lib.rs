@@ -5,10 +5,10 @@ use std::collections::HashMap;
 
 use self_cell::self_cell;
 use witty_scene::{
-    Access, Action, Align, Axis, Direction, Fill, Focus, Insets, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
-    TextStyle, Theme, When,
+    Access, Action, Align, Axis, Checked, Direction, Fill, Focus, Insets, NodeId, Paint, Range, Rect, Rgba, Role,
+    Scene, Scroller, TextStyle, Theme, When,
 };
-use witty_screens::{Document, Node, PropsExt, SectionItems, Stage, scene as screens};
+use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
 mod frame;
 
@@ -199,6 +199,7 @@ impl Page {
         let base = scene.scrollers.len();
         let how = How {
             rtl: self.space.right_to_left,
+            document: Some(self.document()),
             prefix: "dock/",
             none: None,
             base,
@@ -368,6 +369,7 @@ impl Page {
         let put = |scene: &mut Scene| {
             let how = How {
                 rtl,
+                document: Some(self.document()),
                 prefix: "dock/",
                 none: None,
                 base: scene.scrollers.len(),
@@ -462,6 +464,7 @@ impl Page {
         }
         let how = How {
             rtl: self.space.right_to_left,
+            document: Some(document),
             prefix: "",
             none: Some(0),
             base: 1,
@@ -481,8 +484,10 @@ impl Page {
 }
 
 /// How a scene of WittyScreens' is put into one of ours.
-struct How {
+struct How<'d> {
     rtl: bool,
+    /// The page the scene is of, which says what its entries are for when their roles can't: whether a switch is on.
+    document: Option<&'d Document>,
     /// What the IDs of what it holds start with, so a page's and the frame's can't be mistaken for each other.
     prefix: &'static str,
     /// Where what is in no scroller of its own goes: the page scrolls, the frame doesn't.
@@ -498,7 +503,7 @@ struct How {
 }
 
 /// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
-fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
+fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
     // Places in a row are from the page's corner; a scene's are from the row's.
     let place = |at: screens::Rect, row: Option<usize>| {
         let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
@@ -525,12 +530,14 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
     };
     let mut stops: HashMap<NodeId, (usize, &screens::Stop)> =
         from.stops.iter().enumerate().map(|(at, stop)| (id(stop.node, stop.part), (at, stop))).collect();
+    let nodes = Nodes::new(how.document);
     for entry in &from.access {
         let this = id(entry.node, entry.part);
         let (rect, scroller) = place(entry.rect, entry.scroller);
         let node = scene.push("", rect, scroller, Paint::None);
         node.id = this;
-        node.access = access(entry, |parent| id(from.access[parent].node, from.access[parent].part));
+        node.access =
+            access(entry, nodes.get(entry.node), |parent| id(from.access[parent].node, from.access[parent].part));
         if let Some((at, stop)) = stops.remove(&this) {
             (node.focus, node.action) = (focus(stop, how.frame), act(at, stop));
         }
@@ -670,35 +677,149 @@ fn focus(stop: &screens::Stop, frame: bool) -> Option<Focus> {
     Some(Focus { order, group })
 }
 
-fn access(entry: &screens::Access, id: impl Fn(usize) -> NodeId) -> Option<Access> {
-    let (name, level) = entry.role.split_once(' ').unwrap_or((&entry.role, ""));
-    let role = match name {
+/// The nodes of a page by their IDs, made when the first is asked for: most pages have nothing to ask.
+struct Nodes<'d> {
+    document: Option<&'d Document>,
+    found: std::cell::OnceCell<HashMap<&'d str, &'d Node>>,
+}
+
+impl<'d> Nodes<'d> {
+    fn new(document: Option<&'d Document>) -> Self {
+        Self { document, found: std::cell::OnceCell::new() }
+    }
+
+    fn get(&self, id: &str) -> Option<&'d Node> {
+        let document = self.document?;
+        self.found
+            .get_or_init(|| {
+                let mut all = HashMap::new();
+                let mut todo = vec![&document.root];
+                while let Some(node) = todo.pop() {
+                    all.insert(node.id.as_str(), node);
+                    todo.extend(&node.children);
+                }
+                all
+            })
+            .get(id)
+            .copied()
+    }
+}
+
+/// What a role of WittyScreens' is to a screen reader, or `None` for what is only drawn: a divider. The roles are
+/// WAI-ARIA's, and a heading comes with its level after it: "heading 2".
+///
+/// What WittyScreens says is a group is one: a slide, a banner that does nothing, a view of a module. Everything else
+/// has a role of its own, so that a screen reader says what it is.
+pub fn role_of(name: &str) -> Option<Role> {
+    Some(match name {
         "main" => Role::Main,
         "heading" => Role::Heading,
         "button" => Role::Button,
         "link" => Role::Link,
         "img" | "image" => Role::Image,
+        // A grid of cards is a list of them: a screen reader's grid is a table, with cells to move between.
         "list" | "grid" => Role::List,
         "listitem" => Role::ListItem,
         "tab" => Role::Tab,
+        "tablist" => Role::TabList,
         "toolbar" => Role::Toolbar,
         "progressbar" | "meter" => Role::Progress,
-        "textbox" | "searchbox" => Role::TextField,
+        "textbox" => Role::TextField,
+        "searchbox" => Role::SearchField,
         "slider" => Role::Slider,
         "alert" => Role::Alert,
+        "status" => Role::Status,
         "navigation" => Role::Navigation,
         "timer" => Role::Timer,
-        "text" | "status" | "paragraph" => Role::Text,
+        "checkbox" => Role::Checkbox,
+        "switch" => Role::Switch,
+        "radio" => Role::Radio,
+        "radiogroup" => Role::RadioGroup,
+        "combobox" => Role::ComboBox,
+        "region" => Role::Region,
+        "form" => Role::Form,
+        "text" | "paragraph" => Role::Text,
+        "group" => Role::Group,
         "none" | "separator" => return None,
-        _ => Role::Group,
-    };
-    let mut access = Access::new(role, entry.label.as_str());
+        other => {
+            log::warn!("Nothing says what {other} is to a screen reader");
+            Role::Group
+        }
+    })
+}
+
+fn access(entry: &screens::Access, node: Option<&Node>, id: impl Fn(usize) -> NodeId) -> Option<Access> {
+    let (name, level) = entry.role.split_once(' ').unwrap_or((&entry.role, ""));
+    let mut access = Access::new(role_of(name)?, entry.label.as_str());
     access.level = level.parse().unwrap_or(0);
     access.parent = entry.parent.map(id);
     access.place = entry.place.map(|[at, all]| (at, all));
-    access.value = entry.progress.map(|percent| format!("{percent}%"));
+    match (access.role, entry.progress) {
+        (Role::Progress, Some(percent)) => access.range = Some(Range::percent(percent as f64)),
+        (_, Some(percent)) => access.value = Some(format!("{percent}%")),
+        _ => {}
+    }
     (access.selected, access.expanded) = (entry.selected, entry.expanded);
+    access.checked = entry.checked.map(Checked::from);
+    if let Some(node) = node {
+        refine(&mut access, entry, node);
+    }
     Some(access)
+}
+
+/// What the page's node says that its entry doesn't: whether a switch is on, which tab is shown, what a menu holds.
+fn refine(access: &mut Access, entry: &screens::Access, node: &Node) {
+    let p = &node.props;
+    match (node.component.as_str(), entry.part) {
+        ("Tab", "") => {
+            // The label says it for those who read it: a tab that is shown is a state, not a name.
+            access.label = p.text("label").to_owned();
+            access.selected = p.flag("selected", false);
+        }
+        // A row of a form: its control is part of it, and is what it is to use.
+        ("ListItem", "") => {
+            let Some(control) = p.object("control") else { return };
+            access.disabled = control.flag("disabled", false);
+            if control.text("type") == "switch" {
+                access.role = Role::Switch;
+                access.checked = Some(control.flag("value", false).into());
+            } else {
+                access.role = Role::ComboBox;
+                access.value = Some(chosen(control).unwrap_or_default().to_owned());
+                access.expanded = Some(false);
+            }
+        }
+        // The seasons of a show are buttons, of which the one that is shown is chosen.
+        ("SeasonList", url) if !url.is_empty() => {
+            access.selected =
+                objects(p, "seasons").any(|season| season.text("url") == url && season.flag("selected", false));
+        }
+        // What is filtered by, and how it is sorted, are lists to choose from.
+        ("FilterBar", part) if !part.is_empty() => {
+            let menu = if part == "sort" {
+                p.object("sort")
+            } else {
+                objects(p, "fields").find(|field| field.text("id") == part)
+            };
+            if let Some(menu) = menu {
+                access.role = Role::ComboBox;
+                access.label = if part == "sort" { "Sort".to_owned() } else { menu.text("label").to_owned() };
+                access.value = Some(chosen(menu).unwrap_or("Any").to_owned());
+                access.expanded = Some(false);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The words of the option a control has chosen.
+fn chosen(control: &Props) -> Option<&str> {
+    let value = control.text("value");
+    objects(control, "options").find(|option| option.text("value") == value).map(|option| option.text("label"))
+}
+
+fn objects<'a>(props: &'a Props, key: &str) -> impl Iterator<Item = &'a Props> {
+    props.array(key).iter().filter_map(|value| value.as_object())
 }
 
 fn action(from: &witty_screens::Action) -> Option<Action> {

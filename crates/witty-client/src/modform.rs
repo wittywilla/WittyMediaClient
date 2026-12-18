@@ -61,7 +61,8 @@ pub struct Control {
     pub does: Do,
     pub words: String,
     pub spoken: String,
-    pub chosen: bool,
+    /// `None` for a button; for one of several choices, whether it is the one chosen.
+    pub chosen: Option<bool>,
     pub works: bool,
 }
 
@@ -284,14 +285,19 @@ impl Form {
             let works = self.may(row);
             let value = self.value(row);
             let label = &row.label;
-            let mut add = |does: Do, words: &str, spoken: String, chosen: bool| {
+            let mut add = |does: Do, words: &str, spoken: String, chosen: Option<bool>| {
                 out.push(Control { row: at, does, words: words.to_owned(), spoken, chosen, works });
             };
             match row.kind.as_str() {
                 "bool" => {
                     for on in [false, true] {
                         let words = if on { "On" } else { "Off" };
-                        add(Do::Set(Value::Bool(on)), words, format!("{label} {words}"), value == Value::Bool(on));
+                        add(
+                            Do::Set(Value::Bool(on)),
+                            words,
+                            format!("{label} {words}"),
+                            Some(value == Value::Bool(on)),
+                        );
                     }
                 }
                 "enum" => {
@@ -301,23 +307,23 @@ impl Form {
                             Do::Set(Value::from(option.value.clone())),
                             &option.label,
                             format!("{label} {}", option.label),
-                            chosen,
+                            Some(chosen),
                         );
                     }
                 }
                 "int" => {
                     let now = value.as_i64().unwrap_or_default();
                     let (lower, higher) = (row.min.is_none_or(|min| now > min), row.max.is_none_or(|max| now < max));
-                    add(Do::Step(-1), "−", format!("{label} down"), false);
-                    add(Do::Step(1), "+", format!("{label} up"), false);
+                    add(Do::Step(-1), "−", format!("{label} down"), None);
+                    add(Do::Step(1), "+", format!("{label} up"), None);
                     // A step that would go past the end does nothing.
                     let last = out.len();
                     out[last - 2].works = works && lower;
                     out[last - 1].works = works && higher;
                 }
-                "colour" => add(Do::Open, "Change", format!("Change {label}, now {}", self.told(row)), false),
-                "folder" => add(Do::Open, "Choose", format!("Choose {label}, now {}", self.told(row)), false),
-                "string" | "secret" => add(Do::Type, "", label.clone(), false),
+                "colour" => add(Do::Open, "Change", format!("Change {label}, now {}", self.told(row)), None),
+                "folder" => add(Do::Open, "Choose", format!("Choose {label}, now {}", self.told(row)), None),
+                "string" | "secret" => add(Do::Type, "", label.clone(), None),
                 _ => {}
             }
         }
