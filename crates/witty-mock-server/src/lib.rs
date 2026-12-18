@@ -52,6 +52,8 @@ struct State {
     no_menu: AtomicBool,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
+    /// Once set, the look puts the dock at the side, as a column at the end edge.
+    dock_side: AtomicBool,
 }
 
 impl State {
@@ -91,6 +93,11 @@ fn shell(look: &str, form: &str) -> Option<Value> {
         shell["placements"]["clock"]["visible"] = json!(true);
     }
     Some(shell)
+}
+
+/// Puts the dock in a look's shell at the side.
+fn dock_to_side(shell: &mut Value) {
+    shell["placements"]["dock"] = json!({"position": "side", "visible": true});
 }
 
 /// The main menu as the server sends it to a device, for a look: Home, two libraries, Search and Settings. `None` for a
@@ -284,6 +291,12 @@ impl Mock {
     /// Gives every page a dock of two buttons, or takes it away again.
     pub fn dock(&self, on: bool) {
         self.state.dock.store(on, Ordering::Relaxed);
+    }
+
+    /// Has the look put the dock at the side, as a column at the end edge, or at the foot again. Say `send("me")` for apps
+    /// to ask for the menu again.
+    pub fn dock_at_side(&self, side: bool) {
+        self.state.dock_side.store(side, Ordering::Relaxed);
     }
 
     /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
@@ -495,6 +508,11 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             let look = state.look.lock().unwrap().clone();
             match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
+                Some(menu) if state.dock_side.load(Ordering::Relaxed) => {
+                    let mut menu: Value = serde_json::from_slice(&menu).unwrap_or_default();
+                    dock_to_side(&mut menu["shell"]);
+                    reply(request, 200, "application/json", menu.to_string().into_bytes());
+                }
                 Some(menu) => reply(request, 200, "application/json", menu),
                 None => refuse(request, 404, "No such look."),
             }
@@ -513,6 +531,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 let look = state.look.lock().unwrap().clone();
                 if !state.no_menu.load(Ordering::Relaxed) {
                     page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
+                    if state.dock_side.load(Ordering::Relaxed) {
+                        dock_to_side(&mut page["layout"]["shell"]);
+                    }
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {

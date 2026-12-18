@@ -176,7 +176,37 @@ impl Page {
     /// How high the dock is when it is a bar at the foot, as the scene last made has it. 0: it has none there, or it is
     /// a button that opens a sheet.
     pub fn dock_height(&self) -> f32 {
-        self.sheet.borrow_dependent().dock.as_ref().filter(|dock| !dock.sheet).map_or(0.0, |dock| dock.scene.height)
+        self.sheet
+            .borrow_dependent()
+            .dock
+            .as_ref()
+            .filter(|dock| !dock.sheet && !dock.side)
+            .map_or(0.0, |dock| dock.scene.height)
+    }
+
+    /// How wide and high the dock is when the look puts it at the side, as a column at the end edge: where it goes is
+    /// the frame's to say ([`Chrome::dock_at`]), and [`Page::place_side_dock`] puts it there.
+    pub fn side_dock(&self) -> Option<(f32, f32)> {
+        let dock = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| dock.side && !dock.sheet)?;
+        Some((dock.width, dock.scene.height))
+    }
+
+    /// Adds the dock that is a column at the side to a scene of the page, in the place the frame gave it.
+    pub fn place_side_dock(&self, scene: &mut Scene, at: Rect) {
+        let Some(dock) = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| dock.side && !dock.sheet) else {
+            return;
+        };
+        let base = scene.scrollers.len();
+        let how = How {
+            rtl: self.space.right_to_left,
+            prefix: "dock/",
+            none: None,
+            base,
+            frame: false,
+            top: at.y,
+            left: at.x,
+        };
+        append(scene, &dock.scene, &how);
     }
 
     /// Whether the dock's sheet is open, which Back closes.
@@ -306,6 +336,7 @@ impl Page {
                 base: scene.scrollers.len(),
                 frame: false,
                 top: height - dock.scene.height,
+                left: 0.0,
             };
             append(scene, &dock.scene, &how);
         };
@@ -392,11 +423,20 @@ impl Page {
                 covers: row.covers.into(),
             });
         }
-        let how = How { rtl: self.space.right_to_left, prefix: "", none: Some(0), base: 1, frame: false, top: 0.0 };
+        let how = How {
+            rtl: self.space.right_to_left,
+            prefix: "",
+            none: Some(0),
+            base: 1,
+            frame: false,
+            top: 0.0,
+            left: 0.0,
+        };
         append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
-        if let Some(dock) = &laid.dock {
+        // A column at the side is put where the frame says, once the frame is known.
+        if let Some(dock) = laid.dock.as_ref().filter(|dock| !dock.side) {
             self.add_dock(&mut scene, dock);
         }
         scene
@@ -416,6 +456,8 @@ struct How {
     frame: bool,
     /// How far down the window what is in no scroller starts.
     top: f32,
+    /// How far from the window's left it starts.
+    left: f32,
 }
 
 /// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
@@ -423,7 +465,7 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
     // Places in a row are from the page's corner; a scene's are from the row's.
     let place = |at: screens::Rect, row: Option<usize>| {
         let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
-        (rect(at).translated(-origin.0, -origin.1 + how.top), row.map(|row| row + how.base).or(how.none))
+        (rect(at).translated(-origin.0 + how.left, -origin.1 + how.top), row.map(|row| row + how.base).or(how.none))
     };
     let id = |node: &str, part: &str| part_id(how.prefix, node, part);
     for piece in &from.pieces {

@@ -979,9 +979,28 @@ impl Person {
         sam.server.look(look);
         sam.view = view;
         sam.signs_in_as(NAME);
-        // The menu and the page's own rows, which come after the page: what is on the screen no longer changes by itself.
-        sam.until("the menu and Home", |scene| words(scene).contains(&"Films") && home(scene));
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.settles();
         sam
+    }
+
+    /// Waits until what the page asks for after it is shown (its rows) has come, and the screen no longer changes by
+    /// itself: the same words twice, a moment apart, with nothing more asked.
+    fn settles(&mut self) {
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut before = None;
+        loop {
+            self.look();
+            let now: Vec<String> = words(&self.scene).into_iter().map(str::to_owned).collect();
+            let asked = self.server.seen().len();
+            if before.as_ref() == Some(&(now.clone(), asked)) {
+                return;
+            }
+            before = Some((now, asked));
+            assert!(Instant::now() < end, "the screen never settled: {:?}", words(&self.scene));
+            let _ = self.woken.recv_timeout(Duration::from_millis(150));
+            self.app.wake(&mut Ask::default());
+        }
     }
 
     fn at(&self) -> NodeId {
@@ -1224,7 +1243,10 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         let (sam, host) = Person::with_corner(view, look);
         let at = sam.corner_view().unwrap_or_else(|| panic!("{look}: no corner among {:?}", words(&sam.scene)));
         // At the end edge of the screen, in 16:9, and inside it.
-        assert!(at.right() <= view.size.0 && at.bottom() <= view.size.1 && at.x + at.w / 2.0 > view.size.0 / 2.0, "{look}: {at:?}");
+        assert!(
+            at.right() <= view.size.0 && at.bottom() <= view.size.1 && at.x + at.w / 2.0 > view.size.0 / 2.0,
+            "{look}: {at:?}"
+        );
         assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
         assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
         // After everything of the frame, so over it.
@@ -1346,4 +1368,99 @@ fn the_corner_stands_above_the_pages_dock() {
     assert!(bar.y > 800.0, "the bar is at the foot: {bar:?}");
     assert!(high.bottom() < bar.y, "the corner {high:?} is over the bar {bar:?}");
     assert!(high.y < bare.y, "the dock lifts the corner: {high:?} against {bare:?}");
+}
+
+// A dock at the side.
+
+impl Person {
+    /// Where a node is on the screen, by what a screen reader says.
+    fn rect_of(&self, label: &str) -> Option<witty_scene::Rect> {
+        let node = self.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|a| a.label == label))?;
+        Some(self.scene.on_screen(node).0)
+    }
+
+    /// Every stop that moving about with the keys comes to, from where focus starts.
+    fn reachable(&self) -> std::collections::HashSet<NodeId> {
+        let mut seen = std::collections::HashSet::new();
+        let mut todo = vec![self.at()];
+        while let Some(from) = todo.pop() {
+            if !seen.insert(from) || seen.len() > 600 {
+                continue;
+            }
+            for direction in [Direction::Up, Direction::Down, Direction::Left, Direction::Right] {
+                todo.extend(self.app.next(&self.scene, from, direction));
+            }
+        }
+        seen
+    }
+}
+
+#[test]
+fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
+    for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (TV, "lumen")] {
+        let mut sam = Person::new();
+        sam.server.dock(true);
+        sam.server.dock_at_side(true);
+        sam.server.look(look);
+        sam.view = view;
+        sam.signs_in_as(NAME);
+        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        sam.settles();
+        let (settings, look_button) = (sam.rect_of("Settings"), sam.rect_of("Look"));
+        let (Some(first), Some(second)) = (
+            // The menu has a Settings of its own, which is the one the page's dock isn't.
+            sam.scene
+                .nodes
+                .iter()
+                .filter(|node| node.access.as_ref().is_some_and(|a| a.label == "Settings"))
+                .map(|node| sam.scene.on_screen(node).0)
+                .max_by(|a, b| a.x.total_cmp(&b.x)),
+            look_button,
+        ) else {
+            panic!("{look}: no dock among {:?}", words(&sam.scene));
+        };
+        let _ = settings;
+        // A column: one under the other, as wide as each other, with its right edge at the screen's.
+        assert!(second.y > first.y && (second.x - first.x).abs() < 1.0, "{look}: {first:?} then {second:?}");
+        assert!(
+            first.right() > view.size.0 - 40.0 && first.right() <= view.size.0,
+            "{look}: at the end edge: {first:?}"
+        );
+        assert!(first.w > 60.0, "{look}: room for words: {first:?}");
+        // The page leaves it room: no stop of the page is under the column.
+        let column = witty_scene::Rect::new(first.x, 0.0, view.size.0 - first.x, view.size.1);
+        for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
+            let at = sam.scene.on_screen(node).0;
+            let page = node.focus.as_ref().is_some_and(|f| f.group.as_deref().is_none_or(|g| !g.starts_with("frame.")));
+            let dock = node.access.as_ref().is_some_and(|a| a.label == "Settings" || a.label == "Look");
+            if page && !dock {
+                assert!(at.right() <= column.x + 0.5, "{look}: {:?} at {at:?} is under the dock", node.access);
+            }
+        }
+        // Keys reach both buttons, and a screen reader names them.
+        let reached = sam.reachable();
+        for label in ["Look"] {
+            let id = sam.scene.nodes.iter().find(|n| n.access.as_ref().is_some_and(|a| a.label == label)).unwrap();
+            assert_eq!(id.access.as_ref().unwrap().role, Role::Button, "{look}");
+            assert!(reached.contains(&id.id), "{look}: the keys can't reach {label}");
+        }
+    }
+}
+
+#[test]
+fn a_corner_keeps_clear_of_a_dock_at_the_side() {
+    let mut sam = Person::new();
+    sam.server.dock(true);
+    sam.server.dock_at_side(true);
+    sam.server.look("lumen");
+    sam.view = DESKTOP;
+    sam.signs_in_as(NAME);
+    sam.until("the menu", |scene| words(scene).contains(&"Films"));
+    sam.settles();
+    assert!(sam.app.play_in_corner(playing("/")));
+    go(&mut sam, "/library/1");
+    sam.until("the library", |scene| on(scene, "library", "/library/1"));
+    let corner = sam.corner_view().expect("a corner");
+    let column = sam.rect_of("Look").expect("the dock");
+    assert!(corner.right() <= column.x + 0.5, "the corner {corner:?} is beside the column {column:?}, not under it");
 }

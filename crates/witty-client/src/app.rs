@@ -407,11 +407,7 @@ impl Client {
         Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
     }
 
-    fn end_corner(
-        chrome: &mut Option<Chrome>,
-        corner: &mut Option<CornerView>,
-        views: &mut Option<Box<dyn ViewHost>>,
-    ) {
+    fn end_corner(chrome: &mut Option<Chrome>, corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
         let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
         match end {
             CornerEnd::Closed => Self::stop_view(corner, views),
@@ -1467,6 +1463,12 @@ impl App for Client {
                     chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
                     chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
                     chrome.set_dock(page.dock_height());
+                    // A dock that is a column at the side goes where the frame leaves room for it.
+                    if let Some((width, height)) = page.side_dock()
+                        && let Some(at) = chrome.dock_at(page.document(), width, height)
+                    {
+                        page.place_side_dock(&mut scene, at);
+                    }
                     self.clock_due = None;
                     if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
                         chrome.set_clock(&time);

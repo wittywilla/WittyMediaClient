@@ -156,7 +156,13 @@ impl Chrome {
     /// under the frame. `true` when the frame looks different for it.
     pub fn show(&mut self, document: &Document, scrolled: bool) -> bool {
         let before = (self.state.clone(), self.shown.as_ref().map(|shown| shown.regions.clone()));
-        self.shown = framed(document).then(|| Document { regions: document.regions.clone(), ..Document::default() });
+        // What of the page the frame needs: its regions, and its dock, which it leaves room for.
+        self.shown = framed(document).then(|| {
+            let mut shown = Document { regions: document.regions.clone(), ..Document::default() };
+            shown.root.children =
+                document.root.children.iter().filter(|node| node.component == "Dock").cloned().collect();
+            shown
+        });
         let page = &document.page;
         let items = &self.parts.menu.items;
         let entry = items
@@ -168,7 +174,11 @@ impl Chrome {
         let arrived = !self.state.route.is_empty() && self.state.route != page.route;
         self.state.route.clone_from(&page.route);
         if arrived
-            && self.state.corner.as_ref().is_some_and(|corner| !page.route.is_empty() && plain(&corner.to) == plain(&page.route))
+            && self
+                .state
+                .corner
+                .as_ref()
+                .is_some_and(|corner| !page.route.is_empty() && plain(&corner.to) == plain(&page.route))
         {
             self.ended = self.state.corner.take().map(|corner| (corner, CornerEnd::Returned));
         }
@@ -205,6 +215,12 @@ impl Chrome {
     pub fn corner_view(&self) -> Option<Rect> {
         let shown = self.shown.as_ref()?;
         self.frame().corner_at(Some(shown), &self.state).map(|at| rect(at.view))
+    }
+
+    /// Where the page's dock goes when it is a column at the end edge, as big as the page says ([`crate::Page::side_dock`]).
+    /// `None`: the look hides the dock.
+    pub fn dock_at(&self, document: &Document, width: f32, height: f32) -> Option<Rect> {
+        self.frame().dock_at(Some(document), width, height).map(rect)
     }
 
     /// The corner view that ended since this was last asked, and how: Close, Open, or its page coming back.
@@ -275,7 +291,15 @@ impl Chrome {
             });
         }
         self.ids = from.stops.iter().map(|stop| part_id(PREFIX, stop.node, stop.part)).collect();
-        let how = How { rtl: self.base.right_to_left, prefix: PREFIX, none: None, base: first, frame: true, top: 0.0 };
+        let how = How {
+            rtl: self.base.right_to_left,
+            prefix: PREFIX,
+            none: None,
+            base: first,
+            frame: true,
+            top: 0.0,
+            left: 0.0,
+        };
         append(scene, &from, &how);
     }
 
