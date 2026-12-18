@@ -2588,7 +2588,9 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     assert!(words(&sam.scene).iter().any(|text| text.starts_with("Song 5-2")), "{:?}", words(&sam.scene));
     let there: Vec<_> = sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).filter(|access| access.label.contains("Continue")).map(|access| (access.role, access.label.clone())).collect();
     assert!(there.iter().any(|(role, _)| *role == Role::Button), "{there:?}");
-    sam.press("Continue from Made-up Kitchen Speaker");
+    let action = Action::App("bar/continue");
+    assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
+    sam.app.act(action, &mut Ask::default());
     sam.until("the player", |scene| words(scene).contains(&"Up next"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
