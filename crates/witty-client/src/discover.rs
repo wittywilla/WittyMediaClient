@@ -26,9 +26,6 @@ pub use multicast::announcement;
 /// The multicast group and port of mDNS. Apple systems don't ask it themselves: the system does.
 pub const GROUP: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353));
 
-const MOST: usize = 32;
-const LONGEST_NAME: usize = 80;
-
 /// A server that has stopped answering leaves the list after this long (where the system doesn't say so itself).
 /// Multicast is often dropped for a moment, and a row that blinks out takes the remote's focus with it.
 #[cfg(not(target_vendor = "apple"))]

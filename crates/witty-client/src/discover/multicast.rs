@@ -266,7 +266,7 @@ mod tests {
         assert!(home(&[], [192, 168, 1, 2]).is_empty());
         // Only a test may point at this machine.
         let packet = announcement("T (0123)", &[&id], 9, "h.local", [127, 0, 0, 1]);
-        assert_eq!(parse(&packet, Rules { loopback: true }).len(), 1);
+        assert_eq!(parse(&packet, Rules { loopback: true, quiet: false }).len(), 1);
     }
 
     #[test]
