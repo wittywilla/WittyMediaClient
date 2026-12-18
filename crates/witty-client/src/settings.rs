@@ -292,7 +292,7 @@ pub enum Act {
 }
 
 /// What is wanted from the app to carry out.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub enum Effect {
     None,
     Run(Op),
