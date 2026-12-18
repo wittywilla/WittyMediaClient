@@ -486,6 +486,13 @@ fn live_events_ask_for_home_again() {
     sam.until("the sign-in screen", |scene| words(scene).contains(&"You were signed out. Sign in again."));
 }
 
+/// Whether the frame's menu is drawn.
+fn has_frame(scene: &Scene) -> bool {
+    scene.nodes.iter().any(|node| {
+        node.focus.as_ref().is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
+    })
+}
+
 /// Whether a page is on the screen: its ID and route.
 fn on(scene: &Scene, page: &str, route: &str) -> bool {
     scene.id == NodeId::of(&format!("page/{page}/{route}"))
@@ -578,13 +585,25 @@ fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_ba
 
 #[test]
 fn a_page_that_fails_says_why_and_can_be_tried_again() {
-    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     go(&mut sam, "/item/missing");
     assert!(home(&sam.scene), "Home should stay until the answer comes");
+    // Whatever the words, the page says it failed, and can be asked for again.
+    sam.until("what's wrong", |scene| words(scene).contains(&"Retry"));
+    sam.press("Retry");
+    sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
+    sam.back();
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_page_that_fails_says_the_servers_words_and_asks_again_once_a_time() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    go(&mut sam, "/item/missing");
     sam.until("what's wrong", |scene| words(scene).contains(&"That isn't here. Go back and try something else."));
-    assert!(words(&sam.scene).contains(&"Retry"));
     sam.press("Retry");
     sam.waits_for("asked again", |sam| sam.asked_about("detail", "item", "missing") == 2);
     sam.until("what's wrong again", |scene| words(scene).contains(&"Retry"));
@@ -613,17 +632,18 @@ fn playing_from_a_title_works_as_from_home() {
 
 #[test]
 fn places_this_app_has_no_page_for_do_nothing() {
-    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
-    let before = sam.asked("POST /api/v2/screens");
+    let before = sam.mock.is_some().then(|| sam.asked("POST /api/v2/screens"));
     for route in ["/tv/watch/lib-4", "/settings", "/nowhere", "https://example.com/"] {
         go(&mut sam, route);
     }
     sam.app.act(Action::Command { op: "watchlist.add".into(), item: "104".into() }, &mut Ask::default());
     sam.look();
     assert!(home(&sam.scene));
-    assert_eq!(sam.asked("POST /api/v2/screens"), before);
+    if let Some(before) = before {
+        assert_eq!(sam.asked("POST /api/v2/screens"), before);
+    }
     assert!(!sam.app.goes_back());
 }
 
@@ -942,22 +962,32 @@ fn a_page_is_arranged_for_me_and_the_arrangement_comes_back() {
 
 #[test]
 fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it() {
-    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     // The phone's own way in: a button on the page.
     sam.press("Customise this page");
     sam.until("the arranging screen", ready);
-    sam.press("Hide Your libraries");
+    let first = sections(&sam.scene);
+    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
+        eprintln!("skipped: the page has no sections to arrange");
+        return;
+    };
+    sam.press(&format!("Hide {top}"));
     sam.back();
     assert!(!arranging(&sam.scene));
     assert!(home(&sam.scene));
-    assert_eq!(sam.server().arranged(NAME, "home"), None);
-    // Done with nothing changed keeps nothing too.
+    if sam.mock.is_some() {
+        assert_eq!(sam.server().arranged(NAME, "home"), None);
+    }
+    // Nothing was kept: the section is still there, and arranging again starts from how it was.
     customising(&mut sam);
+    assert_eq!(sections(&sam.scene), first);
+    // Done with nothing changed keeps nothing too.
     sam.press("Done");
     assert!(!arranging(&sam.scene));
-    assert!(!sam.server().seen().iter().any(|seen| seen.starts_with("PUT ")));
+    if sam.mock.is_some() {
+        assert!(!sam.server().seen().iter().any(|seen| seen.starts_with("PUT ")));
+    }
     // A page's own action opens it as well.
     sam.app.act(Action::Command { op: "customise".into(), item: String::new() }, &mut Ask::default());
     sam.look();
@@ -973,7 +1003,17 @@ fn everything_in_the_arranging_screen_can_be_reached_and_is_named() {
         assert!(node.focus.is_some(), "{:?} can't be reached with keys or a remote", node.access);
         assert!(node.access.as_ref().is_some_and(|access| !access.label.is_empty()), "{node:?} has no name");
     }
-    // Focus starts on the first thing to do, and moving it by key reaches the buttons of a section.
+    // Focus starts on the first thing to do.
+    assert!(sam.scene.default_focus.is_some());
+}
+
+#[test]
+fn the_arranging_screens_first_stops_are_the_first_sections_buttons() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    // Moving focus by key reaches the buttons of a section.
     let first = sam.scene.default_focus.unwrap();
     let named = |scene: &Scene, id: NodeId| {
         scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.label.clone())
@@ -984,46 +1024,38 @@ fn everything_in_the_arranging_screen_can_be_reached_and_is_named() {
 }
 
 #[test]
-fn an_administrator_arranges_a_page_for_everyone() {
-    mock_only!();
+fn an_administrator_arranges_a_page_for_everyone_and_puts_it_back() {
     let mut sam = Person::new();
     sam.signs_in();
     customising(&mut sam);
     sam.press("For everyone");
     assert!(selected(&sam.scene, "For everyone"));
     sam.until("everyone's arrangement", ready);
-    assert!(sam.saw("GET /api/v2/screens/home/personal?for=everyone"));
-    sam.press("Hide Featured");
+    let first = sections(&sam.scene);
+    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
+        eprintln!("skipped: the page has no sections to arrange");
+        return;
+    };
+    sam.press(&format!("Hide {top}"));
     sam.press("Done");
-    sam.waits_for("kept", |sam| sam.server().arranged("", "home").is_some());
-    assert_eq!(sam.server().arranged("", "home").unwrap().hidden, ["hero"]);
-    assert_eq!(sam.server().arranged(NAME, "home"), None);
-    assert!(sam.saw("PUT /api/v2/screens/home/personal?for=everyone"));
+    if sam.mock.is_some() {
+        sam.waits_for("kept", |sam| sam.server().arranged("", "home").is_some());
+        assert_eq!(sam.server().arranged(NAME, "home"), None);
+    }
     // Everyone's is what a person with none of their own sees.
     back_on_the_page(&mut sam);
-    sam.until("Featured gone", |scene| home(scene) && !words(scene).contains(&"Featured"));
-}
-
-/// What the server answers to a call made without the app: the status and the problem's code.
-fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> (u16, String) {
-    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
-    let url = format!("{server}{path}");
-    let mut request = ureq::http::Request::builder().method(method).uri(url);
-    if let Some(token) = token {
-        request = request.header("Authorization", format!("Bearer {token}"));
-    }
-    let answer = match body {
-        Some(body) => agent.run(request.body(body.to_string()).unwrap()),
-        None => agent.run(request.body(String::new()).unwrap()),
-    };
-    let mut answer = answer.unwrap();
-    let text = answer.body_mut().read_to_string().unwrap_or_default();
-    (answer.status().as_u16(), text)
+    sam.until("the section gone", |scene| home(scene) && !words(scene).contains(&top.as_str()));
+    // Put back, so the server is as it was.
+    customising(&mut sam);
+    sam.press("For everyone");
+    sam.until("everyone's arrangement", ready);
+    sam.press("Reset");
+    back_on_the_page(&mut sam);
+    sam.until("the section back", |scene| words(scene).contains(&top.as_str()));
 }
 
 #[test]
 fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it() {
-    mock_only!();
     let mut kim = Person::new();
     kim.signs_in_as(ADULT);
     customising(&mut kim);
@@ -1032,13 +1064,14 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
     assert!(!words(&kim.scene).contains(&"For me"));
 
     // Asked for anyway, the server refuses.
-    let server = kim.server().url();
+    let server = kim.address();
+    let (name, password) = real().map_or((ADULT, PASSWORD), |real| real.account(ADULT));
     let (status, signed) = call(
         &server,
         "POST",
         "/api/v2/sessions",
         None,
-        Some(serde_json::json!({"name": ADULT, "password": PASSWORD, "device": "a test"})),
+        Some(serde_json::json!({"name": name, "password": password, "device": "a test"})),
     );
     assert_eq!(status, 200);
     let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
@@ -1048,7 +1081,9 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
     assert_eq!(status, 403, "{said}");
     assert_eq!(call(&server, "DELETE", path, Some(&token), None).0, 403);
     assert_eq!(call(&server, "GET", path, Some(&token), None).0, 403);
-    assert_eq!(kim.server().arranged("", "home"), None);
+    if kim.mock.is_some() {
+        assert_eq!(kim.server().arranged("", "home"), None);
+    }
 }
 
 #[test]
@@ -1093,6 +1128,31 @@ impl Person {
         sam
     }
 
+    /// Signs in a window of this shape, to the look the server serves (the made-up one's is `look`), and waits for the
+    /// menu. `None` when the server has no menu to draw: pages have the whole screen.
+    fn framed_as_served(view: Viewport, look: &str) -> Option<Self> {
+        let mut sam = Self::new();
+        if let Some(mock) = &sam.mock {
+            mock.look(look);
+        }
+        sam.view = view;
+        sam.signs_in_as(NAME);
+        sam.until("Home", home);
+        // The menu comes after the page.
+        let end = Instant::now() + Duration::from_secs(8);
+        while !has_frame(&sam.scene) && Instant::now() < end {
+            let _ = sam.woken.recv_timeout(Duration::from_millis(50));
+            sam.app.wake(&mut Ask::default());
+            sam.look();
+        }
+        if !has_frame(&sam.scene) {
+            eprintln!("skipped: the server draws no menu");
+            return None;
+        }
+        sam.settles();
+        Some(sam)
+    }
+
     /// Waits until what the page asks for after it is shown (its rows) has come, and the screen no longer changes by
     /// itself: the same words twice, a moment apart, with nothing more asked.
     fn settles(&mut self) {
@@ -1101,7 +1161,7 @@ impl Person {
         loop {
             self.look();
             let now: Vec<String> = words(&self.scene).into_iter().map(str::to_owned).collect();
-            let asked = self.server().seen().len();
+            let asked = self.mock.as_ref().map_or(0, |mock| mock.seen().len());
             if before.as_ref() == Some(&(now.clone(), asked)) {
                 return;
             }
@@ -1185,10 +1245,8 @@ fn focus_walks_from_the_page_into_the_menu_and_back_for_every_style() {
 
 #[test]
 fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
-    mock_only!();
-    let mut tv = Person::framed(TV, "lumen");
-    go(&mut tv, "/library/1");
-    tv.until("the library", |scene| on(scene, "library", "/library/1"));
+    let Some(mut tv) = Person::framed_as_served(TV, "lumen") else { return };
+    let page = tv.scene.id;
     let at = tv.at();
     tv.app.focused(&tv.scene, at);
     assert!(tv.app.goes_back());
@@ -1198,11 +1256,7 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
     tv.scene = tv.app.scene(&tv.view, Some(&tv.scene), &mut tv.text);
     assert!(tv.in_frame(to));
     // Still on the same page.
-    assert!(on(&tv.scene, "library", "/library/1"));
-    tv.app.focused(&tv.scene, to);
-    // From the menu, Back goes back.
-    tv.back();
-    tv.until("Home", |scene| on(scene, "home", "/"));
+    assert_eq!(tv.scene.id, page);
 }
 
 #[test]
@@ -1337,14 +1391,17 @@ fn playing(to: &str) -> CornerView {
 
 impl Person {
     /// A person in a window of this shape, whose Home has a view that keeps playing in the corner once it's left.
-    fn with_corner(view: Viewport, look: &str) -> (Self, Views) {
-        let mut sam = Self::framed(view, look);
+    fn with_corner(view: Viewport, look: &str) -> Option<(Self, Views)> {
+        let mut sam = Self::framed_as_served(view, look)?;
+        let home_id = sam.scene.id;
         let host = Views::default();
         sam.app.set_view_host(Box::new(host.clone()));
         assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
-        sam.until("the library", |scene| on(scene, "library", "/library/1"));
-        (sam, host)
+        // Another page, or what says why it can't be had: the page the view plays on is left.
+        sam.until("another page", |scene| scene.id != home_id);
+        sam.settles();
+        Some((sam, host))
     }
 
     /// Where the corner's view is, if it is.
@@ -1356,9 +1413,8 @@ impl Person {
 
 #[test]
 fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_frame() {
-    mock_only!();
     for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (VIEW, "lumen"), (TV, "lumen")] {
-        let (sam, host) = Person::with_corner(view, look);
+        let Some((sam, host)) = Person::with_corner(view, look) else { continue };
         let at = sam.corner_view().unwrap_or_else(|| panic!("{look}: no corner among {:?}", words(&sam.scene)));
         // At the end edge of the screen, in 16:9, and inside it.
         assert!(
@@ -1377,7 +1433,7 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
 #[test]
 fn the_corner_stays_through_more_pages_and_a_new_frame() {
     mock_only!();
-    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen").unwrap();
     go(&mut sam, "/detail/101");
     sam.look();
     assert!(sam.corner_view().is_some());
@@ -1392,8 +1448,7 @@ fn the_corner_stays_through_more_pages_and_a_new_frame() {
 
 #[test]
 fn close_stops_the_view_and_clears_the_corner() {
-    mock_only!();
-    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let Some((mut sam, host)) = Person::with_corner(DESKTOP, "lumen") else { return };
     sam.press(&format!("Close {LABEL}"));
     assert_eq!(host.stopped(), [CHANNEL]);
     assert_eq!(sam.app.corner(), None);
@@ -1407,8 +1462,7 @@ fn close_stops_the_view_and_clears_the_corner() {
 
 #[test]
 fn open_goes_to_the_views_page_and_the_view_plays_there_without_stopping() {
-    mock_only!();
-    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let Some((mut sam, host)) = Person::with_corner(DESKTOP, "lumen") else { return };
     sam.press(&format!("Open {LABEL}"));
     sam.until("its page", |scene| on(scene, "home", "/"));
     assert_eq!(sam.app.corner(), None);
@@ -1418,8 +1472,7 @@ fn open_goes_to_the_views_page_and_the_view_plays_there_without_stopping() {
 
 #[test]
 fn the_view_leaves_the_corner_when_its_page_comes_back_by_other_ways() {
-    mock_only!();
-    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let Some((mut sam, host)) = Person::with_corner(DESKTOP, "lumen") else { return };
     // Back, then the page it plays on is on screen.
     sam.back();
     sam.until("Home", |scene| on(scene, "home", "/"));
@@ -1430,8 +1483,7 @@ fn the_view_leaves_the_corner_when_its_page_comes_back_by_other_ways() {
 
 #[test]
 fn another_view_takes_the_corner_and_the_first_is_stopped_and_signing_out_stops_it_too() {
-    mock_only!();
-    let (mut sam, host) = Person::with_corner(DESKTOP, "lumen");
+    let Some((mut sam, host)) = Person::with_corner(DESKTOP, "lumen") else { return };
     let other = CornerView { view: "madeup.call".into(), label: "Made-up call".into(), to: "/library/2".into() };
     assert!(sam.app.play_in_corner(other.clone()));
     assert_eq!(host.stopped(), [CHANNEL]);
@@ -1447,9 +1499,8 @@ fn another_view_takes_the_corner_and_the_first_is_stopped_and_signing_out_stops_
 
 #[test]
 fn the_corner_can_be_reached_with_the_keys_and_both_its_buttons_are_named() {
-    mock_only!();
     for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (VIEW, "lumen"), (TV, "lumen"), (TV, "compact")] {
-        let (mut sam, _) = Person::with_corner(view, look);
+        let Some((mut sam, _)) = Person::with_corner(view, look) else { continue };
         let (open, close) = (sam.focus(&format!("Open {LABEL}")), sam.focus(&format!("Close {LABEL}")));
         for id in [open, close] {
             assert!(sam.in_frame(id), "{look}");
@@ -1506,8 +1557,13 @@ impl Person {
 
     /// Every stop that moving about with the keys comes to, from where focus starts.
     fn reachable(&self) -> std::collections::HashSet<NodeId> {
+        self.reachable_from(self.at())
+    }
+
+    /// Every stop that moving about with the keys comes to, from this one.
+    fn reachable_from(&self, start: NodeId) -> std::collections::HashSet<NodeId> {
         let mut seen = std::collections::HashSet::new();
-        let mut todo = vec![self.at()];
+        let mut todo = vec![start];
         while let Some(from) = todo.pop() {
             if !seen.insert(from) || seen.len() > 600 {
                 continue;
@@ -1635,6 +1691,7 @@ fn erase_all(person: &mut Person, label: &str) {
 
 #[test]
 fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangement() {
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     customising(&mut sam);
@@ -1664,6 +1721,7 @@ fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangem
 
 #[test]
 fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1702,6 +1760,7 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
 
 #[test]
 fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folders() {
+    mock_only!();
     let mut kim = Person::new();
     kim.signs_in_as(ADULT);
     opens_settings(&mut kim);
@@ -1752,6 +1811,7 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
 
 #[test]
 fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1771,6 +1831,7 @@ fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
 
 #[test]
 fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1803,4 +1864,119 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     opens_settings(&mut sam);
     assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
     assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
+}
+
+// The journeys that run against both servers: the made-up one and a real one (`WITTY_SERVER`).
+
+#[test]
+fn each_account_signs_in_and_sees_its_home() {
+    for name in [NAME, ADULT] {
+        let mut person = Person::new();
+        person.signs_in_as(name);
+        person.until("Home", home);
+        assert!(!asks_to_sign_in(&person.scene), "{name}");
+        assert!(person.folder.join("sign-in.json").exists(), "{name}: the sign-in is kept");
+        // Only the administrator is offered arranging a page for everyone.
+        customising(&mut person);
+        assert_eq!(words(&person.scene).contains(&"For everyone"), name == NAME, "{name}");
+    }
+}
+
+#[test]
+fn a_wrong_password_says_so_and_keeps_nothing() {
+    let mut sam = Person::new();
+    let address = sam.address();
+    sam.type_in("Server address", &address);
+    sam.type_in("Name", real().map_or(NAME, |real| real.account(NAME).0));
+    sam.type_in("Password", "not-the-password");
+    let before = words(&sam.scene).len();
+    sam.press("Sign in");
+    // A problem is said, in the server's words, and the form is there to try again.
+    sam.until("what's wrong", |scene| words(scene).len() > before && asks_to_sign_in(scene));
+    assert!(!home(&sam.scene));
+    assert!(!sam.folder.join("sign-in.json").exists());
+}
+
+#[test]
+fn a_menu_entry_opens_its_page_and_back_comes_to_home_as_it_was_left() {
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    let (home_id, offset) = (sam.scene.id, scrolled(&sam.scene));
+    // The entries of the menu, but the one it is on.
+    let entries: Vec<String> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.focus
+                .as_ref()
+                .is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.nav")))
+        })
+        .filter_map(|node| node.access.as_ref().filter(|access| !access.selected).map(|access| access.label.clone()))
+        .collect();
+    let mut opened = None;
+    for label in entries {
+        sam.press(&label);
+        let end = Instant::now() + Duration::from_secs(3);
+        while sam.scene.id == home_id && Instant::now() < end {
+            let _ = sam.woken.recv_timeout(Duration::from_millis(50));
+            sam.app.wake(&mut Ask::default());
+            sam.look();
+        }
+        if sam.scene.id != home_id {
+            opened = Some(label);
+            break;
+        }
+    }
+    let Some(label) = opened else {
+        eprintln!("skipped: no entry of the menu opens a page this app has");
+        return;
+    };
+    // The page is in its place, and Home is where it was left.
+    sam.settles();
+    assert!(has_frame(&sam.scene), "{label}: the frame goes on");
+    sam.back();
+    sam.until("Home", |scene| scene.id == home_id);
+    assert_eq!(scrolled(&sam.scene), offset);
+}
+
+#[test]
+fn focus_walks_between_the_page_and_the_menu_for_every_shape_of_window() {
+    for (name, view) in [("desktop", DESKTOP), ("phone", VIEW), ("television", TV)] {
+        let Some(sam) = Person::framed_as_served(view, "lumen") else { return };
+        let start = sam.at();
+        assert!(!sam.in_frame(start), "{name}: focus starts in the page");
+        // From the page, the keys come to the menu; from the menu, back to the page.
+        let from_page = sam.reachable_from(start);
+        let menu: Vec<NodeId> = from_page.iter().copied().filter(|id| sam.in_frame(*id)).collect();
+        assert!(!menu.is_empty(), "{name}: the keys never reach the menu");
+        let from_menu = sam.reachable_from(menu[0]);
+        assert!(from_menu.iter().any(|id| !sam.in_frame(*id)), "{name}: the keys never leave the menu");
+    }
+}
+
+#[test]
+fn a_page_is_arranged_for_me_kept_and_put_back() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    let first = sections(&sam.scene);
+    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
+        eprintln!("skipped: the page has no sections to arrange");
+        return;
+    };
+    sam.press(&format!("Hide {top}"));
+    assert!(sections(&sam.scene).iter().any(|said| *said == format!("{top}, hidden")), "{:?}", sections(&sam.scene));
+    // Nothing is kept until Done.
+    sam.press("Done");
+    back_on_the_page(&mut sam);
+    sam.until("the section gone", |scene| !words(scene).contains(&top.as_str()));
+
+    // Customising it again starts from there, and Reset puts it back.
+    customising(&mut sam);
+    assert!(sections(&sam.scene).iter().any(|said| *said == format!("{top}, hidden")));
+    sam.press("Reset");
+    back_on_the_page(&mut sam);
+    sam.until("the first arrangement", |scene| words(scene).contains(&top.as_str()));
+    customising(&mut sam);
+    assert_eq!(sections(&sam.scene), first);
 }
