@@ -961,7 +961,15 @@ impl Client {
                 self.work.start(move || Done::Arranged(api.arrange(&page, scope, &personal)));
             }
             _ => {
-                if let Some(density) = Density::ALL.into_iter().find(|density| screens::density_key(*density) == name) {
+                if let Some(at) = screens::numbered_by(name, screens::PRESET) {
+                    let Some(words) = view.presets().get(at).map(|preset| preset.label.clone()) else { return false };
+                    if view.apply_preset(at).is_none() {
+                        return false;
+                    }
+                    ask.announce(format!("Arranged like {words}"));
+                } else if let Some(density) =
+                    Density::ALL.into_iter().find(|density| screens::density_key(*density) == name)
+                {
                     view.density(density);
                     ask.announce(format!("{} density", density.label()));
                 } else if let Some((kind, at)) = screens::row_button(name) {
