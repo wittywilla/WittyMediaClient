@@ -28,9 +28,6 @@ pub struct Habits {
     /// Seconds the back button goes, and the forward one.
     pub back: f64,
     pub forward: f64,
-    /// Whether the note that the visualizer may flash was read. Kept here, on this device, until the module settings'
-    /// device scope can hold it.
-    pub visualizer_notice: bool,
 }
 
 impl Default for Habits {
@@ -41,7 +38,6 @@ impl Default for Habits {
             speed: 1.0,
             back: 10.0,
             forward: 30.0,
-            visualizer_notice: false,
         }
     }
 }
@@ -99,7 +95,6 @@ mod tests {
             speed: 1.5,
             back: 5.0,
             forward: 45.0,
-            visualizer_notice: true,
         };
         save(&folder, &habits);
         assert_eq!(load(&folder), habits);

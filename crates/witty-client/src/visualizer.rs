@@ -9,18 +9,22 @@ use std::time::{Duration, Instant};
 
 use witty_paint::{Handles, View, Views};
 use witty_scene::Rgba;
-use witty_visualizer::core::settings::Settings;
+use serde::Deserialize;
+use witty_visualizer::core::settings::{Loose, Settings};
 use witty_visualizer::{Follow, Follower, MediaSource, Pack, Renderer, Session, skyline};
 
 use crate::api::Api;
 
-/// Where the server serves a file the module's `witty.json` declares: `GET /api/v2/modules/{module}/files/{path}`. The
-/// module's id and this route are the one place either is written.
-const FILES: &str = "/api/v2/modules/wittyvisualizer/files/";
-/// The module's version, for `?v=` so a cache may keep the files for long. Until the client reads the installed
-/// modules' versions it's left off, and the server answers without the long cache.
-const VERSION: Option<&str> = None;
-
+/// The module's id, as its `witty.json` says (WittyVisualizer, branch rust-0.10).
+pub const MODULE: &str = "wittyvisualizer";
+/// The device-scope row (in `device.json`) that says the note about flashing was read.
+pub const NOTICE: &str = "flashingNoticeRead";
+/// The module's settings page.
+const PAGE: &str = "main";
+/// Where the server serves a file the module's `witty.json` declares: `GET /api/v2/modules/{module}/files/{path}`.
+fn files(path: &str) -> String {
+    format!("/api/v2/modules/{MODULE}/files/{path}")
+}
 /// The most pixels along the longer side that the effects are drawn at. The picture is stretched to the screen, and soft
 /// effects don't need more; a weak machine is helped further by the frame budget.
 const LONGEST: f32 = 1280.0;
@@ -34,11 +38,25 @@ const BAR_COLOUR: Rgba = Rgba([110, 168, 254, 255]);
 /// Why the pattern moves, said when it does: the reason the file couldn't be followed comes after it.
 const NO_SOUND: &str = "The sound of this one can't be read here, so the picture follows a pattern";
 
-/// The person's visualizer settings. The one place to read them from the module's settings page
-/// (`GET /api/sdui/modules/wittyvisualizer/settings`, through the client's module-settings support, which is on
-/// `rust-rebuild-forms`): `Settings::from_loose` takes what that page answers. Until that lands these are the core's
-/// defaults, with the visualizer on, since being on the music screen is asking for it.
-fn settings() -> Settings {
+/// The person's visualizer settings: the module's settings page (`main`), the values the server has kept for this
+/// account, through `Settings::from_loose`. If the page can't be had, the core's defaults: being on the music screen is
+/// asking for the visualizer, so it is on.
+fn settings(api: &Api) -> Settings {
+    let mut settings = match api.module_settings(MODULE, PAGE) {
+        Ok(loaded) => Loose::deserialize(serde_json::Value::Object(loaded.values))
+            .map(|values| Settings::from_loose(&values))
+            .unwrap_or_default(),
+        Err(why) => {
+            log::info!("The visualizer's settings can't be read: {why}");
+            Settings::default()
+        }
+    };
+    settings.on = true;
+    settings
+}
+
+/// The settings before the page has come: the core's, with the visualizer on.
+pub fn defaults() -> Settings {
     Settings { on: true, ..Settings::default() }
 }
 
@@ -47,13 +65,16 @@ pub fn hex(Rgba([r, g, b, _]): Rgba) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-/// Asks the server for the module's files. Run off the window's thread.
-pub fn load(api: &Api) -> Result<Pack, String> {
-    Pack::load(|name| {
-        let version = VERSION.map(|v| format!("?v={v}")).unwrap_or_default();
-        let bytes = api.fetch(&format!("{FILES}{name}{version}"))?;
+/// Asks the server for the module's files and its settings. Run off the window's thread.
+///
+/// `?v=<module version>` (for long-lived caching) is left off: the client doesn't read the installed modules' versions
+/// yet, and the server answers a file without it just as well, only with the short cache.
+pub fn load(api: &Api) -> Result<(Pack, Settings), String> {
+    let pack = Pack::load(|name| {
+        let bytes = api.fetch(&files(name))?;
         String::from_utf8(bytes).map_err(|_| format!("{name} isn't text"))
-    })
+    })?;
+    Ok((pack, settings(api)))
 }
 
 /// One showing, from the moment music plays on the player screen until it goes.
@@ -72,8 +93,7 @@ pub struct Show {
 }
 
 impl Show {
-    pub fn new(pack: Arc<Pack>, api: Api, url: String, reduce_motion: bool, accent: Option<String>) -> Self {
-        let settings = settings();
+    pub fn new(pack: Arc<Pack>, settings: Settings, api: Api, url: String, reduce_motion: bool, accent: Option<String>) -> Self {
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

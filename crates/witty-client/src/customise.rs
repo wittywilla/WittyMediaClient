@@ -2,6 +2,7 @@
 //! sit. This is what is on the screen while someone does it. What the server keeps is WittyScreens' `Personal`.
 
 use witty_client_api::types::PersonalFor;
+use witty_screens::catalogue::{Preset, catalogue};
 use witty_screens::{Document, Personal, PropsExt};
 
 /// How big a section's cards are.
@@ -109,6 +110,8 @@ pub struct Customise {
     /// Whether an arrangement for everyone is offered.
     pub admin: bool,
     pub scope: PersonalFor,
+    /// The whole-page presets that suit this kind of page: the stock ones, and what modules offer.
+    presets: Vec<Preset>,
     /// The page as it is on the screen, for this person.
     shown: Arrangement,
     /// What this scope started from. Only what differs from it is a change.
@@ -131,7 +134,10 @@ pub struct Customise {
 
 impl Customise {
     /// The page's own rows and what it allows, or `None` for a page that can't be arranged.
-    pub fn open(document: &Document, admin: bool) -> Option<Self> {
+    ///
+    /// `more` are whole-page presets from somewhere else, such as a module's; the stock ones are always offered. Only
+    /// those that suit this kind of page are.
+    pub fn open(document: &Document, admin: bool, more: &[Preset]) -> Option<Self> {
         let info = document.personal.as_ref().filter(|info| info.editable)?;
         let has = |what: &str| info.allow.iter().any(|allowed| allowed == what);
         let allow = Allow {
@@ -165,6 +171,13 @@ impl Customise {
         Some(Self {
             page: document.page.id.clone(),
             title: document.page.title.clone(),
+            presets: catalogue()
+                .presets
+                .iter()
+                .chain(more)
+                .filter(|preset| suits(preset, &document.page.kind))
+                .cloned()
+                .collect(),
             allow,
             admin,
             scope: PersonalFor::Me,
@@ -179,6 +192,57 @@ impl Customise {
             scrolled: None,
             fresh: true,
         })
+    }
+
+    /// The presets this page is offered, in the order they are listed. They change how the sections sit; they can't add
+    /// a section the page doesn't have.
+    pub fn presets(&self) -> &[Preset] {
+        &self.presets
+    }
+
+    /// Whether choosing a preset would change anything here: the page must allow sections to be moved or hidden.
+    pub fn can_preset(&self) -> bool {
+        self.allow.reorder || self.allow.hide
+    }
+
+    /// Arranges the page as a preset does: its sections in its order, and the others hidden. This is the same change
+    /// as moving and hiding by hand, so it can be undone and is kept the same way. What the preset has that the page
+    /// doesn't can't be added by arranging, and is said. Returns how many sections that was, or `None` if there is no
+    /// such preset or the page lets nothing be moved or hidden.
+    pub fn apply_preset(&mut self, at: usize) -> Option<usize> {
+        let preset = self.presets.get(at).filter(|_| self.can_preset())?;
+        let wanted: Vec<String> =
+            preset.page.iter().flat_map(|page| page.sections.iter().map(|section| section.id.clone())).collect();
+        let words = preset.label.clone();
+        let missing = wanted.iter().filter(|id| !self.now.rows.iter().any(|row| &row.id == *id)).count();
+        let (reorder, hide, pin) = (self.allow.reorder, self.allow.hide, self.allow.pin);
+        self.change(|now| {
+            let rank = |at: usize, row: &Line| (wanted.iter().position(|id| *id == row.id).unwrap_or(usize::MAX), at);
+            if reorder {
+                let rows = &mut now.rows;
+                let mut free: Vec<(usize, Line)> =
+                    rows.iter().enumerate().filter(|(_, row)| !row.locked).map(|(at, row)| (at, row.clone())).collect();
+                free.sort_by_key(|(at, row)| rank(*at, row));
+                let mut free = free.into_iter().map(|(_, row)| row);
+                for row in rows.iter_mut().filter(|row| !row.locked) {
+                    *row = free.next().expect("one for each that isn't locked");
+                }
+            }
+            for row in now.rows.iter_mut().filter(|row| !row.locked) {
+                if hide {
+                    row.hidden = !wanted.contains(&row.id);
+                }
+                // A page of its own has no pins.
+                if pin {
+                    row.pinned = false;
+                }
+            }
+        });
+        self.note = (missing > 0).then(|| {
+            let sections = if missing == 1 { "section" } else { "sections" };
+            format!("{words} has {missing} {sections} this page doesn't have, so they aren't added.")
+        });
+        Some(missing)
     }
 
     /// Whether something was changed since this scope began.
@@ -322,6 +386,13 @@ impl Customise {
     }
 }
 
+/// Whether a preset is a whole page, and one for this kind of page.
+fn suits(preset: &Preset, kind: &str) -> bool {
+    preset.kind == "page"
+        && preset.page.is_some()
+        && (preset.page_kinds.is_empty() || preset.page_kinds.iter().any(|one| one == kind))
+}
+
 /// The nearest row that isn't locked, up or down from one.
 fn neighbour(rows: &[Line], at: usize, up: bool) -> Option<usize> {
     let mut candidates: Box<dyn Iterator<Item = usize>> =
@@ -381,6 +452,7 @@ mod tests {
         Customise {
             page: "home".into(),
             title: "Home".into(),
+            presets: catalogue().presets.iter().filter(|preset| suits(preset, "home")).cloned().collect(),
             allow: Allow { reorder: true, hide: true, pin: true, density: true, card_size: true },
             admin: false,
             scope: PersonalFor::Me,
@@ -448,6 +520,52 @@ mod tests {
         assert_eq!(sent.card_size.len(), 1);
         assert_eq!(sent.card_size.get("b").map(String::as_str), Some("l"));
         assert_eq!(sent.density, "spacious");
+    }
+
+    fn module_preset(id: &str, kinds: &[&str], sections: &[&str]) -> Preset {
+        let page = witty_screens::Page {
+            kind: kinds.first().copied().unwrap_or("home").into(),
+            sections: sections
+                .iter()
+                .map(|id| witty_screens::Section { id: (*id).into(), ..Default::default() })
+                .collect(),
+            ..Default::default()
+        };
+        Preset {
+            id: id.into(),
+            label: id.to_uppercase(),
+            kind: "page".into(),
+            page_kinds: kinds.iter().map(|kind| (*kind).into()).collect(),
+            page: Some(page),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_page_preset_suits_only_the_kinds_it_names_and_arranges_like_it() {
+        let own = module_preset("mine", &["home"], &["c", "a", "extra"]);
+        assert!(suits(&own, "home") && !suits(&own, "detail"));
+        // No kinds named: any page. A section preset is never a page.
+        assert!(suits(&module_preset("any", &[], &["a"]), "library"));
+        assert!(!suits(&Preset { kind: "section".into(), ..own.clone() }, "home"));
+
+        let mut page = page(&["a", "b", "c"]);
+        page.presets = vec![own];
+        page.now.rows[1].pinned = true;
+        // `c` and `a` come first, in the preset's order, `b` isn't in it and is hidden, and nothing is pinned.
+        assert_eq!(page.apply_preset(0), Some(1));
+        assert_eq!(order(&page), ["c", "a", "b"]);
+        assert_eq!(page.now.rows.iter().map(|row| row.hidden).collect::<Vec<_>>(), [false, false, true]);
+        assert!(page.now.rows.iter().all(|row| !row.pinned));
+        assert!(page.note.as_deref().is_some_and(|note| note.contains("1 section")));
+        let sent = page.personal();
+        assert_eq!((sent.order, sent.hidden), (vec!["c".to_owned(), "a".into(), "b".into()], vec!["b".to_owned()]));
+        page.undo();
+        assert_eq!(order(&page), ["a", "b", "c"]);
+        // A page that lets nothing be moved or hidden can't take one.
+        page.allow.reorder = false;
+        page.allow.hide = false;
+        assert_eq!(page.apply_preset(0), None);
     }
 
     #[test]

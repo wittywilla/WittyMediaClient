@@ -287,11 +287,11 @@ The module ships effects as data (`effects.json`, WGSL files, `transitions.json`
 - **Slots.** `Paint::View` is the one new scene paint: the app fills a `Views` map by slot name on every frame (`App::views`, asked only when the scene has a view node). The shell passes the GPU's device and queue (`Handles`) when it has them. A texture is only drawn on the GPU path.
 - **No GPU, or a weak machine (VIS-022).** The same listening feeds `skyline::rects`: up to 64 bars as plain rectangles, one colour, drawn by our own painting as `View::Bars`. On the memory path this is all there is; effects need a GPU. The `"visualizer"` capability is sent in both cases, so the server offers it.
 - **Idle is nothing.** `Session::set_playing(false)` turns the tap off, drops the clock and leaves no alarm: `tick` returns `None`, `next_frame_in` is `None`, and the client drops the whole show when the player screen goes. Paused music stops drawing instead of using the core's 5 fps quiet mode, which would only keep a still picture alive.
-- **The sound: decoded again beside the player, by its position (`Follower`).** No engine hands over what it plays: libmpv has no call for decoded sound (its audio filters only pass metadata out), AVPlayer's `MTAudioProcessingTap` and Android's `Visualizer` would be two more, different ways to get the same numbers, and the second needs the RECORD_AUDIO permission, which a music app shouldn't have to ask for. So one pure-Rust way serves every engine alike: a thread opens the playback address by `Range` requests (`RangeSource`), decodes it with Symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, in MP4, MKV and Ogg), and writes into the core's `SampleTap` only as far as 0.25 s past the player's position. The client says the player's position on every frame; a jump forward or back moves the decoder (`seek`), a pause or a tap nobody wants stops it (it parks; nothing is decoded), and the tap's delay is that 0.25 s, so what the core reads is what is being heard. Not followed, and said so (`Hearing::Pattern(reason)`, the core's moving pattern): a stream the server makes on the fly (HLS), a server that doesn't do ranges, Opus (Symphonia has no decoder), anything not sound. The cost is a second read of the file and a little decoding while the visualizer shows, for audio only. The libav-by-`libloading` route was not taken: hand-declared libav structs differ between ffmpeg majors, and the copies that libmpv's builds carry are static and export nothing.
-- **Where the files come from.** `GET /api/v2/modules/wittyvisualizer/files/<path>` (the module's id and the route are one constant each in `visualizer.rs`); `?v=<version>` is left off until the client knows the installed module's version.
+- **The sound: decoded again beside the player, by its position (`Follower`).** No engine hands over what it plays: libmpv has no call for decoded sound (its audio filters only pass metadata out), AVPlayer's `MTAudioProcessingTap` and Android's `Visualizer` would be two more, different ways to get the same numbers, and the second needs the RECORD_AUDIO permission, which a music app shouldn't have to ask for. So one pure-Rust way serves every engine alike: a thread opens the playback address by `Range` requests (`RangeSource`), decodes it with Symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, in MP4, MKV and Ogg), and writes into the core's `SampleTap` only as far as 0.25 s past the player's position. The client says the player's position on every frame; a jump forward or back moves the decoder (`seek`), a pause or a tap nobody wants stops it (it parks; nothing is decoded), and the tap's delay is that 0.25 s, so what the core reads is what is being heard. Not followed, and said so (`Hearing::Pattern(reason)`, the core's moving pattern): HLS or any stream the server makes on the fly (there is no file to read in pieces, and no length), a server that doesn't do ranges, Opus (Symphonia 0.5 has no Opus decoder; the day it has, it is one more feature flag), anything not sound. Accepted by the owner as the one way for every engine, because three native taps (libav by `libloading`, `MTAudioProcessingTap`, Android `Visualizer`) would each be a second, different way to the same numbers, and Android's needs RECORD_AUDIO. The cost is a second read of the file and a little decoding while the visualizer shows, for audio only. The libav-by-`libloading` route was not taken: hand-declared libav structs differ between ffmpeg majors, and the copies that libmpv's builds carry are static and export nothing.
+- **Where the files come from.** `GET /api/v2/modules/wittyvisualizer/files/<path>` (the id, `wittyvisualizer`, is the one in the module's own `witty.json`; id and route are one constant each in `visualizer.rs`). `?v=<version>` is left off: the client doesn't read installed modules' versions yet (the module list isn't asked for), and the server answers without the long cache until it does.
 - **Music is told by the playback answer's `hasVideo`** (and `kind`, kept). The generated `Playback` doesn't have them yet, so `api.rs` reads them out of the answer itself (`PlaybackExtra`): the one place to delete when the types do.
-- **Settings.** One function, `visualizer::settings()`, is the hook: it is the core's defaults with the visualizer on until the module-settings support (on `rust-rebuild-forms`) can give it `Settings::from_loose` of the module's settings page.
-- **The flashing note.** The first time, the player screen shows a card ("Show it" / "Not now") and the visualizer draws nothing until it is accepted; "Not now" turns it off for that track. That it was read is kept in the device's viewing choices file (`habits`), which moves to the device-scope module settings when forms lands.
+- **Settings.** `visualizer::load` reads the module's settings page (`GET /api/v2/modules/wittyvisualizer/settings/main`, through the forms code's `Api::module_settings`) with the files and turns its values into the core's `Settings` with `Settings::from_loose`; if the page can't be had, the core's defaults, with the visualizer on. They are read once, when the files are fetched.
+- **The flashing note.** The first time, the player screen shows a card ("Show it" / "Not now") and the visualizer draws nothing until it is accepted; "Not now" turns it off for that track. That it was read is a device-scope row (`wittyvisualizer` / `flashingNoticeRead`) in `device.json` (`here.rs`), never sent to the server.
 - **The theme accent** goes to the session as `#rrggbb` and is the palette when the setting `colour` is `theme`.
 - **Proven on:** Vulkan and Direct3D 12 on an NVIDIA laptop GPU (Windows, `WGPU_BACKEND=dx12`): all 18 of the module's effects draw, a transition runs, and a black-and-white strobe in the sound can't swing the picture by 0.1 of the light in a third of a second. Not proven: Metal (the Mac was too busy to build), GL ES, lavapipe, a low-end machine's frame times.
 
@@ -333,6 +333,35 @@ For the session that works on `witty-screens`. Each is something the app can't d
   name's first letter, and not the app's own picture. Add a kind (or an `image` flag) so the frame leaves a place for it.
 - **Part colours come with `accent` and `color` both.** The app sends `color` only (kind `accent` for the theme's accent),
   and leaves `accent` false, as the server has one way to say it.
+
+### Module settings and whole-page presets
+
+A module only describes its settings (witty-screens' `SettingsPage`); this app draws them (`screens::module_settings`,
+the model is `modform.rs`). Rows: `bool`, `enum`, `int`, `string`, `secret`, `info`, and the two new ones. A `colour`
+row opens a picker with a grid of sixteen named swatches and a field for the code (`#rrggbb`, the `#` optional); a
+`folder` row opens a list-and-descend picker over the server's folders, and is **not drawn for anyone who isn't an
+administrator**, and nor is anything on an `admin` page. A `server` row is shown to everyone but only changed by an
+administrator. Every control is reachable by keys, remote, touch and mouse, has a name for a screen reader, and looks the
+same on every system.
+
+**The contract the client asks of the server.** It isn't in the pinned `witty-client-api`, so the client reads and writes
+these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the made-up server implements them.
+
+- `GET /api/v2/modules/{module}/settings/{page}` returns `{"page": <witty-screens SettingsPage>, "values": {key: value}}`: server-scope and this account's profile-scope values; never device-scope ones. A `secret` row's entry is `true` (set) or `false` (not set), never the value.
+- `PUT /api/v2/modules/{module}/settings/{page}` takes `{"scope": "server"|"profile", "values": {key: value}}` and answers 204. The server validates each with `witty_screens::check_setting`. It is applied all or nothing. 422 for a bad value, an unknown key, or scope `device`, and the problem names the bad key; 403 for scope `server` from a non-administrator.
+- `GET /api/v2/fs?path=<percent-encoded, slashes kept>` (administrators only) returns `{"path", "parent": str|null, "sep", "entries": [{"name","path","dir": bool}], "places": [{"name","path"}]}`. With no path it returns `places`. 403 for a non-administrator, 404 for a folder that isn't there. The client lists entries where `dir` is true or absent.
+- The route `/settings/{module}/{page}` opens the settings screen; a server page links to it with a navigate action.
+- Device-scope rows are kept only in `device.json` (0600) in the app's data folder, as `{module: {key: value}}`, and are never sent.
+
+**Why it's built this way.**
+- Each change is kept as it is made (one key per `PUT`), as the other apps do, so a refusal belongs to one row: the row goes back to what the server has and shows the server's words under it.
+- A secret is only sent when a new one is typed and Return is pressed. What is typed is never read back, and the screen says only "Set" or "Not set".
+- A device's values live in their own file beside `sign-in.json` and `playing.json`, so no call can carry them; there is no request that takes `scope: device`. Without a data folder they last until the app closes.
+- The folder picker shows only folders, starts at the server's places when nothing is chosen, and "Use this folder" is only offered once a folder is open, so what comes back is always a whole path.
+
+**Presets.** The page editor offers whole-page presets (`kind: "page"`) of the page's own kind (`pageKinds`; none named means any page): the catalogue's stock ones, and any that `Customise::open` is given. Choosing one is the same change as moving and hiding by hand (Undo, kept with Done through `PersonalChange`): the sections it names come first in its order, the others are hidden, pins are cleared. **A profile's arrangement can't add a section,** so what a preset has that the page doesn't isn't added, and the screen says how many. Module page presets (SDK 7c16b38) are therefore only ordering, and the server has to list them for the app: the client has nowhere to get them yet, and passes none. Applying one as the page itself belongs to the administrators' page editing.
+
+**Not tried on a real server or any device:** the server doesn't have these addresses yet.
 
 ### The frame
 
@@ -609,20 +638,15 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
 - **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "f187cea"`) is green on every platform in CI run 50195564514.
-- **Owed to SDUI (sdk/witty-0.10):**
-  - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
-  - 2999231: two new settings rows and a device scope.
-    - A `colour` row: `#rrggbb` with a picker.
-    - A `folder` row: admin pages only, picked with the server's folder browser.
-    - `scope: "device"`: stored in the app's data folder, never sent to the server.
+- **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes.
   - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
   - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
   - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
   - Send the player the rev when it's in.
 - **Next 3:**
-  1. The SDUI forms above.
-  2. The visualizer: built, see "The visualizer". Left: an engine's sound tap, the settings page and the first-time flashing notice.
+  1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
+  2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 

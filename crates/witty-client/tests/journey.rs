@@ -1172,3 +1172,229 @@ fn a_television_shows_the_time_and_asks_for_a_new_minute() {
     assert!(pc.scene.nodes.iter().all(|node| node.access.as_ref().is_none_or(|access| access.role != Role::Timer)));
     assert!(pc.app.alarm().is_none());
 }
+
+// Presets in the page editor, and a module's settings page.
+
+fn on_settings(scene: &Scene, id: &str) -> bool {
+    scene.id == NodeId::of(id)
+}
+
+/// Opens the made-up module's settings page, the way a page's navigate action does, and waits for its rows.
+fn opens_settings(person: &mut Person) {
+    person.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
+    person.app.act(Action::Navigate("/settings/guide/main".into()), &mut Ask::default());
+    person
+        .until("the settings page", |scene| on_settings(scene, "Settings") && words(scene).contains(&"Show the clock"));
+}
+
+fn erase_all(person: &mut Person, label: &str) {
+    let field = person
+        .scene
+        .nodes
+        .iter()
+        .find(|node| node.access.as_ref().is_some_and(|access| access.role == Role::TextField && access.label == label))
+        .unwrap()
+        .id;
+    for _ in 0..16 {
+        assert!(person.app.event(Event::Erase(field), &mut Ask::default()));
+    }
+    person.look();
+}
+
+#[test]
+fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangement() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    customising(&mut sam);
+    let offered = words(&sam.scene);
+    // Presets for Home are there, and the one made for another kind of page is not.
+    assert!(offered.iter().any(|said| said.starts_with("Arrange like Minimal Home")), "{offered:?}");
+    assert!(!offered.iter().any(|said| said.contains("Photo frame")), "{offered:?}");
+
+    sam.press("Arrange like Minimal Home");
+    let now = sections(&sam.scene);
+    assert_eq!(&now[..2], ["Jump back in", "Your libraries"], "{now:?}");
+    assert!(now.iter().any(|said| said == "Featured, hidden"), "{now:?}");
+    // The preset has a section this page doesn't have, which can't be added by arranging, and it says so.
+    assert!(words(&sam.scene).iter().any(|said| said.contains("1 section this page doesn't have")));
+    // Undo is the same as for any other change, and nothing is sent until Done.
+    sam.press("Undo");
+    assert_eq!(sections(&sam.scene)[0], "Featured");
+    sam.press("Arrange like Minimal Home");
+    assert_eq!(sam.server.arranged(NAME, "home"), None);
+    sam.press("Done");
+    sam.waits_for("kept", |sam| sam.server.arranged(NAME, "home").is_some());
+    let kept = sam.server.arranged(NAME, "home").unwrap();
+    assert_eq!(kept.order[..2], ["jump", "libraries"]);
+    assert!(kept.hidden.contains(&"hero".to_owned()) && !kept.hidden.contains(&"jump".to_owned()));
+    assert!(kept.pinned.is_empty());
+}
+
+#[test]
+fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    opens_settings(&mut sam);
+    assert!(words(&sam.scene).contains(&"Tint: #336699"));
+    sam.press("Change Tint");
+    assert!(on_settings(&sam.scene, "PickColour"));
+    for node in sam.scene.nodes.iter().filter(|node| node.action.is_some()) {
+        assert!(node.focus.is_some(), "{:?} can't be reached with keys or a remote", node.access);
+    }
+    sam.press("Blue, #1e88e5");
+    assert!(selected(&sam.scene, "Blue"));
+    sam.press("Use this colour");
+    sam.waits_for("kept", |sam| sam.server.setting(NAME, "tint").is_some());
+    assert_eq!(sam.server.setting(NAME, "tint"), Some(serde_json::json!("#1e88e5")));
+    assert!(words(&sam.scene).contains(&"Tint: #1e88e5"));
+
+    // A code is typed too, and what isn't a colour is refused without asking the server.
+    sam.press("Change Tint");
+    erase_all(&mut sam, "Colour code");
+    sam.type_in("Colour code", "12");
+    sam.press("Use this colour");
+    assert!(on_settings(&sam.scene, "PickColour"));
+    assert!(words(&sam.scene).iter().any(|said| said.contains("six letters or numbers")));
+    erase_all(&mut sam, "Colour code");
+    sam.type_in("Colour code", "FF00ff");
+    sam.press("Use this colour");
+    sam.waits_for("kept again", |sam| sam.server.setting(NAME, "tint") == Some(serde_json::json!("#ff00ff")));
+
+    // It comes back from the server, for this account only.
+    sam.back();
+    sam.until("the page", home);
+    sam.app.act(Action::Navigate("/settings/guide/main".into()), &mut Ask::default());
+    sam.until("the colour again", |scene| words(scene).contains(&"Tint: #ff00ff"));
+    assert_eq!(sam.server.setting(ADULT, "tint"), None);
+}
+
+#[test]
+fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folders() {
+    let mut kim = Person::new();
+    kim.signs_in_as(ADULT);
+    opens_settings(&mut kim);
+    assert!(words(&kim.scene).contains(&"Tint: #336699"));
+    assert!(!words(&kim.scene).iter().any(|said| said.contains("Keep recordings in")), "{:?}", words(&kim.scene));
+    assert!(!kim.server.seen().iter().any(|seen| seen.contains("/fs")));
+    // What an administrator sets for the server can be seen but not changed.
+    kim.type_in("Guide key", "sneaky");
+    kim.look();
+    kim.press("Guide key");
+    assert_eq!(kim.asked("PUT /api/v2/modules"), 0);
+    assert_eq!(kim.server.setting("", "apiKey"), None);
+
+    let mut sam = Person::new();
+    sam.signs_in();
+    opens_settings(&mut sam);
+    assert!(words(&sam.scene).contains(&"Keep recordings in: No folder chosen"), "{:?}", words(&sam.scene));
+    sam.press("Choose Keep recordings in");
+    assert!(on_settings(&sam.scene, "PickFolder"));
+    sam.until("the server's places", |scene| words(scene).contains(&"Open Media"));
+    sam.press("Open Media");
+    sam.until("what is in it", |scene| words(scene).contains(&"Open Recordings"));
+    // Files aren't offered, only folders.
+    assert!(!words(&sam.scene).iter().any(|said| said.contains("notes.txt")));
+    sam.press("Open Recordings");
+    sam.until("the folder, listed", |scene| {
+        scene.nodes.iter().any(|node| {
+            node.action.is_some()
+                && node.access.as_ref().is_some_and(|access| access.label == "Use /srv/media/recordings")
+        })
+    });
+    sam.press("Use /srv/media/recordings");
+    sam.waits_for("kept", |sam| sam.server.setting("", "recordings").is_some());
+    assert_eq!(sam.server.setting("", "recordings"), Some(serde_json::json!("/srv/media/recordings")));
+    assert!(words(&sam.scene).contains(&"Keep recordings in: /srv/media/recordings"));
+    // The server refuses the folder browser to someone who isn't an administrator, too.
+    let server = sam.server.url();
+    let (_, signed) = call(
+        &server,
+        "POST",
+        "/api/v2/sessions",
+        None,
+        Some(serde_json::json!({"name": ADULT, "password": PASSWORD, "device": "a test"})),
+    );
+    let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
+    assert_eq!(call(&server, "GET", "/api/v2/fs?path=", Some(&token), None).0, 403);
+}
+
+#[test]
+fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    opens_settings(&mut sam);
+    assert!(words(&sam.scene).contains(&"Guide key: Not set"));
+    sam.type_in("Guide key", "made-up-secret");
+    assert!(!words(&sam.scene).iter().any(|said| said.contains("made-up-secret")));
+    sam.look();
+    sam.press("Guide key");
+    sam.waits_for("kept", |sam| sam.server.setting("", "apiKey").is_some());
+    sam.until("set", |scene| words(scene).contains(&"Guide key: Set"));
+    // Typing nothing and pressing Return sends nothing more.
+    let before = sam.server.sent().len();
+    sam.press("Guide key");
+    assert_eq!(sam.server.sent().len(), before);
+    assert!(!words(&sam.scene).iter().any(|said| said.contains("made-up-secret")));
+}
+
+#[test]
+fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    opens_settings(&mut sam);
+    assert!(words(&sam.scene).contains(&"Rows on this screen: 6"));
+    sam.press("Rows on this screen up");
+    assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
+    sam.press("Change This screen's tint");
+    sam.press("Pink, #d81b60");
+    sam.press("Use this colour");
+    assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
+
+    let file = sam.folder.join("device.json");
+    let kept: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(kept, serde_json::json!({"guide": {"rows": 7, "screenTint": "#d81b60"}}));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o077, 0, "others can read it");
+    }
+    // Nothing of it went to the server, in an address or in a body, and the server has no value for it.
+    let everything = format!("{:?} {:?} {:?}", sam.server.seen(), sam.server.sent(), sam.server.bodies());
+    for word in ["screenTint", "d81b60", "rows", "\"rows\""] {
+        assert!(!everything.contains(word), "{word} reached the server: {everything}");
+    }
+    assert_eq!(sam.server.setting(NAME, "rows"), None);
+    assert_eq!(sam.server.setting(NAME, "screenTint"), None);
+
+    // It is still there after the app is closed and opened again, and the server isn't asked for it.
+    sam.restart();
+    opens_settings(&mut sam);
+    assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
+    assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
+}
+
+#[test]
+fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    let visualizer = |scene: &Scene| scene.nodes.iter().any(|node| matches!(node.paint, Paint::View { .. }));
+
+    // A made-up song: no picture in it, so the visualizer is behind the controls. Its files come from the server.
+    sam.app.act(Action::Play { item: "song-1".into(), resume: false }, &mut Ask::default());
+    sam.until("the note about flashing", |scene| words(scene).contains(&"Show it"));
+    sam.waits_for("the module's files", |sam| sam.saw("GET /api/v2/modules/wittyvisualizer/files/effects.json"));
+    assert!(sam.app.alarm().is_none(), "it draws before the note was read");
+
+    // Once the note is read, the show runs and asks to be woken for its frames.
+    sam.press("Show the visualizer");
+    sam.until("the visualizer", visualizer);
+    sam.app.wake(&mut Ask::default());
+    assert!(sam.app.alarm().is_some(), "a show that plays has frames due");
+
+    // And when the player screen goes, nothing is left running.
+    assert!(sam.app.event(Event::Back, &mut Ask::default()));
+    sam.until("Home again", home);
+    sam.app.wake(&mut Ask::default());
+    assert!(sam.app.alarm().is_none(), "something still ticks after the music stopped");
+    assert!(!visualizer(&sam.scene));
+}

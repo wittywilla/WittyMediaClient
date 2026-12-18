@@ -4824,6 +4824,7 @@ dependencies = [
  "witty-scene",
  "witty-screens",
  "witty-shell",
+ "witty-visualizer",
 ]
 
 [[package]]
@@ -4900,6 +4901,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit 0.3.2",
  "raw-window-handle",
+ "witty-visualizer-core",
 ]
 
 [[package]]
