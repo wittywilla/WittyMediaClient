@@ -241,6 +241,47 @@ Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, 
    The window draws again only when mpv says there's a new frame, so idle and paused cost nothing. Drawing in memory
    still copies each frame into a picture, which is the price of having no GPU.
 
+### HDR and YUV frames
+
+`witty_paint::Video` is what an app hands over for the `Paint::Video` node (the libmpv path stays 8-bit RGBA and SDR):
+
+```rust
+pub struct Video<'a> {
+    pub width: u32, pub height: u32,
+    pub pixels: Pixels<'a>,
+    pub hdr: Option<Hdr>,        // None = SDR
+    pub full_range: bool,        // YUV only: all codes rather than 16-235 (64-940 in 10 bits)
+    pub serial: u64,             // changes when the picture does; the GPU takes bytes only then
+}
+pub enum Pixels<'a> {
+    Rgba(&'a [u8]),              // 8-bit, tight rows, opaque
+    Nv12(Planes<'a>),            // 8-bit 4:2:0, Y then interleaved UV
+    P010(Planes<'a>),            // 10-bit 4:2:0, little-endian u16, code << 6
+}
+pub struct Planes<'a> { pub y: &'a [u8], pub y_stride: usize, pub uv: &'a [u8], pub uv_stride: usize } // strides in bytes
+pub struct Hdr { pub transfer: Transfer /* Pq | Hlg */, pub primaries: Primaries /* Bt2020 */, pub peak_nits: Option<f32> }
+```
+
+Decisions, with reasons:
+
+1. **The frame is converted into the film's own RGBA texture by one render pass, and the scene draws that like before.**
+   Vello's drawing path doesn't change, so nothing else could drift. The converter (pipeline, uniform) is only made when
+   a frame is not plain SDR RGBA; those frames are copied straight in, as they always were, so the low-end budgets are
+   untouched.
+2. **The shader is the player's `video.wgsl`**: `pq_to_light`, the Reinhard roll-off (white at 400 nits), the
+   BT.2020 to BT.709 matrix, and the `yuv2rgb` matrix uniform (column by column). Changes: the plane textures are read with
+   `textureLoad` and chroma is smoothed by hand, so 10-bit works on GPUs and APIs without 16-bit normalised textures
+   (P010's samples are uploaded as pairs of bytes in R8 and Rgba8 textures, and put together in the shader). HLG was added
+   (inverse curve, system gamma 1.2 adjusted for the screen's peak, then the same roll-off).
+3. **Matrices:** BT.709 for SDR and BT.2020 for HDR, limited or full range per `full_range`, built by one function
+   (`yuv_matrix`) that both the shader's uniform and the CPU use. `peak_nits` sets HLG's screen peak (1000 when unknown);
+   PQ is mapped as the player does and doesn't need it. Chroma is centre-sited, which is close enough for 4:2:0.
+4. **Without a GPU** (`render`, vello_cpu) the same conversion runs on the CPU (`Video::to_rgba`): correct, slower, and it
+   is the reference the GPU test compares with. A frame whose bytes are shorter than its size says is not drawn.
+5. **Tests:** the WGSL is parsed and validated with naga; the PQ and HLG curves, the matrices, NV12 and P010 are checked
+   on made-up pixels with known values; a GPU test (skipped without a GPU) compares the shader with the CPU on six
+   frame kinds.
+
 Tests never make a sound: the player's test opens a generated test pattern with `ao=null`. It plays it, and needs libmpv:
 CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so and passes.
 
@@ -597,11 +638,7 @@ Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
     - A `colour` row: `#rrggbb` with a picker.
     - A `folder` row: admin pages only, picked with the server's folder browser.
     - `scope: "device"`: stored in the app's data folder, never sent to the server.
-- **Owed to WittyMediaPlayer:** HDR video and YUV planes.
-  - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
-  - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
-  - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
-  - Send the player the rev when it's in.
+- **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**
   1. The SDUI forms above.
   2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
