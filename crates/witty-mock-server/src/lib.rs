@@ -810,6 +810,39 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             _ => refuse(request, 405, "Not that."),
         },
+        // A button's command: the server knows its ops, a module's as `<module>:<op>`. These are made up.
+        _ if path.starts_with("/api/v2/commands/") => {
+            if !matches!(request.method(), Method::Post) {
+                return refuse(request, 405, "Not that.");
+            }
+            let asked = body(&mut request, state);
+            if asked["screen"].as_str().is_none_or(str::is_empty) {
+                return refuse(request, 422, "Say which page the button was on.");
+            }
+            // A module's colon comes as the client wrote it, percent-encoded.
+            match path["/api/v2/commands/".len()..].replace("%3A", ":").as_str() {
+                "quiet" => reply(request, 204, "", Vec::new()),
+                "refresh" => say(request, 200, &json!({"refresh": true, "message": "Done.", "tone": "success"})),
+                "fields" => say(request, 200, &json!({"errors": {"name": "Give it a name."}})),
+                "refuse" => {
+                    let problem = json!({"title": "It can't be done", "status": 422, "code": "made-up",
+                        "detail": "Give it a name.", "field": "/params/name"});
+                    reply(request, 422, "application/problem+json", problem.to_string().into_bytes());
+                }
+                "ask" if asked["params"]["confirm"] != json!(true) => refuse(request, 422, "Ask first."),
+                "ask" => say(request, 200, &json!({"message": "Asked and done.", "tone": "info"})),
+                "guide:greet" => say(request, 200, &json!({"message": "Hello from the guide module.", "tone": "info"})),
+                "later" => {
+                    let problem = json!({"title": "Not yet", "status": 501, "code": "planned"});
+                    reply(request, 501, "application/problem+json", problem.to_string().into_bytes());
+                }
+                "admin" if !account(me).is_some_and(|(_, admin)| admin) => {
+                    refuse(request, 403, "Only an administrator can do that.");
+                }
+                "admin" => reply(request, 204, "", Vec::new()),
+                _ => refuse(request, 404, "This server doesn't know that command."),
+            }
+        }
         "/api/v2/fs" => {
             if !account(me).is_some_and(|(_, admin)| admin) {
                 return refuse(request, 403, "Only an administrator can look at the server's folders.");

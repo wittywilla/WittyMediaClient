@@ -18,8 +18,9 @@ use witty_visualizer::core::settings::Settings;
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Switch, Window};
+use crate::api::{Api, Listing, Loaded, PlaybackExtra, Refused, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
+use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
@@ -54,10 +55,16 @@ const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const ASK_EVERY: Duration = Duration::from_secs(3);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
 const KEPT: usize = 8;
+/// The command a page has for arranging it, which only this app can do.
+const CUSTOMISE_OP: &str = "customise";
+/// How long what a command said stays over the page.
+const TOAST: Duration = Duration::from_secs(5);
 /// How many places Back remembers.
 const TRAIL: usize = 32;
 
 enum Done {
+    /// A command was sent: what it asked for, and what the server answered.
+    Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
     Profiles(Result<(Api, bool, Vec<Profile>), String>, bool),
@@ -122,6 +129,8 @@ enum Screen {
     },
     /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
     Secret(Box<Asking>),
+    /// A question a button asks before its command is sent.
+    Ask(Box<Pending>),
     Loading,
     /// The newest page that is there.
     Page,
@@ -375,6 +384,8 @@ pub struct Client {
     focus_rect: Rect,
     /// When the clock the frame shows next changes.
     clock_due: Option<Instant>,
+    /// Words over the page for a moment, from what a command said, and when they go.
+    toast: Option<(String, bool, Instant)>,
     /// The view that keeps playing in the corner, and what hosts the views.
     corner: Option<CornerView>,
     views: Option<Box<dyn ViewHost>>,
@@ -434,6 +445,7 @@ impl Client {
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
+            toast: None,
             corner: None,
             views: None,
             pack: None,
@@ -836,6 +848,89 @@ impl Client {
     }
 
     /// The page on screen.
+    /// The page on top of the trail: what a command is about is the page it is pressed on.
+    fn top_page(&self) -> Option<&Page> {
+        self.trail.iter().rev().find_map(|entry| entry.page.as_deref())
+    }
+
+    /// A button's command: asked about first when its action says to, then sent to the server, which knows every op.
+    fn command(&mut self, (op, item, section): (&str, &str, &str), (params, confirm): (&str, &str)) {
+        let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
+        let Some(pending) = Pending::of((op, item, section), (params, confirm), &screen) else {
+            log::warn!("The params of {op} aren't an object");
+            return;
+        };
+        if pending.wants_a_file() {
+            self.screen = Screen::Message("Choosing a file isn't something this app can do yet.".into());
+        } else if pending.confirm.trim().is_empty() {
+            self.send(pending, false);
+        } else {
+            self.screen = Screen::Ask(Box::new(pending));
+        }
+    }
+
+    /// The question was answered yes.
+    fn send_confirmed(&mut self) {
+        let Screen::Ask(pending) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
+        self.settle();
+        self.send(*pending, true);
+    }
+
+    fn send(&mut self, pending: Pending, confirmed: bool) {
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || {
+            let sent = api.command(&pending.op, &pending.request(confirmed));
+            Done::Command(Box::new(pending), sent)
+        });
+    }
+
+    /// What a command came to: what the Answer asks for, in order, or what went wrong in words.
+    fn commanded(&mut self, pending: Pending, result: Result<Box<Answer>, Refused>, ask: &mut Ask) {
+        let answer = match result {
+            Ok(answer) => answer,
+            // A field that is wrong is said with the control it belongs to.
+            Err(Refused { words, status: 422, control: Some(control) }) => {
+                self.screen = Screen::Message(format!("{control}: {words}"));
+                return;
+            }
+            Err(Refused { words, .. }) => {
+                self.screen = Screen::Message(words);
+                return;
+            }
+        };
+        for step in answer.steps() {
+            match step {
+                // This app's pages have no controls of the server's to put these on yet: a page asked for again has them.
+                Step::Errors(errors) => {
+                    let said: Vec<String> =
+                        errors.into_iter().map(|(control, words)| format!("{control}: {words}")).collect();
+                    self.screen = Screen::Message(said.join("\n"));
+                    return;
+                }
+                Step::Set | Step::Replace | Step::Refresh => self.page_again(),
+                Step::Go(action) => {
+                    if let Some(action) = witty_page::action(&action, "") {
+                        self.act(action, ask);
+                    }
+                }
+                Step::Close => drop(self.back()),
+                Step::Say(words, tone) => {
+                    ask.announce(words.clone());
+                    self.toast = Some((words, matches!(tone, Tone::Warning | Tone::Error), Instant::now() + TOAST));
+                }
+            }
+        }
+        log::debug!("{} ran", pending.op);
+    }
+
+    /// Asks again for the page on top, which shows it as it is now.
+    fn page_again(&mut self) {
+        if let Some(top) = self.trail.last_mut() {
+            top.changed = top.changed.wrapping_add(1);
+            self.pull();
+        }
+    }
+
     fn page(&self) -> Option<&Page> {
         match self.screen {
             Screen::Page => self.trail.iter().rev().find_map(|entry| entry.page.as_deref()),
@@ -1040,7 +1135,12 @@ impl Client {
                 }
                 self.end();
             }
-            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) | Screen::Settings(_) | Screen::Who { .. } => {}
+            Screen::Message(_)
+            | Screen::Ask(_)
+            | Screen::Pair(_)
+            | Screen::Customise(_)
+            | Screen::Settings(_)
+            | Screen::Who { .. } => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -1744,6 +1844,7 @@ impl Client {
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Playback(item, Ok((playback, extra))) => self.start(item, playback, extra),
             Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
+            Done::Command(pending, result) => self.commanded(*pending, result, ask),
         }
         ask.refresh();
     }
@@ -2010,6 +2111,9 @@ impl App for Client {
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, words, true, false)
             }),
+            Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::question(viewport, theme, text, &pending.confirm)
+            }),
             Screen::Failed => {
                 let words = self.trail.last().and_then(|entry| entry.problem.as_deref()).unwrap_or_default();
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2053,6 +2157,9 @@ impl App for Client {
                     && page.document().personal.as_ref().is_some_and(|info| info.editable)
                 {
                     screens::overflow(&mut scene, viewport, &self.theme);
+                }
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
                 }
                 if let Some(chrome) = &mut self.chrome {
                     chrome.paint(&mut scene, before, text);
@@ -2125,8 +2232,10 @@ impl App for Client {
                 }
             }
             Action::Navigate(to) => self.go(&to),
-            Action::Command { op, .. } if op == "customise" => _ = self.customise(),
-            Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
+            Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
+            Action::Command { op, item, section, params, confirm } => {
+                self.command((&op, &item, &section), (&params, &confirm));
+            }
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) => {}
             Action::App(witty_page::OPTIONS) => {
                 let open = self.page().is_some_and(Page::options_open);
@@ -2136,6 +2245,7 @@ impl App for Client {
             Action::App(CUSTOMISE) => _ = self.customise(),
             Action::App(VERIFY | CODE) => self.verify(),
             Action::App(RETRY) => self.retry(),
+            Action::App(screens::COMMAND_YES) => self.send_confirmed(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
             Action::App(CANCEL) => drop(self.back()),
@@ -2251,7 +2361,12 @@ impl App for Client {
 
     fn goes_back(&self) -> bool {
         match self.screen {
-            Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
+            Screen::Player(_)
+            | Screen::Message(_)
+            | Screen::Ask(_)
+            | Screen::Pair(_)
+            | Screen::Failed
+            | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) => true,
             Screen::Customise(_) | Screen::Settings(_) => true,
             Screen::Page => {
@@ -2275,6 +2390,10 @@ impl App for Client {
         }
         if self.api.as_ref().is_some_and(Api::ended) {
             self.leave(false, Some("You were signed out. Sign in again.".into()));
+            ask.refresh();
+        }
+        if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) {
+            self.toast = None;
             ask.refresh();
         }
         // The frame's clock shows the new minute.
@@ -2320,7 +2439,12 @@ impl App for Client {
             Screen::Pair(code) => code.next_ask,
             _ => None,
         };
-        screen.into_iter().chain(self.clock_due).chain(self.show.as_ref().and_then(Show::alarm)).min()
+        screen
+            .into_iter()
+            .chain(self.clock_due)
+            .chain(self.toast.as_ref().map(|(.., until)| *until))
+            .chain(self.show.as_ref().and_then(Show::alarm))
+            .min()
     }
 }
 

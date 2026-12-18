@@ -404,6 +404,17 @@ these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the
 
 **Not tried on a real server or any device:** the server doesn't have these addresses yet.
 
+### Commands from a page
+
+Every action of kind `command` on a page is sent to the server as it is: `POST /api/v2/commands/{op}`, the generated `runCommand`, with `{screen, section?, item?, params?}`. The app has no table of ops (a module's are `<module>:<op>`); the server knows them, runs one only if the page named by `screen` offers it to this person, and answers WittyScreens' Answer, or 204 for nothing more to say. The client keeps one exception: `customise` is the page's own arrangement editor, which only this app can open.
+
+- `screen` is the page's id (the document's `page.id`), `section` is the top-level section the pressed node is in (found when the page is put into a scene, `witty_page::action(action, section)`), `item` and `params` are the action's.
+- **Asking first.** An action with `confirm` shows the question with Yes and No (focus starts on No); Yes sends it with `params.confirm = true`, No sends nothing.
+- **Reading the reply.** The Answer is carried out in the web app's order, and `errors` stop everything else: `errors` (said by control: "name: Give it a name."), `set`, `replace`, `refresh`, `go` (the same as any action), `close` (Back), then `message` with its `tone` (over the page for five seconds and spoken; warning and error are drawn in the danger colour). The app's pages have no controls of the server's to put `set` or `replace` on, so those, like `refresh`, ask for the page again. A failure shows the server's title, detail and fix; a 422 that names its field says "field: words" (the last part of the pointer); 501 says "This server can't run that yet. It may need an update."
+- **The Answer type** isn't in the WittyScreens this app is built with: it is written once, in `crates/witty-client/src/command.rs`, from the web app's rules, and goes when WittyScreens has it.
+- **Uploads.** An action that declares `params.upload` needs a file, and no platform has a picker here yet: it says "Choosing a file isn't something this app can do yet." and sends nothing. With a picker, the file goes to `/api/v2/uploads?action=...` first and its id rides in `params.upload`; the SDK's params-based `copy`, `download` and `upload` shapes are small changes in `Pending` (`command.rs`) and `witty_page::action`.
+- **The made-up server** has `quiet` (204), `refresh`, `fields` (an Answer with errors), `refuse` (a 422 with a field), `ask` (wants `params.confirm`), `guide:greet` (a module's), `later` (501), `admin` (403 for anyone else) and a 404 for the rest; the journeys each press one. The real server answers 501 until RS5, so these journeys are made-up-server only.
+
 ### The frame
 
 `witty_page::Chrome` holds WittyScreens' `Frame` and what it shows. The app asks for it, and doesn't place any piece of it.

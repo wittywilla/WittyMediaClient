@@ -646,7 +646,6 @@ fn places_this_app_has_no_page_for_do_nothing() {
     for route in ["/tv/watch/lib-4", "/settings", "/nowhere", "https://example.com/"] {
         go(&mut sam, route);
     }
-    sam.app.act(Action::Command { op: "watchlist.add".into(), item: "104".into() }, &mut Ask::default());
     sam.look();
     assert!(home(&sam.scene));
     if let Some(before) = before {
@@ -1015,7 +1014,7 @@ fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it(
         assert!(!sam.server().seen().iter().any(|seen| seen.starts_with("PUT ")));
     }
     // A page's own action opens it as well.
-    sam.app.act(Action::Command { op: "customise".into(), item: String::new() }, &mut Ask::default());
+    sam.app.act(Action::command("customise", ""), &mut Ask::default());
     sam.look();
     assert!(arranging(&sam.scene));
 }
@@ -2399,4 +2398,133 @@ fn change_server_lets_go_of_the_address_from_the_form_and_from_the_profiles() {
     sam.press("Change server");
     assert!(asks_to_sign_in(&sam.scene));
     assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
+}
+
+// A button's command goes to the server, which knows every op: the app has no table of them.
+
+/// Presses a command as a page's button would, in a section of the page, and says what the server was sent.
+fn command(sam: &mut Person, op: &str, (item, section): (&str, &str), (params, confirm): (&str, &str)) {
+    let action = Action::Command {
+        op: op.into(),
+        item: item.into(),
+        section: section.into(),
+        params: params.into(),
+        confirm: confirm.into(),
+    };
+    sam.app.act(action, &mut Ask::default());
+    sam.look();
+}
+
+fn sent_to(sam: &Person, op: &str) -> Vec<serde_json::Value> {
+    let start = format!("POST /api/v2/commands/{} ", op.replace(':', "%3A"));
+    sam.server()
+        .sent()
+        .iter()
+        .filter_map(|sent| sent.strip_prefix(&start))
+        .map(|body| serde_json::from_str(body).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_command_that_answers_nothing_is_sent_with_where_it_was_pressed_and_changes_nothing() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    command(&mut sam, "quiet", ("104", "featured"), (r#"{"shuffle":true}"#, ""));
+    sam.waits_for("the command", |sam| !sent_to(sam, "quiet").is_empty());
+    let sent = &sent_to(&sam, "quiet")[0];
+    assert_eq!(
+        (&sent["screen"], &sent["section"], &sent["item"], &sent["params"]["shuffle"]),
+        (&"home".into(), &"featured".into(), &"104".into(), &true.into())
+    );
+    sam.waits_for("the answer", |sam| sam.saw("POST /api/v2/commands/quiet"));
+    sam.look();
+    assert!(home(&sam.scene) && !words(&sam.scene).iter().any(|said| said.contains("can't")));
+}
+
+#[test]
+fn an_answer_that_refreshes_asks_for_the_page_again_and_says_its_words() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    let before = sam.asked("POST /api/v2/screens");
+    command(&mut sam, "refresh", ("", ""), ("", ""));
+    sam.until("what it said", |scene| words(scene).contains(&"Done."));
+    sam.waits_for("the page asked for again", |sam| sam.asked("POST /api/v2/screens") > before);
+    sam.until("Home again", home);
+}
+
+#[test]
+fn field_errors_name_the_control_and_stop_everything_else_whether_they_come_as_an_answer_or_a_422() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    for op in ["fields", "refuse"] {
+        command(&mut sam, op, ("", ""), ("", ""));
+        sam.until("the control's words", |scene| words(scene).contains(&"name: Give it a name."));
+        sam.press("Back");
+        sam.until("Home", home);
+    }
+}
+
+#[test]
+fn a_module_command_goes_by_its_own_name_and_a_server_that_cannot_yet_or_does_not_know_it_says_so() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    command(&mut sam, "guide:greet", ("", ""), ("", ""));
+    sam.until("the module's words", |scene| words(scene).contains(&"Hello from the guide module."));
+    assert_eq!(sent_to(&sam, "guide:greet").len(), 1);
+    for (op, said) in [
+        ("later", "This server can't run that yet. It may need an update."),
+        ("nothing-like-it", "This server doesn't know that command."),
+    ] {
+        command(&mut sam, op, ("", ""), ("", ""));
+        sam.until("why", |scene| words(scene).contains(&said));
+        sam.press("Back");
+        sam.until("Home", home);
+    }
+}
+
+#[test]
+fn a_command_that_asks_first_sends_nothing_until_yes_and_says_that_it_was_asked() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    command(&mut sam, "ask", ("", ""), ("", "Really do it?"));
+    sam.until("the question", |scene| words(scene).contains(&"Really do it?"));
+    sam.press("No");
+    sam.until("Home", home);
+    assert!(sent_to(&sam, "ask").is_empty());
+    command(&mut sam, "ask", ("", ""), ("", "Really do it?"));
+    sam.until("the question", |scene| words(scene).contains(&"Really do it?"));
+    sam.press("Yes");
+    sam.until("what it said", |scene| words(scene).contains(&"Asked and done."));
+    assert_eq!(sent_to(&sam, "ask")[0]["params"]["confirm"], true);
+}
+
+#[test]
+fn a_command_that_wants_a_file_says_so_where_there_is_no_picker_and_sends_nothing() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.until("Home", home);
+    command(&mut sam, "quiet", ("", ""), (r#"{"upload":{"accept":"image/*","maxMb":4}}"#, ""));
+    sam.until("why", |scene| words(scene).iter().any(|said| said.starts_with("Choosing a file")));
+    assert!(sent_to(&sam, "quiet").is_empty());
+}
+
+#[test]
+fn a_command_the_person_may_not_run_says_what_the_server_said() {
+    mock_only!();
+    let mut kim = Person::new();
+    kim.signs_in_as(ADULT);
+    kim.until("Home", home);
+    command(&mut kim, "admin", ("", ""), ("", ""));
+    kim.until("why", |scene| words(scene).contains(&"Only an administrator can do that."));
 }
