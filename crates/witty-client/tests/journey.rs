@@ -2484,8 +2484,12 @@ fn previous_goes_back_an_entry_in_the_first_seconds_and_restarts_after_that() {
     plays_songs(&mut sam, 1);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     // Well into the title: it starts again, and the queue stays.
+    // The player is read once a second.
+    std::thread::sleep(Duration::from_millis(1100));
     at(&mut sam, 10.0);
+    std::thread::sleep(Duration::from_millis(1100));
     sam.app.wake(&mut Ask::default());
+    sam.look();
     sam.press("Previous");
     assert_eq!(sam.player.status().position, 0.0);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 1-2"));
@@ -2582,6 +2586,8 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     sam.signs_in();
     sam.until("the offer", |scene| words(scene).iter().any(|text| text.starts_with("Continue from Made-up Kitchen Speaker")));
     assert!(words(&sam.scene).iter().any(|text| text.starts_with("Song 5-2")), "{:?}", words(&sam.scene));
+    let there: Vec<_> = sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).filter(|access| access.label.contains("Continue")).map(|access| (access.role, access.label.clone())).collect();
+    assert!(there.iter().any(|(role, _)| *role == Role::Button), "{there:?}");
     sam.press("Continue from Made-up Kitchen Speaker");
     sam.until("the player", |scene| words(scene).contains(&"Up next"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
