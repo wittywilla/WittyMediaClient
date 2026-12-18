@@ -500,7 +500,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   | Alert | Alert (polite live) | none | SDUI `alert`, errors |
 
   `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
-  says (revision 1592897) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  says (revision 41ab9df) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
   warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
   when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
   switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
@@ -735,7 +735,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "1592897"`) is green on every platform in CI run 50195564514.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "41ab9df"`) is green on every platform in CI run 50195564514.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**
