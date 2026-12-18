@@ -470,7 +470,7 @@ impl Api {
     }
 
     /// Sends a button's command to the server, which knows what it is. What it answers is what to do next.
-    pub fn command(&self, op: &str, request: &CommandRequest) -> Result<Answer, Refused> {
+    pub fn command(&self, op: &str, request: &CommandRequest) -> Result<Box<Answer>, Refused> {
         let sent = self.attempt(async |client| client.run_command(op, request).await);
         let refused = |failed: Failed| Refused {
             words: match failed.status {
@@ -485,7 +485,7 @@ impl Api {
                 .map(str::to_owned),
         };
         let bytes = sent.map_err(refused)?;
-        Answer::read(&bytes).map_err(|words| Refused { words, status: 0, control: None })
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, control: None })
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.

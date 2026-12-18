@@ -885,7 +885,7 @@ impl Client {
     }
 
     /// What a command came to: what the Answer asks for, in order, or what went wrong in words.
-    fn commanded(&mut self, pending: Pending, result: Result<Answer, Refused>, ask: &mut Ask) {
+    fn commanded(&mut self, pending: Pending, result: Result<Box<Answer>, Refused>, ask: &mut Ask) {
         let answer = match result {
             Ok(answer) => answer,
             // A field that is wrong is said with the control it belongs to.
