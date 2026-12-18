@@ -1633,8 +1633,10 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         };
         // A column: one under the other, as wide as each other, with its right edge at the screen's.
         assert!(second.y > first.y && (second.x - first.x).abs() < 1.0, "{look}: {first:?} then {second:?}");
+        // (A television keeps its safe margin, so its column ends a little in.)
+        let margin = if form == "television" { 130.0 } else { 40.0 };
         assert!(
-            first.right() > view.size.0 - 40.0 && first.right() <= view.size.0,
+            first.right() > view.size.0 - margin && first.right() <= view.size.0,
             "{look}: at the end edge: {first:?}"
         );
         assert!(first.w > 60.0, "{look}: room for words: {first:?}");
