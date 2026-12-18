@@ -792,7 +792,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             if asked["screen"].as_str().is_none_or(str::is_empty) {
                 return refuse(request, 422, "Say which page the button was on.");
             }
-            match &path["/api/v2/commands/".len()..] {
+            // A module's colon comes as the client wrote it, percent-encoded.
+            match path["/api/v2/commands/".len()..].replace("%3A", ":").as_str() {
                 "quiet" => reply(request, 204, "", Vec::new()),
                 "refresh" => say(request, 200, &json!({"refresh": true, "message": "Done.", "tone": "success"})),
                 "fields" => say(request, 200, &json!({"errors": {"name": "Give it a name."}})),
