@@ -282,16 +282,16 @@ impl Mock {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let film = Arc::new(film);
         let state = Arc::new(State::default());
-        // A player keeps one connection open while the app asks for other things.
-        for _ in 0..4 {
-            let (server, seen, film, state) = (server.clone(), seen.clone(), film.clone(), state.clone());
-            std::thread::spawn(move || {
-                while let Ok(request) = server.recv() {
-                    seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
-                    answer(request, film.as_deref(), &state);
-                }
-            });
-        }
+        // One thread takes the requests, and each is answered on a thread of its own: a request that never finishes
+        // (a body that doesn't come, a stream) holds only its own thread, and can't leave the rest unanswered.
+        let (taker, seen_by, film_for, state_for) = (server.clone(), seen.clone(), film.clone(), state.clone());
+        std::thread::spawn(move || {
+            while let Ok(request) = taker.recv() {
+                seen_by.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
+                let (film, state) = (film_for.clone(), state_for.clone());
+                std::thread::spawn(move || answer(request, film.as_deref(), &state));
+            }
+        });
         Ok(Self { server, address, seen, state })
     }
 

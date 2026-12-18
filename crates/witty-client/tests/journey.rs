@@ -245,7 +245,8 @@ impl Person {
         });
         let mut client = Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.to_path_buf()));
         // Nothing here asks the real network for servers: what is asked goes where nothing listens.
-        client.find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules::default());
+        client
+            .find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules { quiet: true, ..Default::default() });
         (client, woken, player)
     }
 
@@ -1071,7 +1072,12 @@ fn an_administrator_arranges_a_page_for_everyone_and_puts_it_back() {
 
 /// What the server answers to a call made without the app: the status and the problem's code.
 fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Option<serde_json::Value>) -> (u16, String) {
-    let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
+    // A call that gets no answer fails in seconds, with the call in the message, and never waits for ever.
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(15)))
+        .build()
+        .into();
     let url = format!("{server}{path}");
     let mut request = ureq::http::Request::builder().method(method).uri(url);
     if let Some(token) = token {
@@ -1081,7 +1087,7 @@ fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Optio
         Some(body) => agent.run(request.body(body.to_string()).unwrap()),
         None => agent.run(request.body(String::new()).unwrap()),
     };
-    let mut answer = answer.unwrap();
+    let mut answer = answer.unwrap_or_else(|error| panic!("{method} {path} got no answer in 15 seconds: {error}"));
     let text = answer.body_mut().read_to_string().unwrap_or_default();
     (answer.status().as_u16(), text)
 }
@@ -2486,8 +2492,6 @@ fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
     sam.until("Home", home);
     sam.app.sign_out();
     sam.restart();
-    let (group, _) = announcer(sam.server().url(), "Den");
-    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true });
     sam.look();
     sam.press("Saved servers first: on");
     assert!(words(&sam.scene).contains(&"Saved servers first: off"));
@@ -2500,6 +2504,7 @@ fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
 /// Answers the question for servers the way a server on the network does, with one made-up server. Where it listens
 /// stands in for the network's own group, so no test touches the real network. Returns where it listens and how many
 /// questions it has had.
+#[cfg(not(target_vendor = "apple"))]
 fn announcer(url: String, name: &'static str) -> (std::net::SocketAddr, std::sync::Arc<AtomicU32>) {
     use std::net::UdpSocket;
     let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -2530,12 +2535,14 @@ fn announcer(url: String, name: &'static str) -> (std::net::SocketAddr, std::syn
     (at, asked)
 }
 
+// Apple systems find servers through the system's own DNS-SD, which a test can't stand in for.
+#[cfg(not(target_vendor = "apple"))]
 #[test]
 fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     mock_only!();
     let mut sam = Person::new();
     let (group, asked) = announcer(sam.server().url(), "Den");
-    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true });
+    sam.app.find_servers_at(group, witty_client::FindRules { loopback: true, quiet: false });
     // Nothing asks the network until the list of servers is open.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(asked.load(Ordering::Relaxed), 0);

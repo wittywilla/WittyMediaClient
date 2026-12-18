@@ -26,7 +26,10 @@ mod work;
 pub use app::Client;
 pub use corner::{CornerView, ViewHost};
 #[doc(hidden)]
-pub use discover::{GROUP as MDNS_GROUP, Rules as FindRules, announcement};
+pub use discover::Rules as FindRules;
+#[cfg(not(target_vendor = "apple"))]
+#[doc(hidden)]
+pub use discover::announcement;
 
 const TITLE: &str = "WittyMediaClient";
 
