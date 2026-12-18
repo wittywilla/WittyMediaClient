@@ -227,7 +227,9 @@ pub enum Paint {
     Video,
     /// A picture the app makes as it goes, by the name of its slot (such as `visualizer.skyline`): the window asks the
     /// app for what goes there each time it draws. Nothing is drawn where the app has nothing.
-    View { slot: String },
+    View {
+        slot: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

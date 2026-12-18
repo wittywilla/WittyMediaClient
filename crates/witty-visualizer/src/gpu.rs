@@ -11,9 +11,8 @@ use std::sync::Arc;
 use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor, BindGroupLayoutEntry,
     BindingResource, BindingType, Buffer, BufferBindingType, BufferDescriptor, BufferUsages, CommandEncoder, Device,
-    Extent3d, FilterMode, Queue, RenderPipeline, Sampler, SamplerBindingType, ShaderStages, Texture,
-    TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType, TextureUsages, TextureView,
-    TextureViewDimension,
+    Extent3d, FilterMode, Queue, RenderPipeline, Sampler, SamplerBindingType, ShaderStages, Texture, TextureDescriptor,
+    TextureDimension, TextureFormat, TextureSampleType, TextureUsages, TextureView, TextureViewDimension,
 };
 use witty_visualizer_core::analysis::{AUDIO_ROWS, SPECTRUM_BINS};
 use witty_visualizer_core::uniforms::{UNIFORM_BYTES, Uniforms};
@@ -122,7 +121,10 @@ fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
 }
 
 fn uniform_entry(binding: u32) -> BindGroupLayoutEntry {
-    entry(binding, BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None })
+    entry(
+        binding,
+        BindingType::Buffer { ty: BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None },
+    )
 }
 
 fn sampler_entry(binding: u32) -> BindGroupLayoutEntry {
@@ -161,7 +163,11 @@ impl Renderer {
         let guard_layout =
             layout(&[uniform_entry(0), texture_entry(1), texture_entry(2), sampler_entry(3), sampler_entry(4)]);
         let sampler = |filter| {
-            device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: filter, min_filter: filter, ..Default::default() })
+            device.create_sampler(&wgpu::SamplerDescriptor {
+                mag_filter: filter,
+                min_filter: filter,
+                ..Default::default()
+            })
         };
         let audio = device.create_texture(&TextureDescriptor {
             label: Some("iAudio"),
@@ -383,8 +389,10 @@ fn run(encoder: &mut CommandEncoder, pipeline: &RenderPipeline, bind: &BindGroup
 }
 
 fn pipeline(device: &Device, source: &str, layout: &BindGroupLayout) -> RenderPipeline {
-    let module = device
-        .create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(source.into()) });
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: None,
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    });
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: None,
         bind_group_layouts: &[Some(layout)],
@@ -403,7 +411,11 @@ fn pipeline(device: &Device, source: &str, layout: &BindGroupLayout) -> RenderPi
             module: &module,
             entry_point: Some("fs_main"),
             compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState { format: FORMAT, blend: None, write_mask: wgpu::ColorWrites::ALL })],
+            targets: &[Some(wgpu::ColorTargetState {
+                format: FORMAT,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
         }),
         primitive: Default::default(),
         depth_stencil: None,

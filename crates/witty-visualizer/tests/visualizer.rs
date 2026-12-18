@@ -61,7 +61,8 @@ fn an_effect_that_does_not_compile_is_left_out() {
     ] {
         std::fs::copy(from.join(name), dir.join(name)).unwrap();
     }
-    std::fs::write(dir.join("effects/trail.wgsl"), "fn effect(uv: vec2<f32>) -> vec4<f32> { return nothing; }").unwrap();
+    std::fs::write(dir.join("effects/trail.wgsl"), "fn effect(uv: vec2<f32>) -> vec4<f32> { return nothing; }")
+        .unwrap();
     let pack = pack_in(dir.clone());
     assert_eq!(pack.effects.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["pulse"]);
     let _ = std::fs::remove_dir_all(dir);
@@ -178,12 +179,15 @@ fn changing_the_effect_blends_from_the_old_one() {
 fn gpu() -> Option<(wgpu::Device, wgpu::Queue, String)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     for fallback in [false, true] {
-        let got = pollster::block_on(
-            instance.request_adapter(&wgpu::RequestAdapterOptions { force_fallback_adapter: fallback, ..Default::default() }),
-        );
+        let got =
+            pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                force_fallback_adapter: fallback,
+                ..Default::default()
+            }));
         if let Ok(adapter) = got {
             let info = adapter.get_info();
-            let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+            let (device, queue) =
+                pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
             return Some((device, queue, format!("{} ({:?})", info.name, info.backend)));
         }
     }
@@ -222,7 +226,9 @@ fn read(device: &wgpu::Device, queue: &wgpu::Queue, texture: &wgpu::Texture, w: 
 }
 
 fn light(px: &[u8]) -> f64 {
-    px.chunks(4).map(|p| (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2])) / 255.0).sum::<f64>()
+    px.chunks(4)
+        .map(|p| (0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2])) / 255.0)
+        .sum::<f64>()
         / (px.len() / 4) as f64
 }
 
@@ -264,7 +270,8 @@ fn the_flash_guard_holds_back_a_strobe_on_the_gpu() {
     // An effect can't be made to strobe from the outside, so the guard's own passes are run through the renderer with
     // sound that jumps from silent to loud on every frame: the picture may not swing by 0.1 of the light in a third of
     // a second.
-    let mut session = Session::new(pack.clone(), Settings { effect: Some("pulse".into()), ..Settings::default() }, false, false, 6);
+    let mut session =
+        Session::new(pack.clone(), Settings { effect: Some("pulse".into()), ..Settings::default() }, false, false, 6);
     session.set_fed(true, "");
     session.set_playing(true);
     let tap = session.tap();
@@ -308,8 +315,13 @@ fn the_modules_own_files_draw_when_they_are_there() {
     assert_eq!(pack.transitions.len(), 4);
     let mut renderer = Renderer::new(&device, &queue, pack.clone());
     for effect in &pack.effects {
-        let mut session =
-            Session::new(pack.clone(), Settings { effect: Some(effect.id.clone()), ..Settings::default() }, false, false, 9);
+        let mut session = Session::new(
+            pack.clone(),
+            Settings { effect: Some(effect.id.clone()), ..Settings::default() },
+            false,
+            false,
+            9,
+        );
         session.set_fed(false, "A pattern, for the test.");
         session.set_playing(true);
         let mut t = 0.0;

@@ -84,7 +84,9 @@ impl Drawing {
             return Ok(Drawn::OutOfSight);
         };
         match self {
-            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views),
+            Self::Gpu(gpu) => {
+                gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views)
+            }
             Self::Memory(surface) => {
                 surface.resize(width, height).map_err(|error| error.to_string())?;
                 let picture = witty_paint::render(scene, scale, marks, text, pictures, video, views);

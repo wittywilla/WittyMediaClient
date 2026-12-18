@@ -177,7 +177,11 @@ impl Pack {
                 false
             }
         });
-        pack.guard = Guard { guard: guard_pass, present: present_pass, tiles: (guard.target.width.max(1), guard.target.height.max(1)) };
+        pack.guard = Guard {
+            guard: guard_pass,
+            present: present_pass,
+            tiles: (guard.target.width.max(1), guard.target.height.max(1)),
+        };
         pack.palettes = palettes;
         Ok(pack)
     }

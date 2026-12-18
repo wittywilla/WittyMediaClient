@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 use witty_client_api::Secret;
 use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
 use witty_page::{Chrome, Page, Space, app_theme, parse_menu};
+use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, NodeId, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
-use witty_paint::{Handles, Views};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
 

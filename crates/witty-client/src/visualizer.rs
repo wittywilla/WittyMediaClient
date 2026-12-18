@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_paint::{Handles, View, Views};
-use witty_scene::Rgba;
 use witty_player::Player;
+use witty_scene::Rgba;
 use witty_visualizer::core::settings::Settings;
 use witty_visualizer::{Pack, Renderer, Session, skyline};
 

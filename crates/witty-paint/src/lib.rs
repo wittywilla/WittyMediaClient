@@ -16,8 +16,8 @@ use vello_cpu::peniko::Gradient;
 use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::{Gpu, Handles};
-pub use wgpu::TextureView;
 pub use vello_cpu::Pixmap;
+pub use wgpu::TextureView;
 pub use witty_text::Text;
 
 /// The newest picture of a film, drawn by an engine into memory, for where the scene has its video.
@@ -247,7 +247,10 @@ fn paint(
                 }
                 Some(View::Texture { width, height, .. }) => {
                     let place = Affine::translate((f64::from(rect.x), f64::from(rect.y)))
-                        * Affine::scale_non_uniform(f64::from(rect.w / *width as f32), f64::from(rect.h / *height as f32));
+                        * Affine::scale_non_uniform(
+                            f64::from(rect.w / *width as f32),
+                            f64::from(rect.h / *height as f32),
+                        );
                     canvas.view(slot, &rounded(rect, 0.0), place);
                 }
                 None => {}

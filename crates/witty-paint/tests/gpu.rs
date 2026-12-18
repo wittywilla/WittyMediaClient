@@ -73,8 +73,9 @@ fn with_gpu(
     for frame in 0.. {
         assert!(frame < 50, "the pictures never all arrive");
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let more =
-            gpu.render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view, video, &views).unwrap();
+        let more = gpu
+            .render(scene, 1.0, marks(scene), text, pictures, &device, &queue, &mut encoder, &view, video, &views)
+            .unwrap();
         queue.submit([encoder.finish()]);
         if !more {
             break;
@@ -179,7 +180,11 @@ fn a_slot_shows_what_the_app_drew() {
     assert_eq!(at(100 + 90, 100 + 150).a, 0);
     assert_eq!(at(100 + 120, 100 + 50).a, 0);
     let silent = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), None, &Views::default());
-    assert_eq!(silent.data()[(100 + 150) * usize::from(silent.width()) + 220].a, 0, "nothing where the app has nothing");
+    assert_eq!(
+        silent.data()[(100 + 150) * usize::from(silent.width()) + 220].a,
+        0,
+        "nothing where the app has nothing"
+    );
 
     // With a GPU: a texture of the app's own, here one flat colour.
     let make = |device: &wgpu::Device, queue: &wgpu::Queue| {

@@ -97,8 +97,7 @@ impl Gpu {
             other => other.insert(vello_hybrid::Scene::new(width, height)),
         };
         let film = self.video.as_ref().map(|film| (film.id, film.width as u16, film.height as u16));
-        let mut canvas =
-            canvas::Hybrid {
+        let mut canvas = canvas::Hybrid {
             context,
             resources: &mut self.resources,
             uploaded: &self.uploaded,
@@ -117,7 +116,8 @@ impl Gpu {
 
     /// Gives each slot's texture an id the painter can draw, and lets go of slots the app no longer has.
     fn bind_views(&mut self, views: &Views) {
-        let stale: Vec<String> = self.slots.keys().filter(|slot| !matches!(views.get(slot), Some(View::Texture { .. }))).cloned().collect();
+        let stale: Vec<String> =
+            self.slots.keys().filter(|slot| !matches!(views.get(slot), Some(View::Texture { .. }))).cloned().collect();
         for slot in stale {
             if let Some((id, ..)) = self.slots.remove(&slot) {
                 self.bindings.remove(id);

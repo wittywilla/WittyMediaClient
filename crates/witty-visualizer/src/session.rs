@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use witty_visualizer_core::analysis::{AudioFrame, Analyzer, MIN_BEAT_GAP, MIN_BEAT_GAP_CALM};
+use witty_visualizer_core::analysis::{Analyzer, AudioFrame, MIN_BEAT_GAP, MIN_BEAT_GAP_CALM};
 use witty_visualizer_core::budget::{Budget, Place};
 use witty_visualizer_core::cycle::{Cycle, CycleItem, eligible};
 use witty_visualizer_core::palettes::{Palettes, accent_palette};
@@ -247,7 +247,9 @@ impl Session {
             return;
         }
         self.cycle.select(&self.pack.effects[index].id);
-        if let Some(transition) = (!self.pack.transitions.is_empty()).then(|| self.transitions_used % self.pack.transitions.len()) {
+        if let Some(transition) =
+            (!self.pack.transitions.is_empty()).then(|| self.transitions_used % self.pack.transitions.len())
+        {
             self.transitions_used += 1;
             self.fading = Some(Fading { effect: self.effect, transition, progress: 0.0, seed: self.uniforms.seed });
         }
