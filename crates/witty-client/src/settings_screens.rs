@@ -74,7 +74,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
     let mut foot = bar_y;
     let said = match (show.note, show.busy) {
-        (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, true)),
+        (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, note.bad)),
         (None, true) => Some(("Working…", theme.text_secondary, false)),
         (None, false) => None,
     };
