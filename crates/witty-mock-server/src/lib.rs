@@ -724,7 +724,7 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Valu
         "subtitleTracks": [
             {"index": 0, "codec": "made-up", "language": "en", "default": false, "forced": false},
             {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}],
-        "chapters": []});
+        "segments": [], "chapters": []});
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
     }
