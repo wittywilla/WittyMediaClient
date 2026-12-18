@@ -590,7 +590,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "e15af1f"`) is green on every platform in CI run 50195564514. Contrast and bold on the app's own screens (sign-in, settings, the player's controls) are not done yet.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "e15af1f"`) is green on every platform in CI run 50195564514.
 - **Owed to SDUI (sdk/witty-0.10):**
   - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
   - 2999231: two new settings rows and a device scope.
@@ -603,7 +603,7 @@ Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
   - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
   - Send the player the rev when it's in.
 - **Next 3:**
-  1. Contrast and bold on the app's own screens, then the SDUI forms above.
+  1. The SDUI forms above.
   2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).

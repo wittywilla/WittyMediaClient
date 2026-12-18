@@ -1347,12 +1347,16 @@ impl App for Client {
                     Field { key: NAME, label: "Name", value: &self.name, secret: false },
                     Field { key: PASSWORD, label: "Password", value: &self.password, secret: true },
                 ];
-                screens::connect(viewport, &self.theme, text, &fields, problem.as_deref(), *busy)
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy)
+                })
             }
-            Screen::Pair(code) => screens::pair(viewport, &self.theme, text, &code.pairing.code),
-            Screen::Code { problem, busy, .. } => {
-                screens::code(viewport, &self.theme, text, &self.code, problem.as_deref(), *busy)
-            }
+            Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::pair(viewport, theme, text, &code.pairing.code)
+            }),
+            Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
+            }),
             Screen::Customise(view) => {
                 // Where the list was scrolled to is only in the scene on the screen.
                 if let Some(before) = before
@@ -1361,19 +1365,29 @@ impl App for Client {
                 {
                     view.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                screens::customise(viewport, &self.theme, text, view)
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::customise(viewport, theme, text, view)
+                })
             }
-            Screen::Loading => screens::message(viewport, &self.theme, text, "Loading…", false, false),
-            Screen::Message(words) => screens::message(viewport, &self.theme, text, words, true, false),
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, "Loading…", false, false)
+            }),
+            Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, words, true, false)
+            }),
             Screen::Failed => {
                 let words = self.trail.last().and_then(|entry| entry.problem.as_deref()).unwrap_or_default();
-                screens::message(viewport, &self.theme, text, words, true, true)
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::message(viewport, theme, text, words, true, true)
+                })
             }
             Screen::Page => {
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
-                    return screens::message(viewport, &self.theme, text, "Loading…", false, false);
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    });
                 };
                 page.set_theme(&shown, text);
                 let here = match &self.chrome {
@@ -1438,7 +1452,12 @@ impl App for Client {
                         scrolled: sheet.scrolled,
                     }),
                 };
-                screens::player(viewport, &self.theme, &playing)
+                {
+                    let theme = screens::comfortable(&viewport.comfort, &self.theme);
+                    let mut scene = screens::player(viewport, &theme, &playing);
+                    screens::heavy(&viewport.comfort, &mut scene);
+                    scene
+                }
             }
         }
     }

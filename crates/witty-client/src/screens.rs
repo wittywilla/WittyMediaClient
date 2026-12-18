@@ -3,12 +3,11 @@
 use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
-use witty_paint::Text;
 use witty_scene::{
     Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller,
-    TextMeasure, TextStyle, Theme,
+    TextMeasure, TextSize, TextStyle, Theme,
 };
-use witty_shell::Viewport;
+use witty_shell::{Comfort, Viewport};
 
 use crate::customise::{Customise, Density, Line, Size};
 
@@ -48,7 +47,7 @@ pub struct Field<'a> {
 
 struct Form<'a> {
     scene: Scene,
-    text: &'a mut Text,
+    text: &'a mut dyn TextMeasure,
     x: f32,
     width: f32,
     y: f32,
@@ -109,7 +108,7 @@ struct Entry<'a> {
     buttons: &'a [(&'static str, &'a str, bool, bool)],
 }
 
-fn entry(viewport: &Viewport, theme: &Theme, text: &mut Text, page: &Entry<'_>) -> Scene {
+fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -166,7 +165,7 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut Text, page: &Entry<'_>) 
 pub fn connect(
     viewport: &Viewport,
     theme: &Theme,
-    text: &mut Text,
+    text: &mut dyn TextMeasure,
     fields: &[Field<'_>],
     problem: Option<&str>,
     busy: bool,
@@ -182,7 +181,7 @@ pub fn connect(
 pub fn code(
     viewport: &Viewport,
     theme: &Theme,
-    text: &mut Text,
+    text: &mut dyn TextMeasure,
     value: &str,
     problem: Option<&str>,
     busy: bool,
@@ -202,7 +201,7 @@ pub fn code(
 }
 
 /// The code another device signs this one in with.
-pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut Text, code: &str) -> Scene {
+pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code: &str) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 30.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -232,7 +231,14 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut Text, code: &str) -> 
 }
 
 /// A few words in the middle of the screen, with a way back when there's somewhere to go, and a way to try again.
-pub fn message(viewport: &Viewport, theme: &Theme, text: &mut Text, words: &str, back: bool, retry: bool) -> Scene {
+pub fn message(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    words: &str,
+    back: bool,
+    retry: bool,
+) -> Scene {
     let size = base(viewport);
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
     let (x, width) = column(viewport, size * 32.0);
@@ -712,7 +718,7 @@ fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> im
 }
 
 /// Arranging a page: each section with what can be done to it, the page's density, and Undo, Reset and Done.
-pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut Text, view: &Customise) -> Scene {
+pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Customise) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
     let mut scene = Scene::new("Customise", viewport.size, theme);
@@ -954,4 +960,59 @@ pub fn overflow(scene: &mut Scene, viewport: &Viewport, theme: &Theme) {
         plain,
     };
     chip(scene, theme, size, button);
+}
+
+/// Draws one of the app's own screens the way the system asks, with the same rules `witty-screens` uses for the
+/// server's pages: under high contrast the softer ink is the full one and edges are the text's colour, and bold text
+/// is 200 heavier. The text is measured as heavy as it is drawn, so nothing is cut.
+pub fn own(
+    comfort: &Comfort,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    draw: impl FnOnce(&Theme, &mut dyn TextMeasure) -> Scene,
+) -> Scene {
+    let theme = comfortable(comfort, theme);
+    let mut heavier = Heavier { text, bold: comfort.bold_text };
+    let mut scene = draw(&theme, &mut heavier);
+    heavy(comfort, &mut scene);
+    scene
+}
+
+/// The theme the system's settings ask for.
+pub fn comfortable(comfort: &Comfort, theme: &Theme) -> Theme {
+    let mut theme = theme.clone();
+    if comfort.high_contrast {
+        theme.text_secondary = theme.text;
+        theme.border = theme.text;
+    }
+    theme
+}
+
+/// Makes a drawn screen's words as heavy as bold text asks.
+pub fn heavy(comfort: &Comfort, scene: &mut Scene) {
+    if !comfort.bold_text {
+        return;
+    }
+    for node in &mut scene.nodes {
+        if let Paint::Text { style, .. } = &mut node.paint {
+            *style = heavier(*style);
+        }
+    }
+}
+
+const fn heavier(mut style: TextStyle) -> TextStyle {
+    style.weight = if style.weight + 200 > 900 { 900 } else { style.weight + 200 };
+    style
+}
+
+struct Heavier<'a> {
+    text: &'a mut dyn TextMeasure,
+    bold: bool,
+}
+
+impl TextMeasure for Heavier<'_> {
+    fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> TextSize {
+        let style = if self.bold { heavier(*style) } else { *style };
+        self.text.measure(text, &style, max_width)
+    }
 }

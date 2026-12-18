@@ -59,3 +59,39 @@ fn larger_text_reaches_the_apps_own_screens() {
     let larger = title_size(&sign_in(Comfort { text_scale: 1.5, ..Comfort::USUAL }));
     assert!((larger / usual - 1.5).abs() < 0.01, "{usual} became {larger}");
 }
+
+/// Each piece of text on a screen: its weight and colour.
+fn inks(scene: &Scene) -> Vec<(u16, witty_scene::Rgba)> {
+    scene
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.paint {
+            Paint::Text { style, .. } => Some((style.weight, style.color)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn bold_text_makes_the_apps_own_words_heavier() {
+    let usual = inks(&sign_in(Comfort::USUAL));
+    let bold = inks(&sign_in(Comfort { bold_text: true, ..Comfort::USUAL }));
+    assert_eq!(usual.len(), bold.len());
+    for ((before, _), (after, _)) in usual.iter().zip(&bold) {
+        assert_eq!(*after, (before + 200).min(900), "every word is 200 heavier");
+    }
+}
+
+#[test]
+fn high_contrast_draws_the_apps_own_words_in_one_full_ink() {
+    let colours = |scene: &Scene| {
+        let mut colours: Vec<_> = inks(scene).into_iter().map(|(_, colour)| colour).collect();
+        colours.dedup();
+        colours.sort_by_key(|colour| format!("{colour:?}"));
+        colours.dedup();
+        colours.len()
+    };
+    let usual = colours(&sign_in(Comfort::USUAL));
+    let high = colours(&sign_in(Comfort { high_contrast: true, ..Comfort::USUAL }));
+    assert!(high < usual, "the softer ink is gone: {usual} colours became {high}");
+}
