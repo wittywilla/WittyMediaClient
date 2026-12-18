@@ -12,7 +12,7 @@ use witty_screens::{Document, Node, PropsExt, SectionItems, Stage, scene as scre
 
 mod frame;
 
-pub use frame::{Chrome, framed, parse_menu};
+pub use frame::{Chrome, CornerEnd, framed, parse_menu};
 
 /// Room kept around a node when it's scrolled to, as a part of the window: what comes next is in sight too.
 const PEEK: f32 = 0.12;
@@ -173,6 +173,42 @@ impl Page {
         self.options = open;
     }
 
+    /// How high the dock is when it is a bar at the foot, as the scene last made has it. 0: it has none there, or it is
+    /// a button that opens a sheet.
+    pub fn dock_height(&self) -> f32 {
+        self.sheet
+            .borrow_dependent()
+            .dock
+            .as_ref()
+            .filter(|dock| !dock.sheet && !dock.side)
+            .map_or(0.0, |dock| dock.scene.height)
+    }
+
+    /// How wide and high the dock is when the look puts it at the side, as a column at the end edge: where it goes is
+    /// the frame's to say ([`Chrome::dock_at`]), and [`Page::place_side_dock`] puts it there.
+    pub fn side_dock(&self) -> Option<(f32, f32)> {
+        let dock = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| dock.side && !dock.sheet)?;
+        Some((dock.width, dock.scene.height))
+    }
+
+    /// Adds the dock that is a column at the side to a scene of the page, in the place the frame gave it.
+    pub fn place_side_dock(&self, scene: &mut Scene, at: Rect) {
+        let Some(dock) = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| dock.side && !dock.sheet) else {
+            return;
+        };
+        let base = scene.scrollers.len();
+        let how = How {
+            rtl: self.space.right_to_left,
+            prefix: "dock/",
+            none: None,
+            base,
+            frame: false,
+            top: at.y,
+            left: at.x,
+        };
+        append(scene, &dock.scene, &how);
+    }
+
     /// Whether the dock's sheet is open, which Back closes.
     pub fn options_open(&self) -> bool {
         self.options && self.sheet.borrow_dependent().dock.as_ref().is_some_and(|dock| dock.sheet)
@@ -247,10 +283,47 @@ impl Page {
             Direction::Right => screens::Towards::Right,
             Direction::Next | Direction::Previous => return None,
         };
+        let dock = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| !dock.sheet);
+        if let Some(dock) = dock {
+            let id = |stop: &screens::Stop| part_id("dock/", stop.node, stop.part);
+            // In the dock: along it, or out of it, into the page.
+            if let Some(at) = dock.scene.stops.iter().position(|stop| id(stop) == from) {
+                let within =
+                    dock.scene.next(at, towards, &screens::View::default()).map(|next| id(&dock.scene.stops[next]));
+                return within.or_else(|| {
+                    let out = if dock.side { self.end(Direction::Left) } else { Direction::Up };
+                    let here = scene.node(from).map(|node| scene.on_screen(node).0)?;
+                    (direction == out).then(|| self.towards(scene, here, direction)).flatten()
+                });
+            }
+        }
         let laid = &self.sheet.borrow_dependent().scene;
-        let from = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == from)?;
-        let next = &laid.stops[laid.next(from, towards, &self.view_of(scene))?];
-        Some(part_id("", next.node, next.part))
+        let page = laid
+            .stops
+            .iter()
+            .position(|stop| part_id("", stop.node, stop.part) == from)
+            .and_then(|from| laid.next(from, towards, &self.view_of(scene)))
+            .map(|next| part_id("", laid.stops[next].node, laid.stops[next].part));
+        // Past the page's last stop that way: into the dock, at the foot or at the side.
+        page.or_else(|| {
+            let dock = dock?;
+            let into = if dock.side { self.end(Direction::Right) } else { Direction::Down };
+            let here = scene.node(from).map(|node| scene.on_screen(node).0)?;
+            (direction == into)
+                .then(|| {
+                    nearest(scene, here, dock.scene.stops.iter().map(|stop| part_id("dock/", stop.node, stop.part)))
+                })
+                .flatten()
+        })
+    }
+
+    /// The way towards the end edge, as the language is read: right, or left from the right.
+    fn end(&self, towards_end_when_ltr: Direction) -> Direction {
+        match (self.space.right_to_left, towards_end_when_ltr) {
+            (true, Direction::Right) => Direction::Left,
+            (true, Direction::Left) => Direction::Right,
+            (_, direction) => direction,
+        }
     }
 
     /// Where focus goes coming into the page from a place outside it, `from` on the screen: the stop nearest that way.
@@ -300,6 +373,7 @@ impl Page {
                 base: scene.scrollers.len(),
                 frame: false,
                 top: height - dock.scene.height,
+                left: 0.0,
             };
             append(scene, &dock.scene, &how);
         };
@@ -386,11 +460,20 @@ impl Page {
                 covers: row.covers.into(),
             });
         }
-        let how = How { rtl: self.space.right_to_left, prefix: "", none: Some(0), base: 1, frame: false, top: 0.0 };
+        let how = How {
+            rtl: self.space.right_to_left,
+            prefix: "",
+            none: Some(0),
+            base: 1,
+            frame: false,
+            top: 0.0,
+            left: 0.0,
+        };
         append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
         scene.default_focus = start.or(from.stops.first()).map(|stop| part_id("", stop.node, stop.part));
-        if let Some(dock) = &laid.dock {
+        // A column at the side is put where the frame says, once the frame is known.
+        if let Some(dock) = laid.dock.as_ref().filter(|dock| !dock.side) {
             self.add_dock(&mut scene, dock);
         }
         scene
@@ -410,6 +493,8 @@ struct How {
     frame: bool,
     /// How far down the window what is in no scroller starts.
     top: f32,
+    /// How far from the window's left it starts.
+    left: f32,
 }
 
 /// Adds what a scene of WittyScreens' paints, and what can be reached and read in it, to a scene.
@@ -417,7 +502,7 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How) {
     // Places in a row are from the page's corner; a scene's are from the row's.
     let place = |at: screens::Rect, row: Option<usize>| {
         let origin = row.map_or((0.0, 0.0), |row| (from.scrollers[row].rect.x, from.scrollers[row].rect.y));
-        (rect(at).translated(-origin.0, -origin.1 + how.top), row.map(|row| row + how.base).or(how.none))
+        (rect(at).translated(-origin.0 + how.left, -origin.1 + how.top), row.map(|row| row + how.base).or(how.none))
     };
     let id = |node: &str, part: &str| part_id(how.prefix, node, part);
     for piece in &from.pieces {
@@ -543,6 +628,19 @@ fn part_id(prefix: &str, node: &str, part: &str) -> NodeId {
         true => NodeId::of(&format!("{prefix}{node}")),
         false => NodeId::of(&format!("{prefix}{node}#{part}")),
     }
+}
+
+/// Of some nodes, the one whose middle is nearest a place on the screen.
+fn nearest(scene: &Scene, from: Rect, among: impl Iterator<Item = NodeId>) -> Option<NodeId> {
+    let middle = |rect: Rect| (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    let (x, y) = middle(from);
+    among
+        .filter_map(|id| {
+            let at = middle(scene.on_screen(scene.node(id)?).0);
+            Some((id, (at.0 - x).powi(2) + (at.1 - y).powi(2)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
 }
 
 fn rect(from: screens::Rect) -> Rect {

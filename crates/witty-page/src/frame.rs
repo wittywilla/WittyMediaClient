@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use self_cell::self_cell;
 use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Rect, Scene, Scroller};
-use witty_screens::{Document, Frame, FrameState, Menu, ServerName, scene as screens};
+use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, scene as screens};
 
 use crate::{How, Measure, Space, action, append, part_id, rect, window};
 
@@ -26,6 +26,11 @@ self_cell!(
         dependent: Frame,
     }
 );
+
+/// A route without what it asks about.
+fn plain(route: &str) -> &str {
+    route.split('?').next().unwrap_or_default()
+}
 
 /// Reads the menu the server sends.
 pub fn parse_menu(json: &[u8]) -> Result<Menu, String> {
@@ -58,6 +63,17 @@ pub fn framed(document: &Document) -> bool {
     document.layout.as_ref().is_some_and(|layout| layout.shell.is_some())
 }
 
+/// How a view that kept playing in the corner ended there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CornerEnd {
+    /// Close was pressed: the view is to be stopped.
+    Closed,
+    /// Open was pressed: the view goes back to its page, which the frame opens.
+    Opened,
+    /// Its page came on screen another way: the view plays there again.
+    Returned,
+}
+
 /// The frame, and what it shows now.
 pub struct Chrome {
     built: Built,
@@ -75,6 +91,8 @@ pub struct Chrome {
     /// Focus is in the frame, and the pointer is.
     inside: bool,
     pointer: bool,
+    /// The corner view that ended since it was last asked for, and how.
+    ended: Option<(FrameCorner, CornerEnd)>,
 }
 
 impl Chrome {
@@ -100,6 +118,7 @@ impl Chrome {
             ids: Vec::new(),
             inside: false,
             pointer: false,
+            ended: None,
         })
     }
 
@@ -107,7 +126,7 @@ impl Chrome {
     #[must_use]
     pub fn renewed(self, menu: Menu, server: ServerName, text: &mut dyn witty_scene::TextMeasure) -> Option<Self> {
         let mut next = Self::new(menu, server, &self.base, &self.theme, text)?;
-        (next.state, next.shown) = (self.state, self.shown);
+        (next.state, next.shown, next.ended) = (self.state, self.shown, self.ended);
         Some(next)
     }
 
@@ -137,16 +156,32 @@ impl Chrome {
     /// under the frame. `true` when the frame looks different for it.
     pub fn show(&mut self, document: &Document, scrolled: bool) -> bool {
         let before = (self.state.clone(), self.shown.as_ref().map(|shown| shown.regions.clone()));
-        self.shown = framed(document).then(|| Document { regions: document.regions.clone(), ..Document::default() });
+        // What of the page the frame needs: its regions, and its dock, which it leaves room for.
+        self.shown = framed(document).then(|| {
+            let mut shown = Document { regions: document.regions.clone(), ..Document::default() };
+            shown.root.children =
+                document.root.children.iter().filter(|node| node.component == "Dock").cloned().collect();
+            shown
+        });
         let page = &document.page;
-        let plain = |route: &str| route.split('?').next().unwrap_or_default().to_owned();
         let items = &self.parts.menu.items;
         let entry = items
             .iter()
             .find(|entry| !page.route.is_empty() && entry.route == page.route)
             .or_else(|| items.iter().find(|entry| !page.route.is_empty() && plain(&entry.route) == plain(&page.route)));
         self.state.current = entry.map_or_else(String::new, |entry| entry.id.clone());
+        // A corner view whose page is opened plays there again, and leaves the corner.
+        let arrived = !self.state.route.is_empty() && self.state.route != page.route;
         self.state.route.clone_from(&page.route);
+        if arrived
+            && self
+                .state
+                .corner
+                .as_ref()
+                .is_some_and(|corner| !page.route.is_empty() && plain(&corner.to) == plain(&page.route))
+        {
+            self.ended = self.state.corner.take().map(|corner| (corner, CornerEnd::Returned));
+        }
         // A library's drawer stays while its own pages are open.
         if let Some(entry) = entry {
             let library = entry.params.get("library").and_then(|library| library.parse::<i64>().ok());
@@ -157,6 +192,40 @@ impl Chrome {
         self.state.scrolled = scrolled && self.overlays();
         let regions = self.shown.as_ref().map(|shown| shown.regions.clone());
         before != (self.state.clone(), regions)
+    }
+
+    /// The view that keeps playing in the corner, if one does.
+    pub fn corner(&self) -> Option<&FrameCorner> {
+        self.state.corner.as_ref()
+    }
+
+    /// Puts a view in the corner, or clears it. `true` when the frame looks different for it.
+    pub fn set_corner(&mut self, corner: Option<FrameCorner>) -> bool {
+        corner != std::mem::replace(&mut self.state.corner, corner.clone())
+    }
+
+    /// Tells the frame how high the page's dock is when it stands at the foot (0: none), so the corner stands above
+    /// it. `true` when the frame looks different for it.
+    pub fn set_dock(&mut self, height: f32) -> bool {
+        height.to_bits() != std::mem::replace(&mut self.state.dock, height).to_bits()
+    }
+
+    /// Where the corner's view is on the screen, for what draws it: after the frame, over it. `None`: no corner is
+    /// shown.
+    pub fn corner_view(&self) -> Option<Rect> {
+        let shown = self.shown.as_ref()?;
+        self.frame().corner_at(Some(shown), &self.state).map(|at| rect(at.view))
+    }
+
+    /// Where the page's dock goes when it is a column at the end edge, as big as the page says ([`crate::Page::side_dock`]).
+    /// `None`: the look hides the dock.
+    pub fn dock_at(&self, document: &Document, width: f32, height: f32) -> Option<Rect> {
+        self.frame().dock_at(Some(document), width, height).map(rect)
+    }
+
+    /// The corner view that ended since this was last asked, and how: Close, Open, or its page coming back.
+    pub fn take_corner_end(&mut self) -> Option<(FrameCorner, CornerEnd)> {
+        self.ended.take()
     }
 
     /// Whether the page is under the frame as it scrolls, which then has a surface of its own.
@@ -222,7 +291,15 @@ impl Chrome {
             });
         }
         self.ids = from.stops.iter().map(|stop| part_id(PREFIX, stop.node, stop.part)).collect();
-        let how = How { rtl: self.base.right_to_left, prefix: PREFIX, none: None, base: first, frame: true, top: 0.0 };
+        let how = How {
+            rtl: self.base.right_to_left,
+            prefix: PREFIX,
+            none: None,
+            base: first,
+            frame: true,
+            top: 0.0,
+            left: 0.0,
+        };
         append(scene, &from, &how);
     }
 
@@ -314,7 +391,13 @@ impl Chrome {
         let shown = self.shown.as_ref()?;
         let frame = self.built.borrow_dependent();
         let scene = frame.scene(&self.state, Some(shown), &mut Rough);
-        let picked = frame.pick(&scene, stop, &mut self.state)?;
-        action(&picked)
+        let had = self.state.corner.clone();
+        let picked = frame.pick(&scene, stop, &mut self.state);
+        let picked = picked.and_then(|picked| action(&picked));
+        // A corner that is gone was closed, or opened when what was picked goes to its page.
+        if let (Some(corner), None) = (had, &self.state.corner) {
+            self.ended = Some((corner, if picked.is_some() { CornerEnd::Opened } else { CornerEnd::Closed }));
+        }
+        picked
     }
 }
