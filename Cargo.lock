@@ -4964,6 +4964,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-visualizer"
+version = "0.10.0-alpha"
+dependencies = [
+ "log",
+ "naga",
+ "pollster",
+ "serde",
+ "serde_json",
+ "wgpu",
+ "witty-visualizer-core",
+]
+
+[[package]]
+name = "witty-visualizer-core"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyModule?rev=f187cea#f187cea963290bed0b072bbfe61860ee493d9eb1"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
