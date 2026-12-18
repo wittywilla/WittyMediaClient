@@ -4909,7 +4909,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=91f1f48#91f1f483d2cf55a63301cc36d70b450fc5efe7e2"
+source = "git+https://github.com/wittywilla/WittyModule?rev=9aa9756#9aa9756652b4d780d2ab696a4bd285e591e67be1"
 dependencies = [
  "jiff",
  "regex",
@@ -4922,7 +4922,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-assets"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=91f1f48#91f1f483d2cf55a63301cc36d70b450fc5efe7e2"
+source = "git+https://github.com/wittywilla/WittyModule?rev=9aa9756#9aa9756652b4d780d2ab696a4bd285e591e67be1"
 
 [[package]]
 name = "witty-shell"
