@@ -300,7 +300,7 @@ pub(super) fn listen(socket: &UdpSocket, rules: Rules, found: &Mutex<List>, stop
                 }
                 Event::Resolved { op, host, port, text: record } => {
                     let Some(at) = ops.iter().position(|one| one.id == op) else { continue };
-                    let mut done = ops.remove(at);
+                    let done = ops.remove(at);
                     // The resolve is over; the address is asked of the system next.
                     let (name, interface, pairs) = (done.name.clone(), done.interface, text(&record));
                     done.finish();
