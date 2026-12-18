@@ -757,9 +757,12 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!(sam.folder.join("sign-in.json").exists());
 
     // Untouched, the controls go away by themselves, and nothing wakes the app for a few seconds after that.
+    let before = Instant::now();
     sam.until("the controls to go", |scene| !has_controls(scene));
+    // The app asks to be woken for the film's place and its end, not on a clock (how often is the unit test's, on given
+    // instants: this one only holds on any machine, however slow).
     let asleep = sam.app.alarm().expect("the film's place is still saved now and then");
-    assert!(asleep > Instant::now() + Duration::from_secs(2), "woken again too soon");
+    assert!(asleep >= before + Duration::from_millis(250), "woken again at once");
     // A tap brings them back.
     sam.app.act(Action::App("controls"), &mut Ask::default());
     sam.look();

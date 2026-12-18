@@ -1976,3 +1976,48 @@ impl App for Client {
         screen.into_iter().chain(self.clock_due).chain(self.show.as_ref().and_then(Show::alarm)).min()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn film(now: Instant) -> Film {
+        Film {
+            item: String::new(),
+            audio_only: false,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            applied: true,
+            speed: 1.0,
+            sheet: None,
+            playback: String::new(),
+            duration: Some(7200.0),
+            status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },
+            controls_until: None,
+            saved: now,
+            next_tick: now,
+        }
+    }
+
+    /// A film playing with nothing over it is looked at when its place is next due, and not on a clock: what the
+    /// answer is depends on the instants given, never on how fast the machine is.
+    #[test]
+    fn a_film_with_nothing_over_it_is_not_looked_at_until_its_place_is_due() {
+        let now = Instant::now();
+        let film = film(now);
+        assert_eq!(film.due(now), now + SAVE_EVERY);
+        // Late by a while: the save is due then, but never sooner than a quarter second from now.
+        let late = now + SAVE_EVERY * 3;
+        assert_eq!(film.due(late), late + Duration::from_millis(250));
+    }
+
+    #[test]
+    fn controls_going_away_are_their_own_moment_and_a_film_that_is_not_playing_is_watched_each_second() {
+        let now = Instant::now();
+        let mut film = film(now);
+        film.controls_until = Some(now + Duration::from_millis(400));
+        assert_eq!(film.due(now), now + Duration::from_millis(400));
+        film.status.state = State::Paused;
+        assert_eq!(film.due(now), now + TICK);
+    }
+}
