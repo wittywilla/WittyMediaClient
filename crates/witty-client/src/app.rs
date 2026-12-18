@@ -64,7 +64,7 @@ const TRAIL: usize = 32;
 
 enum Done {
     /// A command was sent: what it asked for, and what the server answered.
-    Command(Box<Pending>, Result<Answer, Refused>),
+    Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
     Profiles(Result<(Api, bool, Vec<Profile>), String>, bool),
