@@ -775,3 +775,11 @@ Windows, with Linux and FreeBSD in virtual machines.
 **Next step:** look at libmpv's video on a Windows or Linux screen, then the parity list ([PARITY.md](PARITY.md)). On Windows, start with
 `cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
+
+### Who's watching and profiles
+
+- A name left empty asks the server for its profiles (`GET /profiles`); when it lists them they are tiles (`Who's watching?`), when it doesn't the form asks for a name and password. A tile of a profile that needs no password signs in with a tap (`POST /sessions` without a password); one with a password asks for it on its own screen, and a wrong one is asked again. Back goes a step: password, list, form.
+- The frame's profile button is a menu entry the server marks `native` with screen `profiles`; it arrives as the route `native:profiles`. It lists the same profiles for a device that is signed in and moves it with `POST /sessions/switch`, which ends the old session. A kids profile that takes the parents' PIN to leave answers 403 `parent-pin`: the PIN is asked for and sent as `parentsPin`.
+- Kids' restrictions are the server's: pages, search and playback arrive already filtered, and nothing is filtered on the device. Not yet: the PIN for signing out of a kids profile, and the screen-time ask-a-parent sign-off.
+- For core: the client API has no route for "my limits" (`GET /me/limits` is in CLIENT-API.md but not in the typed API), so the device can't know a profile's `keptOnDevice` before it fails with `parent-pin`.
+
