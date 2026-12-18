@@ -57,7 +57,7 @@ impl Page {
             Self::Home => "Settings",
             Self::Password => "Password",
             Self::TwoFactor => "Two-step sign-in",
-            Self::Confirm => "Confirm it's you",
+            Self::Confirm => "Your password again",
             Self::Name => "Server name and badge",
             Self::Network => "Network",
             Self::Device => "This device",

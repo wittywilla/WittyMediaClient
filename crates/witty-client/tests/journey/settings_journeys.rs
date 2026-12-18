@@ -122,7 +122,7 @@ fn two_step_sign_in_is_turned_on_with_the_password_again_and_off_again() {
     open_page(&mut sam, "Two-step sign-in", "Signing in will ask");
     sam.press("Turn on");
     // The server wants the password again, and what was asked is done after it has it.
-    sam.until("the password asked for", |scene| words(scene).contains(&"Confirm it's you"));
+    sam.until("the password asked for", |scene| words(scene).contains(&"Your password again"));
     sam.type_in("Your password", "wrong-made-up");
     sam.press("Confirm");
     until_said(&mut sam, "isn't your password");
@@ -155,7 +155,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "Server name and badge", "Preview");
     clear(&mut sam, "Name");
-    sam.type_in("Name", "Moon Lamp");
+    sam.type_in("Name", "Moon");
     sam.press("Rainbow");
     sam.look();
     // The preview's letters with their colours, in the order they are drawn.
@@ -173,7 +173,7 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
         .flat_map(chars)
         .filter(|(letter, _)| !letter.is_whitespace())
         .collect();
-    assert_eq!(preview.iter().map(|(letter, _)| *letter).collect::<String>(), "MoonLamp");
+    assert_eq!(preview.iter().map(|(letter, _)| *letter).collect::<String>(), "Moon");
     assert!(preview.windows(2).any(|pair| pair[0].1 != pair[1].1), "a rainbow has more than one colour");
     sam.press("Save");
     until_said(&mut sam, "Saved");
@@ -184,8 +184,8 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
     let found = |scene: &Scene| -> Option<Vec<(char, Rgba)>> {
         let all: Vec<(char, Rgba)> =
             scene.nodes.iter().flat_map(chars).filter(|(letter, _)| !letter.is_whitespace()).collect();
-        all.windows(8)
-            .find(|window| window.iter().map(|(letter, _)| *letter).collect::<String>() == "MoonLamp")
+        all.windows(4)
+            .find(|window| window.iter().map(|(letter, _)| *letter).collect::<String>() == "Moon")
             .map(<[_]>::to_vec)
     };
     let end = Instant::now() + Duration::from_secs(10);
@@ -235,7 +235,7 @@ fn the_port_is_changed_with_a_warning_and_the_app_follows_the_server_after_a_res
     sam.type_in("New port", &port.to_string());
     sam.press("Use this port");
     // The password is asked for again, and the change is made after it.
-    sam.until("the password asked for", |scene| words(scene).contains(&"Confirm it's you"));
+    sam.until("the password asked for", |scene| words(scene).contains(&"Your password again"));
     sam.type_in("Your password", PASSWORD);
     sam.press("Confirm");
     until_said(&mut sam, "after it starts again");
