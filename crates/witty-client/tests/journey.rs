@@ -1262,7 +1262,7 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
 
     // It comes back from the server, for this account only.
     sam.back();
-    sam.until("the page", |scene| home(scene));
+    sam.until("the page", home);
     sam.app.act(Action::Navigate("/settings/guide/main".into()), &mut Ask::default());
     sam.until("the colour again", |scene| words(scene).contains(&"Tint: #ff00ff"));
     assert_eq!(sam.server.setting(ADULT, "tint"), None);
