@@ -1997,8 +1997,3 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     scene.default_focus = scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id);
     scene
 }
-
-/// Which server on the list a button is for: `None` for any other name.
-pub fn server_button(name: &str) -> Option<(&'static str, usize)> {
-    [SAVED, FOUND, REMOVE].into_iter().find_map(|prefix| Some((prefix, numbered_by(name, prefix)?)))
-}
