@@ -422,6 +422,11 @@ impl View {
         (view, Op::Me)
     }
 
+    /// Whether there's a page to go back to.
+    pub fn deeper(&self) -> bool {
+        !self.trail.is_empty()
+    }
+
     pub fn busy(&self) -> bool {
         self.busy > 0
     }

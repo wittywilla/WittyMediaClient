@@ -60,7 +60,6 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     let (x, width) = column(viewport, size * 34.0);
     let mut scene = Scene::new(show.page.title(), viewport.size, theme);
     let chip_h = size * 2.6;
-    let gap = size * 0.5;
     let mut y = viewport.insets.top + size;
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);

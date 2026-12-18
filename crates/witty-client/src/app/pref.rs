@@ -13,7 +13,7 @@ use crate::here::Here;
 use crate::keep::{self, Kept};
 use crate::ops::{Op, Refused};
 use crate::router;
-use crate::settings::{self, Act, Context, Effect, Press, Settled, View};
+use crate::settings::{Act, Context, Effect, Press, Settled, View};
 use crate::settings_screens::{self, Show};
 
 /// What a server that was told to restart did.
@@ -253,8 +253,10 @@ impl Client {
         viewport: &Viewport,
         before: Option<&Scene>,
         text: &mut witty_paint::Text,
-    ) -> Option<Scene> {
-        let Screen::Preferences(view) = &mut self.screen else { return None };
+    ) -> Scene {
+        let Screen::Preferences(view) = &mut self.screen else {
+            unreachable!("only asked for while the settings are open")
+        };
         // Where the list was scrolled to is only in the scene on the screen.
         let fresh = std::mem::take(&mut view.fresh);
         if let Some(before) = before
@@ -273,12 +275,13 @@ impl Client {
             note: view.note.as_ref(),
             busy: view.busy(),
             scrolled: view.scrolled,
+            fresh,
             names: &self.page_theme,
             deeper: view.deeper(),
         };
-        Some(crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+        crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
-        }))
+        })
     }
 
     /// Ctrl and a comma, as most apps have it, opens the settings from a page.
@@ -331,6 +334,5 @@ mod tests {
     #[test]
     fn the_settings_name_a_place_of_the_menu_only_when_the_app_can_open_it() {
         assert!(destinations(None).is_empty());
-        let _ = settings::Page::Home;
     }
 }
