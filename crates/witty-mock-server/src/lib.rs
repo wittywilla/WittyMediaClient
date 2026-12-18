@@ -121,17 +121,13 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
 }
 
 /// Home for each shape of window: the golden case of `witty-screens` that is made for it.
-const HOMES: [(&str, &str); 3] = [
-    ("tv", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-tv-hd.json"))),
-    ("phone", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-phone.json"))),
-    ("desktop", include_str!(concat!(env!("WITTY_SCREENS_CASES"), "/home-desktop.json"))),
-];
+const HOMES: [(&str, &str); 3] = [("tv", "home-tv-hd"), ("phone", "home-phone"), ("desktop", "home-desktop")];
 
 /// Home as `witty-screens` renders it for a window of this shape, arranged the way `own` says (`None` for a profile that
 /// hasn't arranged it). The rules of arranging are the crate's, not copied here.
 fn home(form: &str, own: Option<&Personal>) -> Option<Value> {
-    let (_, text) = HOMES.iter().find(|(shape, _)| *shape == form).unwrap_or(&HOMES[2]);
-    let mut case: witty_screens::canned::Case = serde_json::from_str(text).ok()?;
+    let (_, id) = HOMES.iter().find(|(shape, _)| *shape == form).unwrap_or(&HOMES[2]);
+    let mut case: witty_screens::canned::Case = serde_json::from_str(witty_screens_assets::case(id)?).ok()?;
     if let Some(own) = own {
         case.input.request.personal = Some(own.clone());
         case.input.request.can_personalise = true;

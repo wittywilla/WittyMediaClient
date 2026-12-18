@@ -13,7 +13,7 @@ use witty_scene::{Align, TextMeasure, TextSize, TextStyle};
 /// scripts these don't have.
 const FAMILY: &str = "Inter";
 /// WittyScreens' own Inter, with a weight axis from 100 to 900: the same letters in every app and in a browser.
-const FONTS: [&[u8]; 1] = [include_bytes!(env!("WITTY_INTER"))];
+const FONTS: [&[u8]; 1] = [witty_screens_assets::INTER];
 
 /// Layouts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;

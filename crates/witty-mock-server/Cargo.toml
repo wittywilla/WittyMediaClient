@@ -9,13 +9,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+witty-screens-assets.workspace = true
 png = "0.18"
 serde_json.workspace = true
 witty-screens.workspace = true
 tiny_http = "0.12"
-
-[build-dependencies]
-serde_json.workspace = true
 
 [lints]
 workspace = true

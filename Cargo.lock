@@ -4847,6 +4847,7 @@ dependencies = [
  "serde_json",
  "tiny_http",
  "witty-screens",
+ "witty-screens-assets",
 ]
 
 [[package]]
@@ -4908,7 +4909,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bc41817#bc4181796b5141e953938b94faf8ce1ddfea3f66"
+source = "git+https://github.com/wittywilla/WittyModule?rev=e15af1f#e15af1f6efaee4e5ae89fd2c3908af9076d5967b"
 dependencies = [
  "jiff",
  "regex",
@@ -4917,6 +4918,11 @@ dependencies = [
  "sha2",
  "thiserror 2.0.21",
 ]
+
+[[package]]
+name = "witty-screens-assets"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyModule?rev=e15af1f#e15af1f6efaee4e5ae89fd2c3908af9076d5967b"
 
 [[package]]
 name = "witty-shell"
@@ -4953,8 +4959,8 @@ version = "0.10.0-alpha"
 dependencies = [
  "fontique",
  "parley",
- "serde_json",
  "witty-scene",
+ "witty-screens-assets",
 ]
 
 [[package]]
