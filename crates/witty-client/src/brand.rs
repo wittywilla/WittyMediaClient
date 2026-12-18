@@ -694,6 +694,13 @@ mod tests {
             sign_in_screen: witty_client_api::types::SignInScreen::Profiles,
             profiles_away: false,
             parents_pin_set: false,
+            rating_country: String::new(),
+            save_metadata: false,
+            save_wittyinfo: false,
+            tmdb_key_set: false,
+            tvdb_key_set: false,
+            tvdb_pin_set: false,
+            guide_key_set: false,
         };
         let auto = Draft::from_settings(&settings("auto", Vec::new()));
         assert_eq!((auto.quick, bracketed(&auto).as_str()), (Quick::Auto, "Kim's [Place]"));

@@ -12,10 +12,9 @@ use std::collections::BTreeMap;
 use bytes::Bytes;
 use serde::Deserialize;
 use ureq::http::Request;
-use witty_client_api::types::{LimitFeature, PlaybackMethod, PlaybackRequest};
+use witty_client_api::types::{LimitFeature, PlaybackMethod};
 
 use crate::api::{Api, Failed};
-use crate::device;
 
 /// The sizes a title can be kept at, and what the server says about keeping it.
 #[derive(Deserialize, Clone, Debug, PartialEq)]
@@ -142,13 +141,7 @@ impl Api {
 
     /// The file as it is, from the generated playback: only possible when the server doesn't have to convert it.
     fn source_as_it_is(&self, item: &str) -> Result<Source, String> {
-        let body = PlaybackRequest {
-            device: device::plays(),
-            position_ms: Some(0),
-            max_bitrate_kbps: None,
-            audio_track: None,
-            subtitle_track: None,
-        };
+        let body = Self::playing(false);
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         if playback.method != PlaybackMethod::Direct {
             let stop = playback.id.clone();

@@ -1914,7 +1914,7 @@ impl Client {
     }
 
     fn save(&mut self) {
-        let (Some(film), Some(api)) = (&mut self.film, self.api.clone()) else { return };
+        let Some(film) = &mut self.film else { return };
         film.saved = Instant::now();
         let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
         if position < SAVE_NOT_BEFORE {

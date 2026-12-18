@@ -179,7 +179,8 @@ impl Client {
 
     /// Asks the server again, while staying where this is.
     fn try_online(&mut self) {
-        let Some(kept) = self.folder.as_deref().and_then(keep::load) else { return };
+        let Some(server) = self.current_server() else { return };
+        let Some(kept) = self.folder.as_deref().and_then(|folder| keep::load(folder, &server)) else { return };
         let Some(offline) = &mut self.offline else { return };
         offline.trying = true;
         self.ask_if_signed_in(kept);

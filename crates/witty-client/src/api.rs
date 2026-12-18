@@ -464,7 +464,7 @@ impl Api {
     }
 
     /// What is asked to play a title: where this device can play, and whether to go on from the kept place.
-    fn playing(resume: bool) -> PlaybackRequest {
+    pub(crate) fn playing(resume: bool) -> PlaybackRequest {
         PlaybackRequest {
             device: device::plays(),
             position_ms: (!resume).then_some(0),
