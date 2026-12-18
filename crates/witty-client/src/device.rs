@@ -42,9 +42,16 @@ fn containers(list: &[&str]) -> Vec<ContainerSupport> {
 }
 
 #[cfg(target_vendor = "apple")]
-#[cfg(target_vendor = "apple")]
 fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
-    list.iter().map(|format| SubtitleSupport { format: (*format).to_owned(), styled: Some(false) }).collect()
+    list.iter()
+        .map(|format| SubtitleSupport {
+            format: (*format).to_owned(),
+            styled: Some(false),
+            embedded: None,
+            sidecar: None,
+            hls: None,
+        })
+        .collect()
 }
 
 fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
