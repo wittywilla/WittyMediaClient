@@ -411,6 +411,19 @@ impl Access {
     }
 }
 
+impl Action {
+    /// A command with nothing but its name and what it is about.
+    pub fn command(op: impl Into<String>, item: impl Into<String>) -> Self {
+        Action::Command {
+            op: op.into(),
+            item: item.into(),
+            section: String::new(),
+            params: String::new(),
+            confirm: String::new(),
+        }
+    }
+}
+
 /// What happens when a node is activated. The app carries these out; the scene only names them.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -418,12 +431,23 @@ pub enum Action {
     Play {
         item: String,
         resume: bool,
+        /// The titles it is one of, in order, when the page offers it as a place in a list or an album ("play from
+        /// here"): they become the queue, and this one plays. Empty: just this title.
+        queue: Vec<String>,
+        /// Where in `queue` it starts, when the page says (`params.start`). Without it, where the title is in it.
+        start: Option<usize>,
     },
     Back,
-    /// A command of the server's catalogue.
+    /// A command of the server's catalogue, or a module's (`<module>:<op>`). The app sends it to the server as it is.
     Command {
         op: String,
         item: String,
+        /// The section of the page it sits in, when it sits in one.
+        section: String,
+        /// What the page declared for it, as a JSON object; empty when there is nothing.
+        params: String,
+        /// A question to ask before sending it; empty when it needs none.
+        confirm: String,
     },
     /// One of the app's own, by name.
     App(&'static str),

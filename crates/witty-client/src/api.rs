@@ -3,50 +3,37 @@
 use std::io::Read;
 
 use crate::range::RangeSource;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
-    Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput, ResetPagePersonalQuery, Role,
-    SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, Limits,
+    ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
+    Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
+    ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
 
+use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
+
+mod ops;
+mod queue;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
 const PRODUCT: &str = "WittyMediaServer";
 
 /// Carries requests to one server, and to no other.
-struct Http {
+pub(crate) struct Http {
     agent: Agent,
     server: Arc<str>,
-    /// What a playback answer says that the generated types don't have yet (see [`PlaybackExtra`]).
-    extra: Arc<Mutex<Option<PlaybackExtra>>>,
-}
-
-/// What a playback answer carries beyond the generated `Playback`: `kind` and `hasVideo`. The client reads them from the
-/// answer itself until `witty-client-api` has them; this is the one place that does.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-pub struct PlaybackExtra {
-    /// `music`, `film`, `episode`, `clip`, `recording`, `live` or `other`.
-    #[serde(default)]
-    pub kind: Option<String>,
-    /// Whether there's a picture. An answer that doesn't say is taken to have one.
-    #[serde(rename = "hasVideo", default = "yes")]
-    pub has_video: bool,
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl Transport for Http {
@@ -54,15 +41,11 @@ impl Transport for Http {
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
-        let playback = parts.uri.path().ends_with("/playback");
         parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
         let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
         body.into_reader().take(LARGEST).read_to_end(&mut bytes)?;
-        if playback && parts.status.is_success() {
-            *self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = serde_json::from_slice(&bytes).ok();
-        }
         Ok(Response::from_parts(parts, bytes.into()))
     }
 }
@@ -76,11 +59,14 @@ pub struct Api {
     token: Option<Secret>,
     /// The account's name, once it's known.
     name: Option<String>,
+    /// The account's id, once it's known.
+    account: Option<String>,
     /// Whether the account runs the server, once that's known.
     admin: bool,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
-    extra: Arc<Mutex<Option<PlaybackExtra>>>,
+    /// What the server said it is when it was checked: its identity and its name.
+    identity: Arc<std::sync::OnceLock<(String, String)>>,
 }
 
 /// How long the live stream may be silent. The server sends a line every 30 seconds.
@@ -124,9 +110,10 @@ impl Api {
             server: server.into(),
             token: None,
             name: None,
+            account: None,
             admin: false,
             ended: Arc::default(),
-            extra: Arc::default(),
+            identity: Arc::default(),
         }
     }
 
@@ -140,6 +127,11 @@ impl Api {
 
     pub fn server(&self) -> &str {
         &self.server
+    }
+
+    /// The identity and name the server gave when it was checked, if it was.
+    pub fn identity(&self) -> Option<&(String, String)> {
+        self.identity.get()
     }
 
     pub fn name(&self) -> Option<&str> {
@@ -161,14 +153,13 @@ impl Api {
     }
 
     /// Makes a call, and puts what went wrong in words for the screen.
-    fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
+    pub(crate) fn call<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, String> {
         self.attempt(work).map_err(|failed| failed.words)
     }
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
-    fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client =
-            Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
+    pub(crate) fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -182,17 +173,23 @@ impl Api {
                 if problem.status == 401 && self.token.is_some() {
                     self.ended.store(true, Ordering::Relaxed);
                 }
-                Failed { words: says(&problem), status: problem.status, code: problem.code }
+                Failed {
+                    words: says(&problem),
+                    status: problem.status,
+                    code: problem.code,
+                    field: problem.field,
+                    current: problem.current.map(Box::new),
+                }
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
                 let words = "The server didn't answer. Check that it's on and that you're on the same network.";
-                Failed { words: words.into(), status: 0, code: String::new() }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
             Error::Contract(error) => {
                 log::warn!("An answer that can't be read: {error}");
                 let words = "The server's answer can't be read. The server or this app may need an update.";
-                Failed { words: words.into(), status: 0, code: String::new() }
+                Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
         }
     }
@@ -204,7 +201,10 @@ impl Api {
             Some(found) if found.setup_required => {
                 Err("That server isn't set up yet. Finish setting it up in a browser first.".into())
             }
-            Some(_) => Ok(()),
+            Some(found) => {
+                let _ = self.identity.set((found.id, found.name));
+                Ok(())
+            }
             None => Err(format!(
                 "No {PRODUCT} this app works with answered at {}. Check the address, and that the server is on and up to \
                  date.",
@@ -237,6 +237,7 @@ impl Api {
         self.admin = signed_in.account.role == Role::Admin;
         self.token = Some(signed_in.token);
         self.name = Some(signed_in.account.name);
+        self.account = Some(signed_in.account.id);
     }
 
     /// The profiles the server offers to pick from ("Who's watching?"), and whether it shows them here at all.
@@ -261,7 +262,7 @@ impl Api {
                 self.keep(signed_in);
                 Ok(Switch::Done)
             }
-            Err(Failed { status: 403, code, .. }) if code == "parent-pin" => Ok(Switch::PinNeeded),
+            Err(Failed { status: 403, code, .. }) if code == "parents_pin" => Ok(Switch::PinNeeded),
             Err(failed) => Err(failed.words),
         }
     }
@@ -270,12 +271,35 @@ impl Api {
     pub fn me(&mut self) -> Result<(), String> {
         let account = self.call(async |client| client.get_me().await)?;
         self.admin = account.role == Role::Admin;
+        self.account = Some(account.id);
         Ok(())
     }
 
+    /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
+    /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
+    pub fn kept_on_device(&self) -> bool {
+        self.limits()
+            .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
+            .is_ok_and(|limits| limits.kept_on_device == Some(true))
+    }
+
+    /// What this account is limited to: `getLimits` for the account `getMe` names, which is asked once for the id when
+    /// the sign-in has not said it yet.
+    pub(crate) fn limits(&self) -> Result<Limits, Failed> {
+        let account = match &self.account {
+            Some(account) => account.clone(),
+            None => self.attempt(async |client| client.get_me().await)?.id,
+        };
+        self.attempt(async |client| client.get_limits(&account).await)
+    }
+
     /// Ends this sign-in on the server.
-    pub fn sign_out(&self) -> Result<(), String> {
-        self.call(async |client| client.delete_session("current").await)
+    pub fn sign_out(&self) -> Result<Left, String> {
+        match self.attempt(async |client| client.delete_session("current").await) {
+            Ok(()) => Ok(Left::Done),
+            Err(Failed { status: 403, code, .. }) if code == "parents_pin" => Ok(Left::PinNeeded),
+            Err(failed) => Err(failed.words),
+        }
     }
 
     /// Asks for the live stream, from after the last event seen.
@@ -383,6 +407,11 @@ impl Api {
         self.call(async |client| client.reset_page_personal(screen, &query).await)
     }
 
+    /// For long transfers of files: it has no time limit of its own, only how long it may be silent.
+    pub(crate) fn transfer_agent(&self) -> Agent {
+        self.stream.clone()
+    }
+
     /// Reads an address of the contract the generated calls only name, with the sign-in.
     fn read(&self, path: &str) -> Result<Bytes, String> {
         self.exchange(Request::get(path), Bytes::new())
@@ -394,41 +423,84 @@ impl Api {
         self.exchange(request, Bytes::from(body.to_string()))
     }
 
-    fn exchange(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, String> {
+    fn exchange(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, String> {
+        self.exchange_raw(request, body).map_err(|failed| failed.words)
+    }
+
+    /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
+    pub(crate) fn exchange_raw(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
         request = request.header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
-        let request = request.body(body).map_err(|error| error.to_string())?;
-        let http = Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() };
-        let answer = pollster::block_on(http.send(request))
-            .map_err(|error| self.failed(Error::Transport(error.into())).words)?;
+        let request = request.body(body).map_err(|error| Failed {
+            words: error.to_string(),
+            status: 0,
+            code: String::new(),
+            field: None,
+            current: None,
+        })?;
+        let http = Http { agent: self.agent.clone(), server: self.server.clone() };
+        let answer =
+            pollster::block_on(http.send(request)).map_err(|error| self.failed(Error::Transport(error.into())))?;
         if answer.status().is_success() {
             return Ok(answer.into_body());
         }
         match serde_json::from_slice::<Problem>(answer.body()) {
-            Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem))).words),
-            Err(_) => Err(self.failed(Error::Contract(format!("status {}", answer.status()))).words),
+            Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem)))),
+            Err(_) => {
+                let mut failed = self.failed(Error::Contract(format!("status {}", answer.status())));
+                failed.status = i32::from(answer.status().as_u16());
+                Err(failed)
+            }
         }
     }
 
     /// Asks to play a title. Its address comes back whole.
-    pub fn play(&self, item: &str, resume: bool) -> Result<(Playback, PlaybackExtra), String> {
-        let body = PlaybackRequest {
+    pub fn play(&self, item: &str, resume: bool) -> Result<Playback, String> {
+        let body = Self::playing(resume);
+        let playback = self.call(async |client| client.start_playback(item, &body).await)?;
+        Ok(self.whole(playback))
+    }
+
+    /// What is asked to play a title: where this device can play, and whether to go on from the kept place.
+    pub(crate) fn playing(resume: bool) -> PlaybackRequest {
+        PlaybackRequest {
             device: device::plays(),
             position_ms: (!resume).then_some(0),
             max_bitrate_kbps: None,
             audio_track: None,
             subtitle_track: None,
-        };
-        let mut playback = self.call(async |client| client.start_playback(item, &body).await)?;
+            audio_language: None,
+            subtitle_language: None,
+            force_transcode: None,
+            burn_subtitles: None,
+            video_track: None,
+            collection: None,
+            measured_kbps: None,
+            streaming: None,
+        }
+    }
+
+    /// A playback whose address is whole, to open as it is.
+    fn whole(&self, mut playback: Playback) -> Playback {
         playback.url = Secret::new(self.url(playback.url.expose()));
-        let extra = self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take().unwrap_or_default();
-        Ok((playback, extra))
+        playback
+    }
+
+    /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
+    pub fn picture_url(&self, id: &str) -> Option<String> {
+        let query = GetPictureQuery { width: 160, height: 160 };
+        self.call(async |client| client.get_picture_path(id, &query)).ok()
+    }
+
+    /// What a title is called, when nothing else says.
+    pub fn title(&self, item: &str) -> Option<String> {
+        self.call(async |client| client.get_item(item).await).ok().map(|item| item.title)
     }
 
     pub fn stop(&self, playback: &str) -> Result<(), String> {
-        self.call(async |client| client.stop_playback(playback).await)
+        self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }
 
     pub fn progress(&self, item: &str, position: f64) -> Result<(), String> {
@@ -459,13 +531,29 @@ impl Api {
         self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
     }
 
-    /// The folders in a folder on the server's computer, for an administrator picking one. Nothing: its places.
-    pub fn folders(&self, path: &str) -> Result<Listing, String> {
-        let bytes = self.read(&format!("/api/v2/fs?path={}", encode(path)))?;
-        serde_json::from_slice::<Listing>(&bytes).map_err(|error| {
-            log::warn!("A folder that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
+    /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
+    pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
+        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()) };
+        self.call(async |client| client.list_folder(&query).await)
+    }
+
+    /// Sends a button's command to the server, which knows what it is. What it answers is what to do next.
+    pub fn command(&self, op: &str, request: &CommandRequest) -> Result<Box<Answer>, Refused> {
+        let sent = self.attempt(async |client| client.run_command(op, request).await);
+        let refused = |failed: Failed| Refused {
+            words: match failed.status {
+                501 => "This server can't run that yet. It may need an update.".to_owned(),
+                _ => failed.words,
+            },
+            status: failed.status,
+            control: failed
+                .field
+                .as_deref()
+                .and_then(|at| at.rsplit('/').find(|part| !part.is_empty()))
+                .map(str::to_owned),
+        };
+        let bytes = sent.map_err(refused)?;
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, control: None })
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.
@@ -487,7 +575,7 @@ impl Api {
     }
 
     /// Only ever this server's: an address in a page can't send the sign-in anywhere else.
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
 }
@@ -498,47 +586,6 @@ pub struct Loaded {
     pub page: witty_screens::SettingsPage,
     #[serde(default)]
     pub values: serde_json::Map<String, serde_json::Value>,
-}
-
-/// What is in one folder of the server's computer.
-#[derive(serde::Deserialize, Default, Debug, PartialEq)]
-pub struct Listing {
-    #[serde(default)]
-    pub path: String,
-    #[serde(default)]
-    pub parent: Option<String>,
-    #[serde(default)]
-    entries: Vec<Entry>,
-    /// Where to start from, when no folder was asked for.
-    #[serde(default)]
-    places: Vec<Entry>,
-}
-
-#[derive(serde::Deserialize, Debug, PartialEq)]
-struct Entry {
-    name: String,
-    path: String,
-    #[serde(default = "folder_by_default")]
-    dir: bool,
-}
-
-fn folder_by_default() -> bool {
-    true
-}
-
-impl Listing {
-    /// The folders, by name and whole path. Files aren't offered.
-    pub fn folders(&self) -> Vec<(String, String)> {
-        let mut folders: Vec<_> = self
-            .entries
-            .iter()
-            .chain(&self.places)
-            .filter(|entry| entry.dir)
-            .map(|entry| (entry.name.clone(), entry.path.clone()))
-            .collect();
-        folders.sort_by_key(|(name, _)| name.to_lowercase());
-        folders
-    }
 }
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.
@@ -590,10 +637,32 @@ fn params(from: &[(&'static str, String)]) -> ScreenParams {
 }
 
 /// Why a call failed, in words, and what the server called it.
-struct Failed {
-    words: String,
-    status: i32,
-    code: String,
+pub(crate) struct Failed {
+    pub words: String,
+    pub status: i32,
+    pub code: String,
+    /// The part of the request that was wrong, when the server says (a JSON Pointer).
+    pub field: Option<String>,
+    /// The queue as it is now, when the server refused a change to one that had moved on.
+    pub current: Option<Box<Queue>>,
+}
+
+/// Why a command didn't run, as the page shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refused {
+    /// Words that can be shown as they are.
+    pub words: String,
+    pub status: i32,
+    /// The control it names, for a 422 that does: the last part of the field.
+    pub control: Option<String>,
+}
+
+/// What came of signing out.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Left {
+    Done,
+    /// The account is kept on this device, and leaving it takes the parents' PIN: it's for switching.
+    PinNeeded,
 }
 
 /// What came of signing in.

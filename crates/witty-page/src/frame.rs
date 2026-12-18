@@ -300,6 +300,7 @@ impl Chrome {
             frame: true,
             top: 0.0,
             left: 0.0,
+            sections: None,
         };
         append(scene, &from, &how);
     }
@@ -394,7 +395,7 @@ impl Chrome {
         let scene = frame.scene(&self.state, Some(shown), &mut Rough);
         let had = self.state.corner.clone();
         let picked = frame.pick(&scene, stop, &mut self.state);
-        let picked = picked.and_then(|picked| action(&picked));
+        let picked = picked.and_then(|picked| action(&picked, ""));
         // A corner that is gone was closed, or opened when what was picked goes to its page.
         if let (Some(corner), None) = (had, &self.state.corner) {
             self.ended = Some((corner, if picked.is_some() { CornerEnd::Opened } else { CornerEnd::Closed }));

@@ -206,6 +206,7 @@ impl Page {
             frame: false,
             top: at.y,
             left: at.x,
+            sections: None,
         };
         append(scene, &dock.scene, &how);
     }
@@ -376,6 +377,7 @@ impl Page {
                 frame: false,
                 top: height - dock.scene.height,
                 left: 0.0,
+                sections: None,
             };
             append(scene, &dock.scene, &how);
         };
@@ -471,6 +473,7 @@ impl Page {
             frame: false,
             top: 0.0,
             left: 0.0,
+            sections: Some(&sections_of(self.document())),
         };
         append(&mut scene, from, &how);
         let start = from.stops.iter().find(|stop| stop.focus.is_some_and(|focus| focus.default));
@@ -488,6 +491,8 @@ struct How<'d> {
     rtl: bool,
     /// The page the scene is of, which says what its entries are for when their roles can't: whether a switch is on.
     document: Option<&'d Document>,
+    /// The section each node of the page is in, by the node's ID, for the commands that say where they were pressed.
+    sections: Option<&'d HashMap<String, String>>,
     /// What the IDs of what it holds start with, so a page's and the frame's can't be mistaken for each other.
     prefix: &'static str,
     /// Where what is in no scroller of its own goes: the page scrolls, the frame doesn't.
@@ -526,7 +531,10 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
 
     let act = |at: usize, stop: &screens::Stop| match how.frame {
         true => Some(Action::Frame(at)),
-        false => stop.action.as_deref().and_then(action),
+        false => stop.action.as_deref().and_then(|from| {
+            let section = how.sections.and_then(|sections| sections.get(stop.node)).map_or("", String::as_str);
+            action(from, section)
+        }),
     };
     let mut stops: HashMap<NodeId, (usize, &screens::Stop)> =
         from.stops.iter().enumerate().map(|(at, stop)| (id(stop.node, stop.part), (at, stop))).collect();
@@ -822,13 +830,48 @@ fn objects<'a>(props: &'a Props, key: &str) -> impl Iterator<Item = &'a Props> {
     props.array(key).iter().filter_map(|value| value.as_object())
 }
 
-fn action(from: &witty_screens::Action) -> Option<Action> {
+/// The section of the page each node is in, by the node's ID: the page's top-level nodes are its sections.
+fn sections_of(document: &Document) -> HashMap<String, String> {
+    fn walk(node: &Node, section: &str, into: &mut HashMap<String, String>) {
+        into.insert(node.id.clone(), section.to_owned());
+        for child in &node.children {
+            walk(child, section, into);
+        }
+    }
+    let mut into = HashMap::new();
+    for section in &document.root.children {
+        walk(section, &section.id, &mut into);
+    }
+    into
+}
+
+/// What an action of WittyScreens' does in this app. `section` is where on the page it was pressed.
+pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
     Some(match from.kind.as_str() {
         "navigate" => Action::Navigate(from.to.clone()),
-        "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
+        "play" => Action::Play {
+            item: from.item.clone(),
+            resume: from.params.flag("resume", false),
+            queue: from.params.array("queue").iter().filter_map(|id| id.as_str().map(str::to_owned)).collect(),
+            start: usize::try_from(from.params.int("start", -1)).ok(),
+        },
         "back" => Action::Back,
-        "command" => Action::Command { op: from.op.clone(), item: from.item.clone() },
-        "native" => Action::Navigate(format!("native:{}", from.to)),
+        "command" => Action::Command {
+            op: from.op.clone(),
+            item: from.item.clone(),
+            section: section.to_owned(),
+            params: if from.params.is_empty() { String::new() } else { serde_json::to_string(&from.params).ok()? },
+            confirm: from.confirm.clone(),
+        },
+        // A button of a title's page that is about the title (Download) says which, so the app can open its own screen for it.
+        "native" => {
+            let item = if from.item.is_empty() { from.params.text("item") } else { from.item.as_str() };
+            Action::Navigate(if item.is_empty() {
+                format!("native:{}", from.to)
+            } else {
+                format!("native:{}/{item}", from.to)
+            })
+        }
         "external" => Action::Navigate(from.url.clone()),
         other => {
             log::warn!("Nothing does {other}");
@@ -845,4 +888,33 @@ pub fn still(
     text: &mut dyn witty_scene::TextMeasure,
 ) -> Scene {
     Page::new(document, space.clone(), theme, text).scene(&space, None, text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_keeps_where_it_was_pressed_what_it_declared_and_what_it_asks_first() {
+        let document: Document = serde_json::from_value(serde_json::json!({
+            "version": 9,
+            "page": {"id": "home", "kind": "home", "title": "Home"},
+            "root": {"type": "Page", "id": "page", "children": [
+                {"type": "Row", "id": "featured", "children": [{"type": "Button", "id": "b1"}]},
+                {"type": "Row", "id": "later", "children": [{"type": "Button", "id": "b2"}]}
+            ]}
+        }))
+        .unwrap();
+        let sections = sections_of(&document);
+        assert_eq!((sections["b1"].as_str(), sections["b2"].as_str()), ("featured", "later"));
+        let from: witty_screens::Action = serde_json::from_value(serde_json::json!({
+            "type": "command", "op": "guide:greet", "item": "104", "params": {"shuffle": true}, "confirm": "Sure?"
+        }))
+        .unwrap();
+        let Some(Action::Command { op, item, section, params, confirm }) = action(&from, &sections["b1"]) else {
+            panic!("a command is a command");
+        };
+        assert_eq!((op.as_str(), item.as_str(), section.as_str()), ("guide:greet", "104", "featured"));
+        assert_eq!((params.as_str(), confirm.as_str()), (r#"{"shuffle":true}"#, "Sure?"));
+    }
 }

@@ -4,9 +4,13 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod brand;
+mod command;
 mod corner;
 mod customise;
 mod device;
+mod discover;
+mod downloads;
 mod engine;
 mod events;
 mod frame;
@@ -15,15 +19,26 @@ mod here;
 mod keep;
 mod languages;
 mod modform;
+mod ops;
+mod prefs;
+mod queue;
 mod range;
 mod router;
 mod screens;
+mod servers;
+mod settings;
+mod settings_screens;
 mod tracks;
 mod visualizer;
 mod work;
 
 pub use app::Client;
 pub use corner::{CornerView, ViewHost};
+#[doc(hidden)]
+pub use discover::Rules as FindRules;
+#[cfg(not(target_vendor = "apple"))]
+#[doc(hidden)]
+pub use discover::announcement;
 
 const TITLE: &str = "WittyMediaClient";
 

@@ -5042,6 +5042,7 @@ dependencies = [
  "bytes",
  "env_logger",
  "image",
+ "libc",
  "log",
  "pollster",
  "rustls",
@@ -5063,7 +5064,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=bf4b8135cd7ced87d910fa92d65644b1e502a6ff#bf4b8135cd7ced87d910fa92d65644b1e502a6ff"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=4976973d182400e93b6826134b216344a1e031c6#4976973d182400e93b6826134b216344a1e031c6"
 dependencies = [
  "bytes",
  "http",

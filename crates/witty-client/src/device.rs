@@ -42,9 +42,16 @@ fn containers(list: &[&str]) -> Vec<ContainerSupport> {
 }
 
 #[cfg(target_vendor = "apple")]
-#[cfg(target_vendor = "apple")]
 fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
-    list.iter().map(|format| SubtitleSupport { format: (*format).to_owned(), styled: Some(false) }).collect()
+    list.iter()
+        .map(|format| SubtitleSupport {
+            format: (*format).to_owned(),
+            styled: Some(false),
+            embedded: None,
+            sidecar: None,
+            hls: None,
+        })
+        .collect()
 }
 
 fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
@@ -55,6 +62,7 @@ fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
         max_bit_depth: Some(depth),
         modes: None,
         interlaced: Some(false),
+        codec_tags: None,
         dolby_vision_profiles: None,
         hdr: None,
     }
@@ -84,6 +92,8 @@ pub fn plays() -> PlaybackDevice {
         audio: audio(&["aac", "ac3", "eac3", "alac", "mp3"], 8),
         subtitles: subtitles(&["webvtt"]),
         hls: true,
+        surround: None,
+        switch_audio: None,
         // The screen is told apart from the decoder when the player can ask.
         display: None,
     }
@@ -98,6 +108,8 @@ pub fn plays() -> PlaybackDevice {
         audio: audio(&["aac", "mp3"], 2),
         subtitles: Vec::new(),
         hls: true,
+        surround: None,
+        switch_audio: None,
         // The screen is told apart from the decoder when the player can ask.
         display: None,
     }

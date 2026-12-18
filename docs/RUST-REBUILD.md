@@ -169,7 +169,24 @@ fail when one is broken. Real reference devices are checked by hand before a rel
 
 ## Video and audio
 
-### Why two engines
+### Decision: one engine, WittyMediaPlayer (2026-12-18)
+
+`wmp-media` (WittyMediaPlayer) becomes the one engine on every platform, and replaces libmpv, AVPlayer and Media3 in later
+steps. Two engines per platform meant two sets of bugs, two ways to draw, and a different picture and sound from one device
+to the next; one engine we own can be the same everywhere, and can take what the system players give (picture in picture,
+casting) through our own player API. Until it replaces them, the table below describes what runs today. Conditions on it,
+set by the coordinator:
+
+1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
+   `--enable-nonfree`), and the build checks it. **Nothing ships to a store** until the owner settles the app-store licence
+   exception.
+2. **Only what is used.** The build enables only the decoders and demuxers the app needs, and CI prints a size line per
+   platform so growth is seen.
+3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
+   (`AVSampleBufferDisplayLayer` on Apple, the system's on Android) and the route picker (`AVRoutePickerView` and the
+   others) are calls of `Player`, so every app gets them.
+
+### Why two engines (today's, until that lands)
 
 | | System player (AVPlayer, Media3) | libmpv |
 |---|---|---|
@@ -390,7 +407,7 @@ these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the
 
 - `GET /api/v2/modules/{module}/settings/{page}` returns `{"page": <witty-screens SettingsPage>, "values": {key: value}}`: server-scope and this account's profile-scope values; never device-scope ones. A `secret` row's entry is `true` (set) or `false` (not set), never the value.
 - `PUT /api/v2/modules/{module}/settings/{page}` takes `{"scope": "server"|"profile", "values": {key: value}}` and answers 204. The server validates each with `witty_screens::check_setting`. It is applied all or nothing. 422 for a bad value, an unknown key, or scope `device`, and the problem names the bad key; 403 for scope `server` from a non-administrator.
-- `GET /api/v2/fs?path=<percent-encoded, slashes kept>` (administrators only) returns `{"path", "parent": str|null, "sep", "entries": [{"name","path","dir": bool}], "places": [{"name","path"}]}`. With no path it returns `places`. 403 for a non-administrator, 404 for a folder that isn't there. The client lists entries where `dir` is true or absent.
+- `GET /api/v2/fs?path=<percent-encoded>` is the server's `listFolder`, used through the generated client (`FolderListing`, `ListFolderQuery`; no hand-written types). Administrators only. No path returns `places` (library folders first, then home and mounted drives); an absolute path returns `entries` (folders first, by name, no dot-files), `parent` (left out at a root), `sep`, and `more` (set past 5000 entries). A relative path or a file is 400, a missing folder 404, an unreadable one 403, each with words the picker shows as they are. When `more` is set the picker says the list is cut off. The mock matches this exactly.
 - The route `/settings/{module}/{page}` opens the settings screen; a server page links to it with a navigate action.
 - Device-scope rows are kept only in `device.json` (0600) in the app's data folder, as `{module: {key: value}}`, and are never sent.
 
@@ -403,6 +420,17 @@ these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the
 **Presets.** The page editor offers whole-page presets (`kind: "page"`) of the page's own kind (`pageKinds`; none named means any page): the catalogue's stock ones, and any that `Customise::open` is given. Choosing one is the same change as moving and hiding by hand (Undo, kept with Done through `PersonalChange`): the sections it names come first in its order, the others are hidden, pins are cleared. **A profile's arrangement can't add a section,** so what a preset has that the page doesn't isn't added, and the screen says how many. Module page presets (SDK 7c16b38) are therefore only ordering, and the server has to list them for the app: the client has nowhere to get them yet, and passes none. Applying one as the page itself belongs to the administrators' page editing.
 
 **Not tried on a real server or any device:** the server doesn't have these addresses yet.
+
+### Commands from a page
+
+Every action of kind `command` on a page is sent to the server as it is: `POST /api/v2/commands/{op}`, the generated `runCommand`, with `{screen, section?, item?, params?}`. The app has no table of ops (a module's are `<module>:<op>`); the server knows them, runs one only if the page named by `screen` offers it to this person, and answers WittyScreens' Answer, or 204 for nothing more to say. The client keeps one exception: `customise` is the page's own arrangement editor, which only this app can open.
+
+- `screen` is the page's id (the document's `page.id`), `section` is the top-level section the pressed node is in (found when the page is put into a scene, `witty_page::action(action, section)`), `item` and `params` are the action's.
+- **Asking first.** An action with `confirm` shows the question with Yes and No (focus starts on No); Yes sends it with `params.confirm = true`, No sends nothing.
+- **Reading the reply.** The Answer is carried out in the web app's order, and `errors` stop everything else: `errors` (said by control: "name: Give it a name."), `set`, `replace`, `refresh`, `go` (the same as any action), `close` (Back), then `message` with its `tone` (over the page for five seconds and spoken; warning and error are drawn in the danger colour). The app's pages have no controls of the server's to put `set` or `replace` on, so those, like `refresh`, ask for the page again. A failure shows the server's title, detail and fix; a 422 that names its field says "field: words" (the last part of the pointer); 501 says "This server can't run that yet. It may need an update."
+- **The Answer type** isn't in the WittyScreens this app is built with: it is written once, in `crates/witty-client/src/command.rs`, from the web app's rules, and goes when WittyScreens has it.
+- **Uploads.** An action that declares `params.upload` needs a file, and no platform has a picker here yet: it says "Choosing a file isn't something this app can do yet." and sends nothing. With a picker, the file goes to `/api/v2/uploads?action=...` first and its id rides in `params.upload`; the SDK's params-based `copy`, `download` and `upload` shapes are small changes in `Pending` (`command.rs`) and `witty_page::action`.
+- **The made-up server** has `quiet` (204), `refresh`, `fields` (an Answer with errors), `refuse` (a 422 with a field), `ask` (wants `params.confirm`), `guide:greet` (a module's), `later` (501), `admin` (403 for anyone else) and a 404 for the rest; the journeys each press one. The real server answers 501 until RS5, so these journeys are made-up-server only.
 
 ### The frame
 
@@ -450,6 +478,100 @@ these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the
   television menus; Back on a television goes to the menu first; a library in the menu opens its page; the name's colours
   reach the painted scene; the right-to-left mirror; a 501 leaves the page the whole screen; a change of look redraws.
   **Not tried on a real server or on any device's screen reader.**
+
+### The app's own settings
+
+Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Everything the server's own pages hold (modules, devices, profiles, themes, notifications, away from home) stays on those pages and comes through WittyScreens. The app draws only what the server can't: your account, this device, and for an administrator the server's name, badge and network.
+
+- **One view model, one renderer.** `settings.rs` says what each page holds (`Item`s) and what a press does (`Effect`s), without drawing: it is tested without a window. `settings_screens.rs` lays the items out the same way on every platform. Every button and line is numbered in page order, so keys, a remote and a screen reader reach exactly the same things.
+- **Confirm-me is generic.** Any call that answers 403 `confirm_needed` becomes a "Confirm it's you" page; the password (and a code, when the account has two-step sign-in) goes to `confirmMe`, and the call that was refused is tried again. A confirmation lasts 10 minutes on the server, so one prompt covers what follows.
+- **The name preview is the frame's.** `brand::runs` applies the frame's rules (text, accent, theme token, fixed, gradient letter by letter) to the draft, so what the editor shows is what the frame draws. A journey saves a name and compares the colours of the preview's letters with the frame's. The editor always sends serverName, nameColouring, nameSpans and nameMark together, so the server never sees half a change. WittyScreens keeps its own gradient mixing private; asking it to expose the runs would let this duplicate go.
+- **Quick colouring.** "Every second word", "All plain" and "Letter by letter" map to `nameColouring` `auto`, `one` and spans. Choosing letters first narrows a colour to them; with none chosen a colour goes on the whole name. Contrast is checked against the frame's background and badge surface and only warns.
+- **Network.** Changing the port warns that every other app and TV needs the new address; neither it nor the restart asks for the password (the server only confirms two-step sign-in, creating, deleting and resetting accounts, and approving a pairing, as an administrator: the client's confirm-me is generic, so it follows whatever the server asks). A restart waits for the server by its id, at the same address and at the new port, and the app follows it (the sign-in is kept at the new address). A server set by flag or variable can't change its port here.
+- **This device** (`prefs.rs`, `device.json` key `app`, never sent): where the app opens (any menu place the app can open), text size, reduce motion, stronger contrast, bold text, each also "as the system sets it". They shadow the system's comfort settings in `Client::scene`, so every screen follows. **While watching** edits `playing.json` (speed, skip steps, subtitles, sound language): the same file the player writes.
+- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu and themes (the server's own pages).
+
+### Downloads and offline
+
+**What today's apps had.** Nothing offline. Their "downloads" were the server's web pages handing a file to the system's
+download manager (Android `DownloadManager`, Apple `WKDownload` into Files, the desktop shell's `will-download`), and
+there was no queue, no size to choose and no playing without the server. The rows are in
+[PARITY.md](PARITY.md#downloads-and-offline). The Rust client keeps the useful part of each and does more: a title is
+kept **inside the app**, and plays with no server.
+
+**What the person sees.** A *Download* button on a title's page (the server's `download` button of `DetailHeader`: the
+page says which titles have it, and `witty-page` turns the `native` action into `native:download/<item>`). It opens the
+choice of a size (skipped when there's only one), then the **Downloads** list: room used and free on the device, and for
+each title its progress, with Pause, Resume, Cancel, Play and Delete. The list opens from a menu entry that is a `native`
+screen `downloads` (or the route `/downloads`), on every device including televisions: it is the server's menu that
+carries the entry, as it does Profiles. Everything on both screens is the app's own pieces, the same on every system,
+reachable by keys, remote, touch and pointer, and named for a screen reader (a button says what it does to which title:
+"Pause Film 1"; progress is a `Progress` with a percentage).
+
+**Where it lives.** `crates/witty-client/src/downloads/` (`mod.rs` the queue, `store.rs` what is kept, `transfer.rs` one
+file, `remote.rs` what is asked of the server, `screen.rs` the two screens) and `app/keeping.rs`, which is how the app
+puts it to use. Files are in `downloads/` inside the app's own data folder (`here.rs`'s sibling `keep::folder()`; the
+app's private folder on Android), named by a hash of the server, account and title and never by the server, beside an
+`index.json` (0600) that says what each is. Nothing is written in the person's own folders: that is a change from the
+Apple app's "visible in Files", made so that one profile's downloads can't be reached through another's and so that
+deleting is the app's to do.
+
+**Low-end.** One transfer at a time, on a thread that exists only while there is something to fetch: an idle app has no
+thread and no timer for downloads (tested: the thread has ended when the last title is kept, and none starts with no
+server). A transfer holds one 64 KiB buffer and appends to `<file>.part`, so memory doesn't grow with the file's size. The
+window is woken at most four times a second, and only while the list is showing. The index is written when something's
+state changes, never per chunk: how much is there is the part file's length, so a stop of any kind (pause, a cut, the
+app closing, a crash) goes on from where it was with a `Range` request. A server that ignores ranges (answers 200) is
+started again from nothing, a `416` for a file that is whole counts as done, and a file whose length changed on the server
+starts over. A cut connection is asked again three times (2, 5 and 10 seconds), then says why and offers Resume.
+
+**What the server is asked.** The pinned `witty-client-api` has no call for keeping a title on a device, and its
+`POST /items/{id}/download` is the administrators' "keep a podcast episode on the server". What it has is used:
+`get_item` (the title's words and where this account got to), `start_playback` (the file as it is, when its method is
+direct), `stop_playback` and `save_progress`. For sizes and licences the client writes the four calls below by hand
+(`downloads/remote.rs`, the same way as the module settings), and the made-up server answers them. **For core to
+add:**
+
+- `GET /api/v2/offline/items/{id}`: `{title, kind, runtimeMs, hasVideo, positionMs, expiresDays?, options: [{quality, label, bytes?}]}`. 403 `feature-off` for a profile with downloads off. A 404 or 501 means the server has none, and the client offers the title as it is (one size, from the generated calls).
+- `POST /api/v2/offline/items/{id}` with `{quality}`: `{url, bytes?, contentType?, extension?, expiresAt?}`. `url` is a file address for one reading in pieces (`Range`, a length, a stream token like playback's), on the signed-in server. It's asked for again at each resume, as a token ends. A server must be able to make the smaller sizes: a download can't be an HLS stream.
+- `POST /api/v2/offline/renew` with `{items: [item ids]}`: `{items: {id: {expiresAt?, revoked}}}`. `revoked` means the account may no longer keep it (a new limit, or the title is gone): the client deletes the copy.
+- Whether downloads are on for the profile is `getLimits` (the generated call, with the account id from `getMe`): `off` lists `downloads` when they are not. The same helper answers `keptOnDevice` for the sign-out check.
+
+**Licences, kids, and who sees what.** A copy has the end the server gave (`expiresAt`, or `expiresDays` from when it was
+asked for) and says "Expires in N days"; after it, the copy stays listed as Expired, can only be deleted, and isn't
+played. The app asks about every copy it holds whenever it signs in (which is also on every start with a server and every
+"Try again"), so a new end or a taking back arrives then. Downloads belong to a server and an account: another profile of
+the device sees none of them and can't play them, and signing out keeps them. A profile whose downloads are turned off
+(`features.downloads`, kept per account so it holds offline too) sees "Downloads are turned off for this profile.", can't
+add or play any, and gets them back if the server turns them on. Forgetting a server (Change server on the sign-in form)
+deletes everything kept from it. **Not done:** screen-time rules and age limits that change while the device is away
+can't be applied before the next sign-in; the next `renew` is what removes a title a profile may no longer have.
+
+**Playing a copy.** `file://` address through the same `Player::open` as a stream (mpv, AVPlayer and Android's player all take it), from where this device left it (the server's place at the time it was kept, then its own),
+and from the start when it was left past 92%. Where it gets to is kept in the index at once and sent with `save_progress`
+when the server is there: at once if signed in, else at the next sign-in (the list says "Place not sent yet" until then).
+Its own place wins over the server's: this device is the one that was playing. Back from a copy returns to the list. The
+visualizer isn't drawn for downloaded music (the module's files and the reader that follows the sound come from the
+server).
+
+**Starting with no server.** A kept sign-in whose check fails for any reason but "the sign-in is over" opens the
+Downloads list instead of a connection error, with the server's words, **Try again** and **Sign in**; the app asks again
+by itself every 30 seconds while that list is the screen (and only then: no timer elsewhere). When the server answers, the
+app goes to Home as after any sign-in; if a copy is playing it waits. Back on this list leaves the app: there is nothing
+to go back to. With nothing kept it says so and offers the same two buttons.
+
+**Tested** (`downloads::tests`, against the made-up server over real sockets, and `tests/downloads.rs` through the whole app):
+a title coming whole into a file of the app's own and still there after a restart; a smaller size; pause stopping part
+way and resume asking for the rest with a `Range`; cancel and delete leaving only the index; a server with none of the
+calls offering the title as it is, and refusing a smaller size in words; ends of licences, a taking back, downloads turned
+off, account separation, forgetting a server, room (`There isn't room for it`), no thread with no server or when done; and,
+through the app, asking from a title's page, the sizes, the list, playing a copy with the server gone, the place sent when
+it comes back, the menu entry, and every control named and reachable. **Not tried:** a real server (it has none of the calls
+above), a real player (the tests' plays nothing), a device's own storage folders and free-space calls (`statvfs`,
+`GetDiskFreeSpaceExW` compile on Linux and Windows in CI, **not yet on Apple or Android targets**), and downloads running
+while the app is in the background (there is no background service: a transfer goes on while the app is running, and on a
+phone the system may stop it, and it goes on from where it was at the next start). Not built: pictures in the list, a
+notification when a title is done.
 
 ## Accessibility
 
@@ -733,15 +855,17 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 ## Resume here
 
-Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
+Updated 2026-12-18, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "6c277c9"`) is green on every platform in CI run 50195564514.
+- **In flight:** the integration branch `rust-rebuild-integrate` has the six finished branches merged onto `rust-rebuild` (WittyModule `rev = "6c277c9"`, `witty-client-api` at the library branch `lib/playroutes`, 4976973d1): server folders (`fs`), page commands (`commands`), the app's own settings (`settings`), choosing a server (`servers`), downloads (`downloads`) and the play queue (`queue`). Its CI is run by the main session; it has not been looked at on a device.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**
   1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
-  3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
+  3. The remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current. Settings, downloads, servers and the queue are built (see What's built); the badge's picture waits for the server's upload route.
+- **Plans kept in the repo:** [the parity audit](plans/client-parity-audit.md), [the play queue's contract and next steps](plans/client-queue-contract.md) and [the re-pin notes](plans/client-repin-notes.md).
+- **Decided:** WittyMediaPlayer's `wmp-media` is the one engine on every platform later: see [Decision: one engine](#decision-one-engine-wittymediaplayer-2026-12-18).
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 
 ## What's built
@@ -768,6 +892,8 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Two-factor sign-in | An account that wants a code answers the password with 401 `code_needed`. The app then shows a second step, "Enter the six digits from your authenticator app, or a recovery code", and sends the credentials again with `code`. 403 `code_wrong` says the code was wrong or had already been used, and the same step is shown empty to try again; Cancel goes back to the form with the address and name kept. The password stays in memory only until the sign-in completes or is left. The kept sign-in works afterwards, with no code. The client doesn't use `ProfileSwitch`, so there's nothing to do there. Tested against the made-up server (Robin, code `123456`, recovery code `made-up-recovery`, which works once). **Not tried on a real server** |
 | Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
 | The frame | The main menu and the regions around a page are drawn by WittyScreens' `Frame` from the server's `renderMenu` and the server's coloured name: see [The frame](#the-frame). Tested against the made-up server; the iPhone and Apple TV simulators were run against it. **Not tried on a real server, an Android device or a real Apple TV.** The server's own picture for the badge and a gradient's angle aren't drawn: asked of WittyScreens |
+| Settings (account, server name, network, this device) | Password, two-step sign-in with QR and recovery codes, the server name and badge editor with a live preview, port and restart with reconnect, and device-only preferences: see [The app's own settings](#the-apps-own-settings). Tested against the made-up server (journeys in `tests/journey/settings_journeys.rs`). **Not tried on a real server or any device; the real server's `/me/confirm` and `/network` behaviour is unchecked** |
+| Downloads and offline | A title is kept on the device at a size the server offers, with a queue, progress, pause, resume, cancel, delete, room used and free, expiry and taking back, and plays through the ordinary player with no server; where it was left is sent when the server is back; with no server the app starts on the list: see [Downloads and offline](#downloads-and-offline). Tested against the made-up server. **The server has none of the calls it needs yet, and nothing was tried on a real server or a device's storage** |
 | Not started | The server's theme, arranging the main menu, pages that open as a layer, the app's own screens for routes such as settings |
 | Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles are headings and cards list items, from WittyScreens 7a24d53 |
 | System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)) and reach WittyScreens' window, so pages and the frame follow them; the app's own screens follow the text size only. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates, so reduce motion has nothing to stop |
@@ -841,10 +967,28 @@ Windows, with Linux and FreeBSD in virtual machines.
 `cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
 
+### The play queue
+
+- The queue is the server's: one per sign-in, changed with `?version=<n>` (`428` without it, `412 stale_queue` with `current` when old), at most 1000 entries and 100 played. The client never works out an order; the server's shuffle, repeat and next-up answers are drawn as they come. Writes go one at a time (`edits` in the client), each at the version the one before made. A stale answer redraws the queue from `Problem.current` and sends the edit again once if the entry it is about is still there; otherwise the screen says the queue changed.
+- `witty-client-api` is pinned to the library branch with the queue (`lib/playroutes`); move it back to `rust-server-0.10` when the library PRs merge.
+- A title ends: if it is the queue's current entry the client asks `advanceQueue {next, from: entryId}`; `from` is what stops two players at the end from moving the queue twice (the second gets the queue unchanged and stops quietly). Otherwise the server's `Playback.next` plays when its `autoplay` is set. Previous within the first 3 s goes back an entry, later it restarts the title.
+- The countdown card shows in the last `countdownSec` seconds when `autoplay` and `countdownSec > 0` (Play now, Cancel); 0 (songs) goes straight on. Cancel stops it going on and ends the player when the title ends.
+- Words and layout follow the web player: the Up next pill left of Settings opens the sheet with Up next as its first tab (Shuffle switch, "Repeat: off/all/one" button, rows "Play ...", "Now playing: ..." with no buttons, "Move ... up/down", "Remove ...", "Nothing plays after this."). Music has no separate screen: Back from music leaves it playing in a bar over the page (Previous, Play/Pause, Next, Open, Stop); a film stops. The same slot offers "Continue from <device>" when nothing plays here and another sign-in has a queue.
+- Page actions: `play` takes `params.queue` (the titles in order) to make the list the queue and start at the item; `params.start` says where it starts (otherwise where the item is in the list). The commands `queue.next` and `queue.add` take an item and are ordinary page commands, sent through `runCommand` like any other: the client has no special case for them, and the server changes the queue and says so on the queue's event (and in the Answer).
+- A paused title in the bar is looked at every 30 s, and nothing ticks after it stops. The journeys for all of this run only against the made-up server (`mock_only!`).
+
 ### Who's watching and profiles
 
 - A name left empty asks the server for its profiles (`GET /profiles`); when it lists them they are tiles (`Who's watching?`), when it doesn't the form asks for a name and password. A tile of a profile that needs no password signs in with a tap (`POST /sessions` without a password); one with a password asks for it on its own screen, and a wrong one is asked again. Back goes a step: password, list, form.
-- The frame's profile button is a menu entry the server marks `native` with screen `profiles`; it arrives as the route `native:profiles`. It lists the same profiles for a device that is signed in and moves it with `POST /sessions/switch`, which ends the old session. A kids profile that takes the parents' PIN to leave answers 403 `parent-pin`: the PIN is asked for and sent as `parentsPin`.
-- Kids' restrictions are the server's: pages, search and playback arrive already filtered, and nothing is filtered on the device. The tiles are a wrapping grid (picture, name, a padlock or "Current" under it), sized by the window and shrunk when there are many; focus starts on the profile this device last signed in as (`last-profile.json`, left by signing out). "Change server" forgets the address on the form and on the list. Not yet: the PIN for signing out of a kids profile, and the screen-time ask-a-parent sign-off.
-- For core: the client API has no route for "my limits" (`GET /me/limits` is in CLIENT-API.md but not in the typed API), so the device can't know a profile's `keptOnDevice` before it fails with `parent-pin`.
+- The frame's profile button is a menu entry the server marks `native` with screen `profiles`; it arrives as the route `native:profiles`. It lists the same profiles for a device that is signed in and moves it with `POST /sessions/switch`, which ends the old session. A kids profile that takes the parents' PIN to leave answers 403 `parents_pin`: the PIN is asked for and sent as `parentsPin`.
+- Kids' restrictions are the server's: pages, search and playback arrive already filtered, and nothing is filtered on the device. The tiles are a wrapping grid (picture, name, a padlock or "Current" under it), sized by the window and shrunk when there are many; focus starts on the profile this device last signed in as (`last-profile.json`, left by signing out). "Change server" opens the list of servers. Not yet: the screen-time ask-a-parent sign-off.
+- Signing out: the profiles list (opened from the frame) has Sign out, unless `GET /accounts/{id}/limits` says `keptOnDevice` (asked with the profiles, with the id from `getMe`). A kids profile kept on its device is left by switching with the parents' PIN. If the server still answers `DELETE /sessions/current` with 403 `parents_pin` (the limits were stale), the screen says so and stops offering Sign out.
+
+### Choosing a server
+
+- The list ("Choose a server") has what was used before (up to 8, newest first, one entry per server by its id or its address, in `servers.json`), what was found on the network, "Enter an address", and Remove servers (one by one, or those not reached for 30, 90, 180 or 365 days; a server with no known time is never picked). Saved servers go above found ones unless the device setting says otherwise. A device that has used a server starts at the list when no sign-in is kept; a first run starts at the form, with a "Find servers" button.
+- What is kept for a server is in a folder of its own, `servers/<hash of its address>/` (`sign-in.json`, `last-profile.json`); removing a server, or a new address taking its place, deletes the folder.
+- Finding servers is a reader of our own in `discover.rs`, with no crate: one UDP socket on an ordinary port asks the multicast group (224.0.0.251:5353) for `_wittymedia._tcp` with the unicast-answer bit, so servers reply straight to that port and nothing joins the group (so no Android multicast lock is needed). It asks every 5 seconds, asks for the service, text and address of an instance that came without them, and forgets a server after 20 seconds of silence. The thread exists only while the list is on screen: leaving it drops the browser, which stops the thread. What is heard is checked as in the 0.9 apps: a 32-digit id, a port, a private IPv4 address that is not this machine, a name of at most 80 printable characters, at most 32 servers. The 0.9 desktop app's extra UDP probe on port 9797 is not ported.
+- Apple (iOS, tvOS, macOS): `discover/apple.rs` uses the system's own DNS-SD from libSystem through plain C (`DNSServiceBrowse`, then `DNSServiceResolve` and `DNSServiceGetAddrInfo` for each server found), with the sockets of those calls polled on the same single discovery thread together with the packet that wakes it to stop, so nothing runs while nothing is heard. The system says when a server has gone, so nothing times servers out there. It needs only `NSBonjourServices` (`_wittymedia._tcp`) and `NSLocalNetworkUsageDescription`, both in `packaging/ios/Info.plist`, and not the Multicast Networking entitlement that asking the group from our own socket would. Everything else (the list, its look, the validation in `make`, the idle behaviour) is shared; only how answers arrive differs, and the Linux, Windows and Android code (`discover/multicast.rs`) is unchanged. The Apple file is `cfg(target_vendor = "apple")` and was written without a build on this machine: CI's Apple job is its first compile, and it has not run against a real network.
+- Tests: the parsing is unit-tested, and (not on Apple) a journey runs a small announcer on a local port standing in for the group, so no test uses the real network.
 
