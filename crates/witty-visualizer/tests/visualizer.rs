@@ -70,8 +70,8 @@ fn an_effect_that_does_not_compile_is_left_out() {
 
 fn frame_with_spectrum(f: impl Fn(usize) -> u8) -> AudioFrame {
     let mut frame = AudioFrame::new();
-    for bin in 0..SPECTRUM_BINS {
-        frame.texture[bin] = f(bin);
+    for (bin, value) in frame.texture.iter_mut().enumerate().take(SPECTRUM_BINS) {
+        *value = f(bin);
     }
     assert_eq!(frame.texture.len(), SPECTRUM_BINS * AUDIO_ROWS);
     frame
