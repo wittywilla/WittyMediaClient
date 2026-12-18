@@ -213,11 +213,13 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
     ];
     for (name, pixels, hdr, full_range) in cases {
         let video = Video { width: width as u32, height: height as u32, pixels, hdr, full_range, serial: 1 };
-        let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video));
+        let memory =
+            render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
         // Not a flat colour, or the comparison says nothing.
         let at = |x: usize, y: usize| memory.data()[(100 + y) * usize::from(memory.width()) + 100 + x];
         assert_ne!((at(2, 2).r, at(2, 2).b), (at(60, 44).r, at(60, 44).b), "{name}");
-        let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video)) else {
+        let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video), &|_, _| Views::default())
+        else {
             assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
             eprintln!("No GPU here, so there's nothing to compare");
             return;
