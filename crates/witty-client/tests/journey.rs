@@ -1286,7 +1286,7 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
-    assert!(words(&sam.scene).contains(&"No folder chosen"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Keep recordings in: No folder chosen"), "{:?}", words(&sam.scene));
     sam.press("Choose Keep recordings in");
     assert!(on_settings(&sam.scene, "PickFolder"));
     sam.until("the server's places", |scene| words(scene).contains(&"Open Media"));
