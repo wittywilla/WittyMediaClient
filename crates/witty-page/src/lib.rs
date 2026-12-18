@@ -858,7 +858,15 @@ pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
             params: if from.params.is_empty() { String::new() } else { serde_json::to_string(&from.params).ok()? },
             confirm: from.confirm.clone(),
         },
-        "native" => Action::Navigate(format!("native:{}", from.to)),
+        // A button of a title's page that is about the title (Download) says which, so the app can open its own screen for it.
+        "native" => {
+            let item = if from.item.is_empty() { from.params.text("item") } else { from.item.as_str() };
+            Action::Navigate(if item.is_empty() {
+                format!("native:{}", from.to)
+            } else {
+                format!("native:{}/{item}", from.to)
+            })
+        }
         "external" => Action::Navigate(from.url.clone()),
         other => {
             log::warn!("Nothing does {other}");

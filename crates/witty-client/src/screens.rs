@@ -1072,7 +1072,7 @@ pub(crate) fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) 
 }
 
 /// Buttons side by side across a width, all as wide as each other.
-fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> impl Iterator<Item = Rect> {
+pub(crate) fn across(x: f32, y: f32, width: f32, height: f32, gap: f32, count: usize) -> impl Iterator<Item = Rect> {
     let each = (width - gap * count.saturating_sub(1) as f32) / count.max(1) as f32;
     (0..count).map(move |at| Rect::new(x + at as f32 * (each + gap), y, each, height))
 }

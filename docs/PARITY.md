@@ -191,7 +191,7 @@ one row per thing a person can do or see, with every option it offers.
 | Customise the main menu | Reorder entries; hide entries (Settings always shown) | all | Apple kit | WittyKit/SDUI/SDUICustomise.swift | Not yet |
 | Different age for some kinds (films, TV shows, games, music, books): same as everything else, a chosen age for that kind, or no age limit; separate "Also those with no rating" toggle per kind | Per-kind age choices from the kind's rating system | all | Apple app | apple/App/ProfileSettings.swift | Not yet |
 | Display name and username | Profile name (anyone may choose) or username; show "@username" beneath when they differ; show username in the corner instead | all | Apple kit | WittyKit/Models.swift, WittyKit/Account.swift | Not yet |
-| Feature switches for a profile | Turn off games, recordings, downloads, sharing, comments, remote, edit profile, Live TV; "feature-off" refusal | all | Apple kit | WittyKit/Household.swift | Not yet |
+| Feature switches for a profile | Turn off games, recordings, downloads, sharing, comments, remote, edit profile, Live TV; "feature-off" refusal | all | Apple kit | WittyKit/Household.swift | Partly: a profile with downloads off is refused by the server and sees no list or Download button's result; the other switches aren't read yet |
 | Forget a profile's history | Clears what was written down about it; today's screen time kept | all | Apple kit | WittyKit/Household.swift | Not yet |
 | Hide genres, or show only chosen genres (lists of genres on this server; includes genres no longer present) | Toggle per genre | all | Apple app | apple/App/ProfileSettings.swift | Not yet |
 | Hide or keep genres for a profile | Genres a profile may see, from the server's genre list | all | Apple kit | WittyKit/Household.swift | Not yet |
@@ -863,16 +863,16 @@ one row per thing a person can do or see, with every option it offers.
 | Feature | Options and variants | Today on | Old app | Where | Rust client |
 |---|---|---|---|---|---|
 | Cache cleared on sign-out or profile change | Everything kept is removed | all | Apple kit | WittyKit/SDUI/SDUICache.swift | Not yet |
-| Download messages | "This download only works in a web browser" note; "This device can't save downloads" note | all | Android app | WebPlayer.kt | Not yet |
-| Downloads from the server | Saved as a file through the system's own download (no save dialog from the app); server page only | Desktop | Desktop app | desktop/main.js (will-download) | Not yet |
-| Downloads page | Downloads entry in the menu (phone and tablet only) | Android phone, Android tablet | Android app | App.kt | Not yet |
-| Files the server sends to keep are saved to the app's folder (visible in Files), with a "Saved" confirmation | Alert "is in this app's folder in Files" | iPhone, iPad, Vision Pro | Apple app | apple/App/WebPlayerView.swift | Not yet |
-| Offline mode | Not in this code: nothing plays without the server | all | Android app | — | Not yet |
-| Offline mode | None in the desktop code; reconnects when the server is lost | Desktop | Desktop app | desktop/main.js (did-fail-load) | Not yet |
+| Download messages | "This download only works in a web browser" note; "This device can't save downloads" note | all | Android app | WebPlayer.kt | Yes: said in the app's own words when a download is refused (no room, turned off for the profile, no server, the server can't convert it) |
+| Downloads from the server | Saved as a file through the system's own download (no save dialog from the app); server page only | Desktop | Desktop app | desktop/main.js (will-download) | Yes, differently: a title is kept in the app's own folder to play with no server (the app never writes in the person's own folders); see Downloads in RUST-REBUILD.md |
+| Downloads page | Downloads entry in the menu (phone and tablet only) | Android phone, Android tablet | Android app | App.kt | Yes: the list of what is kept (size, progress, pause, resume, cancel, play, delete, room used and free), on every device including televisions; the menu entry is the server's (`native` screen `downloads`, or the route `/downloads`) |
+| Files the server sends to keep are saved to the app's folder (visible in Files), with a "Saved" confirmation | Alert "is in this app's folder in Files" | iPhone, iPad, Vision Pro | Apple app | apple/App/WebPlayerView.swift | Yes, differently: kept in the app's own folder and played from the Downloads list, not shown in Files |
+| Offline mode | Not in this code: nothing plays without the server | all | Android app | — | Yes: nothing plays without the server, except what was kept on the device |
+| Offline mode | None in the desktop code; reconnects when the server is lost | Desktop | Desktop app | desktop/main.js (did-fail-load) | Yes: with no server the app opens on the Downloads list, asks again every 30 s and on Try again |
 | Offline pages | Last good page kept on disk and shown when the network is down; asked again with its tag so unchanged pages cost nothing | all | Apple kit | WittyKit/SDUI/SDUICache.swift, WittyKit/SDUI/SDUIClient.swift | Not yet |
-| Remove sign-in and downloads for a server | "Removes its sign-in and downloads from this device" | all | Apple app | App/ConnectViews.swift, App/ForgetServerModel.swift | Not yet |
+| Remove sign-in and downloads for a server | "Removes its sign-in and downloads from this device" | all | Apple app | App/ConnectViews.swift, App/ForgetServerModel.swift | Partly: Change server deletes that server's downloads; no confirm or undo yet |
 | Save a file from a server page | Download links from the server's pages save through the system download manager (signed-in server's own addresses only); notification when done | all | Android app | WebPlayer.kt | Not yet |
-| Save a song's file | Download file action for a track (via the server's file address) | all | Android app | NowPlayingPanels.kt | Not yet |
+| Save a song's file | Download file action for a track (via the server's file address) | all | Android app | NowPlayingPanels.kt | Yes: the same Download button on a track's page keeps the song, which plays with no picture |
 | Share log to a file | Connection check's details saved as "WittyMediaClient connection check.txt" in Documents, through a Save dialog | Desktop | Desktop app | desktop/main.js (connect-check-save) | Not yet |
 | Top Shelf list of recent items on Apple TV | Top Shelf written and cleared when signing out or forgetting a server | Apple TV | Apple app | App/ForgetServerModel.swift | Not yet |
 
@@ -1111,7 +1111,7 @@ one row per thing a person can do or see, with every option it offers.
 | Guide key on remote | Guide key invokes a registered handler (what it opens is set by the app's guide handler, not in these files) | Android TV | Android app | MainActivity.kt | Not yet |
 | Help menu | Manage servers…, Away from home… (when offered), Open logs folder, Copy diagnostic info; note "F6 moves between the page and this bar" | Desktop | Desktop app | desktop/main.js (showHelpMenu) | Not yet |
 | Helper program for away-from-home connections | Bundled helper started for connections away from home; missing helper gives a message to reinstall | Desktop | Desktop app | desktop/p2p.js (helperPath), desktop/scripts/build-wittyconnect.mjs | Not yet |
-| Links into the app | Server links open the matching screen: home, library, detail, album, artist, settings section, profiles, guide, live player, reader, now playing, pair, collections, downloads, share, play on, watch party, remote, help | all | Android app | App.kt | Not yet |
+| Links into the app | Server links open the matching screen: home, library, detail, album, artist, settings section, profiles, guide, live player, reader, now playing, pair, collections, downloads, share, play on, watch party, remote, help | all | Android app | App.kt | Partly: `/downloads` opens the list; the others aren't linked yet |
 | Links into the app | wittymedia item or route links open a screen (sign-in first if needed); pairing links from QR codes | all | Apple kit | WittyKit/DeepLink.swift, WittyKit/Pairing.swift | Not yet |
 | Linux packages | .deb, .rpm, Flatpak, Snap; desktop entry and mime database updated on removal | Desktop | Desktop app | desktop/package.json, desktop/scripts/package-snap.mjs, desktop/build/linux/after-remove.sh | Not yet |
 | Local network and shared app storage | Local network permission explained; shared app group for Top Shelf | all | Apple kit | WittyKit/ServerFinder.swift, WittyKit/TopShelf.swift | Not yet |

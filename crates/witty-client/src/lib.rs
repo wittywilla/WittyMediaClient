@@ -10,6 +10,7 @@ mod corner;
 mod customise;
 mod device;
 mod discover;
+mod downloads;
 mod events;
 mod frame;
 mod habits;

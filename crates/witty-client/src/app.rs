@@ -28,6 +28,8 @@ use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
 use crate::discover::{self, Browser, Rules};
+use crate::downloads::screen as dscreen;
+use crate::downloads::{self, Downloads, Offer, Spec, Who};
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
@@ -44,6 +46,8 @@ use crate::screens::{
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::work::Work;
+
+mod keeping;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -120,6 +124,8 @@ enum Done {
     Pref(Settled),
     /// The server was told to restart: it's back, or it isn't.
     Restarted(pref::Restarted),
+    /// What a title can be kept as, asked for by its number.
+    Offer(String, Result<Offer, String>),
     Saved,
 }
 
@@ -162,6 +168,10 @@ enum Screen {
     Preferences(Box<Preferences>),
     /// The servers used before and those found on the network, to choose one from.
     Servers(Choosing),
+    /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
+    Downloads(Box<dscreen::List>),
+    /// The choice of a size to keep a title at.
+    Sizes(Box<dscreen::Choosing>),
 }
 
 /// The list of servers, and how it is shown.
@@ -269,8 +279,10 @@ struct Film {
     applied: bool,
     speed: f64,
     sheet: Option<Sheet>,
-    /// The server's name for this playing of it, to end it by.
+    /// The server's name for this playing of it, to end it by. Empty for a copy kept on this device.
     playback: String,
+    /// The copy on this device it is played from, when it is.
+    local: Option<String>,
     duration: Option<f64>,
     status: Status,
     controls_until: Option<Instant>,
@@ -441,6 +453,17 @@ pub struct Client {
     browser: Option<Browser>,
     /// Where servers are asked for, which only a test changes.
     discovery: (std::net::SocketAddr, Rules),
+    /// What is kept on this device, to play with no server.
+    downloads: Downloads,
+    /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
+    offline: Option<Offline>,
+}
+
+/// The server wasn't there when the app started or came back.
+struct Offline {
+    problem: String,
+    next_try: Instant,
+    trying: bool,
 }
 
 impl Client {
@@ -476,6 +499,8 @@ impl Client {
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
             prefs: Prefs::load(&here),
             here,
+            downloads: Downloads::new(folder.clone(), waker),
+            offline: None,
             viewport: None,
             tv: false,
             folder,
@@ -593,6 +618,8 @@ impl Client {
     /// Lets go of a server used before, and of everything kept for it.
     fn forget_server(&mut self, saved: &Saved) {
         self.book.remove(&saved.url);
+        // Forgetting a server lets go of what was kept from it.
+        self.downloads.forget_server(&saved.url);
         if let Some(folder) = &self.folder {
             keep::forget_server(folder, &saved.url);
             self.book.save(folder);
@@ -616,6 +643,13 @@ impl Client {
         self.name.clone_from(&kept.name);
         self.used_before = true;
         self.screen = Screen::Loading;
+        // What is kept on this device is there to play before the server has answered, or if it never does.
+        self.downloads.set_account(Some(Who { server: kept.server.clone(), name: kept.name.clone() }), None);
+        self.ask_if_signed_in(kept);
+    }
+
+    /// Asks the server whether a kept sign-in still holds.
+    fn ask_if_signed_in(&mut self, kept: Kept) {
         self.work.start(move || {
             let mut api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
             let result = api.me();
@@ -704,6 +738,8 @@ impl Client {
         if let (Screen::Player(_), Some(player)) = (&self.screen, &mut self.player) {
             player.stop();
         }
+        self.offline = None;
+        self.downloads.set_account(None, None);
         self.trail.clear();
         self.arrived.clear();
         self.items.clear();
@@ -732,6 +768,7 @@ impl Client {
         self.password.clear();
         self.code.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
+        self.after_sign_in(&api);
         self.api = Some(api);
         self.frame_stale = true;
         self.trail.clear();
@@ -875,6 +912,9 @@ impl Client {
         }
         if matches!(to, "native:settings" | "/settings") {
             self.open_preferences();
+            return;
+        }
+        if self.keeping_route(to) {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1275,6 +1315,11 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        // On what is kept, with no server to go back to, Back leaves the app.
+        if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
+            return false;
+        }
+        let from_a_copy = matches!(&self.screen, Screen::Player(film) if film.local.is_some());
         // The dock's sheet closes first.
         if matches!(self.screen, Screen::Page) && self.page().is_some_and(Page::options_open) {
             self.options(false);
@@ -1327,7 +1372,9 @@ impl Client {
             | Screen::Settings(_)
             | Screen::Preferences(_)
             | Screen::Who { .. }
-            | Screen::Servers(_) => {}
+            | Screen::Servers(_)
+            | Screen::Downloads(_)
+            | Screen::Sizes(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -1335,6 +1382,11 @@ impl Client {
             Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
             Screen::Failed => drop(self.leave_top()),
             _ => return false,
+        }
+        // From a copy that was played, back to the list it was played from.
+        if from_a_copy {
+            self.open_downloads();
+            return true;
         }
         self.settle();
         true
@@ -1353,6 +1405,10 @@ impl Client {
     fn end(&self) {
         let (Screen::Player(film), Some(api)) = (&self.screen, self.api.clone()) else { return };
         let playback = film.playback.clone();
+        // A copy on this device has no playing on the server to end.
+        if playback.is_empty() {
+            return;
+        }
         self.work.start(move || {
             if let Err(error) = api.stop(&playback) {
                 log::warn!("The server didn't hear that the film is over: {error}");
@@ -1394,6 +1450,7 @@ impl Client {
                 speed: self.habits.speed,
                 sheet: None,
                 playback: playback.id,
+                local: None,
                 duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
                 status: Status::default(),
                 controls_until: Some(now + CONTROLS_STAY),
@@ -1425,7 +1482,8 @@ impl Client {
         let (Screen::Player(film), Some(pack), Some(api)) = (&self.screen, &self.pack, &self.api) else {
             return;
         };
-        if film.audio_only && !film.declined && self.show.is_none() {
+        // The visualizer reads the sound from the server, which a copy on this device doesn't need.
+        if film.audio_only && !film.declined && self.show.is_none() && film.local.is_none() {
             let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
             let accent = Some(visualizer::hex(self.theme.accent));
             self.show = Some(Show::new(
@@ -1440,15 +1498,26 @@ impl Client {
     }
 
     fn save(&mut self) {
-        let (Screen::Player(film), Some(api)) = (&mut self.screen, self.api.clone()) else { return };
+        let Screen::Player(film) = &mut self.screen else { return };
         film.saved = Instant::now();
-        let (item, position) = (film.item.clone(), film.status.position);
+        let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
         if position < SAVE_NOT_BEFORE {
             return;
         }
+        // Where a copy on this device got to is kept at once, and sent when there is a server to tell.
+        if let Some(copy) = &local {
+            self.downloads.played(copy, position);
+        }
+        let Some(api) = self.api.clone() else { return };
+        let downloads = self.downloads.clone();
         self.work.start(move || {
-            if let Err(error) = api.progress(&item, position) {
-                log::warn!("The place in the film wasn't saved: {error}");
+            match api.progress(&item, position) {
+                Ok(()) => {
+                    if let Some(copy) = local {
+                        downloads.synced(&copy, position);
+                    }
+                }
+                Err(error) => log::warn!("The place in the film wasn't saved: {error}"),
             }
             Done::Saved
         });
@@ -1900,6 +1969,14 @@ impl Client {
                     Screen::Who { api, profiles, problem: Some(problem), busy: false, switching }
                 };
             }
+            // The server is back while a copy is playing: it waits until that is over.
+            Done::Resumed(Ok(_)) if matches!(self.screen, Screen::Player(_)) => {
+                if let Some(offline) = &mut self.offline {
+                    offline.trying = false;
+                    offline.next_try = Instant::now() + keeping::TRY_EVERY;
+                }
+                return;
+            }
             Done::Resumed(Ok(api)) => {
                 log::info!("Still signed in");
                 self.signed_in(api, false);
@@ -1909,9 +1986,7 @@ impl Client {
                 self.leave(false, Some("You were signed out. Sign in again.".into()));
             }
             // The server may only be away: the sign-in stays kept.
-            Done::Resumed(Err((problem, false))) => {
-                self.screen = Screen::Connect { problem: Some(problem), busy: false };
-            }
+            Done::Resumed(Err((problem, false))) => self.go_offline(problem),
             Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
             // Signed out while it was on its way.
             Done::Page { .. } | Done::Items { .. } | Done::Playback(..) | Done::Frame(..) if self.api.is_none() => {
@@ -2038,6 +2113,7 @@ impl Client {
                 self.show_if_music();
             }
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
+            Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Playback(item, Ok((playback, extra))) => self.start(item, playback, extra),
             Done::Playback(_, Err(problem)) => self.screen = Screen::Message(problem),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
@@ -2351,6 +2427,7 @@ impl App for Client {
                 })
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
+            Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -2482,6 +2559,7 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.keeping(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
             Action::App(witty_page::OPTIONS) => {
@@ -2664,7 +2742,8 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) => true,
+            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) => true,
+            Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
             }
@@ -2703,6 +2782,7 @@ impl App for Client {
             ask.refresh();
         }
         self.claim();
+        self.keeping_wake(ask);
         if !matches!(self.screen, Screen::Player(_)) {
             self.show = None;
         }
@@ -2742,6 +2822,7 @@ impl App for Client {
         };
         screen
             .into_iter()
+            .chain(self.keeping_alarm())
             .chain(self.clock_due)
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
@@ -2776,6 +2857,7 @@ mod tests {
             applied: true,
             speed: 1.0,
             sheet: None,
+            local: None,
             playback: String::new(),
             duration: Some(7200.0),
             status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },

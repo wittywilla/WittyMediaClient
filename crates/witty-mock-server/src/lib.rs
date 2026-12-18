@@ -2,7 +2,7 @@
 //! pictures, and a film that is a test pattern. Every title is made up, and nothing is read from or sent to anywhere else.
 
 use std::collections::HashMap;
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -75,6 +75,20 @@ struct State {
     kids_pin: AtomicBool,
     /// Once set, the limits don't say the kids profile is kept on its device, though it is.
     limits_stale: AtomicBool,
+    /// Once set, the server has no calls for keeping titles on a device: they answer 501, as an older server does.
+    no_offline: AtomicBool,
+    /// Once set, the profile may not keep downloads.
+    downloads_off: AtomicBool,
+    /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
+    throttle_ms: AtomicU64,
+    /// What `Range` said at each request of the film.
+    ranges: Mutex<Vec<String>>,
+    /// How many seconds a kept copy lasts from when it is asked about, or 0 for no end.
+    licence_secs: AtomicU64,
+    /// Titles the server takes back.
+    taken_back: Mutex<Vec<String>>,
+    /// Once set, the menu has an entry for the Downloads screen.
+    menu_downloads: AtomicBool,
 }
 
 impl State {
@@ -222,7 +236,9 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
             {"id": "contentRating", "value": "PG"}, {"id": "genres", "value": "Adventure, Family"}],
         "images": {"backdrop": picture(item, "backdrop", 960), "poster": picture(item, "poster", 320)},
         "actions": [{"id": "play", "label": "Play", "icon": "play", "primary": true,
-            "action": {"type": "play", "item": item, "params": {"resume": true}}}]}});
+            "action": {"type": "play", "item": item, "params": {"resume": true}}},
+            {"id": "download", "label": "Download", "icon": "download",
+            "action": {"type": "native", "to": "download", "params": {"item": item}}}]}});
     Some(json!({"version": home["version"], "layout": home["layout"], "meta": home["meta"],
         "page": {"id": "detail", "kind": "detail", "title": name, "icon": "info", "route": format!("/item/{item}"),
             "params": {"item": item}},
@@ -404,6 +420,41 @@ impl Mock {
     /// Makes what the limits say about the kids profile out of date, so that only signing out finds out.
     pub fn limits_stale(&self, wanted: bool) {
         self.state.limits_stale.store(wanted, Ordering::Relaxed);
+    }
+
+    /// Puts the Downloads screen in the menu, or takes it out again. Say `send("me")` for apps to ask again.
+    pub fn downloads_in_menu(&self, on: bool) {
+        self.state.menu_downloads.store(on, Ordering::Relaxed);
+    }
+
+    /// Makes the calls for keeping titles on a device answer 501, or stop doing so.
+    pub fn no_offline(&self, none: bool) {
+        self.state.no_offline.store(none, Ordering::Relaxed);
+    }
+
+    /// Turns downloads off for every profile, or on again.
+    pub fn downloads_off(&self, off: bool) {
+        self.state.downloads_off.store(off, Ordering::Relaxed);
+    }
+
+    /// Makes the film come slowly: this many milliseconds between pieces of 16 KiB. 0 is as fast as it can.
+    pub fn throttle(&self, milliseconds: u64) {
+        self.state.throttle_ms.store(milliseconds, Ordering::Relaxed);
+    }
+
+    /// What `Range` said at each request of the film, `None` for a request with no range.
+    pub fn ranges(&self) -> Vec<String> {
+        self.state.ranges.lock().unwrap().clone()
+    }
+
+    /// Gives every kept copy an end this many seconds after it is asked about, or none with 0.
+    pub fn licence(&self, seconds: u64) {
+        self.state.licence_secs.store(seconds, Ordering::Relaxed);
+    }
+
+    /// Takes a title back: the next time a device asks about its copy, it is told to let go of it.
+    pub fn take_back(&self, item: &str) {
+        self.state.taken_back.lock().unwrap().push(item.to_owned());
     }
 
     /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
@@ -680,7 +731,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         }
         // The film carries a token of its own, as a player can't send headers.
         "/api/media/film.mp4" if query_has(&format!("st={STREAM}")) => match film {
-            Some(film) => send_film(request, film),
+            Some(film) => {
+                let range = request.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.to_string());
+                state.ranges.lock().unwrap().push(range.unwrap_or_default());
+                // A smaller size is half of it.
+                let film = if query_has("q=low") { &film[..film.len() / 2] } else { film };
+                send_film(request, film, state.throttle_ms.load(Ordering::Relaxed));
+            }
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
@@ -718,9 +775,18 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             let look = state.look.lock().unwrap().clone();
             match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
-                Some(menu) if state.dock_side.load(Ordering::Relaxed) => {
+                Some(menu)
+                    if state.dock_side.load(Ordering::Relaxed) || state.menu_downloads.load(Ordering::Relaxed) =>
+                {
                     let mut menu: Value = serde_json::from_slice(&menu).unwrap_or_default();
-                    dock_to_side(&mut menu["shell"]);
+                    if state.dock_side.load(Ordering::Relaxed) {
+                        dock_to_side(&mut menu["shell"]);
+                    }
+                    if state.menu_downloads.load(Ordering::Relaxed) {
+                        let entry = json!({"id": "downloads", "label": "Downloads", "icon": "download", "kind": "native",
+                            "route": "/downloads", "placement": "end", "screen": "downloads"});
+                        menu["items"].as_array_mut().into_iter().for_each(|items| items.push(entry.clone()));
+                    }
                     reply(request, 200, "application/json", menu.to_string().into_bytes());
                 }
                 Some(menu) => reply(request, 200, "application/json", menu),
@@ -934,6 +1000,21 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 None => refuse(request, 404, "Not a file of that module."),
             }
         }
+        _ if path.starts_with("/api/v2/offline/") || path == "/api/v2/me/limits" => {
+            offline(request, path, film, state, me);
+        }
+        _ if get && path.starts_with("/api/v2/items/") && !path["/api/v2/items/".len()..].contains('/') => {
+            let id = &path["/api/v2/items/".len()..];
+            let song = id.starts_with("song");
+            let name = if song { "Song 1".to_owned() } else { title(id).unwrap_or_else(|| "Film".to_owned()) };
+            say(
+                request,
+                200,
+                &json!({"id": id, "libraryId": "1", "kind": if song { "track" } else { "movie" }, "title": name,
+                    "runtimeMs": 20_000, "addedAt": "2026-01-01T00:00:00Z",
+                    "progress": {"positionMs": 5_000, "watched": false}}),
+            );
+        }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => {
             // A made-up item whose id starts with "song" is music: no picture in it.
             let song = path["/api/v2/items/".len()..].starts_with("song");
@@ -951,7 +1032,11 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     {"index": 1, "codec": "made-up", "language": "de", "default": false, "forced": false}]}),
             )
         }
-        _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => reply(request, 204, "", Vec::new()),
+        _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => {
+            // What a device says it got to, kept for tests to look at.
+            let _ = body(&mut request, state);
+            reply(request, 204, "", Vec::new());
+        }
         _ if path.starts_with("/api/v2/playbacks/") => reply(request, 204, "", Vec::new()),
         _ if get && (path.starts_with("/api/items/") || path.starts_with("/api/channels/")) => {
             let picture = pattern(path, 480, if path.ends_with("poster") { 720 } else { 270 });
@@ -998,7 +1083,23 @@ fn section(path: &str) -> Option<Value> {
     Some(json!({"version": page["version"], "section": name, "items": items, "props": props}))
 }
 
-fn send_film(request: Request, film: &[u8]) {
+/// Reads in pieces of 16 KiB, with a wait before each when asked.
+struct Slow {
+    data: Cursor<Vec<u8>>,
+    wait: Duration,
+}
+
+impl Read for Slow {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        let room = out.len().min(16 * 1024);
+        if !self.wait.is_zero() {
+            std::thread::sleep(self.wait);
+        }
+        self.data.read(&mut out[..room])
+    }
+}
+
+fn send_film(request: Request, film: &[u8], throttle_ms: u64) {
     let asked = request.headers().iter().find(|h| h.field.equiv("Range")).and_then(|h| {
         let (start, end) = h.value.as_str().strip_prefix("bytes=")?.split_once('-')?;
         let end = end.parse().unwrap_or(film.len() - 1).min(film.len() - 1);
@@ -1010,13 +1111,83 @@ fn send_film(request: Request, film: &[u8]) {
             headers.push(header("Content-Range", &format!("bytes {start}-{end}/{}", film.len())));
             (206, &film[start..=end])
         }
+        Some((start, _)) if start == film.len() => {
+            headers.push(header("Content-Range", &format!("bytes */{}", film.len())));
+            (416, &film[..0])
+        }
         Some(_) => (416, &film[..0]),
         None => (200, film),
     };
-    let response = Response::new(StatusCode(status), headers, Cursor::new(part), Some(part.len()), None)
+    let body = Slow { data: Cursor::new(part.to_vec()), wait: Duration::from_millis(throttle_ms) };
+    let response = Response::new(StatusCode(status), headers, body, Some(part.len()), None)
         // Never in chunks: players want to know the length.
         .with_chunked_threshold(usize::MAX);
     let _ = request.respond(response);
+}
+
+/// The calls for keeping titles on a device, and what a profile may do.
+fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State, me: &str) {
+    let off = state.downloads_off.load(Ordering::Relaxed);
+    if path == "/api/v2/me/limits" {
+        let features = json!({"downloads": !off, "games": true, "sharing": true});
+        return say(request, 200, &json!({"features": features, "role": me}));
+    }
+    if state.no_offline.load(Ordering::Relaxed) {
+        return refuse(request, 501, "Keeping titles on a device isn't built yet.");
+    }
+    if off {
+        let problem = json!({"title": "Downloads are off", "status": 403, "code": "feature-off",
+            "detail": "Downloads are turned off for this profile."});
+        return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
+    }
+    let length = film.map_or(0, <[u8]>::len) as u64;
+    let secs = state.licence_secs.load(Ordering::Relaxed);
+    let ends = (secs > 0).then(|| {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs()) + secs
+    });
+    if path == "/api/v2/offline/renew" {
+        let asked = body(&mut request, state);
+        let taken = state.taken_back.lock().unwrap().clone();
+        let items: serde_json::Map<String, Value> = asked["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| (id.to_owned(), json!({"expiresAt": ends, "revoked": taken.iter().any(|taken| taken == id)})))
+            .collect();
+        return say(request, 200, &json!({"items": items}));
+    }
+    let Some(id) = path.strip_prefix("/api/v2/offline/items/") else {
+        return refuse(request, 404, "Not found.");
+    };
+    let song = id.starts_with("song");
+    match *request.method() {
+        Method::Get => {
+            let name = if song { "Song 1".to_owned() } else { title(id).unwrap_or_else(|| "Film".to_owned()) };
+            let size =
+                |label: &str, quality: &str, bytes: u64| json!({"quality": quality, "label": label, "bytes": bytes});
+            say(
+                request,
+                200,
+                &json!({"title": name, "kind": if song { "music" } else { "film" }, "runtimeMs": 20_000,
+                    "hasVideo": !song, "positionMs": 5_000, "expiresDays": (secs > 0).then(|| secs.div_ceil(86_400)),
+                    "options": [size("Original", "original", length), size("Smaller", "low", length / 2)]}),
+            );
+        }
+        Method::Post => {
+            let asked = body(&mut request, state);
+            let low = asked["quality"] == "low";
+            let bytes = if low { length / 2 } else { length };
+            let q = if low { "&q=low" } else { "" };
+            say(
+                request,
+                200,
+                &json!({"url": format!("/api/media/film.mp4?st={STREAM}{q}"), "bytes": bytes, "contentType": "video/mp4",
+                    "extension": "mp4", "expiresAt": ends}),
+            );
+        }
+        _ => refuse(request, 405, "Not that."),
+    }
 }
 
 /// A picture unlike the next one: two colours made from the address, in stripes.
