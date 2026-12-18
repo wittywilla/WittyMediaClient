@@ -283,10 +283,47 @@ impl Page {
             Direction::Right => screens::Towards::Right,
             Direction::Next | Direction::Previous => return None,
         };
+        let dock = self.sheet.borrow_dependent().dock.as_ref().filter(|dock| !dock.sheet);
+        if let Some(dock) = dock {
+            let id = |stop: &screens::Stop| part_id("dock/", stop.node, stop.part);
+            // In the dock: along it, or out of it, into the page.
+            if let Some(at) = dock.scene.stops.iter().position(|stop| id(stop) == from) {
+                let within =
+                    dock.scene.next(at, towards, &screens::View::default()).map(|next| id(&dock.scene.stops[next]));
+                return within.or_else(|| {
+                    let out = if dock.side { self.end(Direction::Left) } else { Direction::Up };
+                    let here = scene.node(from).map(|node| scene.on_screen(node).0)?;
+                    (direction == out).then(|| self.towards(scene, here, direction)).flatten()
+                });
+            }
+        }
         let laid = &self.sheet.borrow_dependent().scene;
-        let from = laid.stops.iter().position(|stop| part_id("", stop.node, stop.part) == from)?;
-        let next = &laid.stops[laid.next(from, towards, &self.view_of(scene))?];
-        Some(part_id("", next.node, next.part))
+        let page = laid
+            .stops
+            .iter()
+            .position(|stop| part_id("", stop.node, stop.part) == from)
+            .and_then(|from| laid.next(from, towards, &self.view_of(scene)))
+            .map(|next| part_id("", laid.stops[next].node, laid.stops[next].part));
+        // Past the page's last stop that way: into the dock, at the foot or at the side.
+        page.or_else(|| {
+            let dock = dock?;
+            let into = if dock.side { self.end(Direction::Right) } else { Direction::Down };
+            let here = scene.node(from).map(|node| scene.on_screen(node).0)?;
+            (direction == into)
+                .then(|| {
+                    nearest(scene, here, dock.scene.stops.iter().map(|stop| part_id("dock/", stop.node, stop.part)))
+                })
+                .flatten()
+        })
+    }
+
+    /// The way towards the end edge, as the language is read: right, or left from the right.
+    fn end(&self, towards_end_when_ltr: Direction) -> Direction {
+        match (self.space.right_to_left, towards_end_when_ltr) {
+            (true, Direction::Right) => Direction::Left,
+            (true, Direction::Left) => Direction::Right,
+            (_, direction) => direction,
+        }
     }
 
     /// Where focus goes coming into the page from a place outside it, `from` on the screen: the stop nearest that way.
@@ -591,6 +628,19 @@ fn part_id(prefix: &str, node: &str, part: &str) -> NodeId {
         true => NodeId::of(&format!("{prefix}{node}")),
         false => NodeId::of(&format!("{prefix}{node}#{part}")),
     }
+}
+
+/// Of some nodes, the one whose middle is nearest a place on the screen.
+fn nearest(scene: &Scene, from: Rect, among: impl Iterator<Item = NodeId>) -> Option<NodeId> {
+    let middle = |rect: Rect| (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    let (x, y) = middle(from);
+    among
+        .filter_map(|id| {
+            let at = middle(scene.on_screen(scene.node(id)?).0);
+            Some((id, (at.0 - x).powi(2) + (at.1 - y).powi(2)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(id, _)| id)
 }
 
 fn rect(from: screens::Rect) -> Rect {
