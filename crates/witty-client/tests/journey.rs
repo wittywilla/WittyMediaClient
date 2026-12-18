@@ -1929,9 +1929,14 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
     sam.app.wake(&mut Ask::default());
     assert!(sam.app.alarm().is_some(), "a show that plays has frames due");
 
-    // And when the player screen goes, nothing is left running.
+    // Back leaves the player for the page, and the music goes on in the bar over it: there the show isn't drawn.
     assert!(sam.app.event(Event::Back, &mut Ask::default()));
     sam.until("Home again", home);
+    sam.until("the bar", |scene| words(scene).contains(&"Stop"));
+    assert!(!visualizer(&sam.scene));
+    // And when it is stopped, nothing is left running.
+    sam.press("Stop");
+    sam.until("no bar", |scene| !words(scene).contains(&"Stop"));
     sam.app.wake(&mut Ask::default());
     assert!(sam.app.alarm().is_none(), "something still ticks after the music stopped");
     assert!(!visualizer(&sam.scene));
@@ -2338,4 +2343,265 @@ fn change_server_lets_go_of_the_address_from_the_form_and_from_the_profiles() {
     sam.press("Change server");
     assert!(asks_to_sign_in(&sam.scene));
     assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
+}
+
+
+// The play queue, against the made-up server's.
+
+/// How many titles the silent player was asked to open.
+fn opened(sam: &Person) -> usize {
+    sam.player.told().iter().filter(|told| told.starts_with("open ")).count()
+}
+
+/// The titles of the made-up server's queue for Sam, in order, and the one that plays.
+fn kept(sam: &Person) -> (Vec<String>, Option<String>) {
+    let queue = sam.server().queue(NAME);
+    let items = queue["items"].as_array().unwrap();
+    let title = |entry: &serde_json::Value| entry["title"].as_str().unwrap().to_owned();
+    let current = queue["current"].as_str().and_then(|id| items.iter().find(|entry| entry["entryId"] == id));
+    (items.iter().map(title).collect(), current.map(title))
+}
+
+/// The title that ended: the player says it has played to the end.
+fn ends(sam: &mut Person) {
+    sam.player.0.lock().unwrap().status.state = State::Ended;
+}
+
+fn at(sam: &mut Person, seconds: f64) {
+    sam.player.0.lock().unwrap().status.position = seconds;
+}
+
+/// Plays a made-up list of songs, from the one at `start`.
+fn plays_songs(sam: &mut Person, start: usize) {
+    let queue: Vec<String> = ["song-1-1", "song-1-2", "song-1-3"].iter().map(|id| (*id).to_owned()).collect();
+    let item = queue[start].clone();
+    sam.app.act(Action::Play { item, resume: false, queue }, &mut Ask::default());
+    sam.until("the player", |scene| words(scene).contains(&"Up next"));
+}
+
+/// Waits until the queue is on the server and the bar or the player shows it.
+fn queue_is(sam: &mut Person, what: &str, items: &[&str], current: &str) {
+    let (items, current) = (items.to_vec(), current.to_owned());
+    sam.waits_for(what, |sam| {
+        let (found, now) = kept(sam);
+        found == items && now.as_deref() == Some(current.as_str())
+    });
+}
+
+#[test]
+fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 1);
+    queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
+    assert_eq!(opened(&sam), 1);
+    // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
+    assert!(words(&sam.scene).contains(&"Song 1-2"));
+    assert!(words(&sam.scene).contains(&"Made-up Band"));
+    assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
+    all_reachable(&sam.scene);
+
+    // The title ends, and the server's next entry plays, with the entry it came from named.
+    ends(&mut sam);
+    sam.waits_for("the next title", |sam| opened(sam) == 2);
+    queue_is(&mut sam, "the next entry current", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-3");
+    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("POST /api/v2/queue/advance?")), "{:?}", sam.server().seen());
+
+    // At the end of the queue, nothing plays after it: the player stops.
+    ends(&mut sam);
+    sam.until("the end", |scene| !words(scene).contains(&"Previous") || scene.nodes.is_empty());
+    sam.waits_for("nothing more opened", |sam| opened(sam) == 2);
+    assert_eq!(kept(&sam).1.as_deref(), Some("Song 1-3"));
+}
+
+#[test]
+fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 1);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
+    sam.press("Up next");
+    // It is the first tab; the current row has no buttons, the others have them, and the ends have the right ones disabled.
+    assert!(!words(&sam.scene).contains(&"Nothing plays after this."));
+    let said = |scene: &Scene, label: &str| {
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).find(|access| access.label == label).cloned()
+    };
+    assert!(said(&sam.scene, "Now playing: Song 1-2, Made-up Band").is_some());
+    assert!(said(&sam.scene, "Play Song 1-1, Made-up Band").is_some());
+    assert!(said(&sam.scene, "Move Song 1-2, Made-up Band up").is_none());
+    assert!(said(&sam.scene, "Move Song 1-1, Made-up Band up").unwrap().disabled);
+    assert!(said(&sam.scene, "Move Song 1-3, Made-up Band down").unwrap().disabled);
+    assert!(said(&sam.scene, "Repeat: off").is_some());
+    all_reachable(&sam.scene);
+
+    // Moving down, then removing, then the repeat words.
+    sam.press("Move Song 1-1, Made-up Band down");
+    queue_is(&mut sam, "moved", &["Song 1-2", "Song 1-1", "Song 1-3"], "Song 1-2");
+    sam.until("the new order", |scene| {
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Move Song 1-1, Made-up Band up")
+    });
+    sam.press("Remove Song 1-3, Made-up Band");
+    queue_is(&mut sam, "removed", &["Song 1-2", "Song 1-1"], "Song 1-2");
+    sam.press("Repeat: off");
+    sam.waits_for("repeat all", |sam| sam.server().queue(NAME)["repeat"] == "all");
+    sam.until("the words", |scene| said(scene, "Repeat: all").is_some());
+    sam.press("Repeat: all");
+    sam.waits_for("repeat one", |sam| sam.server().queue(NAME)["repeat"] == "one");
+    // Pressing a row jumps to it, and plays it.
+    sam.press("Play Song 1-1, Made-up Band");
+    queue_is(&mut sam, "jumped", &["Song 1-2", "Song 1-1"], "Song 1-1");
+    sam.waits_for("it plays", |sam| opened(sam) == 2);
+}
+
+#[test]
+fn play_next_and_add_to_the_queue_put_a_title_after_this_one_or_last() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 0);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.app.act(Action::Command { op: "queue.next".into(), item: "song-2-1".into() }, &mut Ask::default());
+    queue_is(&mut sam, "played next", &["Song 1-1", "Song 2-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.app.act(Action::Command { op: "queue.add".into(), item: "song-2-2".into() }, &mut Ask::default());
+    queue_is(&mut sam, "added", &["Song 1-1", "Song 2-1", "Song 1-2", "Song 1-3", "Song 2-2"], "Song 1-1");
+    // Two changes in a row each go at the version the one before made, with no stale answer between them.
+    sam.app.act(Action::Command { op: "queue.add".into(), item: "song-2-3".into() }, &mut Ask::default());
+    sam.app.act(Action::Command { op: "queue.add".into(), item: "song-3-1".into() }, &mut Ask::default());
+    sam.waits_for("both added", |sam| kept(sam).0.len() == 7);
+    assert!(!sam.server().seen().iter().any(|seen| seen.contains("412")));
+}
+
+#[test]
+fn previous_goes_back_an_entry_in_the_first_seconds_and_restarts_after_that() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 1);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
+    // Well into the title: it starts again, and the queue stays.
+    at(&mut sam, 10.0);
+    sam.app.wake(&mut Ask::default());
+    sam.press("Previous");
+    assert!(sam.player.told().iter().any(|told| told.starts_with("seek")), "{:?}", sam.player.told());
+    assert_eq!(kept(&sam).1.as_deref(), Some("Song 1-2"));
+    // In the first three seconds: back an entry.
+    at(&mut sam, 1.5);
+    sam.press("Previous");
+    queue_is(&mut sam, "back an entry", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.waits_for("it plays", |sam| opened(sam) == 2);
+}
+
+#[test]
+fn two_players_of_one_sign_in_at_the_end_of_a_title_move_the_queue_on_once() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 0);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    // The other player gets there first.
+    sam.server().advance_from_elsewhere(NAME);
+    queue_is(&mut sam, "moved by the other", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
+    // This one's title ends, and it says which entry it came from: the queue isn't moved a second time.
+    ends(&mut sam);
+    sam.until("it stops", |scene| !words(scene).contains(&"Previous"));
+    assert_eq!(kept(&sam).1.as_deref(), Some("Song 1-2"));
+    assert_eq!(opened(&sam), 1);
+}
+
+#[test]
+fn a_stale_queue_is_redrawn_and_the_edit_goes_again_when_it_still_applies() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 0);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.press("Up next");
+    // Another screen of this sign-in changed the queue; its event hasn't been heard yet when this one edits.
+    sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
+    sam.server().add_from_elsewhere(NAME, "song-4-1", false);
+    sam.press("Remove Song 1-3, Made-up Band");
+    queue_is(&mut sam, "removed on the fresh queue", &["Song 1-1", "Song 1-2", "Song 4-1"], "Song 1-1");
+    // The redrawn list has the other screen's title too.
+    sam.until("the new title", |scene| {
+        scene.nodes.iter().filter_map(|node| node.access.as_ref()).any(|a| a.label == "Play Song 4-1, Made-up Band")
+    });
+}
+
+#[test]
+fn an_edit_of_an_entry_that_is_gone_says_so() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 0);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.press("Up next");
+    // The other screen removes the entry this one is about to move.
+    let queue = sam.server().queue(NAME);
+    let gone = queue["items"][2]["entryId"].as_str().unwrap().to_owned();
+    sam.server().remove_from_elsewhere(NAME, &gone);
+    sam.press("Move Song 1-3, Made-up Band up");
+    sam.until("the note", |scene| words(scene).iter().any(|text| text.contains("changed")));
+    assert_eq!(kept(&sam).0, ["Song 1-1", "Song 1-2"]);
+}
+
+#[test]
+fn a_film_with_a_next_episode_counts_down_and_cancel_stops_it_going_on() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.app.act(Action::Play { item: "ep-1".into(), resume: false, queue: Vec::new() }, &mut Ask::default());
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    // Near the end: the card names what comes next, with the seconds, and can be held or taken at once.
+    at(&mut sam, 14.0);
+    sam.until("the card", |scene| words(scene).iter().any(|text| text.starts_with("Next: Episode 2")));
+    sam.until("the buttons", |scene| words(scene).contains(&"Cancel"));
+    sam.press("Cancel");
+    sam.until("no card", |scene| !words(scene).contains(&"Cancel"));
+    ends(&mut sam);
+    sam.until("it stopped", |scene| !scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    assert_eq!(opened(&sam), 1);
+
+    // Again, and this time it is played now.
+    sam.app.act(Action::Play { item: "ep-1".into(), resume: false, queue: Vec::new() }, &mut Ask::default());
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    at(&mut sam, 14.0);
+    sam.until("the card", |scene| words(scene).contains(&"Play now"));
+    sam.press("Play now");
+    sam.waits_for("the next episode", |sam| opened(sam) == 3);
+}
+
+#[test]
+fn another_device_with_a_queue_is_offered_and_taken_over() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().other_device(NAME, "Made-up Kitchen Speaker", &["song-5-1", "song-5-2"], 1);
+    sam.signs_in();
+    sam.until("the offer", |scene| words(scene).iter().any(|text| text.starts_with("Continue from Made-up Kitchen Speaker")));
+    assert!(words(&sam.scene).contains(&"Song 5-2"));
+    sam.press("Continue from Made-up Kitchen Speaker");
+    sam.until("the player", |scene| words(scene).contains(&"Up next"));
+    assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
+    assert_eq!(kept(&sam).1.as_deref(), Some("Song 5-2"));
+    assert_eq!(opened(&sam), 1);
+}
+
+#[test]
+fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    plays_songs(&mut sam, 0);
+    queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
+    sam.waits_for("connected", |sam| !sam.server().resumed().is_empty());
+    let gets = |sam: &Person| sam.asked("GET /api/v2/queue");
+    sam.server().add_from_elsewhere(NAME, "song-4-1", false);
+    sam.waits_for("asked", |sam| kept(sam).0.len() == 4 && gets(sam) >= 2);
+    let before = gets(&sam);
+    // An event for a version already known asks for nothing.
+    sam.server().send_queue_event("1");
+    std::thread::sleep(Duration::from_millis(300));
+    sam.app.wake(&mut Ask::default());
+    assert_eq!(gets(&sam), before);
 }

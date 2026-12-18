@@ -352,6 +352,22 @@ impl Mock {
         self.state.send_with("queue", &version.to_string());
     }
 
+    /// Takes an entry out of an account's queue as another screen of the same sign-in would, and tells the streams.
+    pub fn remove_from_elsewhere(&self, who: &str, entry: &str) {
+        let token = account(who).map_or(TOKEN, |(token, _)| token);
+        let version = {
+            let mut queues = self.state.queues.lock().unwrap();
+            queues.remove_elsewhere(token, who, entry);
+            queues.of(token, who)["version"].as_i64().unwrap_or(0)
+        };
+        self.state.send_with("queue", &version.to_string());
+    }
+
+    /// Says a version of the queue changed, with nothing having changed.
+    pub fn send_queue_event(&self, version: &str) {
+        self.state.send_with("queue", version);
+    }
+
     /// Goes to the queue's next entry as a second player of the same sign-in would when its title ends.
     pub fn advance_from_elsewhere(&self, who: &str) {
         let token = account(who).map_or(TOKEN, |(token, _)| token);

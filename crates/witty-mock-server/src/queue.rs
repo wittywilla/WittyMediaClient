@@ -402,6 +402,21 @@ impl Queues {
         self.elsewhere(session, account, |queue| queue.add(&items, next));
     }
 
+    /// An entry taken out as another screen of the same sign-in would.
+    pub fn remove_elsewhere(&mut self, session: &str, account: &str, entry: &str) {
+        let entry = entry.to_owned();
+        self.elsewhere(session, account, |queue| {
+            let id = number(&entry)?;
+            let at = queue.index_of(id).ok_or_else(|| refused(404, "not_found", "There is no such entry."))?;
+            queue.entries.remove(at);
+            if queue.current == Some(id) {
+                queue.current = queue.entries.get(at).map(|entry| entry.id);
+            }
+            queue.settle();
+            Ok(())
+        });
+    }
+
     /// The next entry, as a second player of the same sign-in would ask for it when its title ends.
     pub fn advance_elsewhere(&mut self, session: &str, account: &str) {
         let from = self.ensure(session, account).queue.current_entry();
