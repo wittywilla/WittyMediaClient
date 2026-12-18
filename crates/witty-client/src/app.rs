@@ -758,6 +758,12 @@ impl Client {
             film.show_controls();
             return true;
         }
+        // What is being picked closes first.
+        if let Screen::Settings(form) = &mut self.screen
+            && form.pick.take().is_some()
+        {
+            return true;
+        }
         match &self.screen {
             Screen::Player(_) => {
                 self.save();
@@ -765,10 +771,6 @@ impl Client {
                     player.stop();
                 }
                 self.end();
-            }
-            Screen::Settings(form) if form.pick.is_some() => {
-                form.pick = None;
-                return true;
             }
             Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) | Screen::Settings(_) => {}
             // Back to the first step, with what was typed kept.
@@ -1558,7 +1560,11 @@ impl App for Client {
                     let offset = before.scrollers.first().map(|list| list.offset);
                     match &mut form.pick {
                         None if !std::mem::take(&mut form.fresh) => form.scrolled = offset,
-                        Some(Pick::Folder(pick)) if !std::mem::take(&mut pick.fresh) => pick.scrolled = offset,
+                        Some(Pick::Folder(pick)) => {
+                            if !std::mem::take(&mut pick.fresh) {
+                                pick.scrolled = offset;
+                            }
+                        }
                         _ => {}
                     }
                 }

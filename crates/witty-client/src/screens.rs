@@ -1372,9 +1372,9 @@ pub fn pick_colour(
     let words = format!("Colour for {}", pick.label);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
-    scene
-        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style })
-        .access = Some(Access::new(Role::Heading, words));
+    let paint = Paint::Text { text: words.clone(), style };
+    scene.push("modform/title", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Heading, words));
     y += height + size * 0.8;
 
     // Four across and four down, as big as the room allows and no bigger than a thumb needs.
@@ -1462,9 +1462,9 @@ pub fn pick_folder(
     let words = format!("Folder for {}", pick.label);
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(&words, &style, width).height;
-    scene
-        .push("modform/title", Rect::new(x, y, width, height), None, Paint::Text { text: words.clone(), style })
-        .access = Some(Access::new(Role::Heading, words));
+    let paint = Paint::Text { text: words.clone(), style };
+    scene.push("modform/title", Rect::new(x, y, width, height), None, paint).access =
+        Some(Access::new(Role::Heading, words));
     y += height + size * 0.6;
 
     let here = if pick.path.is_empty() { "The server's places".to_owned() } else { pick.path.clone() };
