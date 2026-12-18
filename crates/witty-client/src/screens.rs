@@ -839,7 +839,6 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // Each is drawn in the order they are reached: Previous, Play, Next, then the steps.
     let mut at = left;
     let mut buttons = Vec::new();
-    let play_rect;
     if queued {
         buttons.push(Pill {
             off: false,
@@ -853,7 +852,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             focus: focus(4, Some("player/row")),
         });
     }
-    play_rect = cell(&mut at, play_w, main_y, (tall, gap));
+    let play_rect = cell(&mut at, play_w, main_y, (tall, gap));
     buttons.push(Pill {
         off: false,
         key: PLAY_PAUSE,
