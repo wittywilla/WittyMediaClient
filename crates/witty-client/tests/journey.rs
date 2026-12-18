@@ -1406,20 +1406,17 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         sam.signs_in_as(NAME);
         sam.until("the menu", |scene| words(scene).contains(&"Films"));
         sam.settles();
-        let (settings, look_button) = (sam.rect_of("Settings"), sam.rect_of("Look"));
-        let (Some(first), Some(second)) = (
-            // The menu has a Settings of its own, which is the one the page's dock isn't.
-            sam.scene
-                .nodes
-                .iter()
-                .filter(|node| node.access.as_ref().is_some_and(|a| a.label == "Settings"))
-                .map(|node| sam.scene.on_screen(node).0)
-                .max_by(|a, b| a.x.total_cmp(&b.x)),
-            look_button,
-        ) else {
+        // The menu has a Settings of its own: the dock's is the one at the end edge.
+        let first = sam
+            .scene
+            .nodes
+            .iter()
+            .filter(|node| node.access.as_ref().is_some_and(|a| a.label == "Settings"))
+            .map(|node| sam.scene.on_screen(node).0)
+            .max_by(|a, b| a.x.total_cmp(&b.x));
+        let (Some(first), Some(second)) = (first, sam.rect_of("Look")) else {
             panic!("{look}: no dock among {:?}", words(&sam.scene));
         };
-        let _ = settings;
         // A column: one under the other, as wide as each other, with its right edge at the screen's.
         assert!(second.y > first.y && (second.x - first.x).abs() < 1.0, "{look}: {first:?} then {second:?}");
         assert!(
@@ -1439,11 +1436,10 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         }
         // Keys reach both buttons, and a screen reader names them.
         let reached = sam.reachable();
-        for label in ["Look"] {
-            let id = sam.scene.nodes.iter().find(|n| n.access.as_ref().is_some_and(|a| a.label == label)).unwrap();
-            assert_eq!(id.access.as_ref().unwrap().role, Role::Button, "{look}");
-            assert!(reached.contains(&id.id), "{look}: the keys can't reach {label}");
-        }
+        let look_button =
+            sam.scene.nodes.iter().find(|n| n.access.as_ref().is_some_and(|a| a.label == "Look")).unwrap();
+        assert_eq!(look_button.access.as_ref().unwrap().role, Role::Button, "{look}");
+        assert!(reached.contains(&look_button.id), "{look}: the keys can't reach the dock");
     }
 }
 
