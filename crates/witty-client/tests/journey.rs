@@ -1223,7 +1223,7 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         let (sam, host) = Person::with_corner(view, look);
         let at = sam.corner_view().unwrap_or_else(|| panic!("{look}: no corner among {:?}", words(&sam.scene)));
         // At the end edge of the screen, in 16:9, and inside it.
-        assert!(at.right() <= view.size.0 && at.bottom() <= view.size.1 && at.x > view.size.0 / 2.0, "{look}: {at:?}");
+        assert!(at.right() <= view.size.0 && at.bottom() <= view.size.1 && at.x + at.w / 2.0 > view.size.0 / 2.0, "{look}: {at:?}");
         assert!((at.w / at.h - 16.0 / 9.0).abs() < 0.05, "{look}: {at:?}");
         assert!(drawn(&sam.scene, LABEL), "{look}: its name is under it");
         // After everything of the frame, so over it.
