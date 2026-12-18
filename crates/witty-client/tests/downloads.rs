@@ -247,7 +247,8 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
     assert!(drawn(&sam.scene, "What is kept on this device is below."), "{:?}", words(&sam.scene));
     assert!(!has(&sam.scene, "Back"), "there's nowhere to go back to");
     sam.press("Play Film 1");
-    sam.until("the player", |scene| has(scene, "Pause") || has(scene, "Play"));
+    // The player reads its place once a second.
+    sam.until("the place", |scene| drawn(scene, "0:13"));
     let told = sam.player.told();
     assert!(told.iter().any(|said| said.starts_with("open file://") && said.contains(".mp4")), "{told:?}");
     // Where it was left starts from where the server said it was, and what is played goes on from there.
@@ -326,9 +327,12 @@ fn a_profile_that_may_not_keep_downloads_is_told_and_a_server_with_one_size_does
     sam.signs_in();
     // A server that can only give the title as it is has no choice to make.
     sam.mock().no_offline(true);
-    sam.keeps_a_film();
+    sam.go("/item/101");
+    sam.until("the title's page", |scene| has(scene, "Download"));
+    sam.press_exactly("Download");
+    sam.until("the list", |scene| has(scene, "Film 1, "));
     sam.until_kept();
-    sam.go("native:downloads");
+    assert!(has(&sam.scene, "Film 1, 300 KB"), "{:?}", words(&sam.scene));
     sam.back();
     sam.mock().no_offline(false);
     sam.mock().downloads_off(true);

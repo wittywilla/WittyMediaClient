@@ -451,6 +451,88 @@ these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the
   reach the painted scene; the right-to-left mirror; a 501 leaves the page the whole screen; a change of look redraws.
   **Not tried on a real server or on any device's screen reader.**
 
+### Downloads and offline
+
+**What today's apps had.** Nothing offline. Their "downloads" were the server's web pages handing a file to the system's
+download manager (Android `DownloadManager`, Apple `WKDownload` into Files, the desktop shell's `will-download`), and
+there was no queue, no size to choose and no playing without the server. The rows are in
+[PARITY.md](PARITY.md#downloads-and-offline). The Rust client keeps the useful part of each and does more: a title is
+kept **inside the app**, and plays with no server.
+
+**What the person sees.** A *Download* button on a title's page (the server's `download` button of `DetailHeader`: the
+page says which titles have it, and `witty-page` turns the `native` action into `native:download/<item>`). It opens the
+choice of a size (skipped when there's only one), then the **Downloads** list: room used and free on the device, and for
+each title its progress, with Pause, Resume, Cancel, Play and Delete. The list opens from a menu entry that is a `native`
+screen `downloads` (or the route `/downloads`), on every device including televisions: it is the server's menu that
+carries the entry, as it does Profiles. Everything on both screens is the app's own pieces, the same on every system,
+reachable by keys, remote, touch and pointer, and named for a screen reader (a button says what it does to which title:
+"Pause Film 1"; progress is a `Progress` with a percentage).
+
+**Where it lives.** `crates/witty-client/src/downloads/` (`mod.rs` the queue, `store.rs` what is kept, `transfer.rs` one
+file, `remote.rs` what is asked of the server, `screen.rs` the two screens) and `app/keeping.rs`, which is how the app
+puts it to use. Files are in `downloads/` inside the app's own data folder (`here.rs`'s sibling `keep::folder()`; the
+app's private folder on Android), named by a hash of the server, account and title and never by the server, beside an
+`index.json` (0600) that says what each is. Nothing is written in the person's own folders: that is a change from the
+Apple app's "visible in Files", made so that one profile's downloads can't be reached through another's and so that
+deleting is the app's to do.
+
+**Low-end.** One transfer at a time, on a thread that exists only while there is something to fetch: an idle app has no
+thread and no timer for downloads (tested: the thread has ended when the last title is kept, and none starts with no
+server). A transfer holds one 64 KiB buffer and appends to `<file>.part`, so memory doesn't grow with the file's size. The
+window is woken at most four times a second, and only while the list is showing. The index is written when something's
+state changes, never per chunk: how much is there is the part file's length, so a stop of any kind (pause, a cut, the
+app closing, a crash) goes on from where it was with a `Range` request. A server that ignores ranges (answers 200) is
+started again from nothing, a `416` for a file that is whole counts as done, and a file whose length changed on the server
+starts over. A cut connection is asked again three times (2, 5 and 10 seconds), then says why and offers Resume.
+
+**What the server is asked.** The pinned `witty-client-api` has no call for keeping a title on a device, and its
+`POST /items/{id}/download` is the administrators' "keep a podcast episode on the server". What it has is used:
+`get_item` (the title's words and where this account got to), `start_playback` (the file as it is, when its method is
+direct), `stop_playback` and `save_progress`. For sizes and licences the client writes the four calls below by hand
+(`downloads/remote.rs`, the same way as the module settings), and the made-up server answers them. **For core to
+add:**
+
+- `GET /api/v2/offline/items/{id}`: `{title, kind, runtimeMs, hasVideo, positionMs, expiresDays?, options: [{quality, label, bytes?}]}`. 403 `feature-off` for a profile with downloads off. A 404 or 501 means the server has none, and the client offers the title as it is (one size, from the generated calls).
+- `POST /api/v2/offline/items/{id}` with `{quality}`: `{url, bytes?, contentType?, extension?, expiresAt?}`. `url` is a file address for one reading in pieces (`Range`, a length, a stream token like playback's), on the signed-in server. It's asked for again at each resume, as a token ends. A server must be able to make the smaller sizes: a download can't be an HLS stream.
+- `POST /api/v2/offline/renew` with `{items: [item ids]}`: `{items: {id: {expiresAt?, revoked}}}`. `revoked` means the account may no longer keep it (a new limit, or the title is gone): the client deletes the copy.
+- `GET /api/v2/me/limits` is generated as an untyped object: the client reads `features.downloads` from it.
+
+**Licences, kids, and who sees what.** A copy has the end the server gave (`expiresAt`, or `expiresDays` from when it was
+asked for) and says "Expires in N days"; after it, the copy stays listed as Expired, can only be deleted, and isn't
+played. The app asks about every copy it holds whenever it signs in (which is also on every start with a server and every
+"Try again"), so a new end or a taking back arrives then. Downloads belong to a server and an account: another profile of
+the device sees none of them and can't play them, and signing out keeps them. A profile whose downloads are turned off
+(`features.downloads`, kept per account so it holds offline too) sees "Downloads are turned off for this profile.", can't
+add or play any, and gets them back if the server turns them on. Forgetting a server (Change server on the sign-in form)
+deletes everything kept from it. **Not done:** screen-time rules and age limits that change while the device is away
+can't be applied before the next sign-in; the next `renew` is what removes a title a profile may no longer have.
+
+**Playing a copy.** `file://` address through the same `Player::open` as a stream (mpv, AVPlayer and Android's player all take it), from where this device left it (the server's place at the time it was kept, then its own),
+and from the start when it was left past 92%. Where it gets to is kept in the index at once and sent with `save_progress`
+when the server is there: at once if signed in, else at the next sign-in (the list says "Place not sent yet" until then).
+Its own place wins over the server's: this device is the one that was playing. Back from a copy returns to the list. The
+visualizer isn't drawn for downloaded music (the module's files and the reader that follows the sound come from the
+server).
+
+**Starting with no server.** A kept sign-in whose check fails for any reason but "the sign-in is over" opens the
+Downloads list instead of a connection error, with the server's words, **Try again** and **Sign in**; the app asks again
+by itself every 30 seconds while that list is the screen (and only then: no timer elsewhere). When the server answers, the
+app goes to Home as after any sign-in; if a copy is playing it waits. Back on this list leaves the app: there is nothing
+to go back to. With nothing kept it says so and offers the same two buttons.
+
+**Tested** (`downloads::tests`, against the made-up server over real sockets, and `tests/downloads.rs` through the whole app):
+a title coming whole into a file of the app's own and still there after a restart; a smaller size; pause stopping part
+way and resume asking for the rest with a `Range`; cancel and delete leaving only the index; a server with none of the
+calls offering the title as it is, and refusing a smaller size in words; ends of licences, a taking back, downloads turned
+off, account separation, forgetting a server, room (`There isn't room for it`), no thread with no server or when done; and,
+through the app, asking from a title's page, the sizes, the list, playing a copy with the server gone, the place sent when
+it comes back, the menu entry, and every control named and reachable. **Not tried:** a real server (it has none of the calls
+above), a real player (the tests' plays nothing), a device's own storage folders and free-space calls (`statvfs`,
+`GetDiskFreeSpaceExW` compile on Linux and Windows in CI, **not yet on Apple or Android targets**), and downloads running
+while the app is in the background (there is no background service: a transfer goes on while the app is running, and on a
+phone the system may stop it, and it goes on from where it was at the next start). Not built: pictures in the list, a
+notification when a title is done.
+
 ## Accessibility
 
 The scene has a role, a name, a value and an order for everything that can be used, and the shell turns it into an
@@ -768,6 +850,7 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Two-factor sign-in | An account that wants a code answers the password with 401 `code_needed`. The app then shows a second step, "Enter the six digits from your authenticator app, or a recovery code", and sends the credentials again with `code`. 403 `code_wrong` says the code was wrong or had already been used, and the same step is shown empty to try again; Cancel goes back to the form with the address and name kept. The password stays in memory only until the sign-in completes or is left. The kept sign-in works afterwards, with no code. The client doesn't use `ProfileSwitch`, so there's nothing to do there. Tested against the made-up server (Robin, code `123456`, recovery code `made-up-recovery`, which works once). **Not tried on a real server** |
 | Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
 | The frame | The main menu and the regions around a page are drawn by WittyScreens' `Frame` from the server's `renderMenu` and the server's coloured name: see [The frame](#the-frame). Tested against the made-up server; the iPhone and Apple TV simulators were run against it. **Not tried on a real server, an Android device or a real Apple TV.** The server's own picture for the badge and a gradient's angle aren't drawn: asked of WittyScreens |
+| Downloads and offline | A title is kept on the device at a size the server offers, with a queue, progress, pause, resume, cancel, delete, room used and free, expiry and taking back, and plays through the ordinary player with no server; where it was left is sent when the server is back; with no server the app starts on the list: see [Downloads and offline](#downloads-and-offline). Tested against the made-up server. **The server has none of the calls it needs yet, and nothing was tried on a real server or a device's storage** |
 | Not started | The server's theme, arranging the main menu, pages that open as a layer, the app's own screens for routes such as settings |
 | Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles are headings and cards list items, from WittyScreens 7a24d53 |
 | System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)) and reach WittyScreens' window, so pages and the frame follow them; the app's own screens follow the text size only. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates, so reduce motion has nothing to stop |
