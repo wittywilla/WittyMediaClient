@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
-use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Profile, Track};
+use witty_client_api::types::{FolderListing, FormFactor, Pairing, PersonalFor, Playback, Profile, Track};
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
@@ -96,7 +96,7 @@ enum Done {
     /// A value was kept by the server.
     SettingKept(String, Result<(), String>),
     /// What is in a folder of the server's computer.
-    Folders(String, Result<Listing, String>),
+    Folders(String, Result<FolderListing, String>),
     Saved,
 }
 

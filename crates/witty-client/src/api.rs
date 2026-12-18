@@ -11,8 +11,9 @@ use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    Credentials, FormFactor, GetPagePersonalQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor,
-    Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput, ResetPagePersonalQuery, Role,
+    Credentials, FolderListing, FormFactor, GetPagePersonalQuery, ListFolderQuery, NewPairing, Pairing, PairingClaim,
+    PersonalChange, PersonalFor, Playback, PlaybackRequest, Problem, Profile, ProfileSwitch, ProgressInput,
+    ResetPagePersonalQuery, Role,
     SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
@@ -459,13 +460,10 @@ impl Api {
         self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
     }
 
-    /// The folders in a folder on the server's computer, for an administrator picking one. Nothing: its places.
-    pub fn folders(&self, path: &str) -> Result<Listing, String> {
-        let bytes = self.read(&format!("/api/v2/fs?path={}", encode(path)))?;
-        serde_json::from_slice::<Listing>(&bytes).map_err(|error| {
-            log::warn!("A folder that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
+    /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
+    pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
+        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()) };
+        self.call(async |client| client.list_folder(&query).await)
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.
@@ -498,47 +496,6 @@ pub struct Loaded {
     pub page: witty_screens::SettingsPage,
     #[serde(default)]
     pub values: serde_json::Map<String, serde_json::Value>,
-}
-
-/// What is in one folder of the server's computer.
-#[derive(serde::Deserialize, Default, Debug, PartialEq)]
-pub struct Listing {
-    #[serde(default)]
-    pub path: String,
-    #[serde(default)]
-    pub parent: Option<String>,
-    #[serde(default)]
-    entries: Vec<Entry>,
-    /// Where to start from, when no folder was asked for.
-    #[serde(default)]
-    places: Vec<Entry>,
-}
-
-#[derive(serde::Deserialize, Debug, PartialEq)]
-struct Entry {
-    name: String,
-    path: String,
-    #[serde(default = "folder_by_default")]
-    dir: bool,
-}
-
-fn folder_by_default() -> bool {
-    true
-}
-
-impl Listing {
-    /// The folders, by name and whole path. Files aren't offered.
-    pub fn folders(&self) -> Vec<(String, String)> {
-        let mut folders: Vec<_> = self
-            .entries
-            .iter()
-            .chain(&self.places)
-            .filter(|entry| entry.dir)
-            .map(|entry| (entry.name.clone(), entry.path.clone()))
-            .collect();
-        folders.sort_by_key(|(name, _)| name.to_lowercase());
-        folders
-    }
 }
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.

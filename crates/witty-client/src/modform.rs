@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
+use witty_client_api::types::FolderListing;
 use witty_screens::{SettingRow, SettingsPage, check_setting};
 
-use crate::api::Listing;
 use crate::here::Here;
 
 /// Colours to pick from, by name. Sixteen make a grid of four across and four down.
@@ -100,6 +100,8 @@ pub struct FolderPick {
     pub parent: Option<String>,
     /// Name and whole path of each folder in it.
     pub folders: Vec<(String, String)>,
+    /// The folder has more than the list holds, so what is shown is cut off.
+    pub more: bool,
     /// What was asked for hasn't come.
     pub loading: bool,
     pub note: Option<String>,
@@ -110,7 +112,7 @@ pub struct FolderPick {
 
 impl FolderPick {
     /// What the server answered for the folder asked for.
-    pub fn listed(&mut self, asked: &str, answer: Result<Listing, String>) {
+    pub fn listed(&mut self, asked: &str, answer: Result<FolderListing, String>) {
         if asked != self.path {
             return;
         }
@@ -118,7 +120,14 @@ impl FolderPick {
         match answer {
             Ok(listing) => {
                 self.parent = listing.parent.clone();
-                self.folders = listing.folders();
+                // With no folder asked for there are only places, and they are the list. Otherwise only folders are
+                // offered, in the order the server gave: folders first, by name.
+                self.folders = if listing.path.is_empty() {
+                    listing.places.iter().map(|place| (place.name.clone(), place.path.clone())).collect()
+                } else {
+                    listing.entries.iter().filter(|entry| entry.dir).map(|e| (e.name.clone(), e.path.clone())).collect()
+                };
+                self.more = listing.more == Some(true);
                 self.note = None;
                 self.scrolled = None;
                 self.fresh = true;
@@ -129,8 +138,11 @@ impl FolderPick {
 
     /// Goes to a folder, which has to be asked for.
     pub fn go(&mut self, path: &str) {
+        // Down into a folder, the way back is the one it was in; if it can't be listed, that still holds.
+        self.parent = path.starts_with(&self.path).then(|| self.path.clone());
         self.path = path.to_owned();
         self.loading = true;
+        self.more = false;
         self.note = None;
     }
 }
@@ -360,6 +372,7 @@ impl Form {
                         path,
                         parent: None,
                         folders: Vec::new(),
+                        more: false,
                         loading: true,
                         note: None,
                         scrolled: None,

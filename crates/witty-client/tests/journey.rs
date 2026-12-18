@@ -1737,6 +1737,7 @@ fn erase_all(person: &mut Person, label: &str) {
 #[test]
 fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangement() {
     mock_only!();
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     customising(&mut sam);
@@ -1766,6 +1767,7 @@ fn a_page_preset_that_suits_the_page_is_offered_and_applied_like_a_hand_arrangem
 
 #[test]
 fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
+    mock_only!();
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
@@ -1805,6 +1807,7 @@ fn a_colour_row_is_picked_from_swatches_or_typed_and_kept_by_the_server() {
 
 #[test]
 fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folders() {
+    mock_only!();
     mock_only!();
     let mut kim = Person::new();
     kim.signs_in_as(ADULT);
@@ -1857,6 +1860,7 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
 #[test]
 fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
     mock_only!();
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     opens_settings(&mut sam);
@@ -1876,6 +1880,7 @@ fn a_secret_is_only_said_to_be_set_and_only_sent_when_a_new_one_is_typed() {
 
 #[test]
 fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
+    mock_only!();
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
@@ -1909,6 +1914,62 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     opens_settings(&mut sam);
     assert!(words(&sam.scene).contains(&"Rows on this screen: 7"));
     assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
+}
+
+#[test]
+fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_when_a_list_is_cut_off() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    opens_settings(&mut sam);
+    sam.press("Choose Keep recordings in");
+    sam.until("the places", |scene| words(scene).contains(&"Open Media"));
+    // Places are the starting list, in the server's order.
+    let places: Vec<_> = words(&sam.scene).into_iter().filter(|said| said.starts_with("Open ")).collect();
+    assert_eq!(places, ["Open Media", "Open Home", "Open Disk"]);
+    assert!(!words(&sam.scene).contains(&"Up one folder"));
+    sam.press("Open Media");
+    sam.until("what is in it", |scene| words(scene).contains(&"Open Locked"));
+    // Folders first, by name, and no files.
+    let folders: Vec<_> = words(&sam.scene).into_iter().filter(|said| said.starts_with("Open ")).collect();
+    assert_eq!(folders, ["Open Home movies", "Open Gone", "Open Huge", "Open Locked", "Open Recordings"]);
+
+    sam.press("Open Locked");
+    sam.until("the server's words", |scene| words(scene).contains(&"The server isn't allowed to open this folder."));
+    // Back up from where nothing could be listed.
+    sam.press("Cancel");
+    sam.press("Choose Keep recordings in");
+    sam.until("the places", |scene| words(scene).contains(&"Open Media"));
+    sam.press("Open Media");
+    sam.until("what is in it", |scene| words(scene).contains(&"Open Gone"));
+    sam.press("Open Gone");
+    sam.until("the server's words", |scene| words(scene).contains(&"That folder can't be found."));
+    sam.press("Up one folder");
+    sam.until("the folder above", |scene| {
+        let said = words(scene);
+        said.contains(&"Looking in /srv/media")
+            && said.contains(&"Open Huge")
+            && !said.iter().any(|word| word.starts_with("Loading"))
+    });
+    sam.press("Open Huge");
+    sam.until("a cut off list", |scene| {
+        words(scene).contains(&"This folder has more than the list holds, so some of it isn't shown.")
+    });
+
+    // The server says what is wrong with a path that isn't a whole path or isn't a folder.
+    let server = sam.server().url();
+    let (_, signed) = call(
+        &server,
+        "POST",
+        "/api/v2/sessions",
+        None,
+        Some(serde_json::json!({"name": NAME, "password": PASSWORD, "device": "a test"})),
+    );
+    let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
+    for (path, status) in [("media", 400), ("/srv/media/notes.txt", 400), ("/nowhere", 404), ("/srv/media/locked", 403)]
+    {
+        assert_eq!(call(&server, "GET", &format!("/api/v2/fs?path={path}"), Some(&token), None).0, status, "{path}");
+    }
 }
 
 #[test]
