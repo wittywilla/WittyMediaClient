@@ -825,7 +825,11 @@ fn objects<'a>(props: &'a Props, key: &str) -> impl Iterator<Item = &'a Props> {
 fn action(from: &witty_screens::Action) -> Option<Action> {
     Some(match from.kind.as_str() {
         "navigate" => Action::Navigate(from.to.clone()),
-        "play" => Action::Play { item: from.item.clone(), resume: from.params.flag("resume", false) },
+        "play" => Action::Play {
+            item: from.item.clone(),
+            resume: from.params.flag("resume", false),
+            queue: from.params.array("queue").iter().filter_map(|id| id.as_str().map(str::to_owned)).collect(),
+        },
         "back" => Action::Back,
         "command" => Action::Command { op: from.op.clone(), item: from.item.clone() },
         "native" => Action::Navigate(format!("native:{}", from.to)),
