@@ -13,7 +13,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, column, numbered, sample, typed};
-use crate::settings::{Act, Chip, Field, Item, Letter, Note, Page, Tone};
+use crate::settings::{Chip, Field, Item, Letter, Note, Page, Tone};
 
 /// What a button or line is named, with its place among the page's.
 pub const ACT: &str = "pref/";
