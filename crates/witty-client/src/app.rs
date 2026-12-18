@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
-use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Track};
+use witty_client_api::types::{FormFactor, Pairing, PersonalFor, Playback, Profile, Track};
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
@@ -18,7 +18,7 @@ use witty_visualizer::core::settings::Settings;
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Window};
+use crate::api::{Api, Listing, Loaded, PlaybackExtra, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::corner::{self, CornerView, ViewHost};
 use crate::customise::{Customise, Density, Size};
@@ -30,9 +30,9 @@ use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
 use crate::router;
 use crate::screens::{
-    self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
-    PAIR, PIN, PLAY_PAUSE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET, SIZES, Tab, UNDO, UP,
-    VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+    self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, FOR_EVERYONE, FOR_ME, FORWARD, Field,
+    HIDE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    SIZES, Tab, UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
 use crate::tracks::{self, Choice};
 use crate::work::Work;
@@ -59,6 +59,10 @@ const TRAIL: usize = 32;
 
 enum Done {
     SignedIn(Result<(Api, SignIn), String>),
+    /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
+    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool),
+    /// A profile was picked: the answer, and what to go back to if it isn't a yes.
+    Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
     /// The device is signed in once this holds something.
     Claimed(Result<Option<Api>, String>),
@@ -108,6 +112,16 @@ enum Screen {
         problem: Option<String>,
         busy: bool,
     },
+    /// "Who's watching?": the profiles the server lists. Signed in already, it is for moving to another one.
+    Who {
+        api: Api,
+        profiles: Vec<Profile>,
+        problem: Option<String>,
+        busy: bool,
+        switching: bool,
+    },
+    /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
+    Secret(Box<Asking>),
     Loading,
     /// The newest page that is there.
     Page,
@@ -119,6 +133,38 @@ enum Screen {
     Customise(Box<Customise>),
     /// A module's settings page, over the page that's under it.
     Settings(Box<Form>),
+}
+
+/// What is asked of someone who picked a profile.
+struct Asking {
+    api: Api,
+    profiles: Vec<Profile>,
+    at: usize,
+    /// The PIN is being asked for, and the password, if there was one, was typed before.
+    pin: bool,
+    password: Option<String>,
+    problem: Option<String>,
+    busy: bool,
+    switching: bool,
+}
+
+/// What came of picking a profile.
+enum Entered {
+    Done,
+    /// The account wants a code as well.
+    Code,
+    CodeWrong,
+    /// The profile being left takes the parents' PIN.
+    Pin,
+}
+
+/// What is known when the answer to picking a profile comes.
+struct Picked {
+    profiles: Vec<Profile>,
+    at: usize,
+    password: Option<String>,
+    pin: Option<String>,
+    switching: bool,
 }
 
 /// A module's settings page opened by a route: `/settings/{module}/{page}`.
@@ -225,6 +271,11 @@ impl Film {
 fn corner_placeholder(scene: &mut Scene, view: Rect, theme: &Theme) {
     let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 6.0, border: None };
     scene.push(CORNER_VIEW, view, None, paint);
+}
+
+/// A password that was typed, and none when nothing was: a tap signs in.
+fn typed(password: &str) -> Option<&str> {
+    (!password.is_empty()).then_some(password)
 }
 
 fn fill(player: &mut dyn Player, viewport: &Viewport) {
@@ -477,6 +528,13 @@ impl Client {
                 Done::Saved
             });
         }
+        self.reset_session();
+        self.screen = Screen::Connect { problem, busy: false };
+    }
+
+    /// Lets go of everything that belonged to the sign-in that is over.
+    fn reset_session(&mut self) {
+        self.events = None;
         if let (Screen::Player(_), Some(player)) = (&self.screen, &mut self.player) {
             player.stop();
         }
@@ -489,7 +547,6 @@ impl Client {
         self.in_frame = false;
         self.password.clear();
         self.code.clear();
-        self.screen = Screen::Connect { problem, busy: false };
     }
 
     /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
@@ -620,6 +677,10 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        if to == "native:profiles" {
+            self.switch_profile();
+            return;
+        }
         if to == "native:customise" {
             _ = self.customise();
             return;
@@ -773,10 +834,93 @@ impl Client {
         };
         self.screen = Screen::Connect { problem: None, busy: true };
         let (name, password) = (self.name.trim().to_owned(), self.password.clone());
+        // No name: who's watching?
+        if name.is_empty() && password.is_empty() {
+            self.work.start(move || {
+                let api = Api::new(server);
+                let listed = api.check().and_then(|()| api.profiles());
+                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false)
+            });
+            return;
+        }
         self.work.start(move || {
             let mut api = Api::new(server);
-            let step = api.check().and_then(|()| api.sign_in(&name, &password, None));
+            let step = api.check().and_then(|()| api.sign_in(&name, typed(&password), None));
             Done::SignedIn(step.map(|step| (api, step)))
+        });
+    }
+
+    /// Asks which profiles the server offers, for moving this device to another one.
+    fn switch_profile(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        if !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        self.work.start(move || {
+            let listed = api.profiles();
+            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true)
+        });
+    }
+
+    /// A profile of the list was picked: signed in with a tap, or asked for its password first.
+    fn pick_profile(&mut self, at: usize) {
+        let Screen::Who { api, profiles, busy: false, switching, .. } = &self.screen else { return };
+        let Some(profile) = profiles.get(at) else { return };
+        if profile.needs_password {
+            self.password.clear();
+            let asking = Asking {
+                api: api.clone(),
+                profiles: profiles.clone(),
+                at,
+                pin: false,
+                password: None,
+                problem: None,
+                busy: false,
+                switching: *switching,
+            };
+            self.screen = Screen::Secret(Box::new(asking));
+            return;
+        }
+        let picked = Picked { profiles: profiles.clone(), at, password: None, pin: None, switching: *switching };
+        self.enter(api.clone(), picked);
+    }
+
+    /// The password or PIN that was typed is what the profile is entered with.
+    fn enter_secret(&mut self) {
+        let Screen::Secret(asking) = &mut self.screen else { return };
+        if asking.busy {
+            return;
+        }
+        let typed = std::mem::take(&mut self.password);
+        let (password, pin) = if asking.pin { (asking.password.clone(), Some(typed)) } else { (Some(typed), None) };
+        let picked =
+            Picked { profiles: asking.profiles.clone(), at: asking.at, password, pin, switching: asking.switching };
+        asking.busy = true;
+        let api = asking.api.clone();
+        self.enter(api, picked);
+    }
+
+    fn enter(&mut self, api: Api, picked: Picked) {
+        if let Screen::Who { busy, .. } = &mut self.screen {
+            *busy = true;
+        }
+        let name = picked.profiles[picked.at].name.clone();
+        self.work.start(move || {
+            let mut api = api;
+            let (password, pin) = (picked.password.as_deref(), picked.pin.as_deref());
+            let answer = if picked.switching {
+                api.switch(&name, password, pin).map(|answer| match answer {
+                    Switch::Done => Entered::Done,
+                    Switch::PinNeeded => Entered::Pin,
+                })
+            } else {
+                api.sign_in(&name, password, None).map(|answer| match answer {
+                    SignIn::Done => Entered::Done,
+                    SignIn::CodeNeeded => Entered::Code,
+                    SignIn::CodeWrong => Entered::CodeWrong,
+                })
+            };
+            Done::Picked(answer.map(|answer| (api, answer)), Box::new(picked))
         });
     }
 
@@ -791,7 +935,7 @@ impl Client {
         let mut api = api.clone();
         let (name, password) = (self.name.trim().to_owned(), self.password.clone());
         self.work.start(move || {
-            let step = api.sign_in(&name, &password, Some(&code));
+            let step = api.sign_in(&name, typed(&password), Some(&code));
             Done::SignedIn(step.map(|step| (api, step)))
         });
     }
@@ -851,6 +995,19 @@ impl Client {
         {
             return true;
         }
+        // From a password, to the profiles again.
+        if let Screen::Secret(asking) = &self.screen {
+            let Asking { api, profiles, switching, .. } = &**asking;
+            self.screen = Screen::Who {
+                api: api.clone(),
+                profiles: profiles.clone(),
+                problem: None,
+                busy: false,
+                switching: *switching,
+            };
+            self.password.clear();
+            return true;
+        }
         match &self.screen {
             Screen::Player(_) => {
                 self.save();
@@ -859,7 +1016,7 @@ impl Client {
                 }
                 self.end();
             }
-            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) | Screen::Settings(_) => {}
+            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) | Screen::Settings(_) | Screen::Who { .. } => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -1357,6 +1514,74 @@ impl Client {
                     .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
                 self.screen = Screen::Code { api, problem, busy: false };
             }
+            Done::Profiles(Ok((api, true, profiles)), switching) if !profiles.is_empty() => {
+                self.password.clear();
+                self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
+            }
+            Done::Profiles(Ok(_), true) => {
+                self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
+            }
+            Done::Profiles(Ok(_), false) => {
+                let words = "Type a name and password to sign in.";
+                self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
+            }
+            // Someone went back while the answer was on its way.
+            Done::Profiles(Err(_), true) => return,
+            Done::Profiles(Err(problem), false) => {
+                self.screen = Screen::Connect { problem: Some(problem), busy: false };
+            }
+            Done::Picked(Ok((api, Entered::Done)), picked) => {
+                log::info!("Signed in as a profile");
+                if picked.switching {
+                    self.reset_session();
+                }
+                self.signed_in(api, true);
+            }
+            Done::Picked(Ok((api, Entered::Code | Entered::CodeWrong)), picked) => {
+                self.name.clone_from(&picked.profiles[picked.at].name);
+                self.password = picked.password.unwrap_or_default();
+                self.code.clear();
+                self.screen = Screen::Code { api, problem: None, busy: false };
+            }
+            Done::Picked(Ok((api, Entered::Pin)), picked) => {
+                self.password.clear();
+                let asking = Asking {
+                    api,
+                    profiles: picked.profiles,
+                    at: picked.at,
+                    pin: true,
+                    password: picked.password,
+                    problem: picked.pin.map(|_| "That PIN isn't right.".to_owned()),
+                    busy: false,
+                    switching: picked.switching,
+                };
+                self.screen = Screen::Secret(Box::new(asking));
+            }
+            Done::Picked(Err(problem), picked) => {
+                // A password or PIN that was wrong is asked for again; a tap that wasn't taken goes back to the list.
+                let Picked { profiles, at, password, pin, switching } = *picked;
+                let api = match &self.screen {
+                    Screen::Who { api, .. } => Some(api.clone()),
+                    Screen::Secret(asking) => Some(asking.api.clone()),
+                    _ => None,
+                };
+                let Some(api) = api else { return };
+                self.password.clear();
+                self.screen = if password.is_some() || pin.is_some() {
+                    Screen::Secret(Box::new(Asking {
+                        api,
+                        profiles,
+                        at,
+                        pin: pin.is_some(),
+                        password: if pin.is_some() { password } else { None },
+                        problem: Some(problem),
+                        busy: false,
+                        switching,
+                    }))
+                } else {
+                    Screen::Who { api, profiles, problem: Some(problem), busy: false, switching }
+                };
+            }
             Done::Resumed(Ok(api)) => {
                 log::info!("Still signed in");
                 self.signed_in(api, false);
@@ -1677,6 +1902,33 @@ impl App for Client {
                     screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy)
                 })
             }
+            Screen::Who { profiles, problem, busy, switching, .. } => {
+                let tiles: Vec<screens::Who<'_>> = profiles
+                    .iter()
+                    .map(|profile| screens::Who {
+                        name: profile.display_name.as_deref().unwrap_or(&profile.name),
+                        colour: screens::picture_colour(profile.picture.as_ref().map(|picture| &picture.colour)),
+                        password: profile.needs_password,
+                    })
+                    .collect();
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::who(viewport, theme, text, &tiles, problem.as_deref(), *busy, *switching)
+                })
+            }
+            Screen::Secret(asking) => {
+                let profile = &asking.profiles[asking.at];
+                let name = profile.display_name.as_deref().unwrap_or(&profile.name);
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    let ask = screens::Secret {
+                        name,
+                        pin: asking.pin,
+                        value: &self.password,
+                        problem: asking.problem.as_deref(),
+                        busy: asking.busy,
+                    };
+                    screens::secret(viewport, theme, text, &ask)
+                })
+            }
             Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::pair(viewport, theme, text, &code.pairing.code)
             }),
@@ -1893,7 +2145,16 @@ impl App for Client {
             // Return in a field goes on to the next thing, and signs in after the last.
             Action::App(ADDRESS) => ask.focus(NodeId::of(NAME)),
             Action::App(NAME) => ask.focus(NodeId::of(PASSWORD)),
+            Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
             Action::App(PASSWORD) => self.sign_in(),
+            Action::App(ENTER) => self.enter_secret(),
+            Action::App(OTHER) => {
+                self.name.clear();
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(name) if name.starts_with(PROFILE) => {
+                self.pick_profile(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
+            }
             Action::App(other) => log::error!("Nothing does {other}"),
         }
         ask.refresh();
@@ -1902,7 +2163,8 @@ impl App for Client {
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         let playing = matches!(self.screen, Screen::Player(_));
         let sheet = matches!(&self.screen, Screen::Player(film) if film.sheet.is_some());
-        let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. });
+        let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
+            || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
             Event::Back => {
                 // On a television, Back from a page goes to the menu before it goes back.
@@ -1955,6 +2217,7 @@ impl App for Client {
     fn goes_back(&self) -> bool {
         match self.screen {
             Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
+            Screen::Who { .. } | Screen::Secret(_) => true,
             Screen::Customise(_) | Screen::Settings(_) => true,
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
@@ -2023,5 +2286,52 @@ impl App for Client {
             _ => None,
         };
         screen.into_iter().chain(self.clock_due).chain(self.show.as_ref().and_then(Show::alarm)).min()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn film(now: Instant) -> Film {
+        Film {
+            item: String::new(),
+            url: String::new(),
+            declined: false,
+            audio_only: false,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            applied: true,
+            speed: 1.0,
+            sheet: None,
+            playback: String::new(),
+            duration: Some(7200.0),
+            status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },
+            controls_until: None,
+            saved: now,
+            next_tick: now,
+        }
+    }
+
+    /// A film playing with nothing over it is looked at when its place is next due, and not on a clock: what the
+    /// answer is depends on the instants given, never on how fast the machine is.
+    #[test]
+    fn a_film_with_nothing_over_it_is_not_looked_at_until_its_place_is_due() {
+        let now = Instant::now();
+        let film = film(now);
+        assert_eq!(film.due(now), now + SAVE_EVERY);
+        // Late by a while: the save is due then, but never sooner than a quarter second from now.
+        let late = now + SAVE_EVERY * 3;
+        assert_eq!(film.due(late), late + Duration::from_millis(250));
+    }
+
+    #[test]
+    fn controls_going_away_are_their_own_moment_and_a_film_that_is_not_playing_is_watched_each_second() {
+        let now = Instant::now();
+        let mut film = film(now);
+        film.controls_until = Some(now + Duration::from_millis(400));
+        assert_eq!(film.due(now), now + Duration::from_millis(400));
+        film.status.state = State::Paused;
+        assert_eq!(film.due(now), now + TICK);
     }
 }
