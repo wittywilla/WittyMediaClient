@@ -2345,7 +2345,6 @@ fn change_server_lets_go_of_the_address_from_the_form_and_from_the_profiles() {
     assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
 }
 
-
 // The play queue, against the made-up server's.
 
 /// How many titles the silent player was asked to open.
@@ -2409,7 +2408,11 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     ends(&mut sam);
     sam.waits_for("the next title", |sam| opened(sam) == 2);
     queue_is(&mut sam, "the next entry current", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-3");
-    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("POST /api/v2/queue/advance")), "{:?}", sam.server().seen());
+    assert!(
+        sam.server().seen().iter().any(|seen| seen.starts_with("POST /api/v2/queue/advance")),
+        "{:?}",
+        sam.server().seen()
+    );
 
     // At the end of the queue, nothing plays after it: the player stops.
     ends(&mut sam);
@@ -2584,9 +2587,18 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     let mut sam = Person::new();
     sam.server().other_device(NAME, "Made-up Kitchen Speaker", &["song-5-1", "song-5-2"], 1);
     sam.signs_in();
-    sam.until("the offer", |scene| words(scene).iter().any(|text| text.starts_with("Continue from Made-up Kitchen Speaker")));
+    sam.until("the offer", |scene| {
+        words(scene).iter().any(|text| text.starts_with("Continue from Made-up Kitchen Speaker"))
+    });
     assert!(words(&sam.scene).iter().any(|text| text.starts_with("Song 5-2")), "{:?}", words(&sam.scene));
-    let there: Vec<_> = sam.scene.nodes.iter().filter_map(|node| node.access.as_ref()).filter(|access| access.label.contains("Continue")).map(|access| (access.role, access.label.clone())).collect();
+    let there: Vec<_> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter_map(|node| node.access.as_ref())
+        .filter(|access| access.label.contains("Continue"))
+        .map(|access| (access.role, access.label.clone()))
+        .collect();
     assert!(there.iter().any(|(role, _)| *role == Role::Button), "{there:?}");
     let action = Action::App("bar/continue");
     assert!(sam.scene.nodes.iter().any(|node| node.action.as_ref() == Some(&action)), "{there:?}");
