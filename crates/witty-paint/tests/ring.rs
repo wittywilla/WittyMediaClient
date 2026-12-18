@@ -1,6 +1,6 @@
 //! The ring around what has focus is a line around it, not a colour in it.
 
-use witty_paint::{Marks, Pictures, Text, render};
+use witty_paint::{Marks, Pictures, Text, Views, render};
 use witty_scene::{Fill, Paint, Rect, Rgba, Scene, Theme};
 
 #[test]
@@ -19,8 +19,8 @@ fn the_ring_is_a_line_around_the_node_and_not_a_colour_in_it() {
     let mut text = Text::default();
     let pictures = Pictures::default();
     // Blue on a blue button: a ring of only colour would be invisible.
-    let ringed = render(&scene, 1.0, Marks { focused: Some(id), ..Marks::default() }, &mut text, &pictures, None);
-    let bare = render(&scene, 1.0, Marks::default(), &mut text, &pictures, None);
+    let ringed = render(&scene, 1.0, Marks { focused: Some(id), ..Marks::default() }, &mut text, &pictures, None, &Views::default());
+    let bare = render(&scene, 1.0, Marks::default(), &mut text, &pictures, None, &Views::default());
     let outside = |pixels: &witty_paint::Pixmap| pixels.data()[(27 * 100 + 50) as usize];
     // 3 points out from the button's edge, the ring has been drawn, whatever its colour.
     assert_ne!(outside(&ringed), outside(&bare));

@@ -1,7 +1,7 @@
 //! Home, drawn in memory. Set `WITTY_SNAPSHOTS` to a folder to look at the pictures.
 
 use witty_page::{Space, parse, still};
-use witty_paint::{Marks, Pictures, Text, render};
+use witty_paint::{Marks, Pictures, Text, Views, render};
 use witty_scene::Scene;
 use witty_screens::scene::Theme;
 
@@ -25,7 +25,7 @@ fn home_draws_at_every_size() {
         let focused = scene.default_focus;
         assert!(focused.is_some(), "{name} has nowhere for focus to start");
         let pixels =
-            render(&scene, scale, Marks { focused, ..Marks::default() }, &mut text, &Pictures::default(), None);
+            render(&scene, scale, Marks { focused, ..Marks::default() }, &mut text, &Pictures::default(), None, &Views::default());
         assert_eq!(f32::from(pixels.width()), size.0 * scale);
         if let Some(folder) = std::env::var_os("WITTY_SNAPSHOTS") {
             let path = std::path::Path::new(&folder).join(format!("home-{name}.png"));

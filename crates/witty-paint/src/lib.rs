@@ -15,7 +15,8 @@ use vello_cpu::kurbo::{Affine, BezPath, Circle, RoundedRect, Shape, Stroke};
 use vello_cpu::peniko::Gradient;
 use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
-pub use gpu::Gpu;
+pub use gpu::{Gpu, Handles};
+pub use wgpu::TextureView;
 pub use vello_cpu::Pixmap;
 pub use witty_text::Text;
 
@@ -28,6 +29,40 @@ pub struct Video<'a> {
     pub pixels: &'a [u8],
     /// Changes whenever the picture does. The GPU only takes the pixels again when it has.
     pub serial: u64,
+}
+
+/// What an app draws into a slot of the scene (see [`Paint::View`]).
+#[derive(Clone)]
+pub enum View {
+    /// A texture the app drew with the GPU, of this size in pixels, as it is shown. Where there's no GPU nothing is
+    /// drawn for it, so an app gives [`View::Bars`] there.
+    Texture { view: TextureView, width: u32, height: u32 },
+    /// Plain rectangles with no GPU at all: each is x, y, width and height as shares of the slot, and all are one colour.
+    Bars { rects: Vec<[f32; 4]>, color: Rgba },
+}
+
+/// The slots the app has something for, by name. The window asks for them again on every frame.
+#[derive(Default)]
+pub struct Views {
+    map: HashMap<String, View>,
+}
+
+impl Views {
+    pub fn set(&mut self, slot: impl Into<String>, view: View) {
+        self.map.insert(slot.into(), view);
+    }
+
+    pub fn clear(&mut self) {
+        self.map.clear();
+    }
+
+    pub fn get(&self, slot: &str) -> Option<&View> {
+        self.map.get(slot)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
 }
 
 /// Straight lines per curve: a tenth of a pixel is past what anyone sees.
@@ -107,12 +142,13 @@ pub fn render(
     text: &mut Text,
     pictures: &Pictures,
     video: Option<Video<'_>>,
+    views: &Views,
 ) -> Pixmap {
     let (width, height) = pixels(scene.size, scale);
     let mut resources = vello_cpu::Resources::new();
     let mut context = vello_cpu::RenderContext::new(width, height);
     let mut canvas = canvas::Cpu { context: &mut context, resources: &mut resources };
-    paint(&mut canvas, scene, scale, marks, text, pictures, video);
+    paint(&mut canvas, scene, scale, marks, text, pictures, video, views);
     context.flush();
     let mut target = Pixmap::new(width, height);
     context.render(&mut target, &mut resources);
@@ -143,6 +179,7 @@ fn rounded(rect: Rect, radius: f32) -> BezPath {
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the app")]
 fn paint(
     canvas: &mut impl Canvas,
     scene: &Scene,
@@ -151,6 +188,7 @@ fn paint(
     text: &mut Text,
     pictures: &Pictures,
     video: Option<Video<'_>>,
+    views: &Views,
 ) {
     let window = Rect::new(0.0, 0.0, scene.size.0, scene.size.1);
     let base = Affine::scale(f64::from(scale));
@@ -195,6 +233,25 @@ fn paint(
                     canvas.video(video, &rounded(rect, 0.0), place);
                 }
             }
+            Paint::View { slot } => match views.get(slot) {
+                Some(View::Bars { rects, color: ink }) => {
+                    canvas.solid(color(*ink));
+                    let mut bars = BezPath::new();
+                    for [x, y, w, h] in rects {
+                        bars.extend(rounded(
+                            Rect::new(rect.x + x * rect.w, rect.y + y * rect.h, w * rect.w, h * rect.h),
+                            0.0,
+                        ));
+                    }
+                    canvas.fill(&bars);
+                }
+                Some(View::Texture { width, height, .. }) => {
+                    let place = Affine::translate((f64::from(rect.x), f64::from(rect.y)))
+                        * Affine::scale_non_uniform(f64::from(rect.w / *width as f32), f64::from(rect.h / *height as f32));
+                    canvas.view(slot, &rounded(rect, 0.0), place);
+                }
+                None => {}
+            },
             Paint::Box { fill, radius: corner, border } => {
                 radius = *corner;
                 match fill {

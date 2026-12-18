@@ -19,7 +19,7 @@ mod window;
 
 use std::time::Instant;
 
-use witty_paint::{Pictures, Text, Video};
+use witty_paint::{Handles, Pictures, Text, Video, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Scene};
 
 pub use access::{announcer, said, tree, unnamed};
@@ -170,6 +170,10 @@ pub trait App {
     fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
         (self.pictures(), None)
     }
+
+    /// What the app draws itself into the slots of the scene (see `Paint::View`), asked on every frame. `gpu` is there
+    /// when the window draws with a GPU, and the app may make textures with it; without it, only plain shapes show.
+    fn views(&mut self, _gpu: Option<&Handles>, _views: &mut Views) {}
 
     /// A picture is on the screen, or nearly, at this many pixels. Called on every frame it's there for, so an app knows
     /// what to fetch first and what it can let go.
