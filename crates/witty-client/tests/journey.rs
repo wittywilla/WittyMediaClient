@@ -2907,17 +2907,6 @@ fn the_up_next_tab_lists_every_entry_and_reorders_removes_and_jumps() {
     sam.waits_for("it plays", |sam| opened(sam) == 2);
 }
 
-/// A page's button for a command that is about one title.
-fn command(op: &str, item: &str) -> Action {
-    Action::Command {
-        op: op.into(),
-        item: item.into(),
-        section: String::new(),
-        params: String::new(),
-        confirm: String::new(),
-    }
-}
-
 #[test]
 fn play_next_and_add_to_the_queue_put_a_title_after_this_one_or_last() {
     mock_only!();
@@ -2925,13 +2914,13 @@ fn play_next_and_add_to_the_queue_put_a_title_after_this_one_or_last() {
     sam.signs_in();
     plays_songs(&mut sam, 0);
     queue_is(&mut sam, "the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.app.act(command("queue.next", "song-2-1"), &mut Ask::default());
+    command(&mut sam, "queue.next", ("song-2-1", ""), ("", ""));
     queue_is(&mut sam, "played next", &["Song 1-1", "Song 2-1", "Song 1-2", "Song 1-3"], "Song 1-1");
-    sam.app.act(command("queue.add", "song-2-2"), &mut Ask::default());
+    command(&mut sam, "queue.add", ("song-2-2", ""), ("", ""));
     queue_is(&mut sam, "added", &["Song 1-1", "Song 2-1", "Song 1-2", "Song 1-3", "Song 2-2"], "Song 1-1");
     // Two commands in a row each add: the server puts them in the queue, so the app has no version to get wrong.
-    sam.app.act(command("queue.add", "song-2-3"), &mut Ask::default());
-    sam.app.act(command("queue.add", "song-3-1"), &mut Ask::default());
+    command(&mut sam, "queue.add", ("song-2-3", ""), ("", ""));
+    command(&mut sam, "queue.add", ("song-3-1", ""), ("", ""));
     sam.waits_for("both added", |sam| kept(sam).0.len() == 7);
     assert!(!sam.server().seen().iter().any(|seen| seen.contains("412")));
 }
