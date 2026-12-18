@@ -430,7 +430,7 @@ impl Api {
     }
 
     pub fn stop(&self, playback: &str) -> Result<(), String> {
-        self.call(async |client| client.stop_playback(playback).await)
+        self.call(async |client| client.stop_playback(playback, &Default::default()).await)
     }
 
     pub fn progress(&self, item: &str, position: f64) -> Result<(), String> {

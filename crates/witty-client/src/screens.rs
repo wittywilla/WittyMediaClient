@@ -1285,7 +1285,6 @@ fn coming_list(scene: &mut Scene, theme: &Theme, size: f32, list: Rect, coming: 
         let rect = Rect::new(size * 0.2, y + size * 0.2, list.w, size * 1.4);
         scene.push("queue/none", rect, scroller, Paint::Text { text: words.into(), style }).access =
             Some(Access::new(Role::Text, words));
-        y += size * 2.0;
     }
     y = head;
 
@@ -1376,7 +1375,7 @@ fn coming_list(scene: &mut Scene, theme: &Theme, size: f32, list: Rect, coming: 
         let style = TextStyle::new(size * 0.9, theme.text_secondary);
         let rect = Rect::new(size * 0.2, y + size * 0.2, list.w, size * 1.4);
         scene.push("queue/more", rect, scroller, Paint::Text { text: words.clone(), style }).access =
-            Some(Access::new(Role::Text, words));
+            Some(Access::new(Role::Text, words.clone()));
     }
     scene.default_focus = focus_now.or(Some(NodeId::of(SHUFFLE)));
 }
