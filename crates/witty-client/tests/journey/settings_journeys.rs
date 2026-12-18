@@ -279,9 +279,9 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     let mut sam = signed_in_framed();
     open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
-    sam.press("Search");
+    sam.press("Films");
     assert!(sam.scene.nodes.iter().any(|node| {
-        node.access.as_ref().is_some_and(|a| a.label == "Search" && a.value.as_deref() == Some("selected"))
+        node.access.as_ref().is_some_and(|a| a.label == "Films" && a.value.as_deref() == Some("selected"))
     }));
     sam.press("Larger");
     sam.press("Reduce");
@@ -289,5 +289,5 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     assert_eq!(sam.server().sent().len(), before);
     // The sign-in is kept, so the app opens where this device says.
     sam.restart();
-    sam.until("Search, where it opens", |scene| on(scene, "search", "/search"));
+    sam.until("Films, where it opens", |scene| on(scene, "library", "/library/1"));
 }

@@ -775,7 +775,7 @@ mod tests {
         assert!(matches!(hand.looks[0].hue, Hue::Fixed(_)));
         // Forty-one separate colours are too many to keep.
         let mut many = named(&"a".repeat(MOST_LETTERS));
-        for at in (0..MOST_LETTERS).step_by(2) {
+        for at in 0..=MOST_PARTS {
             many.paint(&BTreeSet::from([at]), &Hue::Fixed(format!("#00{:02x}00", at + 16)));
         }
         assert!(many.too_many());

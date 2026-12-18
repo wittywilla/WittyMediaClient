@@ -42,7 +42,7 @@ fn addresses(server: &str, port: i32) -> Vec<String> {
     let mut found = vec![server.to_owned()];
     if let Ok(mut url) = Url::parse(server)
         && url.port().is_some()
-        && u16::try_from(port).is_ok_and(|port| url.set_port(Some(port)).is_ok())
+        && u16::try_from(port).is_ok_and(|port| port > 0 && url.set_port(Some(port)).is_ok())
     {
         let new = url.to_string().trim_end_matches('/').to_owned();
         if new != server {
