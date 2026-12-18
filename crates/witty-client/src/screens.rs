@@ -1953,7 +1953,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(*key));
+                node.action = Some(Action::App(key));
                 let spoken =
                     if card.line.is_empty() { card.name.clone() } else { format!("{}, {}", card.name, card.line) };
                 node.access = Some(Access::new(Role::Button, spoken));
@@ -1972,7 +1972,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let words = format!("Remove {}", card.name);
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(*key));
+                node.action = Some(Action::App(key));
                 node.access = Some(Access::new(Role::Button, words.as_str()));
                 let style = TextStyle::new(size * 0.95, theme.danger).bold().centered();
                 let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
@@ -1985,7 +1985,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let paint = Paint::Box { fill: Fill::Solid(colours.0), radius: rect.h / 2.0, border: None };
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(*key));
+                node.action = Some(Action::App(key));
                 node.access = Some(Access::new(Role::Button, words.as_str()));
                 let style = TextStyle::new(size, colours.1).bold().centered();
                 let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);

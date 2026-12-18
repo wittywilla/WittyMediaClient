@@ -2576,6 +2576,18 @@ impl App for Client {
     }
 }
 
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
+}
+
+/// An address as a person reads it: without the scheme.
+fn host_of(url: &str) -> String {
+    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2621,16 +2633,4 @@ mod tests {
         film.status.state = State::Paused;
         assert_eq!(film.due(now), now + TICK);
     }
-}
-
-/// Milliseconds since 1970.
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
-}
-
-/// An address as a person reads it: without the scheme.
-fn host_of(url: &str) -> String {
-    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
 }
