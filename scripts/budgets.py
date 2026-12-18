@@ -26,6 +26,32 @@ LIMITS = {
 IDLE = 30
 
 
+def find_window(client, log):
+    """The client's own window: asked by process, then by class, then the one the window manager focused.
+
+    A step never waits blind: if the client has gone, or no window is found, it says so with the client's last words."""
+    tries = [
+        ["xdotool", "search", "--onlyvisible", "--pid", str(client.pid)],
+        ["xdotool", "search", "--onlyvisible", "--class", "witty-client"],
+        ["xdotool", "getactivewindow"],
+    ]
+    end = time.time() + 30
+    while time.time() < end:
+        if client.poll() is not None:
+            sys.exit(f"The client ended (code {client.returncode}) before its window was found:\n{tail(log)}")
+        for ask in tries:
+            found = subprocess.run(ask, capture_output=True, text=True, timeout=10).stdout.split()
+            if found:
+                return found[-1]
+        time.sleep(0.5)
+    sys.exit(f"No window of the client's was found in 30 seconds:\n{tail(log)}")
+
+
+def tail(log, lines=40):
+    with open(log.name) as so_far:
+        return "".join(so_far.readlines()[-lines:])
+
+
 def ps(pid, what):
     return subprocess.run(["ps", "-o", what + "=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -86,10 +112,7 @@ def measure(folder, keys, log, server_log):
         found["Frames drawn while idle"] = frames(log) - before[0]
         found["CPU while idle (%)"] = (cpu_seconds(client.pid) - before[1]) / IDLE * 100
         if keys:
-            window = subprocess.run(
-                ["xdotool", "search", "--sync", "--onlyvisible", "--pid", str(client.pid)],
-                capture_output=True, text=True, check=True, timeout=30,
-            ).stdout.split()[-1]
+            window = find_window(client, log)
             subprocess.run(["xdotool", "windowfocus", "--sync", window], check=True, timeout=30)
             for key in ["Down"] * 8 + ["Right"] * 5 + ["Up"] * 8:
                 subprocess.run(["xdotool", "key", key], check=True)
