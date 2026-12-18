@@ -719,8 +719,15 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 10.1).abs() < 0.01);
     sam.look();
     assert_eq!(value_of(&sam.scene, "Seek").as_deref(), Some("0:10 of 0:20"));
-    sam.press("Back 10 seconds");
+    // A screen reader steps the seek bar as the keys do, and sets it to a second of the film.
+    assert!(sam.app.event(Event::Left, &mut Ask::default()));
     assert!((sam.player.status().position - 0.1).abs() < 0.01);
+    assert!(sam.app.event(Event::Right, &mut Ask::default()));
+    assert_eq!(sam.player.status().position, 20.0);
+    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 5.0), &mut Ask::default()));
+    assert!((sam.player.status().position - 5.0).abs() < 0.01);
+    sam.press("Back 10 seconds");
+    assert!(sam.player.status().position < 0.2);
     sam.press("Forward 30 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");

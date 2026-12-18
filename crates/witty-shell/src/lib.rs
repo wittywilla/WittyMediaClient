@@ -54,7 +54,8 @@ pub enum Event {
     PlayPause,
     /// Someone asked to arrange the page: C on a keyboard, or Menu or Options held down on a remote.
     Customise,
-    /// A direction nothing on the screen took, such as left in the player.
+    /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
+    /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
     Left,
     Right,
     Up,
@@ -64,6 +65,8 @@ pub enum Event {
     /// The last character of the field that has focus goes away.
     Erase(NodeId),
     /// The app is going out of sight, and may be ended there without another word.
+    /// A screen reader set a slider, which this names, to a number of its own range.
+    SetValue(NodeId, f64),
     Hidden,
     Shown,
     /// A key the shell has no event for. A key held down repeats it. Anything pressed with the platform's command key

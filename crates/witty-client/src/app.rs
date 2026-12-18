@@ -1071,9 +1071,15 @@ impl Client {
 
     /// Goes to a place on the seek bar, as a hundredth of the way.
     fn seek_to(&mut self, part: usize) {
-        let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
+        let (Screen::Player(film), Some(_)) = (&self.screen, &self.player) else { return };
         let Some(duration) = film.status.duration.or(film.duration) else { return };
-        let to = duration * (part as f64 + 0.5) / SEEK_PARTS as f64;
+        self.seek_seconds(duration * (part as f64 + 0.5) / SEEK_PARTS as f64);
+    }
+
+    /// Goes to a second of the film, kept within it.
+    fn seek_seconds(&mut self, to: f64) {
+        let (Screen::Player(film), Some(player)) = (&mut self.screen, &mut self.player) else { return };
+        let to = to.clamp(0.0, film.status.duration.or(film.duration).unwrap_or(f64::MAX));
         player.seek(to);
         film.status.position = to;
         film.show_controls();
@@ -1909,6 +1915,8 @@ impl App for Client {
             Event::PlayPause if playing => self.play_pause(),
             Event::Left if playing && !sheet => self.step(-self.habits.back),
             Event::Right if playing && !sheet => self.step(self.habits.forward),
+            // A screen reader set the seek bar to a second.
+            Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Up | Event::Down if playing && !sheet => {
                 if let Screen::Player(film) = &mut self.screen {
                     film.show_controls();

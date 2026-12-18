@@ -137,6 +137,12 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
         }
         spoken.set_bounds(bounds(scene.on_screen(node).0));
+        // A slider is moved a step at a time, or to a place, as its keys do.
+        if access.role == Role::Slider && access.range.is_some() && !access.disabled && node.action.is_some() {
+            spoken.add_action(Asked::Increment);
+            spoken.add_action(Asked::Decrement);
+            spoken.add_action(Asked::SetValue);
+        }
         // Something that can't be used now has no actions, so that a screen reader doesn't offer any.
         if node.action.is_some() && !access.disabled {
             spoken.add_action(Asked::Click);
@@ -180,6 +186,8 @@ pub enum Request {
     /// A screen reader has started, and needs the whole tree.
     Tree,
     Do(Asked, NodeId),
+    /// A screen reader set a slider to a number of its range.
+    Set(NodeId, f64),
 }
 
 impl Requests {
@@ -198,7 +206,11 @@ impl accesskit::ActivationHandler for Requests {
 
 impl accesskit::ActionHandler for Requests {
     fn do_action(&mut self, request: accesskit::ActionRequest) {
-        self.push(Request::Do(request.action, NodeId(request.target_node.0)));
+        let target = NodeId(request.target_node.0);
+        match (request.action, request.data) {
+            (Asked::SetValue, Some(accesskit::ActionData::NumericValue(to))) => self.push(Request::Set(target, to)),
+            (action, _) => self.push(Request::Do(action, target)),
+        }
     }
 }
 
@@ -452,6 +464,29 @@ mod tests {
         ] {
             assert_eq!(spoken(Access::new(ours, "x")).role(), theirs);
         }
+    }
+
+    #[test]
+    fn a_slider_can_be_stepped_and_set_by_a_screen_reader() {
+        use witty_scene::Range;
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("seek", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(Access::new(Role::Slider, "Seek").range(Range::new(0.0, 20.0, 5.0)));
+        node.action = Some(Action::Back);
+        let slider = &tree(&scene, 1.0, None).nodes[0].1;
+        for action in [Asked::Increment, Asked::Decrement, Asked::SetValue] {
+            assert!(slider.supports_action(action), "{action:?}");
+        }
+        // What isn't a slider has none of them.
+        assert!(!spoken_with_action(Access::new(Role::Button, "Play")).supports_action(Asked::Increment));
+    }
+
+    fn spoken_with_action(access: Access) -> Node {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(access);
+        node.action = Some(Action::Back);
+        tree(&scene, 1.0, None).nodes.remove(0).1
     }
 
     #[test]
