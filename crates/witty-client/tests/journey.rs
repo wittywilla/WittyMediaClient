@@ -2183,6 +2183,7 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.until("Home as the other profile", |scene| !words(scene).contains(&WHO) && home(scene));
     assert_eq!(sam.kept_name(), called(KIDS));
     // Cancel goes back to where it was left, from the list.
+    sam.waits_for_the_menu();
     sam.press("Profiles");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
     sam.press("Cancel");
