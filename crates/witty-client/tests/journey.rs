@@ -1194,7 +1194,7 @@ impl ViewHost for Views {
 const CHANNEL: &str = "madeup.channel";
 const LABEL: &str = "Made-up channel";
 
-fn channel(to: &str) -> CornerView {
+fn playing(to: &str) -> CornerView {
     CornerView { view: CHANNEL.into(), label: LABEL.into(), to: to.into() }
 }
 
@@ -1204,7 +1204,7 @@ impl Person {
         let mut sam = Self::framed(view, look);
         let host = Views::default();
         sam.app.set_view_host(Box::new(host.clone()));
-        assert!(sam.app.play_in_corner(channel("/")));
+        assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
         sam.until("the library", |scene| on(scene, "library", "/library/1"));
         (sam, host)
@@ -1229,7 +1229,7 @@ fn a_view_stays_in_the_corner_after_its_page_is_left_and_is_drawn_above_the_fram
         // After everything of the frame, so over it.
         assert_eq!(sam.scene.nodes.last().map(|node| node.id), Some(NodeId::of("frame/corner/view")), "{look}");
         assert!(host.stopped().is_empty(), "{look}");
-        assert_eq!(sam.app.corner(), Some(&channel("/")));
+        assert_eq!(sam.app.corner(), Some(&playing("/")));
     }
 }
 
@@ -1331,7 +1331,7 @@ fn the_corner_stands_above_the_pages_dock() {
         sam.view = DESKTOP;
         sam.signs_in_as(NAME);
         sam.until("the menu", |scene| words(scene).contains(&"Films"));
-        assert!(sam.app.play_in_corner(channel("/")));
+        assert!(sam.app.play_in_corner(playing("/")));
         go(&mut sam, "/library/1");
         sam.until("the library", |scene| on(scene, "library", "/library/1"));
         let view = sam.corner_view().expect("a corner");
