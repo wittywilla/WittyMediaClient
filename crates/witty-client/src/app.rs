@@ -1913,8 +1913,14 @@ impl App for Client {
                 let profile = &asking.profiles[asking.at];
                 let name = profile.display_name.as_deref().unwrap_or(&profile.name);
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    let (pin, problem, busy) = (asking.pin, asking.problem.as_deref(), asking.busy);
-                    screens::secret(viewport, theme, text, name, pin, &self.password, problem, busy)
+                    let ask = screens::Secret {
+                        name,
+                        pin: asking.pin,
+                        value: &self.password,
+                        problem: asking.problem.as_deref(),
+                        busy: asking.busy,
+                    };
+                    screens::secret(viewport, theme, text, &ask)
                 })
             }
             Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2282,6 +2288,8 @@ mod tests {
     fn film(now: Instant) -> Film {
         Film {
             item: String::new(),
+            url: String::new(),
+            declined: false,
             audio_only: false,
             audio: Vec::new(),
             subtitles: Vec::new(),

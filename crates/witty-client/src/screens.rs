@@ -298,17 +298,20 @@ fn profile_names() -> &'static [&'static str] {
     numbered(&NAMES, PROFILE, MOST_ROWS)
 }
 
+/// What the password or PIN screen shows.
+#[derive(Clone, Copy)]
+pub struct Secret<'a> {
+    pub name: &'a str,
+    /// The parents' PIN to leave a profile, and not the password of the one that is entered.
+    pub pin: bool,
+    pub value: &'a str,
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+}
+
 /// The password a profile asks for, or the parents' PIN to leave one that wants it.
-pub fn secret(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    name: &str,
-    pin: bool,
-    value: &str,
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
+pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ask: &Secret<'_>) -> Scene {
+    let Secret { name, pin, value, problem, busy } = *ask;
     let fields = [Field { key: "password", label: if pin { "Parents' PIN" } else { "Password" }, value, secret: true }];
     let words = if busy { "Checking…" } else { "Continue" };
     let buttons = [(ENTER, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
