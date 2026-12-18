@@ -252,11 +252,9 @@ fn the_port_is_changed_with_a_warning_and_the_app_follows_the_server_after_a_res
     };
     write(&mut sam, "New port", &port.to_string());
     sam.press("Use this port");
-    // The password is asked for again, and the change is made after it.
-    sam.until("the password asked for", |scene| words(scene).contains(&"Your password again"));
-    write(&mut sam, "Your password", PASSWORD);
-    sam.press("Confirm");
+    // The server doesn't ask for the password to change the port or to restart: it is said at once.
     until_said(&mut sam, "after it starts again");
+    assert!(!words(&sam.scene).contains(&"Your password again"));
     sam.press("Restart the server");
     assert!(said(&sam, "Everyone watching is cut off"));
     sam.press("Restart now");

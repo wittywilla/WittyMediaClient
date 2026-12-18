@@ -83,7 +83,10 @@ fn nothing(request: Request) {
     reply(request, 204, "application/json", Vec::new());
 }
 
-/// Answers a call of the settings screens. `admin`: whether the token is an administrator's.
+/// Answers a call of the settings screens. `admin`: whether the token is an administrator's. Only what the real server
+/// asks the password again for answers 403 `confirm_needed` here: starting and turning off two-step sign-in (and, where
+/// the app has them, creating, deleting and resetting the password of an account, and approving a pairing, as an
+/// administrator). Changing the port and restarting don't.
 pub(crate) fn answer(mut request: Request, path: &str, state: &State, admin: bool) {
     let kept = &state.kept;
     let method = request.method().as_str().to_owned();
@@ -171,9 +174,6 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State, admin: boo
             say(request, 200, &json!({"port": port, "setBy": "default", "nextPort": next}));
         }
         ("PUT", "/api/v2/network") => {
-            if !confirmed {
-                return wants_confirm(request);
-            }
             let asked = body(&mut request, state);
             let Some(port) = asked["port"].as_i64().filter(|port| (1..=65535).contains(port)) else {
                 return problem(request, 400, "invalid", "A port is 1 to 65535.");
@@ -183,9 +183,6 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State, admin: boo
             say(request, 200, &json!({"port": ports.0, "setBy": "default", "nextPort": ports.1}));
         }
         ("POST", "/api/v2/network/restart") => {
-            if !confirmed {
-                return wants_confirm(request);
-            }
             let (port, next) = *kept.port.lock().unwrap();
             if next != port {
                 *kept.restart_to.lock().unwrap() = u16::try_from(next).ok();
