@@ -75,16 +75,6 @@ macro_rules! mock_only {
     };
 }
 
-/// Ends a journey that needs a scanned film, when there is none to be had: the real server hasn't scanned any.
-macro_rules! needs_films {
-    () => {
-        if real().is_some_and(|real| real.films.is_empty()) {
-            eprintln!("skipped: the real server has no films scanned");
-            return;
-        }
-    };
-}
-
 /// The title of a film the journeys use, as its card says: the made-up server's, or the first the real one scanned.
 fn film() -> String {
     real().and_then(|real| real.films.first().cloned()).unwrap_or_else(|| "Film 5, 1995".to_owned())
@@ -521,11 +511,11 @@ fn back_comes_to_the_page_as_it_was_left() {
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
-    let card = sam.focus("Film 5, 1995");
+    let card = sam.focus(&film());
     let (home, offset, place) = (sam.scene.id, scrolled(&sam.scene), sam.scene.node(card).unwrap().rect);
     assert!(offset > 0.0, "Home wasn't scrolled");
 
-    sam.press("Film 5, 1995");
+    sam.press(&film());
     // The page stays up until the next one is there.
     assert_eq!(sam.scene.id, home);
     sam.until("the title's page", |scene| on(scene, "detail", "/item/105"));
@@ -1563,10 +1553,11 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
         // The page leaves it room: no stop of the page is under the column.
         let column = witty_scene::Rect::new(first.x, 0.0, view.size.0 - first.x, view.size.1);
         for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
-            let at = sam.scene.on_screen(node).0;
+            let (rect, clip) = sam.scene.on_screen(node);
+            let at = rect.intersect(&clip);
             let page = node.focus.as_ref().is_some_and(|f| f.group.as_deref().is_none_or(|g| !g.starts_with("frame.")));
             let dock = node.access.as_ref().is_some_and(|a| a.label == "Settings" || a.label == "Look");
-            if page && !dock {
+            if page && !dock && !at.is_empty() {
                 assert!(at.right() <= column.x + 0.5, "{look}: {:?} at {at:?} is under the dock", node.access);
             }
         }

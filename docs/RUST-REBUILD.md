@@ -521,9 +521,9 @@ unless the copyright holder allows it. The owner can add an additional permissio
 starts no made-up server: each person signs in to that one, the made-up Sam as `WITTY_E2E_ADMIN` and Kim as
 `WITTY_E2E_ADULT` (with their `..._PASSWORD`), keeping what the app saves under `WITTY_DATA`. A server nothing answers at
 fails the run at once, saying so. A journey that needs the made-up server's own control (its look, its events, what it was
-asked, its made-up films) starts with `mock_only!()` and ends there with a printed note; one that needs a scanned film starts
-with `needs_films!()`, which skips when `WITTY_E2E_FILMS` (the scanned titles, one a line) is empty, and uses `film()` for the
-title. Everything else runs on both. Kept by the end-to-end harness of the server repository
+asked, its made-up films) starts with `mock_only!()` and ends there with a printed note. `WITTY_E2E_FILMS` (the scanned
+titles, one a line) is read into `film()`, the title a journey uses, but no journey runs on a real film yet: every one that
+names a film is `mock_only!()`. Everything else runs on both. Kept by the end-to-end harness of the server repository
 (`scripts/e2e/scenarios/client.py`), which runs `cargo test --locked -p witty-client --test journey -- --test-threads=1`.
 Most journeys are `mock_only!()` today because they name the made-up server's content ("Your libraries", its films);
 they move to the shared set as the real server's own pages get the same words. The sign-in, a wrong address and the arranging
