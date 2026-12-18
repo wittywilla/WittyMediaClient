@@ -61,8 +61,8 @@ fn a_ticked_track_is_a_checkbox_that_is_checked() {
     let space = Space { size: (1440.0, 2400.0), ..Space::default() };
     let scene = page.scene(&space, Some(&scene), &mut text);
     assert_eq!(access(&scene, Role::Checkbox, "Song 1").checked, Some(Checked::No));
-    // The row itself is not the tick: it plays.
-    assert_eq!(access(&scene, Role::Button, "Song 1").checked, None);
+    // The row itself is not the tick.
+    assert_eq!(access(&scene, Role::ListItem, "Song 1").checked, None);
 }
 
 #[test]
