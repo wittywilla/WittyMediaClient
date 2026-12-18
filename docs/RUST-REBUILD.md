@@ -277,13 +277,28 @@ engine says it has loaded and knows its tracks. When someone never chose, the se
 made-up server and a player that says it has two sounds and two subtitles; the libmpv test sets speed and volume, and
 lists two sounds when this libmpv can make them from a test graph.
 
+### The visualizer
+
+The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `f187cea` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
+
+- **Where the files come from.** The client asks the server for the module's assets the first time music plays (`/api/modules/wittyvisualizer/assets/<file>`). That route is a guess: the SDK says the host serves the files "as module assets" but the client API has no call for it, so the path is one constant in `crates/witty-client/src/visualizer.rs`. Without the module, or on a server that doesn't have it, there is simply no visualizer. Tests use a made-up pack of two effects in `crates/witty-visualizer/tests/pack`, and, with `WITTY_VISUALIZER_DIST` set to the module's `dist/`, the real 18.
+- **Each effect is checked with naga when the files load.** One that doesn't compile is left out with a log line, so a bad file can't take the driver down or hide the others.
+- **Drawing.** One effect pass into a texture of its own (a second one for an effect that reads its last picture), then, while one effect gives way to the next (1.5 s), the other effect and the transition's pass over the two: that is the two targets. Then the module's flash guard (`guard` then `present`) always, with no setting that skips it. The result is a plain `Rgba8Unorm` texture, handed to the painter as `View::Texture` in the scene node `Paint::View { slot: "visualizer.<effect>" }`. The picture is drawn at most 1280 px on its longer side and stretched; the core's `Budget` lowers it further under load.
+- **Slots.** `Paint::View` is the one new scene paint: the app fills a `Views` map by slot name on every frame (`App::views`, asked only when the scene has a view node). The shell passes the GPU's device and queue (`Handles`) when it has them. A texture is only drawn on the GPU path.
+- **No GPU, or a weak machine (VIS-022).** The same listening feeds `skyline::rects`: up to 64 bars as plain rectangles, one colour, drawn by our own painting as `View::Bars`. On the memory path this is all there is; effects need a GPU. The `"visualizer"` capability is sent in both cases, so the server offers it.
+- **Idle is nothing.** `Session::set_playing(false)` turns the tap off, drops the clock and leaves no alarm: `tick` returns `None`, `next_frame_in` is `None`, and the client drops the whole show when the player screen goes. Paused music stops drawing instead of using the core's 5 fps quiet mode, which would only keep a still picture alive.
+- **The sound.** `Player::tap(Arc<SampleTap>) -> bool` is where an engine would copy what it plays. No engine does yet. libmpv has no call for the decoded sound (its audio filters can't hand samples out, only metadata), AVPlayer needs a `MTAudioProcessingTap` on an `AVAudioMix`, and Android needs the `Visualizer` API: none of the three were built here, because none could be checked on a real device in this run. Until then the session says so (`Hearing::Pattern(reason)`) and uses the core's `PatternTap`, a moving made-up pattern, rather than a still picture. Feeding silence would have looked like a broken effect.
+- **Music is told by `mimeType`.** The playback answer has no media kind, so `audio/*` means music. A screen with a proper now-playing page will replace this.
+- **Settings.** The module's settings page isn't read yet; the session runs on the core's defaults with the visualizer on, calm mode following the system's reduce-motion. `Session::set_settings` takes them when the page is wired.
+- **Proven on:** Vulkan and Direct3D 12 on an NVIDIA laptop GPU (Windows, `WGPU_BACKEND=dx12`): all 18 of the module's effects draw, a transition runs, and a black-and-white strobe in the sound can't swing the picture by 0.1 of the light in a third of a second. Not proven: Metal (the Mac was too busy to build), GL ES, lavapipe, a low-end machine's frame times.
+
 ### Everything else that plays
 
 | | How |
 |---|---|
 | **Live TV** | HLS in either engine. Time shift moves in the playlist's window; "go to live" is its end. Changing channel keeps the last picture until the next one is ready |
 | **Discs and their menus** | The server plays the disc and sends the picture, highlights and buttons. The app draws the highlights as a scene and sends key presses back |
-| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, and is off on low-end devices |
+| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, or as plain bars where there is none (see "The visualizer") |
 | **Karaoke, audiobooks, podcasts, radio** | The same player, with stems, speed and chapters |
 | **Books, comics, photos** | Drawn by us. Photos are decoded at screen size; comics keep three pages in memory |
 | **Game streaming** | WebRTC in Rust, with the video handed to the system's decoder and shown at once, without the player's buffering |
@@ -604,7 +619,7 @@ Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
   - Send the player the rev when it's in.
 - **Next 3:**
   1. The SDUI forms above.
-  2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
+  2. The visualizer: built, see "The visualizer". Left: an engine's sound tap, the settings page and the first-time flashing notice.
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 

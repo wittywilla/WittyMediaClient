@@ -1,0 +1,23 @@
+[package]
+name = "witty-visualizer"
+description = "The visualizer slot: effects as data, run on the GPU, with a plain-bars fallback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+witty-visualizer-core.workspace = true
+wgpu.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+log.workspace = true
+naga = { version = "29", default-features = false, features = ["wgsl-in"] }
+
+[dev-dependencies]
+pollster = "0.4"
+
+[lints]
+workspace = true

@@ -9,10 +9,17 @@ use wgpu::{
 };
 use witty_scene::{Paint, Scene};
 
-use crate::{Marks, Pictures, Text, Video, canvas, paint, pixels};
+use crate::{Marks, Pictures, Text, Video, View, Views, canvas, paint, pixels};
 
 /// Pictures uploaded in one frame. More would make a frame late; the rest follow in the next ones.
 const UPLOADS_A_FRAME: usize = 4;
+
+/// What an app needs of the GPU to draw its own textures.
+#[derive(Clone)]
+pub struct Handles {
+    pub device: Device,
+    pub queue: Queue,
+}
 
 /// Draws scenes with the GPU, onto any wgpu texture.
 pub struct Gpu {
@@ -21,6 +28,8 @@ pub struct Gpu {
     context: Option<vello_hybrid::Scene>,
     uploaded: HashMap<String, Uploaded>,
     video: Option<Film>,
+    /// The app's textures by slot: bound again each frame, as the app may have made a new one.
+    slots: HashMap<String, (TextureId, u16, u16)>,
     bindings: TextureBindings,
     next: u64,
 }
@@ -54,6 +63,7 @@ impl Gpu {
             context: None,
             uploaded: HashMap::new(),
             video: None,
+            slots: HashMap::new(),
             bindings: TextureBindings::new(),
             next: 0,
         }
@@ -73,8 +83,10 @@ impl Gpu {
         encoder: &mut CommandEncoder,
         view: &TextureView,
         video: Option<Video<'_>>,
+        views: &Views,
     ) -> Result<bool, String> {
         let more = self.upload(scene, pictures, device, queue);
+        self.bind_views(views);
         self.upload_video(video, device, queue);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
@@ -85,9 +97,14 @@ impl Gpu {
             other => other.insert(vello_hybrid::Scene::new(width, height)),
         };
         let film = self.video.as_ref().map(|film| (film.id, film.width as u16, film.height as u16));
-        let mut canvas =
-            canvas::Hybrid { context, resources: &mut self.resources, uploaded: &self.uploaded, video: film };
-        paint(&mut canvas, scene, scale, marks, text, pictures, video);
+        let mut canvas = canvas::Hybrid {
+            context,
+            resources: &mut self.resources,
+            uploaded: &self.uploaded,
+            video: film,
+            views: &self.slots,
+        };
+        paint(&mut canvas, scene, scale, marks, text, pictures, video, views);
 
         let size = RenderSize { width: width.into(), height: height.into() };
         let context = self.context.as_ref().expect("made above");
@@ -95,6 +112,30 @@ impl Gpu {
             .render(context, &mut self.resources, device, queue, encoder, &size, view, &self.bindings)
             .map_err(|error| format!("The screen couldn't be drawn: {error}"))?;
         Ok(more)
+    }
+
+    /// Gives each slot's texture an id the painter can draw, and lets go of slots the app no longer has.
+    fn bind_views(&mut self, views: &Views) {
+        let stale: Vec<String> =
+            self.slots.keys().filter(|slot| !matches!(views.get(slot), Some(View::Texture { .. }))).cloned().collect();
+        for slot in stale {
+            if let Some((id, ..)) = self.slots.remove(&slot) {
+                self.bindings.remove(id);
+            }
+        }
+        for (slot, view) in &views.map {
+            let View::Texture { view, width, height } = view else { continue };
+            let (Ok(w), Ok(h)) = (u16::try_from(*width), u16::try_from(*height)) else { continue };
+            let id = match self.slots.get(slot) {
+                Some((id, ..)) => *id,
+                None => {
+                    self.next += 1;
+                    TextureId(self.next)
+                }
+            };
+            self.bindings.insert(id, view.clone());
+            self.slots.insert(slot.clone(), (id, w, h));
+        }
     }
 
     /// Writes the film's newest frame into its texture, which is made again only when the size changes.

@@ -24,6 +24,7 @@ witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
 witty-player.workspace = true
+witty-visualizer.workspace = true
 witty-shell.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true

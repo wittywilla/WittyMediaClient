@@ -10,7 +10,7 @@ use winit::event::{ButtonSource, ElementState, Ime, MouseButton, MouseScrollDelt
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
-use witty_paint::{Marks, Text};
+use witty_paint::{Marks, Text, Views};
 use witty_scene::{Action, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
 use crate::access::{Adapter, Request, Requests, announcer, said, tree};
@@ -96,6 +96,7 @@ pub fn run(
         requests: Requests { queue: Arc::new(Mutex::new(Vec::new())), waker },
         window: None,
         drawing: None,
+        views: Views::default(),
         access: None,
         text: Text::default(),
         scene: None,
@@ -140,6 +141,8 @@ struct Shell {
     requests: Requests,
     window: Option<Arc<dyn Window>>,
     drawing: Option<Drawing>,
+    /// What the app drew for the scene's slots, asked for again on every frame.
+    views: Views,
     access: Option<Adapter>,
     text: Text,
     scene: Option<Scene>,
@@ -622,8 +625,12 @@ impl Shell {
             hovered: self.hovered,
             pressed: self.press.as_ref().filter(|press| !press.scrolling).and_then(|press| press.on),
         };
+        self.views.clear();
+        if scene.nodes.iter().any(|node| matches!(node.paint, Paint::View { .. })) {
+            self.app.views(drawing.handles().as_ref(), &mut self.views);
+        }
         let (pictures, video) = self.app.sources();
-        match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video) {
+        match drawing.draw(window, scene, viewport.scale, marks, &mut self.text, pictures, video, &self.views) {
             Ok(Drawn::Done) => {}
             Ok(Drawn::More) => window.request_redraw(),
             Ok(Drawn::Again) => return window.request_redraw(),

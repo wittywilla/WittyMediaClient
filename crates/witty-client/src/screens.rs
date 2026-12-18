@@ -347,6 +347,8 @@ pub struct Playing<'a> {
     pub back: f64,
     pub forward: f64,
     pub sheet: Option<Sheet<'a>>,
+    /// The slot of the visualizer behind the controls, for music.
+    pub visualizer: Option<&'a str>,
 }
 
 pub fn clock(seconds: f64) -> String {
@@ -397,6 +399,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let mut scene = Scene::new("Player", viewport.size, theme);
     scene.background = Rgba::TRANSPARENT;
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
+    if let Some(slot) = playing.visualizer {
+        scene.push("visualizer", Rect::new(0.0, 0.0, width, height), None, Paint::View { slot: slot.to_owned() });
+    }
 
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);

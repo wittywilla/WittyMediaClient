@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use wgpu::{CompositeAlphaMode, CurrentSurfaceTexture, PresentMode, TextureFormat, TextureUsages};
 use winit::window::Window;
-use witty_paint::{Gpu, Marks, Pictures, Text, Video};
+use witty_paint::{Gpu, Handles, Marks, Pictures, Text, Video, Views};
 use witty_scene::Scene;
 
 type Shared = Arc<dyn Window>;
@@ -58,6 +58,14 @@ impl Drawing {
         }
     }
 
+    /// The GPU's device and queue, for an app that draws textures of its own.
+    pub fn handles(&self) -> Option<Handles> {
+        match self {
+            Self::Gpu(gpu) => Some(Handles { device: gpu.device.clone(), queue: gpu.queue.clone() }),
+            Self::Memory(_) => None,
+        }
+    }
+
     /// Draws a scene, and the film's newest picture where the scene has its video.
     #[expect(clippy::too_many_arguments, reason = "each is owned by a different part of the window")]
     pub fn draw(
@@ -69,16 +77,19 @@ impl Drawing {
         text: &mut Text,
         pictures: &mut Pictures,
         video: Option<Video<'_>>,
+        views: &Views,
     ) -> Result<Drawn, String> {
         let size = window.surface_size();
         let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
             return Ok(Drawn::OutOfSight);
         };
         match self {
-            Self::Gpu(gpu) => gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video),
+            Self::Gpu(gpu) => {
+                gpu.draw(window, (width.get(), height.get()), scene, scale, marks, text, pictures, video, views)
+            }
             Self::Memory(surface) => {
                 surface.resize(width, height).map_err(|error| error.to_string())?;
-                let picture = witty_paint::render(scene, scale, marks, text, pictures, video);
+                let picture = witty_paint::render(scene, scale, marks, text, pictures, video, views);
                 let mut buffer = surface.buffer_mut().map_err(|error| error.to_string())?;
                 let across = width.get() as usize;
                 let rows = picture.data().chunks(usize::from(picture.width()));
@@ -161,6 +172,7 @@ impl WithGpu {
         text: &mut Text,
         pictures: &mut Pictures,
         video: Option<Video<'_>>,
+        views: &Views,
     ) -> Result<Drawn, String> {
         if (self.config.width, self.config.height) != (width, height) {
             (self.config.width, self.config.height) = (width, height);
@@ -197,6 +209,7 @@ impl WithGpu {
             &mut encoder,
             &view,
             video,
+            views,
         )?;
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
