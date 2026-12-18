@@ -2821,11 +2821,12 @@ fn plays_songs(sam: &mut Person, start: usize) {
     // The page says where it starts (`params.start`), and the item is only what is pressed.
     let item = queue[start].clone();
     sam.app.act(Action::Play { item, resume: false, queue, start: Some(start) }, &mut Ask::default());
-    sam.until("the player", |scene| words(scene).contains(&"Up next"));
-    // The first music asks about flashing; the show isn't wanted here.
-    sam.until("the note", |scene| words(scene).contains(&"Don't show the visualizer"));
-    sam.press("Don't show the visualizer");
-    sam.until("the controls", |scene| words(scene).contains(&"Up next"));
+    // The first music asks about flashing, before the player on some machines and over it on others; the show isn't
+    // wanted here.
+    let note = "Don't show the visualizer";
+    sam.until("the note", |scene| words(scene).contains(&note));
+    sam.press(note);
+    sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
 }
 
 /// Waits until the queue is on the server and the bar or the player shows it.
