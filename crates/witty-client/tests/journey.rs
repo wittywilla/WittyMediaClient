@@ -2085,7 +2085,7 @@ fn whos_watching_lists_the_profiles_and_a_tap_or_a_password_signs_in() {
     sam.app.sign_out();
 
     // One with a password asks for it, and goes back to the list from there.
-    sam.look();
+    sam.restart();
     assert!(sam.asks_who());
     sam.picks(ADULT);
     sam.until("the password", |scene| words(scene).contains(&"Type the password to sign in"));
@@ -2121,7 +2121,7 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
     // Who is it that signed in? Not the kids profile.
     sam.app.sign_out();
-    sam.look();
+    sam.restart();
     sam.signs_in_as(ADULT);
     sam.until("Home", home);
     if !sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label.starts_with("Profiles"))) {
@@ -2154,7 +2154,7 @@ fn leaving_a_profile_that_takes_the_parents_pin_asks_for_it_and_a_wrong_one_asks
     mock_only!();
     let mut kit = Person::framed(DESKTOP, "classic");
     kit.app.sign_out();
-    kit.look();
+    kit.restart();
     kit.server().kids_pin(true);
     kit.signs_in_as(KIDS);
     kit.until("Home", home);
