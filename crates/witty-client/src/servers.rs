@@ -209,12 +209,13 @@ mod tests {
     #[test]
     fn long_unreached_servers_are_marked_and_can_be_removed_but_not_on_a_guess() {
         let now = 1000 * DAY;
-        let mut book = Book::default();
-        book.list = vec![
-            Saved { last_seen: now - DAY, ..saved("http://fresh:1", "1") },
-            Saved { last_seen: now - 100 * DAY, ..saved("http://old:1", "2") },
-            saved("http://unknown:1", "3"),
-        ];
+        let mut book = Book {
+            list: vec![
+                Saved { last_seen: now - DAY, ..saved("http://fresh:1", "1") },
+                Saved { last_seen: now - 100 * DAY, ..saved("http://old:1", "2") },
+                saved("http://unknown:1", "3"),
+            ],
+        };
         assert_eq!(Book::reached(&book.list[0], now), "Reached yesterday");
         assert_eq!(Book::reached(&book.list[1], now), "Not reached lately");
         assert_eq!(Book::reached(&book.list[2], now), "");
