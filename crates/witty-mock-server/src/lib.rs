@@ -2,7 +2,7 @@
 //! pictures, and a film that is a test pattern. Every title is made up, and nothing is read from or sent to anywhere else.
 
 use std::collections::HashMap;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Write};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
