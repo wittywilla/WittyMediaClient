@@ -21,6 +21,8 @@ pub enum Heard {
     SignedOut,
     /// Another screen of this sign-in changed the play queue, and the version it made.
     Queue(Option<i64>),
+    /// A copy kept for offline was made or changed: the downloads waiting for it ask again.
+    Offline,
 }
 
 /// The stream, for as long as this is held.
@@ -85,6 +87,7 @@ fn meaning(data: &str) -> Option<Heard> {
     match event.kind {
         EventKind::Resync | EventKind::Libraries | EventKind::Me | EventKind::Server => Some(Heard::Changed),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),
+        EventKind::Offline => Some(Heard::Offline),
         kind => {
             log::debug!("Nothing yet for the {} event", kind.as_str());
             None
@@ -151,6 +154,7 @@ mod tests {
     fn only_some_events_matter() {
         assert_eq!(meaning(r#"{"kind":"libraries","id":"x"}"#), Some(Heard::Changed));
         assert_eq!(meaning(r#"{"kind":"queue","id":"12"}"#), Some(Heard::Queue(Some(12))));
+        assert_eq!(meaning(r#"{"kind":"offline","id":"x"}"#), Some(Heard::Offline));
         assert_eq!(meaning(r#"{"kind":"tasks"}"#), None);
         assert_eq!(meaning(r#"{"kind":"from-the-future"}"#), None);
         assert_eq!(meaning("nonsense"), None);

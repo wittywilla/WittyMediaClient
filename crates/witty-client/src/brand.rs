@@ -701,6 +701,8 @@ mod tests {
             tvdb_key_set: false,
             tvdb_pin_set: false,
             guide_key_set: false,
+            no_poster: witty_client_api::types::NoPosterChoice::Frame,
+            offline_cache_gb: 0,
         };
         let auto = Draft::from_settings(&settings("auto", Vec::new()));
         assert_eq!((auto.quick, bracketed(&auto).as_str()), (Quick::Auto, "Kim's [Place]"));

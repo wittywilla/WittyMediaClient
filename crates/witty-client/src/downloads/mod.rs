@@ -24,8 +24,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use witty_shell::Waker;
 
 use crate::api::Api;
+use remote::Prepared;
 pub use remote::{Choice, Offer};
-use store::{Download, Index, State};
+use store::{Download, Index, Preparing, State};
 pub use store::{free_space, size_words};
 
 /// How much must be left on the device after a download, so that it is never filled to the brim.
@@ -58,7 +59,6 @@ pub struct Spec {
     pub quality: String,
     pub label: String,
     pub bytes: Option<u64>,
-    pub expires_days: Option<u32>,
     pub position_ms: i64,
 }
 
@@ -212,7 +212,7 @@ impl Downloads {
         // What is still coming first, then what is here, the newest first in each.
         mine.sort_by_key(|item| (item.state == State::Done, std::cmp::Reverse(item.added_at)));
         let used = mine.iter().map(|item| item.done).sum();
-        let busy = mine.iter().any(|item| matches!(item.state, State::Queued | State::Downloading));
+        let busy = mine.iter().any(|item| matches!(item.state, State::Queued | State::Preparing | State::Downloading));
         let rows = mine.into_iter().take(MOST).map(|item| row(item, at, online)).collect();
         Snapshot { rows, used, free, allowed: true, busy }
     }
@@ -273,7 +273,8 @@ impl Downloads {
             state: State::Queued,
             runtime_ms: spec.runtime_ms,
             added_at: now(),
-            expires_at: spec.expires_days.map(|days| now() + u64::from(days) * 86_400),
+            expires_at: None,
+            preparing: None,
             position_ms: spec.position_ms.max(0),
             unsynced: false,
         };
@@ -292,7 +293,7 @@ impl Downloads {
             control.store(transfer::PAUSE, Ordering::Relaxed);
         }
         if let Some(item) = inner.index.items.iter_mut().find(|item| item.id == id)
-            && matches!(item.state, State::Queued | State::Downloading)
+            && matches!(item.state, State::Queued | State::Preparing | State::Downloading)
         {
             item.state = State::Paused;
         }
@@ -306,6 +307,7 @@ impl Downloads {
             && matches!(item.state, State::Paused | State::Failed(_))
         {
             item.state = State::Queued;
+            item.preparing = None;
         }
         self.persist(&inner);
         self.start_worker(&mut inner);
@@ -405,6 +407,7 @@ impl Downloads {
     /// got to while it was away. For a thread that waits.
     pub fn refresh(&self, api: &Api) {
         let Some(who) = lock(&self.shared.inner).who.clone() else { return };
+        self.offline_changed();
         let key = store::account_key(&who.server, &who.name);
         match api.downloads_allowed() {
             Ok(allowed) => {
@@ -436,6 +439,23 @@ impl Downloads {
                 Ok(()) => self.synced(&id, position_ms as f64 / 1000.0),
                 Err(error) => log::info!("Where {item} was left wasn't sent: {error}"),
             }
+        }
+    }
+
+    /// The server says copies were made or changed (the `offline` event), or a sign-in begins: whatever waited for the
+    /// server to make it is asked for again. This is the only asking; nothing polls.
+    pub fn offline_changed(&self) {
+        let mut inner = lock(&self.shared.inner);
+        let Some(who) = inner.who.clone() else { return };
+        let mut any = false;
+        for item in inner.index.items.iter_mut().filter(|item| mine(item, &who) && item.state == State::Preparing) {
+            item.state = State::Queued;
+            any = true;
+        }
+        if any {
+            self.persist(&inner);
+            self.start_worker(&mut inner);
+            self.shared.changed.store(true, Ordering::Relaxed);
         }
     }
 
@@ -506,6 +526,10 @@ impl Downloads {
                     if let Some(item) = inner.index.items.iter_mut().find(|item| item.id == id) {
                         item.state = match other {
                             Ended::Done => State::Done,
+                            Ended::Preparing(said) => {
+                                item.preparing = Some(said);
+                                State::Preparing
+                            }
                             // Asked to go on again while it was stopping.
                             Ended::Paused if item.state == State::Queued => State::Queued,
                             Ended::Paused => State::Paused,
@@ -536,34 +560,22 @@ impl Downloads {
                 return ended;
             }
             let source = match api.source(&download.item, &download.quality) {
-                Ok(source) => source,
+                Ok(Prepared::Ready(source)) => source,
+                Ok(Prepared::Making { progress, position, .. }) => {
+                    return Ended::Preparing(store::Preparing { progress, position });
+                }
                 Err(why) => return Ended::Failed(why),
             };
-            let stop = |source: &remote::Source| {
-                if let Some(playback) = &source.stop {
-                    let _ = api.stop(playback);
-                }
-            };
-            let extension = source
-                .extension
-                .as_deref()
-                .and_then(store::extension)
-                .or_else(|| source.content_type.as_deref().and_then(store::extension_of_type).map(str::to_owned))
-                .or_else(|| {
-                    let path = source.url.split(['?', '#']).next().unwrap_or_default();
-                    store::extension(path.rsplit_once('.')?.1)
-                })
-                .unwrap_or_else(|| "bin".to_owned());
-            let file = format!("{}.{extension}", download.id);
+            // The file is named for what it turns out to be when it is all here: until then it is a part of `.bin`.
+            let file = format!("{}.bin", download.id);
             let part = folder.join(format!("{file}.part"));
-            let whole = folder.join(&file);
             let known = source.bytes.or(download.total);
             {
                 let mut inner = lock(&self.shared.inner);
                 let Some(item) = inner.index.items.iter_mut().find(|item| item.id == download.id) else {
-                    stop(&source);
                     return Ended::Cancelled;
                 };
+                item.preparing = None;
                 item.file.clone_from(&file);
                 item.total = known;
                 if let Some(end) = source.expires_at {
@@ -577,7 +589,6 @@ impl Downloads {
                 if let Some(free) = free_space(&folder)
                     && free < needs.saturating_add(MARGIN)
                 {
-                    stop(&source);
                     let words = format!(
                         "There isn't room for it: it needs {} more and {} is free.",
                         size_words(needs),
@@ -586,18 +597,25 @@ impl Downloads {
                     return Ended::Failed(words);
                 }
             }
-            let outcome = transfer::fetch(&agent, &source.url, &part, known, control, &mut |done, total| {
-                self.progressed(&download.id, done, total);
-            });
-            stop(&source);
+            let mut kind = None;
+            let auth = source.auth.as_deref();
+            let outcome =
+                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut kind, &mut |done, total| {
+                    self.progressed(&download.id, done, total);
+                });
             match outcome {
                 transfer::Outcome::Done => {
+                    // The kind of file is what the server said it is, and a player needs a name that says so too.
+                    let extension = kind.as_deref().and_then(store::extension_of_type).unwrap_or("bin");
+                    let named = format!("{}.{extension}", download.id);
+                    let whole = folder.join(&named);
                     return match std::fs::rename(&part, &whole) {
                         Ok(()) => {
                             let size = std::fs::metadata(&whole).map_or(0, |found| found.len());
                             let mut inner = lock(&self.shared.inner);
                             if let Some(item) = inner.index.items.iter_mut().find(|item| item.id == download.id) {
                                 (item.done, item.total) = (size, Some(size));
+                                item.file = named;
                             }
                             Ended::Done
                         }
@@ -668,6 +686,8 @@ impl Downloads {
 /// How the thread that fetches saw a download end.
 enum Ended {
     Done,
+    /// The server is making the copy.
+    Preparing(store::Preparing),
     Paused,
     Cancelled,
     Stopped,
@@ -711,6 +731,20 @@ fn row(item: &Download, at: u64, online: bool) -> Row {
     let (line, progress, buttons) = match &item.state {
         State::Queued if !online => ("Waiting for the server".to_owned(), None, vec![Button::Pause, Button::Cancel]),
         State::Queued => ("Waiting for its turn".to_owned(), None, vec![Button::Pause, Button::Cancel]),
+        State::Preparing => {
+            let words = match item.preparing {
+                Some(Preparing { position: Some(place), .. }) if place > 1 => {
+                    format!("Waiting for the server to make it · {place} in line")
+                }
+                Some(Preparing { position: Some(_), .. }) => "Waiting for the server to make it · next".to_owned(),
+                Some(Preparing { progress: Some(part), .. }) => {
+                    format!("The server is making it · {:.0}%", part * 100.0)
+                }
+                _ => "The server is making it".to_owned(),
+            };
+            let progress = item.preparing.and_then(|said| said.progress);
+            (words, progress, vec![Button::Pause, Button::Cancel])
+        }
         State::Downloading => {
             let words = match percent(item) {
                 Some(part) => format!("{:.0}% · {}", part * 100.0, of(item)),

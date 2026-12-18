@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -77,8 +77,8 @@ struct State {
     kids_pin: AtomicBool,
     /// Once set, the limits don't say the kids profile is kept on its device, though it is.
     limits_stale: AtomicBool,
-    /// Once set, the server has no calls for keeping titles on a device: they answer 501, as an older server does.
-    no_offline: AtomicBool,
+    /// 0: copies are ready when asked for; 1: the server is making them; 2: they wait in a line.
+    making: AtomicU8,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
@@ -491,9 +491,10 @@ impl Mock {
         self.state.menu_downloads.store(on, Ordering::Relaxed);
     }
 
-    /// Makes the calls for keeping titles on a device answer 501, or stop doing so.
-    pub fn no_offline(&self, none: bool) {
-        self.state.no_offline.store(none, Ordering::Relaxed);
+    /// Makes a copy asked for to be "making" (1), "queued" (2) or ready at once (0). Say `send("offline")` for apps to
+    /// ask again, as the server does when it has made one.
+    pub fn making(&self, how: u8) {
+        self.state.making.store(how, Ordering::Relaxed);
     }
 
     /// Turns downloads off for every profile, or on again.
@@ -1238,13 +1239,10 @@ fn send_film(request: Request, film: &[u8], throttle_ms: u64) {
     let _ = request.respond(response);
 }
 
-/// The calls for keeping titles on a device, and what a profile may do.
+/// The calls for keeping titles on a device, and what a profile may do: `getOfflineSizes`, `keepOffline`,
+/// `getOfflineFile` and `renewOffline`.
 fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State) {
-    let off = state.downloads_off.load(Ordering::Relaxed);
-    if state.no_offline.load(Ordering::Relaxed) {
-        return refuse(request, 501, "Keeping titles on a device isn't built yet.");
-    }
-    if off {
+    if state.downloads_off.load(Ordering::Relaxed) {
         let problem = json!({"title": "Downloads are off", "status": 403, "code": "feature-off",
             "detail": "Downloads are turned off for this profile."});
         return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
@@ -1252,51 +1250,80 @@ fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State)
     let length = film.map_or(0, <[u8]>::len) as u64;
     let secs = state.licence_secs.load(Ordering::Relaxed);
     let ends = (secs > 0).then(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs()) + secs
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        rfc3339(now + secs)
     });
     if path == "/api/v2/offline/renew" {
         let asked = body(&mut request, state);
         let taken = state.taken_back.lock().unwrap().clone();
-        let items: serde_json::Map<String, Value> = asked["items"]
+        let items: Vec<Value> = asked["items"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
-            .map(|id| (id.to_owned(), json!({"expiresAt": ends, "revoked": taken.iter().any(|taken| taken == id)})))
+            .map(|id| {
+                let revoked = taken.iter().any(|taken| taken == id);
+                json!({"itemId": id, "licenceEndsAt": if revoked { None } else { ends.clone() }, "revoked": revoked})
+            })
             .collect();
         return say(request, 200, &json!({"items": items}));
     }
-    let Some(id) = path.strip_prefix("/api/v2/offline/items/") else {
+    let Some(rest) = path.strip_prefix("/api/v2/offline/items/") else {
         return refuse(request, 404, "Not found.");
     };
-    let song = id.starts_with("song");
+    // A copy's own file: `{item}/copies/{quality}`.
+    if let Some((_, quality)) = rest.split_once("/copies/") {
+        let Some(film) = film else { return refuse(request, 404, "There's no film on this test server.") };
+        let film = if quality == "low" { &film[..film.len() / 2] } else { film };
+        let range = request.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.to_string());
+        state.ranges.lock().unwrap().push(range.unwrap_or_default());
+        return send_film(request, film, state.throttle_ms.load(Ordering::Relaxed));
+    }
+    let id = rest;
     match *request.method() {
         Method::Get => {
-            let name = if song { "Song 1".to_owned() } else { title(id).unwrap_or_else(|| "Film".to_owned()) };
-            let size =
-                |label: &str, quality: &str, bytes: u64| json!({"quality": quality, "label": label, "bytes": bytes});
+            let size = |label: &str, quality: &str, bytes: u64| json!({"quality": quality, "label": label, "bytes": bytes, "ready": true});
             say(
                 request,
                 200,
-                &json!({"title": name, "kind": if song { "music" } else { "film" }, "runtimeMs": 20_000,
-                    "hasVideo": !song, "positionMs": 5_000, "expiresDays": (secs > 0).then(|| secs.div_ceil(86_400)),
-                    "options": [size("Original", "original", length), size("Smaller", "low", length / 2)]}),
+                &json!({"sizes": [size("Original", "original", length), size("Smaller", "low", length / 2)]}),
             );
         }
         Method::Post => {
             let asked = body(&mut request, state);
-            let low = asked["quality"] == "low";
-            let bytes = if low { length / 2 } else { length };
-            let q = if low { "&q=low" } else { "" };
-            say(
-                request,
-                200,
-                &json!({"url": format!("/api/media/film.mp4?st={STREAM}{q}"), "bytes": bytes, "contentType": "video/mp4",
-                    "extension": "mp4", "expiresAt": ends}),
-            );
+            let quality = asked["quality"].as_str().unwrap_or("original").to_owned();
+            match state.making.load(Ordering::Relaxed) {
+                1 => say(request, 200, &json!({"state": "making", "progress": 0.4})),
+                2 => say(request, 200, &json!({"state": "queued", "position": 2})),
+                _ => {
+                    let bytes = if quality == "low" { length / 2 } else { length };
+                    say(
+                        request,
+                        200,
+                        &json!({"state": "ready", "url": format!("/api/v2/offline/items/{id}/copies/{quality}"),
+                            "bytes": bytes, "licenceEndsAt": ends}),
+                    );
+                }
+            }
         }
         _ => refuse(request, 405, "Not that."),
     }
+}
+
+/// `2030-01-01T00:00:00Z` for seconds since 1970.
+fn rfc3339(secs: u64) -> String {
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // The civil date from the day number.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z - era * 146_097;
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_part = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month_part + 2) / 5 + 1;
+    let month = if month_part < 10 { month_part + 3 } else { month_part - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
 /// A picture unlike the next one: two colours made from the address, in stripes.

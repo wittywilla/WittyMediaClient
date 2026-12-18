@@ -479,6 +479,9 @@ impl Api {
             collection: None,
             measured_kbps: None,
             streaming: None,
+            quality: None,
+            flatten3d: None,
+            keep_styling: None,
         }
     }
 
@@ -490,7 +493,7 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
-        let query = GetPictureQuery { width: 160, height: 160 };
+        let query = GetPictureQuery { w: Some(160), h: Some(160) };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
 

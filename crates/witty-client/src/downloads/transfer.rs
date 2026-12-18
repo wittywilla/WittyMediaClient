@@ -38,11 +38,16 @@ pub fn fetch(
     part: &Path,
     total: Option<u64>,
     control: &AtomicU8,
+    auth: Option<&str>,
+    kind: &mut Option<String>,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Outcome {
     let mut have = std::fs::metadata(part).map_or(0, |found| found.len());
-    // Never send the sign-in anywhere: the address carries its own permission, as a player's does.
-    let request = agent.get(url).header("Range", format!("bytes={have}-")).header("Accept-Encoding", "identity");
+    // The sign-in goes only with `auth`, which the caller gives for an address of the server's own and for no other.
+    let mut request = agent.get(url).header("Range", format!("bytes={have}-")).header("Accept-Encoding", "identity");
+    if let Some(auth) = auth {
+        request = request.header("Authorization", auth);
+    }
     let answer = match request.call() {
         Ok(answer) => answer,
         Err(error) => return Outcome::Retry(error.to_string()),
@@ -50,6 +55,7 @@ pub fn fetch(
     let status = answer.status().as_u16();
     let header = |name: &str| answer.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
     let range = header("content-range");
+    *kind = header("content-type");
     let whole_of =
         |range: &Option<String>| range.as_deref().and_then(|range| range.rsplit('/').next()?.parse::<u64>().ok());
     let mut length = match status {

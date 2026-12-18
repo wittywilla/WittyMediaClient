@@ -17,6 +17,9 @@ const INDEX: &str = "index.json";
 pub enum State {
     /// Waiting for its turn, or for a server to ask.
     Queued,
+    /// The server is making the copy, or has it waiting for its turn: it says so when it is ready (the `offline`
+    /// event), and nothing asks before.
+    Preparing,
     /// Coming now. Kept as `Queued` between starts.
     Downloading,
     Paused,
@@ -52,6 +55,16 @@ pub struct Download {
     /// Where this device last got to, and whether the server hasn't been told.
     pub position_ms: i64,
     pub unsynced: bool,
+    /// How far the server is with making the copy, while it is: 0 to 1, and its place in the queue (1 for next).
+    #[serde(default)]
+    pub preparing: Option<Preparing>,
+}
+
+/// What the server said of a copy it is making.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Preparing {
+    pub progress: Option<f64>,
+    pub position: Option<i32>,
 }
 
 impl Download {

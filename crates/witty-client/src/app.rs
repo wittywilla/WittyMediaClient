@@ -3344,6 +3344,7 @@ impl App for Client {
                     }
                     self.pull_others();
                 }
+                Heard::Offline => self.downloads.offline_changed(),
                 Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
             }
             ask.refresh();

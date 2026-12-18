@@ -331,19 +331,9 @@ fn a_download_is_paused_resumed_and_deleted_with_buttons_that_name_the_title() {
 }
 
 #[test]
-fn a_profile_that_may_not_keep_downloads_is_told_and_a_server_with_one_size_does_not_ask() {
+fn a_profile_that_may_not_keep_downloads_is_told() {
     let mut sam = Person::new();
     sam.signs_in();
-    // A server that can only give the title as it is has no choice to make.
-    sam.mock().no_offline(true);
-    sam.go("/item/101");
-    sam.until("the title's page", |scene| has(scene, "Download"));
-    sam.press_exactly("Download");
-    sam.until("the list", |scene| has(scene, "Film 1, "));
-    sam.until_kept();
-    assert!(has(&sam.scene, "Film 1, 300 KB"), "{:?}", words(&sam.scene));
-    sam.back();
-    sam.mock().no_offline(false);
     sam.mock().downloads_off(true);
     sam.app.act(Action::Navigate("native:download/102".into()), &mut Ask::default());
     sam.until("the reason", |scene| drawn(scene, "turned off"));
