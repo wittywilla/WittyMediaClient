@@ -401,4 +401,65 @@ mod tests {
         assert!(spoken.supports_action(Asked::Click));
         assert_eq!(tree(&scene, 2.0, Some(NodeId::of("gone"))).focus, Id(NodeId::ROOT.0));
     }
+
+    /// What the node of a scene that says `access` is, to a screen reader.
+    fn spoken(access: Access) -> Node {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None).access = Some(access);
+        tree(&scene, 1.0, None).nodes.remove(0).1
+    }
+
+    #[test]
+    fn a_tick_is_a_check_box_that_is_on_off_or_halfway() {
+        use witty_scene::Checked;
+        for (checked, toggled) in
+            [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)]
+        {
+            let node = spoken(Access::new(Role::Checkbox, "Select track 1").checked(checked));
+            assert_eq!((node.role(), node.toggled()), (Says::CheckBox, Some(toggled)));
+        }
+        let switch = spoken(Access::new(Role::Switch, "Shuffle").checked(true));
+        assert_eq!((switch.role(), switch.toggled()), (Says::Switch, Some(Toggled::True)));
+        let radio = spoken(Access::new(Role::Radio, "Large").checked(false));
+        assert_eq!((radio.role(), radio.toggled()), (Says::RadioButton, Some(Toggled::False)));
+        assert_eq!(spoken(Access::new(Role::Button, "Play")).toggled(), None, "a button has no state");
+    }
+
+    #[test]
+    fn states_and_ranges_are_told() {
+        use witty_scene::Range;
+        let seek = spoken(Access::new(Role::Slider, "Seek").range(Range::new(0.0, 200.0, 50.0)));
+        assert_eq!(
+            (seek.role(), seek.min_numeric_value(), seek.max_numeric_value(), seek.numeric_value()),
+            (Says::Slider, Some(0.0), Some(200.0), Some(50.0))
+        );
+        let bar = spoken(Access::new(Role::Progress, "Download").range(Range::percent(40.0)));
+        assert_eq!((bar.role(), bar.numeric_value()), (Says::ProgressIndicator, Some(40.0)));
+        let tab = spoken(Access::new(Role::Tab, "Audio").selected(true).at(1, 3));
+        assert_eq!((tab.is_selected(), tab.position_in_set(), tab.size_of_set()), (Some(true), Some(1), Some(3)));
+        let menu = spoken(Access::new(Role::ComboBox, "Sort").value("Newest"));
+        assert_eq!((menu.role(), menu.value()), (Says::ComboBox, Some("Newest")));
+        let off = spoken(Access::new(Role::Button, "Soon").disabled(true));
+        assert!(off.is_disabled());
+        assert!(!spoken(Access::new(Role::Button, "Now")).is_disabled());
+        for (ours, theirs) in [
+            (Role::TabList, Says::TabList),
+            (Role::RadioGroup, Says::RadioGroup),
+            (Role::Region, Says::Region),
+            (Role::Form, Says::Form),
+            (Role::Status, Says::Status),
+            (Role::SearchField, Says::SearchInput),
+        ] {
+            assert_eq!(spoken(Access::new(ours, "x")).role(), theirs);
+        }
+    }
+
+    #[test]
+    fn something_that_cannot_be_used_is_not_offered_to_press() {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(Access::new(Role::Radio, "Soon").checked(false).disabled(true));
+        node.action = Some(Action::Back);
+        assert!(!tree(&scene, 1.0, None).nodes[0].1.supports_action(Asked::Click));
+    }
 }
