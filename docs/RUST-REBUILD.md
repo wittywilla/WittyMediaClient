@@ -340,6 +340,23 @@ For the session that works on `witty-screens`. Each is something the app can't d
 - **What it shows.** The current entry comes from the page on screen. The clock is only there where the look puts one (a
   television) or a page's status bar has one: one timer wakes the app on the minute, and nothing is drawn between. `scrolled`
   comes from the page's offset, and only a look whose bar lies over the page cares.
+- **The page's dock.** A bar at the foot or a sheet is drawn by the page (`Page::add_dock`). When the look puts the dock
+  at the side (`DockScene::side`), it is a column at the end edge: the frame already keeps the page's window clear of it
+  (`page_insets`), `Chrome::dock_at` says where it goes (WittyScreens' `Frame::dock_at(doc, width, height)`), and
+  `Page::place_side_dock` adds it there, after the page and under the frame. The frame needs the page's `Dock` node for
+  that, so `Chrome` keeps the page's Dock nodes beside its regions. Its buttons are ordinary stops of the page (prefix
+  `dock/`), so keys and the screen reader reach them as they do the bar's. `Page::dock_height` is 0 for a column or a
+  sheet: only a bar lifts the corner, as `corner_at` expects.
+- **A module's view in the corner.** The frame places the corner and draws its card and its two stops (Open, Close;
+  `FrameState::corner`, `corner_at`). Nothing on the wire says which module view plays in a corner, so the app keeps it:
+  a host calls `Client::play_in_corner(CornerView { view, label, to })` when it leaves the view's page, and the corner
+  stays through every page and every new frame (the app re-gives it to the frame each time it draws, so the frame being
+  made again can't lose it). Close stops the view through `ViewHost::stop`; Open and arriving on `to` any other way take
+  the view out of the corner and leave it playing, on its page; another view in the corner stops the first; signing out
+  stops it. The corner's place is `Chrome::corner_view`, where the app draws an empty ground (node `frame/corner/view`,
+  after the frame's scene, so over it) until a host draws the view there. `moduleViews` stays out of the capabilities until
+  a host exists. `play_in_corner` refuses on Apple TV (`corner::SUPPORTED`), which can't host a web view: the one place
+  the corner isn't the same everywhere, because there the view can't exist.
 - **Tested** with the made-up server's four looks (a bar along the top, a sidebar, a rail, a rail that opens a drawer) on a
   desktop, a phone and a television: focus walks from the page into the menu and back for top, side, rail, bottom and
   television menus; Back on a television goes to the menu first; a library in the menu opens its page; the name's colours
