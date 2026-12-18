@@ -86,12 +86,12 @@ impl Form<'_> {
 }
 
 /// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
-fn base(viewport: &Viewport) -> f32 {
+pub(crate) fn base(viewport: &Viewport) -> f32 {
     (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
 }
 
 /// Left edge and width of a column in the middle of what the system leaves free.
-fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
+pub(crate) fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     let width = (free - 48.0).min(widest);
     (viewport.insets.left + (free - width) / 2.0, width)
@@ -274,7 +274,11 @@ pub fn message(
 
 /// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is
 /// made once.
-fn numbered(table: &'static OnceLock<Vec<&'static str>>, prefix: &str, count: usize) -> &'static [&'static str] {
+pub(crate) fn numbered(
+    table: &'static OnceLock<Vec<&'static str>>,
+    prefix: &str,
+    count: usize,
+) -> &'static [&'static str] {
     table.get_or_init(|| (0..count).map(|at| &*Box::leak(format!("{prefix}{at}").into_boxed_str())).collect())
 }
 
@@ -696,20 +700,20 @@ pub fn density_key(density: Density) -> &'static str {
 }
 
 /// A rounded button with words in it, in the style of the screens of the app.
-struct Chip<'a> {
-    key: &'static str,
-    words: &'a str,
-    spoken: String,
-    rect: Rect,
-    works: bool,
-    chosen: bool,
-    focus: Focus,
-    scroller: Option<usize>,
+pub(crate) struct Chip<'a> {
+    pub(crate) key: &'static str,
+    pub(crate) words: &'a str,
+    pub(crate) spoken: String,
+    pub(crate) rect: Rect,
+    pub(crate) works: bool,
+    pub(crate) chosen: bool,
+    pub(crate) focus: Focus,
+    pub(crate) scroller: Option<usize>,
     /// The colours when it's neither chosen nor the main one.
-    plain: (Rgba, Rgba),
+    pub(crate) plain: (Rgba, Rgba),
 }
 
-fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
+pub(crate) fn chip(scene: &mut Scene, theme: &Theme, size: f32, chip: Chip<'_>) {
     let Chip { key, words, spoken, rect, works, chosen, focus, scroller, plain } = chip;
     let (fill, ink) = match (chosen, works) {
         (true, _) => (theme.accent, theme.on_accent),
@@ -1112,24 +1116,24 @@ pub fn colour_of(hex: &str) -> Option<Rgba> {
 }
 
 /// A little square of a colour, as a picture of it. It says nothing to a screen reader: the words beside it do.
-fn sample(scene: &mut Scene, key: &str, rect: Rect, hex: &str, theme: &Theme, scroller: Option<usize>) {
+pub(crate) fn sample(scene: &mut Scene, key: &str, rect: Rect, hex: &str, theme: &Theme, scroller: Option<usize>) {
     let fill = colour_of(hex).unwrap_or(theme.card);
     let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h * 0.2, border: Some((2.0, theme.border)) };
     scene.push(key, rect, scroller, paint);
 }
 
 /// A field that is typed into, in the style of the sign-in's.
-struct Typed<'a> {
-    key: &'static str,
-    label: &'a str,
-    shown: &'a str,
-    spoken: String,
-    rect: Rect,
-    focus: Focus,
-    scroller: Option<usize>,
+pub(crate) struct Typed<'a> {
+    pub(crate) key: &'static str,
+    pub(crate) label: &'a str,
+    pub(crate) shown: &'a str,
+    pub(crate) spoken: String,
+    pub(crate) rect: Rect,
+    pub(crate) focus: Focus,
+    pub(crate) scroller: Option<usize>,
 }
 
-fn typed(scene: &mut Scene, theme: &Theme, size: f32, field: Typed<'_>) {
+pub(crate) fn typed(scene: &mut Scene, theme: &Theme, size: f32, field: Typed<'_>) {
     let Typed { key, label, shown, spoken, rect, focus, scroller } = field;
     let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.border)) };
     let node = scene.push(key, rect, scroller, paint);

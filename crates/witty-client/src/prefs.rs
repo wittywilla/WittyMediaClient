@@ -1,0 +1,119 @@
+//! What this device is told about the app itself: where it opens, and the comfort settings that win over the system's.
+//! They belong to this device, so they're kept in `device.json` beside a module's device-scope settings, under `app`,
+//! and are never sent to the server.
+
+use std::path::Path;
+
+use serde_json::Value;
+use witty_shell::{Comfort, MOST_TEXT};
+
+use crate::here::Here;
+
+/// The name the app's own settings go by in [`Here`]. A module's can't be this: modules are named by the server.
+const APP: &str = "app";
+
+/// How large text may be asked to be, as a share of the usual size, with how each is told.
+pub const TEXT_SIZES: [(&str, f32); 5] =
+    [("Smaller", 0.85), ("Usual", 1.0), ("Larger", 1.25), ("Large", 1.5), ("Largest", 2.0)];
+
+/// What a person chose for this device. `None` is "as the system sets it".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Prefs {
+    /// The route the app opens on after signing in. `None`: Home.
+    pub opens_on: Option<String>,
+    pub text: Option<f32>,
+    pub motion: Option<bool>,
+    pub contrast: Option<bool>,
+    pub bold: Option<bool>,
+}
+
+impl Prefs {
+    pub fn load(here: &Here) -> Self {
+        let get = |key: &str| here.get(APP, key).filter(|value| !value.is_null());
+        Self {
+            opens_on: get("opensOn").and_then(Value::as_str).filter(|route| route.starts_with('/')).map(str::to_owned),
+            text: get("textSize").and_then(Value::as_f64).map(|size| size as f32).filter(|size| size.is_finite()),
+            motion: get("reduceMotion").and_then(Value::as_bool),
+            contrast: get("highContrast").and_then(Value::as_bool),
+            bold: get("boldText").and_then(Value::as_bool),
+        }
+    }
+
+    /// Keeps all of them.
+    pub fn store(&self, here: &mut Here, folder: Option<&Path>) {
+        let items = [
+            ("opensOn", self.opens_on.clone().map_or(Value::Null, Value::from)),
+            ("textSize", self.text.map_or(Value::Null, |size| Value::from(f64::from(size)))),
+            ("reduceMotion", self.motion.map_or(Value::Null, Value::from)),
+            ("highContrast", self.contrast.map_or(Value::Null, Value::from)),
+            ("boldText", self.bold.map_or(Value::Null, Value::from)),
+        ];
+        for (key, value) in items {
+            if here.get(APP, key).unwrap_or(&Value::Null) != &value {
+                here.set(folder, APP, key, value);
+            }
+        }
+    }
+
+    /// What the system asks, with what this device says instead.
+    pub fn comfort(&self, system: Comfort) -> Comfort {
+        Comfort {
+            text_scale: self.text.map_or(system.text_scale, |size| size.clamp(0.5, MOST_TEXT)),
+            reduce_motion: self.motion.unwrap_or(system.reduce_motion),
+            high_contrast: self.contrast.unwrap_or(system.high_contrast),
+            bold_text: self.bold.unwrap_or(system.bold_text),
+        }
+    }
+
+    /// Whether this device says anything of its own.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_device_chose_is_kept_and_wins_over_the_system() {
+        let folder = std::env::temp_dir().join(format!("witty-prefs-test-{}", std::process::id()));
+        let mut here = Here::load(&folder);
+        let mut prefs = Prefs::load(&here);
+        assert!(prefs.is_default());
+        prefs.opens_on = Some("/libraries".into());
+        prefs.text = Some(1.5);
+        prefs.motion = Some(true);
+        prefs.store(&mut here, Some(&folder));
+        let again = Prefs::load(&Here::load(&folder));
+        assert_eq!(again, prefs);
+
+        let system = Comfort { text_scale: 1.1, reduce_motion: false, high_contrast: true, bold_text: false };
+        let asked = again.comfort(system);
+        assert_eq!((asked.text_scale, asked.reduce_motion), (1.5, true));
+        // What it says nothing about is the system's.
+        assert!(asked.high_contrast);
+        assert!(!asked.bold_text);
+
+        // Going back to the system's own is kept as going back.
+        let mut back = again;
+        (back.opens_on, back.text, back.motion) = (None, None, None);
+        back.store(&mut here, Some(&folder));
+        let last = Prefs::load(&Here::load(&folder));
+        assert!(last.is_default());
+        assert_eq!(last.comfort(system), system);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn text_is_never_asked_larger_than_the_app_allows() {
+        let big = Prefs { text: Some(9.0), ..Prefs::default() };
+        assert_eq!(big.comfort(Comfort::USUAL).text_scale, MOST_TEXT);
+        let tiny = Prefs { text: Some(0.01), ..Prefs::default() };
+        assert_eq!(tiny.comfort(Comfort::USUAL).text_scale, 0.5);
+        // A route that isn't one is ignored.
+        let mut here = Here::default();
+        here.set(None, APP, "opensOn", Value::from("libraries"));
+        assert_eq!(Prefs::load(&here).opens_on, None);
+    }
+}

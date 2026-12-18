@@ -1,0 +1,436 @@
+//! The settings pages, drawn: a title, what the page holds, in a list that scrolls, and a button to go back.
+//! What a page holds is `settings::Item`; this only lays it out. Every button and line is named by [`ACT`] and its place
+//! in the page, so the app maps a press to what [`crate::settings::acts_of`] says is there.
+
+use std::sync::OnceLock;
+
+use witty_scene::{
+    Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
+    TextStyle, Theme,
+};
+use witty_screens::ServerName;
+use witty_shell::Viewport;
+
+use crate::brand;
+use crate::screens::{Chip as Button, Typed, base, chip, column, numbered, sample, typed};
+use crate::settings::{Act, Chip, Field, Item, Letter, Note, Page, Tone};
+
+/// What a button or line is named, with its place among the page's.
+pub const ACT: &str = "pref/";
+/// The most buttons and lines one page has: a name has eighty letters, and the colours and the badge add about a
+/// hundred more.
+pub const MOST_ACTS: usize = 320;
+/// Goes back, or ends settings from the first page.
+pub const BACK: &str = "pref/back";
+
+pub fn act_name(at: usize) -> Option<&'static str> {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, ACT, MOST_ACTS).get(at).copied()
+}
+
+/// What a page is drawn from.
+pub struct Show<'a> {
+    pub page: Page,
+    pub items: &'a [Item],
+    pub note: Option<&'a Note>,
+    pub busy: bool,
+    pub scrolled: Option<f32>,
+    pub fresh: bool,
+    /// What the frame draws the server's name with.
+    pub names: &'a witty_screens::scene::Theme,
+    /// Whether there's a page to go back to.
+    pub deeper: bool,
+}
+
+fn rgba(colour: witty_screens::scene::Colour) -> Rgba {
+    Rgba(colour.parts())
+}
+
+/// How wide some words are, with the room a space takes when they begin or end with one.
+fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
+    let measure = |text: &mut dyn TextMeasure, words: &str| text.measure(words, style, 10_000.0).width;
+    if words.trim() == words {
+        return measure(text, words);
+    }
+    measure(text, &format!("|{words}|")) - measure(text, "||")
+}
+
+pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let mut scene = Scene::new(show.page.title(), viewport.size, theme);
+    let chip_h = size * 2.6;
+    let gap = size * 0.5;
+    let mut y = viewport.insets.top + size;
+
+    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let height = text.measure(show.page.title(), &style, width).height;
+    let paint = Paint::Text { text: show.page.title().into(), style };
+    let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
+    let mut access = Access::new(Role::Heading, show.page.title());
+    access.level = 1;
+    node.access = Some(access);
+    y += height + size * 0.8;
+
+    let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
+    let mut foot = bar_y;
+    let said = match (show.note, show.busy) {
+        (Some(note), _) => Some((note.words.as_str(), if note.bad { theme.danger } else { theme.text }, true)),
+        (None, true) => Some(("Working…", theme.text_secondary, false)),
+        (None, false) => None,
+    };
+    if let Some((words, ink, alert)) = said {
+        let style = TextStyle::new(size * 0.95, ink).lines(4);
+        let height = text.measure(words, &style, width).height;
+        foot -= height + size * 0.6;
+        let paint = Paint::Text { text: words.to_owned(), style };
+        let node = scene.push("pref/note", Rect::new(x, foot, width, height), None, paint);
+        node.access = Some(Access::new(if alert { Role::Alert } else { Role::Text }, words));
+    }
+    let back = if show.deeper { "Back" } else { "Done" };
+    let focus = Focus { order: 1_000_000, group: Some("pref/bar".into()) };
+    let button = Button {
+        key: BACK,
+        words: back,
+        spoken: back.into(),
+        rect: Rect::new(x, bar_y, width, chip_h),
+        works: true,
+        chosen: false,
+        focus,
+        scroller: None,
+        plain: (theme.card, theme.text),
+    };
+    chip(&mut scene, theme, size, button);
+
+    let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
+    scene.scrollers.push(Scroller {
+        id: NodeId::of(&format!("pref/list/{}", show.page.title())),
+        parent: None,
+        viewport: list,
+        axis: Axis::Vertical,
+        content: 0.0,
+        offset: 0.0,
+        margin: size * 0.5,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    let mut laid = Laying {
+        scene: &mut scene,
+        theme,
+        text,
+        size,
+        width: list.w,
+        scroller,
+        top: 0.0,
+        act: 0,
+        order: 0,
+        first: None,
+        names: show.names,
+        groups: 0,
+    };
+    for (at, item) in show.items.iter().enumerate() {
+        laid.item(at, item);
+    }
+    let (content, first) = (laid.top + size, laid.first);
+    let most = (content - list.h).max(0.0);
+    scene.scrollers[0].content = content;
+    scene.scrollers[0].offset = show.scrolled.filter(|_| !show.fresh).unwrap_or(0.0).clamp(0.0, most);
+    scene.default_focus = Some(NodeId::of(first.unwrap_or(BACK)));
+    scene
+}
+
+struct Laying<'a> {
+    scene: &'a mut Scene,
+    theme: &'a Theme,
+    text: &'a mut dyn TextMeasure,
+    size: f32,
+    width: f32,
+    scroller: Option<usize>,
+    top: f32,
+    /// How many buttons and lines the items had so far.
+    act: usize,
+    order: u32,
+    first: Option<&'static str>,
+    names: &'a witty_screens::scene::Theme,
+    groups: usize,
+}
+
+impl Laying<'_> {
+    fn focus(&mut self, group: Option<String>) -> Focus {
+        self.order += 1;
+        Focus { order: 1_000 + self.order, group }
+    }
+
+    /// The next button or line's name.
+    fn take(&mut self) -> Option<&'static str> {
+        let name = act_name(self.act);
+        self.act += 1;
+        if self.first.is_none() {
+            self.first = name;
+        }
+        name
+    }
+
+    fn words(&mut self, key: &str, words: &str, style: TextStyle, role: Role, level: u8) -> f32 {
+        let height = self.text.measure(words, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let node = self.scene.push(key, rect, self.scroller, Paint::Text { text: words.to_owned(), style });
+        let mut access = Access::new(role, words);
+        access.level = level;
+        node.access = Some(access);
+        height
+    }
+
+    fn item(&mut self, at: usize, item: &Item) {
+        let size = self.size;
+        match item {
+            Item::Heading(words) => {
+                if at > 0 {
+                    self.top += size * 0.9;
+                }
+                let style = TextStyle::new(size * 0.9, self.theme.text_secondary).bold().lines(2);
+                self.top += self.words(&format!("pref/item/{at}"), words, style, Role::Heading, 2) + size * 0.4;
+            }
+            Item::Text(words, tone) => {
+                let ink = match tone {
+                    Tone::Plain => self.theme.text,
+                    Tone::Quiet => self.theme.text_secondary,
+                    Tone::Bad => self.theme.danger,
+                    Tone::Good => self.theme.accent,
+                };
+                let style = TextStyle::new(size * 0.95, ink).lines(60);
+                let role = if *tone == Tone::Bad { Role::Alert } else { Role::Text };
+                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
+            }
+            Item::Row { label, value, press: _ } => self.row(at, label, value),
+            Item::Chips(chips) => self.chips(at, chips),
+            Item::Letters(letters) => self.letters(at, letters),
+            Item::Field { field, label, value } => self.field(at, *field, label, value),
+            Item::Code(words) => {
+                let side = self.width.min(size * 15.0);
+                let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
+                let node = self.scene.push(
+                    &format!("pref/item/{at}"),
+                    rect,
+                    self.scroller,
+                    Paint::Code { text: words.clone() },
+                );
+                node.access = Some(Access::new(Role::Image, "A QR code for your authenticator app"));
+                self.top += side + size * 0.6;
+            }
+            Item::Mono(lines) => {
+                for (number, line) in lines.iter().enumerate() {
+                    let style = TextStyle::new(size * 1.15, self.theme.text).bold().lines(3);
+                    self.top +=
+                        self.words(&format!("pref/item/{at}/{number}"), line, style, Role::Text, 0) + size * 0.3;
+                }
+                self.top += size * 0.3;
+            }
+            Item::Name(server) => self.name(at, server),
+        }
+    }
+
+    fn row(&mut self, at: usize, label: &str, value: &str) {
+        let size = self.size;
+        let Some(key) = self.take() else { return };
+        let height = size * 3.0;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let focus = self.focus(None);
+        let paint = Paint::Box {
+            fill: Fill::Solid(self.theme.card),
+            radius: size * 0.8,
+            border: Some((1.0, self.theme.border)),
+        };
+        let node = self.scene.push(key, rect, self.scroller, paint);
+        node.focus = Some(focus);
+        node.action = Some(Action::App(key));
+        let spoken = if value.is_empty() { label.to_owned() } else { format!("{label}, {value}") };
+        node.access = Some(Access::new(Role::Button, spoken));
+        let pad = size * 0.9;
+        let style = TextStyle::new(size, self.theme.text).bold();
+        let mid = (height - size * 1.3) / 2.0;
+        let label_w = self.text.measure(label, &style, self.width).width.min(self.width - pad * 2.0);
+        let inner = Rect::new(pad, self.top + mid, label_w + 4.0, size * 1.3);
+        self.scene.push(
+            &format!("pref/item/{at}/label"),
+            inner,
+            self.scroller,
+            Paint::Text { text: label.into(), style },
+        );
+        let more = if value.is_empty() { "›".to_owned() } else { format!("{value}  ›") };
+        let quiet = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+        let room = (self.width - pad * 3.0 - label_w).max(size * 4.0);
+        let right = Rect::new(self.width - pad - room, self.top + mid, room, size * 1.3);
+        let quiet = TextStyle { align: witty_scene::Align::Right, ..quiet };
+        self.scene.push(
+            &format!("pref/item/{at}/value"),
+            right,
+            self.scroller,
+            Paint::Text { text: more, style: quiet },
+        );
+        self.top += height + size * 0.5;
+    }
+
+    fn chips(&mut self, at: usize, chips: &[Chip]) {
+        let size = self.size;
+        let (height, gap) = (size * 2.6, size * 0.5);
+        let style = TextStyle::new(size * 0.9, self.theme.text).bold();
+        let mut left = 0.0;
+        let mut line = 0;
+        self.groups += 1;
+        let mut group = format!("pref/chips/{}/{line}", self.groups);
+        for chip_of in chips {
+            let swatch = if chip_of.swatch.is_some() { size * 1.76 } else { 0.0 };
+            let wanted =
+                (wide(self.text, &chip_of.words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
+            if left > 0.0 && left + wanted > self.width {
+                left = 0.0;
+                line += 1;
+                self.top += height + gap;
+                self.groups += 1;
+                group = format!("pref/chips/{}/{line}", self.groups);
+            }
+            let Some(key) = self.take() else { return };
+            let focus = self.focus(Some(group.clone()));
+            let rect = Rect::new(left, self.top, wanted, height);
+            let plain = match (chip_of.main, chip_of.danger) {
+                (true, _) => (self.theme.accent, self.theme.on_accent),
+                (false, true) => (self.theme.card, self.theme.danger),
+                (false, false) => (self.theme.card, self.theme.text),
+            };
+            let button = Button {
+                key,
+                words: &chip_of.words,
+                spoken: chip_of.spoken.clone(),
+                rect,
+                works: chip_of.works,
+                chosen: chip_of.chosen,
+                focus,
+                scroller: self.scroller,
+                plain,
+            };
+            chip(self.scene, self.theme, size, button);
+            if let Some(hex) = &chip_of.swatch {
+                let square =
+                    Rect::new(rect.x + size * 0.5, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);
+                sample(self.scene, &format!("{key}/swatch"), square, hex, self.theme, self.scroller);
+            }
+            left += wanted + gap;
+        }
+        let _ = at;
+        self.top += height + size * 0.6;
+    }
+
+    fn letters(&mut self, at: usize, letters: &[Letter]) {
+        let size = self.size;
+        let (side, gap) = (size * 2.4, size * 0.35);
+        let per = (((self.width + gap) / (side + gap)).floor() as usize).max(1);
+        for (line, row) in letters.chunks(per).enumerate() {
+            self.groups += 1;
+            let group = format!("pref/letters/{at}/{line}");
+            for (number, letter) in row.iter().enumerate() {
+                let Some(key) = self.take() else { return };
+                let focus = self.focus(Some(group.clone()));
+                let rect = Rect::new(number as f32 * (side + gap), self.top, side, side);
+                let shown = if letter.letter.is_whitespace() { "␣".to_owned() } else { letter.letter.to_string() };
+                let spoken = if letter.letter.is_whitespace() { "space".to_owned() } else { letter.letter.to_string() };
+                let spoken = format!("{spoken}, letter {}", letter.at + 1);
+                let button = Button {
+                    key,
+                    words: &shown,
+                    spoken,
+                    rect,
+                    works: true,
+                    chosen: letter.chosen,
+                    focus,
+                    scroller: self.scroller,
+                    plain: (self.theme.card, self.theme.text),
+                };
+                chip(self.scene, self.theme, size, button);
+            }
+            self.top += side + gap;
+        }
+        self.top += size * 0.4;
+    }
+
+    fn field(&mut self, at: usize, field: Field, label: &str, value: &str) {
+        let size = self.size;
+        let Some(key) = self.take() else { return };
+        let style = TextStyle::new(size * 0.85, self.theme.text_secondary).lines(2);
+        let label_h = self.text.measure(label, &style, self.width).height;
+        let rect = Rect::new(0.0, self.top, self.width, label_h);
+        self.scene.push(
+            &format!("pref/item/{at}/label"),
+            rect,
+            self.scroller,
+            Paint::Text { text: label.into(), style },
+        );
+        self.top += label_h + size * 0.25;
+        let focus = self.focus(None);
+        let rect = Rect::new(0.0, self.top, self.width, size * 2.6);
+        let count = value.chars().count();
+        // A secret never says what it holds, only how much.
+        let (shown, spoken) = if field.secret() {
+            ("•".repeat(count), format!("{count} characters"))
+        } else {
+            (value.to_owned(), value.to_owned())
+        };
+        let line = Typed { key, label, shown: &shown, spoken, rect, focus, scroller: self.scroller };
+        typed(self.scene, self.theme, size, line);
+        self.top += rect.h + size * 0.7;
+    }
+
+    /// The server's name as the frame draws it: its badge, then the name run by run.
+    fn name(&mut self, at: usize, server: &ServerName) {
+        let size = self.size;
+        let names = self.names;
+        let pad = size * 0.8;
+        let badge = size * 3.0;
+        let height = badge + pad * 2.0;
+        let card = Rect::new(0.0, self.top, self.width, height);
+        let fill = rgba(names.role("Frame", "background"));
+        let border = rgba(names.role("Frame", "border"));
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.8, border: Some((1.0, border)) };
+        let key = format!("pref/item/{at}");
+        let node = self.scene.push(&key, card, self.scroller, paint);
+        node.access = Some(Access::new(Role::Text, format!("Preview of the name: {}", server.name)));
+        let badge_rect = Rect::new(pad, self.top + pad, badge, badge);
+        let surface = rgba(names.role("Frame", "surface"));
+        let paint = Paint::Box { fill: Fill::Solid(surface), radius: badge / 4.0, border: Some((1.0, border)) };
+        self.scene.push(&format!("{key}/badge"), badge_rect, self.scroller, paint);
+        let mark = server.mark.clone();
+        let mark = if mark.is_empty() {
+            server.name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default()
+        } else {
+            mark
+        };
+        let mark_style = TextStyle::new((badge * 0.5).round(), rgba(names.role("Frame", "brand"))).bold().centered();
+        let inside = Rect::new(badge_rect.x, badge_rect.y + (badge - badge * 0.62) / 2.0, badge, badge * 0.62);
+        self.scene.push(&format!("{key}/mark"), inside, self.scroller, Paint::Text { text: mark, style: mark_style });
+        let mut left = pad + badge + pad;
+        for (number, run) in brand::runs(server, names).into_iter().enumerate() {
+            let mut style = TextStyle::new(size * 1.35, Rgba(run.colour));
+            style.weight = if run.bold { 800 } else { 600 };
+            let w = wide(self.text, &run.text, &style);
+            let room = (self.width - left - pad).max(0.0);
+            if room <= 0.0 {
+                break;
+            }
+            let rect = Rect::new(left, self.top + (height - size * 1.7) / 2.0, w.min(room) + 2.0, size * 1.7);
+            self.scene.push(&format!("{key}/run/{number}"), rect, self.scroller, Paint::Text { text: run.text, style });
+            left += w;
+        }
+        self.top += height + size * 0.5;
+    }
+}
+
+/// The name of the button or line at a place among the page's, or none if there are too many.
+pub fn which(name: &str) -> Option<usize> {
+    crate::screens::numbered_by(name, ACT)
+}
+
+/// What a page's act at a place is, when it has one.
+pub fn act_at(acts: &[Act], at: usize) -> Option<&Act> {
+    acts.get(at)
+}
