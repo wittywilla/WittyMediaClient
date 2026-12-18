@@ -1192,7 +1192,8 @@ pub fn module_settings(
     let inner_w = list.w - pad * 2.0;
     let help_style = TextStyle::new(size * 0.85, theme.text_secondary).lines(4);
     // What each row needs: the height of its words, how many lines of buttons, and whether it has a field.
-    let plans: Vec<(f32, usize, bool)> = rows
+    let danger_style = TextStyle::new(size * 0.85, theme.danger).lines(4);
+    let plans: Vec<(f32, usize, bool, f32)> = rows
         .iter()
         .enumerate()
         .map(|(at, (_, row))| {
@@ -1201,16 +1202,17 @@ pub fn module_settings(
             let field = mine().any(|control| control.does == Do::Type);
             let words = if row.kind == "info" { &row.label } else { &row.help };
             let help = if words.is_empty() { 0.0 } else { text.measure(words, &help_style, inner_w).height };
-            (help, buttons.div_ceil(3), field)
+            let why = form.refused.get(&row.key).map_or(0.0, |why| text.measure(why, &danger_style, inner_w).height);
+            (help, buttons.div_ceil(3), field, why)
         })
         .collect();
     let title_h = size * 1.4;
     let height_of = |at: usize, row: &witty_screens::SettingRow| {
-        let value_line = if matches!(row.kind.as_str(), "info" | "string" | "secret") { 0.0 } else { size * 1.3 };
-        let (help, lines, field) = plans[at];
+        let value_line = if matches!(row.kind.as_str(), "info" | "string") { 0.0 } else { size * 1.3 };
+        let (help, lines, field, why) = plans[at];
         let label = if row.kind == "info" { 0.0 } else { title_h };
         let field = if field { chip_h + gap } else { 0.0 };
-        pad * 2.0 + label + help + value_line + lines as f32 * (chip_h + gap) + field
+        pad * 2.0 + label + help + value_line + lines as f32 * (chip_h + gap) + field + why
     };
     let mut heads = 0;
     let mut content = 0.0;
@@ -1271,7 +1273,7 @@ pub fn module_settings(
                 Some(Access::new(Role::Text, words));
             line += plans[at].0;
         }
-        if !matches!(row.kind.as_str(), "info" | "string" | "secret") {
+        if !matches!(row.kind.as_str(), "info" | "string") {
             let told = form.told(row);
             let mut left = pad;
             if row.kind == "colour" {
@@ -1341,6 +1343,12 @@ pub fn module_settings(
             );
             first = first.or(control.works.then_some(key));
             line += chip_h + gap;
+        }
+        if let Some(why) = form.refused.get(&row.key) {
+            let rect = Rect::new(pad, line, inner_w, plans[at].3);
+            let paint = Paint::Text { text: why.clone(), style: danger_style };
+            scene.push(&format!("modform/row/{at}/refused"), rect, scroller, paint).access =
+                Some(Access::new(Role::Alert, format!("{}: {why}", row.label)));
         }
         top += height + between;
     }

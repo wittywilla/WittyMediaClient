@@ -386,7 +386,7 @@ impl Api {
 
     /// The folders in a folder on the server's computer, for an administrator picking one. Nothing: its places.
     pub fn folders(&self, path: &str) -> Result<Listing, String> {
-        let bytes = self.read(&format!("/api/fs?path={}", encode(path)))?;
+        let bytes = self.read(&format!("/api/v2/fs?path={}", encode(path)))?;
         serde_json::from_slice::<Listing>(&bytes).map_err(|error| {
             log::warn!("A folder that can't be read: {error}");
             "The server's answer can't be read. The server or this app may need an update.".to_owned()

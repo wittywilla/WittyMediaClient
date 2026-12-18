@@ -443,6 +443,7 @@ fn settings_page() -> Value {
         ]},
         {"title": "Recordings", "rows": [
             {"kind": "folder", "label": "Keep recordings in", "key": "recordings", "scope": "server", "default": ""},
+            {"kind": "secret", "label": "Guide key", "key": "apiKey", "scope": "server"},
             {"kind": "info", "label": "Recordings are kept until they are deleted."}
         ]}
     ]})
@@ -625,7 +626,11 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     .unwrap()
                     .iter()
                     .filter(|((who, _), _)| who.is_empty() || who == me)
-                    .map(|((_, key), value)| (key.clone(), value.clone()))
+                    .map(|((_, key), value)| {
+                        // A secret is never sent back, only that it is set.
+                        let secret = key == "apiKey";
+                        (key.clone(), if secret { Value::Bool(true) } else { value.clone() })
+                    })
                     .collect();
                 say(request, 200, &json!({"page": settings_page(), "values": values}));
             }
@@ -658,7 +663,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             _ => refuse(request, 405, "Not that."),
         },
-        "/api/fs" => {
+        "/api/v2/fs" => {
             if !account(me).is_some_and(|(_, admin)| admin) {
                 return refuse(request, 403, "Only an administrator can look at the server's folders.");
             }

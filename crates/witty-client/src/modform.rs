@@ -151,6 +151,12 @@ pub struct Form {
     /// What each row holds, by key.
     values: BTreeMap<String, Value>,
     pub pick: Option<Pick>,
+    /// What the server has kept for each row, to go back to when it refuses a change.
+    saved: BTreeMap<String, Value>,
+    /// A secret as it is being typed. What a secret holds is never shown, or sent here from the server.
+    typed: BTreeMap<String, String>,
+    /// Why the server refused a row's value, by key.
+    pub refused: BTreeMap<String, String>,
     /// Something to say plainly, such as why the server didn't take a value.
     pub note: Option<String>,
     /// The page hasn't come.
@@ -169,6 +175,9 @@ impl Form {
             admin,
             values: BTreeMap::new(),
             pick: None,
+            saved: BTreeMap::new(),
+            typed: BTreeMap::new(),
+            refused: BTreeMap::new(),
             note: None,
             loading: true,
             scrolled: None,
@@ -190,7 +199,26 @@ impl Form {
                 self.values.insert(row.key.clone(), kept.clone());
             }
         }
+        self.saved = self.values.clone();
         self.page = page;
+    }
+
+    /// The server kept a value.
+    pub fn kept(&mut self, key: &str) {
+        self.refused.remove(key);
+        if let Some(value) = self.values.get(key) {
+            self.saved.insert(key.to_owned(), value.clone());
+        }
+    }
+
+    /// The server refused a value, and said why. The row goes back to what the server has, and says why.
+    pub fn refuse(&mut self, key: &str, why: String) {
+        match self.saved.get(key) {
+            Some(was) => self.values.insert(key.to_owned(), was.clone()),
+            None => self.values.remove(key),
+        };
+        self.typed.remove(key);
+        self.refused.insert(key.to_owned(), why);
     }
 
     /// What can be seen. A folder is only for an administrator, and so is anything an administrator's page has.
@@ -239,8 +267,8 @@ impl Form {
                 let unit = if row.unit.is_empty() { String::new() } else { format!(" {}", row.unit) };
                 format!("{}{unit}", value.as_i64().unwrap_or_default())
             }
-            // A secret never says what it holds, only whether anything is there.
-            "secret" => if value.as_str().is_some_and(|text| !text.is_empty()) { "Set" } else { "Not set" }.to_owned(),
+            // A secret never says what it holds, only whether anything is there: the server says which.
+            "secret" => if value == Value::Bool(true) { "Set" } else { "Not set" }.to_owned(),
             "folder" => {
                 let text = value.as_str().unwrap_or_default();
                 if text.is_empty() { "No folder chosen".to_owned() } else { text.to_owned() }
@@ -363,6 +391,9 @@ impl Form {
 
     /// The text of a text row, as it is being typed.
     pub fn text(&self, row: &SettingRow) -> String {
+        if row.kind == "secret" {
+            return self.typed.get(&row.key).cloned().unwrap_or_default();
+        }
         self.value(row).as_str().unwrap_or_default().to_owned()
     }
 
@@ -372,7 +403,7 @@ impl Form {
         if matches!(row.kind.as_str(), "string" | "secret") && self.may(&row) {
             let mut text = self.text(&row);
             text.push_str(words);
-            self.values.insert(row.key.clone(), Value::String(text));
+            self.store_text(&row, text);
         }
     }
 
@@ -381,19 +412,36 @@ impl Form {
         if matches!(row.kind.as_str(), "string" | "secret") && self.may(&row) {
             let mut text = self.text(&row);
             text.pop();
+            self.store_text(&row, text);
+        }
+    }
+
+    fn store_text(&mut self, row: &SettingRow, text: String) {
+        if row.kind == "secret" {
+            self.typed.insert(row.key.clone(), text);
+        } else {
             self.values.insert(row.key.clone(), Value::String(text));
         }
     }
 
-    /// Keeps what was typed into a row.
+    /// Keeps what was typed into a row. A secret is only sent when a new one was typed.
     pub fn done_typing(&mut self, at: usize) -> Option<Change> {
         let row = self.rows().get(at).map(|(_, row)| (*row).clone())?;
-        let value = self.value(&row);
+        let value = if row.kind == "secret" {
+            let typed = self.typed.remove(&row.key).filter(|typed| !typed.is_empty())?;
+            Value::String(typed)
+        } else {
+            self.value(&row)
+        };
         if let Err(problem) = check_setting(&row, &value) {
             self.note = Some(problem);
             return None;
         }
         self.note = None;
+        if row.kind == "secret" {
+            // From now on it is set, and what was typed is gone.
+            self.values.insert(row.key.clone(), Value::Bool(true));
+        }
         let scope = if row.scope.is_empty() { "server" } else { row.scope.as_str() };
         Some(Change { key: row.key, scope: scope.to_owned(), value })
     }
@@ -481,6 +529,23 @@ mod tests {
         assert_eq!(form.press(&up).map(|change| change.value), Some(Value::from(4)));
         assert!(!steps(&form)[1].works, "past the largest");
         assert!(form.press(&steps(&form)[1].clone()).is_none());
+    }
+
+    #[test]
+    fn a_refused_value_goes_back_to_what_the_server_has_and_says_why() {
+        let mut form = form(true);
+        let rows = form.rows().into_iter().map(|(_, row)| row.clone()).collect::<Vec<_>>();
+        let tint = rows[0].clone();
+        let change = form.set(&tint, Value::from("#aa0000")).unwrap();
+        assert_eq!(change.value, Value::from("#aa0000"));
+        form.refuse("tint", "tint is a colour such as #3a7bd5".into());
+        assert_eq!(form.told(&tint), "");
+        assert!(form.refused.get("tint").is_some());
+        form.set(&tint, Value::from("#00aa00"));
+        form.kept("tint");
+        assert!(form.refused.is_empty());
+        form.refuse("tint", "no".into());
+        assert_eq!(form.told(&tint), "#00aa00", "back to what was kept");
     }
 
     #[test]

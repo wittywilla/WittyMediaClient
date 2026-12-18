@@ -80,7 +80,7 @@ enum Done {
     /// A module's settings page, with the values the server has.
     SettingsPage(String, String, Result<Loaded, String>),
     /// A value was kept by the server.
-    SettingKept(Result<(), String>),
+    SettingKept(String, Result<(), String>),
     /// What is in a folder of the server's computer.
     Folders(String, Result<Listing, String>),
     Saved,
@@ -590,7 +590,8 @@ impl Client {
         let Some(api) = self.api.clone() else { return };
         let (module, page) = (form.module.clone(), form.id.clone());
         self.work.start(move || {
-            Done::SettingKept(api.keep_setting(&module, &page, &change.scope, &change.key, &change.value))
+            let kept = api.keep_setting(&module, &page, &change.scope, &change.key, &change.value);
+            Done::SettingKept(change.key, kept)
         });
     }
 
@@ -1303,9 +1304,13 @@ impl Client {
                     Err(problem) => (form.loading, form.note) = (false, Some(problem)),
                 }
             }
-            Done::SettingKept(result) => {
+            Done::SettingKept(key, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
-                form.note = result.err();
+                match result {
+                    Ok(()) => form.kept(&key),
+                    // Nothing of a change is applied when the server refuses it, and its words go on the row.
+                    Err(why) => form.refuse(&key, why),
+                }
             }
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
