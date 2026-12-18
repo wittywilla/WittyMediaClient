@@ -2277,7 +2277,8 @@ fn a_profile_kept_on_its_device_offers_switching_and_no_signing_out() {
     kit.press("Continue");
     kit.until("it's wrong", |scene| words(scene).contains(&"That PIN isn't right."));
     assert!(kit.kept(), "still signed in as the kids profile");
-    assert_eq!(kit.asked("DELETE /api/v2/sessions/current"), 0);
+    // Only the sign-out that set the test up.
+    assert_eq!(kit.asked("DELETE /api/v2/sessions/current"), 1);
 }
 
 #[test]
