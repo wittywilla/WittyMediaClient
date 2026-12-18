@@ -17,13 +17,15 @@ use witty_visualizer::Pack;
 use crate::visualizer::{self, Show};
 
 use crate::address;
-use crate::api::{Api, SignIn, Window};
+use crate::api::{Api, Listing, Loaded, SignIn, Window};
 use crate::artwork::{Artwork, decode};
 use crate::customise::{Customise, Density, Size};
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
+use crate::here::Here;
 use crate::keep::{self, Kept};
+use crate::modform::{Change, Do, Form, Pick};
 use crate::router;
 use crate::screens::{
     self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, FOR_EVERYONE, FOR_ME, FORWARD, Field, HIDE,
@@ -81,6 +83,12 @@ enum Done {
     Kept(String, PersonalFor, Result<Personal, String>),
     /// An arrangement was kept or put back.
     Arranged(Result<(), String>),
+    /// A module's settings page, with the values the server has.
+    SettingsPage(String, String, Result<Loaded, String>),
+    /// A value was kept by the server.
+    SettingKept(String, Result<(), String>),
+    /// What is in a folder of the server's computer.
+    Folders(String, Result<Listing, String>),
     Saved,
 }
 
@@ -105,6 +113,15 @@ enum Screen {
     Player(Film),
     /// Arranging the page that's under it.
     Customise(Box<Customise>),
+    /// A module's settings page, over the page that's under it.
+    Settings(Box<Form>),
+}
+
+/// A module's settings page opened by a route: `/settings/{module}/{page}`.
+fn settings_route(route: &str) -> Option<(&str, &str)> {
+    let mut parts = route.strip_prefix("/settings/")?.split('/');
+    let (module, page) = (parts.next()?, parts.next()?);
+    (parts.next().is_none() && !module.is_empty() && !page.is_empty()).then_some((module, page))
 }
 
 /// One place Back can return to. A page that's kept is its document and where it was scrolled; one let go is only its
@@ -267,6 +284,8 @@ pub struct Client {
     tv: bool,
     /// Where the sign-in is kept, if the system has a place.
     folder: Option<PathBuf>,
+    /// What this device keeps for modules' settings, which the server never gets.
+    here: Here,
     /// The server's live updates, while signed in.
     events: Option<Events>,
     waker: Waker,
@@ -319,6 +338,7 @@ impl Client {
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
+            here: folder.as_deref().map(Here::load).unwrap_or_default(),
             viewport: None,
             tv: false,
             folder,
@@ -532,6 +552,10 @@ impl Client {
             _ = self.customise();
             return;
         }
+        if let Some((module, page)) = settings_route(to) {
+            self.open_settings(module, page);
+            return;
+        }
         if router::resolve(to).is_none() {
             log::warn!("Nothing opens {to} yet");
             return;
@@ -544,6 +568,99 @@ impl Client {
             return;
         }
         self.push(to);
+    }
+
+    /// Opens a module's settings page over what is on screen.
+    fn open_settings(&mut self, module: &str, page: &str) {
+        let Some(api) = self.api.clone() else { return };
+        if !matches!(self.screen, Screen::Page | Screen::Settings(_)) {
+            return;
+        }
+        self.screen = Screen::Settings(Box::new(Form::open(module, page, api.admin())));
+        let (module, page) = (module.to_owned(), page.to_owned());
+        self.work.start(move || {
+            let loaded = api.module_settings(&module, &page);
+            Done::SettingsPage(module, page, loaded)
+        });
+    }
+
+    /// Asks for what is in a folder of the server's computer, for the folder being picked.
+    fn list_folder(&mut self) {
+        let (Screen::Settings(form), Some(api)) = (&self.screen, self.api.clone()) else { return };
+        let Some(Pick::Folder(pick)) = &form.pick else { return };
+        let path = pick.path.clone();
+        self.work.start(move || {
+            let listing = api.folders(&path);
+            Done::Folders(path, listing)
+        });
+    }
+
+    /// Keeps a value where its row says: on this device, or with the server.
+    fn keep_value(&mut self, change: Change) {
+        let Screen::Settings(form) = &mut self.screen else { return };
+        if change.scope == "device" {
+            self.here.set(self.folder.as_deref(), &form.module, &change.key, change.value);
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let (module, page) = (form.module.clone(), form.id.clone());
+        self.work.start(move || {
+            let kept = api.keep_setting(&module, &page, &change.scope, &change.key, &change.value);
+            Done::SettingKept(change.key, kept)
+        });
+    }
+
+    /// Something on a settings page was pressed. `false` when it isn't from there.
+    fn forming(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let Screen::Settings(form) = &mut self.screen else { return false };
+        let mut change = None;
+        match name {
+            screens::FORM_DONE => {
+                self.settle();
+                return true;
+            }
+            screens::PICK_CANCEL => form.pick = None,
+            screens::PICK_USE | screens::HEX => change = form.use_pick(),
+            screens::FOLDER_UP => {
+                if let Some(Pick::Folder(pick)) = &mut form.pick {
+                    let to = pick.parent.clone().unwrap_or_default();
+                    pick.go(&to);
+                }
+                self.list_folder();
+            }
+            _ => {
+                if let Some(at) = screens::numbered_by(name, screens::SWATCH) {
+                    if let Some(Pick::Colour(pick)) = &mut form.pick {
+                        pick.swatch(at);
+                    }
+                } else if let Some(at) = screens::numbered_by(name, screens::FOLDER) {
+                    if let Some(Pick::Folder(pick)) = &mut form.pick
+                        && let Some((_, path)) = pick.folders.get(at).cloned()
+                    {
+                        pick.go(&path);
+                    }
+                    self.list_folder();
+                } else if let Some(at) = screens::numbered_by(name, screens::FORM_CONTROL) {
+                    let Some(control) = form.controls().get(at).cloned() else { return false };
+                    if control.does == Do::Type {
+                        // Return in a field keeps what was typed.
+                        change = form.done_typing(control.row);
+                    } else {
+                        change = form.press(&control);
+                        ask.announce(control.spoken.clone());
+                    }
+                    if matches!(form.pick, Some(Pick::Folder(_))) && control.does == Do::Open {
+                        self.list_folder();
+                    }
+                } else {
+                    return false;
+                }
+            }
+        }
+        if let Some(change) = change {
+            self.keep_value(change);
+        }
+        true
     }
 
     /// Asks again for the page that couldn't be had.
@@ -656,6 +773,12 @@ impl Client {
             film.show_controls();
             return true;
         }
+        // What is being picked closes first.
+        if let Screen::Settings(form) = &mut self.screen
+            && form.pick.take().is_some()
+        {
+            return true;
+        }
         match &self.screen {
             Screen::Player(_) => {
                 self.save();
@@ -664,7 +787,7 @@ impl Client {
                 }
                 self.end();
             }
-            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) => {}
+            Screen::Message(_) | Screen::Pair(_) | Screen::Customise(_) | Screen::Settings(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -957,7 +1080,9 @@ impl Client {
             return false;
         }
         let admin = self.api.as_ref().is_some_and(Api::admin);
-        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin)) else { return false };
+        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin, &[])) else {
+            return false;
+        };
         self.screen = Screen::Customise(Box::new(view));
         self.fetch_kept();
         true
@@ -999,7 +1124,15 @@ impl Client {
                 self.work.start(move || Done::Arranged(api.arrange(&page, scope, &personal)));
             }
             _ => {
-                if let Some(density) = Density::ALL.into_iter().find(|density| screens::density_key(*density) == name) {
+                if let Some(at) = screens::numbered_by(name, screens::PRESET) {
+                    let Some(words) = view.presets().get(at).map(|preset| preset.label.clone()) else { return false };
+                    if view.apply_preset(at).is_none() {
+                        return false;
+                    }
+                    ask.announce(format!("Arranged like {words}"));
+                } else if let Some(density) =
+                    Density::ALL.into_iter().find(|density| screens::density_key(*density) == name)
+                {
                     view.density(density);
                     ask.announce(format!("{} density", density.label()));
                 } else if let Some((kind, at)) = screens::row_button(name) {
@@ -1060,6 +1193,29 @@ impl Client {
             }
         };
         ask.announce(told);
+        true
+    }
+
+    /// Words typed into, or erased from, a field of a settings page. `false` when it isn't one.
+    fn typed_in_form(&mut self, id: NodeId, words: Option<&str>) -> bool {
+        let Screen::Settings(form) = &mut self.screen else { return false };
+        if id == NodeId::of(screens::HEX) {
+            let Some(Pick::Colour(pick)) = &mut form.pick else { return false };
+            match words {
+                Some(words) => pick.text.push_str(words),
+                None => drop(pick.text.pop()),
+            }
+            return true;
+        }
+        let controls = form.controls();
+        let found = controls.iter().enumerate().find(|(at, control)| {
+            control.does == Do::Type && screens::control_name(*at).is_some_and(|name| NodeId::of(name) == id)
+        });
+        let Some((_, control)) = found else { return false };
+        match words {
+            Some(words) => form.type_into(control.row, words),
+            None => form.erase_from(control.row),
+        }
         true
     }
 
@@ -1178,6 +1334,30 @@ impl Client {
                 match result {
                     Ok(kept) => view.kept(scope, kept),
                     Err(problem) => view.note = Some(problem),
+                }
+            }
+            Done::SettingsPage(module, page, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                if form.module != module || form.id != page {
+                    return;
+                }
+                match result {
+                    Ok(loaded) => form.arrived(loaded.page, loaded.values, &self.here),
+                    Err(problem) => (form.loading, form.note) = (false, Some(problem)),
+                }
+            }
+            Done::SettingKept(key, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                match result {
+                    Ok(()) => form.kept(&key),
+                    // Nothing of a change is applied when the server refuses it, and its words go on the row.
+                    Err(why) => form.refuse(&key, why),
+                }
+            }
+            Done::Folders(path, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                if let Some(Pick::Folder(pick)) = &mut form.pick {
+                    pick.listed(&path, result);
                 }
             }
             Done::Arranged(result) => {
@@ -1418,6 +1598,34 @@ impl App for Client {
                     screens::customise(viewport, theme, text, view)
                 })
             }
+            Screen::Settings(form) => {
+                let id = match &form.pick {
+                    None => "Settings",
+                    Some(Pick::Colour(_)) => "PickColour",
+                    Some(Pick::Folder(_)) => "PickFolder",
+                };
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let Some(before) = before
+                    && before.id == NodeId::of(id)
+                {
+                    let offset = before.scrollers.first().map(|list| list.offset);
+                    match &mut form.pick {
+                        None if !std::mem::take(&mut form.fresh) => form.scrolled = offset,
+                        Some(Pick::Folder(pick)) => {
+                            if !std::mem::take(&mut pick.fresh) {
+                                pick.scrolled = offset;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let note = form.note.clone();
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| match &form.pick {
+                    None => screens::module_settings(viewport, theme, text, form),
+                    Some(Pick::Colour(pick)) => screens::pick_colour(viewport, theme, text, pick, note.as_deref()),
+                    Some(Pick::Folder(pick)) => screens::pick_folder(viewport, theme, text, pick),
+                })
+            }
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -1526,7 +1734,7 @@ impl App for Client {
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == "customise" => _ = self.customise(),
             Action::Command { op, .. } => log::warn!("Nothing does {op} yet"),
-            Action::App(name) if self.arranging(name, ask) => {}
+            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) => {}
             Action::App(witty_page::OPTIONS) => {
                 let open = self.page().is_some_and(Page::options_open);
                 self.options(!open);
@@ -1589,6 +1797,16 @@ impl App for Client {
                     film.show_controls();
                 }
             }
+            Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
+                if !self.typed_in_form(field, Some(&words)) {
+                    return false;
+                }
+            }
+            Event::Erase(field) if matches!(self.screen, Screen::Settings(_)) => {
+                if !self.typed_in_form(field, None) {
+                    return false;
+                }
+            }
             Event::Type(field, words) if connecting => match self.field(field) {
                 Some(field) => field.push_str(&words),
                 None => return false,
@@ -1612,7 +1830,7 @@ impl App for Client {
     fn goes_back(&self) -> bool {
         match self.screen {
             Screen::Player(_) | Screen::Message(_) | Screen::Pair(_) | Screen::Failed | Screen::Code { .. } => true,
-            Screen::Customise(_) => true,
+            Screen::Customise(_) | Screen::Settings(_) => true,
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
             }
