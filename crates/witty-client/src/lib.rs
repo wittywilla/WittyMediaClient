@@ -17,6 +17,7 @@ mod languages;
 mod modform;
 mod ops;
 mod prefs;
+mod range;
 mod router;
 mod screens;
 mod settings;

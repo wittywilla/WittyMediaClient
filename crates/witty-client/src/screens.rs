@@ -17,6 +17,9 @@ pub const REWIND: &str = "rewind";
 pub const FORWARD: &str = "forward";
 /// Opens the sheet of audio, subtitles and speed, and closes it.
 pub const SETTINGS: &str = "settings";
+/// The first-time note that the visualizer may flash: show it, or not now.
+pub const VISUALIZER_ACCEPT: &str = "visualizer/accept";
+pub const VISUALIZER_DECLINE: &str = "visualizer/decline";
 pub const CLOSE: &str = "settings/close";
 /// The sheet itself: pressing it does nothing, so that only what's outside it closes it.
 pub const SHEET: &str = "settings/sheet";
@@ -353,6 +356,8 @@ pub struct Playing<'a> {
     pub sheet: Option<Sheet<'a>>,
     /// The slot of the visualizer behind the controls, for music.
     pub visualizer: Option<&'a str>,
+    /// The note about flashing is waiting to be read: the visualizer doesn't draw until it is.
+    pub notice: bool,
 }
 
 pub fn clock(seconds: f64) -> String {
@@ -371,6 +376,58 @@ fn black(opacity: u8) -> Rgba {
 }
 
 const WHITE: Rgba = Rgba([255; 4]);
+
+/// The first time: the visualizer's effects are limited so they can't flash fast, but someone who is sensitive to
+/// flashing should be asked before anything moves.
+fn flash_notice(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32) {
+    let (width, height) = viewport.size;
+    let card_w = (size * 28.0).min(width - size * 2.0);
+    let card_h = size * 12.0;
+    let card = Rect::new((width - card_w) / 2.0, (height - card_h) / 2.0, card_w, card_h);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let node = scene.push("notice", card, None, paint);
+    node.access = Some(Access::new(Role::Group, "A note about flashing"));
+    let words = "The visualizer moves with the music, and some of its effects change brightness. They are held back so \
+        they can't flash fast, but if flashing or fast movement bothers you, choose Not now.";
+    let style = TextStyle::new(size * 0.95, theme.text);
+    scene.push(
+        "notice/words",
+        Rect::new(card.x + size, card.y + size, card.w - size * 2.0, size * 6.0),
+        None,
+        Paint::Text { text: words.into(), style },
+    );
+    let each = (card.w - size * 3.0) / 2.0;
+    let y = card.bottom() - size * 3.8;
+    let focus = |order: u32| Some(Focus { order, group: Some("notice".into()) });
+    pill(
+        scene,
+        size,
+        Pill {
+            key: VISUALIZER_ACCEPT,
+            words: "Show it",
+            spoken: "Show the visualizer",
+            rect: Rect::new(card.x + size, y, each, size * 2.8),
+            action: Action::App(VISUALIZER_ACCEPT),
+            fill: theme.accent,
+            color: theme.on_accent,
+            focus: focus(1),
+        },
+    );
+    pill(
+        scene,
+        size,
+        Pill {
+            key: VISUALIZER_DECLINE,
+            words: "Not now",
+            spoken: "Don't show the visualizer",
+            rect: Rect::new(card.x + size * 2.0 + each, y, each, size * 2.8),
+            action: Action::App(VISUALIZER_DECLINE),
+            fill: theme.background,
+            color: theme.text,
+            focus: focus(2),
+        },
+    );
+}
 
 /// A pill with words in it, which is how every button over the picture looks.
 struct Pill<'a> {
@@ -405,6 +462,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     scene.push("video", Rect::new(0.0, 0.0, width, height), None, Paint::Video);
     if let Some(slot) = playing.visualizer {
         scene.push("visualizer", Rect::new(0.0, 0.0, width, height), None, Paint::View { slot: slot.to_owned() });
+    }
+
+    if playing.notice {
+        flash_notice(&mut scene, viewport, theme, size);
+        return scene;
     }
 
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
