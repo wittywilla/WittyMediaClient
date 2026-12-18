@@ -1920,7 +1920,10 @@ fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_
     sam.until("the server's words", |scene| words(scene).contains(&"That folder can't be found."));
     sam.press("Up one folder");
     sam.until("the folder above", |scene| {
-        words(scene).contains(&"Looking in /srv/media") && words(scene).contains(&"Open Huge")
+        let said = words(scene);
+        said.contains(&"Looking in /srv/media")
+            && said.contains(&"Open Huge")
+            && !said.iter().any(|word| word.starts_with("Loading"))
     });
     sam.press("Open Huge");
     sam.until("a cut off list", |scene| {
