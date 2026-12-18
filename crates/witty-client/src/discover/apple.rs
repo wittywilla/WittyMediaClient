@@ -331,7 +331,8 @@ pub(super) fn listen(socket: &UdpSocket, rules: Rules, found: &Mutex<List>, stop
                     let done = ops.remove(at);
                     let value =
                         |key: &str| done.pairs.iter().find(|(name, _)| name == key).map(|(_, value)| value.as_str());
-                    let server = value("id").and_then(|id| {
+                    let speaks = value("api").is_none_or(|api| api == super::API);
+                    let server = value("id").filter(|_| speaks).and_then(|id| {
                         make(
                             id,
                             value("name").unwrap_or_default(),

@@ -36,7 +36,7 @@ const LONGEST_NAME: usize = 80;
 /// A server that announced itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
-    /// Its stable identity: 32 hexadecimal digits.
+    /// Its stable identity: the same `id` getServer answers (letters, digits, `-` and `_`).
     pub id: String,
     pub name: String,
     pub url: String,
@@ -50,6 +50,9 @@ pub struct Rules {
     /// Allows this machine's own address, which only tests have a use for.
     pub loopback: bool,
 }
+
+/// The client API major version this app speaks; a server announcing another (`api=` in its TXT record) is left out.
+pub const API: &str = "2";
 
 /// The `key=value` strings of a TXT record.
 fn text(data: &[u8]) -> Vec<(String, String)> {
@@ -69,7 +72,8 @@ fn text(data: &[u8]) -> Vec<(String, String)> {
 /// A server as the screen may show it, or `None` if any part can't be used. An announcement can't point at this
 /// machine itself, or at an address that isn't a home network's: that is a way to reach what only it can.
 pub fn make(id: &str, name: &str, address: Ipv4Addr, port: usize, tls: bool, rules: Rules) -> Option<Found> {
-    let identity = id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    let identity = (1..=64).contains(&id.len())
+        && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     let home = address.is_private() || address.is_link_local() || is_shared(address);
     if !identity || !(1..=65535).contains(&port) || address.is_unspecified() {
         return None;

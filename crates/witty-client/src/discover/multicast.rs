@@ -137,6 +137,9 @@ pub fn parse(packet: &[u8], rules: Rules) -> Vec<Found> {
             _ => None,
         });
         let (Some(id), Some(address)) = (value("id"), address) else { continue };
+        if value("api").is_some_and(|api| api != super::API) {
+            continue;
+        }
         if let Some(server) =
             make(id, value("name").unwrap_or_default(), address, port, value("tls") == Some("1"), rules)
         {
@@ -262,7 +265,11 @@ mod tests {
         for address in [[8, 8, 8, 8], [127, 0, 0, 1], [0, 0, 0, 0]] {
             assert!(home(&[&id, "name=X"], address).is_empty(), "{address:?}");
         }
-        assert!(home(&["id=short", "name=X"], [192, 168, 1, 2]).is_empty());
+        assert!(home(&["id=not an id!", "name=X"], [192, 168, 1, 2]).is_empty());
+        // The server's own id, as getServer gives it, is what an announcement carries.
+        assert_eq!(home(&["id=Ab3_x-Yz09Ab3_x-Yz09Ab", "name=X", "api=2"], [192, 168, 1, 2]).len(), 1);
+        // A server speaking another API is left out.
+        assert!(home(&[&id, "name=X", "api=1"], [192, 168, 1, 2]).is_empty());
         assert!(home(&[], [192, 168, 1, 2]).is_empty());
         // Only a test may point at this machine.
         let packet = announcement("T (0123)", &[&id], 9, "h.local", [127, 0, 0, 1]);
