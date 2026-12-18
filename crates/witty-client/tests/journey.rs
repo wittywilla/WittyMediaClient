@@ -2397,8 +2397,7 @@ fn playing_from_a_list_makes_it_the_queue_and_the_title_ends_into_the_next() {
     queue_is(&mut sam, "the list as the queue", &["Song 1-1", "Song 1-2", "Song 1-3"], "Song 1-2");
     assert_eq!(opened(&sam), 1);
     // Music: the title is centred with what it is from under it, and the player has the queue's buttons.
-    assert!(words(&sam.scene).contains(&"Song 1-2"));
-    assert!(words(&sam.scene).contains(&"Made-up Band"));
+    assert!(words(&sam.scene).contains(&"Song 1-2, Made-up Band"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).contains(&"Previous") && words(&sam.scene).contains(&"Next"));
     all_reachable(&sam.scene);
 
@@ -2484,7 +2483,7 @@ fn previous_goes_back_an_entry_in_the_first_seconds_and_restarts_after_that() {
     at(&mut sam, 10.0);
     sam.app.wake(&mut Ask::default());
     sam.press("Previous");
-    assert!(sam.player.told().iter().any(|told| told.starts_with("seek")), "{:?}", sam.player.told());
+    assert_eq!(sam.player.status().position, 0.0);
     assert_eq!(kept(&sam).1.as_deref(), Some("Song 1-2"));
     // In the first three seconds: back an entry.
     at(&mut sam, 1.5);
@@ -2555,10 +2554,9 @@ fn a_film_with_a_next_episode_counts_down_and_cancel_stops_it_going_on() {
     sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
     // Near the end: the card names what comes next, with the seconds, and can be held or taken at once.
     at(&mut sam, 14.0);
-    sam.until("the card", |scene| words(scene).iter().any(|text| text.starts_with("Next: Episode 2")));
-    sam.until("the buttons", |scene| words(scene).contains(&"Cancel"));
+    sam.until("the card", |scene| words(scene).iter().any(|text| text.starts_with("Up next: Episode 2")));
     sam.press("Cancel");
-    sam.until("no card", |scene| !words(scene).contains(&"Cancel"));
+    sam.until("no card", |scene| !words(scene).iter().any(|text| text.starts_with("Cancel")));
     ends(&mut sam);
     sam.until("it stopped", |scene| !scene.nodes.iter().any(|node| node.paint == Paint::Video));
     assert_eq!(opened(&sam), 1);
@@ -2579,7 +2577,7 @@ fn another_device_with_a_queue_is_offered_and_taken_over() {
     sam.server().other_device(NAME, "Made-up Kitchen Speaker", &["song-5-1", "song-5-2"], 1);
     sam.signs_in();
     sam.until("the offer", |scene| words(scene).iter().any(|text| text.starts_with("Continue from Made-up Kitchen Speaker")));
-    assert!(words(&sam.scene).contains(&"Song 5-2"));
+    assert!(words(&sam.scene).iter().any(|text| text.starts_with("Song 5-2")), "{:?}", words(&sam.scene));
     sam.press("Continue from Made-up Kitchen Speaker");
     sam.until("the player", |scene| words(scene).contains(&"Up next"));
     assert_eq!(kept(&sam).0, ["Song 5-1", "Song 5-2"]);
