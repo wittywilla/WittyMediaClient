@@ -68,7 +68,7 @@ impl Client {
     pub(super) fn preferring(&mut self, name: &str, ask: &mut Ask) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
         if name == settings_screens::BACK {
-            drop(self.back());
+            self.back();
             return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
@@ -174,7 +174,6 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
-            Effect::Close => drop(self.back()),
             Effect::Next => {}
         }
         ask.refresh();

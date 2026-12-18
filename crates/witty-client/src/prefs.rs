@@ -66,6 +66,7 @@ impl Prefs {
     }
 
     /// Whether this device says anything of its own.
+    #[cfg(test)]
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }

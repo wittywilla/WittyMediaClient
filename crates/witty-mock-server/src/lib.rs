@@ -10,6 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+mod account;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
@@ -46,6 +48,8 @@ struct State {
     sent: Mutex<Vec<String>>,
     /// What a module's settings page keeps, by the account that set it (empty for the server's), then the key.
     settings: Mutex<HashMap<(String, String), Value>>,
+    /// What the settings screens changed.
+    kept: account::Kept,
     /// Whether the recovery code has been used.
     recovery_used: AtomicBool,
     /// Once set, arranging pages answers 501, as a server that can't yet does.
@@ -253,10 +257,53 @@ fn library(home: &Value, library: &str) -> Option<Value> {
 
 /// A server that runs until it's dropped.
 pub struct Mock {
-    server: Arc<Server>,
-    address: SocketAddr,
+    live: Arc<Mutex<Live>>,
     seen: Arc<Mutex<Vec<String>>>,
     state: Arc<State>,
+}
+
+/// What listens now: a restart that moves the port puts another listener in its place.
+struct Live {
+    server: Arc<Server>,
+    address: SocketAddr,
+}
+
+/// Four threads that answer what comes to a listener. A restart to another port moves them to a new listener, and the old
+/// one stops.
+fn serve(
+    server: Arc<Server>,
+    live: &Arc<Mutex<Live>>,
+    seen: &Arc<Mutex<Vec<String>>>,
+    film: &Arc<Option<Vec<u8>>>,
+    state: &Arc<State>,
+) {
+    // A player keeps one connection open while the app asks for other things.
+    for _ in 0..4 {
+        let (server, live, seen, film, state) =
+            (server.clone(), live.clone(), seen.clone(), film.clone(), state.clone());
+        std::thread::spawn(move || {
+            while let Ok(request) = server.recv() {
+                seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
+                answer(request, film.as_deref(), &state);
+                let moved = state.kept.restart_to.lock().unwrap().take();
+                if let Some(port) = moved {
+                    let mut now = live.lock().unwrap();
+                    let at = SocketAddr::new(now.address.ip(), port);
+                    if let Ok(next) = Server::http(at) {
+                        let next = Arc::new(next);
+                        state.kept.listening(port);
+                        *now = Live { server: next.clone(), address: at };
+                        drop(now);
+                        serve(next, &live, &seen, &film, &state);
+                        for _ in 0..4 {
+                            server.unblock();
+                        }
+                        return;
+                    }
+                }
+            }
+        });
+    }
 }
 
 impl Mock {
@@ -267,17 +314,10 @@ impl Mock {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let film = Arc::new(film);
         let state = Arc::new(State::default());
-        // A player keeps one connection open while the app asks for other things.
-        for _ in 0..4 {
-            let (server, seen, film, state) = (server.clone(), seen.clone(), film.clone(), state.clone());
-            std::thread::spawn(move || {
-                while let Ok(request) = server.recv() {
-                    seen.lock().unwrap().push(format!("{} {}", request.method(), request.url()));
-                    answer(request, film.as_deref(), &state);
-                }
-            });
-        }
-        Ok(Self { server, address, seen, state })
+        state.kept.listening(address.port());
+        let live = Arc::new(Mutex::new(Live { server: server.clone(), address }));
+        serve(server, &live, &seen, &film, &state);
+        Ok(Self { live, seen, state })
     }
 
     /// Tells every open live stream that something changed: `kind` is `libraries`, `tasks` and so on.
@@ -352,7 +392,7 @@ impl Mock {
     }
 
     pub fn url(&self) -> String {
-        format!("http://{}", self.address)
+        format!("http://{}", self.live.lock().unwrap().address)
     }
 
     /// Every request so far, such as `GET /api/v2/server`.
@@ -364,8 +404,9 @@ impl Mock {
 impl Drop for Mock {
     fn drop(&mut self) {
         self.cut();
+        let server = self.live.lock().unwrap().server.clone();
         for _ in 0..4 {
-            self.server.unblock();
+            server.unblock();
         }
     }
 }
@@ -502,17 +543,21 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
     let me = who(if bearer(TOKEN_ADULT) { TOKEN_ADULT } else { TOKEN });
 
     match path {
-        "/api/v2/server" => say(
-            request,
-            200,
-            &json!({"product": "WittyMediaServer", "name": "Test server", "nameParts": name_parts(),
-                "mark": {"kind": "letter", "shown": "T"}, "id": "made-up-server", "api": "2.0.0",
-                "setupRequired": false}),
-        ),
+        "/api/v2/server" => {
+            let changed = state.kept.name.lock().unwrap().clone();
+            let (name, parts, mark) = changed
+                .unwrap_or_else(|| ("Test server".to_owned(), name_parts(), json!({"kind": "letter", "shown": "T"})));
+            say(
+                request,
+                200,
+                &json!({"product": "WittyMediaServer", "name": name, "nameParts": parts, "mark": mark,
+                    "id": "made-up-server", "api": "2.0.0", "setupRequired": false}),
+            );
+        }
         "/api/v2/sessions" => {
             let asked: Value = body(&mut request, state);
             let name = asked["name"].as_str().unwrap_or_default().to_owned();
-            if account(&name).is_none() || asked["password"] != PASSWORD {
+            if account(&name).is_none() || asked["password"] != state.kept.password().as_str() {
                 return refuse(request, 401, "That name or password isn't right.");
             }
             if name != TWO_FACTOR {
@@ -556,7 +601,14 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
-        "/api/v2/me" => say(request, 200, &account_json(me)),
+        _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        "/api/v2/me" => {
+            let mut json = account_json(me);
+            if me == NAME && state.kept.two_factor.load(Ordering::Relaxed) {
+                json["twoFactor"] = json!(true);
+            }
+            say(request, 200, &json);
+        }
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));

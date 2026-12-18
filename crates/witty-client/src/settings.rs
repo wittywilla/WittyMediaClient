@@ -309,8 +309,6 @@ pub enum Effect {
     Habits(Habits),
     SignOut,
     ChooseServer,
-    /// Back out of settings altogether.
-    Close,
     /// Return in a field with nothing to send: on to the next.
     Next,
 }
@@ -503,11 +501,6 @@ impl View {
             Field::MarkText => self.naming.draft.as_ref().map(|draft| draft.mark.text.clone()).unwrap_or_default(),
             _ => self.texts.get(&field).cloned().unwrap_or_default(),
         }
-    }
-
-    /// What a line holds, for what shows it: a secret as dots in place of its letters.
-    pub fn typed(&self, field: Field) -> String {
-        self.text_of(field)
     }
 
     pub fn type_into(&mut self, field: Field, words: &str) {
@@ -1394,16 +1387,19 @@ impl View {
     }
 
     /// The server is asked to restart: this page has nothing to press until it's back.
+    #[cfg(test)]
     pub fn restarting(&self) -> bool {
         self.networking.restarting
     }
 
     /// The account, once the server has said.
+    #[cfg(test)]
     pub fn account(&self) -> Option<&Account> {
         self.account.as_ref()
     }
 
     /// The port the server will answer on after it starts again.
+    #[cfg(test)]
     pub fn next_port(&self) -> Option<i32> {
         self.networking.network.as_ref().map(|network| network.next_port)
     }

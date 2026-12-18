@@ -289,6 +289,7 @@ impl Draft {
         });
     }
 
+    #[cfg(test)]
     pub fn preset_gradient(&mut self, stops: &[&str], angle: i32) {
         let hue = Hue::Gradient { stops: stops.iter().map(|stop| (*stop).to_owned()).collect(), angle };
         self.by_hand(|looks| looks.iter_mut().for_each(|look| *look = Look { hue: hue.clone(), bold: false }));

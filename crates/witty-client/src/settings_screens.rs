@@ -428,8 +428,3 @@ impl Laying<'_> {
 pub fn which(name: &str) -> Option<usize> {
     crate::screens::numbered_by(name, ACT)
 }
-
-/// What a page's act at a place is, when it has one.
-pub fn act_at(acts: &[Act], at: usize) -> Option<&Act> {
-    acts.get(at)
-}
