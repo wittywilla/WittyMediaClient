@@ -1,8 +1,10 @@
 //! The server, over HTTP. The calls come from `witty-client-api`; this carries them, in the background threads' time.
 
 use std::io::Read;
-use std::sync::Arc;
+
+use crate::range::RangeSource;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -27,6 +29,24 @@ const PRODUCT: &str = "WittyMediaServer";
 struct Http {
     agent: Agent,
     server: Arc<str>,
+    /// What a playback answer says that the generated types don't have yet (see [`PlaybackExtra`]).
+    extra: Arc<Mutex<Option<PlaybackExtra>>>,
+}
+
+/// What a playback answer carries beyond the generated `Playback`: `kind` and `hasVideo`. The client reads them from the
+/// answer itself until `witty-client-api` has them; this is the one place that does.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+pub struct PlaybackExtra {
+    /// `music`, `film`, `episode`, `clip`, `recording`, `live` or `other`.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Whether there's a picture. An answer that doesn't say is taken to have one.
+    #[serde(rename = "hasVideo", default = "yes")]
+    pub has_video: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Transport for Http {
@@ -34,11 +54,15 @@ impl Transport for Http {
 
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
+        let playback = parts.uri.path().ends_with("/playback");
         parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
         let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
         body.into_reader().take(LARGEST).read_to_end(&mut bytes)?;
+        if playback && parts.status.is_success() {
+            *self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = serde_json::from_slice(&bytes).ok();
+        }
         Ok(Response::from_parts(parts, bytes.into()))
     }
 }
@@ -56,6 +80,7 @@ pub struct Api {
     admin: bool,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
+    extra: Arc<Mutex<Option<PlaybackExtra>>>,
 }
 
 /// How long the live stream may be silent. The server sends a line every 30 seconds.
@@ -93,7 +118,16 @@ impl Api {
         };
         let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
         let stream = config().timeout_per_read(Some(SILENCE)).build().into();
-        Self { agent, stream, server: server.into(), token: None, name: None, admin: false, ended: Arc::default() }
+        Self {
+            agent,
+            stream,
+            server: server.into(),
+            token: None,
+            name: None,
+            admin: false,
+            ended: Arc::default(),
+            extra: Arc::default(),
+        }
     }
 
     /// A server and a sign-in kept from before. Whether it still holds is for [`Api::me`] to find out.
@@ -133,7 +167,8 @@ impl Api {
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
     fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
+        let client =
+            Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -227,6 +262,12 @@ impl Api {
             Ok(answer) => Stream::Failed(answer.status().to_string()),
             Err(error) => Stream::Failed(error.to_string()),
         }
+    }
+
+    /// A file that can be read in pieces, as the visualizer follows the music: `url` is a whole address, as playback gives it.
+    /// Opening it asks for the first bytes, to learn whether the server does ranges and how long the file is.
+    pub fn ranged(&self, url: &str) -> Result<RangeSource, String> {
+        RangeSource::open(self.stream.clone(), url.to_owned())
     }
 
     /// Asks for a code that signs this device in once someone approves it.
@@ -327,7 +368,7 @@ impl Api {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
         let request = request.body(body).map_err(|error| error.to_string())?;
-        let http = Http { agent: self.agent.clone(), server: self.server.clone() };
+        let http = Http { agent: self.agent.clone(), server: self.server.clone(), extra: self.extra.clone() };
         let answer = pollster::block_on(http.send(request))
             .map_err(|error| self.failed(Error::Transport(error.into())).words)?;
         if answer.status().is_success() {
@@ -340,7 +381,7 @@ impl Api {
     }
 
     /// Asks to play a title. Its address comes back whole.
-    pub fn play(&self, item: &str, resume: bool) -> Result<Playback, String> {
+    pub fn play(&self, item: &str, resume: bool) -> Result<(Playback, PlaybackExtra), String> {
         let body = PlaybackRequest {
             device: device::plays(),
             position_ms: (!resume).then_some(0),
@@ -350,7 +391,8 @@ impl Api {
         };
         let mut playback = self.call(async |client| client.start_playback(item, &body).await)?;
         playback.url = Secret::new(self.url(playback.url.expose()));
-        Ok(playback)
+        let extra = self.extra.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take().unwrap_or_default();
+        Ok((playback, extra))
     }
 
     pub fn stop(&self, playback: &str) -> Result<(), String> {

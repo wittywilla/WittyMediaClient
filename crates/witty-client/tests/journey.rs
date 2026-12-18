@@ -1893,6 +1893,32 @@ fn a_device_setting_is_kept_in_the_app_folder_and_never_sent() {
     assert!(words(&sam.scene).contains(&"This screen's tint: #d81b60"));
 }
 
+#[test]
+fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
+    let mut sam = Person::new();
+    sam.signs_in();
+    let visualizer = |scene: &Scene| scene.nodes.iter().any(|node| matches!(node.paint, Paint::View { .. }));
+
+    // A made-up song: no picture in it, so the visualizer is behind the controls. Its files come from the server.
+    sam.app.act(Action::Play { item: "song-1".into(), resume: false }, &mut Ask::default());
+    sam.until("the note about flashing", |scene| words(scene).contains(&"A note about flashing"));
+    sam.waits_for("the module's files", |sam| sam.saw("GET /api/v2/modules/wittyvisualizer/files/effects.json"));
+
+    // Once the note is read, the show runs and asks to be woken for its frames.
+    sam.press("Show the visualizer");
+    sam.until("the visualizer", visualizer);
+    assert!(!words(&sam.scene).contains(&"A note about flashing"));
+    sam.app.wake(&mut Ask::default());
+    assert!(sam.app.alarm().is_some(), "a show that plays has frames due");
+
+    // And when the player screen goes, nothing is left running.
+    assert!(sam.app.event(Event::Back, &mut Ask::default()));
+    sam.until("Home again", home);
+    sam.app.wake(&mut Ask::default());
+    assert!(sam.app.alarm().is_none(), "something still ticks after the music stopped");
+    assert!(!visualizer(&sam.scene));
+}
+
 // The journeys that run against both servers: the made-up one and a real one (`WITTY_SERVER`).
 
 #[test]
