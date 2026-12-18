@@ -569,9 +569,12 @@ asked, its made-up films) starts with `mock_only!()` and ends there with a print
 titles, one a line) is read into `film()`, the title a journey uses, but no journey runs on a real film yet: every one that
 names a film is `mock_only!()`. Everything else runs on both. Kept by the end-to-end harness of the server repository
 (`scripts/e2e/scenarios/client.py`), which runs `cargo test --locked -p witty-client --test journey -- --test-threads=1`.
-Most journeys are `mock_only!()` today because they name the made-up server's content ("Your libraries", its films);
-they move to the shared set as the real server's own pages get the same words. The sign-in, a wrong address and the arranging
-screen run on both. Kids' tap sign-in has no screen in the app yet, so it has no journey.
+Only what needs control the real server can't give is `mock_only!()`: two-factor (no seeding yet), forcing a look, sending
+events and cutting the stream, inspecting request bodies and what was asked, a made-up film, the made-up module's settings
+and the mock's dock injection. Everything else runs on both: sign-in (each account), a wrong password, the kept sign-in
+and sign-out, Home, a menu entry opening its page and Back, focus walks between page and menu on a desktop, a phone and a
+television, arranging a page (for me, for everyone, put back), the errors a page can show, and the corner's view. A journey
+that checks both shared and made-up details is split into a shared one and a `mock_only!()` one. Kids' tap sign-in has no screen in the app yet, so it has no journey.
 
 Builds in CI: Windows x64 and ARM64, macOS, Linux x64 and ARM64, FreeBSD in a virtual machine, Android's four processors,
 iOS and tvOS for devices and simulators. Tests play with the sound off and never use port 9797.
