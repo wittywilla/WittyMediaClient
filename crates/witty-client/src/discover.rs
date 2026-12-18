@@ -411,7 +411,7 @@ mod tests {
         let id = format!("id={ID}");
         assert_eq!(home(&[&id, "name=  Den\u{7}  "], [192, 168, 1, 2])[0].name, "Den");
         assert_eq!(home(&[&id], [192, 168, 1, 2])[0].name, "WittyMediaServer");
-        let long = format!("name={}", "x".repeat(300));
+        let long = format!("name={}", "x".repeat(200));
         assert_eq!(home(&[&id, &long], [192, 168, 1, 2])[0].name.len(), LONGEST_NAME);
     }
 
