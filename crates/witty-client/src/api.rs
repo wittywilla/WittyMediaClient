@@ -22,6 +22,8 @@ use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
+mod ops;
+
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
 const PRODUCT: &str = "WittyMediaServer";

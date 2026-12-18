@@ -15,10 +15,14 @@ use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
 use witty_visualizer::core::settings::Settings;
 
+use crate::prefs::Prefs;
+use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod pref;
+
 use crate::address;
-use crate::api::{Api, Listing, Loaded, PlaybackExtra, Refused, SignIn, Switch, Window};
+use crate::api::{Api, Loaded, PlaybackExtra, Refused, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::command::{Answer, Pending, Step, Tone};
 use crate::corner::{self, CornerView, ViewHost};
@@ -104,6 +108,10 @@ enum Done {
     SettingKept(String, Result<(), String>),
     /// What is in a folder of the server's computer.
     Folders(String, Result<FolderListing, String>),
+    /// What the app's own settings asked of the server.
+    Pref(Settled),
+    /// The server was told to restart: it's back, or it isn't.
+    Restarted(pref::Restarted),
     Saved,
 }
 
@@ -142,6 +150,8 @@ enum Screen {
     Customise(Box<Customise>),
     /// A module's settings page, over the page that's under it.
     Settings(Box<Form>),
+    /// The app's own settings: the account, this device, and for an administrator the server's name and network.
+    Preferences(Box<Preferences>),
 }
 
 /// What is asked of someone who picked a profile.
@@ -365,6 +375,8 @@ pub struct Client {
     folder: Option<PathBuf>,
     /// What this device keeps for modules' settings, which the server never gets.
     here: Here,
+    /// What this device says about where the app opens and about comfort.
+    prefs: Prefs,
     /// The server's live updates, while signed in.
     events: Option<Events>,
     waker: Waker,
@@ -408,6 +420,7 @@ impl Client {
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         // The house theme, until the server sends its own.
         let page_theme = witty_screens::scene::Theme::sample();
+        let here = folder.as_deref().map(Here::load).unwrap_or_default();
         let folder_last = folder.as_deref().and_then(keep::last);
         let mut client = Self {
             theme: app_theme(&page_theme),
@@ -429,7 +442,8 @@ impl Client {
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
-            here: folder.as_deref().map(Here::load).unwrap_or_default(),
+            prefs: Prefs::load(&here),
+            here,
             viewport: None,
             tv: false,
             folder,
@@ -593,7 +607,9 @@ impl Client {
         self.api = Some(api);
         self.frame_stale = true;
         self.trail.clear();
-        self.push("/");
+        // Where this device says it opens, when the app can open it.
+        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
+        self.push(opens.as_deref().unwrap_or("/"));
         self.screen = Screen::Loading;
     }
 
@@ -714,6 +730,10 @@ impl Client {
         }
         if to == "native:customise" {
             _ = self.customise();
+            return;
+        }
+        if matches!(to, "native:settings" | "/settings") {
+            self.open_preferences();
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1108,6 +1128,12 @@ impl Client {
             film.show_controls();
             return true;
         }
+        // A page of the settings goes back to the one it was opened from.
+        if let Screen::Preferences(view) = &mut self.screen
+            && view.back()
+        {
+            return true;
+        }
         // What is being picked closes first.
         if let Screen::Settings(form) = &mut self.screen
             && form.pick.take().is_some()
@@ -1140,6 +1166,7 @@ impl Client {
             | Screen::Pair(_)
             | Screen::Customise(_)
             | Screen::Settings(_)
+            | Screen::Preferences(_)
             | Screen::Who { .. } => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
@@ -1796,6 +1823,8 @@ impl Client {
                     Err(why) => form.refuse(&key, why),
                 }
             }
+            Done::Pref(settled) => return self.settled(settled, ask),
+            Done::Restarted(done) => return self.restarted(done, ask),
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
                 if let Some(Pick::Folder(pick)) = &mut form.pick {
@@ -1963,6 +1992,9 @@ impl App for Client {
     }
 
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        // What this device says about comfort wins over what the system does.
+        let adjusted = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
+        let viewport = &adjusted;
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
         let shown = self.page_theme.clone();
@@ -2105,6 +2137,7 @@ impl App for Client {
                     Some(Pick::Folder(pick)) => screens::pick_folder(viewport, theme, text, pick),
                 })
             }
+            Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -2236,7 +2269,8 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
-            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) => {}
+            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
+            }
             Action::App(witty_page::OPTIONS) => {
                 let open = self.page().is_some_and(Page::options_open);
                 self.options(!open);
@@ -2329,6 +2363,17 @@ impl App for Client {
                     film.show_controls();
                 }
             }
+            Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
+                if !self.typed_in_preferences(field, Some(&words)) {
+                    return false;
+                }
+            }
+            Event::Erase(field) if matches!(self.screen, Screen::Preferences(_)) => {
+                if !self.typed_in_preferences(field, None) {
+                    return false;
+                }
+            }
+            Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
                 if !self.typed_in_form(field, Some(&words)) {
                     return false;
@@ -2368,7 +2413,7 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) => true,
+            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) => true,
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
             }

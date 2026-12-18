@@ -1,0 +1,1470 @@
+//! The app's own settings: your account (password, two-step sign-in), this device (where the app opens, text, motion,
+//! what it does while watching), and for an administrator the server's name and badge, its network and who signs in how.
+//! Everything the server's own settings pages hold stays there: they come through WittyScreens.
+//!
+//! This is what each page holds and does, without drawing it: [`View::items`] says what is on the screen and
+//! [`View::press`] what pressing something does, so both are tested without a window. `settings_screens` draws the
+//! items, and the app carries out what a press asks for.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use witty_client_api::Secret;
+use witty_client_api::types::{
+    Account, NameMarkKind, Network, PortSetBy, Settings, SettingsChange, SignInScreen, TwoFactor, TwoFactorSetup,
+};
+use witty_screens::ServerName;
+
+use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
+use crate::habits::{Habits, Subtitles};
+use crate::modform::SWATCHES;
+use crate::ops::{Answer, Op, Refused, Why};
+use crate::prefs::{Prefs, TEXT_SIZES};
+
+/// How fast a film may play, and how far the buttons step.
+pub const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+const STEPS_BACK: [f64; 5] = [5.0, 10.0, 15.0, 30.0, 60.0];
+const STEPS_ON: [f64; 5] = [10.0, 15.0, 30.0, 60.0, 120.0];
+/// Languages offered for sound and subtitles, by their two letters. A language someone chose before is offered too.
+const LANGUAGES: [&str; 10] = ["en", "fr", "de", "es", "it", "nl", "pt", "ja", "ko", "zh"];
+/// The least a password may be, as the server says.
+pub const LEAST_PASSWORD: usize = 8;
+const MOST_PASSWORD: usize = 256;
+
+/// The licences, as the app ships them.
+const NOTICE: &str = include_str!("../../../NOTICE");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Home,
+    Password,
+    TwoFactor,
+    /// The password asked for again, for what the server wants confirmed.
+    Confirm,
+    Name,
+    Network,
+    /// Where the app opens, and the comfort settings of this device.
+    Device,
+    /// What the app does while watching.
+    Playing,
+    /// Who signs in how, for an administrator.
+    Household,
+    About,
+}
+
+impl Page {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Home => "Settings",
+            Self::Password => "Password",
+            Self::TwoFactor => "Two-step sign-in",
+            Self::Confirm => "Your password again",
+            Self::Name => "Server name and badge",
+            Self::Network => "Network",
+            Self::Device => "This device",
+            Self::Playing => "While watching",
+            Self::Household => "Signing in and kids",
+            Self::About => "About and licences",
+        }
+    }
+}
+
+/// A line someone types into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Field {
+    CurrentPassword,
+    NewPassword,
+    RepeatPassword,
+    TwoCode,
+    ConfirmPassword,
+    ConfirmCode,
+    ServerName,
+    Hex,
+    MarkText,
+    Port,
+    Pin,
+}
+
+impl Field {
+    /// Whether what is typed is kept from view.
+    pub fn secret(self) -> bool {
+        matches!(
+            self,
+            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::Pin
+        )
+    }
+
+    fn most(self) -> usize {
+        match self {
+            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword => MOST_PASSWORD,
+            Self::TwoCode => 8,
+            Self::ConfirmCode => 32,
+            Self::ServerName => brand::MOST_LETTERS,
+            Self::Hex => 7,
+            Self::MarkText => 2,
+            Self::Port => 5,
+            Self::Pin => 12,
+        }
+    }
+
+    /// What may be typed: a code is digits, a port is digits, a colour is a colour.
+    fn takes(self, letter: char) -> bool {
+        match self {
+            Self::TwoCode | Self::Port | Self::Pin => letter.is_ascii_digit(),
+            Self::ConfirmCode => letter.is_ascii_alphanumeric() || letter == '-',
+            Self::Hex => letter.is_ascii_hexdigit() || letter == '#',
+            Self::MarkText | Self::ServerName => !letter.is_control(),
+            _ => !letter.is_control(),
+        }
+    }
+}
+
+/// What a button does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Press {
+    Open(Page),
+    ChangePassword,
+    TwoStart,
+    TwoTurnOn,
+    TwoOff,
+    TwoCancel,
+    TwoDone,
+    ConfirmGo,
+    ConfirmCancel,
+    // The name's editor.
+    Letter(usize),
+    SelectAll,
+    SelectNone,
+    SelectWord,
+    Paint(Hue),
+    UseHex,
+    Direction(i32),
+    Gradient(usize),
+    Bold(bool),
+    Colouring(Quick),
+    Preset(Preset),
+    Badge(NameMarkKind),
+    SaveName,
+    UndoName,
+    // The network.
+    SavePort,
+    RestartAsk,
+    RestartGo,
+    RestartCancel,
+    // This device.
+    OpensOn(Option<String>),
+    TextSize(Option<f32>),
+    Motion(Option<bool>),
+    Contrast(Option<bool>),
+    Bolder(Option<bool>),
+    // While watching.
+    Speed(f64),
+    StepBack(f64),
+    StepOn(f64),
+    Subtitles(Subtitles),
+    Sound(Option<String>),
+    // Who signs in how.
+    AdultsManage(bool),
+    SignInScreen(SignInScreen),
+    ProfilesAway(bool),
+    SetPin,
+    RemovePin,
+    // The session.
+    SignOut,
+    ChooseServer,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Preset {
+    TwoTone,
+    Accent,
+    Rainbow,
+}
+
+/// How a line of words is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Quiet,
+    Bad,
+    Good,
+}
+
+/// A button in a row of them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chip {
+    pub words: String,
+    pub spoken: String,
+    pub press: Press,
+    pub chosen: bool,
+    /// One of several choices, of which one is chosen, rather than a button that does something.
+    pub radio: bool,
+    pub works: bool,
+    /// A colour shown in the button, as `#rrggbb`.
+    pub swatch: Option<String>,
+    /// The one most likely wanted.
+    pub main: bool,
+    pub danger: bool,
+}
+
+impl Chip {
+    fn new(words: impl Into<String>, press: Press) -> Self {
+        let words = words.into();
+        Self {
+            spoken: words.clone(),
+            words,
+            press,
+            chosen: false,
+            radio: false,
+            works: true,
+            swatch: None,
+            main: false,
+            danger: false,
+        }
+    }
+
+    fn chosen(mut self, chosen: bool) -> Self {
+        self.chosen = chosen;
+        self.radio = true;
+        self
+    }
+
+    fn works(mut self, works: bool) -> Self {
+        self.works = works;
+        self
+    }
+
+    fn main(mut self) -> Self {
+        self.main = true;
+        self
+    }
+
+    fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    fn swatch(mut self, hex: &str) -> Self {
+        self.swatch = Some(hex.to_owned());
+        self
+    }
+
+    fn spoken(mut self, words: impl Into<String>) -> Self {
+        self.spoken = words.into();
+        self
+    }
+}
+
+/// One letter of the name, as a button.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Letter {
+    pub letter: char,
+    pub at: usize,
+    pub chosen: bool,
+}
+
+/// What is on a page, top to bottom.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Heading(String),
+    Text(String, Tone),
+    /// A whole-width button: what it opens, and what that holds now.
+    Row {
+        label: String,
+        value: String,
+        press: Press,
+    },
+    Chips(Vec<Chip>),
+    /// Something that is on or off: pressing it turns it the other way.
+    Switch {
+        label: String,
+        on: bool,
+        press: Press,
+        works: bool,
+    },
+    Letters(Vec<Letter>),
+    Field {
+        field: Field,
+        label: String,
+        value: String,
+    },
+    /// A QR code for a camera.
+    Code(String),
+    /// Words to copy, one to a line, in a fixed-width face.
+    Mono(Vec<String>),
+    /// The server's name as the frame draws it.
+    Name(Box<ServerName>),
+}
+
+/// Something on a page to press or type into, in the order the page has them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    Press(Press),
+    Field(Field),
+}
+
+/// What is wanted from the app to carry out.
+#[derive(Debug)]
+pub enum Effect {
+    None,
+    Run(Op),
+    Confirm {
+        password: String,
+        code: String,
+        then: Op,
+    },
+    /// Restart the server, and come back to it: at the same address, or at one with this port.
+    Restart {
+        port: i32,
+    },
+    Prefs(Prefs),
+    Habits(Habits),
+    SignOut,
+    ChooseServer,
+    /// Return in a field with nothing to send: on to the next.
+    Next,
+}
+
+/// What has to be told, and to whom: anything wrong in danger colours.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub words: String,
+    pub bad: bool,
+}
+
+/// What the app knows that the pages show.
+pub struct Context<'a> {
+    pub prefs: &'a Prefs,
+    pub habits: &'a Habits,
+    /// The places the main menu has, as a route and its name.
+    pub destinations: &'a [(String, String)],
+    /// The account's sign-in name, and the server's name and address.
+    pub who: &'a str,
+    pub server_name: &'a str,
+    pub address: &'a str,
+    pub version: &'a str,
+}
+
+/// How far two-step sign-in is.
+#[derive(Clone, Debug, PartialEq)]
+enum Two {
+    Loading,
+    Status(TwoFactor),
+    /// A secret to scan, and a code from it to type.
+    Setup(TwoFactorSetup),
+    /// Recovery codes, shown once.
+    Saved(Vec<String>),
+}
+
+struct Confirming {
+    then: Op,
+    needs_code: bool,
+    back: Page,
+}
+
+/// The server's name being edited.
+struct Naming {
+    /// What the server has.
+    base: Option<Settings>,
+    draft: Option<Draft>,
+    picked: BTreeSet<usize>,
+    angle: i32,
+}
+
+/// The network, and a restart that's under way.
+#[derive(Default)]
+struct Networking {
+    network: Option<Network>,
+    asked: bool,
+    /// Waiting for the server to come back, and at what.
+    restarting: bool,
+}
+
+/// What was last said of what happened to something that was asked of the server.
+pub enum Settled {
+    Op(Op, Result<Answer, Refused>),
+    Confirmed(Op, Result<(), Why>),
+    /// The server came back, or didn't.
+    Back(Result<(), String>),
+}
+
+pub struct View {
+    pub page: Page,
+    trail: Vec<Page>,
+    admin: bool,
+    account: Option<Account>,
+    two: Two,
+    texts: BTreeMap<Field, String>,
+    confirming: Option<Confirming>,
+    naming: Naming,
+    networking: Networking,
+    /// The server's settings the household page shows.
+    household: Option<Settings>,
+    /// The colours of the surfaces the name sits on, with their names, for the check of what can be read.
+    surfaces_of: Vec<(&'static str, [u8; 3])>,
+    pub note: Option<Note>,
+    busy: u32,
+    /// How far the list is scrolled, as the last scene had it.
+    pub scrolled: Option<f32>,
+    pub fresh: bool,
+}
+
+impl View {
+    /// Settings, opened at their first page. `admin`: whether the account runs the server.
+    pub fn open(admin: bool) -> (Self, Op) {
+        let view = Self {
+            page: Page::Home,
+            trail: Vec::new(),
+            admin,
+            account: None,
+            two: Two::Loading,
+            texts: BTreeMap::new(),
+            confirming: None,
+            naming: Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 },
+            networking: Networking::default(),
+            household: None,
+            surfaces_of: Vec::new(),
+            note: None,
+            busy: 1,
+            scrolled: None,
+            fresh: true,
+        };
+        (view, Op::Me)
+    }
+
+    /// Whether there's a page to go back to.
+    pub fn deeper(&self) -> bool {
+        !self.trail.is_empty()
+    }
+
+    pub fn busy(&self) -> bool {
+        self.busy > 0
+    }
+
+    /// The pages that may be gone to. An administrator has more.
+    pub fn may(&self, page: Page) -> bool {
+        match page {
+            Page::Name | Page::Network | Page::Household => self.admin,
+            _ => true,
+        }
+    }
+
+    /// Goes to a page, and says what it needs from the server.
+    fn go(&mut self, page: Page) -> Effect {
+        if !self.may(page) {
+            return Effect::None;
+        }
+        self.trail.push(self.page);
+        self.page = page;
+        self.note = None;
+        self.scrolled = None;
+        self.fresh = true;
+        self.texts.clear();
+        let op = match page {
+            Page::TwoFactor => {
+                self.two = Two::Loading;
+                Some(Op::TwoFactor)
+            }
+            Page::Name => {
+                self.naming = Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 };
+                Some(Op::Settings)
+            }
+            Page::Network => {
+                self.networking = Networking::default();
+                Some(Op::Network)
+            }
+            Page::Household => {
+                self.household = None;
+                Some(Op::Settings)
+            }
+            _ => None,
+        };
+        match op {
+            Some(op) => {
+                self.busy += 1;
+                Effect::Run(op)
+            }
+            None => Effect::None,
+        }
+    }
+
+    /// Back out of the page, if it's not the first. Not moving while the server is being waited for.
+    pub fn back(&mut self) -> bool {
+        if self.networking.restarting {
+            return true;
+        }
+        let Some(page) = self.trail.pop() else { return false };
+        // A password, a code and what was shown once aren't kept.
+        self.texts.clear();
+        self.confirming = None;
+        if matches!(self.two, Two::Setup(_) | Two::Saved(_)) {
+            self.two = Two::Loading;
+        }
+        self.page = page;
+        self.note = None;
+        self.scrolled = None;
+        self.fresh = true;
+        true
+    }
+
+    fn text_of(&self, field: Field) -> String {
+        match field {
+            Field::ServerName => self.naming.draft.as_ref().map(|draft| draft.name.clone()).unwrap_or_default(),
+            Field::MarkText => self.naming.draft.as_ref().map(|draft| draft.mark.text.clone()).unwrap_or_default(),
+            _ => self.texts.get(&field).cloned().unwrap_or_default(),
+        }
+    }
+
+    pub fn type_into(&mut self, field: Field, words: &str) {
+        let mut text = self.text_of(field);
+        for letter in words.chars().filter(|letter| field.takes(*letter)) {
+            if text.chars().count() < field.most() {
+                text.push(letter);
+            }
+        }
+        self.store(field, text);
+    }
+
+    pub fn erase_from(&mut self, field: Field) {
+        let mut text = self.text_of(field);
+        text.pop();
+        self.store(field, text);
+    }
+
+    fn store(&mut self, field: Field, text: String) {
+        match field {
+            Field::ServerName => {
+                if let Some(draft) = &mut self.naming.draft {
+                    draft.rename(&text);
+                    let length = draft.length();
+                    self.naming.picked.retain(|&at| at < length);
+                }
+            }
+            Field::MarkText => {
+                if let Some(draft) = &mut self.naming.draft {
+                    draft.mark.text = text;
+                }
+            }
+            _ => {
+                self.texts.insert(field, text);
+            }
+        }
+        self.note = None;
+    }
+
+    // ------------------------------------------------------------------------------------------------ what is shown
+
+    /// What the page holds.
+    pub fn items(&self, cx: &Context<'_>) -> Vec<Item> {
+        match self.page {
+            Page::Home => self.home(cx),
+            Page::Password => self.password_page(),
+            Page::TwoFactor => self.two_page(),
+            Page::Confirm => self.confirm_page(),
+            Page::Name => self.name_page(),
+            Page::Network => self.network_page(),
+            Page::Device => self.device_page(cx),
+            Page::Playing => self.playing_page(cx),
+            Page::Household => self.household_page(),
+            Page::About => about_page(cx),
+        }
+    }
+
+    /// Everything on the page that is pressed or typed into, in order.
+    pub fn acts(&self, cx: &Context<'_>) -> Vec<Act> {
+        acts_of(&self.items(cx))
+    }
+
+    fn home(&self, cx: &Context<'_>) -> Vec<Item> {
+        let row =
+            |label: &str, value: String, page: Page| Item::Row { label: label.into(), value, press: Press::Open(page) };
+        let two = match &self.account {
+            Some(account) if account.two_factor => "On".to_owned(),
+            Some(_) => "Off".to_owned(),
+            None => String::new(),
+        };
+        let mut items = vec![
+            Item::Heading("Your account".into()),
+            Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet),
+            row("Password", String::new(), Page::Password),
+            row("Two-step sign-in", two, Page::TwoFactor),
+            Item::Heading("This device".into()),
+            row("This device", device_summary(cx), Page::Device),
+            row("While watching", playing_summary(cx.habits), Page::Playing),
+        ];
+        if self.admin {
+            items.push(Item::Heading("This server".into()));
+            items.push(row("Server name and badge", cx.server_name.to_owned(), Page::Name));
+            items.push(row("Network", String::new(), Page::Network));
+            items.push(row("Signing in and kids", String::new(), Page::Household));
+        }
+        items.push(Item::Heading("The app".into()));
+        items.push(row("About and licences", cx.version.to_owned(), Page::About));
+        items.push(Item::Chips(vec![
+            Chip::new("Sign out", Press::SignOut).danger(),
+            Chip::new("Choose another server", Press::ChooseServer),
+        ]));
+        items
+    }
+
+    /// A line to type into, with what it holds.
+    fn line(&self, field: Field, label: &str) -> Item {
+        Item::Field { field, label: label.to_owned(), value: self.text_of(field) }
+    }
+
+    fn password_page(&self) -> Vec<Item> {
+        vec![
+            Item::Text(
+                format!(
+                    "A password of at least {LEAST_PASSWORD} characters. Every other device you're signed in on is \
+                     signed out."
+                ),
+                Tone::Quiet,
+            ),
+            self.line(Field::CurrentPassword, "Current password"),
+            self.line(Field::NewPassword, "New password"),
+            self.line(Field::RepeatPassword, "Repeat the new password"),
+            Item::Chips(vec![Chip::new("Change password", Press::ChangePassword).main().works(self.busy == 0)]),
+        ]
+    }
+
+    fn two_page(&self) -> Vec<Item> {
+        match &self.two {
+            Two::Loading => vec![Item::Text("Loading…".into(), Tone::Quiet)],
+            Two::Status(state) if !state.available => vec![Item::Text(
+                "Two-step sign-in isn't available for this profile. Adults and administrators can turn it on.".into(),
+                Tone::Plain,
+            )],
+            Two::Status(state) if state.on => vec![
+                Item::Text(
+                    "Two-step sign-in is on. Signing in asks for a code from your authenticator app.".into(),
+                    Tone::Good,
+                ),
+                Item::Text(format!("{} recovery codes left. Each works once.", state.recovery_left), Tone::Quiet),
+                Item::Chips(vec![Chip::new("Turn off", Press::TwoOff).danger().works(self.busy == 0)]),
+            ],
+            Two::Status(_) => vec![
+                Item::Text(
+                    "Signing in will ask for a code from an authenticator app as well as your password. You'll scan a \
+                     code, check it works, and be given recovery codes in case the phone is lost."
+                        .into(),
+                    Tone::Plain,
+                ),
+                Item::Chips(vec![Chip::new("Turn on", Press::TwoStart).main().works(self.busy == 0)]),
+            ],
+            Two::Setup(setup) => vec![
+                Item::Text("Scan this with an authenticator app. Or type the key into it.".into(), Tone::Plain),
+                Item::Code(setup.uri.clone()),
+                Item::Text("Key".into(), Tone::Quiet),
+                Item::Mono(vec![groups_of_four(&setup.secret)]),
+                self.line(Field::TwoCode, "The six digits the app shows"),
+                Item::Chips(vec![
+                    Chip::new("Turn on", Press::TwoTurnOn).main().works(self.busy == 0),
+                    Chip::new("Cancel", Press::TwoCancel),
+                ]),
+            ],
+            Two::Saved(codes) => vec![
+                Item::Text("Two-step sign-in is on.".into(), Tone::Good),
+                Item::Text(
+                    "Keep these recovery codes somewhere safe. Each works once, instead of a code from the app. They \
+                     won't be shown again."
+                        .into(),
+                    Tone::Plain,
+                ),
+                Item::Mono(codes.clone()),
+                Item::Chips(vec![Chip::new("I've saved them", Press::TwoDone).main()]),
+            ],
+        }
+    }
+
+    fn confirm_page(&self) -> Vec<Item> {
+        let needs_code = self.confirming.as_ref().is_some_and(|confirming| confirming.needs_code);
+        let mut items = vec![
+            Item::Text(
+                "This can't be undone, so the server wants your password again. It asks only now and then.".into(),
+                Tone::Quiet,
+            ),
+            self.line(Field::ConfirmPassword, "Your password"),
+        ];
+        if needs_code {
+            items.push(self.line(Field::ConfirmCode, "A code from your authenticator app, or a recovery code"));
+        }
+        items.push(Item::Chips(vec![
+            Chip::new("Confirm", Press::ConfirmGo).main().works(self.busy == 0),
+            Chip::new("Cancel", Press::ConfirmCancel),
+        ]));
+        items
+    }
+
+    /// The name page: a preview, the name, how it's coloured, the letters, the colours and the badge.
+    fn name_page(&self) -> Vec<Item> {
+        let Some(draft) = &self.naming.draft else {
+            return vec![Item::Text("Loading…".into(), Tone::Quiet)];
+        };
+        let picked = &self.naming.picked;
+        let mut items = vec![
+            Item::Heading("Preview".into()),
+            Item::Name(Box::new(draft.server_name())),
+            Item::Text(
+                "Every app draws it like this, in every look. Colours that follow the theme change with the theme; \
+                 fixed colours stay as they are."
+                    .into(),
+                Tone::Quiet,
+            ),
+            self.line(Field::ServerName, "Name"),
+            Item::Heading("Colouring".into()),
+            Item::Chips(vec![
+                Chip::new("Every second word", Press::Colouring(Quick::Auto)).chosen(draft.quick == Quick::Auto),
+                Chip::new("All plain", Press::Colouring(Quick::One)).chosen(draft.quick == Quick::One),
+                Chip::new("Letter by letter", Press::Colouring(Quick::Hand)).chosen(draft.quick == Quick::Hand),
+            ]),
+            Item::Chips(vec![
+                Chip::new("Two-tone", Press::Preset(Preset::TwoTone)),
+                Chip::new("All in the accent", Press::Preset(Preset::Accent)),
+                Chip::new("Rainbow", Press::Preset(Preset::Rainbow)),
+            ]),
+            Item::Heading("Letters".into()),
+            Item::Text(
+                if picked.is_empty() {
+                    "Choose letters to colour. With none chosen, a colour goes on the whole name."
+                } else {
+                    "These letters are chosen."
+                }
+                .into(),
+                Tone::Quiet,
+            ),
+            Item::Letters(
+                draft
+                    .letters()
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, letter)| Letter { letter, at, chosen: picked.contains(&at) })
+                    .collect(),
+            ),
+            Item::Chips(vec![
+                Chip::new("All letters", Press::SelectAll),
+                Chip::new("A word", Press::SelectWord),
+                Chip::new("None", Press::SelectNone).works(!picked.is_empty()),
+            ]),
+            Item::Heading("Colour".into()),
+            Item::Text("Follows the theme".into(), Tone::Quiet),
+        ];
+        let mut follows =
+            vec![Chip::new("Text", Press::Paint(Hue::Text)), Chip::new("Accent", Press::Paint(Hue::Accent))];
+        follows
+            .extend(TOKENS.iter().map(|(token, name)| Chip::new(*name, Press::Paint(Hue::Token((*token).to_owned())))));
+        items.push(Item::Chips(follows));
+        items.push(Item::Text("Fixed: the same in every theme".into(), Tone::Quiet));
+        items.push(Item::Chips(
+            SWATCHES
+                .iter()
+                .map(|(name, hex)| {
+                    Chip::new(*name, Press::Paint(Hue::Fixed((*hex).to_owned())))
+                        .swatch(hex)
+                        .spoken(format!("{name}, {hex}"))
+                })
+                .collect(),
+        ));
+        items.push(self.line(Field::Hex, "Or a colour code, such as #3a7bd5"));
+        items.push(Item::Chips(vec![Chip::new("Use this code", Press::UseHex)]));
+        items.push(Item::Text("Gradients: from the start of the letters to the end".into(), Tone::Quiet));
+        items.push(Item::Chips(
+            GRADIENTS
+                .iter()
+                .enumerate()
+                .map(|(at, (name, stops))| Chip::new(*name, Press::Gradient(at)).swatch(stops[0]))
+                .collect(),
+        ));
+        items.push(Item::Chips(
+            brand::DIRECTIONS
+                .iter()
+                .map(|(name, angle)| Chip::new(*name, Press::Direction(*angle)).chosen(self.naming.angle == *angle))
+                .collect(),
+        ));
+        let bold = draft.all_bold(picked);
+        items.push(Item::Switch { label: "Bold".into(), on: bold, press: Press::Bold(!bold), works: true });
+        items.push(Item::Heading("Badge".into()));
+        items.push(Item::Text(
+            "The small square beside the name, where there's no room for the whole of it.".into(),
+            Tone::Quiet,
+        ));
+        let mark =
+            |kind: NameMarkKind, words: &str| Chip::new(words, Press::Badge(kind)).chosen(draft.mark.kind == kind);
+        items.push(Item::Chips(vec![
+            mark(NameMarkKind::Letter, "First letter"),
+            mark(NameMarkKind::Initials, "Initials"),
+            mark(NameMarkKind::Text, "Your own"),
+            mark(NameMarkKind::Image, "Picture"),
+        ]));
+        if draft.mark.kind == NameMarkKind::Text {
+            items.push(self.line(Field::MarkText, "One or two characters"));
+        }
+        if draft.mark.kind == NameMarkKind::Image {
+            items.push(Item::Text(
+                "This app shows the first letter where the server's picture would go.".into(),
+                Tone::Quiet,
+            ));
+        }
+        let surfaces = self.surfaces();
+        let hard = draft.contrast(&surfaces);
+        if !hard.is_empty() {
+            items.push(Item::Heading("Check".into()));
+            items.extend(hard.into_iter().take(3).map(|words| Item::Text(words, Tone::Bad)));
+            items.push(Item::Text("You can still save it.".into(), Tone::Quiet));
+        }
+        let dirty = self.name_dirty();
+        let works = dirty && draft.problem().is_none() && self.busy == 0;
+        items.push(Item::Chips(vec![
+            Chip::new("Save", Press::SaveName).main().works(works),
+            Chip::new("Undo changes", Press::UndoName).works(dirty),
+        ]));
+        items
+    }
+
+    /// The surfaces the name sits on, for the check of what can be read. Set by the app from the theme.
+    fn surfaces(&self) -> Vec<(&'static str, [u8; 3])> {
+        self.surfaces_of.clone()
+    }
+
+    fn name_dirty(&self) -> bool {
+        match (&self.naming.draft, &self.naming.base) {
+            (Some(draft), Some(base)) => *draft != Draft::from_settings(base),
+            _ => false,
+        }
+    }
+
+    fn network_page(&self) -> Vec<Item> {
+        let Some(network) = &self.networking.network else {
+            return vec![Item::Text(
+                if self.busy > 0 { "Loading…" } else { "The network can't be read." }.into(),
+                Tone::Quiet,
+            )];
+        };
+        if self.networking.restarting {
+            return vec![
+                Item::Heading("Restarting".into()),
+                Item::Text(
+                    "The server is starting again. This app waits for it, and picks up where it left off, at the new \
+                     port if it has one."
+                        .into(),
+                    Tone::Plain,
+                ),
+            ];
+        }
+        let by = match network.set_by {
+            PortSetBy::Default => "Nothing sets it, so it is the usual port.",
+            PortSetBy::File => "Set in the server's config.toml.",
+            PortSetBy::Command => {
+                "Set by a flag or a variable the server was started with. That can't be changed from here."
+            }
+            PortSetBy::Unknown => "",
+        };
+        let changeable = matches!(network.set_by, PortSetBy::Default | PortSetBy::File);
+        let waiting = network.next_port != network.port;
+        let mut items = vec![
+            Item::Heading("Where it is".into()),
+            Item::Text(format!("The server answers on port {}.", network.port), Tone::Plain),
+            Item::Text(by.into(), Tone::Quiet),
+        ];
+        if waiting {
+            items.push(Item::Text(
+                format!("After its next start it answers on port {}.", network.next_port),
+                Tone::Good,
+            ));
+        }
+        if changeable {
+            items.push(Item::Heading("Change the port".into()));
+            items.push(Item::Text(
+                "Every app, television and browser that uses the old address loses the server until it's given \
+                 the new one. This app follows it on this device; the others have to be told."
+                    .into(),
+                Tone::Bad,
+            ));
+            items.push(self.line(Field::Port, "New port, from 1 to 65535"));
+            items.push(Item::Chips(vec![Chip::new("Use this port", Press::SavePort).main().works(self.busy == 0)]));
+        }
+        items.push(Item::Heading("Restart".into()));
+        if self.networking.asked {
+            items.push(Item::Text(
+                if waiting {
+                    "The server stops for a few seconds, and starts again on the new port. Everyone watching is cut off."
+                } else {
+                    "The server stops for a few seconds, and starts again. Everyone watching is cut off."
+                }
+                .into(),
+                Tone::Bad,
+            ));
+            items.push(Item::Chips(vec![
+                Chip::new("Restart now", Press::RestartGo).danger().works(self.busy == 0),
+                Chip::new("Cancel", Press::RestartCancel),
+            ]));
+        } else {
+            items.push(Item::Text(
+                if waiting {
+                    "A new port takes effect when the server starts again."
+                } else {
+                    "Starts the server again. Apps lose it for a few seconds."
+                }
+                .into(),
+                Tone::Quiet,
+            ));
+            items.push(Item::Chips(vec![Chip::new("Restart the server", Press::RestartAsk).works(self.busy == 0)]));
+        }
+        items
+    }
+
+    fn device_page(&self, cx: &Context<'_>) -> Vec<Item> {
+        let prefs = cx.prefs;
+        let tri = |now: Option<bool>, make: fn(Option<bool>) -> Press, words: [&str; 2]| {
+            Item::Chips(vec![
+                Chip::new("As the system sets it", make(None)).chosen(now.is_none()),
+                Chip::new(words[0], make(Some(true))).chosen(now == Some(true)),
+                Chip::new(words[1], make(Some(false))).chosen(now == Some(false)),
+            ])
+        };
+        let mut opens = vec![Chip::new("Home", Press::OpensOn(None)).chosen(prefs.opens_on.is_none())];
+        opens.extend(cx.destinations.iter().filter(|(route, _)| route != "/").map(|(route, name)| {
+            Chip::new(name.clone(), Press::OpensOn(Some(route.clone())))
+                .chosen(prefs.opens_on.as_deref() == Some(route))
+        }));
+        let mut sizes = vec![Chip::new("As the system sets it", Press::TextSize(None)).chosen(prefs.text.is_none())];
+        sizes.extend(TEXT_SIZES.iter().map(|(name, size)| {
+            Chip::new(*name, Press::TextSize(Some(*size)))
+                .chosen(prefs.text.is_some_and(|now| (now - size).abs() < 0.01))
+        }));
+        vec![
+            Item::Text("These are kept on this device. The server never hears of them.".into(), Tone::Quiet),
+            Item::Heading("Opens on".into()),
+            Item::Text("Where the app starts after you sign in.".into(), Tone::Quiet),
+            Item::Chips(opens),
+            Item::Heading("Text size".into()),
+            Item::Chips(sizes),
+            Item::Heading("Motion".into()),
+            tri(prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
+            Item::Heading("Contrast".into()),
+            tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
+            Item::Heading("Bold text".into()),
+            tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
+        ]
+    }
+
+    fn playing_page(&self, cx: &Context<'_>) -> Vec<Item> {
+        let habits = cx.habits;
+        let mut subtitles = vec![
+            Chip::new("The server's choice", Press::Subtitles(Subtitles::Server))
+                .chosen(habits.subtitles == Subtitles::Server),
+            Chip::new("Off", Press::Subtitles(Subtitles::Off)).chosen(habits.subtitles == Subtitles::Off),
+        ];
+        let subtitles_now = match &habits.subtitles {
+            Subtitles::Language(tag) => Some(tag.as_str()),
+            _ => None,
+        };
+        subtitles.extend(language_chips(subtitles_now, |tag| Press::Subtitles(Subtitles::Language(tag))));
+        let mut sound = vec![Chip::new("The server's choice", Press::Sound(None)).chosen(habits.audio.is_none())];
+        sound.extend(language_chips(habits.audio.as_deref(), |tag| Press::Sound(Some(tag))));
+        vec![
+            Item::Text(
+                "What this device does when a film starts. A film's own choice, made while it plays, comes first."
+                    .into(),
+                Tone::Quiet,
+            ),
+            Item::Heading("Speed".into()),
+            Item::Chips(
+                SPEEDS
+                    .iter()
+                    .map(|speed| {
+                        Chip::new(speed_words(*speed), Press::Speed(*speed))
+                            .chosen((habits.speed - speed).abs() < 0.001)
+                    })
+                    .collect(),
+            ),
+            Item::Heading("Skip back".into()),
+            Item::Chips(
+                STEPS_BACK
+                    .iter()
+                    .map(|step| {
+                        Chip::new(format!("{step:.0} s"), Press::StepBack(*step))
+                            .chosen((habits.back - step).abs() < 0.5)
+                    })
+                    .collect(),
+            ),
+            Item::Heading("Skip forward".into()),
+            Item::Chips(
+                STEPS_ON
+                    .iter()
+                    .map(|step| {
+                        Chip::new(format!("{step:.0} s"), Press::StepOn(*step))
+                            .chosen((habits.forward - step).abs() < 0.5)
+                    })
+                    .collect(),
+            ),
+            Item::Heading("Subtitles".into()),
+            Item::Chips(subtitles),
+            Item::Heading("Language of the sound".into()),
+            Item::Chips(sound),
+        ]
+    }
+
+    fn household_page(&self) -> Vec<Item> {
+        let Some(settings) = &self.household else {
+            return vec![Item::Text(
+                if self.busy > 0 { "Loading…" } else { "These can't be read." }.into(),
+                Tone::Quiet,
+            )];
+        };
+        let works = self.busy == 0;
+        let on_off = |label: &str, now: bool, make: fn(bool) -> Press| Item::Switch {
+            label: label.into(),
+            on: now,
+            press: make(!now),
+            works,
+        };
+        vec![
+            Item::Heading("Who looks after the kids' accounts".into()),
+            Item::Text("Adults without limits may look after them too, or only administrators do.".into(), Tone::Quiet),
+            on_off("Adults without limits look after kids", settings.adults_manage_kids, Press::AdultsManage),
+            Item::Heading("The sign-in screen".into()),
+            Item::Chips(vec![
+                Chip::new("Pictures to pick from", Press::SignInScreen(SignInScreen::Profiles))
+                    .chosen(settings.sign_in_screen == SignInScreen::Profiles),
+                Chip::new("Name and password", Press::SignInScreen(SignInScreen::Names))
+                    .chosen(settings.sign_in_screen == SignInScreen::Names),
+            ]),
+            Item::Heading("Profiles away from home".into()),
+            Item::Text("Whether the sign-in screen shows profiles away from home too. There, every profile needs its password.".into(), Tone::Quiet),
+            on_off("Show profiles away from home", settings.profiles_away, Press::ProfilesAway),
+            Item::Heading("Parents' PIN".into()),
+            Item::Text(
+                if settings.parents_pin_set { "A PIN is set." } else { "No PIN is set." }.into(),
+                if settings.parents_pin_set { Tone::Good } else { Tone::Quiet },
+            ),
+            self.line(Field::Pin, "Four to twelve digits"),
+            Item::Chips(vec![
+                Chip::new(if settings.parents_pin_set { "Change PIN" } else { "Set PIN" }, Press::SetPin).works(self.busy == 0),
+                Chip::new("Remove PIN", Press::RemovePin).danger().works(settings.parents_pin_set && self.busy == 0),
+            ]),
+        ]
+    }
+
+    // ------------------------------------------------------------------------------------------------ what is done
+
+    /// Does what pressing something on the page does.
+    pub fn press(&mut self, press: Press, cx: &Context<'_>) -> Effect {
+        self.note = None;
+        match press {
+            Press::Open(page) => return self.go(page),
+            Press::SignOut => return Effect::SignOut,
+            Press::ChooseServer => return Effect::ChooseServer,
+            Press::ChangePassword => return self.change_password(),
+            Press::TwoStart => return self.run(Op::StartTwoFactor),
+            Press::TwoTurnOn => {
+                let code = self.text_of(Field::TwoCode);
+                if code.chars().count() != 6 {
+                    return self.say("The code is the six digits the app shows.", true);
+                }
+                return self.run(Op::TurnOnTwoFactor(code));
+            }
+            Press::TwoOff => return self.run(Op::TurnOffTwoFactor),
+            Press::TwoCancel | Press::TwoDone => {
+                self.texts.clear();
+                self.two = Two::Loading;
+                self.busy += 1;
+                return Effect::Run(Op::TwoFactor);
+            }
+            Press::ConfirmGo => return self.confirm_go(),
+            Press::ConfirmCancel => {
+                self.back();
+            }
+            Press::SavePort => return self.save_port(),
+            Press::RestartAsk => self.networking.asked = true,
+            Press::RestartCancel => self.networking.asked = false,
+            Press::RestartGo => return self.restart(),
+            Press::SaveName => return self.save_name(),
+            Press::UndoName => {
+                if let Some(base) = &self.naming.base {
+                    self.naming.draft = Some(Draft::from_settings(base));
+                    self.naming.picked.clear();
+                }
+            }
+            Press::OpensOn(route) => return Effect::Prefs(Prefs { opens_on: route, ..cx.prefs.clone() }),
+            Press::TextSize(size) => return Effect::Prefs(Prefs { text: size, ..cx.prefs.clone() }),
+            Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
+            Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
+            Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
+            Press::Speed(speed) => return Effect::Habits(Habits { speed, ..cx.habits.clone() }),
+            Press::StepBack(back) => return Effect::Habits(Habits { back, ..cx.habits.clone() }),
+            Press::StepOn(forward) => return Effect::Habits(Habits { forward, ..cx.habits.clone() }),
+            Press::Subtitles(subtitles) => return Effect::Habits(Habits { subtitles, ..cx.habits.clone() }),
+            Press::Sound(audio) => return Effect::Habits(Habits { audio, ..cx.habits.clone() }),
+            Press::AdultsManage(on) => {
+                return self
+                    .household_change(SettingsChange { adults_manage_kids: Some(on), ..SettingsChange::default() });
+            }
+            Press::SignInScreen(screen) => {
+                return self
+                    .household_change(SettingsChange { sign_in_screen: Some(screen), ..SettingsChange::default() });
+            }
+            Press::ProfilesAway(on) => {
+                return self.household_change(SettingsChange { profiles_away: Some(on), ..SettingsChange::default() });
+            }
+            Press::SetPin => {
+                let pin = self.text_of(Field::Pin);
+                if !(4..=12).contains(&pin.len()) {
+                    return self.say("A PIN is four to twelve digits.", true);
+                }
+                self.texts.remove(&Field::Pin);
+                return self.household_change(SettingsChange {
+                    parents_pin: Some(Secret::new(pin)),
+                    ..SettingsChange::default()
+                });
+            }
+            Press::RemovePin => {
+                return self.household_change(SettingsChange {
+                    parents_pin: Some(Secret::new("")),
+                    ..SettingsChange::default()
+                });
+            }
+            naming => self.name_press(naming),
+        }
+        Effect::None
+    }
+
+    fn name_press(&mut self, press: Press) {
+        let Some(draft) = &mut self.naming.draft else { return };
+        let everyone: BTreeSet<usize> = (0..draft.length()).collect();
+        // With no letters chosen, a colour is for the whole name.
+        let chosen = |picked: &BTreeSet<usize>| if picked.is_empty() { everyone.clone() } else { picked.clone() };
+        match press {
+            Press::Letter(at) => {
+                if !self.naming.picked.remove(&at) && at < draft.length() {
+                    self.naming.picked.insert(at);
+                }
+            }
+            Press::SelectAll => self.naming.picked = everyone.clone(),
+            Press::SelectNone => self.naming.picked.clear(),
+            Press::SelectWord => {
+                let near = self.naming.picked.iter().next().copied().unwrap_or(0);
+                self.naming.picked = brand::words(&draft.name)
+                    .into_iter()
+                    .find(|&(from, to)| (from..to).contains(&near))
+                    .map_or_else(BTreeSet::new, |(from, to)| (from..to).collect());
+            }
+            Press::Paint(hue) => draft.paint(&chosen(&self.naming.picked), &hue),
+            Press::UseHex => match brand::normal_hex(&self.texts.get(&Field::Hex).cloned().unwrap_or_default()) {
+                Some(hex) => {
+                    draft.paint(&chosen(&self.naming.picked), &Hue::Fixed(hex));
+                    self.texts.remove(&Field::Hex);
+                }
+                None => {
+                    self.note = Some(Note {
+                        words: "A colour is # and six letters or numbers, such as #3a7bd5.".into(),
+                        bad: true,
+                    });
+                }
+            },
+            Press::Direction(angle) => self.naming.angle = angle,
+            Press::Gradient(at) => {
+                if let Some((_, stops)) = GRADIENTS.get(at) {
+                    let hue = Hue::Gradient {
+                        stops: stops.iter().map(|stop| (*stop).to_owned()).collect(),
+                        angle: self.naming.angle,
+                    };
+                    draft.paint(&chosen(&self.naming.picked), &hue);
+                }
+            }
+            Press::Bold(on) => draft.embolden(&chosen(&self.naming.picked), on),
+            Press::Colouring(Quick::Auto) => draft.set_auto(),
+            Press::Colouring(Quick::One) => draft.set_one(),
+            Press::Colouring(Quick::Hand) => draft.quick = Quick::Hand,
+            Press::Preset(Preset::TwoTone) => draft.preset_two_tone(),
+            Press::Preset(Preset::Accent) => draft.preset_accent(),
+            Press::Preset(Preset::Rainbow) => draft.preset_rainbow(),
+            Press::Badge(kind) => draft.mark.kind = kind,
+            _ => {}
+        }
+    }
+
+    fn say(&mut self, words: &str, bad: bool) -> Effect {
+        self.note = Some(Note { words: words.into(), bad });
+        Effect::None
+    }
+
+    fn run(&mut self, op: Op) -> Effect {
+        self.busy += 1;
+        Effect::Run(op)
+    }
+
+    fn change_password(&mut self) -> Effect {
+        let (current, new, again) = (
+            self.text_of(Field::CurrentPassword),
+            self.text_of(Field::NewPassword),
+            self.text_of(Field::RepeatPassword),
+        );
+        if current.is_empty() {
+            return self.say("Type the password you have now.", true);
+        }
+        if new.chars().count() < LEAST_PASSWORD {
+            return self.say(&format!("A new password needs at least {LEAST_PASSWORD} characters."), true);
+        }
+        if new != again {
+            return self.say("The two new passwords are different.", true);
+        }
+        self.run(Op::ChangePassword { current: Secret::new(current), new: Secret::new(new) })
+    }
+
+    fn save_port(&mut self) -> Effect {
+        let port = self.text_of(Field::Port);
+        match port.parse::<i32>() {
+            Ok(port) if (1..=65535).contains(&port) => self.run(Op::ChangePort(port)),
+            _ => self.say("A port is a number from 1 to 65535.", true),
+        }
+    }
+
+    fn restart(&mut self) -> Effect {
+        let Some(network) = &self.networking.network else { return Effect::None };
+        self.networking.asked = false;
+        self.networking.restarting = true;
+        Effect::Restart { port: network.next_port }
+    }
+
+    fn save_name(&mut self) -> Effect {
+        let Some(draft) = &self.naming.draft else { return Effect::None };
+        if let Some(problem) = draft.problem() {
+            return self.say(&problem, true);
+        }
+        let change = draft.change();
+        self.run(Op::SaveSettings(Box::new(change)))
+    }
+
+    fn household_change(&mut self, change: SettingsChange) -> Effect {
+        self.run(Op::SaveSettings(Box::new(change)))
+    }
+
+    fn confirm_go(&mut self) -> Effect {
+        let (password, code) = (self.text_of(Field::ConfirmPassword), self.text_of(Field::ConfirmCode));
+        let Some((then, needs_code)) =
+            self.confirming.as_ref().map(|confirming| (confirming.then.clone(), confirming.needs_code))
+        else {
+            return Effect::None;
+        };
+        if password.is_empty() {
+            return self.say("Type your password.", true);
+        }
+        if needs_code && code.is_empty() {
+            return self.say("Type a code from your authenticator app, or a recovery code.", true);
+        }
+        self.busy += 1;
+        Effect::Confirm { password, code, then }
+    }
+
+    /// Return in a line: what it ends, or the next line.
+    pub fn enter(&mut self, field: Field, cx: &Context<'_>) -> Effect {
+        match field {
+            Field::RepeatPassword => self.press(Press::ChangePassword, cx),
+            Field::TwoCode => self.press(Press::TwoTurnOn, cx),
+            Field::ConfirmPassword | Field::ConfirmCode => self.press(Press::ConfirmGo, cx),
+            Field::Port => self.press(Press::SavePort, cx),
+            Field::Hex => self.press(Press::UseHex, cx),
+            Field::Pin => self.press(Press::SetPin, cx),
+            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------ what came back
+
+    /// The server answered something asked for.
+    pub fn settled(&mut self, settled: Settled) -> Effect {
+        match settled {
+            Settled::Op(op, result) => {
+                self.busy = self.busy.saturating_sub(1);
+                self.answered(op, result)
+            }
+            Settled::Confirmed(then, result) => {
+                self.busy = self.busy.saturating_sub(1);
+                match result {
+                    Ok(()) => {
+                        // It's confirmed, and what was wanted is tried again where it was asked.
+                        self.texts.remove(&Field::ConfirmPassword);
+                        self.texts.remove(&Field::ConfirmCode);
+                        let back = self.confirming.take().map(|confirming| confirming.back);
+                        if let Some(back) = back {
+                            self.trail.pop();
+                            self.page = back;
+                        }
+                        self.busy += 1;
+                        Effect::Run(then)
+                    }
+                    Err(why) => {
+                        if why.code_needed
+                            && let Some(confirming) = &mut self.confirming
+                        {
+                            confirming.needs_code = true;
+                        }
+                        self.say(&why.words, true)
+                    }
+                }
+            }
+            Settled::Back(result) => {
+                self.networking.restarting = false;
+                match result {
+                    Ok(()) => {
+                        self.busy += 1;
+                        self.note = Some(Note { words: "The server is back.".into(), bad: false });
+                        Effect::Run(Op::Network)
+                    }
+                    Err(words) => self.say(&words, true),
+                }
+            }
+        }
+    }
+
+    fn answered(&mut self, op: Op, result: Result<Answer, Refused>) -> Effect {
+        let answer = match result {
+            Ok(answer) => answer,
+            Err(Refused::Confirm) => {
+                let needs_code = self.account.as_ref().is_some_and(|account| account.two_factor)
+                    || matches!(&self.two, Two::Status(state) if state.on);
+                self.confirming = Some(Confirming { then: op, needs_code, back: self.page });
+                self.trail.push(self.page);
+                self.page = Page::Confirm;
+                self.texts.clear();
+                self.scrolled = None;
+                self.fresh = true;
+                return Effect::None;
+            }
+            Err(Refused::Words(words)) => {
+                // What was being waited for isn't any more.
+                if matches!(op, Op::TwoFactor) {
+                    self.two = Two::Status(TwoFactor { on: false, recovery_left: 0, available: false });
+                }
+                return self.say(&words, true);
+            }
+        };
+        match (op, answer) {
+            (Op::Me, Answer::Me(account)) => self.account = Some(account),
+            (Op::TwoFactor, Answer::TwoFactor(state)) => {
+                if let Some(account) = &mut self.account {
+                    account.two_factor = state.on;
+                }
+                self.two = Two::Status(state);
+            }
+            (Op::StartTwoFactor, Answer::Setup(setup)) => {
+                self.texts.clear();
+                self.two = Two::Setup(setup);
+            }
+            (Op::TurnOnTwoFactor(_), Answer::Codes(codes)) => {
+                self.texts.clear();
+                if let Some(account) = &mut self.account {
+                    account.two_factor = true;
+                }
+                self.two = Two::Saved(codes.codes);
+            }
+            (Op::TurnOffTwoFactor, Answer::Done) => {
+                if let Some(account) = &mut self.account {
+                    account.two_factor = false;
+                }
+                self.two = Two::Status(TwoFactor { on: false, recovery_left: 0, available: true });
+                return self.say("Two-step sign-in is off.", false);
+            }
+            (Op::ChangePassword { .. }, Answer::Done) => {
+                self.texts.clear();
+                return self.say("Your password is changed. Every other device was signed out.", false);
+            }
+            (Op::Settings, Answer::Settings(settings)) => match self.page {
+                Page::Name => {
+                    self.naming.draft = Some(Draft::from_settings(&settings));
+                    self.naming.base = Some(*settings);
+                }
+                _ => self.household = Some(*settings),
+            },
+            (Op::SaveSettings(_), Answer::Settings(settings)) => {
+                if self.page == Page::Name {
+                    self.naming.draft = Some(Draft::from_settings(&settings));
+                    self.naming.picked.clear();
+                    self.naming.base = Some(*settings);
+                    return self.say("Saved. Every screen shows it now.", false);
+                }
+                self.household = Some(*settings);
+                return self.say("Saved.", false);
+            }
+            (Op::Network, Answer::Network(network)) => self.networking.network = Some(network),
+            (Op::ChangePort(_), Answer::Network(network)) => {
+                self.texts.remove(&Field::Port);
+                let words = format!("Saved. The server uses port {} after it starts again.", network.next_port);
+                self.networking.network = Some(network);
+                return self.say(&words, false);
+            }
+            _ => {}
+        }
+        Effect::None
+    }
+
+    /// Tells the page the colours of the surfaces the name sits on, for its check of what can be read.
+    pub fn set_surfaces(&mut self, surfaces: Vec<(&'static str, [u8; 3])>) {
+        self.surfaces_of = surfaces;
+    }
+}
+
+/// What a page has to press or type into, in order.
+pub fn acts_of(items: &[Item]) -> Vec<Act> {
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            Item::Row { press, .. } | Item::Switch { press, .. } => out.push(Act::Press(press.clone())),
+            Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
+            Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
+            Item::Field { field, .. } => out.push(Act::Field(*field)),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn device_summary(cx: &Context<'_>) -> String {
+    let opens = cx
+        .prefs
+        .opens_on
+        .as_deref()
+        .and_then(|route| cx.destinations.iter().find(|(there, _)| there == route))
+        .map_or("Home", |(_, name)| name.as_str());
+    format!("Opens on {opens}")
+}
+
+fn playing_summary(habits: &Habits) -> String {
+    format!("{}, back {:.0} s, on {:.0} s", speed_words(habits.speed), habits.back, habits.forward)
+}
+
+/// A button for each language that is offered, and for the one chosen before when it isn't among them.
+fn language_chips(now: Option<&str>, make: fn(String) -> Press) -> Vec<Chip> {
+    let mut tags: Vec<String> = LANGUAGES.iter().map(|tag| (*tag).to_owned()).collect();
+    if let Some(tag) = now.filter(|tag| !tags.iter().any(|known| crate::languages::same(known, tag))) {
+        tags.push(tag.to_owned());
+    }
+    tags.into_iter()
+        .map(|tag| {
+            let words = crate::languages::name(&tag).map_or_else(|| tag.clone(), str::to_owned);
+            let chosen = now.is_some_and(|now| crate::languages::same(now, &tag));
+            Chip::new(words, make(tag)).chosen(chosen)
+        })
+        .collect()
+}
+
+/// A speed as it's told: 1.5×.
+pub fn speed_words(speed: f64) -> String {
+    let words = format!("{speed:.2}");
+    format!("{}×", words.trim_end_matches('0').trim_end_matches('.'))
+}
+
+fn about_page(cx: &Context<'_>) -> Vec<Item> {
+    let mut items = vec![
+        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Plain),
+        Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
+        Item::Heading("Licences".into()),
+    ];
+    items.extend(NOTICE.split("\n\n").map(|paragraph| Item::Text(paragraph.trim().to_owned(), Tone::Quiet)));
+    items
+}
+
+/// A secret for an authenticator app, in groups of four so it can be typed.
+pub fn groups_of_four(secret: &str) -> String {
+    secret.as_bytes().chunks(4).map(|chunk| String::from_utf8_lossy(chunk).into_owned()).collect::<Vec<_>>().join(" ")
+}

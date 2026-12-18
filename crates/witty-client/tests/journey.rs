@@ -643,7 +643,7 @@ fn places_this_app_has_no_page_for_do_nothing() {
     let mut sam = Person::new();
     sam.signs_in();
     let before = sam.mock.is_some().then(|| sam.asked("POST /api/v2/screens"));
-    for route in ["/tv/watch/lib-4", "/settings", "/nowhere", "https://example.com/"] {
+    for route in ["/tv/watch/lib-4", "/nowhere", "https://example.com/"] {
         go(&mut sam, route);
     }
     sam.look();
@@ -2111,6 +2111,9 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     customising(&mut sam);
     assert_eq!(sections(&sam.scene), first);
 }
+
+#[path = "journey/settings_journeys.rs"]
+mod settings_journeys;
 
 // Who's watching, and signing in with a tap.
 
