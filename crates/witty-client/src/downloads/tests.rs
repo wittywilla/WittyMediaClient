@@ -261,7 +261,7 @@ fn where_a_copy_was_left_is_kept_and_sent_when_the_server_is_there() {
     setup.downloads.refresh(&setup.api);
     let sent = setup.mock.sent();
     assert!(
-        sent.iter().any(|sent| sent.starts_with("POST /api/v2/items/101/progress") && sent.contains("12500")),
+        sent.iter().any(|sent| sent.starts_with("PUT /api/v2/items/101/progress") && sent.contains("12500")),
         "{sent:?}"
     );
     assert!(!setup.downloads.snapshot().rows[0].line.contains("Place not sent"));
