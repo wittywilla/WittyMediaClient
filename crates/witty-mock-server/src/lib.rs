@@ -22,10 +22,17 @@ pub const PASSWORD: &str = "made-up-password";
 pub const ADULT: &str = "Kim";
 /// An administrator whose sign-in wants a code as well: [`CODE`] any time, or [`RECOVERY`] once.
 pub const TWO_FACTOR: &str = "Robin";
+/// A kids profile: no password, a tap signs in. Leaving it takes [`PIN`] once [`Mock::kids_pin`] is on.
+pub const KIDS: &str = "Kit";
+pub const PIN: &str = "2468";
+/// A guest profile: no password either.
+pub const GUEST: &str = "Gus";
 pub const CODE: &str = "123456";
 pub const RECOVERY: &str = "made-up-recovery";
 const TOKEN: &str = "made-up-token";
 const TOKEN_ADULT: &str = "made-up-token-for-an-adult";
+const TOKEN_KIDS: &str = "made-up-token-for-kids";
+const TOKEN_GUEST: &str = "made-up-token-for-a-guest";
 const STREAM: &str = "made-up-stream";
 /// A real server's line is every 30 seconds. Tests needn't wait that long.
 const KEEP_ALIVE: Duration = Duration::from_secs(5);
@@ -62,6 +69,10 @@ struct State {
     dock: AtomicBool,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
     dock_side: AtomicBool,
+    /// Once set, the sign-in screen lists no profiles.
+    profiles_hidden: AtomicBool,
+    /// Once set, leaving the kids profile takes the parents' PIN.
+    kids_pin: AtomicBool,
 }
 
 impl State {
@@ -133,7 +144,9 @@ pub fn menu(form: &str, look: &str) -> Option<Vec<u8>> {
             {"id": "search", "label": "Search", "icon": "search", "kind": "page", "route": "/search",
                 "placement": "primary", "page": "search"},
             {"id": "settings", "label": "Settings", "icon": "settings", "kind": "native", "route": "/settings",
-                "placement": "end", "screen": "settings"}]});
+                "placement": "end", "screen": "settings"},
+            {"id": "profiles", "label": "Profiles", "icon": "profile", "kind": "native", "route": "/profiles",
+                "placement": "end", "screen": "profiles"}]});
     serde_json::to_vec(&page).ok()
 }
 
@@ -380,6 +393,16 @@ impl Mock {
         }
     }
 
+    /// Whether the sign-in screen lists the profiles ("Who's watching?"). It does until this says it doesn't.
+    pub fn profiles(&self, listed: bool) {
+        self.state.profiles_hidden.store(!listed, Ordering::Relaxed);
+    }
+
+    /// Makes leaving the kids profile take the parents' PIN.
+    pub fn kids_pin(&self, wanted: bool) {
+        self.state.kids_pin.store(wanted, Ordering::Relaxed);
+    }
+
     /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
     pub fn revoke(&self) {
         self.state.revoked.store(true, Ordering::Relaxed);
@@ -435,14 +458,22 @@ fn account(name: &str) -> Option<(&'static str, bool)> {
     match name {
         NAME | TWO_FACTOR => Some((TOKEN, true)),
         ADULT => Some((TOKEN_ADULT, false)),
+        KIDS => Some((TOKEN_KIDS, false)),
+        GUEST => Some((TOKEN_GUEST, false)),
         _ => None,
     }
 }
 
 fn account_json(name: &str) -> Value {
     let admin = account(name).is_some_and(|(_, admin)| admin);
-    json!({"id": format!("made-up-{name}"), "name": name, "role": if admin { "admin" } else { "adult" },
-        "hasPassword": true, "twoFactor": name == TWO_FACTOR, "createdAt": "2026-01-01T00:00:00Z"})
+    let role = match name {
+        _ if admin => "admin",
+        KIDS => "kids",
+        GUEST => "guest",
+        _ => "adult",
+    };
+    json!({"id": format!("made-up-{name}"), "name": name, "role": role,
+        "hasPassword": !matches!(name, KIDS | GUEST), "twoFactor": name == TWO_FACTOR, "createdAt": "2026-01-01T00:00:00Z"})
 }
 
 fn signed_in_as(name: &str) -> Value {
@@ -451,7 +482,12 @@ fn signed_in_as(name: &str) -> Value {
 
 /// Who a token is for.
 fn who(token: &str) -> &'static str {
-    if token == TOKEN_ADULT { ADULT } else { NAME }
+    match token {
+        TOKEN_ADULT => ADULT,
+        TOKEN_KIDS => KIDS,
+        TOKEN_GUEST => GUEST,
+        _ => NAME,
+    }
 }
 
 /// Keeps a connection open and writes events to it, until it's cut or the app goes.
@@ -539,8 +575,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             .iter()
             .any(|h| h.field.equiv("Authorization") && h.value.as_str() == format!("Bearer {token}"))
     };
-    let signed_in = !state.revoked.load(Ordering::Relaxed) && (bearer(TOKEN) || bearer(TOKEN_ADULT));
-    let me = who(if bearer(TOKEN_ADULT) { TOKEN_ADULT } else { TOKEN });
+    let token = [TOKEN_ADULT, TOKEN_KIDS, TOKEN_GUEST, TOKEN].into_iter().find(|token| bearer(token));
+    let signed_in = !state.revoked.load(Ordering::Relaxed) && token.is_some();
+    let me = who(token.unwrap_or(TOKEN));
 
     match path {
         "/api/v2/server" => {
@@ -557,7 +594,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/sessions" => {
             let asked: Value = body(&mut request, state);
             let name = asked["name"].as_str().unwrap_or_default().to_owned();
-            if account(&name).is_none() || asked["password"] != state.kept.password().as_str() {
+            // A kids profile signs in with a tap, or with a password it hasn't got.
+            let taps = matches!(name.as_str(), KIDS | GUEST) && asked["password"].is_null();
+            if account(&name).is_none() || (asked["password"] != state.kept.password().as_str() && !taps) {
                 return refuse(request, 401, "That name or password isn't right.");
             }
             if name != TWO_FACTOR {
@@ -585,6 +624,20 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 }
             }
         }
+        "/api/v2/profiles" => {
+            let profile = |name: &str, role: &str, colour: &str| {
+                json!({"id": format!("made-up-{name}"), "name": name, "role": role, "needsPassword": !matches!(name, KIDS | GUEST),
+                    "picture": {"shape": "star", "colour": colour}})
+            };
+            let listed = vec![
+                profile(NAME, "admin", "blue"),
+                profile(ADULT, "adult", "green"),
+                profile(KIDS, "kids", "orange"),
+                profile(GUEST, "guest", "purple"),
+            ];
+            let shown = !state.profiles_hidden.load(Ordering::Relaxed);
+            say(request, 200, &json!({"shown": shown, "profiles": if shown { listed } else { Vec::new() }}));
+        }
         "/api/v2/pairings" => say(
             request,
             200,
@@ -608,6 +661,24 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 json["twoFactor"] = json!(true);
             }
             say(request, 200, &json);
+        }
+        "/api/v2/sessions/switch" => {
+            let asked: Value = body(&mut request, state);
+            let name = asked["name"].as_str().unwrap_or_default().to_owned();
+            let own = matches!(name.as_str(), KIDS | GUEST) || asked["password"] == PASSWORD;
+            if account(&name).is_none() || !own {
+                return refuse(request, 403, "That password isn't right.");
+            }
+            // Leaving a kids profile takes the parents' PIN, unless the profile it goes to proves itself with its own
+            // password.
+            let pin = asked["parentsPin"].as_str();
+            if me == KIDS && state.kids_pin.load(Ordering::Relaxed) && pin != Some(PIN) && asked["password"] != PASSWORD
+            {
+                let problem = json!({"title": "A parent's PIN is needed", "status": 403, "code": "parent-pin",
+                    "detail": "Leaving this profile takes the parents' PIN."});
+                return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
+            }
+            say(request, 200, &signed_in_as(&name));
         }
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
