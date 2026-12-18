@@ -287,7 +287,7 @@ fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     sam.press("Reduce");
     // Nothing is sent to the server.
     assert_eq!(sam.server().sent().len(), before);
+    // The sign-in is kept, so the app opens where this device says.
     sam.restart();
-    sam.signs_in_as(NAME);
     sam.until("Search, where it opens", |scene| on(scene, "search", "/search"));
 }
