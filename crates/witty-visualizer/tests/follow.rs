@@ -120,3 +120,26 @@ fn a_file_that_isnt_sound_is_said_so_and_a_missing_one_too() {
     let missing = Follower::start(|| Err("no such file".into()), tap);
     wait("it to give up", || missing.state() == Follow::Failed("no such file".into()));
 }
+
+#[test]
+fn going_back_after_the_end_of_the_song_works() {
+    let tap = Arc::new(SampleTap::new());
+    tap.set_enabled(true);
+    let follower = follower(&tap);
+    wait("it to open", || follower.state() == Follow::Following);
+
+    // Past the end of the two seconds, and until the decoder has got there (not by a clock: by what it says).
+    let start = Instant::now();
+    wait("the decoder to reach the end", || {
+        follower.set_place(2.6 + start.elapsed().as_secs_f64() * 0.0, true);
+        follower.decoded_to() >= 1.99
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(follower.state(), Follow::Following);
+
+    // The player goes back: the low note is heard again.
+    play_from(&follower, 0.3, 400);
+    assert_eq!(follower.state(), Follow::Following, "{:?}", follower.state());
+    let low = crossings(&tap);
+    assert!((60..160).contains(&low), "after the end, back at 0.3: {low}");
+}
