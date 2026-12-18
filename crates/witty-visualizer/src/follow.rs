@@ -183,6 +183,9 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
                         time.seconds as f64 + time.frac
                     });
                 }
+                // Past the end of the file: there is nothing to hear there, and nothing to decode. The decoder waits as if it
+                // were at that place, so a player that goes back is followed by a seek again.
+                Err(Error::SeekError(_)) => at = want,
                 // A file that can't be moved in can't be followed after a jump.
                 Err(error) => return Err(format!("it can't be moved to another place ({error})")),
             }
@@ -193,9 +196,11 @@ fn run(shared: &Shared, source: Box<dyn MediaSource>, tap: &SampleTap) -> Result
         }
         let packet = match d.format.next_packet() {
             Ok(packet) => packet,
-            // The end of the file: nothing more to hear until the player jumps back.
+            // The end of the file: nothing more to hear until the player goes back, which a seek follows. The decoder
+            // counts as being where the player is, so it waits there and doesn't ask again.
             Err(Error::IoError(_)) => {
-                at = f64::MAX / 4.0;
+                at = at.max(want);
+                *lock(&shared.decoded) = at;
                 continue;
             }
             Err(Error::ResetRequired) => return Err("the file changed its sound".into()),

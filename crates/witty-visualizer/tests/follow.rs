@@ -120,3 +120,32 @@ fn a_file_that_isnt_sound_is_said_so_and_a_missing_one_too() {
     let missing = Follower::start(|| Err("no such file".into()), tap);
     wait("it to give up", || missing.state() == Follow::Failed("no such file".into()));
 }
+
+/// Whether the low note is heard, after the player has been at `place` for a moment.
+fn hears_low_note_from(follower: &Follower, tap: &SampleTap, place: f64) {
+    play_from(follower, place, 400);
+    assert_eq!(follower.state(), Follow::Following, "it gave up");
+    let low = crossings(tap);
+    assert!((60..160).contains(&low), "back at {place}: {low}");
+}
+
+#[test]
+fn going_back_after_the_end_of_the_song_works() {
+    let tap = Arc::new(SampleTap::new());
+    tap.set_enabled(true);
+    let follower = follower(&tap);
+    wait("it to open", || follower.state() == Follow::Following);
+
+    // To the end of the two seconds, and until the decoder says it got there (by what it says, not by a clock).
+    wait("the decoder to reach the end", || {
+        follower.set_place(1.95, true);
+        follower.decoded_to() >= 2.0
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    hears_low_note_from(&follower, &tap, 0.3);
+
+    // A jump to a place past the end, which can't be moved to, and then back again.
+    play_from(&follower, 2.6, 300);
+    assert_eq!(follower.state(), Follow::Following, "a place past the end ended it");
+    hears_low_note_from(&follower, &tap, 0.3);
+}
