@@ -793,16 +793,12 @@ impl View {
             mark(NameMarkKind::Letter, "First letter"),
             mark(NameMarkKind::Initials, "Initials"),
             mark(NameMarkKind::Text, "Your own"),
-            mark(NameMarkKind::Image, "Picture"),
+            // The upload route comes from the server later: until then the option says so and can't be pressed.
+            mark(NameMarkKind::Image, "Picture").works(false).spoken("Picture, needs a newer server"),
         ]));
+        items.push(Item::Text("Picture: needs a newer server".into(), Tone::Quiet));
         if draft.mark.kind == NameMarkKind::Text {
             items.push(self.line(Field::MarkText, "One or two characters"));
-        }
-        if draft.mark.kind == NameMarkKind::Image {
-            items.push(Item::Text(
-                "This app shows the first letter where the server's picture would go.".into(),
-                Tone::Quiet,
-            ));
         }
         let surfaces = self.surfaces();
         let hard = draft.contrast(&surfaces);
