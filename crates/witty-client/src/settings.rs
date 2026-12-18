@@ -927,7 +927,7 @@ impl View {
             Item::Chips(opens),
             Item::Heading("Text size".into()),
             Item::Chips(sizes),
-            Item::Heading("Reduce motion".into()),
+            Item::Heading("Motion".into()),
             tri(prefs.motion, Press::Motion, ["Reduce", "Don't reduce"]),
             Item::Heading("Contrast".into()),
             tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
