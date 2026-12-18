@@ -1042,7 +1042,7 @@ impl Client {
             return false;
         }
         let admin = self.api.as_ref().is_some_and(Api::admin);
-        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin)) else { return false };
+        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin, &[])) else { return false };
         self.screen = Screen::Customise(Box::new(view));
         self.fetch_kept();
         true

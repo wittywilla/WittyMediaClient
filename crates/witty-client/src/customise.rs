@@ -110,8 +110,6 @@ pub struct Customise {
     /// Whether an arrangement for everyone is offered.
     pub admin: bool,
     pub scope: PersonalFor,
-    /// What kind of page it is, which decides the presets that suit it.
-    pub kind: String,
     /// The whole-page presets that suit this kind of page: the stock ones, and what modules offer.
     presets: Vec<Preset>,
     /// The page as it is on the screen, for this person.
@@ -136,7 +134,10 @@ pub struct Customise {
 
 impl Customise {
     /// The page's own rows and what it allows, or `None` for a page that can't be arranged.
-    pub fn open(document: &Document, admin: bool) -> Option<Self> {
+    ///
+    /// `more` are whole-page presets from somewhere else, such as a module's; the stock ones are always offered. Only
+    /// those that suit this kind of page are.
+    pub fn open(document: &Document, admin: bool, more: &[Preset]) -> Option<Self> {
         let info = document.personal.as_ref().filter(|info| info.editable)?;
         let has = |what: &str| info.allow.iter().any(|allowed| allowed == what);
         let allow = Allow {
@@ -170,8 +171,13 @@ impl Customise {
         Some(Self {
             page: document.page.id.clone(),
             title: document.page.title.clone(),
-            kind: document.page.kind.clone(),
-            presets: catalogue().presets.iter().filter(|preset| suits(preset, &document.page.kind)).cloned().collect(),
+            presets: catalogue()
+                .presets
+                .iter()
+                .chain(more)
+                .filter(|preset| suits(preset, &document.page.kind))
+                .cloned()
+                .collect(),
             allow,
             admin,
             scope: PersonalFor::Me,
@@ -192,17 +198,6 @@ impl Customise {
     /// a section the page doesn't have.
     pub fn presets(&self) -> &[Preset] {
         &self.presets
-    }
-
-    /// Offers presets that came from somewhere else, such as a module's. Only whole-page presets of this page's kind
-    /// are kept, and one with the name of a preset already offered replaces it.
-    pub fn offer(&mut self, more: impl IntoIterator<Item = Preset>) {
-        for preset in more.into_iter().filter(|preset| suits(preset, &self.kind)) {
-            match self.presets.iter_mut().find(|have| have.id == preset.id) {
-                Some(have) => *have = preset,
-                None => self.presets.push(preset),
-            }
-        }
     }
 
     /// Whether choosing a preset would change anything here: the page must allow sections to be moved or hidden.
@@ -457,7 +452,6 @@ mod tests {
         Customise {
             page: "home".into(),
             title: "Home".into(),
-            kind: "home".into(),
             presets: catalogue().presets.iter().filter(|preset| suits(preset, "home")).cloned().collect(),
             allow: Allow { reorder: true, hide: true, pin: true, density: true, card_size: true },
             admin: false,
@@ -526,6 +520,49 @@ mod tests {
         assert_eq!(sent.card_size.len(), 1);
         assert_eq!(sent.card_size.get("b").map(String::as_str), Some("l"));
         assert_eq!(sent.density, "spacious");
+    }
+
+    fn module_preset(id: &str, kinds: &[&str], sections: &[&str]) -> Preset {
+        let page = witty_screens::Page {
+            kind: kinds.first().copied().unwrap_or("home").into(),
+            sections: sections.iter().map(|id| witty_screens::Section { id: (*id).into(), ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        Preset {
+            id: id.into(),
+            label: id.to_uppercase(),
+            kind: "page".into(),
+            page_kinds: kinds.iter().map(|kind| (*kind).into()).collect(),
+            page: Some(page),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_page_preset_suits_only_the_kinds_it_names_and_arranges_like_it() {
+        let own = module_preset("mine", &["home"], &["c", "a", "extra"]);
+        assert!(suits(&own, "home") && !suits(&own, "detail"));
+        // No kinds named: any page. A section preset is never a page.
+        assert!(suits(&module_preset("any", &[], &["a"]), "library"));
+        assert!(!suits(&Preset { kind: "section".into(), ..own.clone() }, "home"));
+
+        let mut page = page(&["a", "b", "c"]);
+        page.presets = vec![own];
+        page.now.rows[1].pinned = true;
+        // `c` and `a` come first, in the preset's order, `b` isn't in it and is hidden, and nothing is pinned.
+        assert_eq!(page.apply_preset(0), Some(1));
+        assert_eq!(order(&page), ["c", "a", "b"]);
+        assert_eq!(page.now.rows.iter().map(|row| row.hidden).collect::<Vec<_>>(), [false, false, true]);
+        assert!(page.now.rows.iter().all(|row| !row.pinned));
+        assert!(page.note.as_deref().is_some_and(|note| note.contains("1 section")));
+        let sent = page.personal();
+        assert_eq!((sent.order, sent.hidden), (vec!["c".to_owned(), "a".into(), "b".into()], vec!["b".to_owned()]));
+        page.undo();
+        assert_eq!(order(&page), ["a", "b", "c"]);
+        // A page that lets nothing be moved or hidden can't take one.
+        page.allow.reorder = false;
+        page.allow.hide = false;
+        assert_eq!(page.apply_preset(0), None);
     }
 
     #[test]

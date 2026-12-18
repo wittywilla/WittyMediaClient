@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(change.value, Value::from("#aa0000"));
         form.refuse("tint", "tint is a colour such as #3a7bd5".into());
         assert_eq!(form.told(&tint), "");
-        assert!(form.refused.get("tint").is_some());
+        assert!(form.refused.contains_key("tint"));
         form.set(&tint, Value::from("#00aa00"));
         form.kept("tint");
         assert!(form.refused.is_empty());
