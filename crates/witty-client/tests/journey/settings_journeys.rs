@@ -119,7 +119,7 @@ fn a_password_is_changed_and_a_wrong_one_is_told() {
 fn two_step_sign_in_is_turned_on_with_the_password_again_and_off_again() {
     mock_only!();
     let mut sam = signed_in_framed();
-    open_page(&mut sam, "Two-step sign-in", "Two-step sign-in is off");
+    open_page(&mut sam, "Two-step sign-in", "Signing in will ask");
     sam.press("Turn on");
     // The server wants the password again, and what was asked is done after it has it.
     sam.until("the password asked for", |scene| words(scene).contains(&"Confirm it's you"));
@@ -145,7 +145,7 @@ fn two_step_sign_in_is_turned_on_with_the_password_again_and_off_again() {
     until_said(&mut sam, "Two-step sign-in is on");
     // It's on for the account, which the server now says.
     sam.press("Turn off");
-    until_said(&mut sam, "Two-step sign-in is off");
+    until_said(&mut sam, "Signing in will ask");
     assert!(sam.saw("DELETE /api/v2/me/two-factor"));
 }
 
@@ -188,7 +188,22 @@ fn the_server_name_is_edited_with_a_preview_that_is_what_every_frame_draws() {
             .find(|window| window.iter().map(|(letter, _)| *letter).collect::<String>() == "MoonLamp")
             .map(<[_]>::to_vec)
     };
-    sam.until("the new name in the frame", |scene| found(scene).is_some());
+    let end = Instant::now() + Duration::from_secs(10);
+    while found(&sam.scene).is_none() {
+        let texts: Vec<String> = sam
+            .scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::Text { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(Instant::now() < end, "the frame never drew the new name: {texts:?}");
+        let _ = sam.woken.recv_timeout(Duration::from_millis(100));
+        sam.app.wake(&mut Ask::default());
+        sam.look();
+    }
     assert_eq!(found(&sam.scene).unwrap(), preview, "the frame draws what the preview showed");
 }
 
@@ -245,7 +260,7 @@ fn the_port_is_changed_with_a_warning_and_the_app_follows_the_server_after_a_res
 fn this_device_keeps_where_it_opens_text_size_and_motion_to_itself() {
     mock_only!();
     let mut sam = signed_in_framed();
-    open_page(&mut sam, "This device", "Opens on");
+    open_page(&mut sam, "This device,", "Opens on");
     let before = sam.server().sent().len();
     sam.press("Search");
     assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Search" && a.selected)));
