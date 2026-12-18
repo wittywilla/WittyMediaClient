@@ -2026,4 +2026,5 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     assert_eq!(sections(&sam.scene), first);
 }
 
+#[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
