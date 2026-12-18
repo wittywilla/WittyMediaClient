@@ -1102,7 +1102,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
         }
         _ if path.starts_with("/api/v2/offline/") => {
-            offline(request, path, film, state, me);
+            offline(request, path, film, state);
         }
         _ if path == "/api/v2/queue" || path == "/api/v2/queues" || path.starts_with("/api/v2/queue/") => {
             let method = request.method().as_str().to_owned();
@@ -1239,7 +1239,7 @@ fn send_film(request: Request, film: &[u8], throttle_ms: u64) {
 }
 
 /// The calls for keeping titles on a device, and what a profile may do.
-fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State, me: &str) {
+fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State) {
     let off = state.downloads_off.load(Ordering::Relaxed);
     if state.no_offline.load(Ordering::Relaxed) {
         return refuse(request, 501, "Keeping titles on a device isn't built yet.");
