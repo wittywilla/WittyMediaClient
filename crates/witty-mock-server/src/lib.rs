@@ -597,10 +597,20 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                         json!({"type": "Button", "id": id, "props": {"label": label, "icon": "settings"},
                             "action": {"type": "native", "to": id}, "focus": {"order": order, "group": "dock"}})
                     };
+                    // A television's Home has a Dock of its own, which holds the key legend: the buttons go in it.
+                    let buttons = [button("settings", "Settings", 900), button("look", "Look", 901)];
                     page["root"]["children"].as_array_mut().into_iter().for_each(|children| {
-                        children.push(json!({"type": "Dock", "id": "dock",
-                            "props": {"title": "Options", "placement": "bottom"},
-                            "children": [button("settings", "Settings", 900), button("look", "Look", 901)]}));
+                        match children.iter_mut().find(|node| node["type"] == "Dock") {
+                            Some(dock) => {
+                                let held = dock["children"].as_array_mut().map(|held| held.extend(buttons.clone()));
+                                if held.is_none() {
+                                    dock["children"] = json!(buttons);
+                                }
+                            }
+                            None => children.push(json!({"type": "Dock", "id": "dock",
+                                "props": {"title": "Options", "placement": "bottom"},
+                                "children": buttons})),
+                        }
                     });
                 }
                 page

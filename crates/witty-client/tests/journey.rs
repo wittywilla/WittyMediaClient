@@ -1523,15 +1523,30 @@ impl Person {
 #[test]
 fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
     mock_only!();
-    for (view, look) in [(DESKTOP, "lumen"), (DESKTOP, "classic"), (DESKTOP, "rail")] {
+    // Every form: a phone has no room for a column, and its dock is the sheet an Options button opens.
+    let forms = [
+        ("desktop", DESKTOP, "lumen"),
+        ("desktop", DESKTOP, "classic"),
+        ("desktop", DESKTOP, "rail"),
+        ("television", TV, "lumen"),
+        ("television", TV, "compact"),
+        ("phone", VIEW, "lumen"),
+    ];
+    for (form, view, look) in forms {
+        let look = &format!("{form} {look}");
         let mut sam = Person::new();
         sam.server().dock(true);
         sam.server().dock_at_side(true);
-        sam.server().look(look);
+        sam.server().look(look.split(' ').nth(1).unwrap());
         sam.view = view;
         sam.signs_in_as(NAME);
         sam.until("the menu", |scene| words(scene).contains(&"Films"));
         sam.settles();
+        if form == "phone" {
+            assert!(sam.rect_of("Options").is_some(), "{look}: the dock is behind an Options button");
+            assert!(sam.rect_of("Look").is_none(), "{look}: and not a column");
+            continue;
+        }
         // The menu has a Settings of its own, an icon in a bar: the dock's is a wide button.
         let first = sam
             .scene
@@ -1588,6 +1603,7 @@ fn a_corner_keeps_clear_of_a_dock_at_the_side() {
     let corner = sam.corner_view().expect("a corner");
     let column = sam.rect_of("Look").expect("the dock");
     assert!(corner.right() <= column.x + 0.5, "the corner {corner:?} is beside the column {column:?}, not under it");
+}
 
 // Presets in the page editor, and a module's settings page.
 
