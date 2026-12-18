@@ -480,6 +480,31 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   title of every new screen in it, and an app can say anything else with `Ask::announce` (a toast, a result). The same
   words twice in a row are told apart by an invisible mark, as a screen reader only speaks what changed. An error
   (`Role::Alert`) is a polite live region too.
+- **Roles and states.** `witty_scene::Access` carries what a screen reader needs, and `access.rs` hands each to AccessKit:
+  `checked` (`Checked::Yes`, `No` or `Mixed`, as `Toggled`), `selected`, `expanded`, `disabled` (no Click action is
+  offered either), `range` (min, max, now, and a step when arrows move it: numeric values), `place` (position and size
+  of the set) and a heading's `level`. AccessKit's Windows, macOS, Linux, Android and iOS adapters read these from the
+  same node; the Android one maps Mixed to checked, as `AccessibilityNodeInfo` has no third state.
+
+  | Ours | AccessKit | State it carries | Where it comes from |
+  |---|---|---|---|
+  | Checkbox | CheckBox | checked, mixed | SDUI `checkbox`: a track's tick |
+  | Switch | Switch | checked, disabled | a form row whose control is a switch |
+  | Radio, RadioGroup | RadioButton, RadioGroup | checked, disabled, place | the app's own choices: scope, density, card size, a module form's On/Off and options, the playback sheet's tracks, colour swatches |
+  | ComboBox | ComboBox | value, expanded, disabled | a form row that picks from a list; a filter bar's sort and fields |
+  | Tab, TabList | Tab, TabList | selected, place | SDUI `tab` and `tablist` (selected is read from the tab's props, not from its label) |
+  | Slider | Slider | range, value in words | the seek bar |
+  | Progress | ProgressIndicator | range (percent) | SDUI `progressbar` and `meter`; none is emitted yet, a card's watched progress is a description of it |
+  | Region, Form, Status, SearchField | Region, Form, Status, SearchInput | none | SDUI `region`, `form`, `status`, `searchbox` |
+  | Group | Group | none | only what SDUI says is a group: a hero slide, a banner that does nothing, a module's view |
+  | Alert | Alert (polite live) | none | SDUI `alert`, errors |
+
+  `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
+  says (revision 41ab9df) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
+  when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
+  switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
+  two choices of a radio group named for the row.
 - **Tested:** the tree is built from real pages (Home, a title's page and a library, at phone, desktop and TV sizes) and
   from the sign-in screen, and the tests check roles, names, values, levels, places in lists, focus and the announcer
   (`crates/witty-shell/tests/reading.rs`, `crates/witty-client/tests/comfort.rs`).
@@ -710,7 +735,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "449fadc"`) is green on every platform in CI run 50195564514.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "41ab9df"`) is green on every platform in CI run 50195564514.
 - **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes are in (branch `rust-rebuild-hdr`; API under "HDR and YUV frames" in the video section). Send the player the rev when it's merged.
 - **Next 3:**

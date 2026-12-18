@@ -261,18 +261,77 @@ pub enum Role {
     Link,
     Image,
     TextField,
+    /// A field for words to look for.
+    SearchField,
+    /// Something that is moved along a range: it has a [`Access::range`].
     Slider,
+    /// A message that is told at once, because something went wrong.
     Alert,
+    /// A message that is told when the screen reader is free: a result, or the state of something.
+    Status,
     Main,
     List,
     ListItem,
     Tab,
+    /// The strip the tabs are in.
+    TabList,
     Toolbar,
+    /// How far something is: it has a [`Access::range`].
     Progress,
     /// A group of links to the places in the app.
     Navigation,
     /// A clock.
     Timer,
+    /// A box that is ticked or not: it has [`Access::checked`].
+    Checkbox,
+    /// A switch that is on or off: it has [`Access::checked`].
+    Switch,
+    /// One of several choices, of which one is chosen: it has [`Access::checked`].
+    Radio,
+    /// The choices of which one is chosen.
+    RadioGroup,
+    /// What opens a list of choices, and says which is chosen: its [`Access::value`] and [`Access::expanded`].
+    ComboBox,
+    /// A part of a page that is named, so that it can be jumped to.
+    Region,
+    /// Fields that are filled in and sent together.
+    Form,
+}
+
+/// Whether something is ticked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checked {
+    No,
+    Yes,
+    /// Some of what it holds is ticked, and some isn't.
+    Mixed,
+}
+
+impl From<bool> for Checked {
+    fn from(on: bool) -> Self {
+        if on { Self::Yes } else { Self::No }
+    }
+}
+
+/// How far something is along a range, as a slider or a progress bar tells it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub min: f64,
+    pub max: f64,
+    pub now: f64,
+    /// How far an arrow key moves it, when it can be moved.
+    pub step: Option<f64>,
+}
+
+impl Range {
+    pub fn new(min: f64, max: f64, now: f64) -> Self {
+        Self { min, max, now, step: None }
+    }
+
+    /// A percentage.
+    pub fn percent(now: f64) -> Self {
+        Self::new(0.0, 100.0, now)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -287,10 +346,16 @@ pub struct Access {
     pub parent: Option<NodeId>,
     /// Its place in a list, from 1, and how long the whole list is.
     pub place: Option<(usize, usize)>,
-    /// It is the current one: the menu entry of the page that is open.
+    /// It is the current one: the menu entry of the page that is open, the tab that is shown.
     pub selected: bool,
     /// It opens a list or a drawer, and whether that is open now.
     pub expanded: Option<bool>,
+    /// A checkbox, switch or radio button, and whether it is on.
+    pub checked: Option<Checked>,
+    /// It can be seen but not used now.
+    pub disabled: bool,
+    /// A slider or progress bar, and how far it is.
+    pub range: Option<Range>,
 }
 
 impl Access {
@@ -304,11 +369,44 @@ impl Access {
             place: None,
             selected: false,
             expanded: None,
+            checked: None,
+            disabled: false,
+            range: None,
         }
     }
 
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.value = Some(value.into());
+        self
+    }
+
+    pub fn checked(mut self, checked: impl Into<Checked>) -> Self {
+        self.checked = Some(checked.into());
+        self
+    }
+
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn range(mut self, range: Range) -> Self {
+        self.range = Some(range);
+        self
+    }
+
+    pub fn inside(mut self, parent: NodeId) -> Self {
+        self.parent = Some(parent);
+        self
+    }
+
+    pub fn at(mut self, place: usize, of: usize) -> Self {
+        self.place = Some((place, of));
         self
     }
 }

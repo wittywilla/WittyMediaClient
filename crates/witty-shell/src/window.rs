@@ -222,7 +222,7 @@ fn screens(event_loop: &dyn ActiveEventLoop) -> Vec<Screen> {
 }
 
 fn is_field(node: &Node) -> bool {
-    node.access.as_ref().is_some_and(|access| access.role == Role::TextField)
+    node.access.as_ref().is_some_and(|access| matches!(access.role, Role::TextField | Role::SearchField))
 }
 
 impl Shell {
@@ -597,6 +597,19 @@ impl Shell {
                         self.focus(id);
                         self.act(action, event_loop);
                     }
+                }
+                // Stepping a slider is what its keys do: left and right.
+                Request::Do(Asked::Increment, id) => {
+                    self.focus(id);
+                    self.tell(Event::Right, event_loop);
+                }
+                Request::Do(Asked::Decrement, id) => {
+                    self.focus(id);
+                    self.tell(Event::Left, event_loop);
+                }
+                Request::Set(id, to) => {
+                    self.focus(id);
+                    self.tell(Event::SetValue(id, to), event_loop);
                 }
                 Request::Do(..) => {}
             }

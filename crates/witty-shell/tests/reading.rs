@@ -101,7 +101,7 @@ fn a_title_page_names_its_play_button() {
     let update = tree(&scene, 1.0, None);
     let play = update.nodes.iter().find(|(_, node)| node.role() == Says::Button && node.label() == Some("Play"));
     assert!(play.is_some_and(|(_, node)| node.supports_action(accesskit::Action::Click)));
-    assert!(update.nodes.iter().any(|(_, node)| node.role() == Says::Group && node.label() == Some("Film 4")));
+    assert!(update.nodes.iter().any(|(_, node)| node.role() == Says::Region && node.label() == Some("Film 4")));
 }
 
 #[test]

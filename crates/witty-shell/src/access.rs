@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use accesskit::{Action as Asked, Live, Node, NodeId as Id, Rect, Role as Says, TreeId, TreeInfo, TreeUpdate};
-use witty_scene::{Access, NodeId, Role, Scene};
+use accesskit::{Action as Asked, Live, Node, NodeId as Id, Rect, Role as Says, Toggled, TreeId, TreeInfo, TreeUpdate};
+use witty_scene::{Access, Checked, NodeId, Role, Scene};
 
 /// The node a screen reader is told things through, such as that another page has come. Not part of any scene.
 const ANNOUNCER: Id = Id(u64::MAX);
@@ -35,6 +35,39 @@ pub fn announcer(update: &mut TreeUpdate, voice: &str) {
     update.nodes.push((ANNOUNCER, said));
 }
 
+/// What each of ours is to a screen reader. Nothing is left a group that is more than one.
+pub fn says(role: Role) -> Says {
+    match role {
+        Role::Group => Says::Group,
+        Role::Heading => Says::Heading,
+        Role::Text => Says::Label,
+        Role::Button => Says::Button,
+        Role::Link => Says::Link,
+        Role::Image => Says::Image,
+        Role::TextField => Says::TextInput,
+        Role::SearchField => Says::SearchInput,
+        Role::Slider => Says::Slider,
+        Role::Alert => Says::Alert,
+        Role::Status => Says::Status,
+        Role::Main => Says::Main,
+        Role::List => Says::List,
+        Role::ListItem => Says::ListItem,
+        Role::Tab => Says::Tab,
+        Role::TabList => Says::TabList,
+        Role::Toolbar => Says::Toolbar,
+        Role::Progress => Says::ProgressIndicator,
+        Role::Navigation => Says::Navigation,
+        Role::Timer => Says::Timer,
+        Role::Checkbox => Says::CheckBox,
+        Role::Switch => Says::Switch,
+        Role::Radio => Says::RadioButton,
+        Role::RadioGroup => Says::RadioGroup,
+        Role::ComboBox => Says::ComboBox,
+        Role::Region => Says::Region,
+        Role::Form => Says::Form,
+    }
+}
+
 pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
     let bounds = |rect: witty_scene::Rect| {
         let pixel = |points: f32| f64::from(points * scale);
@@ -54,30 +87,30 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
             None => continue,
         };
-        let mut spoken = Node::new(match access.role {
-            Role::Group => Says::Group,
-            Role::Heading => Says::Heading,
-            Role::Text => Says::Label,
-            Role::Button => Says::Button,
-            Role::Link => Says::Link,
-            Role::Image => Says::Image,
-            Role::TextField => Says::TextInput,
-            Role::Slider => Says::Slider,
-            Role::Alert => Says::Alert,
-            Role::Main => Says::Main,
-            Role::List => Says::List,
-            Role::ListItem => Says::ListItem,
-            Role::Tab => Says::Tab,
-            Role::Toolbar => Says::Toolbar,
-            Role::Progress => Says::ProgressIndicator,
-            Role::Navigation => Says::Navigation,
-            Role::Timer => Says::Timer,
-        });
+        let mut spoken = Node::new(says(access.role));
         if access.selected {
             spoken.set_selected(true);
         }
         if let Some(open) = access.expanded {
             spoken.set_expanded(open);
+        }
+        if let Some(checked) = access.checked {
+            spoken.set_toggled(match checked {
+                Checked::No => Toggled::False,
+                Checked::Yes => Toggled::True,
+                Checked::Mixed => Toggled::Mixed,
+            });
+        }
+        if access.disabled {
+            spoken.set_disabled();
+        }
+        if let Some(range) = access.range {
+            spoken.set_min_numeric_value(range.min);
+            spoken.set_max_numeric_value(range.max);
+            spoken.set_numeric_value(range.now);
+            if let Some(step) = range.step {
+                spoken.set_numeric_value_step(step);
+            }
         }
         // Errors are said when they appear, but wait their turn.
         if access.role == Role::Alert {
@@ -104,7 +137,14 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
             }
         }
         spoken.set_bounds(bounds(scene.on_screen(node).0));
-        if node.action.is_some() {
+        // A slider is moved a step at a time, or to a place, as its keys do.
+        if access.role == Role::Slider && access.range.is_some() && !access.disabled && node.action.is_some() {
+            spoken.add_action(Asked::Increment);
+            spoken.add_action(Asked::Decrement);
+            spoken.add_action(Asked::SetValue);
+        }
+        // Something that can't be used now has no actions, so that a screen reader doesn't offer any.
+        if node.action.is_some() && !access.disabled {
             spoken.add_action(Asked::Click);
         }
         if node.focus.is_some() {
@@ -146,6 +186,8 @@ pub enum Request {
     /// A screen reader has started, and needs the whole tree.
     Tree,
     Do(Asked, NodeId),
+    /// A screen reader set a slider to a number of its range.
+    Set(NodeId, f64),
 }
 
 impl Requests {
@@ -164,7 +206,11 @@ impl accesskit::ActivationHandler for Requests {
 
 impl accesskit::ActionHandler for Requests {
     fn do_action(&mut self, request: accesskit::ActionRequest) {
-        self.push(Request::Do(request.action, NodeId(request.target_node.0)));
+        let target = NodeId(request.target_node.0);
+        match (request.action, request.data) {
+            (Asked::SetValue, Some(accesskit::ActionData::NumericValue(to))) => self.push(Request::Set(target, to)),
+            (action, _) => self.push(Request::Do(action, target)),
+        }
     }
 }
 
@@ -366,5 +412,89 @@ mod tests {
         assert_eq!(spoken.bounds(), Some(Rect { x0: 20.0, y0: 20.0, x1: 60.0, y1: 40.0 }));
         assert!(spoken.supports_action(Asked::Click));
         assert_eq!(tree(&scene, 2.0, Some(NodeId::of("gone"))).focus, Id(NodeId::ROOT.0));
+    }
+
+    /// What the node of a scene that says `access` is, to a screen reader.
+    fn spoken(access: Access) -> Node {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None).access = Some(access);
+        tree(&scene, 1.0, None).nodes.remove(0).1
+    }
+
+    #[test]
+    fn a_tick_is_a_check_box_that_is_on_off_or_halfway() {
+        use witty_scene::Checked;
+        for (checked, toggled) in
+            [(Checked::Yes, Toggled::True), (Checked::No, Toggled::False), (Checked::Mixed, Toggled::Mixed)]
+        {
+            let node = spoken(Access::new(Role::Checkbox, "Select track 1").checked(checked));
+            assert_eq!((node.role(), node.toggled()), (Says::CheckBox, Some(toggled)));
+        }
+        let switch = spoken(Access::new(Role::Switch, "Shuffle").checked(true));
+        assert_eq!((switch.role(), switch.toggled()), (Says::Switch, Some(Toggled::True)));
+        let radio = spoken(Access::new(Role::Radio, "Large").checked(false));
+        assert_eq!((radio.role(), radio.toggled()), (Says::RadioButton, Some(Toggled::False)));
+        assert_eq!(spoken(Access::new(Role::Button, "Play")).toggled(), None, "a button has no state");
+    }
+
+    #[test]
+    fn states_and_ranges_are_told() {
+        use witty_scene::Range;
+        let seek = spoken(Access::new(Role::Slider, "Seek").range(Range::new(0.0, 200.0, 50.0)));
+        assert_eq!(
+            (seek.role(), seek.min_numeric_value(), seek.max_numeric_value(), seek.numeric_value()),
+            (Says::Slider, Some(0.0), Some(200.0), Some(50.0))
+        );
+        let bar = spoken(Access::new(Role::Progress, "Download").range(Range::percent(40.0)));
+        assert_eq!((bar.role(), bar.numeric_value()), (Says::ProgressIndicator, Some(40.0)));
+        let tab = spoken(Access::new(Role::Tab, "Audio").selected(true).at(1, 3));
+        assert_eq!((tab.is_selected(), tab.position_in_set(), tab.size_of_set()), (Some(true), Some(1), Some(3)));
+        let menu = spoken(Access::new(Role::ComboBox, "Sort").value("Newest"));
+        assert_eq!((menu.role(), menu.value()), (Says::ComboBox, Some("Newest")));
+        let off = spoken(Access::new(Role::Button, "Soon").disabled(true));
+        assert!(off.is_disabled());
+        assert!(!spoken(Access::new(Role::Button, "Now")).is_disabled());
+        for (ours, theirs) in [
+            (Role::TabList, Says::TabList),
+            (Role::RadioGroup, Says::RadioGroup),
+            (Role::Region, Says::Region),
+            (Role::Form, Says::Form),
+            (Role::Status, Says::Status),
+            (Role::SearchField, Says::SearchInput),
+        ] {
+            assert_eq!(spoken(Access::new(ours, "x")).role(), theirs);
+        }
+    }
+
+    #[test]
+    fn a_slider_can_be_stepped_and_set_by_a_screen_reader() {
+        use witty_scene::Range;
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("seek", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(Access::new(Role::Slider, "Seek").range(Range::new(0.0, 20.0, 5.0)));
+        node.action = Some(Action::Back);
+        let slider = &tree(&scene, 1.0, None).nodes[0].1;
+        for action in [Asked::Increment, Asked::Decrement, Asked::SetValue] {
+            assert!(slider.supports_action(action), "{action:?}");
+        }
+        // What isn't a slider has none of them.
+        assert!(!spoken_with_action(Access::new(Role::Button, "Play")).supports_action(Asked::Increment));
+    }
+
+    fn spoken_with_action(access: Access) -> Node {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(access);
+        node.action = Some(Action::Back);
+        tree(&scene, 1.0, None).nodes.remove(0).1
+    }
+
+    #[test]
+    fn something_that_cannot_be_used_is_not_offered_to_press() {
+        let mut scene = Scene::new("Page", (100.0, 50.0), &Theme::default());
+        let node = scene.push("it", witty_scene::Rect::new(0.0, 0.0, 10.0, 10.0), None, Paint::None);
+        node.access = Some(Access::new(Role::Radio, "Soon").checked(false).disabled(true));
+        node.action = Some(Action::Back);
+        assert!(!tree(&scene, 1.0, None).nodes[0].1.supports_action(Asked::Click));
     }
 }
