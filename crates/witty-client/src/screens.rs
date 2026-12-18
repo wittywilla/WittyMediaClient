@@ -42,6 +42,8 @@ pub const RETRY: &str = "retry";
 pub const PROFILE: &str = "profile/";
 /// Signs in as someone who isn't listed, by name and password.
 pub const OTHER: &str = "other";
+/// Forgets the server that was used, to type another's address.
+pub const CHANGE_SERVER: &str = "change-server";
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
@@ -178,9 +180,14 @@ pub fn connect(
     fields: &[Field<'_>],
     problem: Option<&str>,
     busy: bool,
+    known: bool,
 ) -> Scene {
     let words = if busy { "Connecting…" } else { "Sign in" };
-    let buttons = [(CONNECT, words, true, !busy), (PAIR, "Use a code instead", false, !busy)];
+    let mut buttons = vec![(CONNECT, words, true, !busy), (PAIR, "Use a code instead", false, !busy)];
+    // A server that was used before can be let go of, to type another's address.
+    if known {
+        buttons.push((CHANGE_SERVER, "Change server", false, !busy));
+    }
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
     entry(viewport, theme, text, &page)
@@ -232,55 +239,100 @@ pub struct Who<'a> {
     pub colour: Rgba,
     /// Whether it takes a password, and not only a tap.
     pub password: bool,
+    /// The profile this device is signed in as now.
+    pub current: bool,
+    /// Where focus starts: the profile this device last signed in as.
+    pub last: bool,
 }
 
-/// "Who's watching?": a tile for each profile, and ways to sign in as someone else.
+/// What "Who's watching?" shows besides the profiles.
+#[derive(Clone, Copy)]
+pub struct WhoPage<'a> {
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+    /// Signed in already, and moving to another profile: no other account, no other server.
+    pub switching: bool,
+}
+
+/// "Who's watching?": the profiles as tiles in rows, the same on every device, and ways to sign in as someone else.
 pub fn who(
     viewport: &Viewport,
     theme: &Theme,
     text: &mut dyn TextMeasure,
     profiles: &[Who<'_>],
-    problem: Option<&str>,
-    busy: bool,
-    switching: bool,
+    page: &WhoPage<'_>,
 ) -> Scene {
+    let WhoPage { problem, busy, switching } = *page;
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
-    form.y = (viewport.insets.top + size * 2.0).max(viewport.size.1 * 0.08);
+    form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
-    form.y += size * 1.2;
+    form.y += size * 0.8;
     if let Some(problem) = problem {
         form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
-        form.y += size * 0.8;
+        form.y += size * 0.6;
     }
-    let tile = size * 3.6;
+    // The tiles: as many in a row as fit, centred, each a picture with its name and a mark under it. Smaller when
+    // there are so many that they wouldn't fit the window.
+    let (grid_x, grid_width) = column(viewport, size * 44.0);
+    let buttons = if switching { 1.0 } else { 4.0 };
+    let room = (viewport.size.1 - form.y - viewport.insets.bottom - size * (2.0 + buttons * 3.6)).max(size * 8.0);
+    let mut avatar = (size * 6.5).clamp(96.0, 200.0);
+    let (mut columns, mut rows);
+    loop {
+        let across = avatar + size * 1.5;
+        columns = ((grid_width / across).floor() as usize).max(1).min(profiles.len().max(1));
+        rows = profiles.len().div_ceil(columns);
+        if rows as f32 * (avatar + size * 3.4) <= room || avatar <= 56.0 {
+            break;
+        }
+        avatar -= 8.0;
+    }
+    let cell = Rect::new(0.0, 0.0, avatar + size * 1.5, avatar + size * 3.4);
+    let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
     for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
         let key = format!("{PROFILE}{at}");
-        let rect = Rect::new(x, form.y, width, tile);
+        let (row, column) = (at / columns, at % columns);
+        let tile = Rect::new(left + column as f32 * cell.w, form.y + row as f32 * cell.h, cell.w, cell.h);
         let focus = form.focus();
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 14.0, border: Some((1.0, theme.border)) };
-        let node = form.scene.push(&key, rect, None, paint);
+        let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: 14.0, border: None };
+        let node = form.scene.push(&key, tile, None, paint);
         node.focus = focus;
         node.action = (!busy).then(|| Action::App(profile_names()[at]));
-        let label = if profile.password { profile.name.to_owned() } else { format!("{}, no password", profile.name) };
+        let label = match (profile.current, profile.password) {
+            (true, _) => format!("{}, current", profile.name),
+            (false, true) => format!("{}, asks for a password", profile.name),
+            (false, false) => format!("{}, no password", profile.name),
+        };
         node.access = Some(Access::new(Role::Button, label));
-        let disc = Rect::new(x + size * 0.6, form.y + size * 0.5, tile - size, tile - size);
-        let paint = Paint::Box { fill: Fill::Solid(profile.colour), radius: disc.h / 2.0, border: None };
+        let disc = Rect::new(tile.x + (tile.w - avatar) / 2.0, tile.y + size * 0.3, avatar, avatar);
+        // The one who is signed in now has a ring round the picture.
+        let ring = profile.current.then_some((3.0, theme.accent));
+        let paint = Paint::Box { fill: Fill::Solid(profile.colour), radius: avatar / 2.0, border: ring };
         form.scene.push(&format!("{key}/picture"), disc, None, paint);
         let initial = profile.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-        let letter = Rect::new(disc.x, disc.y + disc.h * 0.2, disc.w, disc.h * 0.6);
-        let style = TextStyle::new(size * 1.3, WHITE).bold().centered();
+        let letter = Rect::new(disc.x, disc.y + avatar * 0.22, avatar, avatar * 0.56);
+        let style = TextStyle::new(avatar * 0.42, WHITE).bold().centered();
         form.scene.push(&format!("{key}/initial"), letter, None, Paint::Text { text: initial, style });
-        let words =
-            Rect::new(disc.right() + size, form.y + (tile - size * 1.3) / 2.0, width - tile - size * 2.0, size * 1.3);
-        let style = TextStyle::new(size * 1.1, theme.text).bold();
-        form.scene.push(&format!("{key}/name"), words, None, Paint::Text { text: profile.name.to_owned(), style });
-        form.y += tile + size * 0.6;
+        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, size * 1.3);
+        let style = TextStyle::new(size, theme.text).bold().centered();
+        form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
+        let under = Rect::new(tile.x, name.bottom() + size * 0.15, tile.w, size * 1.2);
+        if profile.current {
+            let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+            form.scene.push(&format!("{key}/mark"), under, None, Paint::Text { text: "Current".into(), style });
+        } else if profile.password {
+            padlock(&mut form.scene, &format!("{key}/lock"), under, theme.text_secondary, size);
+        }
     }
-    form.y += size * 0.6;
-    // Someone signed in moves between the profiles listed, and leaves it by Cancel.
-    let other = [(OTHER, "Use another account", false, !busy), (PAIR, "Use a code instead", false, !busy)];
+    form.y += rows as f32 * cell.h + size * 0.6;
+    // Someone signed in moves between the profiles listed, and leaves by Cancel.
+    let other = [
+        (OTHER, "Use another account", false, !busy),
+        (PAIR, "Use a code instead", false, !busy),
+        (CHANGE_SERVER, "Change server", false, !busy),
+    ];
     let others: &[(&'static str, &str, bool, bool)] = if switching { &[] } else { &other };
     for &(key, words, main, works) in others {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
@@ -289,8 +341,24 @@ pub fn who(
     if switching {
         form.button(CANCEL, "Cancel", (theme.card, theme.text), !busy);
     }
-    form.scene.default_focus = (!profiles.is_empty()).then(|| NodeId::of(&format!("{PROFILE}0")));
+    let first = profiles.iter().position(|profile| profile.last).unwrap_or(0);
+    form.scene.default_focus = (!profiles.is_empty()).then(|| NodeId::of(&format!("{PROFILE}{first}")));
     form.scene
+}
+
+/// A padlock, drawn in shapes so it looks the same everywhere: a shackle over a body, in the middle of `at`.
+fn padlock(scene: &mut Scene, key: &str, at: Rect, colour: Rgba, size: f32) {
+    let (w, h) = (size * 0.9, size * 0.55);
+    let body = Rect::new(at.x + (at.w - w) / 2.0, at.y + size * 0.5, w, h);
+    let shackle = Rect::new(body.x + w * 0.2, at.y + size * 0.05, w * 0.6, size * 0.7);
+    let none = Rgba([0; 4]);
+    scene.push(
+        &format!("{key}/shackle"),
+        shackle,
+        None,
+        Paint::Box { fill: Fill::Solid(none), radius: w * 0.3, border: Some((2.0, colour)) },
+    );
+    scene.push(&format!("{key}/body"), body, None, Paint::Box { fill: Fill::Solid(colour), radius: 3.0, border: None });
 }
 
 fn profile_names() -> &'static [&'static str] {

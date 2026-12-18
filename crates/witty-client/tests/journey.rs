@@ -2182,8 +2182,15 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.picks(KIDS);
     sam.until("Home as the other profile", |scene| !words(scene).contains(&WHO) && home(scene));
     assert_eq!(sam.kept_name(), called(KIDS));
-    // Cancel goes back to where it was left, from the list.
+    // Cancel goes back to where it was left, from the list. The profile that's signed in is marked, and using its tile
+    // is no move at all.
     sam.waits_for_the_menu();
+    sam.press("Profiles");
+    sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    assert!(words(&sam.scene).contains(&"Current"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).iter().any(|said| *said == format!("{}, current", called(KIDS))));
+    sam.press(&format!("{}, current", called(KIDS)));
+    sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
     sam.press("Profiles");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
     sam.press("Cancel");
@@ -2253,4 +2260,67 @@ fn every_profile_tile_can_be_reached_with_the_keys_and_is_named() {
         );
         assert!(reached.contains(&id), "keys never reach {id:?}");
     }
+}
+
+#[test]
+fn the_profile_this_device_last_used_has_focus_first_and_a_password_has_a_padlock() {
+    let mut sam = Person::new();
+    if !sam.asks_who() {
+        eprintln!("skipped: this server lists no profiles here");
+        return;
+    }
+    // Without a last one, focus starts on the first. Someone with a password shows a padlock and says so.
+    let locked: Vec<String> = sam
+        .scene
+        .nodes
+        .iter()
+        .filter_map(|node| match node.action {
+            Some(Action::App(name)) if name.starts_with("profile/") => Some(name.to_owned()),
+            _ => None,
+        })
+        .filter(|key| {
+            let tile = sam.scene.node(NodeId::of(key)).unwrap();
+            tile.access.as_ref().is_some_and(|a| a.label.ends_with("asks for a password"))
+        })
+        .collect();
+    assert!(!locked.is_empty());
+    for key in &locked {
+        assert!(sam.scene.node(NodeId::of(&format!("{key}/lock/body"))).is_some(), "{key} has no padlock");
+    }
+    sam.picks(KIDS);
+    sam.until("Home", home);
+    sam.app.sign_out();
+    sam.restart();
+    assert!(sam.asks_who());
+    let at = sam.scene.default_focus.and_then(|id| sam.scene.node(id)).and_then(|node| node.access.clone());
+    assert!(at.is_some_and(|at| at.label.starts_with(&called(KIDS))), "focus starts on the last profile");
+}
+
+#[test]
+fn change_server_lets_go_of_the_address_from_the_form_and_from_the_profiles() {
+    let mut sam = Person::new();
+    sam.signs_in_as(KIDS);
+    sam.until("Home", home);
+    sam.app.sign_out();
+    sam.look();
+    // A server that was used is offered to be let go of.
+    assert!(asks_to_sign_in(&sam.scene));
+    sam.press("Change server");
+    let value = |sam: &Person, label: &str| {
+        sam.scene.nodes.iter().find_map(|node| {
+            node.access.as_ref().filter(|a| a.role == Role::TextField && a.label == label).map(|a| a.value.clone())
+        })
+    };
+    assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
+    assert!(!words(&sam.scene).contains(&"Change server"), "nothing to let go of now");
+
+    // And from the list of profiles.
+    sam.restart();
+    if !sam.asks_who() {
+        eprintln!("skipped: this server lists no profiles here");
+        return;
+    }
+    sam.press("Change server");
+    assert!(asks_to_sign_in(&sam.scene));
+    assert_eq!(value(&sam, "Server address").flatten().unwrap_or_default(), "");
 }

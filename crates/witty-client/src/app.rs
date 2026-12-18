@@ -30,9 +30,9 @@ use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
 use crate::router;
 use crate::screens::{
-    self, CANCEL, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, FOR_EVERYONE, FOR_ME, FORWARD, Field,
-    HIDE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS, SETTINGS, SHEET,
-    SIZES, Tab, UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+    self, CANCEL, CHANGE_SERVER, CHOOSE, CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, FOR_EVERYONE, FOR_ME,
+    FORWARD, Field, HIDE, OTHER, PAIR, PIN, PLAY_PAUSE, PROFILE, Playing, RESET, RETRY, REWIND, Row, SEEK, SEEK_PARTS,
+    SETTINGS, SHEET, SIZES, Tab, UNDO, UP, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
 use crate::tracks::{self, Choice};
 use crate::work::Work;
@@ -278,6 +278,11 @@ fn typed(password: &str) -> Option<&str> {
     (!password.is_empty()).then_some(password)
 }
 
+/// The profile last signed in as on this server, if it was this one.
+fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> {
+    last.as_ref().filter(|last| last.server == server).map(|last| last.name.as_str())
+}
+
 fn fill(player: &mut dyn Player, viewport: &Viewport) {
     player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
 }
@@ -379,6 +384,10 @@ pub struct Client {
     visualizer_settings: Settings,
     pack_asked: bool,
     show: Option<Show>,
+    /// The profile this device last signed in as, where "Who's watching?" starts.
+    last: Option<keep::Last>,
+    /// A server was used before, so the form offers to let go of it.
+    used_before: bool,
 }
 
 impl Client {
@@ -388,6 +397,7 @@ impl Client {
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         // The house theme, until the server sends its own.
         let page_theme = witty_screens::scene::Theme::sample();
+        let folder_last = folder.as_deref().and_then(keep::last);
         let mut client = Self {
             theme: app_theme(&page_theme),
             page_theme,
@@ -430,6 +440,8 @@ impl Client {
             visualizer_settings: visualizer::defaults(),
             pack_asked: false,
             show: None,
+            last: folder_last,
+            used_before: false,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -449,6 +461,7 @@ impl Client {
     fn resume(&mut self, kept: Kept) {
         self.address.clone_from(&kept.server);
         self.name.clone_from(&kept.name);
+        self.used_before = true;
         self.screen = Screen::Loading;
         self.work.start(move || {
             let mut api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
@@ -554,6 +567,12 @@ impl Client {
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
+        }
+        self.used_before = true;
+        if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
+            let last = keep::Last { server: api.server().to_owned(), name: name.to_owned() };
+            keep::remember(folder, &last);
+            self.last = Some(last);
         }
         // They have done their job, and needn't stay in memory.
         self.password.clear();
@@ -866,6 +885,11 @@ impl Client {
     fn pick_profile(&mut self, at: usize) {
         let Screen::Who { api, profiles, busy: false, switching, .. } = &self.screen else { return };
         let Some(profile) = profiles.get(at) else { return };
+        // The one this device is signed in as: nothing to move to, so back to where it was.
+        if *switching && api.name() == Some(profile.name.as_str()) {
+            drop(self.back());
+            return;
+        }
         if profile.needs_password {
             self.password.clear();
             let asking = Asking {
@@ -1893,20 +1917,25 @@ impl App for Client {
                     Field { key: PASSWORD, label: "Password", value: &self.password, secret: true },
                 ];
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy)
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before)
                 })
             }
-            Screen::Who { profiles, problem, busy, switching, .. } => {
+            Screen::Who { api, profiles, problem, busy, switching } => {
+                let signed_in_as = api.name().filter(|_| *switching);
+                let last = keep_last(&self.last, api.server());
                 let tiles: Vec<screens::Who<'_>> = profiles
                     .iter()
                     .map(|profile| screens::Who {
                         name: profile.display_name.as_deref().unwrap_or(&profile.name),
                         colour: screens::picture_colour(profile.picture.as_ref().map(|picture| &picture.colour)),
                         password: profile.needs_password,
+                        current: signed_in_as == Some(profile.name.as_str()),
+                        last: last == Some(profile.name.as_str()),
                     })
                     .collect();
+                let page = screens::WhoPage { problem: problem.as_deref(), busy: *busy, switching: *switching };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::who(viewport, theme, text, &tiles, problem.as_deref(), *busy, *switching)
+                    screens::who(viewport, theme, text, &tiles, &page)
                 })
             }
             Screen::Secret(asking) => {
@@ -2142,6 +2171,12 @@ impl App for Client {
             Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
             Action::App(PASSWORD) => self.sign_in(),
             Action::App(ENTER) => self.enter_secret(),
+            Action::App(CHANGE_SERVER) => {
+                (self.address, self.name) = (String::new(), String::new());
+                self.password.clear();
+                self.used_before = false;
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
             Action::App(OTHER) => {
                 self.name.clear();
                 self.screen = Screen::Connect { problem: None, busy: false };

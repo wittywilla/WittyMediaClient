@@ -65,6 +65,30 @@ fn write(folder: &Path, kept: &Kept) -> std::io::Result<()> {
     std::fs::rename(part, folder.join(FILE))
 }
 
+const LAST: &str = "last-profile.json";
+
+/// The profile this device last signed in as, and on which server. Signing out leaves it: it's where "Who's watching?"
+/// starts.
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+pub struct Last {
+    pub server: String,
+    pub name: String,
+}
+
+pub fn last(folder: &Path) -> Option<Last> {
+    serde_json::from_slice(&std::fs::read(folder.join(LAST)).ok()?).ok()
+}
+
+pub fn remember(folder: &Path, last: &Last) {
+    let write = || -> std::io::Result<()> {
+        std::fs::create_dir_all(folder)?;
+        std::fs::write(folder.join(LAST), serde_json::to_vec(last)?)
+    };
+    if let Err(error) = write() {
+        log::warn!("The profile wasn't remembered: {error}");
+    }
+}
+
 /// Forgets it.
 pub fn forget(folder: &Path) {
     match std::fs::remove_file(folder.join(FILE)) {
