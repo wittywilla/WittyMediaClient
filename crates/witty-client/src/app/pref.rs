@@ -319,6 +319,7 @@ fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prefs::Prefs;
 
     #[test]
     fn a_restarted_server_may_come_back_at_the_new_port() {
