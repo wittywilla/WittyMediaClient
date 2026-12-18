@@ -1909,6 +1909,7 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
     sam.app.wake(&mut Ask::default());
     assert!(sam.app.alarm().is_none(), "something still ticks after the music stopped");
     assert!(!visualizer(&sam.scene));
+}
 
 // The journeys that run against both servers: the made-up one and a real one (`WITTY_SERVER`).
 
