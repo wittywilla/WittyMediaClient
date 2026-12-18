@@ -590,7 +590,7 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
-- **In flight:** nothing is in flight. CI run 50153216451 was started on the head. Contrast and bold on the app's own screens (sign-in, settings, the player's controls) were never done: the brief that should have carried them didn't.
+- **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "e15af1f"`) is green on every platform in CI run 50195564514. Contrast and bold on the app's own screens (sign-in, settings, the player's controls) are not done yet.
 - **Owed to SDUI (sdk/witty-0.10):**
   - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
   - 2999231: two new settings rows and a device scope.
