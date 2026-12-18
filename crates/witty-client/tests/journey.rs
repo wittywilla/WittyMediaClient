@@ -1550,14 +1550,15 @@ fn a_dock_at_the_side_is_a_column_at_the_end_edge_the_page_leaves_room_for() {
             "{look}: at the end edge: {first:?}"
         );
         assert!(first.w > 60.0, "{look}: room for words: {first:?}");
-        // The page leaves it room: no stop of the page is under the column.
+        // The page leaves it room: no stop of the page that stays in place is under the column (a row of cards runs to
+        // the screen's edge and scrolls).
         let column = witty_scene::Rect::new(first.x, 0.0, view.size.0 - first.x, view.size.1);
         for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
             let (rect, clip) = sam.scene.on_screen(node);
             let at = rect.intersect(&clip);
             let page = node.focus.as_ref().is_some_and(|f| f.group.as_deref().is_none_or(|g| !g.starts_with("frame.")));
             let dock = node.access.as_ref().is_some_and(|a| a.label == "Settings" || a.label == "Look");
-            if page && !dock && !at.is_empty() {
+            if page && !dock && node.scroller.is_none() && !at.is_empty() {
                 assert!(at.right() <= column.x + 0.5, "{look}: {:?} at {at:?} is under the dock", node.access);
             }
         }
