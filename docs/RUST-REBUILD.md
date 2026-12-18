@@ -316,6 +316,35 @@ For the session that works on `witty-screens`. Each is something the app can't d
 - **Part colours come with `accent` and `color` both.** The app sends `color` only (kind `accent` for the theme's accent),
   and leaves `accent` false, as the server has one way to say it.
 
+### Module settings and whole-page presets
+
+A module only describes its settings (witty-screens' `SettingsPage`); this app draws them (`screens::module_settings`,
+the model is `modform.rs`). Rows: `bool`, `enum`, `int`, `string`, `secret`, `info`, and the two new ones. A `colour`
+row opens a picker with a grid of sixteen named swatches and a field for the code (`#rrggbb`, the `#` optional); a
+`folder` row opens a list-and-descend picker over the server's folders, and is **not drawn for anyone who isn't an
+administrator**, and nor is anything on an `admin` page. A `server` row is shown to everyone but only changed by an
+administrator. Every control is reachable by keys, remote, touch and mouse, has a name for a screen reader, and looks the
+same on every system.
+
+**The contract the client asks of the server.** It isn't in the pinned `witty-client-api`, so the client reads and writes
+these addresses by hand (`Api::module_settings`, `keep_setting`, `folders`); the made-up server implements them.
+
+- `GET /api/v2/modules/{module}/settings/{page}` returns `{"page": <witty-screens SettingsPage>, "values": {key: value}}`: server-scope and this account's profile-scope values; never device-scope ones. A `secret` row's entry is `true` (set) or `false` (not set), never the value.
+- `PUT /api/v2/modules/{module}/settings/{page}` takes `{"scope": "server"|"profile", "values": {key: value}}` and answers 204. The server validates each with `witty_screens::check_setting`. It is applied all or nothing. 422 for a bad value, an unknown key, or scope `device`, and the problem names the bad key; 403 for scope `server` from a non-administrator.
+- `GET /api/v2/fs?path=<percent-encoded, slashes kept>` (administrators only) returns `{"path", "parent": str|null, "sep", "entries": [{"name","path","dir": bool}], "places": [{"name","path"}]}`. With no path it returns `places`. 403 for a non-administrator, 404 for a folder that isn't there. The client lists entries where `dir` is true or absent.
+- The route `/settings/{module}/{page}` opens the settings screen; a server page links to it with a navigate action.
+- Device-scope rows are kept only in `device.json` (0600) in the app's data folder, as `{module: {key: value}}`, and are never sent.
+
+**Why it's built this way.**
+- Each change is kept as it is made (one key per `PUT`), as the other apps do, so a refusal belongs to one row: the row goes back to what the server has and shows the server's words under it.
+- A secret is only sent when a new one is typed and Return is pressed. What is typed is never read back, and the screen says only "Set" or "Not set".
+- A device's values live in their own file beside `sign-in.json` and `playing.json`, so no call can carry them; there is no request that takes `scope: device`. Without a data folder they last until the app closes.
+- The folder picker shows only folders, starts at the server's places when nothing is chosen, and "Use this folder" is only offered once a folder is open, so what comes back is always a whole path.
+
+**Presets.** The page editor offers whole-page presets (`kind: "page"`) of the page's own kind (`pageKinds`; none named means any page): the catalogue's stock ones, and any that `Customise::open` is given. Choosing one is the same change as moving and hiding by hand (Undo, kept with Done through `PersonalChange`): the sections it names come first in its order, the others are hidden, pins are cleared. **A profile's arrangement can't add a section,** so what a preset has that the page doesn't isn't added, and the screen says how many. Module page presets (SDK 7c16b38) are therefore only ordering, and the server has to list them for the app: the client has nowhere to get them yet, and passes none. Applying one as the page itself belongs to the administrators' page editing.
+
+**Not tried on a real server or any device:** the server doesn't have these addresses yet.
+
 ### The frame
 
 `witty_page::Chrome` holds WittyScreens' `Frame` and what it shows. The app asks for it, and doesn't place any piece of it.
@@ -591,19 +620,14 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 Updated 2026-12-17, ahead of the weekly usage reset on Dec 23.
 
 - **In flight:** nothing. The head (5667f2a7, WittyModule `rev = "f187cea"`) is green on every platform in CI run 50195564514.
-- **Owed to SDUI (sdk/witty-0.10):**
-  - 7c16b38: whole-page module presets (`kind: "page"`, `pageKinds`). Offer them in the page editor like the stock presets.
-  - 2999231: two new settings rows and a device scope.
-    - A `colour` row: `#rrggbb` with a picker.
-    - A `folder` row: admin pages only, picked with the server's folder browser.
-    - `scope: "device"`: stored in the app's data folder, never sent to the server.
+- **SDUI forms (sdk/witty-0.10), built:** whole-page module presets and the `colour`, `folder` and device-scope settings rows. See [Module settings and whole-page presets](#module-settings-and-whole-page-presets). Owed by the server: the three addresses there, and a list of module presets for the editor.
 - **Owed to WittyMediaPlayer:** HDR video and YUV planes.
   - `Video { .., hdr: Option<Hdr> }` with `Hdr { transfer: Pq | Hlg, primaries: Bt2020, peak_nits: Option<f32> }`. None is SDR.
   - Tone-map on the GPU with the player's `crates/wmp-core/shaders/video.wgsl`, taken as is.
   - Also take NV12 and P010 planes, so the player skips the CPU RGBA conversion.
   - Send the player the rev when it's in.
 - **Next 3:**
-  1. The SDUI forms above.
+  1. The server's side of the SDUI forms.
   2. The visualizer slot: WGSL effects as data, a 208-byte uniform block, transitions between two targets, and the `"visualizer"` capability. Without a GPU, or on low-end devices, draw plain bars (VIS-022). Try D3D12 on `ssh windows-pc`.
   3. Settings parity: two-factor setup and turning it off, confirm-me, the server name colouring, and the port. Then downloads, the remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
