@@ -19,12 +19,15 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
 
+pub use views::{ReaderOpen, ViewInfo};
+
 use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
 mod ops;
 mod queue;
+mod views;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
