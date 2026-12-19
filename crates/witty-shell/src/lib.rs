@@ -20,7 +20,7 @@ mod window;
 use std::time::Instant;
 
 use witty_paint::{Handles, Pictures, Text, Video, Views};
-use witty_scene::{Action, Direction, Insets, NodeId, Scene};
+use witty_scene::{Action, Direction, Insets, NodeId, Rect, Scene};
 
 pub use access::{announcer, said, tree, unnamed};
 pub use clock::local_time;
@@ -45,6 +45,18 @@ pub struct Viewport {
     pub tv: bool,
     /// What the person asked of the system to make the screen easier on them.
     pub comfort: Comfort,
+}
+
+/// A view the app puts in the window itself, such as a module's web view, where the scene has a slot for it (a
+/// `Paint::View` whose name starts with [`witty_scene::NATIVE`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// The slot's name.
+    pub slot: String,
+    /// Where it is in the window, in points, scrolled as the scene is.
+    pub rect: Rect,
+    /// What of it can be seen: the window, or the scroller it is in.
+    pub clip: Rect,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,6 +178,17 @@ pub trait App {
     fn scrolled(&mut self, _scene: &Scene) -> bool {
         false
     }
+
+    /// A finger moved over what scrolls nowhere, by this much in points, since the last call. `true` when the app took
+    /// it (a picture that pans); what it doesn't take adds up to a swipe, which comes as [`Event::Left`] or
+    /// [`Event::Right`] when the finger lifts.
+    fn dragged(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Where the views the app puts in the window are, on every frame that has any, and once more with none when the
+    /// last of them has gone. Called only when something is there or was, so a screen without them costs nothing.
+    fn placed(&mut self, _views: &[Placed]) {}
 
     fn pictures(&mut self) -> &mut Pictures;
 

@@ -26,6 +26,7 @@ use crate::device;
 use crate::router::Target;
 
 mod ops;
+mod photos;
 mod queue;
 mod views;
 

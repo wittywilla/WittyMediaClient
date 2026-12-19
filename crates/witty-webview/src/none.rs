@@ -60,7 +60,15 @@ impl WebHost {
 
     pub fn rename(&mut self, _: &str, _: &str) {}
 
-    pub fn open_page(&mut self, _: &str, _: &str, _: &str, _: &str, _: (u8, u8, u8, u8)) -> Result<(), String> {
+    pub fn open_page(
+        &mut self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: (u8, u8, u8, u8),
+        _: Option<std::path::PathBuf>,
+    ) -> Result<(), String> {
         Err("This device can't show a web page.".into())
     }
 }

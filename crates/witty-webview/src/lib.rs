@@ -11,6 +11,8 @@
 //! - [`page`] is the page that holds the frame and relays the bridge's `MessagePort`;
 //! - [`WebHost`] puts it all in a web view that is a child of the app's window.
 
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+mod pads;
 pub mod page;
 pub mod runtime;
 pub mod serve;

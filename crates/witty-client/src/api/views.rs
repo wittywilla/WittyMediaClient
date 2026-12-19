@@ -211,7 +211,11 @@ impl Api {
         item: Option<&str>,
     ) -> Result<Reply, Problem> {
         let json_of = |bytes: &[u8]| -> Result<Value, Problem> {
-            if bytes.is_empty() { Ok(Value::Object(Map::new())) } else { serde_json::from_slice(bytes).map_err(|_| unreadable()) }
+            if bytes.is_empty() {
+                Ok(Value::Object(Map::new()))
+            } else {
+                serde_json::from_slice(bytes).map_err(|_| unreadable())
+            }
         };
         let route = |rest: &str| module_route(module, rest);
         let text = |key: &str| params.get(key).and_then(Value::as_str).unwrap_or_default();
@@ -251,11 +255,16 @@ impl Api {
                 self.signed(module, view, &body, false)
             }
             "storage.get" => {
-                match self.exchange_raw(Request::get(route(&format!("/storage/{}", encode_part(text("key"))))), Bytes::new()) {
+                match self
+                    .exchange_raw(Request::get(route(&format!("/storage/{}", encode_part(text("key"))))), Bytes::new())
+                {
                     Ok(bytes) => {
                         let kept = json_of(&bytes)?;
-                        let value = kept.get("json").and_then(Value::as_str).and_then(|json| serde_json::from_str(json).ok());
-                        Ok(Reply::Json(value.map_or_else(|| serde_json::json!({}), |value| serde_json::json!({"value": value}))))
+                        let value =
+                            kept.get("json").and_then(Value::as_str).and_then(|json| serde_json::from_str(json).ok());
+                        Ok(Reply::Json(
+                            value.map_or_else(|| serde_json::json!({}), |value| serde_json::json!({"value": value})),
+                        ))
                     }
                     Err(failed) if failed.status == 404 => Ok(Reply::Json(serde_json::json!({}))),
                     Err(failed) => Err(problem(failed)),
@@ -271,9 +280,8 @@ impl Api {
                 self.exchange_raw(request, body).map(|_| Reply::Json(serde_json::json!({}))).map_err(problem)
             }
             "storage.remove" => {
-                let request = Request::builder()
-                    .method("DELETE")
-                    .uri(route(&format!("/storage/{}", encode_part(text("key")))));
+                let request =
+                    Request::builder().method("DELETE").uri(route(&format!("/storage/{}", encode_part(text("key")))));
                 self.exchange_raw(request, Bytes::new()).map(|_| Reply::Json(serde_json::json!({}))).map_err(problem)
             }
             "storage.keys" => {
@@ -287,7 +295,8 @@ impl Api {
                     (Request::get(address), Bytes::new())
                 } else {
                     let values = params.get("values").cloned().unwrap_or_else(|| serde_json::json!({}));
-                    let request = Request::builder().method("PUT").uri(address).header("Content-Type", "application/json");
+                    let request =
+                        Request::builder().method("PUT").uri(address).header("Content-Type", "application/json");
                     (request, Bytes::from(serde_json::json!({"values": values}).to_string()))
                 };
                 let bytes = self.exchange_raw(request, body).map_err(problem)?;
@@ -306,7 +315,9 @@ impl Api {
                         .decode(encoded)
                         .map(|data| Reply::Bytes { kind: answer.kind, data })
                         .map_err(|_| unreadable()),
-                    Some(_) => Err(Problem::new(502, "WM3000", "The server answered bytes of a type a view isn't given.")),
+                    Some(_) => {
+                        Err(Problem::new(502, "WM3000", "The server answered bytes of a type a view isn't given."))
+                    }
                     None => Ok(Reply::Json(answer.result)),
                 }
             }

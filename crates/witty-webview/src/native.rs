@@ -18,6 +18,8 @@ use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::http::{Request, Response};
 use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
 
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+use crate::pads::{self, Pads};
 use crate::runtime::{Backend, Event, Files, Open, Runtime, Served, Surface, Waker};
 use crate::serve::{Origins, SHELL_SCHEME, VIEW_SCHEME};
 use crate::session::Control;
@@ -84,6 +86,13 @@ pub struct WebHost {
     origins: Origins,
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     gtk: bool,
+    /// The controllers, read once a page that is a game is open.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    pads: Option<Pads>,
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    pads_tried: bool,
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    pads_due: Option<Instant>,
 }
 
 impl WebHost {
@@ -96,6 +105,12 @@ impl WebHost {
             origins: Origins::here(),
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             gtk: false,
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+            pads: None,
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+            pads_tried: false,
+            #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+            pads_due: None,
         }
     }
 
@@ -235,6 +250,8 @@ impl WebHost {
             }
         }
         let mut all = std::mem::take(&mut self.early);
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        self.tell_pads(now);
         for (key, shown) in &mut self.shown {
             match &mut shown.kind {
                 Kind::View(runtime) => all.extend(runtime.pump(now).into_iter().map(|event| (key.clone(), event))),
@@ -248,6 +265,28 @@ impl WebHost {
         all
     }
 
+    /// Gives the pages that are games what the controllers did, when it is time to look.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    fn tell_pads(&mut self, now: Instant) {
+        let games = self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_)));
+        if !games {
+            self.pads_due = None;
+            return;
+        }
+        if self.pads_due.is_some_and(|due| due > now) {
+            return;
+        }
+        let Some(pads) = &mut self.pads else { return };
+        self.pads_due = Some(now + pads.interval());
+        if let Some(script) = pads.poll() {
+            for shown in self.shown.values().filter(|shown| matches!(shown.kind, Kind::Page(_))) {
+                if let Err(error) = shown.web.evaluate_script(&script) {
+                    log::warn!("A page couldn't be given the controllers: {error}");
+                }
+            }
+        }
+    }
+
     /// When [`WebHost::pump`] has to be called again with nothing else happening.
     pub fn due(&self, now: Instant) -> Option<Instant> {
         let waiting = self
@@ -257,6 +296,16 @@ impl WebHost {
                 Kind::View(runtime) => runtime.due(),
                 Kind::Page(_) => None,
             })
+            .min();
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        let waiting = waiting
+            .into_iter()
+            .chain(
+                self.pads
+                    .as_ref()
+                    .filter(|_| self.shown.values().any(|shown| matches!(shown.kind, Kind::Page(_))))
+                    .map(|_| self.pads_due.unwrap_or(now)),
+            )
             .min();
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.gtk && !self.shown.is_empty() {
@@ -339,6 +388,7 @@ impl WebHost {
         path: &str,
         bearer: &str,
         background: (u8, u8, u8, u8),
+        save_to: Option<std::path::PathBuf>,
     ) -> Result<(), String> {
         let Some(parent) = &self.parent else { return Err("There is no window to show a page in yet.".into()) };
         if !Self::possible(Some(&parent.0)) {
@@ -361,12 +411,18 @@ impl WebHost {
         headers.insert(wry::http::header::AUTHORIZATION, value);
         let url = format!("{origin}/{}", path.trim_start_matches('/'));
         let inside = origin.clone();
+        let from = origin.clone();
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+        if !self.pads_tried {
+            self.pads_tried = true;
+            self.pads = Pads::new();
+        }
         let keys = format!(
             "addEventListener('keydown',function(e){{if(e.key==='Escape'||e.key==='GoBack'||e.key==='BrowserBack'){{window.ipc.postMessage('{nonce}')}}}},true)"
         );
         let builder = WebViewBuilder::new()
             .with_url_and_headers(url, headers)
-            .with_initialization_script(keys)
+            .with_initialization_script(script(keys))
             .with_ipc_handler(move |request| {
                 if request.body() == &nonce && told.send(()).is_ok() {
                     wake();
@@ -385,7 +441,17 @@ impl WebHost {
             })
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_permission_handler(|_| PermissionResponse::Deny)
-            .with_download_started_handler(|_, _| false);
+            // A file the page offers for saving, from the server and no one else, goes to the downloads folder.
+            .with_download_started_handler(move |url, path| {
+                let Some(folder) = save_to.as_deref().filter(|_| url.starts_with(&from)) else { return false };
+                match saved_as(folder, path) {
+                    Some(to) => {
+                        *path = to;
+                        true
+                    }
+                    None => false,
+                }
+            });
         let web = Rc::new(
             builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
         );
@@ -395,6 +461,33 @@ impl WebHost {
         self.early.push((key.to_owned(), Event::Ready));
         Ok(())
     }
+}
+
+/// What goes in a page of the server before the page's own scripts: the keys that mean going back, and where the
+/// system can have controllers, the controllers.
+fn script(keys: String) -> String {
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    return format!("{keys};{}", pads::POLYFILL);
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+    keys
+}
+
+/// Where a file a page offers is put: in the folder, under the name the page gave it, and never over a file that is
+/// there. `None` when it has no name to be kept under.
+fn saved_as(folder: &std::path::Path, offered: &std::path::Path) -> Option<std::path::PathBuf> {
+    let name = offered.file_name()?.to_str()?;
+    if name.is_empty() || name.starts_with('.') {
+        return None;
+    }
+    std::fs::create_dir_all(folder).ok()?;
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) => (stem, format!(".{extension}")),
+        None => (name, String::new()),
+    };
+    (0..1000)
+        .map(|number| if number == 0 { name.to_owned() } else { format!("{stem} ({number}){extension}") })
+        .map(|file| folder.join(file))
+        .find(|path| !path.exists())
 }
 
 /// Answers what the web view asks of `witty-host` (the page) or `witty-view` (the view's files) on the thread that waits

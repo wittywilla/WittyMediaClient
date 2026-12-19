@@ -21,8 +21,12 @@ const SCRIPT: &str = "document.getElementById('hello').textContent='A made-up sh
 
 const BASE: &str = "/api/v2/modules/madeup/";
 
+/// How many made-up photos there are: `photo-1` to `photo-4`, in a library; an album holds the last three.
+pub const PHOTOS: u32 = 4;
+
 pub(crate) fn handles(path: &str) -> bool {
     path == "/api/v2/views"
+        || path.starts_with("/api/v2/items/photo-")
         || path.starts_with(BASE)
         || (path.starts_with("/api/v2/items/") && (path.ends_with("/reader") || path.ends_with("/reader/bridge")))
 }
@@ -47,9 +51,44 @@ fn list() -> Value {
     }]})
 }
 
+/// A made-up photo as the server's `Item`, or none for a number there isn't.
+fn photo(number: u32) -> Option<Value> {
+    (1..=PHOTOS).contains(&number).then(|| {
+        json!({"id": format!("photo-{number}"), "libraryId": "2", "kind": "photo", "title": format!("Made-up photo {number}"),
+            "year": 2020 + number, "overview": "A made-up picture of nothing.", "genres": ["made-up"],
+            "addedAt": "2026-01-01T00:00:00Z", "pictures": {"poster": format!("photo-{number}-picture")}})
+    })
+}
+
+fn photos(request: Request, path: &str) {
+    let rest = path.trim_start_matches("/api/v2/items/photo-");
+    let (number, tail) = rest.split_once('/').unwrap_or((rest, ""));
+    let Some(number) = number.parse::<u32>().ok().filter(|number| photo(*number).is_some()) else {
+        return refuse(request, 404, "No such photo.");
+    };
+    match tail {
+        "" => say(request, 200, &photo(number).unwrap_or_default()),
+        "neighbours" => {
+            let first = if request.url().contains("in=album") { 2 } else { 1 };
+            let mut around = serde_json::Map::new();
+            if number > first {
+                around.insert("previous".into(), photo(number - 1).unwrap_or_default());
+            }
+            if let Some(next) = photo(number + 1) {
+                around.insert("next".into(), next);
+            }
+            say(request, 200, &Value::Object(around))
+        }
+        _ => refuse(request, 404, "Not found."),
+    }
+}
+
 pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     if path == "/api/v2/views" {
         return say(request, 200, &list());
+    }
+    if path.starts_with("/api/v2/items/photo-") {
+        return photos(request, path);
     }
     if let Some(item) = path.strip_prefix("/api/v2/items/").and_then(|rest| rest.strip_suffix("/reader")) {
         if item == BOOK {
@@ -154,10 +193,18 @@ fn views(mut request: Request, rest: &str, state: &State) {
     if tail == "sign" {
         let sent = body(&mut request, state);
         return match sent["kind"].as_str().unwrap_or_default() {
-            "socket" => say(request, 200, &json!({"url": format!("{BASE}live?sig=once"), "expiresAt": "2026-01-01T00:01:00Z"})),
-            "media" => say(request, 200, &json!({"url": format!("{BASE}live?sig=hour"), "expiresAt": "2026-01-01T01:00:00Z"})),
-            "image" => say(request, 200, &json!({"url": "/api/v2/pictures/p1?sig=hour", "expiresAt": "2026-01-01T01:00:00Z"})),
-            "files" => say(request, 200, &json!({"url": format!("{BASE}views/{view}/"), "expiresAt": "2026-01-01T01:00:00Z"})),
+            "socket" => {
+                say(request, 200, &json!({"url": format!("{BASE}live?sig=once"), "expiresAt": "2026-01-01T00:01:00Z"}))
+            }
+            "media" => {
+                say(request, 200, &json!({"url": format!("{BASE}live?sig=hour"), "expiresAt": "2026-01-01T01:00:00Z"}))
+            }
+            "image" => {
+                say(request, 200, &json!({"url": "/api/v2/pictures/p1?sig=hour", "expiresAt": "2026-01-01T01:00:00Z"}))
+            }
+            "files" => {
+                say(request, 200, &json!({"url": format!("{BASE}views/{view}/"), "expiresAt": "2026-01-01T01:00:00Z"}))
+            }
             _ => refuse(request, 400, "Say what to sign."),
         };
     }

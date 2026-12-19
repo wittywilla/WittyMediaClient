@@ -20,6 +20,7 @@ mod languages;
 mod modform;
 mod modview;
 mod ops;
+mod photo;
 mod prefs;
 mod queue;
 mod range;

@@ -31,8 +31,6 @@ pub const BAR: f32 = 56.0;
 
 /// What a page says when it can't be shown here: Apple TV, a window with no web view, and the like.
 pub const NOT_HERE: &str = "This can only be opened on a phone, tablet or computer. Open it there.";
-/// The same, for something that plays.
-pub const NOT_PLAYED_HERE: &str = "That can only be played on an iPhone or iPad.";
 
 /// What is to be opened.
 #[derive(Debug, Clone, PartialEq)]
@@ -78,7 +76,7 @@ pub fn route(to: &str) -> Option<Want> {
 }
 
 /// A number or true or false in a route's query is that; anything else is text.
-fn param(value: &str) -> Value {
+pub fn param(value: &str) -> Value {
     if let Ok(whole) = value.parse::<i64>()
         && whole.to_string() == value
     {
@@ -167,6 +165,8 @@ pub enum Outcome {
 
 /// A view that is being opened or is open.
 struct Live {
+    /// `<module>.<view>`, once the server has said which view it is.
+    id: String,
     title: String,
     keeps_playing: bool,
     ready: bool,
@@ -248,7 +248,7 @@ impl Views {
         self.close(key);
         self.live.insert(
             key.to_owned(),
-            Live { title: String::new(), keeps_playing: false, ready: false, leaving: false },
+            Live { id: want.id(), title: String::new(), keeps_playing: false, ready: false, leaving: false },
         );
         let (tell, waker, key) = (self.tell.clone(), self.waker.clone(), key.to_owned());
         let spawned = std::thread::Builder::new().name("witty-view-open".into()).spawn(move || {
@@ -270,14 +270,50 @@ impl Views {
         path: &str,
         bearer: &str,
         background: (u8, u8, u8, u8),
+        save_to: Option<PathBuf>,
     ) -> Result<(), String> {
         self.close(key);
-        self.host.open_page(key, server, path, bearer, background)?;
+        self.host.open_page(key, server, path, bearer, background, save_to)?;
         self.live.insert(
             key.to_owned(),
-            Live { title: String::new(), keeps_playing: false, ready: true, leaving: false },
+            Live { id: String::new(), title: String::new(), keeps_playing: false, ready: true, leaving: false },
         );
         Ok(())
+    }
+
+    /// Whether a view is open or opening under this name.
+    pub fn has(&self, key: &str) -> bool {
+        self.live.contains_key(key)
+    }
+
+    /// The names of the views that are open, and begin with this.
+    pub fn keys_starting(&self, prefix: &str) -> Vec<String> {
+        self.live.keys().filter(|key| key.starts_with(prefix)).cloned().collect()
+    }
+
+    /// What a view that keeps playing is, as `<module>.<name>`, and what it is called. None for any other.
+    pub fn playing(&self, key: &str) -> Option<(String, String)> {
+        let live = self.live.get(key).filter(|live| live.keeps_playing && live.ready)?;
+        Some((live.id.clone(), live.title.clone()))
+    }
+
+    /// The name an open view is under, by what it is (`<module>.<name>`).
+    pub fn key_of(&self, id: &str) -> Option<String> {
+        self.live.iter().find(|(_, live)| live.id == id).map(|(key, _)| key.clone())
+    }
+
+    /// Stops every view that is this one (`<module>.<name>`): the corner's Close, or another view taking its place.
+    pub fn stop_view(&mut self, id: &str) {
+        let keys: Vec<String> =
+            self.live.iter().filter(|(_, live)| live.id == id).map(|(key, _)| key.clone()).collect();
+        for key in keys {
+            self.close(&key);
+        }
+    }
+
+    /// Keyboard focus into a view, or back to the app.
+    pub fn focus(&mut self, key: &str, into: bool) {
+        self.host.focus(key, into);
     }
 
     /// Where a view goes, in points from the window's top left corner; none hides it.
@@ -346,6 +382,7 @@ impl Views {
             }
             None => (want.module.clone(), want.view.clone(), want.params.clone(), None),
         };
+        let id = format!("{module}.{view}");
         if book.is_none() {
             // A page may not give a view what only the host knows of a book.
             params.remove("item");
@@ -363,10 +400,12 @@ impl Views {
             reader: info.reader || book.is_some(),
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
         };
-        let backend = Arc::new(Server { api: context.api.clone(), module, view, item, operations: info.operations.clone() });
+        let backend =
+            Arc::new(Server { api: context.api.clone(), module, view, item, operations: info.operations.clone() });
         match self.host.open(&key, open, backend) {
             Ok(()) => {
                 if let Some(live) = self.live.get_mut(&key) {
+                    live.id = id;
                     live.title = info.title.clone();
                     live.keeps_playing = info.keeps_playing;
                 }
@@ -494,7 +533,7 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
 }
 
 /// Where a file a view made goes: the person's downloads folder, or the app's own where the system has none.
-fn save_folder(app_folder: Option<&Path>) -> Option<PathBuf> {
+pub fn save_folder(app_folder: Option<&Path>) -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
     let downloads = home.map(|home| home.join("Downloads")).filter(|folder| folder.is_dir());
     downloads.or_else(|| app_folder.map(|folder| folder.join("saved")))
@@ -533,8 +572,30 @@ pub fn page_bounds(viewport: &Viewport) -> Bounds {
     }
 }
 
-/// The bar over a view, with Back and its name, and while it opens, a word in its place.
-pub fn screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, title: &str, opening: bool) -> Scene {
+/// The button of a page of the server that opens it in the system's browser.
+pub const OPEN_BROWSER: &str = "view/browser";
+
+/// Whether this system has a browser to hand a page to. A phone or desktop does; a television shows a code instead.
+pub const CAN_OPEN_BROWSER: bool = cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"));
+
+/// Opens an address in the system's browser.
+pub fn open_in_browser(url: &str) -> Result<(), String> {
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    return open::that_detached(url).map_err(|error| format!("The browser couldn't be opened: {error}"));
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+    Err(format!("This device has no browser to open {url} in."))
+}
+
+/// The bar over a view, with Back and its name, and while it opens, a word in its place. A page of the server has
+/// a button that opens it in the system's browser, where there is one.
+pub fn screen(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    title: &str,
+    opening: bool,
+    browser: bool,
+) -> Scene {
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
     let insets = viewport.insets;
     let size = 18.0_f32;
@@ -560,7 +621,26 @@ pub fn screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ti
     );
     let name = TextStyle::new(size, theme.text).bold();
     let left = button.x + button.w + 16.0;
-    let width = (viewport.size.0 - left - insets.right - 12.0).max(1.0);
+    let mut room = viewport.size.0 - left - insets.right - 12.0;
+    if browser {
+        let words = "Open in browser";
+        let wide = text.measure(words, &TextStyle::new(size, theme.text).bold(), 10_000.0).width + 32.0;
+        let at = Rect::new(viewport.size.0 - insets.right - 12.0 - wide, insets.top + 8.0, wide, BAR - 16.0);
+        let node = scene.push(
+            OPEN_BROWSER,
+            at,
+            None,
+            Paint::Box { fill: Fill::Solid(theme.background), radius: at.h / 2.0, border: Some((1.0, theme.border)) },
+        );
+        node.focus = Some(Focus { order: 2, group: None });
+        node.action = Some(Action::App(OPEN_BROWSER));
+        node.access = Some(Access::new(Role::Button, words));
+        let style = TextStyle::new(size, theme.text).bold().centered();
+        let label = Rect::new(at.x, at.y + (at.h - size * 1.3) / 2.0, at.w, size * 1.3);
+        scene.push("browser/label", label, None, Paint::Text { text: words.into(), style });
+        room -= wide + 12.0;
+    }
+    let width = room.max(1.0);
     let height = text.measure(title, &name, width).height.max(size * 1.3);
     scene
         .push(
@@ -577,6 +657,45 @@ pub fn screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ti
         scene.push("opening", at, None, Paint::Text { text: words.into(), style }).access =
             Some(Access::new(Role::Status, words));
     }
+    scene
+}
+
+/// What a page of the server that can't be shown here says: where it is, as a code to scan with a phone, and where a
+/// browser is to be had, a button that opens it there.
+pub fn handoff(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, url: &str, browser: bool) -> Scene {
+    let mut scene = screen(viewport, theme, text, "Open this on another device", false, browser);
+    let size = if viewport.tv { 26.0_f32 } else { 18.0 };
+    let top = viewport.insets.top + BAR + size;
+    let words = if viewport.tv {
+        "This can't be shown on this screen. Scan the code with your phone to open it there."
+    } else {
+        "This can't be shown here. Open it in your browser, or scan the code with your phone."
+    };
+    let style = TextStyle::new(size, theme.text_secondary).centered().lines(3);
+    let room = (viewport.size.0 - 48.0).min(size * 36.0);
+    let height = text.measure(words, &style, room).height.max(size * 1.3);
+    scene
+        .push(
+            "handoff/words",
+            Rect::new((viewport.size.0 - room) / 2.0, top, room, height),
+            None,
+            Paint::Text { text: words.into(), style },
+        )
+        .access = Some(Access::new(Role::Text, words));
+    let below = top + height + size;
+    let side =
+        (viewport.size.1 - below - viewport.insets.bottom - size).min(viewport.size.0 - 48.0).clamp(64.0, size * 22.0);
+    // A code is dark on light, whatever the look.
+    let card = Rect::new((viewport.size.0 - side) / 2.0, below, side, side);
+    scene.push(
+        "handoff/ground",
+        card,
+        None,
+        Paint::Box { fill: Fill::Solid(witty_scene::Rgba([255, 255, 255, 255])), radius: 8.0, border: None },
+    );
+    let inner = Rect::new(card.x + side * 0.06, card.y + side * 0.06, side * 0.88, side * 0.88);
+    scene.push("handoff/code", inner, None, Paint::Code { text: url.to_owned() }).access =
+        Some(Access::new(Role::Image, format!("A code for {url}")));
     scene
 }
 

@@ -54,6 +54,7 @@ use crate::work::Work;
 
 mod keeping;
 mod modules;
+mod photos;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -142,6 +143,8 @@ enum Done {
     Restarted(pref::Restarted),
     /// What a title can be kept as, asked for by its number.
     Offer(String, Result<Offer, String>),
+    /// A photo, and the two beside it.
+    Photo(String, Result<crate::photo::Shown, String>),
     Saved,
 }
 
@@ -235,6 +238,8 @@ enum Screen {
     Preferences(Box<Preferences>),
     /// A module's own view, or a page of the server's, in the system's web view under a bar.
     Module(Box<modules::Opened>),
+    /// A photo, full screen: its neighbours are a swipe away.
+    Photo(Box<crate::photo::Photo>),
     /// The servers used before and those found on the network, to choose one from.
     Servers(Choosing),
     /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
@@ -501,6 +506,12 @@ pub struct Client {
     /// The web views of modules' own views, and what the one on screen was opened as.
     modules: crate::modview::Views,
     module_open: Option<crate::modview::Want>,
+    /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
+    slot_failed: HashSet<String>,
+    /// The route each view in a slot was opened on, which opening it from the corner goes back to.
+    slot_routes: std::collections::HashMap<String, String>,
+    /// Where the views in slots are in the window now.
+    placed_rects: Vec<(String, Rect)>,
     /// What this device keeps for modules' settings, which the server never gets.
     here: Here,
     /// What this device says about where the app opens and about comfort.
@@ -612,6 +623,9 @@ impl Client {
             tv: false,
             modules: crate::modview::Views::new(waker),
             module_open: None,
+            slot_failed: HashSet::new(),
+            slot_routes: std::collections::HashMap::new(),
+            placed_rects: Vec::new(),
             folder,
             events: None,
             waker: waker.clone(),
@@ -802,25 +816,36 @@ impl Client {
 
     /// Stops the view in the corner, if any, and clears the corner.
     fn stop_corner(&mut self) {
-        Self::stop_view(&mut self.corner, &mut self.views);
+        Self::stop_view(&mut self.corner, &mut self.views, &mut self.modules);
     }
 
-    fn stop_view(corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
-        if let (Some(corner), Some(host)) = (corner.take(), views) {
-            host.stop(&corner.view);
+    fn stop_view(
+        corner: &mut Option<CornerView>,
+        views: &mut Option<Box<dyn ViewHost>>,
+        modules: &mut crate::modview::Views,
+    ) {
+        if let Some(corner) = corner.take() {
+            modules.stop_view(&corner.view);
+            if let Some(host) = views {
+                host.stop(&corner.view);
+            }
         }
     }
 
     /// Takes what the frame says happened to the corner: Close stops its view, and Open or its page coming back leaves
     /// it playing, on its page.
     fn corner_ended(&mut self) {
-        Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+        Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
     }
 
-    fn end_corner(chrome: &mut Option<Chrome>, corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+    fn end_corner(
+        chrome: &mut Option<Chrome>,
+        corner: &mut Option<CornerView>,
+        (views, modules): (&mut Option<Box<dyn ViewHost>>, &mut crate::modview::Views),
+    ) {
         let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
         match end {
-            CornerEnd::Closed => Self::stop_view(corner, views),
+            CornerEnd::Closed => Self::stop_view(corner, views, modules),
             CornerEnd::Opened | CornerEnd::Returned => *corner = None,
         }
     }
@@ -1044,7 +1069,7 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) || self.module_route(to) {
+        if self.keeping_route(to) || self.photo_route(to) || self.module_route(to) {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1509,6 +1534,7 @@ impl Client {
             | Screen::Servers(_)
             | Screen::Downloads(_)
             | Screen::Sizes(_)
+            | Screen::Photo(_)
             | Screen::Module(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
@@ -2579,6 +2605,7 @@ impl Client {
             }
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Offer(item, result) => self.offer_arrived(&item, result),
+            Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Playback(_, Err(problem)) => {
@@ -2673,6 +2700,18 @@ impl App for Client {
         matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
     }
 
+    fn placed(&mut self, views: &[witty_shell::Placed]) {
+        self.modules_placed(views);
+    }
+
+    fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
+        let used = self.photo_drag(dx, dy);
+        if used {
+            ask.refresh();
+        }
+        used
+    }
+
     fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
         let _ = scene;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
@@ -2692,6 +2731,7 @@ impl App for Client {
         self.in_frame = stop.is_some();
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
+            self.modules_focused(self.focus_rect);
         }
         if matches!(self.screen, Screen::Page) {
             if stop.is_none()
@@ -2910,6 +2950,7 @@ impl App for Client {
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
             Screen::Module(_) => self.modules_scene(viewport, text),
+            Screen::Photo(_) => self.photo_scene(viewport, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -2973,12 +3014,14 @@ impl App for Client {
                 }
                 if let Some(chrome) = &mut self.chrome {
                     chrome.paint(&mut scene, before, text);
-                    if let Some(view) = chrome.corner_view() {
+                    let at = chrome.corner_view();
+                    if let Some(view) = at {
                         corner_placeholder(&mut scene, view, &self.theme);
                     }
+                    self.modules_corner(at);
                 }
                 // Its page came on screen: the view plays there again.
-                Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+                Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
                 self.bar_nodes = match &bar {
                     Some(bar) => {
                         let shown = screens::Bar {
@@ -3126,7 +3169,7 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
-            Action::App(name) if self.keeping(name, ask) => {}
+            Action::App(name) if self.keeping(name, ask) || self.photo_act(name) || self.module_act(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
             Action::App(witty_page::OPTIONS) => {
@@ -3301,6 +3344,7 @@ impl App for Client {
                     return false;
                 }
             }
+            _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
                 if !self.typed_in_form(field, Some(&words)) {
@@ -3346,6 +3390,7 @@ impl App for Client {
             | Screen::Settings(_)
             | Screen::Preferences(_)
             | Screen::Sizes(_)
+            | Screen::Photo(_)
             | Screen::Module(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
@@ -3362,6 +3407,9 @@ impl App for Client {
         }
         // A server that was heard, or let go of, changes the list.
         if matches!(self.screen, Screen::Servers(_)) {
+            ask.refresh();
+        }
+        if self.photo_wake(Instant::now()) {
             ask.refresh();
         }
         self.browse();
@@ -3439,6 +3487,7 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.clock_due)
             .chain(self.modules_alarm())
+            .chain(self.photo_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

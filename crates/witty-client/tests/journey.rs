@@ -3090,16 +3090,26 @@ fn a_module_view_says_so_on_a_television() {
 }
 
 #[test]
-fn a_web_page_says_so_where_no_web_view_can_be_had() {
-    // A window with no web view behind it, as these journeys have. A television says it can only be played on a
-    // phone or tablet from Apple; any other window says where it can be opened.
+fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
+    // A window with no web view behind it, as these journeys have: a television has only the code to scan, and a
+    // desktop has the button for its browser as well.
     let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
     tv.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
-    tv.until("the message", |scene| drawn(scene, "That can only be played on an iPhone or iPad."));
+    tv.until("the code", |scene| drawn(scene, "Scan the code with your phone"));
+    let code = tv.scene.nodes.iter().find_map(|node| match &node.paint {
+        Paint::Code { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert!(code.is_some_and(|code| code.ends_with("/web/made-up-game") && code.starts_with("http")));
+    assert!(!tv.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Open in browser")));
+    // Back leaves it.
+    tv.back();
+    tv.until("Home", |scene| on(scene, "home", "/"));
 
     let Some(mut desk) = Person::framed_as_served(DESKTOP, "classic") else { return };
     desk.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
-    desk.until("the message", |scene| drawn(scene, "Open it there"));
+    desk.until("the code", |scene| drawn(scene, "Open it in your browser"));
+    assert!(desk.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Open in browser")));
 }
 
 #[test]
@@ -3107,4 +3117,127 @@ fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
     sam.app.act(Action::Navigate("/view/madeup.shelf".into()), &mut Ask::default());
     sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+}
+
+// The photo viewer.
+
+fn photo_scene(scene: &Scene) -> bool {
+    scene.id == NodeId::of("Photo")
+}
+
+fn showing(scene: &Scene, id: &str) -> bool {
+    scene
+        .nodes
+        .iter()
+        .any(|node| matches!(&node.paint, Paint::Image { url, .. } if url.contains(&format!("photo-{id}-picture"))))
+}
+
+#[test]
+fn a_photo_opens_full_screen_and_the_arrows_go_to_its_neighbours() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| photo_scene(scene) && showing(scene, "2"));
+    // Asked of the server at the size of the screen, and nothing else.
+    assert!(sam.saw("GET /api/v2/items/photo-2/neighbours?in=library"));
+    assert!(drawn(&sam.scene, "Made-up photo 2"));
+    assert!(sam.app.event(Event::Right, &mut Ask::default()));
+    sam.until("the next", |scene| showing(scene, "3"));
+    assert!(sam.app.event(Event::Left, &mut Ask::default()));
+    assert!(sam.app.event(Event::Left, &mut Ask::default()));
+    sam.until("the first", |scene| showing(scene, "1"));
+    // There is none before the first: it says so, and stays.
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Left, &mut ask));
+    sam.look();
+    assert!(showing(&sam.scene, "1"));
+    // Back leaves it for the page it was opened from.
+    sam.back();
+    sam.until("Home", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn an_album_has_its_own_neighbours() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2?in=album");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    assert!(sam.saw("GET /api/v2/items/photo-2/neighbours?in=album"));
+    // The album starts at the second: there is no photo before it, and no "Previous photo" button.
+    assert!(!sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Previous photo")));
+    assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Next photo")));
+}
+
+#[test]
+fn a_photo_zooms_pans_and_fits_and_asks_for_a_sharper_picture_once_zoomed() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    let picture =
+        |sam: &Person| sam.scene.nodes.iter().find(|node| node.id == NodeId::of("photo/picture")).unwrap().rect;
+    let fitted = picture(&sam);
+    assert!(fitted.x >= 0.0 && fitted.right() <= DESKTOP.size.0 + 0.5);
+    sam.press("Zoom in");
+    sam.press("Zoom in");
+    let zoomed = picture(&sam);
+    assert!(zoomed.w > fitted.w * 2.0);
+    // Left and Right pan a picture that is zoomed in, and don't change photo.
+    assert!(sam.app.event(Event::Right, &mut Ask::default()));
+    sam.look();
+    assert!(picture(&sam).x < zoomed.x);
+    assert!(showing(&sam.scene, "2"));
+    sam.press("Fit");
+    assert_eq!(picture(&sam), fitted);
+    // The sharper picture is asked of the server by its size.
+    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("GET /api/v2/pictures/photo-2-picture?")));
+}
+
+#[test]
+fn the_info_panel_says_what_the_server_knows_and_a_slideshow_goes_on_by_itself_to_the_last() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-3");
+    sam.until("the photo", |scene| showing(scene, "3"));
+    sam.press("Info");
+    assert!(drawn(&sam.scene, "A made-up picture of nothing."));
+    sam.press("Hide info");
+    assert!(!drawn(&sam.scene, "A made-up picture of nothing."));
+    // Nothing is due while there is no slideshow.
+    assert!(sam.app.alarm().is_none());
+    sam.press("Slideshow");
+    assert!(sam.app.alarm().is_some());
+    sam.press("Stop slideshow");
+    assert!(sam.app.alarm().is_none());
+}
+
+#[test]
+fn a_photo_can_be_reached_with_the_keys_and_every_button_is_named() {
+    mock_only!();
+    for view in [DESKTOP, VIEW, TV] {
+        let Some(mut sam) = Person::framed_as_served(view, "classic") else { continue };
+        go(&mut sam, "/photo/photo-2");
+        sam.until("the photo", |scene| showing(scene, "2"));
+        sam.settles();
+        for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
+            assert!(node.access.as_ref().is_some_and(|access| !access.label.is_empty()), "{:?}", node.id);
+        }
+        // Left and right from the picture are the neighbours: nothing else takes them.
+        assert_eq!(sam.at(), NodeId::of("photo/picture"));
+        assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Right), None);
+        assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Left), None);
+        assert!(sam.reachable().contains(&sam.focus("Back")));
+    }
+}
+
+#[test]
+fn a_swipe_over_a_picture_that_scrolls_nowhere_is_left_and_right() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    // Zoomed in, the drag pans the picture; fitted, it isn't taken.
+    assert!(!sam.app.dragged(-30.0, 0.0, &mut Ask::default()));
+    sam.press("Zoom in");
+    assert!(sam.app.dragged(-30.0, 0.0, &mut Ask::default()));
 }

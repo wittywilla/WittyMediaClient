@@ -34,6 +34,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 url = "2"
 
+# A page of the server that is a game or a player opens in the person's own browser from a button.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+open = "5"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

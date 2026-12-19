@@ -25,6 +25,8 @@ use crate::{App, Ask, Event, Geometry, Viewport};
 const SLOP: f64 = 10.0;
 /// One notch of a mouse wheel, in points.
 const NOTCH: f32 = 60.0;
+/// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
+const SWIPE: f32 = 48.0;
 /// The height of a TV, in points.
 const TV: f64 = 1080.0;
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
@@ -114,6 +116,7 @@ pub fn run(
         layout: true,
         retry: None,
         frames: 0,
+        had_placed: false,
         asked: None,
         comfort: Comfort::default(),
         voice: String::new(),
@@ -129,6 +132,8 @@ struct Press {
     last: PhysicalPosition<f64>,
     touch: bool,
     scrolling: bool,
+    /// How far the finger went where nothing scrolled or took the drag, in points.
+    loose: (f32, f32),
     /// What it began on.
     on: Option<NodeId>,
 }
@@ -167,6 +172,8 @@ struct Shell {
     /// When to try drawing again, after the window wasn't ready.
     retry: Option<Instant>,
     frames: u64,
+    /// The app was told of views in the window on the last frame.
+    had_placed: bool,
     /// When a key was pressed that hasn't been answered with a frame yet.
     asked: Option<Instant>,
     /// What the person asked of the system.
@@ -519,13 +526,16 @@ impl Shell {
         ((position.x / scale) as f32, (position.y / scale) as f32)
     }
 
-    fn scroll(&mut self, at: PhysicalPosition<f64>, dx: f32, dy: f32) {
+    /// Whether something scrolled.
+    fn scroll(&mut self, at: PhysicalPosition<f64>, dx: f32, dy: f32) -> bool {
         let (x, y) = self.points(at);
-        let Some(scene) = &mut self.scene else { return };
-        if scene.scroll_at(x, y, dx, dy) {
+        let Some(scene) = &mut self.scene else { return false };
+        let moved = scene.scroll_at(x, y, dx, dy);
+        if moved {
             self.layout |= scene.outgrown() | self.app.scrolled(scene);
             self.redraw();
         }
+        moved
     }
 
     /// Notes what the mouse is on, and draws only if that changes how something looks.
@@ -545,7 +555,7 @@ impl Shell {
         }
     }
 
-    fn moved(&mut self, position: PhysicalPosition<f64>, touch: bool) {
+    fn moved(&mut self, position: PhysicalPosition<f64>, touch: bool, event_loop: &dyn ActiveEventLoop) {
         self.pointer = position;
         if !touch {
             self.hover(Some(position));
@@ -558,12 +568,29 @@ impl Shell {
             let (dx, dy) = ((press.last.x - position.x) / scale, (press.last.y - position.y) / scale);
             press.last = position;
             let start = press.start;
-            self.scroll(start, dx as f32, dy as f32);
+            if !self.scroll(start, dx as f32, dy as f32) {
+                // The finger went the other way from what it would have scrolled. The app may take the drag (a
+                // picture that pans); what it doesn't is kept, for a swipe.
+                let mut ask = Ask::default();
+                let used = self.app.dragged(-dx as f32, -dy as f32, &mut ask);
+                self.after(ask, event_loop);
+                if let Some(press) = self.press.as_mut().filter(|_| !used) {
+                    press.loose = (press.loose.0 - dx as f32, press.loose.1 - dy as f32);
+                }
+            }
         }
     }
 
     fn released(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
-        let Some(press) = self.press.take().filter(|press| !press.scrolling) else { return };
+        let Some(press) = self.press.take() else { return };
+        if press.scrolling {
+            // A swipe: far enough along the screen, and more along than up or down.
+            let (along, across) = press.loose;
+            if press.touch && along.abs() > SWIPE && along.abs() > across.abs() * 2.0 {
+                self.tell(if along < 0.0 { Event::Right } else { Event::Left }, event_loop);
+            }
+            return;
+        }
         let (x, y) = self.points(press.start);
         let (end_x, end_y) = self.points(position);
         let Some(scene) = &self.scene else { return };
@@ -630,6 +657,21 @@ impl Shell {
                 let pixels = |points: f32| (points * viewport.scale).ceil() as u32;
                 self.app.showing(url, pixels(rect.w), pixels(rect.h));
             }
+        }
+        let placed: Vec<crate::Placed> = scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::View { slot } if slot.starts_with(witty_scene::NATIVE) => {
+                    let (rect, clip) = scene.on_screen(node);
+                    Some(crate::Placed { slot: slot.clone(), rect, clip })
+                }
+                _ => None,
+            })
+            .collect();
+        if !placed.is_empty() || self.had_placed {
+            self.app.placed(&placed);
+            self.had_placed = !placed.is_empty();
         }
         let Some(drawing) = &mut self.drawing else { return };
         // A field always shows that it's the one being typed in.
@@ -803,7 +845,7 @@ impl ApplicationHandler for Shell {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
                 }
-                self.moved(position, matches!(source, PointerSource::Touch { .. }));
+                self.moved(position, matches!(source, PointerSource::Touch { .. }), event_loop);
             }
             WindowEvent::PointerButton { state, position, primary: true, button, .. } => {
                 let touch = matches!(button, ButtonSource::Touch { .. });
@@ -818,7 +860,14 @@ impl ApplicationHandler for Shell {
                     ElementState::Pressed => {
                         let (x, y) = self.points(position);
                         let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
-                        self.press = Some(Press { start: position, last: position, touch, scrolling: false, on });
+                        self.press = Some(Press {
+                            start: position,
+                            last: position,
+                            touch,
+                            scrolling: false,
+                            loose: (0.0, 0.0),
+                            on,
+                        });
                         self.redraw();
                     }
                     ElementState::Released => {

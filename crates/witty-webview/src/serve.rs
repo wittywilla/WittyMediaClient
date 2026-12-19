@@ -242,11 +242,9 @@ mod tests {
     fn a_reader_may_also_fetch_its_book() {
         let csp = csp(&policy(true));
         assert!(csp.contains("img-src") && csp.contains("https://server.example:8443/api/reader/"));
-        assert!(
-            csp.contains(
-                "connect-src wss://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/reader/;"
-            )
-        );
+        assert!(csp.contains(
+            "connect-src wss://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/reader/;"
+        ));
     }
 
     #[test]
