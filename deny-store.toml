@@ -30,13 +30,21 @@ allow = [
     "BSL-1.0",
     "OFL-1.1",
     "CDLA-Permissive-2.0",
-    "LGPL-2.1",
+    "LGPL-2.1-only",
     "LGPL-2.1-or-later",
-    "LGPL-3.0",
+    "LGPL-3.0-only",
     "LGPL-3.0-or-later",
 ]
 # This repository's own crates are GPL-3.0-only and not published: the app-store permission is the owner's to give.
 private = { ignore = true }
+# The owner's own crates from WittyModule are AGPL-3.0-or-later. The store permission for what the owner wrote is the
+# owner's to give (docs/RUST-REBUILD.md, "Credits"), so these three, and only these, are let through; any other crate under
+# the AGPL or GPL still fails.
+exceptions = [
+    { crate = "witty-screens", allow = ["AGPL-3.0-or-later"] },
+    { crate = "witty-screens-assets", allow = ["AGPL-3.0-or-later"] },
+    { crate = "witty-visualizer-core", allow = ["AGPL-3.0-or-later"] },
+]
 
 [sources]
 unknown-registry = "deny"
