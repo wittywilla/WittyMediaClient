@@ -68,10 +68,6 @@ impl Trusted {
         }
     }
 
-    pub fn pin(&self, id: &str) -> Option<&Pin> {
-        self.pins.get(id)
-    }
-
     /// Looks at a server that said who it is, against what is remembered.
     pub fn check(&self, id: &str, offered: Option<&Offered>) -> Verdict {
         let Some(offered) = offered.filter(|offered| !offered.fingerprint.is_empty()) else {
@@ -158,7 +154,7 @@ mod tests {
         trusted.trust("id", "Den", &first);
         assert_eq!(trusted.check("id", Some(&first)), Verdict::Same);
         assert_eq!(trusted.check("id", Some(&offered("aaaa-bbbb-cccc", ""))), Verdict::Same);
-        let was = trusted.pin("id").unwrap().clone();
+        let was = trusted.pins.get("id").unwrap().clone();
         assert_eq!(trusted.check("id", Some(&offered("1111-2222-3333", ""))), Verdict::Changed { was });
         // Another server is its own.
         assert_eq!(trusted.check("other", Some(&first)), Verdict::New);

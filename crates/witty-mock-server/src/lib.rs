@@ -12,6 +12,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 mod account;
+mod connect;
+pub use connect::{Challenge, DEVICE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
@@ -59,6 +61,8 @@ struct State {
     settings: Mutex<HashMap<(String, String), Value>>,
     /// What the settings screens changed.
     kept: account::Kept,
+    /// What connecting changed.
+    link: connect::Kept,
     /// Whether the recovery code has been used.
     recovery_used: AtomicBool,
     /// Once set, arranging pages answers 501, as a server that can't yet does.
@@ -521,6 +525,57 @@ impl Mock {
         self.state.taken_back.lock().unwrap().push(item.to_owned());
     }
 
+    /// Makes the server show this fingerprint (or none), hold the key made from this seed, and answer a challenge as
+    /// `challenge` says. A different seed is a server with another key.
+    pub fn identity(&self, fingerprint: Option<&str>, seed: u8, challenge: Challenge) {
+        self.state.link.change(|link| link.set_identity(fingerprint, seed, challenge));
+    }
+
+    /// Makes the server say it speaks this version of the API, and whether it has still to be set up.
+    pub fn api_says(&self, api: &str, setup_required: bool) {
+        self.state.link.change(|link| link.set_api(api, setup_required));
+    }
+
+    /// Makes the server's details answer with this status and problem code, until given `None`.
+    pub fn busy(&self, busy: Option<(u16, &str)>) {
+        self.state.link.change(|link| link.set_busy(busy));
+    }
+
+    /// Gives the server a logo: a picture, and the tag that says which version it is. `None` takes it away.
+    pub fn logo(&self, logo: Option<(Vec<u8>, &str)>) {
+        self.state.link.change(|link| link.set_logo(logo));
+    }
+
+    /// Makes the redeem call fail with this status and problem code, until given `None`.
+    pub fn redeem_fails(&self, failure: Option<(u16, &str)>) {
+        self.state.link.change(|link| link.set_redeem_failure(failure));
+    }
+
+    /// Makes approving a device ask for the password again first.
+    pub fn approving_needs_password(&self, needed: bool) {
+        self.state.link.change(|link| link.set_confirm(needed));
+    }
+
+    /// The codes the server was given to sign a device in.
+    pub fn redeemed(&self) -> Vec<String> {
+        self.state.link.redeemed()
+    }
+
+    /// What the server was told of the device that waited: its code, and whether it was approved.
+    pub fn answered(&self) -> Vec<(String, bool)> {
+        self.state.link.answers()
+    }
+
+    /// How many times the logo was asked for.
+    pub fn logo_calls(&self) -> usize {
+        self.state.link.logo_calls()
+    }
+
+    /// How many times the server's details were asked for.
+    pub fn server_calls(&self) -> usize {
+        self.state.link.calls()
+    }
+
     /// Ends the sign-in: every call after this is refused as signed out, and live streams close.
     pub fn revoke(&self) {
         self.state.revoked.store(true, Ordering::Relaxed);
@@ -751,13 +806,11 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             let changed = state.kept.name.lock().unwrap().clone();
             let (name, parts, mark) = changed
                 .unwrap_or_else(|| ("Test server".to_owned(), name_parts(), json!({"kind": "letter", "shown": "T"})));
-            say(
-                request,
-                200,
-                &json!({"product": "WittyMediaServer", "name": name, "nameParts": parts, "mark": mark,
-                    "id": "made-up-server", "api": "2.0.0", "setupRequired": false}),
-            );
+            let (status, details) = state.link.server(&name, parts, mark);
+            let kind = if status == 200 { "application/json" } else { "application/problem+json" };
+            reply(request, status, kind, details.to_string().into_bytes());
         }
+        _ if connect::opens(path) => connect::answer(request, path, state),
         "/api/v2/sessions" => {
             let asked: Value = body(&mut request, state);
             let name = asked["name"].as_str().unwrap_or_default().to_owned();
@@ -828,6 +881,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {
             let mut json = account_json(me);
             if me == NAME && state.kept.two_factor.load(Ordering::Relaxed) {

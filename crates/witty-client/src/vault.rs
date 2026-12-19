@@ -16,24 +16,6 @@ use crate::keep;
 const SERVICE: &str = "WittyMediaClient";
 const FILE: &str = "secret";
 
-/// Where secrets are kept, as a person is told it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Where {
-    /// The system's own store for secrets.
-    System,
-    /// A file in the app's own folder, which no other account can read.
-    Folder,
-}
-
-impl Where {
-    pub fn words(self) -> &'static str {
-        match self {
-            Self::System => "Kept in this device's secure storage.",
-            Self::Folder => "Kept in the app's own folder, which only this account can read.",
-        }
-    }
-}
-
 pub struct Vault {
     folder: PathBuf,
     system: bool,
@@ -42,10 +24,6 @@ pub struct Vault {
 impl Vault {
     pub fn open(folder: &Path) -> Self {
         Self { folder: folder.to_path_buf(), system: uses_system(folder) }
-    }
-
-    pub fn kept_in(&self) -> Where {
-        if self.system { Where::System } else { Where::Folder }
     }
 
     /// The secret kept for a server, if there is one.
@@ -167,7 +145,7 @@ mod tests {
     fn a_secret_is_kept_per_server_and_only_its_owner_reads_it() {
         let folder = std::env::temp_dir().join(format!("witty-vault-test-{}", std::process::id()));
         let vault = Vault::open(&folder);
-        assert_eq!(vault.kept_in(), Where::Folder, "a folder that isn't the app's own never uses the system's store");
+        assert!(!vault.system, "a folder that isn't the app's own never uses the system's store");
         vault.set("http://a", "made-up-secret");
         vault.set("http://b", "another");
         assert_eq!(vault.get("http://a").as_deref(), Some("made-up-secret"));

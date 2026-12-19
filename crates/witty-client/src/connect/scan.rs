@@ -61,13 +61,6 @@ pub fn parse(text: &str) -> Option<Link> {
     }
 }
 
-/// The link a device that shows a code puts in its QR code, for a phone to scan.
-pub fn link(server: &str, code: &str) -> String {
-    let mut url = Url::parse("wms://pair").expect("a fixed address");
-    url.query_pairs_mut().append_pair("v", "1").append_pair("u", server).append_pair("c", code);
-    url.into()
-}
-
 /// A picture from a camera, as the brightness of each pixel, row after row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -136,19 +129,19 @@ mod tests {
 
     #[test]
     fn a_qr_code_in_a_picture_is_read() {
-        let said = link("http://192.168.1.20:9797", "K7MP2Q");
+        let said = "wms://pair?v=1&u=http%3A%2F%2F192.168.1.20%3A8123&c=K7MP2Q".to_owned();
         assert_eq!(read(&picture(&said)).as_deref(), Some(said.as_str()));
         assert_eq!(read(&Frame::new(40, 40, vec![200; 1600]).unwrap()), None);
     }
 
     #[test]
     fn a_link_names_the_server_and_the_code() {
-        let said = link("http://192.168.1.20:9797", "K7MP2Q");
+        let said = "wms://pair?v=1&u=http%3A%2F%2F192.168.1.20%3A8123&c=K7MP2Q".to_owned();
         assert_eq!(
             parse(&said),
-            Some(Link { server: Some("http://192.168.1.20:9797".into()), code: "K7MP2Q".into(), ..Link::default() })
+            Some(Link { server: Some("http://192.168.1.20:8123".into()), code: "K7MP2Q".into(), ..Link::default() })
         );
-        let with_id = "wms://pair?v=1&s=abc&u=http%3A%2F%2F10.0.0.5%3A9797&c=k7mp-2q&k=sealed";
+        let with_id = "wms://pair?v=1&s=abc&u=http%3A%2F%2F10.0.0.5%3A8123&c=k7mp-2q&k=sealed";
         let link = parse(with_id).unwrap();
         assert_eq!(
             (link.id.as_deref(), link.code.as_str(), link.check.as_deref()),
@@ -158,8 +151,8 @@ mod tests {
 
     #[test]
     fn the_approval_pages_address_says_the_same() {
-        let link = parse("http://192.168.1.20:9797/pair?code=k7mp2q").unwrap();
-        assert_eq!((link.server.as_deref(), link.code.as_str()), (Some("http://192.168.1.20:9797"), "K7MP2Q"));
+        let link = parse("http://192.168.1.20:8123/pair?code=k7mp2q").unwrap();
+        assert_eq!((link.server.as_deref(), link.code.as_str()), (Some("http://192.168.1.20:8123"), "K7MP2Q"));
         assert_eq!(
             parse("https://example.com/pair?code=k7mp2q").unwrap().server.as_deref(),
             Some("https://example.com")
@@ -176,7 +169,7 @@ mod tests {
         assert_eq!(parse("javascript://pair?c=1"), None);
         assert_eq!(parse("https://example.com/other?code=123456"), None);
         assert_eq!(parse("wms://pair?v=1&u=http%3A%2F%2Fexample.com&c=123456"), None);
-        assert_eq!(parse("wms://pair?v=1&u=http%3A%2F%2F10.0.0.5%3A9797"), None);
+        assert_eq!(parse("wms://pair?v=1&u=http%3A%2F%2F10.0.0.5%3A8123"), None);
         assert_eq!(parse(&"x".repeat(600)), None);
     }
 

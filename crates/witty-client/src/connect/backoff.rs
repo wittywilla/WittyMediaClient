@@ -30,11 +30,6 @@ impl Backoff {
         self.failures = 0;
     }
 
-    /// How many times in a row it has failed.
-    pub fn failures(&self) -> u32 {
-        self.failures
-    }
-
     fn wait(failures: u32) -> Duration {
         let at = usize::try_from(failures).unwrap_or(usize::MAX).min(WAITS.len() - 1);
         Duration::from_secs(WAITS[at])
@@ -50,7 +45,6 @@ mod tests {
         let mut backoff = Backoff::default();
         let waits: Vec<u64> = (0..9).map(|_| backoff.failed().as_secs()).collect();
         assert_eq!(waits, [3, 6, 12, 25, 50, 100, 300, 300, 300]);
-        assert_eq!(backoff.failures(), 9);
         backoff.reset();
         assert_eq!(backoff.failed().as_secs(), 3);
     }

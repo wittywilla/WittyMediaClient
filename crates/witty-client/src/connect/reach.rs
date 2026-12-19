@@ -244,11 +244,6 @@ fn major(api: &str) -> Option<u32> {
     api.split('.').next()?.trim().parse().ok()
 }
 
-/// How long to wait before asking again, from a `Retry-After` header that gave seconds.
-pub fn wait_for(seconds: u64) -> Duration {
-    Duration::from_secs(seconds.clamp(1, 600))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

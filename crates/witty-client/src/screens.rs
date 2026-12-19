@@ -226,7 +226,12 @@ pub fn connect(
     known: bool,
 ) -> Scene {
     let words = if busy { "Connecting…" } else { "Sign in" };
-    let mut buttons = vec![(CONNECT, words, true, !busy), (PAIR, "Use a code instead", false, !busy)];
+    let mut buttons = vec![
+        (CONNECT, words, true, !busy),
+        (PAIR, "Use a code instead", false, !busy),
+        (reaching::ENTER_CODE, "Enter a code", false, !busy),
+        (reaching::SCAN, "Scan a QR code", false, !busy),
+    ];
     // Servers used before, and those found on the network, are chosen from a list.
     buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
     let page =

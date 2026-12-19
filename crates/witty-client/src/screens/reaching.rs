@@ -24,7 +24,6 @@ pub const APPROVE_CODE: &str = "approve-code";
 pub const APPROVE_FIND: &str = "approve/find";
 pub const APPROVE_YES: &str = "approve/yes";
 pub const APPROVE_NO: &str = "approve/no";
-pub const TRY_ANOTHER: &str = "scan/another";
 
 /// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
 #[derive(Clone, Copy)]
@@ -279,6 +278,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let mut form = form(viewport, theme, text, "Enter", 26.0);
     let size = form.size;
     form.y = start(viewport, size, 0.04);
+    mark(&mut form, theme, &view.brand);
     heading(&mut form, theme, "Enter the code");
     let intro =
         format!("Type the {DIGITS} digits the server or the other device shows. It is tried at {}.", view.whereto);
