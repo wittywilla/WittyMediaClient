@@ -1098,7 +1098,8 @@ fn call(server: &str, method: &str, path: &str, token: Option<&str>, body: Optio
         request = request.header("Authorization", format!("Bearer {token}"));
     }
     let answer = match body {
-        Some(body) => agent.run(request.body(body.to_string()).unwrap()),
+        // A body is JSON and says so: a server refuses a body of no stated type (415).
+        Some(body) => agent.run(request.header("Content-Type", "application/json").body(body.to_string()).unwrap()),
         None => agent.run(request.body(String::new()).unwrap()),
     };
     let mut answer = answer.unwrap_or_else(|error| panic!("{method} {path} got no answer in 15 seconds: {error}"));
