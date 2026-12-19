@@ -529,8 +529,11 @@ mod tests {
         assert_eq!(hello["theme"]["mode"], "dark");
         assert_eq!(hello["theme"]["tokens"]["surfaceRaised"], "#202020");
         assert_eq!(hello["params"], json!({}));
-        // No token anywhere in it.
-        assert!(!hello.to_string().to_lowercase().contains("token"));
+        // No sign-in anywhere in it (the theme's design tokens are not one).
+        let said = hello.to_string().to_lowercase().replace("tokens", "");
+        for word in ["token", "bearer", "secret", "password", "authorization"] {
+            assert!(!said.contains(word), "{word}");
+        }
     }
 
     #[test]
