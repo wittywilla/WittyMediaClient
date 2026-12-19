@@ -38,7 +38,8 @@ runs:
       if: runner.os == 'Windows'
       shell: bash
       run: |
-        MSYSTEM=MINGW64 CHERE_INVOKING=1 MSYS2_PATH_TYPE=inherit \
-          C:/msys64/usr/bin/bash.exe -leo pipefail -c 'cd "$(cygpath -u "$GITHUB_WORKSPACE")" && bash scripts/ffmpeg.sh C:/witty-ffmpeg'
+        script="$(cygpath -u '${{ github.workspace }}')/scripts/ffmpeg.sh"
+        MSYSTEM=MINGW64 MSYS2_PATH_TYPE=inherit \
+          C:/msys64/usr/bin/bash.exe -leo pipefail -c "bash '$script' C:/witty-ffmpeg"
         echo "FFMPEG_DIR=C:/witty-ffmpeg/ffmpeg-min" >> "$GITHUB_ENV"
         echo 'C:\witty-ffmpeg\ffmpeg-min\bin' >> "$GITHUB_PATH"

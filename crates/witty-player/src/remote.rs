@@ -75,7 +75,7 @@ impl Ranged {
     }
 
     /// How long the file is, once the server has said.
-    pub fn len(&self) -> Option<u64> {
+    pub fn size(&self) -> Option<u64> {
         self.len
     }
 

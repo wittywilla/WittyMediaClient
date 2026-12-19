@@ -145,10 +145,10 @@ impl Engine for Wmp {
         let (picture, three_d) = (self.picture, self.three_d);
         let frame = self.player.frame()?;
         let placement = placement(picture, three_d, frame.width as f32 / frame.height.max(1) as f32);
-        let planes = |planes: &'_ witty_player::Planes| {
+        fn planes(planes: &witty_player::Planes) -> Planes<'_> {
             let witty_player::Planes { y, y_stride, uv, uv_stride } = planes;
             Planes { y, y_stride: *y_stride, uv, uv_stride: *uv_stride }
-        };
+        }
         Some(Video {
             width: frame.width,
             height: frame.height,

@@ -89,7 +89,7 @@ fn a_file_reads_and_seeks_by_ranges() {
     let mut start = [0; 4];
     file.read_exact(&mut start).unwrap();
     assert_eq!(start, whole[..4]);
-    assert_eq!(file.len(), Some(whole.len() as u64));
+    assert_eq!(file.size(), Some(whole.len() as u64));
 
     // Far on: a new request from there.
     let asked = server.asked.load(Ordering::Relaxed);
