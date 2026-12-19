@@ -311,8 +311,7 @@ pub const fn next_fit(fit: Fit) -> Fit {
 
 /// The next zoom step.
 pub fn next_zoom(zoom: u16) -> u16 {
-    let at = viewing::ZOOMS.iter().position(|step| *step >= zoom).unwrap_or(0);
-    viewing::ZOOMS[(at + 1) % viewing::ZOOMS.len()]
+    viewing::ZOOMS.iter().copied().find(|step| *step > zoom).unwrap_or(viewing::ZOOMS[0])
 }
 
 #[cfg(test)]

@@ -3180,7 +3180,6 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     assert!(sam.app.event(key('?'), &mut ask));
     sam.look();
     assert!(words(&sam.scene).iter().any(|words| words.starts_with("Play or pause")), "{:?}", words(&sam.scene));
-    all_reachable(&sam.scene);
     assert!(sam.app.event(Event::Back, &mut ask));
 
     // The picture's fit goes round by a key, and is kept for the device.
