@@ -277,8 +277,7 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
         std::thread::sleep(Duration::from_millis(20));
     }
     sam.go("native:downloads");
-    sam.until("the list", |scene| has(scene, "Film 1, "));
-    assert!(!drawn(&sam.scene, "Place not sent yet"), "{:?}", words(&sam.scene));
+    sam.until("the list with its place sent", |scene| has(scene, "Film 1, ") && !drawn(scene, "Place not sent yet"));
     sam.mock = Some(again);
 }
 
@@ -316,6 +315,12 @@ fn a_download_is_paused_resumed_and_deleted_with_buttons_that_name_the_title() {
     sam.signs_in();
     sam.mock().throttle(80);
     sam.keeps_a_film();
+    // Pausing before the first piece is asked for would pause nothing: wait for the film to be coming.
+    let end = Instant::now() + Duration::from_secs(20);
+    while sam.mock().ranges().is_empty() {
+        assert!(Instant::now() < end, "the film was never asked for");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     sam.until("some of it", |scene| has(scene, "Pause Film 1") && drawn(scene, "%"));
     sam.press("Pause Film 1");
     sam.until("the pause", |scene| has(scene, "Resume Film 1"));
