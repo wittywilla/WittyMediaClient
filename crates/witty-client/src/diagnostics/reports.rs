@@ -105,12 +105,6 @@ pub fn ready() -> bool {
     inner.on && inner.api.is_some()
 }
 
-/// How many were sent so far, and how many were dropped.
-pub fn counts() -> (u32, u32) {
-    let inner = lock();
-    (inner.sent, inner.dropped)
-}
-
 /// An error the app logged.
 pub fn note_error(target: &str, message: &str) {
     send(Event {

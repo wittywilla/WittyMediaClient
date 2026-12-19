@@ -62,7 +62,7 @@ pub fn list(app: &Path) -> Vec<Crash> {
             Some(Crash { id, when_ms, what, sent })
         })
         .collect();
-    found.sort_by(|a, b| b.when_ms.cmp(&a.when_ms));
+    found.sort_by_key(|crash| std::cmp::Reverse(crash.when_ms));
     found
 }
 
