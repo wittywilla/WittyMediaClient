@@ -115,7 +115,8 @@ pub fn start(folder: PathBuf) {
 fn attach(folder: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let name = format!("witty-client-crash-{}", std::process::id());
-    let socket = if cfg!(target_os = "linux") { name } else { std::env::temp_dir().join(name).to_string_lossy().into_owned() };
+    let socket =
+        if cfg!(target_os = "linux") { name } else { std::env::temp_dir().join(name).to_string_lossy().into_owned() };
     let mut helper = std::process::Command::new(exe)
         .arg(FLAG)
         .arg(&socket)

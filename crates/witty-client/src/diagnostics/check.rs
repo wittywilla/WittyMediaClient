@@ -173,7 +173,8 @@ enum Ended {
 pub fn connection_check(server: &str, sign_in: Option<(&str, &Secret)>, mut tick: impl FnMut(&Report)) -> Report {
     let mut report = Report::new(server);
     log::info!(target: "witty_client::connecting", "Connection check begins for {server}");
-    let parsed = Url::parse(server).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some());
+    let parsed =
+        Url::parse(server).ok().filter(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some());
     let mut addresses: Vec<SocketAddr> = Vec::new();
     let mut reached: Option<SocketAddr> = None;
     let mut api = Api::new(server.to_owned());
@@ -256,7 +257,9 @@ fn lookup(url: &Url, found: &mut Vec<SocketAddr>) -> Ended {
     let asked = host.clone();
     std::thread::spawn(move || {
         let _ = send.send(
-            (asked.trim_start_matches('[').trim_end_matches(']'), port).to_socket_addrs().map(Iterator::collect::<Vec<_>>),
+            (asked.trim_start_matches('[').trim_end_matches(']'), port)
+                .to_socket_addrs()
+                .map(Iterator::collect::<Vec<_>>),
         );
     });
     match receive.recv_timeout(LOOKUP) {
@@ -311,13 +314,17 @@ fn secure(host: &str, address: SocketAddr) -> Ended {
     let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
     #[expect(deprecated, reason = "the replacement needs CMake for every target")]
     let provider = rustls::crypto::ring::default_provider();
-    let Ok(builder) = rustls::ClientConfig::builder_with_provider(Arc::new(provider)).with_safe_default_protocol_versions()
+    let Ok(builder) =
+        rustls::ClientConfig::builder_with_provider(Arc::new(provider)).with_safe_default_protocol_versions()
     else {
         return Ended::Failed("This app can't make secure connections.".into(), "Update the app.".into());
     };
     let config = builder.with_root_certificates(roots).with_no_client_auth();
     let Ok(name) = ServerName::try_from(host.trim_start_matches('[').trim_end_matches(']').to_owned()) else {
-        return Ended::Failed("The server's name can't be used for a secure connection.".into(), "Check the address.".into());
+        return Ended::Failed(
+            "The server's name can't be used for a secure connection.".into(),
+            "Check the address.".into(),
+        );
     };
     let attempt = || -> std::io::Result<String> {
         let mut socket = TcpStream::connect_timeout(&address, REACH)?;
@@ -332,7 +339,10 @@ fn secure(host: &str, address: SocketAddr) -> Ended {
     match attempt() {
         Ok(version) => Ended::Passed(format!("The server's certificate is trusted ({version})")),
         Err(error) => {
-            let said = error.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>()).map(|inner| format!("{inner:?}"));
+            let said = error
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+                .map(|inner| format!("{inner:?}"));
             let said = said.unwrap_or_default();
             let (reason, next) = if said.contains("Expired") {
                 ("The server's certificate has run out.", "Renew the certificate on the server.")
@@ -347,7 +357,10 @@ fn secure(host: &str, address: SocketAddr) -> Ended {
                     "Use the name the certificate was made for.",
                 )
             } else if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
-                ("The server didn't finish the secure handshake in time.", "Try again; if it keeps happening, check the server.")
+                (
+                    "The server didn't finish the secure handshake in time.",
+                    "Try again; if it keeps happening, check the server.",
+                )
             } else {
                 ("The secure connection couldn't be made.", "Check that this address is meant to be https.")
             };
@@ -369,22 +382,21 @@ fn about(api: &Api) -> Ended {
 fn signed_in(api: &mut Api) -> Ended {
     match api.me() {
         Ok(()) => Ended::Passed(format!("Signed in as {}", api.name().unwrap_or("this account"))),
-        Err(words) => {
-            Ended::Failed(words, "Sign in again. If that fails, ask whoever runs the server whether the account still exists.".into())
-        }
+        Err(words) => Ended::Failed(
+            words,
+            "Sign in again. If that fails, ask whoever runs the server whether the account still exists.".into(),
+        ),
     }
 }
 
 fn live(api: &Api) -> Ended {
     match api.events(None) {
         Stream::Open(_) => Ended::Passed("The server accepted the live connection".into()),
-        Stream::SignedOut => Ended::Failed(
-            "The server says the sign-in is over.".into(),
-            "Sign in again.".into(),
-        ),
+        Stream::SignedOut => Ended::Failed("The server says the sign-in is over.".into(), "Sign in again.".into()),
         Stream::Failed(why) => Ended::Failed(
             format!("The live connection failed: {why}."),
-            "Pages still work, but they won't update by themselves. Check for a proxy that cuts long connections.".into(),
+            "Pages still work, but they won't update by themselves. Check for a proxy that cuts long connections."
+                .into(),
         ),
     }
 }

@@ -128,7 +128,14 @@ pub fn send_text(kind: &'static str, level: &'static str, message: &str, stack: 
     if !ready() {
         return false;
     }
-    send(Event { level, kind, message: clean(message, MESSAGE), stack: clean(stack, STACK), count: 1, when_ms: now_ms() });
+    send(Event {
+        level,
+        kind,
+        message: clean(message, MESSAGE),
+        stack: clean(stack, STACK),
+        count: 1,
+        when_ms: now_ms(),
+    });
     true
 }
 

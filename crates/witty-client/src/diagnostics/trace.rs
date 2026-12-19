@@ -31,9 +31,10 @@ static GUARD: Mutex<Option<WorkerGuard>> = Mutex::new(None);
 
 /// What is logged: `RUST_LOG` when it is set and makes sense.
 fn filter() -> Targets {
-    std::env::var("RUST_LOG").ok().and_then(|said| Targets::from_str(&said).ok()).unwrap_or_else(|| {
-        Targets::from_str(USUAL).unwrap_or_else(|_| Targets::new().with_default(LevelFilter::WARN))
-    })
+    std::env::var("RUST_LOG")
+        .ok()
+        .and_then(|said| Targets::from_str(&said).ok())
+        .unwrap_or_else(|| Targets::from_str(USUAL).unwrap_or_else(|_| Targets::new().with_default(LevelFilter::WARN)))
 }
 
 /// Writes each line of the log once it is whole: without its secrets, and only so many a minute.
@@ -120,15 +121,13 @@ pub fn init(folder: Option<&Path>) {
     let file = folder.map(|folder| {
         let (out, guard) = tracing_appender::non_blocking(Rotating::new(logfile::folder_of(folder), logfile::MOST));
         *GUARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(guard);
-        fmt::layer()
-            .with_writer(Lines { out, pace: Pace::new(LINES_A_MINUTE) })
-            .with_ansi(false)
-            .with_filter(filter())
+        fmt::layer().with_writer(Lines { out, pace: Pace::new(LINES_A_MINUTE) }).with_ansi(false).with_filter(filter())
     });
     let errors = Errors.with_filter(Targets::new().with_default(LevelFilter::ERROR));
     let registry = tracing_subscriber::registry().with(file).with(errors);
     #[cfg(target_os = "android")]
-    let registry = registry.with(tracing_android::layer("WittyMediaClient").ok().map(|layer| layer.with_filter(filter())));
+    let registry =
+        registry.with(tracing_android::layer("WittyMediaClient").ok().map(|layer| layer.with_filter(filter())));
     #[cfg(not(target_os = "android"))]
     let registry = registry.with(fmt::layer().with_writer(std::io::stderr).with_filter(filter()));
     // `log`'s lines come in through the same subscriber. A second start finds one is already there, which is all right.

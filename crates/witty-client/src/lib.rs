@@ -34,14 +34,14 @@ mod work;
 
 pub use app::Client;
 pub use corner::{CornerView, ViewHost};
+/// What the app asks of the system (the clipboard, the share sheet), which a test replaces to hear it and not do it.
+#[doc(hidden)]
+pub use diagnostics::{Outside, outside::replace as replace_outside};
 #[doc(hidden)]
 pub use discover::Rules as FindRules;
 #[cfg(not(target_vendor = "apple"))]
 #[doc(hidden)]
 pub use discover::announcement;
-/// What the app asks of the system (the clipboard, the share sheet), which a test replaces to hear it and not do it.
-#[doc(hidden)]
-pub use diagnostics::{Outside, outside::replace as replace_outside};
 
 const TITLE: &str = "WittyMediaClient";
 

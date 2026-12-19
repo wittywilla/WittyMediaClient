@@ -53,7 +53,14 @@ fn reports_words(cx: &Cx<'_>) -> &'static str {
     }
 }
 
-pub fn items(page: &Page, cx: &Cx<'_>, lines: &[String], connecting_only: bool, check: Option<&Report>, crash: Option<&str>) -> Vec<Item> {
+pub fn items(
+    page: &Page,
+    cx: &Cx<'_>,
+    lines: &[String],
+    connecting_only: bool,
+    check: Option<&Report>,
+    crash: Option<&str>,
+) -> Vec<Item> {
     match page {
         Page::Home => home(cx),
         Page::Log => log(cx, lines, connecting_only),
@@ -67,12 +74,15 @@ pub fn items(page: &Page, cx: &Cx<'_>, lines: &[String], connecting_only: bool, 
 
 fn home(cx: &Cx<'_>) -> Vec<Item> {
     let waiting = cx.crashes.iter().filter(|crash| !crash.sent).count();
-    let mut items = vec![
-        Item::Text(
-            format!("WittyMediaClient {} on {} {}.", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH),
-            Tone::Quiet,
+    let mut items = vec![Item::Text(
+        format!(
+            "WittyMediaClient {} on {} {}.",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
         ),
-    ];
+        Tone::Quiet,
+    )];
     if waiting > 0 {
         items.push(Item::Text(
             "The app stopped unexpectedly last time. Its report is under Crash reports.".into(),
@@ -116,7 +126,10 @@ fn log(cx: &Cx<'_>, lines: &[String], connecting_only: bool) -> Vec<Item> {
     )];
     let mut chips = vec![
         chip("Read it again", Do::Refresh),
-        chip(if connecting_only { "Show everything" } else { "Show only connecting" }, Do::Connecting(!connecting_only)),
+        chip(
+            if connecting_only { "Show everything" } else { "Show only connecting" },
+            Do::Connecting(!connecting_only),
+        ),
     ];
     chips.extend(outlets(cx, &What::Log));
     if cx.can_folder && cx.has_folder {
@@ -125,13 +138,21 @@ fn log(cx: &Cx<'_>, lines: &[String], connecting_only: bool) -> Vec<Item> {
     items.push(Item::Chips(chips));
     if cx.signed_in {
         let on = cx.choices.send_reports == Some(true);
-        let send = if on { chip("Send to the server", Do::SendLog) } else { chip("Send to the server…", Do::Show(Page::Reports)) };
+        let send = if on {
+            chip("Send to the server", Do::SendLog)
+        } else {
+            chip("Send to the server…", Do::Show(Page::Reports))
+        };
         items.push(Item::Chips(vec![send]));
     }
     if lines.is_empty() {
         items.push(Item::Text(
-            if connecting_only { "Nothing has been logged about connecting yet." } else { "Nothing has been logged yet." }
-                .into(),
+            if connecting_only {
+                "Nothing has been logged about connecting yet."
+            } else {
+                "Nothing has been logged yet."
+            }
+            .into(),
             Tone::Plain,
         ));
     }
@@ -141,7 +162,8 @@ fn log(cx: &Cx<'_>, lines: &[String], connecting_only: bool) -> Vec<Item> {
 
 fn check_page(cx: &Cx<'_>, check: Option<&Report>) -> Vec<Item> {
     let mut items = vec![Item::Text(
-        "Follows the way from this device to the server, one step at a time, and says where it stops and what to try.".into(),
+        "Follows the way from this device to the server, one step at a time, and says where it stops and what to try."
+            .into(),
         Tone::Quiet,
     )];
     let Some(report) = check else {
@@ -150,7 +172,13 @@ fn check_page(cx: &Cx<'_>, check: Option<&Report>) -> Vec<Item> {
     };
     items.push(Item::Text(
         report.verdict(),
-        if report.failed().is_some() { Tone::Bad } else if report.done { Tone::Good } else { Tone::Quiet },
+        if report.failed().is_some() {
+            Tone::Bad
+        } else if report.done {
+            Tone::Good
+        } else {
+            Tone::Quiet
+        },
     ));
     for (number, step) in report.steps.iter().enumerate() {
         let tone = match step.state {
@@ -159,9 +187,13 @@ fn check_page(cx: &Cx<'_>, check: Option<&Report>) -> Vec<Item> {
             StepState::Waiting | StepState::Skipped => Tone::Quiet,
             StepState::Now => Tone::Plain,
         };
-        let took = step.took_ms.filter(|_| step.state != StepState::Now).map(|ms| format!(" ({ms} ms)")).unwrap_or_default();
+        let took =
+            step.took_ms.filter(|_| step.state != StepState::Now).map(|ms| format!(" ({ms} ms)")).unwrap_or_default();
         let found = if step.found.is_empty() { String::new() } else { format!(". {}", step.found) };
-        items.push(Item::Text(format!("{}. {}: {}{took}{found}", number + 1, step.id.words(), step.state.words()), tone));
+        items.push(Item::Text(
+            format!("{}. {}: {}{took}{found}", number + 1, step.id.words(), step.state.words()),
+            tone,
+        ));
         if let Some((reason, next)) = &step.why {
             items.push(Item::Text(format!("What went wrong: {reason}"), Tone::Bad));
             items.push(Item::Text(format!("What to try: {next}"), Tone::Plain));

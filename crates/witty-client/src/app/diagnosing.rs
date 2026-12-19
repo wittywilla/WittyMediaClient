@@ -56,7 +56,10 @@ impl Client {
             "native:connection-check" => DiagPage::Check,
             _ => return false,
         };
-        if !matches!(self.screen, Screen::Connect { .. } | Screen::Page | Screen::Diagnostics(_) | Screen::Preferences(_)) {
+        if !matches!(
+            self.screen,
+            Screen::Connect { .. } | Screen::Page | Screen::Diagnostics(_) | Screen::Preferences(_)
+        ) {
             return true;
         }
         self.open_diagnostics(page);
@@ -90,7 +93,8 @@ impl Client {
             looking.view.say("There's no server address to check yet. Type one on the connect screen first.", true);
             return;
         };
-        looking.view.check = Some(diagnostics::check::spawn(server, sign_in, self.waker.clone(), self.diag.ticks.clone()));
+        looking.view.check =
+            Some(diagnostics::check::spawn(server, sign_in, self.waker.clone(), self.diag.ticks.clone()));
         looking.view.check_seen = self.diag.ticks.load(Ordering::Relaxed);
         looking.view.note = None;
     }
@@ -110,8 +114,16 @@ impl Client {
             crashes: &found,
             has_folder: self.folder.is_some(),
         };
-        let report = view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
-        let items = pages::items(&view.page, &cx, &view.lines, view.connecting_only, report.as_ref(), view.crash_text.as_deref());
+        let report =
+            view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
+        let items = pages::items(
+            &view.page,
+            &cx,
+            &view.lines,
+            view.connecting_only,
+            report.as_ref(),
+            view.crash_text.as_deref(),
+        );
         Some(items)
     }
 
@@ -184,7 +196,10 @@ impl Client {
                 if on {
                     self.send_waiting_crashes();
                 }
-                Some((if on { "Error reports are on." } else { "Error reports are off. Nothing is sent." }.to_owned(), false))
+                Some((
+                    if on { "Error reports are on." } else { "Error reports are off. Nothing is sent." }.to_owned(),
+                    false,
+                ))
             }
             Do::SendLog => Some(self.diag_send_log()),
             Do::SendCrash(id) => Some(self.diag_send_crash(&id)),
@@ -257,7 +272,8 @@ impl Client {
         }
         let Some(folder) = &self.folder else { return ("This device has nowhere to save it.".into(), true) };
         let folder = diagnostics::exports(folder);
-        let saved = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(format!("{title}.txt")), &text));
+        let saved =
+            std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(format!("{title}.txt")), &text));
         match saved {
             Ok(()) => {
                 let _ = outside.show_folder(&folder);
@@ -372,7 +388,9 @@ impl Client {
             names: &self.page_theme,
             deeper: true,
         };
-        screens::own(&viewport.comfort, &self.theme, text, |theme, text| settings_screens::page(viewport, theme, text, &show))
+        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+            settings_screens::page(viewport, theme, text, &show)
+        })
     }
 
     /// Whether a check is still going.

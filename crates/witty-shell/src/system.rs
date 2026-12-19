@@ -56,9 +56,7 @@ mod platform {
     use jni::{JNIEnv, JavaVM};
 
     /// Runs something against the activity, on this thread attached to the JVM.
-    fn with_activity(
-        work: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>,
-    ) -> Result<(), String> {
+    fn with_activity(work: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>) -> Result<(), String> {
         let context = ndk_context::android_context();
         // SAFETY: the pointers are the JVM and the activity that the activity glue gave to `ndk_context`.
         let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(|error| error.to_string())?;

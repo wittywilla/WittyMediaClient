@@ -168,7 +168,8 @@ fn key_run(rest: &str) -> Option<usize> {
 /// `rest` was used, `None` when nothing was to go.
 fn userinfo(rest: &str, out: &mut String) -> Option<usize> {
     let body = &rest[3..];
-    let end = body.find(|letter: char| matches!(letter, '/' | '?' | '#') || letter.is_whitespace()).unwrap_or(body.len());
+    let end =
+        body.find(|letter: char| matches!(letter, '/' | '?' | '#') || letter.is_whitespace()).unwrap_or(body.len());
     let at = body[..end].rfind('@')?;
     out.push_str("://");
     out.push_str(HIDDEN);
@@ -200,7 +201,10 @@ mod tests {
 
     #[test]
     fn a_password_next_to_its_name_goes_in_any_of_the_ways_it_is_written() {
-        assert_eq!(redact(r#"{"name":"sam","password":"hunter2","x":1}"#), r#"{"name":"sam","password":"hidden","x":1}"#);
+        assert_eq!(
+            redact(r#"{"name":"sam","password":"hunter2","x":1}"#),
+            r#"{"name":"sam","password":"hidden","x":1}"#
+        );
         assert_eq!(redact("password=hunter2 pin: 4321"), "password=hidden pin: hidden");
         assert_eq!(redact("token = abc"), "token = hidden");
     }
@@ -216,7 +220,10 @@ mod tests {
         let key = "9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c";
         assert_eq!(redact(&format!("the key was {key}!")), "the key was hidden!");
         assert_eq!(redact("monkey=banana and stone: cold"), "monkey=banana and stone: cold");
-        assert_eq!(redact("ExtremelyLongFunctionNameWithoutAnyDigitsAtAll is fine"), "ExtremelyLongFunctionNameWithoutAnyDigitsAtAll is fine");
+        assert_eq!(
+            redact("ExtremelyLongFunctionNameWithoutAnyDigitsAtAll is fine"),
+            "ExtremelyLongFunctionNameWithoutAnyDigitsAtAll is fine"
+        );
         assert_eq!(redact("No answer from the server: timed out"), "No answer from the server: timed out");
     }
 

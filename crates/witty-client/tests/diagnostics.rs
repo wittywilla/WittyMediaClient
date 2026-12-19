@@ -94,8 +94,11 @@ impl Person {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         static ONCE: Once = Once::new();
         ONCE.call_once(|| witty_client::replace_outside(&LISTENER));
-        let folder = std::env::temp_dir()
-            .join(format!("witty-diagnostics-journey-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed)));
+        let folder = std::env::temp_dir().join(format!(
+            "witty-diagnostics-journey-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&folder);
         let mock = Mock::start("127.0.0.1:0", None).unwrap();
         let (wake, woken) = channel();
@@ -170,7 +173,11 @@ impl Person {
     fn until_sent(&self, needle: &str) -> String {
         let end = Instant::now() + Duration::from_secs(15);
         loop {
-            if let Some(found) = self.mock.sent().into_iter().find(|sent| sent.starts_with("POST /api/logs/client") && sent.contains(needle))
+            if let Some(found) = self
+                .mock
+                .sent()
+                .into_iter()
+                .find(|sent| sent.starts_with("POST /api/logs/client") && sent.contains(needle))
             {
                 return found;
             }
@@ -234,7 +241,10 @@ fn the_connection_check_follows_every_step_to_the_server_and_its_report_is_copie
     sam.press("Copy");
     let heard = LISTENER.said();
     let report = heard.iter().rev().find(|said| said.contains("connection check")).expect("the report was copied");
-    assert!(report.contains("Every step that could be checked passed.") && report.contains(&sam.mock.url()), "{report}");
+    assert!(
+        report.contains("Every step that could be checked passed.") && report.contains(&sam.mock.url()),
+        "{report}"
+    );
     assert!(!report.contains("Bearer"), "{report}");
     // The steps are in the log too, as the connecting log.
     sam.press("Try again");

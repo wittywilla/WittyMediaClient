@@ -24,8 +24,8 @@ pub mod view;
 
 pub use check::{Report, Step, StepState, connection_check};
 pub use outside::Outside;
-pub use view::View;
 pub use trace::{flush, init};
+pub use view::View;
 
 /// The lines of the log the screen shows.
 pub const SHOWN_LINES: usize = 200;
@@ -54,7 +54,10 @@ const CHOICES: &str = "diagnostics.json";
 impl Choices {
     pub fn load(folder: Option<&Path>) -> Self {
         let Some(folder) = folder else { return Self::default() };
-        std::fs::read(folder.join(CHOICES)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+        std::fs::read(folder.join(CHOICES))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self, folder: Option<&Path>) {
@@ -145,9 +148,12 @@ pub fn facts() -> Vec<String> {
 /// The words someone gives to a person who is helping: the facts, and the last lines of the log, secrets out.
 pub fn info(folder: Option<&Path>) -> String {
     let mut text = facts();
-    text.push(format!("Logs: {}", folder.map_or("not kept on this device".to_owned(), |folder| {
-        logfile::folder_of(folder).display().to_string()
-    })));
+    text.push(format!(
+        "Logs: {}",
+        folder.map_or("not kept on this device".to_owned(), |folder| {
+            logfile::folder_of(folder).display().to_string()
+        })
+    ));
     text.push("No keys or tokens are in this.".to_owned());
     text.push(String::new());
     text.push("The last lines of this app's log, newest last:".to_owned());

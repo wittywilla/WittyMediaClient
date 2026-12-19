@@ -111,10 +111,7 @@ pub fn write(app: &Path, what: &str, detail: &str) -> Option<PathBuf> {
     let folder = folder_of(app);
     fs::create_dir_all(&folder).ok()?;
     let when = now_ms();
-    let mut lines = vec![
-        "WittyMediaClient crash report".to_owned(),
-        format!("When: {} ({})", clock(when), iso(when)),
-    ];
+    let mut lines = vec!["WittyMediaClient crash report".to_owned(), format!("When: {} ({})", clock(when), iso(when))];
     lines.extend(facts());
     lines.push(format!("What: {what}"));
     lines.push(String::new());
