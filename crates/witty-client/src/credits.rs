@@ -35,10 +35,6 @@ impl Credits {
         self.order.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.order.is_empty()
-    }
-
     pub fn entry(&self, at: usize) -> Option<&Entry> {
         self.bundle.entries.get(at)
     }
@@ -191,7 +187,7 @@ mod tests {
     #[test]
     fn the_embedded_bundle_has_the_app_itself_to_credit() {
         let credits = Credits::open().expect("the build embedded it");
-        assert!(!credits.is_empty());
+        assert!(credits.len() > 100);
         // The drawing stack is in every target.
         let wgpu = credits.search("wgpu");
         assert!(!wgpu.is_empty());
