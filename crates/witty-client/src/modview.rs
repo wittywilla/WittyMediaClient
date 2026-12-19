@@ -25,10 +25,6 @@ use crate::api::{Api, ReaderOpen, ViewInfo};
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
-/// The view that goes on in the corner.
-pub const CORNER: &str = "corner";
-/// A view in a slot of a page is named by this and its place.
-pub const SLOT: &str = "slot/";
 
 /// How tall the bar over a view is, in points: Back, and what the view is called.
 pub const BAR: f32 = 56.0;
@@ -240,18 +236,9 @@ impl Views {
         self.host.available()
     }
 
-    pub fn is_open(&self, key: &str) -> bool {
-        self.live.contains_key(key)
-    }
-
     /// Whether anything is open or being opened.
     pub fn any(&self) -> bool {
         !self.live.is_empty()
-    }
-
-    /// The names of the views that are open or being opened, with this prefix.
-    pub fn keys(&self, prefix: &str) -> Vec<String> {
-        self.live.keys().filter(|key| key.starts_with(prefix)).cloned().collect()
     }
 
     /// Opens a view under a name. Asks the server which view it is and what it may load, on a thread of its own, and
@@ -303,11 +290,6 @@ impl Views {
         self.host.close(key);
     }
 
-    pub fn close_all(&mut self) {
-        self.live.clear();
-        self.host.close_all();
-    }
-
     /// The person went back: the view is asked whether it handled that, and [`Outcome::Closed`] comes if not.
     pub fn go_back(&mut self, key: &str, now: Instant) {
         match self.live.get_mut(key) {
@@ -324,10 +306,6 @@ impl Views {
     /// The look changed.
     pub fn restyle(&mut self, theme: &witty_webview::Theme) {
         self.host.restyle(theme);
-    }
-
-    pub fn control(&mut self, key: &str, what: witty_webview::Control, now: Instant) {
-        self.host.control(key, what, now);
     }
 
     /// When the app must be woken even if nothing else happens.
