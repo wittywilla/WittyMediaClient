@@ -6,6 +6,7 @@ mod app;
 mod artwork;
 mod brand;
 mod command;
+mod connect;
 mod corner;
 mod customise;
 mod device;
@@ -28,10 +29,13 @@ mod servers;
 mod settings;
 mod settings_screens;
 mod tracks;
+mod vault;
 mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use connect::camera::{Camera, CameraEvent, CameraSink};
+pub use connect::scan::Frame;
 pub use corner::{CornerView, ViewHost};
 #[doc(hidden)]
 pub use discover::Rules as FindRules;

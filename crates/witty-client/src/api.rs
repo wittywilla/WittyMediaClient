@@ -23,12 +23,14 @@ use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
+mod connect;
 mod ops;
 mod queue;
 
+pub use connect::{Answered, Logo, Redeemed};
+
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
-const PRODUCT: &str = "WittyMediaServer";
 
 /// Carries requests to one server, and to no other.
 pub(crate) struct Http {
@@ -191,25 +193,6 @@ impl Api {
                 let words = "The server's answer can't be read. The server or this app may need an update.";
                 Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
-        }
-    }
-
-    /// Checks that it's a server this app works with, and is ready.
-    pub fn check(&self) -> Result<(), String> {
-        let found = self.call(async |client| client.get_server().await).ok().filter(|found| found.product == PRODUCT);
-        match found {
-            Some(found) if found.setup_required => {
-                Err("That server isn't set up yet. Finish setting it up in a browser first.".into())
-            }
-            Some(found) => {
-                let _ = self.identity.set((found.id, found.name));
-                Ok(())
-            }
-            None => Err(format!(
-                "No {PRODUCT} this app works with answered at {}. Check the address, and that the server is on and up to \
-                 date.",
-                self.server
-            )),
         }
     }
 

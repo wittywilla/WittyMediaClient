@@ -116,6 +116,17 @@ impl Book {
         Gone { entries: gone }
     }
 
+    /// Puts back a server that was taken off, in the place its last time of being reached gives it, and no longer than the
+    /// list may be.
+    pub fn restore(&mut self, server: Saved) {
+        if self.list.iter().any(|known| same(known, &server)) {
+            return;
+        }
+        self.list.push(server);
+        self.list.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
+        self.list.truncate(LIMIT);
+    }
+
     pub fn remove(&mut self, url: &str) -> Option<Saved> {
         let at = self.list.iter().position(|server| server.url == url)?;
         Some(self.list.remove(at))

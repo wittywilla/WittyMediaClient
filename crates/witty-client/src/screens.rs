@@ -11,6 +11,8 @@ use witty_shell::{Comfort, Viewport};
 
 use crate::customise::{Customise, Density, Line, Size};
 
+pub mod reaching;
+
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
 pub const REWIND: &str = "rewind";
@@ -55,6 +57,10 @@ pub const REMOVE: &str = "remove/";
 pub const ENTER_ADDRESS: &str = "enter-address";
 pub const MANAGE: &str = "manage-servers";
 pub const REMOVE_OLD: &str = "remove-old/";
+/// Takes every server off the list, with a way back for a few seconds.
+pub const REMOVE_ALL: &str = "remove-all";
+/// The way back over the list, after servers were taken off it.
+pub const UNDO_REMOVE: &str = "undo-remove";
 pub const SAVED_FIRST: &str = "saved-first";
 /// The most servers the list has room for: those used before, and those found.
 pub const MOST_SERVERS: usize = 40;
@@ -2464,6 +2470,10 @@ pub struct Card {
     pub line: String,
     /// Not reached for long.
     pub stale: bool,
+    /// It didn't answer when it was asked just now.
+    pub lost: bool,
+    /// Where its logo is among the pictures, when this device has it.
+    pub logo: Option<String>,
 }
 
 /// What the list of servers shows.
@@ -2477,6 +2487,8 @@ pub struct Servers<'a> {
     /// Whether those used before are listed above those found.
     pub saved_first: bool,
     pub scrolled: Option<f32>,
+    /// What was just taken off the list, said with a button to put it back.
+    pub undo: Option<&'a str>,
 }
 
 /// Choosing a server: those used before, those found on the network, and typing an address. Everything under the
@@ -2492,7 +2504,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     scene.push("title", Rect::new(x, top, width, height), None, Paint::Text { text: title.into(), style }).access =
         Some(Access::new(Role::Heading, title));
     let below = top + height + size;
-    let list = Rect::new(x, below, width, (viewport.size.1 - viewport.insets.bottom - below - size).max(size * 8.0));
+    let room = if page.undo.is_some() { size * 4.2 } else { 0.0 };
+    let list =
+        Rect::new(x, below, width, (viewport.size.1 - viewport.insets.bottom - below - size - room).max(size * 8.0));
     let scroller = Some(scene.scrollers.len());
     // Where things go is worked out before the scroller is made, as its content is as tall as all of them.
     let (card_h, button_h, gap) = (size * 4.4, size * 2.8, size * 0.6);
@@ -2527,6 +2541,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     items.push(Item::Button(ENTER_ADDRESS, "Enter an address".into(), nothing));
     if !page.saved.is_empty() {
         items.push(Item::Button(MANAGE, if page.manage { "Done removing" } else { "Remove servers" }.into(), false));
+    }
+    if page.manage && !page.saved.is_empty() {
+        items.push(Item::Button(REMOVE_ALL, "Remove all servers".into(), false));
     }
     if page.manage {
         for (at, (days, count)) in page.old.iter().enumerate() {
@@ -2577,16 +2594,41 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
                 node.action = Some(Action::App(key));
+                // Its mark, then its name and what is known of it. A server that didn't answer says so first.
+                let line_words = match (card.lost, card.line.is_empty()) {
+                    (true, true) => "Not answering".to_owned(),
+                    (true, false) => format!("Not answering. {}", card.line),
+                    (false, _) => card.line.clone(),
+                };
                 let spoken =
-                    if card.line.is_empty() { card.name.clone() } else { format!("{}, {}", card.name, card.line) };
+                    if line_words.is_empty() { card.name.clone() } else { format!("{}, {}", card.name, line_words) };
                 node.access = Some(Access::new(Role::Button, spoken));
-                let name = Rect::new(rect.x + size, rect.y + size * 0.6, rect.w - size * 2.0, size * 1.4);
+                let side = size * 2.8;
+                let mark = Rect::new(rect.x + size, rect.y + (rect.h - side) / 2.0, side, side);
+                match &card.logo {
+                    Some(url) => {
+                        let paint =
+                            Paint::Image { url: url.clone(), fill: false, radius: side * 0.2, placeholder: theme.border };
+                        scene.push(&format!("{key}/mark"), mark, scroller, paint);
+                    }
+                    None => {
+                        let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.2, border: None };
+                        scene.push(&format!("{key}/mark"), mark, scroller, paint);
+                        let initial = card.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
+                        let letter = Rect::new(mark.x, mark.y + side * 0.2, side, side * 0.6);
+                        let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
+                        let paint = Paint::Text { text: initial.unwrap_or_default(), style };
+                        scene.push(&format!("{key}/initial"), letter, scroller, paint);
+                    }
+                }
+                let at = mark.right() + size * 0.8;
+                let name = Rect::new(at, rect.y + size * 0.6, rect.right() - at - size, size * 1.4);
                 let style = TextStyle::new(size, theme.text).bold();
                 scene.push(&format!("{key}/name"), name, scroller, Paint::Text { text: card.name.clone(), style });
                 let line = Rect::new(name.x, name.bottom() + size * 0.1, name.w, size * 1.2);
-                let colour = if card.stale { theme.danger } else { theme.text_secondary };
+                let colour = if card.stale || card.lost { theme.danger } else { theme.text_secondary };
                 let style = TextStyle::new(size * 0.8, colour);
-                scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: card.line.clone(), style });
+                scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
             }
             Item::Remove(key, card) => {
                 order += 1;
@@ -2618,6 +2660,23 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         y += step;
     }
     scene.default_focus = scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id);
+    if let Some(words) = page.undo {
+        let bar = Rect::new(x, viewport.size.1 - viewport.insets.bottom - size * 4.0, width, size * 3.4);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+        scene.push("undo/bar", bar, None, paint).access = Some(Access::new(Role::Status, words));
+        let label = Rect::new(bar.x + size, bar.y + (bar.h - size * 1.3) / 2.0, bar.w - size * 8.0, size * 1.3);
+        let style = TextStyle::new(size, theme.text);
+        scene.push("undo/words", label, None, Paint::Text { text: words.to_owned(), style });
+        let button = Rect::new(bar.right() - size * 7.0, bar.y + size * 0.4, size * 6.4, bar.h - size * 0.8);
+        let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: button.h / 2.0, border: None };
+        let node = scene.push(UNDO_REMOVE, button, None, paint);
+        node.focus = Some(Focus { order: 10_000, group: None });
+        node.action = Some(Action::App(UNDO_REMOVE));
+        node.access = Some(Access::new(Role::Button, "Undo"));
+        let inside = Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3);
+        let style = TextStyle::new(size, theme.on_accent).bold().centered();
+        scene.push("undo/label", inside, None, Paint::Text { text: "Undo".into(), style });
+    }
     scene
 }
 
