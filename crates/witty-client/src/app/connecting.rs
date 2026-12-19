@@ -63,7 +63,7 @@ pub(super) enum Kind {
 
 /// A server being reached, or one that can't be used yet.
 pub(super) struct Shown {
-    server: String,
+    pub(super) server: String,
     kind: Kind,
     next: Next,
     backoff: Backoff,
