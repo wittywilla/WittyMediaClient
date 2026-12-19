@@ -101,6 +101,9 @@ impl Person {
         ));
         let _ = std::fs::remove_dir_all(&folder);
         let mock = Mock::start("127.0.0.1:0", None).unwrap();
+        // A device that has used this server before already trusts it.
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("trusted.json"), mock.trusted_file()).unwrap();
         let (wake, woken) = channel();
         let waker = Waker::new(move || {
             let _ = wake.send(());
