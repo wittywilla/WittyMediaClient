@@ -1,0 +1,136 @@
+name: rust
+# The Rust app: docs/RUST-REBUILD.md. Every build here is unsigned and only for testing.
+on:
+  pull_request:
+    paths: &paths
+      - 'crates/**'
+      - 'packaging/**'
+      - 'scripts/budgets.py'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'rustfmt.toml'
+      - '.github/workflows/rust.yml'
+  push:
+    branches: [testing, nightly, alpha]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  # Tests on every system, and everything clippy knows. The macOS machine also draws each scene with and without its GPU
+  # and compares them.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # So the player's test plays a test pattern for real. Windows and macOS have none here, and that test says so.
+      - name: libmpv
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked --workspace
+      # A clean PC has no Visual C++ Redistributable: the app must not import its DLLs (.cargo/config.toml links the C
+      # runtime in).
+      - name: The Windows app needs no Visual C++ Redistributable
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          rustup component add llvm-tools
+          cargo build --locked -p witty-client
+          objdump="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
+          dlls=$("$objdump" -p target/debug/witty-client.exe | grep "DLL Name" | tr 'A-Z' 'a-z')
+          echo "$dlls"
+          if echo "$dlls" | grep -E "vcruntime|msvcp|ucrtbase|api-ms-win-crt-"; then
+            echo "The app imports the C runtime, which a clean PC doesn't have"; exit 1
+          fi
+      - name: Build for Windows on ARM
+        if: runner.os == 'Windows'
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          cargo check --locked -p witty-client --target aarch64-pc-windows-msvc
+
+  # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2
+      - run: cargo build --locked --release -p witty-client -p witty-mock-server
+      - name: Memory, processor, start and key presses are within their limits
+        env:
+          WITTY_DRAW: memory
+        run: |
+          xvfb-run -s '-screen 0 1366x768x24' sh -c 'openbox & sleep 1; exec taskset -c 0,1 scripts/budgets.py target/release --keys'
+
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: iPhone, iPad and Apple TV
+        run: |
+          rustup target add aarch64-apple-ios aarch64-apple-tvos aarch64-apple-ios-sim aarch64-apple-tvos-sim
+          for target in aarch64-apple-ios aarch64-apple-tvos; do
+            cargo check --locked -p witty-client --target $target
+          done
+          for target in aarch64-apple-ios-sim aarch64-apple-tvos-sim; do
+            cargo build --locked --release -p witty-client --target $target
+            packaging/ios/bundle.sh $target
+          done
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 64-bit and 32-bit ARM, each within the download limit
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          for abi in arm64-v8a armeabi-v7a; do
+            packaging/android/build.sh $abi
+            size=$(stat -c %s target/android/WittyMediaClient.apk)
+            echo "$abi: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$size" -le 25000000 ] || { echo "::error::The $abi package is over 25 MB"; exit 1; }
+          done
+
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Checked from Linux for now: it needs no FreeBSD machine, and finds what doesn't compile.
+      - run: |
+          rustup target add x86_64-unknown-freebsd
+          cargo check --locked -p witty-client --target x86_64-unknown-freebsd

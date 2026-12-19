@@ -1,0 +1,144 @@
+//! Which page a route in the app is, and what to tell the server about it: WittyScreens' "Routes" table. Routes that
+//! open a screen the app draws itself aren't here, so they find no page.
+
+/// A page to ask the server for.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Target {
+    pub page: String,
+    /// What the page is about: `("item", "104")`.
+    pub params: Vec<(&'static str, String)>,
+}
+
+/// A route, the page it shows, and the parameters. `{name}` is from the route, `?name` from its query.
+type Row = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+const ROUTES: &[Row] = &[
+    ("/", "home", &[]),
+    ("/libraries", "libraries", &[]),
+    ("/library/{library}", "library", &[("library", "{library}")]),
+    ("/item/{item}", "detail", &[("item", "{item}")]),
+    ("/show/{show}", "detail", &[("show", "{show}")]),
+    ("/album/{library}", "detail", &[("album", "?album"), ("artist", "?artist"), ("library", "{library}")]),
+    ("/artist/{library}", "detail", &[("artist", "?name"), ("library", "{library}")]),
+    ("/collections/{collection}", "detail", &[("collection", "{collection}")]),
+    ("/person/{person}", "detail", &[("person", "{person}")]),
+    ("/collections", "collections", &[]),
+    ("/search", "search", &[("q", "?q")]),
+    ("/tv", "livetv", &[]),
+    ("/music", "music", &[]),
+    ("/photos", "photos", &[]),
+    ("/books", "books", &[]),
+    ("/games", "games", &[]),
+    ("/studio/{name}", "studio", &[("name", "{name}")]),
+    ("/network/{name}", "network", &[("name", "{name}")]),
+    ("/category/{name}", "category", &[("name", "{name}")]),
+    ("/versions/{item}", "versions", &[("item", "{item}")]),
+    ("/save-to/{item}", "save-to", &[("item", "{item}")]),
+    ("/devices", "devices", &[]),
+    ("/creators", "creators", &[]),
+    ("/creator/{item}", "creator", &[("item", "{item}")]),
+    ("/comments/{item}", "comments", &[("item", "{item}")]),
+    ("/markers/{item}", "markers", &[("item", "{item}")]),
+    ("/canvas/{item}", "canvas", &[("item", "{item}")]),
+    ("/smart-list", "smart-list", &[]),
+    ("/manage/libraries", "manage-libraries", &[]),
+    ("/manage/library/{item}", "manage-library", &[("item", "{item}")]),
+    ("/manage/matches", "fix-matches", &[]),
+    ("/manage/match/{item}", "match", &[("item", "{item}")]),
+    ("/year", "year", &[]),
+    ("/activity", "activity", &[]),
+    ("/notifications", "notifications", &[]),
+    ("/page/{id}", "{id}", &[]),
+];
+
+/// The page a route shows, or `None` for a route this app can't open as a page.
+pub fn resolve(route: &str) -> Option<Target> {
+    let (path, query) = route.split_once('?').unwrap_or((route, ""));
+    let path: Vec<&str> = path.split('/').collect();
+    let query: Vec<(&str, &str)> = query.split('&').filter_map(|pair| pair.split_once('=')).collect();
+    ROUTES.iter().find_map(|(pattern, page, params)| {
+        let pattern: Vec<&str> = pattern.split('/').collect();
+        if pattern.len() != path.len() {
+            return None;
+        }
+        let mut found: Vec<(&str, &str)> = Vec::new();
+        for (want, got) in pattern.iter().zip(&path) {
+            match want.strip_prefix('{').and_then(|name| name.strip_suffix('}')) {
+                Some(_) if got.is_empty() => return None,
+                Some(name) => found.push((name, got)),
+                None if want == got => {}
+                None => return None,
+            }
+        }
+        let from =
+            |name: &str| found.iter().chain(&query).find(|(key, _)| *key == name).map(|(_, value)| decode(value));
+        let page = match page.strip_prefix('{').and_then(|name| name.strip_suffix('}')) {
+            Some(name) => from(name)?,
+            None => (*page).to_owned(),
+        };
+        let params = params
+            .iter()
+            .filter_map(|(name, value)| {
+                let from_where = value.trim_start_matches(['{', '?']).trim_end_matches('}');
+                Some((*name, from(from_where)?))
+            })
+            .collect();
+        Some(Target { page, params })
+    })
+}
+
+/// Reads `%20` and the like. What can't be read is left as it came.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let hex = bytes.get(at + 1..at + 3).and_then(|pair| std::str::from_utf8(pair).ok());
+        match (bytes[at], hex.and_then(|hex| u8::from_str_radix(hex, 16).ok())) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                at += 3;
+            }
+            (b'+', _) => {
+                out.push(b' ');
+                at += 1;
+            }
+            (byte, _) => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_route_is_a_page_and_what_it_is_about() {
+        let target = resolve("/item/104").unwrap();
+        assert_eq!((target.page.as_str(), target.params), ("detail", vec![("item", "104".to_owned())]));
+        assert_eq!(resolve("/").unwrap().page, "home");
+        assert_eq!(resolve("/page/mine").unwrap().page, "mine");
+    }
+
+    #[test]
+    fn the_query_counts_too() {
+        let target = resolve("/album/3?album=Made%20Up&artist=Nobody").unwrap();
+        assert_eq!(
+            target.params,
+            [("album", "Made Up".to_owned()), ("artist", "Nobody".to_owned()), ("library", "3".to_owned())]
+        );
+        // A parameter that isn't there is left out.
+        assert_eq!(resolve("/search").unwrap().params, []);
+    }
+
+    #[test]
+    fn screens_the_app_draws_have_no_page() {
+        for route in ["/tv/watch/lib-4", "/settings", "/watch/9", "/nowhere", "/item/", "/item/1/2"] {
+            assert_eq!(resolve(route), None, "{route}");
+        }
+    }
+}

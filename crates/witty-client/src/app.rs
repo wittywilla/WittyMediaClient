@@ -1,0 +1,3575 @@
+use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use witty_client_api::Secret;
+use witty_client_api::types::{
+    FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueDirection,
+    QueueEntry, QueueSummary, Track,
+};
+use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
+use witty_paint::{Handles, Views};
+use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
+use witty_player::{Kind, Player, State, Status};
+use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
+use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
+use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
+use witty_visualizer::Pack;
+use witty_visualizer::core::settings::Settings;
+
+use crate::prefs::Prefs;
+use crate::settings::{Settled, View as Preferences};
+use crate::visualizer::{self, Show};
+
+mod pref;
+
+use crate::address;
+use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
+use crate::artwork::{Artwork, decode};
+use crate::command::{Answer, Pending, Step, Tone};
+use crate::corner::{self, CornerView, ViewHost};
+use crate::customise::{Customise, Density, Size};
+use crate::discover::{self, Browser, Rules};
+use crate::downloads::screen as dscreen;
+use crate::downloads::{self, Downloads, Offer, Spec, Who};
+use crate::engine::Engine as _;
+use crate::events::{Events, Heard};
+use crate::frame;
+use crate::habits::{self, Habits, Subtitles};
+use crate::here::Here;
+use crate::keep::{self, Kept};
+use crate::modform::{Change, Do, Form, Pick};
+use crate::queue::{self, Edit};
+use crate::router;
+use crate::screens::{
+    self, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+    CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
+    FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
+    REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+};
+use crate::servers::{self, Book, Saved};
+use crate::tracks::{self, Choice};
+use crate::video::shortcuts::Command;
+use crate::video::{self, Session};
+use crate::work::Work;
+
+mod keeping;
+mod viewing;
+
+/// The place a corner's view is drawn in.
+pub const CORNER_VIEW: &str = "frame/corner/view";
+const ADDRESS: &str = "address";
+const NAME: &str = "name";
+/// Where this app keeps its own device settings among the modules'.
+const HERE: &str = "witty-client";
+const PASSWORD: &str = "password";
+/// The player's clock, and its controls going away.
+const TICK: Duration = Duration::from_secs(1);
+const CONTROLS_STAY: Duration = Duration::from_secs(4);
+/// The same on every client: see "Rules every client shares" in the server's CLIENT-API.md.
+const SAVE_EVERY: Duration = Duration::from_secs(10);
+const SAVE_NOT_BEFORE: f64 = 5.0;
+/// The speeds the sheet offers.
+const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+/// How often the server wants to be asked about a code.
+const ASK_EVERY: Duration = Duration::from_secs(3);
+/// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
+const KEPT: usize = 8;
+/// The command a page has for arranging it, which only this app can do.
+const CUSTOMISE_OP: &str = "customise";
+/// How long what a command said stays over the page.
+const TOAST: Duration = Duration::from_secs(5);
+/// How many places Back remembers.
+const TRAIL: usize = 32;
+/// How often a paused title in the bar is looked at: it asks for nothing, so hardly ever.
+const QUIET: Duration = Duration::from_secs(30);
+
+enum Done {
+    /// A command was sent: what it asked for, and what the server answered.
+    Command(Box<Pending>, Result<Box<Answer>, Refused>),
+    SignedIn(Result<(Api, SignIn), String>),
+    /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
+    /// Moving to another one also says whether leaving the account takes the parents' PIN.
+    Profiles(Result<(Api, bool, Vec<Profile>), String>, bool, bool),
+    /// Signing out was tried on the server.
+    Left(Result<Left, String>),
+    /// A profile was picked: the answer, and what to go back to if it isn't a yes.
+    Picked(Result<(Api, Entered), String>, Box<Picked>),
+    Pairing(Result<(Api, Pairing), String>),
+    /// The device is signed in once this holds something.
+    Claimed(Result<Option<Api>, String>),
+    /// A kept sign-in was tried. If it failed, whether the server said it's over.
+    Resumed(Result<Api, (String, bool)>),
+    /// A page, for the place in the trail with this number, asked for when it had `started` changes behind it.
+    Page {
+        id: u64,
+        started: u32,
+        result: Result<Box<Document>, String>,
+    },
+    /// Some of a row's items, for the document of that time.
+    Items {
+        id: u64,
+        epoch: u32,
+        url: String,
+        result: Result<Box<SectionItems>, String>,
+    },
+    /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
+    Frame(FormFactor, Result<Box<Menu>, String>, Box<Result<ServerName, String>>),
+    Playback(String, Result<(Playback, Named), String>),
+    /// The same title asked for again, at another quality or in another way.
+    Replayed(String, Result<(Playback, Named), String>),
+    /// The play queue, asked for in full.
+    Queue(Result<Queue, String>),
+    /// A change to the queue was made, or not, and what to do once it was.
+    Queued(Result<queue::Made, String>, Then),
+    /// What the profile's other sign-ins are playing.
+    Others(Result<Vec<QueueSummary>, String>),
+    /// The queue was asked to go to another entry, from this one.
+    Advanced(Result<QueueAdvance, String>),
+    /// The visualizer module's files, or why they aren't there.
+    Visualizer(Result<Box<(Pack, Settings)>, String>),
+    Picture(String, Option<Arc<Pixmap>>),
+    /// How a page is arranged now, for whom it was asked.
+    Kept(String, PersonalFor, Result<Personal, String>),
+    /// An arrangement was kept or put back.
+    Arranged(Result<(), String>),
+    /// A module's settings page, with the values the server has.
+    SettingsPage(String, String, Result<Loaded, String>),
+    /// A value was kept by the server.
+    SettingKept(String, Result<(), String>),
+    /// What is in a folder of the server's computer.
+    Folders(String, Result<FolderListing, String>),
+    /// What the app's own settings asked of the server.
+    Pref(Settled),
+    /// The server was told to restart: it's back, or it isn't.
+    Restarted(pref::Restarted),
+    /// What a title can be kept as, asked for by its number.
+    Offer(String, Result<Offer, String>),
+    Saved,
+}
+
+/// What the bar over a page says: what plays here, or what another device plays.
+struct BarWords {
+    /// The other device, when this is to continue from it.
+    device: Option<String>,
+    title: String,
+    subtitle: Option<String>,
+    picture: Option<String>,
+    paused: bool,
+    steps: Option<queue::Steps>,
+}
+
+/// What a title is called, and what it is from.
+#[derive(Clone, Debug, Default)]
+struct Named {
+    title: String,
+    subtitle: Option<String>,
+    picture: Option<String>,
+}
+
+impl Named {
+    fn of(entry: &QueueEntry) -> Self {
+        Self { title: entry.title.clone(), subtitle: entry.subtitle.clone(), picture: entry.picture.clone() }
+    }
+
+    fn next(next: &NextUp) -> Self {
+        Self { title: next.title.clone(), subtitle: next.subtitle.clone(), picture: next.picture.clone() }
+    }
+}
+
+/// What to do once a change to the queue is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    Nothing,
+    /// Play the entry that is the queue's current one now, from the kept place or from the start.
+    Play {
+        resume: bool,
+    },
+}
+
+/// Where the count to what plays next stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Up {
+    /// Not near the end yet.
+    Waiting,
+    /// Counting down: it plays by itself at this moment.
+    Counting(Instant),
+    /// The person stopped it from going on.
+    Cancelled,
+}
+
+enum Screen {
+    Connect {
+        problem: Option<String>,
+        busy: bool,
+    },
+    Pair(Code),
+    /// The second step of signing in, for an account that wants a code as well as its password.
+    Code {
+        api: Api,
+        problem: Option<String>,
+        busy: bool,
+    },
+    /// "Who's watching?": the profiles the server lists. Signed in already, it is for moving to another one.
+    Who {
+        api: Api,
+        profiles: Vec<Profile>,
+        problem: Option<String>,
+        busy: bool,
+        switching: bool,
+    },
+    /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
+    Secret(Box<Asking>),
+    /// A question a button asks before its command is sent.
+    Ask(Box<Pending>),
+    Loading,
+    /// The newest page that is there.
+    Page,
+    /// The page on top of the trail couldn't be had: its words are in the entry.
+    Failed,
+    Message(String),
+    /// The player, full screen. What plays is in `Client::film`, which goes on as a bar when this is left.
+    Player,
+    /// Arranging the page that's under it.
+    Customise(Box<Customise>),
+    /// A module's settings page, over the page that's under it.
+    Settings(Box<Form>),
+    /// The app's own settings: the account, this device, and for an administrator the server's name and network.
+    Preferences(Box<Preferences>),
+    /// The servers used before and those found on the network, to choose one from.
+    Servers(Choosing),
+    /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
+    Downloads(Box<dscreen::List>),
+    /// The choice of a size to keep a title at.
+    Sizes(Box<dscreen::Choosing>),
+}
+
+/// The list of servers, and how it is shown.
+#[derive(Default)]
+struct Choosing {
+    /// Each server used before has a button to remove it.
+    manage: bool,
+    /// How far the list is scrolled, as the last scene had it.
+    scrolled: Option<f32>,
+    /// The list was just opened, so there is no scene of it to read the scroll from.
+    fresh: bool,
+}
+
+/// What is asked of someone who picked a profile.
+struct Asking {
+    api: Api,
+    profiles: Vec<Profile>,
+    at: usize,
+    /// The PIN is being asked for, and the password, if there was one, was typed before.
+    pin: bool,
+    password: Option<String>,
+    problem: Option<String>,
+    busy: bool,
+    switching: bool,
+}
+
+/// What came of picking a profile.
+enum Entered {
+    Done,
+    /// The account wants a code as well.
+    Code,
+    CodeWrong,
+    /// The profile being left takes the parents' PIN.
+    Pin,
+}
+
+/// What is known when the answer to picking a profile comes.
+struct Picked {
+    profiles: Vec<Profile>,
+    at: usize,
+    password: Option<String>,
+    pin: Option<String>,
+    switching: bool,
+}
+
+/// A module's settings page opened by a route: `/settings/{module}/{page}`.
+fn settings_route(route: &str) -> Option<(&str, &str)> {
+    let mut parts = route.strip_prefix("/settings/")?.split('/');
+    let (module, page) = (parts.next()?, parts.next()?);
+    (parts.next().is_none() && !module.is_empty() && !page.is_empty()).then_some((module, page))
+}
+
+/// One place Back can return to. A page that's kept is its document and where it was scrolled; one let go is only its
+/// route.
+struct Entry {
+    id: u64,
+    route: String,
+    page: Option<Box<Page>>,
+    /// How many times something happened that made the page out of date, and the count the page was asked for at.
+    /// They differ while a page is out of date and nobody has asked for it again.
+    changed: u32,
+    fresh: u32,
+    /// How many documents have come, so items asked for one don't land in the next.
+    epoch: u32,
+    flying: bool,
+    /// The shape of window the page was asked for.
+    form: Option<FormFactor>,
+    /// Why it couldn't be had.
+    problem: Option<String>,
+    /// Addresses of items that have been asked for, so each is asked for once.
+    asked: HashSet<String>,
+}
+
+/// A code on the screen, waiting for someone to approve it.
+struct Code {
+    api: Api,
+    pairing: Pairing,
+    /// `None` while the server is being asked.
+    next_ask: Option<Instant>,
+}
+
+/// The sheet of audio, subtitles and speed, over the film.
+struct Sheet {
+    tab: Tab,
+    audio: Vec<Choice>,
+    subtitles: Vec<Choice>,
+    /// How far the list is scrolled, as the last scene had it.
+    scrolled: Option<f32>,
+    /// The tab just changed, so what the last scene had is another list's.
+    fresh: bool,
+}
+
+struct Film {
+    item: String,
+    /// Music, which has the visualizer where a film has its picture.
+    audio_only: bool,
+    /// Its address, for the visualizer to read the sound from.
+    url: String,
+    /// The visualizer was turned down for this one.
+    declined: bool,
+    /// What the server says is in it, to name the engine's tracks by.
+    audio: Vec<Track>,
+    subtitles: Vec<Track>,
+    /// Whether what this device likes has been put to the film, which waits until the engine knows its tracks.
+    applied: bool,
+    speed: f64,
+    sheet: Option<Sheet>,
+    /// The server's name for this playing of it, to end it by. Empty for a copy kept on this device.
+    playback: String,
+    /// The copy on this device it is played from, when it is.
+    local: Option<String>,
+    duration: Option<f64>,
+    status: Status,
+    controls_until: Option<Instant>,
+    saved: Instant,
+    next_tick: Instant,
+    title: String,
+    subtitle: Option<String>,
+    picture: Option<String>,
+    /// What the server says plays after it, and how far the count to it has got.
+    next: Option<NextUp>,
+    up: Up,
+    /// The queue was asked for the next or the previous entry, and hasn't answered.
+    advancing: bool,
+    /// What the title marks, what the filters do, and how it is shown.
+    view: Session,
+    /// When what the title marks is next to be looked at.
+    view_at: Option<Instant>,
+    /// Sound was turned off by hand.
+    hushed: bool,
+}
+
+impl Film {
+    /// Whether the card with the count to what plays next is drawn.
+    fn card(&self) -> bool {
+        matches!(self.up, Up::Counting(_))
+    }
+
+    /// Whether the controls are over the picture: while they're wanted, and always when the film isn't going.
+    fn visible(&self) -> bool {
+        self.sheet.is_none() && (self.controls_until.is_some() || self.status.state != State::Playing)
+    }
+
+    fn show_controls(&mut self) {
+        self.controls_until = Some(Instant::now() + CONTROLS_STAY);
+    }
+
+    /// When to look at the player next. The clock only runs while there's one to see, and the controls' going away is
+    /// its own moment. A film that's playing with nothing over it is looked at when its place is next due to be kept,
+    /// or when it'll end, and not before.
+    fn due(&self, now: Instant) -> Instant {
+        if self.status.state != State::Playing {
+            return now + TICK;
+        }
+        if self.sheet.is_none()
+            && let Some(until) = self.controls_until
+        {
+            return (now + TICK).min(until);
+        }
+        if self.card() {
+            return now + TICK;
+        }
+        let left = self.status.duration.map(|all| (all - self.status.position).max(0.0) / self.speed.max(0.1));
+        let end = left.map(|left| now + Duration::from_secs_f64(left.min(86_400.0) + 0.3));
+        // The count to what plays next starts this long before the end.
+        let count = match (&self.next, left) {
+            (Some(next), Some(left)) if self.up == Up::Waiting && next.autoplay && next.countdown_sec > 0 => {
+                Some(now + Duration::from_secs_f64((left - f64::from(next.countdown_sec)).clamp(0.0, 86_400.0)))
+            }
+            _ => None,
+        };
+        let due = [Some(self.saved + SAVE_EVERY), end, count, self.view_at]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(now + SAVE_EVERY);
+        due.max(now + Duration::from_millis(250))
+    }
+}
+
+/// What stands where the corner's view goes until a host draws the view there: its ground.
+fn corner_placeholder(scene: &mut Scene, view: Rect, theme: &Theme) {
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 6.0, border: None };
+    scene.push(CORNER_VIEW, view, None, paint);
+}
+
+/// A password that was typed, and none when nothing was: a tap signs in.
+fn typed(password: &str) -> Option<&str> {
+    (!password.is_empty()).then_some(password)
+}
+
+/// The profile last signed in as on this server, if it was this one.
+fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> {
+    last.as_ref().filter(|last| last.server == server).map(|last| last.name.as_str())
+}
+
+fn fill(player: &mut dyn Player, viewport: &Viewport) {
+    player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
+}
+
+fn space(viewport: &Viewport) -> Space {
+    Space {
+        size: viewport.size,
+        insets: viewport.insets,
+        text_scale: viewport.comfort.text_scale,
+        right_to_left: false,
+        reduce_motion: viewport.comfort.reduce_motion,
+        high_contrast: viewport.comfort.high_contrast,
+        bold_text: viewport.comfort.bold_text,
+    }
+}
+
+/// The opposite way.
+fn against(direction: Direction) -> Option<Direction> {
+    Some(match direction {
+        Direction::Up => Direction::Down,
+        Direction::Down => Direction::Up,
+        Direction::Left => Direction::Right,
+        Direction::Right => Direction::Left,
+        Direction::Next | Direction::Previous => return None,
+    })
+}
+
+fn form_for(viewport: &Viewport) -> FormFactor {
+    let (width, height) = viewport.size;
+    match () {
+        () if viewport.tv => FormFactor::Tv,
+        // A phone on its side is still a phone.
+        () if width.min(height) < 600.0 => FormFactor::Phone,
+        () => FormFactor::Desktop,
+    }
+}
+
+/// The whole app.
+pub struct Client {
+    theme: Theme,
+    page_theme: witty_screens::scene::Theme,
+    screen: Screen,
+    /// The places Back goes through, the oldest first. The last is where this is.
+    trail: Vec<Entry>,
+    next_id: u64,
+    /// A page asked for to open over the one on screen, which stays until it comes.
+    opening: Option<u64>,
+    /// Pages that came, and aren't laid out yet: that takes the window and its letters.
+    arrived: Vec<(u64, Box<Document>)>,
+    /// Rows' items, the same: the entry, its epoch and the items.
+    items: Vec<(u64, u32, SectionItems)>,
+    address: String,
+    name: String,
+    password: String,
+    /// What was typed for the second step of signing in.
+    code: String,
+    api: Option<Api>,
+    artwork: Artwork,
+    work: Work<Done>,
+    player: Option<Box<dyn Player>>,
+    /// Why there's no player, to say when someone wants to play.
+    no_player: String,
+    muted: bool,
+    /// What this device likes while watching, kept beside the sign-in.
+    habits: Habits,
+    /// `None` until there's a window.
+    viewport: Option<Viewport>,
+    /// Whether this is a television, as the shell last said.
+    tv: bool,
+    /// Where the sign-in is kept, if the system has a place.
+    folder: Option<PathBuf>,
+    /// What this device keeps for modules' settings, which the server never gets.
+    here: Here,
+    /// What this device says about where the app opens and about comfort.
+    prefs: Prefs,
+    /// The server's live updates, while signed in.
+    events: Option<Events>,
+    waker: Waker,
+    /// The menu and the server's name, as the server last sent them, and the frame made of them.
+    menu: Option<Menu>,
+    server: ServerName,
+    chrome: Option<Chrome>,
+    /// The frame has to be made again from them.
+    frame_new: bool,
+    /// They have to be asked for again, and the shape of window they were asked for.
+    frame_stale: bool,
+    frame_form: Option<FormFactor>,
+    /// Focus is in the frame, and where what has it is on the screen.
+    in_frame: bool,
+    focus_rect: Rect,
+    /// When the clock the frame shows next changes.
+    clock_due: Option<Instant>,
+    /// Words over the page for a moment, from what a command said, and when they go.
+    toast: Option<(String, bool, Instant)>,
+    /// The view that keeps playing in the corner, and what hosts the views.
+    corner: Option<CornerView>,
+    views: Option<Box<dyn ViewHost>>,
+    /// The visualizer module's files, once they came, and whether they were asked for (once per run).
+    pack: Option<Arc<Pack>>,
+    /// The person's visualizer settings, as the module's settings page had them when the files came.
+    visualizer_settings: Settings,
+    pack_asked: bool,
+    show: Option<Show>,
+    /// The profile this device last signed in as, where "Who's watching?" starts.
+    last: Option<keep::Last>,
+    /// The account that is signed in is kept on this device, so leaving it takes the parents' PIN: the profiles offer
+    /// switching, and no signing out.
+    kept_on_device: bool,
+    /// A server was used before, so the form offers the list of them.
+    used_before: bool,
+    /// The servers used before.
+    book: Book,
+    /// Asking the network for servers: only while the list of them is open.
+    browser: Option<Browser>,
+    /// Where servers are asked for, which only a test changes.
+    discovery: (std::net::SocketAddr, Rules),
+    /// What is kept on this device, to play with no server.
+    downloads: Downloads,
+    /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
+    offline: Option<Offline>,
+    /// What plays, in the full player or in the bar over the pages.
+    film: Option<Film>,
+    /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
+    queue: Option<Queue>,
+    edits: VecDeque<(Edit, Then)>,
+    editing: bool,
+    /// Why the last change to the queue didn't happen, or only partly.
+    queue_note: Option<String>,
+    /// What the profile's other sign-ins play.
+    others: Vec<QueueSummary>,
+    /// The buttons of the bar over the page, in order, as the last scene had them.
+    bar_nodes: Vec<NodeId>,
+    /// How this device likes to watch: the picture, the subtitles' look, skipping, the filters.
+    viewing: video::viewing::Kept,
+    /// The window fills the screen, which a key asked for.
+    fullscreen: bool,
+    /// What a title asked for again is to come back as.
+    replaying: Option<viewing::Replay>,
+}
+
+/// The server wasn't there when the app started or came back.
+struct Offline {
+    problem: String,
+    next_try: Instant,
+    trying: bool,
+}
+
+impl Client {
+    /// `folder` is the app's own data folder, where the sign-in is kept between starts.
+    pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>, folder: Option<PathBuf>) -> Self {
+        // For tests and development only: fills the form in, and keeps tests quiet.
+        let given = |name: &str| std::env::var(name).unwrap_or_default();
+        // The house theme, until the server sends its own.
+        let page_theme = witty_screens::scene::Theme::sample();
+        let here = folder.as_deref().map(Here::load).unwrap_or_default();
+        let book = folder.as_deref().map(Book::load).unwrap_or_default();
+        let folder_last =
+            folder.as_deref().zip(book.latest()).and_then(|(folder, latest)| keep::last(folder, &latest.url));
+        let mut client = Self {
+            theme: app_theme(&page_theme),
+            page_theme,
+            screen: Screen::Connect { problem: None, busy: false },
+            trail: Vec::new(),
+            next_id: 0,
+            opening: None,
+            arrived: Vec::new(),
+            items: Vec::new(),
+            address: given("WITTY_ADDRESS"),
+            name: given("WITTY_NAME"),
+            password: given("WITTY_PASSWORD"),
+            code: String::new(),
+            api: None,
+            artwork: Artwork::default(),
+            work: Work::new(waker),
+            no_player: player.as_ref().err().cloned().unwrap_or_default(),
+            player: player.map_err(|error| log::warn!("{error}")).ok(),
+            muted: std::env::var_os("WITTY_MUTE").is_some(),
+            habits: folder.as_deref().map(habits::load).unwrap_or_default(),
+            viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
+            prefs: Prefs::load(&here),
+            here,
+            downloads: Downloads::new(folder.clone(), waker),
+            offline: None,
+            viewport: None,
+            tv: false,
+            folder,
+            events: None,
+            waker: waker.clone(),
+            menu: None,
+            server: ServerName::default(),
+            chrome: None,
+            frame_new: false,
+            frame_stale: false,
+            frame_form: None,
+            in_frame: false,
+            focus_rect: Rect::default(),
+            clock_due: None,
+            toast: None,
+            corner: None,
+            views: None,
+            pack: None,
+            visualizer_settings: visualizer::defaults(),
+            pack_asked: false,
+            show: None,
+            last: folder_last,
+            used_before: false,
+            kept_on_device: false,
+            book,
+            browser: None,
+            discovery: (discover::GROUP, Rules::default()),
+            film: None,
+            queue: None,
+            edits: VecDeque::new(),
+            editing: false,
+            queue_note: None,
+            others: Vec::new(),
+            bar_nodes: Vec::new(),
+            fullscreen: false,
+            replaying: None,
+        };
+        if let Some(player) = &mut client.player {
+            // An engine that draws into memory wakes the window for each new picture.
+            let waker = waker.clone();
+            player.wake_with(Box::new(move || waker.wake()));
+        }
+        // What's given wins over what's kept.
+        if !client.password.is_empty() {
+            client.sign_in();
+        } else if let Some(latest) = client.book.latest().cloned() {
+            // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
+            match client.folder.as_deref().and_then(|folder| keep::load(folder, &latest.url)) {
+                Some(kept) => client.resume(kept),
+                None => {
+                    client.used_before = true;
+                    client.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
+                }
+            }
+        }
+        client
+    }
+
+    /// Looks for servers somewhere other than the network, which only a test has a use for.
+    #[doc(hidden)]
+    pub fn find_servers_at(&mut self, group: std::net::SocketAddr, rules: Rules) {
+        self.discovery = (group, rules);
+        self.browser = None;
+        self.browse();
+    }
+
+    /// The network is asked for servers while their list is on the screen, and not at any other time.
+    fn browse(&mut self) {
+        if !matches!(self.screen, Screen::Servers(_)) {
+            self.browser = None;
+        } else if self.browser.is_none() {
+            self.browser = Some(Browser::start(self.discovery.0, self.discovery.1, &self.waker));
+        }
+    }
+
+    /// The servers heard that aren't in the book already.
+    fn found_servers(&self) -> Vec<discover::Found> {
+        let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        heard
+            .into_iter()
+            .filter(|found| !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id))
+            .collect()
+    }
+
+    /// Where a server used before is now: where it was heard at, if that's elsewhere, or where it was.
+    fn address_of(&self, saved: &Saved) -> String {
+        let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        heard
+            .into_iter()
+            .find(|found| !saved.id.is_empty() && found.id == saved.id)
+            .map_or_else(|| saved.url.clone(), |found| found.url)
+    }
+
+    fn saved_first(&self) -> bool {
+        self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true)
+    }
+
+    /// How many servers a removal of those not reached for this many days takes.
+    fn unreached(&self, days: u64) -> usize {
+        self.book.unreached_count(now(), days)
+    }
+
+    /// Opens the list of servers.
+    fn choose_server(&mut self) {
+        self.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
+    }
+
+    /// Goes on with a server from the list: back in if its sign-in was kept, otherwise to asking who's watching.
+    fn use_server(&mut self, url: String) {
+        self.name.clear();
+        self.password.clear();
+        self.last = self.folder.as_deref().and_then(|folder| keep::last(folder, &url));
+        self.used_before = true;
+        match self.folder.as_deref().and_then(|folder| keep::load(folder, &url)) {
+            Some(kept) => self.resume(kept),
+            None => {
+                self.address = url;
+                self.sign_in();
+            }
+        }
+    }
+
+    /// Lets go of a server used before, and of everything kept for it.
+    fn forget_server(&mut self, saved: &Saved) {
+        self.book.remove(&saved.url);
+        // Forgetting a server lets go of what was kept from it.
+        self.downloads.forget_server(&saved.url);
+        if let Some(folder) = &self.folder {
+            keep::forget_server(folder, &saved.url);
+            self.book.save(folder);
+        }
+        if self.last.as_ref().is_some_and(|last| last.server == saved.url) {
+            self.last = None;
+        }
+    }
+
+    /// The server that is in use now, as far as it is known.
+    fn current_server(&self) -> Option<String> {
+        match &self.api {
+            Some(api) => Some(api.server().to_owned()),
+            None => address::normalise(&self.address).ok(),
+        }
+    }
+
+    /// Goes on with a sign-in kept from before, if the server still takes it.
+    fn resume(&mut self, kept: Kept) {
+        self.address.clone_from(&kept.server);
+        self.name.clone_from(&kept.name);
+        self.used_before = true;
+        self.screen = Screen::Loading;
+        // What is kept on this device is there to play before the server has answered, or if it never does.
+        self.downloads.set_account(Some(Who { server: kept.server.clone(), name: kept.name.clone() }), None);
+        self.ask_if_signed_in(kept);
+    }
+
+    /// Asks the server whether a kept sign-in still holds.
+    fn ask_if_signed_in(&mut self, kept: Kept) {
+        self.work.start(move || {
+            let mut api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
+            let result = api.me();
+            Done::Resumed(match result {
+                Ok(()) => Ok(api),
+                Err(problem) => Err((problem, api.ended())),
+            })
+        });
+    }
+
+    /// What draws and runs a module's views, which Close in the corner stops.
+    pub fn set_view_host(&mut self, host: Box<dyn ViewHost>) {
+        self.views = Some(host);
+    }
+
+    /// A module's view keeps playing in the corner at the end edge, its page left or about to be. Opening it goes to
+    /// `to`, and closing it stops the view. Another view in the corner is stopped. `false`: this platform has no
+    /// corner (Apple TV).
+    pub fn play_in_corner(&mut self, view: CornerView) -> bool {
+        if !corner::SUPPORTED {
+            return false;
+        }
+        if self.corner.as_ref().is_some_and(|old| old.view != view.view) {
+            self.stop_corner();
+        }
+        self.corner = Some(view);
+        true
+    }
+
+    /// The view that plays in the corner.
+    pub fn corner(&self) -> Option<&CornerView> {
+        self.corner.as_ref()
+    }
+
+    /// Stops the view in the corner, if any, and clears the corner.
+    fn stop_corner(&mut self) {
+        Self::stop_view(&mut self.corner, &mut self.views);
+    }
+
+    fn stop_view(corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+        if let (Some(corner), Some(host)) = (corner.take(), views) {
+            host.stop(&corner.view);
+        }
+    }
+
+    /// Takes what the frame says happened to the corner: Close stops its view, and Open or its page coming back leaves
+    /// it playing, on its page.
+    fn corner_ended(&mut self) {
+        Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+    }
+
+    fn end_corner(chrome: &mut Option<Chrome>, corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+        let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
+        match end {
+            CornerEnd::Closed => Self::stop_view(corner, views),
+            CornerEnd::Opened | CornerEnd::Returned => *corner = None,
+        }
+    }
+
+    /// Signs out: the sign-in is forgotten here, and ended on the server.
+    pub fn sign_out(&mut self) {
+        self.leave(true, None);
+    }
+
+    /// Goes back to signing in. Whoever's there keeps the address and name to start from.
+    fn leave(&mut self, tell_server: bool, problem: Option<String>) {
+        self.events = None;
+        if let (Some(folder), Some(server)) = (&self.folder, self.current_server()) {
+            keep::forget(folder, &server);
+        }
+        if let (Some(api), true) = (self.api.take(), tell_server) {
+            self.work.start(move || {
+                if let Err(error) = api.sign_out() {
+                    log::warn!("The server didn't hear about signing out: {error}");
+                }
+                Done::Saved
+            });
+        }
+        self.reset_session();
+        self.screen = Screen::Connect { problem, busy: false };
+    }
+
+    /// Lets go of everything that belonged to the sign-in that is over.
+    fn reset_session(&mut self) {
+        self.events = None;
+        if let (Some(_), Some(player)) = (&self.film, &mut self.player) {
+            player.stop();
+        }
+        self.offline = None;
+        self.downloads.set_account(None, None);
+        (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
+        (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
+        self.trail.clear();
+        self.arrived.clear();
+        self.items.clear();
+        self.opening = None;
+        (self.menu, self.chrome, self.frame_form, self.clock_due) = (None, None, None, None);
+        self.stop_corner();
+        self.in_frame = false;
+        self.password.clear();
+        self.code.clear();
+    }
+
+    /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
+    fn signed_in(&mut self, api: Api, keeping: bool) {
+        if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
+            let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
+            keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
+        }
+        self.used_before = true;
+        self.remember_server(&api);
+        if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
+            let last = keep::Last { server: api.server().to_owned(), name: name.to_owned() };
+            keep::remember(folder, &last);
+            self.last = Some(last);
+        }
+        // They have done their job, and needn't stay in memory.
+        self.password.clear();
+        self.code.clear();
+        self.events = Some(Events::start(api.clone(), &self.waker));
+        self.after_sign_in(&api);
+        self.api = Some(api);
+        self.frame_stale = true;
+        self.trail.clear();
+        // Where this device says it opens, when the app can open it.
+        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
+        self.push(opens.as_deref().unwrap_or("/"));
+        self.screen = Screen::Loading;
+        self.pull_queue();
+        self.pull_others();
+    }
+
+    /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
+    /// kept for a server this one took the place of goes.
+    fn remember_server(&mut self, api: &Api) {
+        let (id, name) = api.identity().cloned().unwrap_or_default();
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, last_seen: 0 }, now());
+        if let Some(folder) = &self.folder {
+            self.book.save(folder);
+            for old in gone.entries {
+                keep::forget_server(folder, &old.url);
+            }
+        }
+    }
+
+    /// Something every page may show has changed. The one on screen is asked for again now, the others when they're shown.
+    fn changed(&mut self) {
+        self.frame_stale = true;
+        for entry in &mut self.trail {
+            entry.changed = entry.changed.wrapping_add(1);
+        }
+        self.pull();
+        self.pull_frame();
+    }
+
+    /// Adds a place to the trail, and asks for its page.
+    fn push(&mut self, route: &str) {
+        self.next_id += 1;
+        let entry = Entry {
+            id: self.next_id,
+            route: route.to_owned(),
+            page: None,
+            changed: 1,
+            fresh: 0,
+            epoch: 0,
+            flying: false,
+            form: None,
+            problem: None,
+            asked: HashSet::new(),
+        };
+        // What is on screen stays there until this comes.
+        self.opening = self.trail.iter().any(|entry| entry.page.is_some()).then_some(entry.id);
+        self.trail.push(entry);
+        self.let_go();
+        self.pull();
+    }
+
+    /// Lets the oldest pages go when there are too many, and the oldest places when there are far too many.
+    fn let_go(&mut self) {
+        let mut kept = self.trail.iter().filter(|entry| entry.page.is_some()).count();
+        for entry in &mut self.trail {
+            if kept <= KEPT {
+                break;
+            }
+            if entry.page.take().is_some() {
+                kept -= 1;
+                entry.asked.clear();
+                // Asked for again when it's reached.
+                entry.changed = entry.changed.wrapping_add(1);
+            }
+        }
+        let extra = self.trail.len().saturating_sub(TRAIL);
+        self.trail.drain(..extra);
+    }
+
+    /// Asks for the page on top of the trail, if it's out of date, or isn't the shape the window wants now.
+    fn pull(&mut self) {
+        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
+        let form = form_for(&viewport);
+        let Some(top) = self.trail.last_mut().filter(|top| !top.flying) else { return };
+        if top.page.is_some() && top.form != Some(form) {
+            top.changed = top.changed.wrapping_add(1);
+        }
+        if top.changed == top.fresh {
+            return;
+        }
+        let (id, started) = (top.id, top.changed);
+        let Some(target) = router::resolve(&top.route) else {
+            log::error!("{} isn't a page", top.route);
+            top.fresh = started;
+            return;
+        };
+        (top.flying, top.form, top.problem) = (true, Some(form), None);
+        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        self.work.start(move || {
+            let result = api.screen(&target, window).and_then(|page| {
+                witty_page::parse(&page).map_err(|error| {
+                    log::warn!("A page that can't be read: {error}");
+                    "The server's page can't be read. The server or this app may need an update.".to_owned()
+                })
+            });
+            Done::Page { id, started, result: result.map(Box::new) }
+        });
+    }
+
+    /// Asks for the menu and the server's name, for this window.
+    fn pull_frame(&mut self) {
+        let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
+        let form = form_for(&viewport);
+        if !self.frame_stale && self.frame_form == Some(form) {
+            return;
+        }
+        (self.frame_stale, self.frame_form) = (false, Some(form));
+        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        self.work.start(move || {
+            let menu = api.menu(window).and_then(|json| {
+                parse_menu(&json).map(Box::new).map_err(|error| {
+                    log::warn!("A menu that can't be read: {error}");
+                    "The server's menu can't be read.".to_owned()
+                })
+            });
+            Done::Frame(form, menu, Box::new(api.server_info().map(|info| frame::server_name(&info))))
+        });
+    }
+
+    /// Where Back goes first, when it goes to the menu: from a page, with focus not in the menu already.
+    fn to_menu(&self) -> Option<NodeId> {
+        let chrome = self.chrome.as_ref().filter(|chrome| chrome.back_to_menu())?;
+        (matches!(self.screen, Screen::Page) && !self.in_frame).then(|| chrome.enter(self.focus_rect)).flatten()
+    }
+
+    /// Opens a place in the app that a page or button named, if it's one this app has a page for.
+    fn go(&mut self, to: &str) {
+        if to == "native:profiles" {
+            self.switch_profile();
+            return;
+        }
+        if to == "native:customise" {
+            _ = self.customise();
+            return;
+        }
+        if matches!(to, "native:settings" | "/settings") {
+            self.open_preferences();
+            return;
+        }
+        if self.keeping_route(to) {
+            return;
+        }
+        if let Some((module, page)) = settings_route(to) {
+            self.open_settings(module, page);
+            return;
+        }
+        if router::resolve(to).is_none() {
+            log::warn!("Nothing opens {to} yet");
+            return;
+        }
+        // One that's still on its way gives way to this.
+        if self.opening.take().is_some() {
+            self.trail.pop();
+        }
+        if self.trail.last().is_some_and(|top| top.route == to) {
+            return;
+        }
+        self.push(to);
+    }
+
+    /// Opens a module's settings page over what is on screen.
+    fn open_settings(&mut self, module: &str, page: &str) {
+        let Some(api) = self.api.clone() else { return };
+        if !matches!(self.screen, Screen::Page | Screen::Settings(_)) {
+            return;
+        }
+        self.screen = Screen::Settings(Box::new(Form::open(module, page, api.admin())));
+        let (module, page) = (module.to_owned(), page.to_owned());
+        self.work.start(move || {
+            let loaded = api.module_settings(&module, &page);
+            Done::SettingsPage(module, page, loaded)
+        });
+    }
+
+    /// Asks for what is in a folder of the server's computer, for the folder being picked.
+    fn list_folder(&mut self) {
+        let (Screen::Settings(form), Some(api)) = (&self.screen, self.api.clone()) else { return };
+        let Some(Pick::Folder(pick)) = &form.pick else { return };
+        let path = pick.path.clone();
+        self.work.start(move || {
+            let listing = api.folders(&path);
+            Done::Folders(path, listing)
+        });
+    }
+
+    /// Keeps a value where its row says: on this device, or with the server.
+    fn keep_value(&mut self, change: Change) {
+        let Screen::Settings(form) = &mut self.screen else { return };
+        if change.scope == "device" {
+            self.here.set(self.folder.as_deref(), &form.module, &change.key, change.value);
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let (module, page) = (form.module.clone(), form.id.clone());
+        self.work.start(move || {
+            let kept = api.keep_setting(&module, &page, &change.scope, &change.key, &change.value);
+            Done::SettingKept(change.key, kept)
+        });
+    }
+
+    /// Something on a settings page was pressed. `false` when it isn't from there.
+    fn forming(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let Screen::Settings(form) = &mut self.screen else { return false };
+        let mut change = None;
+        match name {
+            screens::FORM_DONE => {
+                self.settle();
+                return true;
+            }
+            screens::PICK_CANCEL => form.pick = None,
+            screens::PICK_USE | screens::HEX => change = form.use_pick(),
+            screens::FOLDER_UP => {
+                if let Some(Pick::Folder(pick)) = &mut form.pick {
+                    let to = pick.parent.clone().unwrap_or_default();
+                    pick.go(&to);
+                }
+                self.list_folder();
+            }
+            _ => {
+                if let Some(at) = screens::numbered_by(name, screens::SWATCH) {
+                    if let Some(Pick::Colour(pick)) = &mut form.pick {
+                        pick.swatch(at);
+                    }
+                } else if let Some(at) = screens::numbered_by(name, screens::FOLDER) {
+                    if let Some(Pick::Folder(pick)) = &mut form.pick
+                        && let Some((_, path)) = pick.folders.get(at).cloned()
+                    {
+                        pick.go(&path);
+                    }
+                    self.list_folder();
+                } else if let Some(at) = screens::numbered_by(name, screens::FORM_CONTROL) {
+                    let Some(control) = form.controls().get(at).cloned() else { return false };
+                    if control.does == Do::Type {
+                        // Return in a field keeps what was typed.
+                        change = form.done_typing(control.row);
+                    } else {
+                        change = form.press(&control);
+                        ask.announce(control.spoken.clone());
+                    }
+                    if matches!(form.pick, Some(Pick::Folder(_))) && control.does == Do::Open {
+                        self.list_folder();
+                    }
+                } else {
+                    return false;
+                }
+            }
+        }
+        if let Some(change) = change {
+            self.keep_value(change);
+        }
+        true
+    }
+
+    /// Asks again for the page that couldn't be had.
+    fn retry(&mut self) {
+        let Some(top) = self.trail.last_mut() else { return };
+        top.problem = None;
+        top.changed = top.changed.wrapping_add(1);
+        self.screen = Screen::Loading;
+        self.pull();
+    }
+
+    /// Shows what the trail ends in, as after something over it has closed.
+    fn settle(&mut self) {
+        self.screen = match self.trail.last() {
+            None => Screen::Connect { problem: None, busy: false },
+            Some(top) if top.page.is_some() => Screen::Page,
+            Some(top) if top.problem.is_some() => Screen::Failed,
+            Some(top) if self.opening == Some(top.id) => Screen::Page,
+            Some(_) => Screen::Loading,
+        };
+    }
+
+    /// The page on screen.
+    /// The page on top of the trail: what a command is about is the page it is pressed on.
+    fn top_page(&self) -> Option<&Page> {
+        self.trail.iter().rev().find_map(|entry| entry.page.as_deref())
+    }
+
+    /// A button's command: asked about first when its action says to, then sent to the server, which knows every op.
+    fn command(&mut self, (op, item, section): (&str, &str, &str), (params, confirm): (&str, &str)) {
+        let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
+        let Some(pending) = Pending::of((op, item, section), (params, confirm), &screen) else {
+            log::warn!("The params of {op} aren't an object");
+            return;
+        };
+        if pending.wants_a_file() {
+            self.screen = Screen::Message("Choosing a file isn't something this app can do yet.".into());
+        } else if pending.confirm.trim().is_empty() {
+            self.send(pending, false);
+        } else {
+            self.screen = Screen::Ask(Box::new(pending));
+        }
+    }
+
+    /// The question was answered yes.
+    fn send_confirmed(&mut self) {
+        let Screen::Ask(pending) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
+        self.settle();
+        self.send(*pending, true);
+    }
+
+    fn send(&mut self, pending: Pending, confirmed: bool) {
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || {
+            let sent = api.command(&pending.op, &pending.request(confirmed));
+            Done::Command(Box::new(pending), sent)
+        });
+    }
+
+    /// What a command came to: what the Answer asks for, in order, or what went wrong in words.
+    fn commanded(&mut self, pending: Pending, result: Result<Box<Answer>, Refused>, ask: &mut Ask) {
+        let answer = match result {
+            Ok(answer) => answer,
+            // A field that is wrong is said with the control it belongs to.
+            Err(Refused { words, status: 422, control: Some(control) }) => {
+                self.screen = Screen::Message(format!("{control}: {words}"));
+                return;
+            }
+            Err(Refused { words, .. }) => {
+                self.screen = Screen::Message(words);
+                return;
+            }
+        };
+        for step in answer.steps() {
+            match step {
+                // This app's pages have no controls of the server's to put these on yet: a page asked for again has them.
+                Step::Errors(errors) => {
+                    let said: Vec<String> =
+                        errors.into_iter().map(|(control, words)| format!("{control}: {words}")).collect();
+                    self.screen = Screen::Message(said.join("\n"));
+                    return;
+                }
+                Step::Set | Step::Replace | Step::Refresh => self.page_again(),
+                Step::Go(action) => {
+                    if let Some(action) = witty_page::action(&action, "") {
+                        self.act(action, ask);
+                    }
+                }
+                Step::Close => drop(self.back()),
+                Step::Say(words, tone) => {
+                    ask.announce(words.clone());
+                    self.toast = Some((words, matches!(tone, Tone::Warning | Tone::Error), Instant::now() + TOAST));
+                }
+            }
+        }
+        log::debug!("{} ran", pending.op);
+    }
+
+    /// Asks again for the page on top, which shows it as it is now.
+    fn page_again(&mut self) {
+        if let Some(top) = self.trail.last_mut() {
+            top.changed = top.changed.wrapping_add(1);
+            self.pull();
+        }
+    }
+
+    fn page(&self) -> Option<&Page> {
+        match self.screen {
+            Screen::Page => self.trail.iter().rev().find_map(|entry| entry.page.as_deref()),
+            _ => None,
+        }
+    }
+
+    fn sign_in(&mut self) {
+        let server = match address::normalise(&self.address) {
+            Ok(server) => server,
+            Err(wrong) => {
+                self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false };
+                return;
+            }
+        };
+        self.screen = Screen::Connect { problem: None, busy: true };
+        let (name, password) = (self.name.trim().to_owned(), self.password.clone());
+        // No name: who's watching?
+        if name.is_empty() && password.is_empty() {
+            self.work.start(move || {
+                let api = Api::new(server);
+                let listed = api.check().and_then(|()| api.profiles());
+                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false, false)
+            });
+            return;
+        }
+        self.work.start(move || {
+            let mut api = Api::new(server);
+            let step = api.check().and_then(|()| api.sign_in(&name, typed(&password), None));
+            Done::SignedIn(step.map(|step| (api, step)))
+        });
+    }
+
+    /// Asks which profiles the server offers, for moving this device to another one.
+    fn switch_profile(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        if !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        self.work.start(move || {
+            let listed = api.profiles();
+            // Asked now, so the screen knows whether to offer signing out before anyone tries it.
+            let kept = api.kept_on_device();
+            Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), true, kept)
+        });
+    }
+
+    /// Signs this device out, and forgets it here when the server has let it go.
+    fn ask_to_sign_out(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (true, None);
+        }
+        self.work.start(move || Done::Left(api.sign_out()));
+    }
+
+    /// A word on the list of profiles, which can be used again.
+    fn say_on_profiles(&mut self, words: &str) {
+        if let Screen::Who { busy, problem, .. } = &mut self.screen {
+            (*busy, *problem) = (false, Some(words.to_owned()));
+        }
+    }
+
+    /// A profile of the list was picked: signed in with a tap, or asked for its password first.
+    fn pick_profile(&mut self, at: usize) {
+        let Screen::Who { api, profiles, busy: false, switching, .. } = &self.screen else { return };
+        let Some(profile) = profiles.get(at) else { return };
+        // The one this device is signed in as: nothing to move to, so back to where it was.
+        if *switching && api.name() == Some(profile.name.as_str()) {
+            _ = self.back();
+            return;
+        }
+        if profile.needs_password {
+            self.password.clear();
+            let asking = Asking {
+                api: api.clone(),
+                profiles: profiles.clone(),
+                at,
+                pin: false,
+                password: None,
+                problem: None,
+                busy: false,
+                switching: *switching,
+            };
+            self.screen = Screen::Secret(Box::new(asking));
+            return;
+        }
+        let picked = Picked { profiles: profiles.clone(), at, password: None, pin: None, switching: *switching };
+        self.enter(api.clone(), picked);
+    }
+
+    /// The password or PIN that was typed is what the profile is entered with.
+    fn enter_secret(&mut self) {
+        let Screen::Secret(asking) = &mut self.screen else { return };
+        if asking.busy {
+            return;
+        }
+        let typed = std::mem::take(&mut self.password);
+        let (password, pin) = if asking.pin { (asking.password.clone(), Some(typed)) } else { (Some(typed), None) };
+        let picked =
+            Picked { profiles: asking.profiles.clone(), at: asking.at, password, pin, switching: asking.switching };
+        asking.busy = true;
+        let api = asking.api.clone();
+        self.enter(api, picked);
+    }
+
+    fn enter(&mut self, api: Api, picked: Picked) {
+        if let Screen::Who { busy, .. } = &mut self.screen {
+            *busy = true;
+        }
+        let name = picked.profiles[picked.at].name.clone();
+        self.work.start(move || {
+            let mut api = api;
+            let (password, pin) = (picked.password.as_deref(), picked.pin.as_deref());
+            let answer = if picked.switching {
+                api.switch(&name, password, pin).map(|answer| match answer {
+                    Switch::Done => Entered::Done,
+                    Switch::PinNeeded => Entered::Pin,
+                })
+            } else {
+                api.sign_in(&name, password, None).map(|answer| match answer {
+                    SignIn::Done => Entered::Done,
+                    SignIn::CodeNeeded => Entered::Code,
+                    SignIn::CodeWrong => Entered::CodeWrong,
+                })
+            };
+            Done::Picked(answer.map(|answer| (api, answer)), Box::new(picked))
+        });
+    }
+
+    /// Signs in again with the code that was typed.
+    fn verify(&mut self) {
+        let Screen::Code { api, busy, .. } = &mut self.screen else { return };
+        let code = self.code.trim().to_owned();
+        if *busy || code.is_empty() {
+            return;
+        }
+        *busy = true;
+        let mut api = api.clone();
+        let (name, password) = (self.name.trim().to_owned(), self.password.clone());
+        self.work.start(move || {
+            let step = api.sign_in(&name, typed(&password), Some(&code));
+            Done::SignedIn(step.map(|step| (api, step)))
+        });
+    }
+
+    /// Asks the server for a code, for a device that's no good for typing on.
+    fn pair(&mut self) {
+        let server = match address::normalise(&self.address) {
+            Ok(server) => server,
+            Err(wrong) => {
+                self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false };
+                return;
+            }
+        };
+        self.screen = Screen::Connect { problem: None, busy: true };
+        let tv = self.tv;
+        self.work.start(move || {
+            let api = Api::new(server);
+            Done::Pairing(api.check().and_then(|()| api.pair(tv)).map(|pairing| (api, pairing)))
+        });
+    }
+
+    /// Asks whether someone has approved the code yet.
+    fn claim(&mut self) {
+        let Screen::Pair(code) = &mut self.screen else { return };
+        if code.next_ask.is_none_or(|ask| Instant::now() < ask) {
+            return;
+        }
+        code.next_ask = None;
+        let (mut api, pairing) = (code.api.clone(), code.pairing.clone());
+        self.work.start(move || Done::Claimed(api.claim(&pairing).map(|approved| approved.then_some(api))));
+    }
+
+    /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
+    /// Opens or closes the sheet of the page's dock.
+    fn options(&mut self, open: bool) {
+        if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
+            page.set_options(open);
+        }
+    }
+
+    fn back(&mut self) -> bool {
+        // On what is kept, with no server to go back to, Back leaves the app.
+        if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
+            return false;
+        }
+        let from_a_copy =
+            matches!(self.screen, Screen::Player) && self.film.as_ref().is_some_and(|film| film.local.is_some());
+        // The dock's sheet closes first.
+        if matches!(self.screen, Screen::Page) && self.page().is_some_and(Page::options_open) {
+            self.options(false);
+            return true;
+        }
+        // The sheet goes first, and the film goes on.
+        if matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && film.sheet.take().is_some()
+        {
+            film.show_controls();
+            return true;
+        }
+        // A page of the settings goes back to the one it was opened from.
+        if let Screen::Preferences(view) = &mut self.screen
+            && view.back()
+        {
+            return true;
+        }
+        // What is being picked closes first.
+        if let Screen::Settings(form) = &mut self.screen
+            && form.pick.take().is_some()
+        {
+            return true;
+        }
+        // From a password, to the profiles again.
+        if let Screen::Secret(asking) = &self.screen {
+            let Asking { api, profiles, switching, .. } = &**asking;
+            self.screen = Screen::Who {
+                api: api.clone(),
+                profiles: profiles.clone(),
+                problem: None,
+                busy: false,
+                switching: *switching,
+            };
+            self.password.clear();
+            return true;
+        }
+        match &self.screen {
+            // Music goes on in the bar over the page; a film stops.
+            Screen::Player if self.film.as_ref().is_some_and(|film| film.audio_only || self.viewing.corner_on_back) => {
+                self.save();
+                self.show = None;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = !film.audio_only;
+                }
+            }
+            Screen::Player => self.stop_film(),
+            Screen::Message(_)
+            | Screen::Ask(_)
+            | Screen::Pair(_)
+            | Screen::Customise(_)
+            | Screen::Settings(_)
+            | Screen::Preferences(_)
+            | Screen::Who { .. }
+            | Screen::Servers(_)
+            | Screen::Downloads(_)
+            | Screen::Sizes(_) => {}
+            // Back to the first step, with what was typed kept.
+            Screen::Code { .. } => self.code.clear(),
+            Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
+            // Home itself couldn't be had: there's only signing in again.
+            Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
+            Screen::Failed => drop(self.leave_top()),
+            _ => return false,
+        }
+        // From a copy that was played, back to the list it was played from.
+        if from_a_copy {
+            self.open_downloads();
+            return true;
+        }
+        self.settle();
+        true
+    }
+
+    /// Takes the place on top off the trail. A page that was still on its way is no longer wanted.
+    fn leave_top(&mut self) -> Option<Entry> {
+        let top = self.trail.pop()?;
+        if self.opening == Some(top.id) {
+            self.opening = None;
+        }
+        Some(top)
+    }
+
+    /// Tells the server the film is over, so it can stop its work on it.
+    fn end(&self) {
+        let (Some(film), Some(api)) = (&self.film, self.api.clone()) else { return };
+        let playback = film.playback.clone();
+        // A copy on this device has no playing on the server to end.
+        if playback.is_empty() {
+            return;
+        }
+        self.work.start(move || {
+            if let Err(error) = api.stop(&playback) {
+                log::warn!("The server didn't hear that the film is over: {error}");
+            }
+            Done::Saved
+        });
+    }
+
+    /// Stops what plays, in the full player or in the bar, and lets it go.
+    fn stop_film(&mut self) {
+        if self.film.is_none() {
+            return;
+        }
+        self.save();
+        if let Some(player) = &mut self.player {
+            player.stop();
+        }
+        self.end();
+        self.film = None;
+        self.show = None;
+        if matches!(self.screen, Screen::Player) {
+            self.settle();
+        }
+        self.pull_others();
+    }
+
+    /// Plays a title. `known` is what it is called, when that is known already.
+    fn play(&mut self, item: String, resume: bool, known: Option<Named>) {
+        let Some(api) = self.api.clone() else { return };
+        let want = Session::request(self.viewing.of(&item));
+        self.work.start(move || {
+            let playback = api.play(&item, resume, want, None).map(|playback| {
+                let named =
+                    known.unwrap_or_else(|| Named { title: api.title(&item).unwrap_or_default(), ..Named::default() });
+                (playback, named)
+            });
+            Done::Playback(item, playback)
+        });
+    }
+
+    /// Opens what the server answered. `show` puts the full player up for it: music that goes on from another title
+    /// stays where it plays.
+    fn start(&mut self, item: String, playback: Playback, named: Named, show: bool) {
+        let old =
+            self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
+        let opened = match &mut self.player {
+            Some(player) => {
+                player.mute(self.muted);
+                player.set_speed(self.habits.speed);
+                if let Some(viewport) = &self.viewport {
+                    fill(player.as_mut(), viewport);
+                }
+                player.open(playback.url.expose(), playback.position_ms as f64 / 1000.0)
+            }
+            None => Err(self.no_player.clone()),
+        };
+        let now = Instant::now();
+        match opened {
+            Ok(()) => {
+                // What played before is over, and the server is told.
+                if let (Some(old), Some(api)) = (old, self.api.clone()) {
+                    self.work.start(move || {
+                        if let Err(error) = api.stop(&old) {
+                            log::warn!("The server didn't hear that the title is over: {error}");
+                        }
+                        Done::Saved
+                    });
+                }
+                let audio_only = !playback.has_video;
+                let view = Session::open(&playback, &self.viewing, &item, false);
+                self.film = Some(Film {
+                    item,
+                    audio_only,
+                    url: playback.url.expose().to_owned(),
+                    declined: false,
+                    audio: playback.audio_tracks,
+                    subtitles: playback.subtitle_tracks,
+                    applied: false,
+                    speed: self.habits.speed,
+                    sheet: None,
+                    playback: playback.id,
+                    local: None,
+                    duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
+                    status: Status::default(),
+                    controls_until: Some(now + CONTROLS_STAY),
+                    saved: now,
+                    next_tick: now + TICK,
+                    title: named.title,
+                    subtitle: named.subtitle,
+                    picture: named.picture,
+                    next: playback.next,
+                    up: Up::Waiting,
+                    advancing: false,
+                    view,
+                    view_at: None,
+                    hushed: false,
+                });
+                let corner = self.resumed();
+                if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
+                    self.screen = Screen::Player;
+                }
+            }
+            Err(problem) => {
+                self.film = None;
+                self.screen = Screen::Message(problem);
+            }
+        }
+        // Music has the visualizer behind it. Its files are asked for once, the first time.
+        self.show = None;
+        if matches!(self.screen, Screen::Player) && self.film.as_ref().is_some_and(|film| film.audio_only) {
+            if !self.pack_asked
+                && let Some(api) = self.api.clone()
+            {
+                self.pack_asked = true;
+                self.work.start(move || Done::Visualizer(visualizer::load(&api).map(Box::new)));
+            }
+            self.show_if_music();
+        }
+    }
+
+    /// Where focus goes from a place on the page, by the page and the frame around it.
+    fn found_in_page(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        let page = self.page()?;
+        let Some(chrome) = self.chrome.as_ref().filter(|chrome| chrome.is_shown()) else {
+            return page.next(scene, from, direction);
+        };
+        let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
+        // Staying where it is says there's nowhere to go, which the shell's own order would otherwise find.
+        let stay = || (direction != Direction::Next && direction != Direction::Previous).then_some(from);
+        match chrome.stop_of(from) {
+            Some(stop) => chrome
+                .next(stop, direction)
+                .or_else(|| {
+                    // Out of the frame, into the page it lies beside.
+                    let out = chrome.edge().and_then(against) == Some(direction);
+                    out.then(|| page.towards(scene, rect(from), direction)).flatten()
+                })
+                .or_else(stay),
+            None => page
+                .next(scene, from, direction)
+                .or_else(|| {
+                    let into = chrome.edge() == Some(direction);
+                    into.then(|| chrome.enter(rect(from))).flatten()
+                })
+                .or_else(stay),
+        }
+    }
+
+    /// What the bar over the page is to say, if there is one: what plays, or else what another device plays.
+    fn bar(&self) -> Option<BarWords> {
+        let picture = |id: &Option<String>| id.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
+        if let Some(film) = &self.film {
+            let steps = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item)).map(queue::steps);
+            return Some(BarWords {
+                device: None,
+                title: if film.title.is_empty() { "Playing".to_owned() } else { film.title.clone() },
+                subtitle: film.subtitle.clone().filter(|sub| !sub.is_empty()),
+                picture: picture(&film.picture),
+                paused: film.status.state == State::Paused,
+                steps,
+            });
+        }
+        let other = self.others.iter().find(|other| other.current.is_some())?;
+        let current = other.current.as_ref()?;
+        Some(BarWords {
+            device: Some(other.device_name.clone()),
+            title: current.title.clone(),
+            subtitle: current.subtitle.clone().filter(|sub| !sub.is_empty()),
+            picture: picture(&current.picture),
+            paused: false,
+            steps: None,
+        })
+    }
+
+    /// The queue, asked for in full.
+    fn pull_queue(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || Done::Queue(api.queue()));
+    }
+
+    /// What the other sign-ins play, to carry on from. Only asked while nothing plays here.
+    fn pull_others(&mut self) {
+        let Some(api) = self.api.clone().filter(|_| self.film.is_none()) else { return };
+        self.work.start(move || Done::Others(api.queues()));
+    }
+
+    /// Keeps a queue the server sent, unless a newer one is already kept.
+    fn take_queue(&mut self, queue: Queue) {
+        if self.queue.as_ref().is_none_or(|have| queue.version >= have.version) {
+            self.queue = Some(queue);
+        }
+    }
+
+    /// Asks for a change to the queue. Changes go one at a time, each at the version the one before made.
+    fn edit_queue(&mut self, change: Edit, then: Then) {
+        self.queue_note = None;
+        self.edits.push_back((change, then));
+        self.send_edits();
+    }
+
+    fn send_edits(&mut self) {
+        if self.editing {
+            return;
+        }
+        let (Some(api), Some((change, then))) = (self.api.clone(), self.edits.pop_front()) else { return };
+        let version = self.queue.as_ref().map_or(0, |queue| queue.version);
+        self.editing = true;
+        self.work.start(move || Done::Queued(api.edit_queue(version, &change), then));
+    }
+
+    /// A change to the queue was answered.
+    fn queued(&mut self, result: Result<queue::Made, String>, then: Then, ask: &mut Ask) {
+        self.editing = false;
+        match result {
+            Ok(made) => {
+                self.take_queue(made.queue);
+                if let Some(said) = made.said {
+                    self.queue_note = Some(said.to_owned());
+                    ask.announce(said);
+                } else if let Then::Play { resume } = then
+                    && let Some(entry) = self.queue.as_ref().and_then(queue::current)
+                {
+                    let (item, named) = (entry.item_id.clone(), Named::of(entry));
+                    self.play(item, resume, Some(named));
+                }
+            }
+            Err(problem) => {
+                ask.announce(problem.clone());
+                self.queue_note = Some(problem);
+            }
+        }
+        self.send_edits();
+    }
+
+    /// Goes to the next or the previous entry of the queue, which the server works out, and plays it.
+    fn advance(&mut self, direction: QueueDirection) {
+        let (Some(film), Some(api)) = (&mut self.film, self.api.clone()) else { return };
+        let Some(from) = self.queue.as_ref().and_then(|queue| queue.current.clone()) else { return };
+        if film.advancing {
+            return;
+        }
+        film.advancing = true;
+        self.work.start(move || Done::Advanced(api.advance(direction, &from)));
+    }
+
+    /// The queue answered to going to another entry.
+    fn advanced(&mut self, result: Result<QueueAdvance, String>, ask: &mut Ask) {
+        let Some(film) = &mut self.film else { return };
+        film.advancing = false;
+        let ended = film.status.state == State::Ended;
+        match result {
+            Ok(QueueAdvance { queue, playback: Some(playback), .. }) => {
+                self.take_queue(queue);
+                let found =
+                    self.queue.as_ref().and_then(queue::current).map(|entry| (entry.item_id.clone(), Named::of(entry)));
+                match found {
+                    Some((item, named)) => self.start(item, playback, named, false),
+                    None => self.stop_film(),
+                }
+            }
+            // At the end of the queue, or another device moved on first: this one is done.
+            Ok(QueueAdvance { queue, .. }) => {
+                self.take_queue(queue);
+                if ended {
+                    self.stop_film();
+                }
+            }
+            Err(problem) => {
+                ask.announce(problem.clone());
+                if ended {
+                    self.stop_film();
+                    self.screen = Screen::Message(problem);
+                }
+            }
+        }
+    }
+
+    /// The title is over: on to what comes next, or the end.
+    fn finished(&mut self) {
+        let Some(film) = &mut self.film else { return };
+        if film.advancing {
+            return;
+        }
+        let (item, cancelled, next) = (film.item.clone(), film.up == Up::Cancelled, film.next.clone());
+        self.save();
+        if cancelled {
+            return self.stop_film();
+        }
+        if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &item)) {
+            return self.advance(QueueDirection::Next);
+        }
+        match next.filter(|next| next.autoplay) {
+            Some(next) => self.play_next_up(&next),
+            None => self.stop_film(),
+        }
+    }
+
+    /// Plays what the server said comes next, when it isn't an entry of the queue.
+    fn play_next_up(&mut self, next: &NextUp) {
+        if let Some(film) = &mut self.film {
+            film.advancing = true;
+        }
+        self.play(next.item_id.clone(), false, Some(Named::next(next)));
+    }
+
+    /// "Play now" on the card: what plays next, without waiting.
+    fn next_now(&mut self) {
+        let Some(film) = &self.film else { return };
+        let (item, next) = (film.item.clone(), film.next.clone());
+        self.save();
+        if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &item)) {
+            self.advance(QueueDirection::Next);
+        } else if let Some(next) = next {
+            self.play_next_up(&next);
+        }
+    }
+
+    /// Previous: within the first seconds back an entry, and after that the title again.
+    fn previous(&mut self) {
+        let Some(film) = &self.film else { return };
+        let position = film.status.position;
+        let can = self
+            .queue
+            .as_ref()
+            .is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).previous);
+        if can && queue::previous_or_restart(position) == queue::Previous::Entry {
+            self.advance(QueueDirection::Previous);
+        } else {
+            self.seek_seconds(0.0);
+        }
+    }
+
+    /// Next: the queue's next entry, where there is one.
+    fn next_entry(&mut self) {
+        let Some(film) = &self.film else { return };
+        if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next) {
+            self.advance(QueueDirection::Next);
+        }
+    }
+
+    /// A button of an entry in the Up next tab.
+    fn entry_pressed(&mut self, button: EntryButton, at: usize, ask: &mut Ask) {
+        let Some(entry) = self.queue.as_ref().and_then(|queue| queue.items.get(at)).map(|entry| entry.entry_id.clone())
+        else {
+            return;
+        };
+        let Some(queue) = &self.queue else { return };
+        match button {
+            EntryButton::Play if queue.current.as_deref() != Some(entry.as_str()) => {
+                self.edit_queue(Edit::Play { entry }, Then::Play { resume: false });
+            }
+            EntryButton::Play => {}
+            EntryButton::Up | EntryButton::Down => {
+                let by = if button == EntryButton::Up { -1 } else { 1 };
+                if let Some(index) = queue::moved(queue, &entry, by) {
+                    let words = queue.items.get(at).map(queue::line).unwrap_or_default();
+                    ask.announce(format!("Moved {words} {}", if by < 0 { "up" } else { "down" }));
+                    self.edit_queue(Edit::Move { entry, index }, Then::Nothing);
+                }
+            }
+            EntryButton::Remove => {
+                let words = queue.items.get(at).map(queue::line).unwrap_or_default();
+                ask.announce(format!("Removed {words}"));
+                self.edit_queue(Edit::Remove { entry }, Then::Nothing);
+            }
+        }
+    }
+
+    /// Starts the visualizer for the music on the player screen, once its files are here.
+    /// Whether the flashing note was read on this device.
+    fn notice_read(&self) -> bool {
+        self.here.get(visualizer::MODULE, visualizer::NOTICE).and_then(serde_json::Value::as_bool).unwrap_or(false)
+    }
+
+    fn show_if_music(&mut self) {
+        let (Some(film), Some(pack), Some(api)) = (&self.film, &self.pack, &self.api) else {
+            return;
+        };
+        if matches!(self.screen, Screen::Player)
+            && film.audio_only
+            && !film.declined
+            && self.show.is_none()
+            && film.local.is_none()
+        {
+            let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
+            let accent = Some(visualizer::hex(self.theme.accent));
+            self.show = Some(Show::new(
+                pack.clone(),
+                self.visualizer_settings.clone(),
+                api.clone(),
+                film.url.clone(),
+                calm,
+                accent,
+            ));
+        }
+    }
+
+    fn save(&mut self) {
+        let Some(film) = &mut self.film else { return };
+        film.saved = Instant::now();
+        let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
+        if position < SAVE_NOT_BEFORE {
+            return;
+        }
+        // Where a copy on this device got to is kept at once, and sent when there is a server to tell.
+        if let Some(copy) = &local {
+            self.downloads.played(copy, position);
+        }
+        let Some(api) = self.api.clone() else { return };
+        let downloads = self.downloads.clone();
+        self.work.start(move || {
+            match api.progress(&item, position) {
+                Ok(()) => {
+                    if let Some(copy) = local {
+                        downloads.synced(&copy, position);
+                    }
+                }
+                Err(error) => log::warn!("The place in the film wasn't saved: {error}"),
+            }
+            Done::Saved
+        });
+    }
+
+    /// Reads the player, saves the place now and then, and hides controls nobody is using.
+    fn tick(&mut self) {
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let now = Instant::now();
+        if now < film.next_tick {
+            return;
+        }
+        film.status = player.status();
+        log::debug!("{:?}", film.status);
+        if film.status.state == State::Playing
+            && film.sheet.is_none()
+            && film.controls_until.is_some_and(|until| until <= now)
+        {
+            film.controls_until = None;
+        }
+        // Near the end, what plays next is counted down to, when the server says it goes on by itself.
+        if let (Up::Waiting, Some(next), Some(all)) = (film.up, &film.next, film.status.duration.or(film.duration)) {
+            let left = (all - film.status.position).max(0.0);
+            if next.autoplay
+                && next.countdown_sec > 0
+                && film.status.state == State::Playing
+                && left <= f64::from(next.countdown_sec)
+            {
+                film.up = Up::Counting(now + Duration::from_secs_f64(left));
+            }
+        }
+        // The engine knows its tracks once it has loaded the film.
+        if !film.applied && film.status.state != State::Loading {
+            film.applied = true;
+            self.habits_apply();
+            self.apply_picture();
+        }
+        self.viewing_tick(now);
+        let on_player = matches!(self.screen, Screen::Player);
+        let Some(film) = &mut self.film else { return };
+        film.next_tick = film.due(now);
+        // Paused in the bar, it asks for nothing until someone presses it.
+        if !on_player && film.status.state == State::Paused {
+            film.next_tick = now + QUIET;
+        }
+        match film.status.state {
+            State::Ended => self.finished(),
+            State::Failed => {
+                self.stop_film();
+                self.screen = Screen::Message("This title couldn't be played. The server's log may say why.".into());
+            }
+            State::Playing if film.saved.elapsed() >= SAVE_EVERY => self.save(),
+            _ => {}
+        }
+    }
+
+    /// Puts what this device likes to the film: the language of its sound and subtitles. Speed went in as it opened.
+    fn habits_apply(&mut self) {
+        let (Some(film), Some(player)) = (&self.film, &mut self.player) else { return };
+        let list = |kind: Kind, served: &[Track], player: &dyn Player| tracks::choices(served, &player.tracks(kind));
+        if let Some(language) = &self.habits.audio {
+            let audio = list(Kind::Audio, &film.audio, player.as_ref());
+            if let Some(choice) = tracks::speaking(&audio, language).filter(|choice| !choice.chosen) {
+                player.select(Kind::Audio, choice.id);
+            }
+        }
+        match &self.habits.subtitles {
+            Subtitles::Server => {}
+            Subtitles::Off => player.select(Kind::Subtitles, None),
+            Subtitles::Language(language) => {
+                let subtitles = list(Kind::Subtitles, &film.subtitles, player.as_ref());
+                if let Some(choice) = tracks::speaking(&subtitles, language).filter(|choice| !choice.chosen) {
+                    player.select(Kind::Subtitles, choice.id);
+                }
+            }
+        }
+    }
+
+    fn keep_habits(&self) {
+        if let Some(folder) = &self.folder {
+            habits::save(folder, &self.habits);
+        }
+    }
+
+    fn play_pause(&mut self) {
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let mut engine = crate::engine::Today(player.as_mut());
+        match film.status.state {
+            State::Paused => engine.play(),
+            _ => engine.pause(),
+        }
+        film.show_controls();
+        film.next_tick = Instant::now() + Duration::from_millis(100);
+        film.status = player.status();
+        // Someone who pauses may not come back.
+        self.save();
+    }
+
+    /// Goes on or back by a number of seconds.
+    fn step(&mut self, by: f64) {
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let before = player.status().position;
+        player.step(by);
+        film.status.position = (before + by).clamp(0.0, film.status.duration.unwrap_or(f64::MAX));
+        film.show_controls();
+    }
+
+    /// Goes to a place on the seek bar, as a hundredth of the way.
+    fn seek_to(&mut self, part: usize) {
+        let (Some(film), Some(_)) = (&self.film, &self.player) else { return };
+        let Some(duration) = film.status.duration.or(film.duration) else { return };
+        self.seek_seconds(duration * (part as f64 + 0.5) / SEEK_PARTS as f64);
+    }
+
+    /// Goes to a second of the film, kept within it.
+    fn seek_seconds(&mut self, to: f64) {
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let to = to.clamp(0.0, film.status.duration.or(film.duration).unwrap_or(f64::MAX));
+        player.seek(to);
+        film.status.position = to;
+        film.show_controls();
+    }
+
+    fn open_sheet(&mut self, tab: Tab) {
+        let (Some(film), Some(player)) = (&mut self.film, &self.player) else { return };
+        film.sheet = Some(Sheet {
+            tab,
+            audio: tracks::choices(&film.audio, &player.tracks(Kind::Audio)),
+            subtitles: tracks::choices(&film.subtitles, &player.tracks(Kind::Subtitles)),
+            scrolled: None,
+            fresh: true,
+        });
+    }
+
+    fn open_tab(&mut self, tab: Tab) {
+        if let Some(Film { sheet: Some(sheet), view, .. }) = &mut self.film {
+            (sheet.tab, sheet.scrolled, sheet.fresh) = (tab, None, true);
+            view.page = video::pages::Page::Menu;
+        }
+    }
+
+    /// The lines of the sheet's list.
+    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, features: crate::engine::Features) -> Vec<Row> {
+        let row = |choice: &Choice| Row {
+            label: choice.label.clone(),
+            chosen: choice.chosen,
+            works: choice.id.is_some(),
+            ..Row::default()
+        };
+        match sheet.tab {
+            Tab::Queue => Vec::new(),
+            Tab::More => viewing::more_rows(film, kept, features),
+            Tab::Audio => sheet.audio.iter().map(row).collect(),
+            Tab::Subtitles => {
+                let off = Row {
+                    label: "Off".into(),
+                    chosen: !sheet.subtitles.iter().any(|choice| choice.chosen),
+                    works: true,
+                    ..Row::default()
+                };
+                std::iter::once(off).chain(sheet.subtitles.iter().map(row)).collect()
+            }
+            Tab::Speed => SPEEDS
+                .iter()
+                .map(|speed| Row {
+                    label: screens::speed_words(*speed),
+                    chosen: (film.speed - speed).abs() < 0.01,
+                    works: true,
+                    ..Row::default()
+                })
+                .collect(),
+        }
+    }
+
+    /// Something in the sheet's list is chosen, and kept for the next film.
+    fn choose(&mut self, at: usize, ask: &mut Ask) {
+        if self.film.as_ref().and_then(|film| film.sheet.as_ref()).is_some_and(|sheet| sheet.tab == Tab::More) {
+            return self.choose_more(at, ask);
+        }
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let Some(sheet) = &mut film.sheet else { return };
+        let told = match sheet.tab {
+            Tab::Queue | Tab::More => return,
+            Tab::Audio => {
+                let Some(Choice { id: Some(id), language, label, .. }) = sheet.audio.get(at) else { return };
+                player.select(Kind::Audio, Some(*id));
+                if language.is_some() {
+                    self.habits.audio.clone_from(language);
+                }
+                label.clone()
+            }
+            Tab::Subtitles if at == 0 => {
+                player.select(Kind::Subtitles, None);
+                self.habits.subtitles = Subtitles::Off;
+                "Subtitles off".to_owned()
+            }
+            Tab::Subtitles => {
+                let Some(Choice { id: Some(id), language, label, .. }) = sheet.subtitles.get(at - 1) else { return };
+                player.select(Kind::Subtitles, Some(*id));
+                if let Some(language) = language {
+                    self.habits.subtitles = Subtitles::Language(language.clone());
+                }
+                label.clone()
+            }
+            Tab::Speed => {
+                let Some(speed) = SPEEDS.get(at) else { return };
+                player.set_speed(*speed);
+                (film.speed, self.habits.speed) = (*speed, *speed);
+                screens::speed_words(*speed)
+            }
+        };
+        // What the engine now says is chosen.
+        sheet.audio = tracks::choices(&film.audio, &player.tracks(Kind::Audio));
+        sheet.subtitles = tracks::choices(&film.subtitles, &player.tracks(Kind::Subtitles));
+        ask.announce(told);
+        self.keep_habits();
+    }
+
+    /// Starts arranging the page on screen. `false` when it can't be arranged.
+    fn customise(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Page) {
+            return false;
+        }
+        let admin = self.api.as_ref().is_some_and(Api::admin);
+        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin, &[])) else {
+            return false;
+        };
+        self.screen = Screen::Customise(Box::new(view));
+        self.fetch_kept();
+        true
+    }
+
+    /// Asks how the page is arranged now, for who is being arranged for.
+    fn fetch_kept(&mut self) {
+        let (Screen::Customise(view), Some(api)) = (&self.screen, self.api.clone()) else { return };
+        let (page, scope) = (view.page.clone(), view.scope);
+        self.work.start(move || {
+            let kept = api.personal(&page, scope);
+            Done::Kept(page, scope, kept)
+        });
+    }
+
+    /// Something in the arranging was pressed. `false` when it isn't from there.
+    fn arranging(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let (Screen::Customise(view), Some(api)) = (&mut self.screen, self.api.clone()) else { return false };
+        match name {
+            FOR_ME | FOR_EVERYONE => {
+                let scope = if name == FOR_ME { PersonalFor::Me } else { PersonalFor::Everyone };
+                view.choose_scope(scope);
+                ask.announce(if name == FOR_ME { "Arranging for you" } else { "Arranging for everyone" });
+                self.fetch_kept();
+            }
+            UNDO => {
+                view.undo();
+                ask.announce("Undone");
+            }
+            RESET => {
+                (view.busy, view.note) = (true, None);
+                let (page, scope) = (view.page.clone(), view.scope);
+                self.work.start(move || Done::Arranged(api.put_back(&page, scope)));
+            }
+            DONE if !view.changed() => self.settle(),
+            DONE => {
+                (view.busy, view.note) = (true, None);
+                let (page, scope, personal) = (view.page.clone(), view.scope, view.personal());
+                self.work.start(move || Done::Arranged(api.arrange(&page, scope, &personal)));
+            }
+            _ => {
+                if let Some(at) = screens::numbered_by(name, screens::PRESET) {
+                    let Some(words) = view.presets().get(at).map(|preset| preset.label.clone()) else { return false };
+                    if view.apply_preset(at).is_none() {
+                        return false;
+                    }
+                    ask.announce(format!("Arranged like {words}"));
+                } else if let Some(density) =
+                    Density::ALL.into_iter().find(|density| screens::density_key(*density) == name)
+                {
+                    view.density(density);
+                    ask.announce(format!("{} density", density.label()));
+                } else if let Some((kind, at)) = screens::row_button(name) {
+                    return Self::arrange_row(view, kind, at, ask);
+                } else {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// One of the buttons on a section's line.
+    fn arrange_row(view: &mut Customise, kind: usize, at: usize, ask: &mut Ask) -> bool {
+        let Some(title) = view.now.rows.get(at).map(|row| row.title.clone()) else { return false };
+        // Focus goes with the section, to the same button if it can be used again.
+        let mut follow = |view: &Customise, kind: usize, to: usize| {
+            let again = match kind {
+                UP => view.can_step(to, true),
+                DOWN => view.can_step(to, false),
+                _ => true,
+            };
+            let kind = match (again, kind) {
+                (true, kind) => kind,
+                (false, UP) => DOWN,
+                (false, DOWN) => UP,
+                (false, kind) => kind,
+            };
+            let kind = if kind == UP && !view.can_step(to, true) { HIDE } else { kind };
+            if let Some(name) = screens::row_name(kind, to) {
+                ask.focus(NodeId::of(name));
+            }
+        };
+        let total = view.now.rows.len();
+        let told = match kind {
+            UP | DOWN => {
+                let to = view.step(at, kind == UP);
+                follow(view, kind, to);
+                format!("{title} is now number {} of {total}", to + 1)
+            }
+            HIDE => {
+                view.hide(at);
+                follow(view, HIDE, at);
+                let hidden = view.now.rows.get(at).is_some_and(|row| row.hidden);
+                format!("{title} {}", if hidden { "hidden" } else { "shown" })
+            }
+            PIN => {
+                let to = view.pin(at);
+                follow(view, PIN, to);
+                let pinned = view.now.rows.get(to).is_some_and(|row| row.pinned);
+                format!("{title} {}", if pinned { "pinned to the top" } else { "unpinned" })
+            }
+            _ => {
+                let Some(size) = Size::ALL.get(kind - SIZES) else { return false };
+                view.size(at, *size);
+                follow(view, kind, at);
+                format!("{title} cards {}", size.label().to_lowercase())
+            }
+        };
+        ask.announce(told);
+        true
+    }
+
+    /// Words typed into, or erased from, a field of a settings page. `false` when it isn't one.
+    fn typed_in_form(&mut self, id: NodeId, words: Option<&str>) -> bool {
+        let Screen::Settings(form) = &mut self.screen else { return false };
+        if id == NodeId::of(screens::HEX) {
+            let Some(Pick::Colour(pick)) = &mut form.pick else { return false };
+            match words {
+                Some(words) => pick.text.push_str(words),
+                None => drop(pick.text.pop()),
+            }
+            return true;
+        }
+        let controls = form.controls();
+        let found = controls.iter().enumerate().find(|(at, control)| {
+            control.does == Do::Type && screens::control_name(*at).is_some_and(|name| NodeId::of(name) == id)
+        });
+        let Some((_, control)) = found else { return false };
+        match words {
+            Some(words) => form.type_into(control.row, words),
+            None => form.erase_from(control.row),
+        }
+        true
+    }
+
+    fn field(&mut self, id: NodeId) -> Option<&mut String> {
+        match id {
+            _ if id == NodeId::of(ADDRESS) => Some(&mut self.address),
+            _ if id == NodeId::of(NAME) => Some(&mut self.name),
+            _ if id == NodeId::of(PASSWORD) => Some(&mut self.password),
+            _ if id == NodeId::of(CODE) => Some(&mut self.code),
+            _ => None,
+        }
+    }
+
+    fn finish(&mut self, done: Done, ask: &mut Ask) {
+        match done {
+            Done::Saved => return,
+            Done::Picture(url, picture) => {
+                if let Some(picture) = picture {
+                    self.artwork.arrived(url, picture);
+                    ask.redraw();
+                }
+                return;
+            }
+            Done::Pairing(Ok((api, pairing))) => {
+                self.screen = Screen::Pair(Code { api, pairing, next_ask: Some(Instant::now() + ASK_EVERY) });
+            }
+            Done::Pairing(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
+            // Someone went back while the answer was on its way.
+            Done::Claimed(_) if !matches!(self.screen, Screen::Pair(_)) => return,
+            Done::Claimed(Ok(None)) => {
+                if let Screen::Pair(code) = &mut self.screen {
+                    code.next_ask = Some(Instant::now() + ASK_EVERY);
+                }
+                return;
+            }
+            Done::Claimed(Err(problem)) => {
+                self.screen = Screen::Connect { problem: Some(format!("{problem} Ask for a new code.")), busy: false };
+            }
+            Done::SignedIn(Ok((api, SignIn::Done))) | Done::Claimed(Ok(Some(api))) => {
+                log::info!("Signed in");
+                self.signed_in(api, true);
+            }
+            Done::SignedIn(Ok((api, step))) => {
+                self.code.clear();
+                let problem = (step == SignIn::CodeWrong)
+                    .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+                self.screen = Screen::Code { api, problem, busy: false };
+            }
+            Done::Profiles(Ok((api, true, profiles)), switching, kept) if !profiles.is_empty() => {
+                self.password.clear();
+                self.kept_on_device = kept;
+                self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
+            }
+            Done::Profiles(Ok(_), true, _) => {
+                self.screen = Screen::Message("This server doesn't offer other profiles here.".into());
+            }
+            Done::Profiles(Ok(_), false, _) => {
+                let words = "Type a name and password to sign in.";
+                self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
+            }
+            // Someone went back while the answer was on its way.
+            Done::Profiles(Err(_), true, _) => return,
+            Done::Profiles(Err(problem), false, _) => {
+                self.screen = Screen::Connect { problem: Some(problem), busy: false };
+            }
+            Done::Left(Ok(Left::Done)) => self.leave(false, None),
+            Done::Left(Ok(Left::PinNeeded)) => {
+                self.kept_on_device = true;
+                self.say_on_profiles("Leaving this profile takes the parents' PIN. Switch to another profile instead.");
+            }
+            Done::Left(Err(problem)) => self.say_on_profiles(&problem),
+            Done::Picked(Ok((api, Entered::Done)), picked) => {
+                log::info!("Signed in as a profile");
+                if picked.switching {
+                    self.reset_session();
+                }
+                self.signed_in(api, true);
+            }
+            Done::Picked(Ok((api, Entered::Code | Entered::CodeWrong)), picked) => {
+                self.name.clone_from(&picked.profiles[picked.at].name);
+                self.password = picked.password.unwrap_or_default();
+                self.code.clear();
+                self.screen = Screen::Code { api, problem: None, busy: false };
+            }
+            Done::Picked(Ok((api, Entered::Pin)), picked) => {
+                self.password.clear();
+                let asking = Asking {
+                    api,
+                    profiles: picked.profiles,
+                    at: picked.at,
+                    pin: true,
+                    password: picked.password,
+                    problem: picked.pin.map(|_| "That PIN isn't right.".to_owned()),
+                    busy: false,
+                    switching: picked.switching,
+                };
+                self.screen = Screen::Secret(Box::new(asking));
+            }
+            Done::Picked(Err(problem), picked) => {
+                // A password or PIN that was wrong is asked for again; a tap that wasn't taken goes back to the list.
+                let Picked { profiles, at, password, pin, switching } = *picked;
+                let api = match &self.screen {
+                    Screen::Who { api, .. } => Some(api.clone()),
+                    Screen::Secret(asking) => Some(asking.api.clone()),
+                    _ => None,
+                };
+                let Some(api) = api else { return };
+                self.password.clear();
+                self.screen = if password.is_some() || pin.is_some() {
+                    Screen::Secret(Box::new(Asking {
+                        api,
+                        profiles,
+                        at,
+                        pin: pin.is_some(),
+                        password: if pin.is_some() { password } else { None },
+                        problem: Some(problem),
+                        busy: false,
+                        switching,
+                    }))
+                } else {
+                    Screen::Who { api, profiles, problem: Some(problem), busy: false, switching }
+                };
+            }
+            // The server is back while a copy is playing: it waits until that is over.
+            Done::Resumed(Ok(_)) if matches!(self.screen, Screen::Player) => {
+                if let Some(offline) = &mut self.offline {
+                    offline.trying = false;
+                    offline.next_try = Instant::now() + keeping::TRY_EVERY;
+                }
+                return;
+            }
+            Done::Resumed(Ok(api)) => {
+                log::info!("Still signed in");
+                self.signed_in(api, false);
+            }
+            Done::Resumed(Err((problem, true))) => {
+                log::info!("The kept sign-in is over: {problem}");
+                self.leave(false, Some("You were signed out. Sign in again.".into()));
+            }
+            // The server may only be away: the sign-in stays kept.
+            Done::Resumed(Err((problem, false))) => self.go_offline(problem),
+            Done::SignedIn(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
+            // Signed out while it was on its way.
+            Done::Page { .. }
+            | Done::Items { .. }
+            | Done::Playback(..)
+            | Done::Replayed(..)
+            | Done::Frame(..)
+            | Done::Queue(_)
+            | Done::Queued(..)
+            | Done::Others(_)
+            | Done::Advanced(_)
+                if self.api.is_none() =>
+            {
+                return;
+            }
+            Done::Page { id, started, result } => {
+                // Back may have left it while it was on its way.
+                let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
+                (entry.flying, entry.fresh) = (false, started);
+                match result {
+                    Ok(document) => {
+                        log::info!("{} is here", entry.route);
+                        self.arrived.push((id, document));
+                    }
+                    Err(problem) if entry.page.is_none() => {
+                        log::warn!("{} couldn't be had: {problem}", entry.route);
+                        entry.problem = Some(problem);
+                        if self.opening == Some(id) {
+                            self.opening = None;
+                        }
+                        let on_top = self.trail.last().is_some_and(|top| top.id == id);
+                        if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+                            self.screen = Screen::Failed;
+                        }
+                    }
+                    // The page there is is still good: a newer one failing isn't worth taking it away.
+                    Err(problem) => {
+                        log::warn!("{} wasn't asked for again: {problem}", entry.route);
+                        return;
+                    }
+                }
+                // It may have changed again while it was on its way.
+                self.pull();
+            }
+            Done::Items { id, epoch, url, result } => {
+                // The page may have gone, or been replaced, while the answer was on its way.
+                let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id && entry.epoch == epoch) else {
+                    return;
+                };
+                match result {
+                    Ok(items) => self.items.push((id, epoch, *items)),
+                    Err(problem) => {
+                        // It's asked for again when the row next comes near.
+                        log::warn!("No items at {url}: {problem}");
+                        entry.asked.remove(&url);
+                        return;
+                    }
+                }
+            }
+            Done::Kept(page, scope, result) => {
+                let Screen::Customise(view) = &mut self.screen else { return };
+                if view.page != page || view.scope != scope {
+                    return;
+                }
+                view.loading = false;
+                match result {
+                    Ok(kept) => view.kept(scope, kept),
+                    Err(problem) => view.note = Some(problem),
+                }
+            }
+            Done::SettingsPage(module, page, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                if form.module != module || form.id != page {
+                    return;
+                }
+                match result {
+                    Ok(loaded) => form.arrived(loaded.page, loaded.values, &self.here),
+                    Err(problem) => (form.loading, form.note) = (false, Some(problem)),
+                }
+            }
+            Done::SettingKept(key, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                match result {
+                    Ok(()) => form.kept(&key),
+                    // Nothing of a change is applied when the server refuses it, and its words go on the row.
+                    Err(why) => form.refuse(&key, why),
+                }
+            }
+            Done::Pref(settled) => return self.settled(settled, ask),
+            Done::Restarted(done) => return self.restarted(done, ask),
+            Done::Folders(path, result) => {
+                let Screen::Settings(form) = &mut self.screen else { return };
+                if let Some(Pick::Folder(pick)) = &mut form.pick {
+                    pick.listed(&path, result);
+                }
+            }
+            Done::Arranged(result) => {
+                let Screen::Customise(view) = &mut self.screen else { return };
+                view.busy = false;
+                match result {
+                    Ok(()) => {
+                        self.settle();
+                        // The page is asked for again; the server's own word that it changed does the same.
+                        self.changed();
+                    }
+                    Err(problem) => view.note = Some(problem),
+                }
+            }
+            Done::Frame(form, menu, server) => {
+                // Asked for again if the window has changed shape since.
+                if self.frame_form != Some(form) {
+                    return;
+                }
+                match menu {
+                    Ok(menu) => self.menu = Some(*menu),
+                    Err(problem) => log::warn!("No menu: {problem}"),
+                }
+                match *server {
+                    Ok(server) => self.server = server,
+                    Err(problem) => log::warn!("No server name: {problem}"),
+                }
+                self.frame_new = true;
+            }
+            Done::Visualizer(Ok(loaded)) => {
+                let (pack, settings) = *loaded;
+                self.pack = Some(Arc::new(pack));
+                self.visualizer_settings = settings;
+                self.show_if_music();
+            }
+            Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
+            Done::Offer(item, result) => self.offer_arrived(&item, result),
+            Done::Command(pending, result) => self.commanded(*pending, result, ask),
+            Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
+            Done::Replayed(item, result) => self.replayed(item, result, ask),
+            Done::Playback(_, Err(problem)) => {
+                // A title that was to follow the one that ended has nothing to follow it with.
+                if self.film.as_ref().is_some_and(|film| film.advancing) {
+                    self.stop_film();
+                }
+                self.screen = Screen::Message(problem);
+            }
+            Done::Queue(Ok(queue)) => self.take_queue(queue),
+            Done::Queue(Err(problem)) => log::warn!("No queue: {problem}"),
+            Done::Queued(result, then) => self.queued(result, then, ask),
+            Done::Others(Ok(others)) => self.others = others,
+            Done::Others(Err(problem)) => log::info!("No other queues: {problem}"),
+            Done::Advanced(result) => self.advanced(result, ask),
+        }
+        ask.refresh();
+    }
+}
+
+impl App for Client {
+    fn attach(&mut self, window: RawWindowHandle) {
+        if let Some(player) = &mut self.player {
+            player.attach(window);
+        }
+    }
+
+    fn pictures(&mut self) -> &mut Pictures {
+        &mut self.artwork.pictures
+    }
+
+    fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        let playing = matches!(self.screen, Screen::Player);
+        let video = self.player.as_mut().filter(|_| playing).and_then(|player| player.frame()).map(|frame| Video {
+            width: frame.width,
+            height: frame.height,
+            pixels: Pixels::Rgba(frame.pixels),
+            hdr: None,
+            full_range: false,
+            serial: frame.serial,
+        });
+        (&mut self.artwork.pictures, video)
+    }
+
+    fn views(&mut self, gpu: Option<&Handles>, views: &mut Views) {
+        if let (Some(show), Some(viewport)) = (&mut self.show, &self.viewport) {
+            show.views(gpu, views, viewport.size, viewport.scale);
+        }
+    }
+
+    fn showing(&mut self, url: &str, width: u32, height: u32) {
+        if !self.artwork.showing(url) {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let url = url.to_owned();
+        self.work.start(move || {
+            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
+            Done::Picture(url, picture)
+        });
+    }
+
+    fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        let page = self.page()?;
+        let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
+        // Along the buttons of the bar, and up out of it into the page.
+        if let Some(at) = self.bar_nodes.iter().position(|id| *id == from) {
+            return match direction {
+                Direction::Left | Direction::Previous => {
+                    at.checked_sub(1).and_then(|before| self.bar_nodes.get(before)).copied().or(Some(from))
+                }
+                Direction::Right | Direction::Next => self.bar_nodes.get(at + 1).copied().or(Some(from)),
+                Direction::Up => page.towards(scene, rect(from), direction).or(Some(from)),
+                Direction::Down => Some(from),
+            };
+        }
+        // Down from the foot of the page, into the bar.
+        let found = self.found_in_page(scene, from, direction);
+        if direction == Direction::Down
+            && found.is_none_or(|found| found == from)
+            && let Some(first) = self.bar_nodes.first()
+        {
+            return Some(*first);
+        }
+        found
+    }
+
+    fn scrolled(&mut self, scene: &Scene) -> bool {
+        let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
+        matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
+    }
+
+    fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
+        let _ = scene;
+        let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
+        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
+    }
+
+    fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
+        // Moving about the controls is using them.
+        if matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && film.sheet.is_none()
+            && film.controls_until.is_some()
+        {
+            film.show_controls();
+        }
+        let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
+        self.in_frame = stop.is_some();
+        if let Some(node) = scene.node(id) {
+            self.focus_rect = scene.on_screen(node).0;
+        }
+        if matches!(self.screen, Screen::Page) {
+            if stop.is_none()
+                && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
+            {
+                page.focused(scene, id);
+            }
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.focus_in(stop));
+        }
+        false
+    }
+
+    fn reveal(&self, scene: &mut Scene, id: NodeId) {
+        match self.page() {
+            Some(page) => page.reveal(scene, id),
+            None => scene.reveal(id),
+        }
+    }
+
+    fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        // What this device says about comfort wins over what the system does.
+        let adjusted = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
+        let viewport = &adjusted;
+        self.tv = viewport.tv;
+        self.viewport = Some(*viewport);
+        self.browse();
+        let shown = self.page_theme.clone();
+        self.theme = app_theme(&shown);
+        // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
+        if let Some(before) = before {
+            for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
+                page.leave(before);
+            }
+        }
+        self.pull();
+        self.pull_frame();
+        let bar = if matches!(self.screen, Screen::Page) { self.bar() } else { None };
+        let frame_space = space(viewport);
+        if std::mem::take(&mut self.frame_new) {
+            let kept = self.chrome.take();
+            self.chrome = self.menu.clone().and_then(|menu| match kept {
+                Some(old) => old.renewed(menu, self.server.clone(), text),
+                None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
+            });
+        } else if let Some(chrome) = &mut self.chrome {
+            chrome.set_look(&frame_space, &shown, text);
+        }
+        for (id, document) in std::mem::take(&mut self.arrived) {
+            let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
+            let entry = &mut self.trail[at];
+            (entry.epoch, entry.problem) = (entry.epoch.wrapping_add(1), None);
+            entry.asked.clear();
+            match &mut entry.page {
+                // The page keeps where it was scrolled.
+                Some(page) => page.replace(*document, text),
+                page => {
+                    let space = match &self.chrome {
+                        Some(chrome) => chrome.page_space(&document),
+                        None => space(viewport),
+                    };
+                    *page = Some(Box::new(Page::new(*document, space, &shown, text)));
+                }
+            }
+            if self.opening == Some(id) {
+                self.opening = None;
+            }
+            let on_top = at + 1 == self.trail.len();
+            if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+                self.screen = Screen::Page;
+            }
+            self.let_go();
+        }
+        for (id, epoch, items) in std::mem::take(&mut self.items) {
+            let page = self.trail.iter_mut().find(|entry| entry.id == id && entry.epoch == epoch);
+            if let Some(page) = page.and_then(|entry| entry.page.as_deref_mut()) {
+                page.fill(items, text);
+            }
+        }
+        match &mut self.screen {
+            Screen::Connect { problem, busy } => {
+                let fields = [
+                    Field { key: ADDRESS, label: "Server address", value: &self.address, secret: false },
+                    Field { key: NAME, label: "Name", value: &self.name, secret: false },
+                    Field { key: PASSWORD, label: "Password", value: &self.password, secret: true },
+                ];
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before)
+                })
+            }
+            Screen::Who { api, profiles, problem, busy, switching } => {
+                let signed_in_as = api.name().filter(|_| *switching);
+                let last = keep_last(&self.last, api.server());
+                let tiles: Vec<screens::Who<'_>> = profiles
+                    .iter()
+                    .map(|profile| screens::Who {
+                        name: profile.display_name.as_deref().unwrap_or(&profile.name),
+                        colour: screens::picture_colour(profile.picture.as_ref().map(|picture| &picture.colour)),
+                        password: profile.needs_password,
+                        current: signed_in_as == Some(profile.name.as_str()),
+                        last: last == Some(profile.name.as_str()),
+                    })
+                    .collect();
+                let page = screens::WhoPage {
+                    problem: problem.as_deref(),
+                    busy: *busy,
+                    switching: *switching,
+                    sign_out: !self.kept_on_device,
+                };
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::who(viewport, theme, text, &tiles, &page)
+                })
+            }
+            Screen::Secret(asking) => {
+                let profile = &asking.profiles[asking.at];
+                let name = profile.display_name.as_deref().unwrap_or(&profile.name);
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    let ask = screens::Secret {
+                        name,
+                        pin: asking.pin,
+                        value: &self.password,
+                        problem: asking.problem.as_deref(),
+                        busy: asking.busy,
+                    };
+                    screens::secret(viewport, theme, text, &ask)
+                })
+            }
+            Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::pair(viewport, theme, text, &code.pairing.code)
+            }),
+            Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
+            }),
+            Screen::Servers(choosing) => {
+                // Where the list was scrolled to is only in the scene on the screen, and found servers come and go.
+                if let Some(before) = before
+                    && !std::mem::take(&mut choosing.fresh)
+                    && before.id == NodeId::of("Servers")
+                {
+                    choosing.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                let now = now();
+                let card = |saved: &Saved| screens::Card {
+                    name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
+                    line: Book::reached(saved, now),
+                    stale: Book::stale(saved, now),
+                };
+                let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+                let found: Vec<screens::Card> = heard
+                    .iter()
+                    .filter(|found| {
+                        !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id)
+                    })
+                    .map(|found| screens::Card { name: found.name.clone(), line: host_of(&found.url), stale: false })
+                    .collect();
+                let old: Vec<(u64, usize)> = servers::PERIODS
+                    .into_iter()
+                    .map(|days| (days, self.book.unreached_count(now, days)))
+                    .filter(|(_, count)| *count > 0)
+                    .collect();
+                let page = screens::Servers {
+                    saved: &used,
+                    found: &found,
+                    manage: choosing.manage,
+                    old: &old,
+                    saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
+                    scrolled: choosing.scrolled,
+                };
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::servers(viewport, theme, text, &page)
+                })
+            }
+            Screen::Customise(view) => {
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let Some(before) = before
+                    && !std::mem::take(&mut view.fresh)
+                    && before.id == NodeId::of("Customise")
+                {
+                    view.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::customise(viewport, theme, text, view)
+                })
+            }
+            Screen::Settings(form) => {
+                let id = match &form.pick {
+                    None => "Settings",
+                    Some(Pick::Colour(_)) => "PickColour",
+                    Some(Pick::Folder(_)) => "PickFolder",
+                };
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let Some(before) = before
+                    && before.id == NodeId::of(id)
+                {
+                    let offset = before.scrollers.first().map(|list| list.offset);
+                    match &mut form.pick {
+                        None if !std::mem::take(&mut form.fresh) => form.scrolled = offset,
+                        Some(Pick::Folder(pick)) => {
+                            if !std::mem::take(&mut pick.fresh) {
+                                pick.scrolled = offset;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let note = form.note.clone();
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| match &form.pick {
+                    None => screens::module_settings(viewport, theme, text, form),
+                    Some(Pick::Colour(pick)) => screens::pick_colour(viewport, theme, text, pick, note.as_deref()),
+                    Some(Pick::Folder(pick)) => screens::pick_folder(viewport, theme, text, pick),
+                })
+            }
+            Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
+            Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, "Loading…", false, false)
+            }),
+            Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, words, true, false)
+            }),
+            Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::question(viewport, theme, text, &pending.confirm)
+            }),
+            Screen::Failed => {
+                let words = self.trail.last().and_then(|entry| entry.problem.as_deref()).unwrap_or_default();
+                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::message(viewport, theme, text, words, true, true)
+                })
+            }
+            Screen::Page => {
+                let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
+                    self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
+                else {
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    });
+                };
+                page.set_theme(&shown, text);
+                let mut here = match &self.chrome {
+                    Some(chrome) => chrome.page_space(page.document()),
+                    None => space(viewport),
+                };
+                // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
+                let lift = here.insets.bottom;
+                let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
+                if bar.is_some() && !corner {
+                    here.insets.bottom += screens::bar_height(viewport);
+                }
+                let mut scene = page.scene(&here, before, text);
+                if let Some(chrome) = &mut self.chrome {
+                    chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
+                    chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
+                    chrome.set_dock(page.dock_height());
+                    // A dock that is a column at the side goes where the frame leaves room for it.
+                    if let Some((width, height)) = page.side_dock()
+                        && let Some(at) = chrome.dock_at(page.document(), width, height)
+                    {
+                        page.place_side_dock(&mut scene, at);
+                    }
+                    self.clock_due = None;
+                    if let Some((time, due)) = frame::clock().filter(|_| chrome.wants_clock()) {
+                        chrome.set_clock(&time);
+                        self.clock_due = Some(due);
+                    } else {
+                        chrome.set_clock("");
+                    }
+                }
+                // On a phone there's no key to press, so arranging has a button of its own.
+                if form_for(viewport) == FormFactor::Phone
+                    && page.document().personal.as_ref().is_some_and(|info| info.editable)
+                {
+                    screens::overflow(&mut scene, viewport, &self.theme);
+                }
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                if let Some(chrome) = &mut self.chrome {
+                    chrome.paint(&mut scene, before, text);
+                    if let Some(view) = chrome.corner_view() {
+                        corner_placeholder(&mut scene, view, &self.theme);
+                    }
+                }
+                // Its page came on screen: the view plays there again.
+                Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+                self.bar_nodes = match &bar {
+                    Some(_) if corner => match (&self.film, &mut self.player) {
+                        (Some(film), Some(player)) => {
+                            let (rect, nodes) =
+                                screens::mini(&mut scene, viewport, &self.theme, &viewing::corner_card(film), lift);
+                            player.place(
+                                rect.x.into(),
+                                rect.y.into(),
+                                rect.w.into(),
+                                rect.h.into(),
+                                viewport.scale.into(),
+                            );
+                            nodes
+                        }
+                        _ => Vec::new(),
+                    },
+                    Some(bar) => {
+                        let shown = screens::Bar {
+                            kind: match &bar.device {
+                                Some(device) => screens::BarKind::Continue { device },
+                                None => screens::BarKind::Now { paused: bar.paused, steps: bar.steps },
+                            },
+                            title: &bar.title,
+                            subtitle: bar.subtitle.as_deref(),
+                            picture: bar.picture.as_deref(),
+                        };
+                        screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
+                    }
+                    None => Vec::new(),
+                };
+                for url in page.wanted() {
+                    if let (Some(api), true) = (self.api.clone(), asked.insert(url.to_owned())) {
+                        let (url, id, epoch) = (url.to_owned(), *id, *epoch);
+                        self.work.start(move || {
+                            let items = api.fetch(&url).and_then(|json| witty_page::parse_items(&json));
+                            Done::Items { id, epoch, url, result: items.map(Box::new) }
+                        });
+                    }
+                }
+                scene
+            }
+            Screen::Player => {
+                if let Some(player) = &mut self.player {
+                    fill(player.as_mut(), viewport);
+                }
+                let notice_read = self.notice_read();
+                let queue = self.queue.as_ref();
+                let Some(film) = &mut self.film else {
+                    return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                        screens::message(viewport, theme, text, "Loading…", false, false)
+                    });
+                };
+                let state = film.status.state;
+                // Where the list was scrolled to is only in the scene on the screen.
+                if let (Some(sheet), Some(before)) = (&mut film.sheet, before)
+                    && !std::mem::take(&mut sheet.fresh)
+                    && before.id == NodeId::of("Player")
+                {
+                    sheet.scrolled = before.scrollers.first().map(|list| list.offset);
+                }
+                let features = self
+                    .player
+                    .as_mut()
+                    .map(|player| crate::engine::Today(player.as_mut()).features())
+                    .unwrap_or_default();
+                let rows = film
+                    .sheet
+                    .as_ref()
+                    .map(|sheet| Self::rows(film, sheet, &self.viewing, features))
+                    .unwrap_or_default();
+                let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
+                // The queue's buttons are there while the title is the queue's current entry.
+                let queue = queue.filter(|queue| queue::is_playing(queue, &film.item));
+                let entries: Vec<screens::Place> = match (&film.sheet, queue) {
+                    (Some(sheet), Some(queue)) if sheet.tab == Tab::Queue => {
+                        let at = queue::current_index(queue);
+                        queue
+                            .items
+                            .iter()
+                            .enumerate()
+                            .map(|(place, entry)| screens::Place {
+                                title: entry.title.clone(),
+                                subtitle: entry.subtitle.clone().filter(|sub| !sub.is_empty()),
+                                line: queue::line(entry),
+                                standing: match at {
+                                    Some(now) if place == now => screens::Standing::Now,
+                                    Some(now) if place < now => screens::Standing::Played,
+                                    _ => screens::Standing::Coming,
+                                },
+                            })
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                };
+                let tabs: &[Tab] = if queue.is_some() { &Tab::ALL } else { &Tab::ALL[1..] };
+                let all = film.status.duration.or(film.duration).unwrap_or(0.0);
+                let scene_name =
+                    film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
+                let view = screens::View {
+                    prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
+                    undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
+                    note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
+                    ticks: film.view.marks(all),
+                    spans: film.view.spans(all),
+                    scene: scene_name.as_deref(),
+                    remote: film.view.remote && features.disc_menu,
+                    can_remote: features.disc_menu,
+                };
+                let playing = Playing {
+                    status: if state == State::Loading { "Loading…" } else { "" },
+                    paused: state == State::Paused,
+                    position: film.status.position,
+                    duration: film.duration,
+                    controls: film.visible(),
+                    back: self.habits.back,
+                    forward: self.habits.forward,
+                    sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
+                        tab: sheet.tab,
+                        tabs,
+                        rows: &rows,
+                        coming: queue.filter(|_| sheet.tab == Tab::Queue).map(|queue| screens::Coming {
+                            shuffle: queue.shuffle,
+                            repeat: queue::repeat_words(queue.repeat),
+                            entries: &entries,
+                            last: queue::current_index(queue).is_some_and(|at| at + 1 == queue.items.len()),
+                            more: entries.len().saturating_sub(screens::MOST_ENTRIES),
+                            note: self.queue_note.as_deref(),
+                        }),
+                        scrolled: sheet.scrolled,
+                    }),
+                    visualizer: slot.as_deref(),
+                    notice: slot.is_some() && !notice_read,
+                    title: if film.title.is_empty() { "Playing" } else { &film.title },
+                    subtitle: film.subtitle.as_deref().filter(|sub| !sub.is_empty()),
+                    music: film.audio_only,
+                    view,
+                    steps: queue.map(queue::steps),
+                    next: match (film.up, &film.next) {
+                        (Up::Counting(until), Some(next)) => Some(screens::NextCard {
+                            title: &next.title,
+                            subtitle: next.subtitle.as_deref().filter(|sub| !sub.is_empty()),
+                            // Offered from where the credits begin, and counted once it is close.
+                            seconds: Some(until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32)
+                                .filter(|seconds| *seconds <= next.countdown_sec.max(0) as u32),
+                        }),
+                        _ => None,
+                    },
+                };
+                {
+                    let theme = screens::comfortable(&viewport.comfort, &self.theme);
+                    let mut scene = screens::player(viewport, &theme, &playing);
+                    screens::heavy(&viewport.comfort, &mut scene);
+                    scene
+                }
+            }
+        }
+    }
+
+    fn act(&mut self, action: Action, ask: &mut Ask) {
+        // A button of an entry of the queue.
+        if let Action::App(name) = &action
+            && let Some((button, at)) = screens::entry_button(name)
+        {
+            self.entry_pressed(button, at, ask);
+            ask.refresh();
+            return;
+        }
+        match action {
+            Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
+            // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
+            Action::Play { item, queue, start, .. } => {
+                let start = start.or_else(|| queue.iter().position(|each| *each == item)).unwrap_or(0);
+                self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
+            }
+            Action::Back => drop(self.back()),
+            Action::Frame(stop) => {
+                let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
+                self.corner_ended();
+                if let Some(action) = picked {
+                    return self.act(action, ask);
+                }
+            }
+            Action::Navigate(to) => self.go(&to),
+            Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
+            Action::Command { op, item, section, params, confirm } => {
+                self.command((&op, &item, &section), (&params, &confirm));
+            }
+            Action::App(name) if self.keeping(name, ask) => {}
+            Action::App(name) if self.video_action(name, ask) => {}
+            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
+            }
+            Action::App(witty_page::OPTIONS) => {
+                let open = self.page().is_some_and(Page::options_open);
+                self.options(!open);
+            }
+            Action::App(witty_page::OPTIONS_SHEET) => {}
+            Action::App(CUSTOMISE) => _ = self.customise(),
+            Action::App(VERIFY | CODE) => self.verify(),
+            Action::App(RETRY) => self.retry(),
+            Action::App(screens::COMMAND_YES) => self.send_confirmed(),
+            Action::App(CONNECT) => self.sign_in(),
+            Action::App(PAIR) => self.pair(),
+            Action::App(CANCEL) => drop(self.back()),
+            Action::App(PLAY_PAUSE) => self.play_pause(),
+            Action::App(REWIND) => self.step(-self.habits.back),
+            Action::App(FORWARD) => self.step(self.habits.forward),
+            Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
+            Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
+            Action::App(NEXT | BAR_NEXT) => self.next_entry(),
+            Action::App(BAR_PLAY_PAUSE) => self.play_pause(),
+            Action::App(BAR_OPEN) => {
+                self.screen = Screen::Player;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = false;
+                }
+                self.show_if_music();
+            }
+            Action::App(BAR_STOP) => self.stop_film(),
+            Action::App(BAR_CONTINUE) => {
+                if let Some(other) = self.others.first() {
+                    let from = other.session_id.clone();
+                    self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
+                }
+            }
+            Action::App(NEXT_NOW) => self.next_now(),
+            Action::App(NEXT_CANCEL) => {
+                if let Some(film) = &mut self.film {
+                    film.up = Up::Cancelled;
+                }
+            }
+            Action::App(SHUFFLE) => {
+                if let Some(on) = self.queue.as_ref().map(|queue| !queue.shuffle) {
+                    self.edit_queue(Edit::Shuffle(on), Then::Nothing);
+                }
+            }
+            Action::App(REPEAT) => {
+                if let Some(mode) = self.queue.as_ref().map(|queue| queue::next_repeat(queue.repeat)) {
+                    ask.announce(format!("Repeat: {}", queue::repeat_words(mode)));
+                    self.edit_queue(Edit::Repeat(mode), Then::Nothing);
+                }
+            }
+            Action::App(CLOSE) => drop(self.back()),
+            Action::App(VISUALIZER_ACCEPT) => {
+                self.here.set(self.folder.as_deref(), visualizer::MODULE, visualizer::NOTICE, true.into());
+                ask.refresh();
+            }
+            Action::App(VISUALIZER_DECLINE) => {
+                self.show = None;
+                if let Some(film) = &mut self.film {
+                    film.declined = true;
+                }
+                ask.refresh();
+            }
+            Action::App(SHEET) => {}
+            Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
+            Action::App(name) if name.starts_with(CHOOSE) => {
+                self.choose(screens::numbered_by(name, CHOOSE).unwrap_or(usize::MAX), ask);
+            }
+            Action::App(name)
+                if [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More].iter().any(|tab| tab.key() == name) =>
+            {
+                if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.key() == name) {
+                    self.open_tab(tab);
+                }
+            }
+            Action::App("controls") => {
+                if let Some(film) = &mut self.film {
+                    let show = film.controls_until.is_none();
+                    film.controls_until = show.then(|| Instant::now() + CONTROLS_STAY);
+                }
+            }
+            // Return in a field goes on to the next thing, and signs in after the last.
+            Action::App(ADDRESS) => ask.focus(NodeId::of(NAME)),
+            Action::App(NAME) => ask.focus(NodeId::of(PASSWORD)),
+            Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
+            Action::App(PASSWORD) => self.sign_in(),
+            Action::App(ENTER) => self.enter_secret(),
+            Action::App(CHANGE_SERVER) => self.choose_server(),
+            Action::App(SIGN_OUT) => self.ask_to_sign_out(),
+            Action::App(ENTER_ADDRESS) => {
+                (self.address, self.name) = (String::new(), String::new());
+                self.password.clear();
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(MANAGE) => {
+                if let Screen::Servers(choosing) = &mut self.screen {
+                    choosing.manage = !choosing.manage;
+                }
+            }
+            Action::App(SAVED_FIRST) => {
+                let first = !self.saved_first();
+                self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
+            }
+            Action::App(name) if name.starts_with(REMOVE_OLD) => {
+                let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
+                if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
+                    for saved in self.book.remove_unreached(now(), days) {
+                        self.forget_server(&saved);
+                    }
+                }
+            }
+            Action::App(name) if name.starts_with(REMOVE) => {
+                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.forget_server(&saved);
+                }
+            }
+            Action::App(name) if name.starts_with(SAVED) => {
+                let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.use_server(self.address_of(&saved));
+                }
+            }
+            Action::App(name) if name.starts_with(FOUND) => {
+                let at = screens::numbered_by(name, FOUND).unwrap_or(usize::MAX);
+                if let Some(found) = self.found_servers().get(at) {
+                    self.use_server(found.url.clone());
+                }
+            }
+            Action::App(OTHER) => {
+                self.name.clear();
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(name) if name.starts_with(PROFILE) => {
+                self.pick_profile(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
+            }
+            Action::App(other) => log::error!("Nothing does {other}"),
+        }
+        self.browse();
+        ask.refresh();
+    }
+
+    fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        let playing = matches!(self.screen, Screen::Player);
+        let sheet = playing && self.film.as_ref().is_some_and(|film| film.sheet.is_some());
+        let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
+            || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
+        match event {
+            Event::Back => {
+                // On a television, Back from a page goes to the menu before it goes back.
+                if let Some(to) = self.to_menu() {
+                    ask.focus(to);
+                } else if !self.back() {
+                    return false;
+                }
+            }
+            // The media key works for what is in the bar, too.
+            Event::PlayPause if self.film.is_some() => self.play_pause(),
+            Event::Up | Event::Down | Event::Left | Event::Right
+                if playing && !sheet && self.film.as_ref().is_some_and(|film| film.view.remote) =>
+            {
+                if let (Some(key), Some(player)) = (viewing::disc_key_of(&event), &mut self.player) {
+                    crate::engine::Today(player.as_mut()).disc_key(key);
+                }
+            }
+            Event::Left if playing && !sheet => self.step(-self.habits.back),
+            Event::Right if playing && !sheet => self.step(self.habits.forward),
+            // A screen reader set the seek bar to a second.
+            Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
+            Event::Up | Event::Down if playing && !sheet => {
+                let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
+                self.player_command(command, ask);
+            }
+            Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
+                if !self.typed_in_preferences(field, Some(&words)) {
+                    return false;
+                }
+            }
+            Event::Erase(field) if matches!(self.screen, Screen::Preferences(_)) => {
+                if !self.typed_in_preferences(field, None) {
+                    return false;
+                }
+            }
+            Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
+            Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
+            Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
+                if !self.typed_in_form(field, Some(&words)) {
+                    return false;
+                }
+            }
+            Event::Erase(field) if matches!(self.screen, Screen::Settings(_)) => {
+                if !self.typed_in_form(field, None) {
+                    return false;
+                }
+            }
+            Event::Type(field, words) if connecting => match self.field(field) {
+                Some(field) => field.push_str(&words),
+                None => return false,
+            },
+            Event::Erase(field) if connecting => drop(self.field(field).and_then(String::pop)),
+            Event::Customise if matches!(self.screen, Screen::Page) => {
+                if !self.customise() {
+                    ask.announce("This page can't be arranged.");
+                }
+            }
+            Event::Hidden => {
+                self.save();
+                return false;
+            }
+            _ => return false,
+        }
+        self.browse();
+        ask.refresh();
+        true
+    }
+
+    fn goes_back(&self) -> bool {
+        match self.screen {
+            Screen::Player
+            | Screen::Message(_)
+            | Screen::Ask(_)
+            | Screen::Pair(_)
+            | Screen::Failed
+            | Screen::Code { .. } => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
+            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) => true,
+            Screen::Downloads(_) => !self.trail.is_empty(),
+            Screen::Page => {
+                self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
+            }
+            Screen::Loading => self.trail.len() > 1,
+            Screen::Connect { .. } => false,
+        }
+    }
+
+    fn wake(&mut self, ask: &mut Ask) {
+        while let Some(done) = self.work.finished() {
+            self.finish(done, ask);
+        }
+        // A server that was heard, or let go of, changes the list.
+        if matches!(self.screen, Screen::Servers(_)) {
+            ask.refresh();
+        }
+        self.browse();
+        while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
+            match heard {
+                Heard::Changed => self.changed(),
+                // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
+                Heard::Queue(version) => {
+                    if version.is_none_or(|version| self.queue.as_ref().is_none_or(|queue| version > queue.version)) {
+                        self.pull_queue();
+                    }
+                    self.pull_others();
+                }
+                Heard::Offline => self.downloads.offline_changed(),
+                Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
+            }
+            ask.refresh();
+        }
+        if self.api.as_ref().is_some_and(Api::ended) {
+            self.leave(false, Some("You were signed out. Sign in again.".into()));
+            ask.refresh();
+        }
+        if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) {
+            self.toast = None;
+            ask.refresh();
+        }
+        // The frame's clock shows the new minute.
+        if self.clock_due.is_some_and(|due| due <= Instant::now()) {
+            self.clock_due = None;
+            ask.refresh();
+        }
+        self.claim();
+        self.keeping_wake(ask);
+        if !matches!(self.screen, Screen::Player) {
+            self.show = None;
+        }
+        let read = self.notice_read();
+        if let Some(show) = &mut self.show {
+            let playing = read && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
+            let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
+            match show.wake(playing, position) {
+                (_, true) => ask.refresh(),
+                (true, false) => ask.redraw(),
+                (false, false) => {}
+            }
+        }
+        // Only when mpv says there's a new picture: a film that's paused, or isn't there, draws nothing.
+        if self.player.as_ref().is_some_and(|player| player.waiting()) {
+            ask.redraw();
+        }
+        if let Some(film) = &self.film {
+            let (before, shown, card) = (film.next_tick, film.visible(), film.card());
+            self.tick();
+            // With the controls away, or under the sheet, there's nothing that changes, so nothing is drawn. The bar
+            // over a page shows nothing that moves.
+            let on_player = matches!(self.screen, Screen::Player);
+            let changed = match &self.film {
+                Some(film) => on_player && film.next_tick != before && (shown || film.visible() || card || film.card()),
+                None => true,
+            };
+            if changed {
+                ask.refresh();
+            }
+        }
+    }
+
+    fn alarm(&self) -> Option<Instant> {
+        let screen = match &self.screen {
+            Screen::Pair(code) => code.next_ask,
+            _ => None,
+        };
+        let screen = screen.into_iter().chain(self.film.as_ref().map(|film| film.next_tick)).min();
+        screen
+            .into_iter()
+            .chain(self.keeping_alarm())
+            .chain(self.clock_due)
+            .chain(self.toast.as_ref().map(|(.., until)| *until))
+            .chain(self.show.as_ref().and_then(Show::alarm))
+            .min()
+    }
+}
+
+/// Milliseconds since 1970.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
+}
+
+/// An address as a person reads it: without the scheme.
+fn host_of(url: &str) -> String {
+    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn film(now: Instant) -> Film {
+        Film {
+            item: String::new(),
+            url: String::new(),
+            declined: false,
+            audio_only: false,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            applied: true,
+            speed: 1.0,
+            sheet: None,
+            local: None,
+            playback: String::new(),
+            duration: Some(7200.0),
+            status: Status { position: 60.0, duration: Some(7200.0), state: State::Playing },
+            controls_until: None,
+            saved: now,
+            next_tick: now,
+            title: String::new(),
+            subtitle: None,
+            picture: None,
+            next: None,
+            up: Up::Waiting,
+            advancing: false,
+            view: Session::plain(),
+            view_at: None,
+            hushed: false,
+        }
+    }
+
+    /// A film playing with nothing over it is looked at when its place is next due, and not on a clock: what the
+    /// answer is depends on the instants given, never on how fast the machine is.
+    #[test]
+    fn a_film_with_nothing_over_it_is_not_looked_at_until_its_place_is_due() {
+        let now = Instant::now();
+        let film = film(now);
+        assert_eq!(film.due(now), now + SAVE_EVERY);
+        // Late by a while: the save is due then, but never sooner than a quarter second from now.
+        let late = now + SAVE_EVERY * 3;
+        assert_eq!(film.due(late), late + Duration::from_millis(250));
+    }
+
+    #[test]
+    fn controls_going_away_are_their_own_moment_and_a_film_that_is_not_playing_is_watched_each_second() {
+        let now = Instant::now();
+        let mut film = film(now);
+        film.controls_until = Some(now + Duration::from_millis(400));
+        assert_eq!(film.due(now), now + Duration::from_millis(400));
+        film.status.state = State::Paused;
+        assert_eq!(film.due(now), now + TICK);
+    }
+}

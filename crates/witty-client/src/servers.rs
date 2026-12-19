@@ -1,0 +1,248 @@
+//! The servers this device has used ("Used before"), and the rules that keep the list honest: one entry for one server
+//! whatever address it is at, when each was last reached, which haven't been for a while. What is kept for each server
+//! (its sign-in, its last profile) is in a folder of its own: see `keep`.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+const FILE: &str = "servers.json";
+/// How many servers are remembered. The oldest gives way to a new one past this.
+pub const LIMIT: usize = 8;
+/// A remembered server is marked "Not reached lately" after this long.
+pub const STALE_DAYS: u64 = 90;
+/// What "Remove servers not reached for…" offers, in days.
+pub const PERIODS: [u64; 4] = [30, 90, 180, 365];
+const DAY: u64 = 86_400_000;
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Saved {
+    pub url: String,
+    pub name: String,
+    /// The identity the server proved: 32 hexadecimal digits, or nothing for one that hasn't yet.
+    #[serde(default)]
+    pub id: String,
+    /// When it was last reached, in milliseconds since 1970; 0 when that wasn't known.
+    #[serde(default)]
+    pub last_seen: u64,
+}
+
+/// The same server: by the identity it proved, or the address it is at.
+fn same(a: &Saved, b: &Saved) -> bool {
+    a.url == b.url || (!a.id.is_empty() && a.id == b.id)
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+pub struct Book {
+    list: Vec<Saved>,
+}
+
+/// What came of remembering a server: the entries that gave way to it, whose kept things go with them.
+#[derive(Default, Debug, PartialEq, Eq)]
+pub struct Gone {
+    pub entries: Vec<Saved>,
+}
+
+impl Book {
+    pub fn load(folder: &Path) -> Self {
+        let list = std::fs::read(folder.join(FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+        let mut book = Self { list: list.unwrap_or_default() };
+        book.tidy();
+        book
+    }
+
+    pub fn save(&self, folder: &Path) {
+        let write = || -> std::io::Result<()> {
+            std::fs::create_dir_all(folder)?;
+            let part = folder.join(format!("{FILE}.part"));
+            std::fs::write(&part, serde_json::to_vec(&self.list)?)?;
+            std::fs::rename(part, folder.join(FILE))
+        };
+        if let Err(error) = write() {
+            log::warn!("The list of servers wasn't kept: {error}");
+        }
+    }
+
+    pub fn list(&self) -> &[Saved] {
+        &self.list
+    }
+
+    /// The server used last.
+    pub fn latest(&self) -> Option<&Saved> {
+        self.list.first()
+    }
+
+    /// Entries for one server become one, the one nearer the top standing, and the list is no longer than it may be.
+    fn tidy(&mut self) {
+        let mut kept: Vec<Saved> = Vec::new();
+        for entry in std::mem::take(&mut self.list) {
+            match kept.iter_mut().find(|known| same(known, &entry)) {
+                Some(known) => {
+                    if known.id.is_empty() {
+                        known.id = entry.id;
+                    }
+                    known.last_seen = known.last_seen.max(entry.last_seen);
+                }
+                None => kept.push(entry),
+            }
+        }
+        kept.truncate(LIMIT);
+        self.list = kept;
+    }
+
+    /// A server that was just reached goes first, stamped with now, taking the place of the entry for the same server
+    /// and what that entry knew that this doesn't. The entries that fall off the end, or were for the same server at
+    /// another address, are returned: what was kept for them goes.
+    pub fn remember(&mut self, mut server: Saved, now: u64) -> Gone {
+        server.last_seen = now;
+        let mut gone = Vec::new();
+        self.list.retain(|old| {
+            if !same(old, &server) {
+                return true;
+            }
+            if server.id.is_empty() {
+                server.id.clone_from(&old.id);
+            }
+            if server.name.trim().is_empty() {
+                server.name.clone_from(&old.name);
+            }
+            if old.url != server.url {
+                gone.push(old.clone());
+            }
+            false
+        });
+        self.list.insert(0, server);
+        gone.extend(self.list.split_off(self.list.len().min(LIMIT)));
+        Gone { entries: gone }
+    }
+
+    pub fn remove(&mut self, url: &str) -> Option<Saved> {
+        let at = self.list.iter().position(|server| server.url == url)?;
+        Some(self.list.remove(at))
+    }
+
+    /// Whether a server has gone unreached for the stale time. One whose time isn't known never counts.
+    pub fn stale(server: &Saved, now: u64) -> bool {
+        Self::unreached(server, now, STALE_DAYS)
+    }
+
+    fn unreached(server: &Saved, now: u64, days: u64) -> bool {
+        server.last_seen != 0 && now.saturating_sub(server.last_seen) >= days * DAY
+    }
+
+    /// How many a removal for this long would take.
+    pub fn unreached_count(&self, now: u64, days: u64) -> usize {
+        self.list.iter().filter(|server| Self::unreached(server, now, days)).count()
+    }
+
+    /// Removes the servers not reached for this long, and returns them. One whose time isn't known is never picked on a
+    /// guess.
+    pub fn remove_unreached(&mut self, now: u64, days: u64) -> Vec<Saved> {
+        let (old, kept) =
+            std::mem::take(&mut self.list).into_iter().partition(|server| Self::unreached(server, now, days));
+        self.list = kept;
+        old
+    }
+
+    /// The line under a server's name: when it was last reached.
+    pub fn reached(server: &Saved, now: u64) -> String {
+        if server.last_seen == 0 {
+            return String::new();
+        }
+        if Self::stale(server, now) {
+            return "Not reached lately".to_owned();
+        }
+        match now.saturating_sub(server.last_seen) / DAY {
+            0 => "Reached today".to_owned(),
+            1 => "Reached yesterday".to_owned(),
+            days => format!("Reached {days} days ago"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn saved(url: &str, id: &str) -> Saved {
+        Saved { url: url.into(), name: url.into(), id: id.into(), last_seen: 0 }
+    }
+
+    #[test]
+    fn the_newest_is_first_and_one_server_is_one_entry_wherever_it_is() {
+        let mut book = Book::default();
+        book.remember(saved("http://a:1", "aa"), 10);
+        book.remember(saved("http://b:1", "bb"), 20);
+        assert_eq!(book.list().iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["http://b:1", "http://a:1"]);
+        // The same server at another address takes its place, and what was kept at the old address goes.
+        let gone = book.remember(saved("http://a:2", "aa"), 30);
+        assert_eq!(book.list().len(), 2);
+        assert_eq!(book.latest().unwrap().url, "http://a:2");
+        assert_eq!(gone.entries.len(), 1);
+        assert_eq!(gone.entries[0].url, "http://a:1");
+        // At the same address nothing moves out.
+        assert!(book.remember(saved("http://a:2", "aa"), 40).entries.is_empty());
+        assert_eq!(book.list().len(), 2);
+    }
+
+    #[test]
+    fn what_the_old_entry_knew_is_kept() {
+        let mut book = Book::default();
+        book.remember(Saved { name: "Den".into(), ..saved("http://a:1", "aa") }, 10);
+        book.remember(Saved { name: String::new(), ..saved("http://a:1", "") }, 20);
+        let entry = book.latest().unwrap();
+        assert_eq!((entry.name.as_str(), entry.id.as_str(), entry.last_seen), ("Den", "aa", 20));
+    }
+
+    #[test]
+    fn the_list_has_a_limit_and_the_oldest_gives_way() {
+        let mut book = Book::default();
+        for number in 0..LIMIT + 2 {
+            book.remember(saved(&format!("http://h{number}:1"), &format!("{number}")), number as u64 + 1);
+        }
+        assert_eq!(book.list().len(), LIMIT);
+        let gone = book.remember(saved("http://new:1", "new"), 99);
+        assert_eq!(gone.entries.len(), 1);
+        assert_eq!(gone.entries[0].url, "http://h2:1");
+    }
+
+    #[test]
+    fn long_unreached_servers_are_marked_and_can_be_removed_but_not_on_a_guess() {
+        let now = 1000 * DAY;
+        let mut book = Book {
+            list: vec![
+                Saved { last_seen: now - DAY, ..saved("http://fresh:1", "1") },
+                Saved { last_seen: now - 100 * DAY, ..saved("http://old:1", "2") },
+                saved("http://unknown:1", "3"),
+            ],
+        };
+        assert_eq!(Book::reached(&book.list[0], now), "Reached yesterday");
+        assert_eq!(Book::reached(&book.list[1], now), "Not reached lately");
+        assert_eq!(Book::reached(&book.list[2], now), "");
+        assert_eq!(book.unreached_count(now, 30), 1);
+        assert_eq!(book.unreached_count(now, 180), 0);
+        let old = book.remove_unreached(now, 30);
+        assert_eq!(old.len(), 1);
+        assert_eq!(old[0].url, "http://old:1");
+        assert_eq!(book.list().len(), 2);
+    }
+
+    #[test]
+    fn the_list_is_kept_and_read_back_tidy() {
+        let folder = std::env::temp_dir().join(format!("witty-servers-test-{}", std::process::id()));
+        let mut book = Book::default();
+        book.remember(saved("http://a:1", "aa"), 5);
+        book.save(&folder);
+        assert_eq!(Book::load(&folder), book);
+        // A file with one server twice is read as one.
+        std::fs::write(
+            folder.join(FILE),
+            r#"[{"url":"http://a:1","name":"A","id":"aa"},{"url":"http://a:2","name":"A","id":"aa","last_seen":9}]"#,
+        )
+        .unwrap();
+        let book = Book::load(&folder);
+        assert_eq!(book.list().len(), 1);
+        assert_eq!(book.list()[0].last_seen, 9);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}

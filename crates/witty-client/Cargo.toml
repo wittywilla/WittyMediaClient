@@ -1,0 +1,49 @@
+[package]
+name = "witty-client"
+description = "WittyMediaClient: the app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "witty-client"
+
+[lib]
+# A shared library for Android, and an ordinary one for everything else.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytes = "1"
+pollster = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+witty-client-api.workspace = true
+witty-scene.workspace = true
+witty-screens.workspace = true
+witty-page.workspace = true
+witty-paint.workspace = true
+witty-player.workspace = true
+witty-visualizer.workspace = true
+witty-shell.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+log.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+env_logger = { version = "0.11", default-features = false }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = { version = "0.15", default-features = false }
+
+[dev-dependencies]
+accesskit.workspace = true
+witty-mock-server.workspace = true
+
+[lints]
+workspace = true
