@@ -116,7 +116,7 @@ enum Done {
         result: Result<Box<SectionItems>, String>,
     },
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
-    Frame(FormFactor, Result<Option<Box<Menu>>, String>, Box<Result<ServerName, String>>),
+    Frame(FormFactor, Result<Box<Menu>, String>, Box<Result<ServerName, String>>),
     Playback(String, Result<(Playback, Named), String>),
     /// The same title asked for again, at another quality or in another way.
     Replayed(String, Result<(Playback, Named), String>),
@@ -527,8 +527,6 @@ pub struct Client {
     /// They have to be asked for again, and the shape of window they were asked for.
     frame_stale: bool,
     frame_form: Option<FormFactor>,
-    /// Whether the server's having no menu was said already.
-    no_menu_said: bool,
     /// Focus is in the frame, and where what has it is on the screen.
     in_frame: bool,
     focus_rect: Rect,
@@ -636,7 +634,6 @@ impl Client {
             frame_new: false,
             frame_stale: false,
             frame_form: None,
-            no_menu_said: false,
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
@@ -1018,14 +1015,11 @@ impl Client {
         (self.frame_stale, self.frame_form) = (false, Some(form));
         let window = Window { form, size: viewport.size, scale: viewport.scale };
         self.work.start(move || {
-            let menu = api.menu(window).and_then(|menu| {
-                menu.map(|json| {
-                    parse_menu(&json).map(Box::new).map_err(|error| {
-                        log::warn!("A menu that can't be read: {error}");
-                        "The server's menu can't be read.".to_owned()
-                    })
+            let menu = api.menu(window).and_then(|json| {
+                parse_menu(&json).map(Box::new).map_err(|error| {
+                    log::warn!("A menu that can't be read: {error}");
+                    "The server's menu can't be read.".to_owned()
                 })
-                .transpose()
             });
             Done::Frame(form, menu, Box::new(api.server_info().map(|info| frame::server_name(&info))))
         });
@@ -2583,13 +2577,7 @@ impl Client {
                     return;
                 }
                 match menu {
-                    Ok(Some(menu)) => self.menu = Some(*menu),
-                    Ok(None) => {
-                        if !std::mem::replace(&mut self.no_menu_said, true) {
-                            log::info!("The server can't make a menu yet: pages have the whole screen");
-                        }
-                        (self.menu, self.chrome) = (None, None);
-                    }
+                    Ok(menu) => self.menu = Some(*menu),
                     Err(problem) => log::warn!("No menu: {problem}"),
                 }
                 match *server {

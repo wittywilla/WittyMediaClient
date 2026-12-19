@@ -1156,13 +1156,13 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
 }
 
 #[test]
-fn a_server_that_cannot_arrange_yet_says_so_plainly_and_the_screen_goes_on() {
+fn an_arrangement_that_cant_be_kept_says_why_and_is_kept_when_tried_again() {
     mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
-    sam.server().cannot_arrange(true);
+    sam.server().arranging_fails(true);
     customising(&mut sam);
-    const PLAIN: &str = "This server can't do that yet.";
+    const PLAIN: &str = "The server is busy. Try again in a moment.";
     sam.until("it said so", |scene| words(scene).contains(&PLAIN));
     // Nothing else is taken away: the sections can still be arranged here.
     sam.press("Hide Your libraries");
@@ -1174,7 +1174,7 @@ fn a_server_that_cannot_arrange_yet_says_so_plainly_and_the_screen_goes_on() {
     sam.until("and for Reset", |scene| arranging(scene) && words(scene).contains(&PLAIN));
 
     // Once it can, the same arrangement is kept.
-    sam.server().cannot_arrange(false);
+    sam.server().arranging_fails(false);
     sam.press("Done");
     sam.waits_for("kept", |sam| sam.server().arranged(NAME, "home").is_some());
     assert_eq!(sam.server().arranged(NAME, "home").unwrap().hidden, ["libraries"]);
@@ -1198,7 +1198,7 @@ impl Person {
     }
 
     /// Signs in a window of this shape, to the look the server serves (the made-up one's is `look`), and waits for the
-    /// menu. `None` when the server has no menu to draw: pages have the whole screen.
+    /// menu. The server always draws one.
     fn framed_as_served(view: Viewport, look: &str) -> Option<Self> {
         let mut sam = Self::new();
         if let Some(mock) = &sam.mock {
@@ -1214,10 +1214,7 @@ impl Person {
             sam.app.wake(&mut Ask::default());
             sam.look();
         }
-        if !has_frame(&sam.scene) {
-            eprintln!("skipped: the server draws no menu");
-            return None;
-        }
+        assert!(has_frame(&sam.scene), "the server drew no menu");
         sam.settles();
         Some(sam)
     }
@@ -1361,25 +1358,6 @@ fn the_names_colours_reach_the_painted_scene() {
     // The text colour part is the frame's own.
     assert!(colour(&sam, "Test ").is_some());
     sam.look();
-}
-
-#[test]
-fn a_server_without_a_menu_leaves_the_page_the_whole_screen() {
-    mock_only!();
-    let mut sam = Person::new();
-    sam.server().no_menu(true);
-    sam.view = DESKTOP;
-    sam.signs_in();
-    sam.waits_for("asked for the menu", |sam| sam.saw("POST /api/v2/menu"));
-    sam.look();
-    assert!(!words(&sam.scene).contains(&"Films"));
-    assert!(sam.scene.nodes.iter().all(|node| {
-        !node
-            .focus
-            .as_ref()
-            .is_some_and(|focus| focus.group.as_deref().is_some_and(|group| group.starts_with("frame.")))
-    }));
-    assert_eq!(sam.scene.scrollers[0].viewport.w, DESKTOP.size.0);
 }
 
 #[test]

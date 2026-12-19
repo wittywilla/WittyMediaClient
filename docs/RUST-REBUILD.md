@@ -157,6 +157,11 @@ come first** (the owner, 2026-12-18): no feature is dropped, shrunk, stubbed or 
 pull request raises the number with a one-line reason and keeps the feature. Size is measured and reported only, and
 builds are made for speed, never for size. Real reference devices are checked by hand before a release.
 
+**Rust is a new chapter** (the owner, 2026-12-18). The client talks only to the 0.10.0 Rust server and keeps nothing of
+the old apps: no reading their settings, downloads or caches, no migrations, no aliases or old field names, and no
+fallbacks for a server missing a call (a call the server hasn't built yet shows its problem's words like any other).
+Each feature is built the most efficient Rust way; the old apps' formats and shapes are not targets.
+
 ### How they're met
 
 - **Nothing is drawn unless something changed.** No timer redraws the screen. A still Home costs nothing.
@@ -471,8 +476,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 `witty_page::Chrome` holds WittyScreens' `Frame` and what it shows. The app asks for it, and doesn't place any piece of it.
 
 - **The menu** is `POST /api/v2/menu` (`renderMenu`, with the same request as a page), answered as WittyScreens' `Menu`. A
-  server that answers 501 has none yet: the app logs that once and draws every page over the whole screen. It's asked for
-  again after sign-in, on every `me`, `server`, `libraries` and `resync` event, and when the window changes shape.
+  menu that fails is logged and asked for again after sign-in, on every `me`, `server`, `libraries` and `resync` event, and when the window changes shape.
 - **The server's name** is `GET /api/v2/server`: `nameParts` (a colour each: `fg`, `accent`, `token`, `static`, `gradient`;
   an unknown kind is drawn as `fg`) and `mark`, put into `ServerName`. A `server` event asks for it again. What the
   contract has that `ServerName` hasn't is under [Asked of WittyScreens](#asked-of-wittyscreens). The Settings fields
@@ -510,7 +514,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 - **Tested** with the made-up server's four looks (a bar along the top, a sidebar, a rail, a rail that opens a drawer) on a
   desktop, a phone and a television: focus walks from the page into the menu and back for top, side, rail, bottom and
   television menus; Back on a television goes to the menu first; a library in the menu opens its page; the name's colours
-  reach the painted scene; the right-to-left mirror; a 501 leaves the page the whole screen; a change of look redraws.
+  reach the painted scene; the right-to-left mirror; a change of look redraws.
   **Not tried on a real server or on any device's screen reader.**
 
 ### The app's own settings

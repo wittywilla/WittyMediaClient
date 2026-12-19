@@ -61,12 +61,10 @@ struct State {
     kept: account::Kept,
     /// Whether the recovery code has been used.
     recovery_used: AtomicBool,
-    /// Once set, arranging pages answers 501, as a server that can't yet does.
-    cannot_arrange: AtomicBool,
+    /// Once set, keeping an arrangement fails, as a busy server's does.
+    arranging_fails: AtomicBool,
     /// The look the menu and the pages are made for.
     look: Mutex<String>,
-    /// Once set, the menu answers 501, and pages have no frame, as a server that can't yet does.
-    no_menu: AtomicBool,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
@@ -436,14 +434,9 @@ impl Mock {
         self.state.send_with("queue", &version.to_string());
     }
 
-    /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
-    pub fn no_menu(&self, none: bool) {
-        self.state.no_menu.store(none, Ordering::Relaxed);
-    }
-
-    /// Makes arranging pages answer 501, or stop doing so.
-    pub fn cannot_arrange(&self, cannot: bool) {
-        self.state.cannot_arrange.store(cannot, Ordering::Relaxed);
+    /// Makes keeping an arrangement fail, or stop failing.
+    pub fn arranging_fails(&self, fails: bool) {
+        self.state.arranging_fails.store(fails, Ordering::Relaxed);
     }
 
     /// How an account arranged a page, or `None` for everyone's with an empty name, when it has.
@@ -903,9 +896,6 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
-            if state.no_menu.load(Ordering::Relaxed) {
-                return refuse(request, 501, "The menu isn't built yet.");
-            }
             let look = state.look.lock().unwrap().clone();
             match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
                 Some(menu)
@@ -954,11 +944,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             // A page is drawn in the frame when it says which look it was made for.
             let framed = |mut page: Value| {
                 let look = state.look.lock().unwrap().clone();
-                if !state.no_menu.load(Ordering::Relaxed) {
-                    page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
-                    if state.dock_side.load(Ordering::Relaxed) {
-                        dock_to_side(&mut page["layout"]["shell"]);
-                    }
+                page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
+                if state.dock_side.load(Ordering::Relaxed) {
+                    dock_to_side(&mut page["layout"]["shell"]);
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {
@@ -1003,8 +991,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 "for=everyone" => true,
                 _ => return refuse(request, 422, "Say for=me or for=everyone."),
             };
-            if state.cannot_arrange.load(Ordering::Relaxed) {
-                return refuse(request, 501, "Arranging pages isn't built yet.");
+            if state.arranging_fails.load(Ordering::Relaxed) {
+                return refuse(request, 503, "The server is busy. Try again in a moment.");
             }
             if for_everyone && !account(me).is_some_and(|(_, admin)| admin) {
                 return refuse(request, 403, "Only an administrator can arrange a page for everyone.");

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use witty_client_api::types::{KeepOffline, LimitFeature, OfflineState, RenewOffline};
 
-use crate::api::{Api, Failed};
+use crate::api::Api;
 
 /// The sizes a title can be kept at, and what the server says about keeping it.
 #[derive(Clone, Debug, PartialEq)]
@@ -99,11 +99,6 @@ pub fn epoch_secs(text: &str) -> Option<u64> {
     u64::try_from(days * 86_400 + hours * 3600 + minutes * 60 + seconds - offset).ok()
 }
 
-/// Whether a failure is the server saying it has no such call.
-fn missing(failed: &Failed) -> bool {
-    matches!(failed.status, 404 | 501)
-}
-
 impl Api {
     /// The sizes a title can be kept at.
     pub fn offer(&self, item: &str) -> Result<Offer, String> {
@@ -182,12 +177,9 @@ impl Api {
         })
     }
 
-    /// Whether this profile may keep downloads: its limits do not turn the feature off. Not saying is yes.
+    /// Whether this profile may keep downloads: its limits do not turn the feature off.
     pub fn downloads_allowed(&self) -> Result<bool, String> {
-        match self.limits() {
-            Ok(limits) => Ok(!limits.off.is_some_and(|off| off.contains(&LimitFeature::Downloads))),
-            Err(failed) if missing(&failed) => Ok(true),
-            Err(failed) => Err(failed.words),
-        }
+        let limits = self.limits().map_err(|failed| failed.words)?;
+        Ok(!limits.off.is_some_and(|off| off.contains(&LimitFeature::Downloads)))
     }
 }
