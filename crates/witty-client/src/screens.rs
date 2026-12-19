@@ -11,6 +11,9 @@ use witty_shell::{Comfort, Viewport};
 
 use crate::customise::{Customise, Density, Line, Size};
 
+mod video;
+pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
 pub const REWIND: &str = "rewind";
@@ -583,10 +586,12 @@ pub enum Tab {
     Audio,
     Subtitles,
     Speed,
+    /// Quality, the picture, scenes, skipping, filters, "How this is playing", the keys: pages of their own.
+    More,
 }
 
 impl Tab {
-    pub const ALL: [Self; 4] = [Self::Queue, Self::Audio, Self::Subtitles, Self::Speed];
+    pub const ALL: [Self; 5] = [Self::Queue, Self::Audio, Self::Subtitles, Self::Speed, Self::More];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -594,6 +599,7 @@ impl Tab {
             Self::Audio => "Audio",
             Self::Subtitles => "Subtitles",
             Self::Speed => "Speed",
+            Self::More => "More",
         }
     }
 
@@ -604,16 +610,35 @@ impl Tab {
             Self::Audio => "tab/audio",
             Self::Subtitles => "tab/subtitles",
             Self::Speed => "tab/speed",
+            Self::More => "tab/more",
         }
     }
 }
 
+/// What a line of the sheet is, which says how it is drawn and what a screen reader calls it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    /// One of several, of which one is chosen.
+    #[default]
+    Radio,
+    /// On or off, which is `chosen`.
+    Switch,
+    /// Goes to another page, or does something.
+    Link,
+    /// Words only.
+    Text,
+}
+
 /// One line of a list in the sheet.
+#[derive(Default)]
 pub struct Row {
     pub label: String,
     pub chosen: bool,
     /// Whether choosing it does anything.
     pub works: bool,
+    pub look: Look,
+    /// What it is set to, at the other end of the line.
+    pub detail: Option<String>,
 }
 
 /// Where an entry of the queue stands: played already, the one that plays, or still to come.
@@ -685,6 +710,8 @@ pub struct Playing<'a> {
     /// such buttons and no Up next.
     pub steps: Option<crate::queue::Steps>,
     pub next: Option<NextCard<'a>>,
+    /// What the video controls put over the picture: skipping, what the filters did, the remote, marks on the bar.
+    pub view: View<'a>,
 }
 
 pub fn clock(seconds: f64) -> String {
@@ -821,6 +848,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     if let Some(card) = &playing.next {
         next_card(&mut scene, viewport, theme, size, card);
     }
+    video::over(&mut scene, viewport, theme, size, &playing.view, playing.controls);
     if !playing.controls {
         return scene;
     }
@@ -882,6 +910,38 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             focus: focus(2, Some("player/top")),
         };
         pill(&mut scene, size, up);
+    }
+    if !playing.music {
+        let wide = size * 5.0;
+        edge -= gap + wide;
+        let mini = Pill {
+            off: false,
+            key: MINI,
+            words: "Mini",
+            spoken: "Keep playing in the corner",
+            rect: Rect::new(edge, top, wide, tall),
+            action: Action::App(MINI),
+            fill: glass,
+            color: WHITE,
+            focus: focus(9, Some("player/top")),
+        };
+        pill(&mut scene, size, mini);
+    }
+    if playing.view.can_remote {
+        let wide = size * 6.5;
+        edge -= gap + wide;
+        let remote = Pill {
+            off: false,
+            key: REMOTE_OPEN,
+            words: "Remote",
+            spoken: "Disc menu remote",
+            rect: Rect::new(edge, top, wide, tall),
+            action: Action::App(REMOTE_OPEN),
+            fill: glass,
+            color: WHITE,
+            focus: focus(10, Some("player/top")),
+        };
+        pill(&mut scene, size, remote);
     }
     // On a narrow window there is no room beside the buttons, so the title goes under them.
     let narrow = edge - gap - (left + size * 5.0 + gap) < size * 8.0;
@@ -996,9 +1056,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         let paint = Paint::Text { text: left_over.clone(), style };
         scene.push("remaining", Rect::new(left + half, line, half, size * 1.3), None, paint).access =
             Some(Access::new(Role::Text, format!("{left_over} left")));
-        let said = format!("{} of {}", clock(playing.position), clock(duration));
+        let mut said = format!("{} of {}", clock(playing.position), clock(duration));
+        if let Some(scene_name) = playing.view.scene {
+            said = format!("{said}, {scene_name}");
+        }
         let range = Range::new(0.0, duration, playing.position.clamp(0.0, duration));
         seek_bar(&mut scene, theme, track, (playing.position / duration).clamp(0.0, 1.0) as f32, (said, range), size);
+        video::marks(&mut scene, theme, track, &playing.view);
     } else {
         let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 3.0, border: None };
         scene.push("track", track, None, paint);
@@ -1209,10 +1273,24 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
     let rows = &sheet.rows[..sheet.rows.len().min(MOST_ROWS)];
     let (row_h, between) = (size * 2.8, size * 0.4);
     let pitch = row_h + between;
-    let content = (rows.len() as f32 * pitch).max(list.h.min(pitch));
+    // A line of words alone may be long: it takes two lines of room.
+    let tall_text = |row: &Row| row.look == Look::Text && row.detail.is_none() && row.label.chars().count() > 30;
+    let heights: Vec<f32> = rows.iter().map(|row| if tall_text(row) { size * 4.4 } else { row_h }).collect();
+    let mut tops = Vec::with_capacity(rows.len());
+    let mut at_y = 0.0_f32;
+    for height in &heights {
+        tops.push(at_y);
+        at_y += height + between;
+    }
+    let content = at_y.max(list.h.min(pitch));
     let most = (content - list.h).max(0.0);
-    let chosen = rows.iter().position(|row| row.chosen).unwrap_or(0);
-    let offset = sheet.scrolled.unwrap_or((chosen as f32 * pitch - pitch).max(0.0)).clamp(0.0, most);
+    // What is chosen, or else the first line there is to press.
+    let chosen = rows
+        .iter()
+        .position(|row| row.chosen && row.look != Look::Text)
+        .or_else(|| rows.iter().position(|row| row.works))
+        .unwrap_or(0);
+    let offset = sheet.scrolled.unwrap_or((tops.get(chosen).copied().unwrap_or(0.0) - pitch).max(0.0)).clamp(0.0, most);
     scene.scrollers.push(Scroller {
         id: NodeId::of("sheet/list"),
         parent: None,
@@ -1234,24 +1312,74 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
     }
     let names = choose_names();
     let group = choices(scene, "sheet/choices", list, None, sheet.tab.label());
+    let mut order = 10_u32;
     for (at, row) in rows.iter().enumerate() {
-        let rect = Rect::new(0.0, at as f32 * pitch, list.w, row_h);
-        let (fill, color) = match (row.chosen, row.works) {
+        let rect = Rect::new(0.0, tops[at], list.w, heights[at]);
+        if row.look == Look::Text {
+            // Words only: nothing to press, and read out where they stand.
+            let spoken = match &row.detail {
+                Some(detail) => format!("{}: {detail}", row.label),
+                None => row.label.clone(),
+            };
+            let node = scene.push(names[at], rect, scroller, Paint::None);
+            node.access = Some(Access::new(Role::Text, spoken));
+            let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
+            let (label_w, detail_w) =
+                if row.detail.is_some() { (rect.w * 0.5, rect.w * 0.5 - size) } else { (rect.w - size, 0.0) };
+            let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.5, label_w, rect.h - size);
+            scene.push(
+                &format!("{}/label", names[at]),
+                inside,
+                scroller,
+                Paint::Text { text: row.label.clone(), style },
+            );
+            if let Some(detail) = &row.detail {
+                let mut style = TextStyle::new(size * 0.9, theme.text).lines(2);
+                style.align = Align::Right;
+                let inside =
+                    Rect::new(rect.right() - size * 0.5 - detail_w, rect.y + size * 0.5, detail_w, rect.h - size);
+                scene.push(
+                    &format!("{}/detail", names[at]),
+                    inside,
+                    scroller,
+                    Paint::Text { text: detail.clone(), style },
+                );
+            }
+            continue;
+        }
+        let (fill, color) = match (row.chosen && row.look != Look::Link, row.works) {
             (true, _) => (theme.accent, theme.on_accent),
             (false, true) => (theme.background, theme.text),
             (false, false) => (theme.background, theme.text_secondary),
         };
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.6, border: Some((1.0, theme.border)) };
         let node = scene.push(names[at], rect, scroller, paint);
-        node.focus = Some(Focus { order: 10 + at as u32, group: None });
+        node.focus = Some(Focus { order, group: None });
+        order += 1;
         node.action = row.works.then_some(Action::App(names[at]));
-        let access = Access::new(Role::Radio, row.label.as_str()).checked(row.chosen).inside(group);
+        let access = match row.look {
+            Look::Radio => Access::new(Role::Radio, row.label.as_str()).checked(row.chosen).inside(group),
+            Look::Switch => Access::new(Role::Switch, row.label.as_str()).checked(row.chosen),
+            Look::Link | Look::Text => match &row.detail {
+                Some(detail) => Access::new(Role::Button, row.label.as_str()).value(detail.as_str()),
+                None => Access::new(Role::Button, row.label.as_str()),
+            },
+        };
         node.access = Some(access.disabled(!row.works).at(at + 1, rows.len()));
         let style = TextStyle::new(size, color).bold();
-        let inside = Rect::new(rect.x + size, rect.y + (row_h - size * 1.3) / 2.0, rect.w - size * 2.0, size * 1.3);
+        let label_w = if row.detail.is_some() { rect.w * 0.55 - size } else { rect.w - size * 2.0 };
+        let inside = Rect::new(rect.x + size, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
+        if let Some(detail) = &row.detail {
+            let mut style = TextStyle::new(size * 0.9, color);
+            style.align = Align::Right;
+            let wide = rect.w * 0.45 - size;
+            let inside = Rect::new(rect.right() - size - wide, rect.y + (row_h - size * 1.2) / 2.0, wide, size * 1.2);
+            scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
+        }
     }
-    scene.default_focus = Some(NodeId::of(rows.get(chosen).map_or(Tab::Audio.key(), |_| names[chosen])));
+    let first = rows.get(chosen).filter(|row| row.look != Look::Text).map_or(Tab::Audio.key(), |_| names[chosen]);
+    scene.default_focus = Some(NodeId::of(first));
 }
 
 /// The names of the buttons of the queue's entries, each made once, as many as the queue has been long.

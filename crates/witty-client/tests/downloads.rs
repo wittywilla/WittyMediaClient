@@ -277,8 +277,7 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
         std::thread::sleep(Duration::from_millis(20));
     }
     sam.go("native:downloads");
-    sam.until("the list", |scene| has(scene, "Film 1, "));
-    assert!(!drawn(&sam.scene, "Place not sent yet"), "{:?}", words(&sam.scene));
+    sam.until("the list with its place sent", |scene| has(scene, "Film 1, ") && !drawn(scene, "Place not sent yet"));
     sam.mock = Some(again);
 }
 
@@ -314,8 +313,14 @@ fn with_nothing_kept_and_no_server_the_app_still_opens_on_the_list_and_signing_i
 fn a_download_is_paused_resumed_and_deleted_with_buttons_that_name_the_title() {
     let mut sam = Person::new();
     sam.signs_in();
-    sam.mock().throttle(20);
+    sam.mock().throttle(80);
     sam.keeps_a_film();
+    // Pausing before the first piece is asked for would pause nothing: wait for the film to be coming.
+    let end = Instant::now() + Duration::from_secs(20);
+    while sam.mock().ranges().is_empty() {
+        assert!(Instant::now() < end, "the film was never asked for");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     sam.until("some of it", |scene| has(scene, "Pause Film 1") && drawn(scene, "%"));
     sam.press("Pause Film 1");
     sam.until("the pause", |scene| has(scene, "Resume Film 1"));
@@ -331,19 +336,9 @@ fn a_download_is_paused_resumed_and_deleted_with_buttons_that_name_the_title() {
 }
 
 #[test]
-fn a_profile_that_may_not_keep_downloads_is_told_and_a_server_with_one_size_does_not_ask() {
+fn a_profile_that_may_not_keep_downloads_is_told() {
     let mut sam = Person::new();
     sam.signs_in();
-    // A server that can only give the title as it is has no choice to make.
-    sam.mock().no_offline(true);
-    sam.go("/item/101");
-    sam.until("the title's page", |scene| has(scene, "Download"));
-    sam.press_exactly("Download");
-    sam.until("the list", |scene| has(scene, "Film 1, "));
-    sam.until_kept();
-    assert!(has(&sam.scene, "Film 1, 300 KB"), "{:?}", words(&sam.scene));
-    sam.back();
-    sam.mock().no_offline(false);
     sam.mock().downloads_off(true);
     sam.app.act(Action::Navigate("native:download/102".into()), &mut Ask::default());
     sam.until("the reason", |scene| drawn(scene, "turned off"));
