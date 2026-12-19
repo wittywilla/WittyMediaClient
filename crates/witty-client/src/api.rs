@@ -571,6 +571,21 @@ impl Api {
     }
 
     /// Only ever this server's: an address in a page can't send the sign-in anywhere else.
+    /// Sends what went wrong in the app to the server's log. This route is not in the generated contract (it is the server's
+    /// `POST /api/logs/client`, for any signed-in account), so it is carried by hand. The status it answered with.
+    pub(crate) fn post_client_log(&self, body: &serde_json::Value) -> Result<u16, String> {
+        let token = self.token.as_ref().ok_or("no sign-in")?;
+        let bytes = serde_json::to_vec(body).map_err(|error| error.to_string())?;
+        let answer = self
+            .agent
+            .post(self.url("/api/logs/client"))
+            .header("Authorization", format!("Bearer {}", token.expose()))
+            .header("Content-Type", "application/json")
+            .send(&bytes[..])
+            .map_err(|error| error.to_string())?;
+        Ok(answer.status().as_u16())
+    }
+
     pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }

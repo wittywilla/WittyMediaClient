@@ -175,6 +175,7 @@ impl Client {
                 self.name.clear();
             }
             Effect::ApproveDevice => self.open_approve(None),
+            Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Next => {}
         }
         ask.refresh();
@@ -270,7 +271,7 @@ impl Client {
         let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
         let items = view.items(&cx);
         let show = Show {
-            page: view.page,
+            title: view.page.title(),
             items: &items,
             note: view.note.as_ref(),
             busy: view.busy(),
