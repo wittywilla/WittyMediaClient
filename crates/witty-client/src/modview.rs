@@ -275,6 +275,24 @@ impl Views {
         }
     }
 
+    /// Opens a page of the server itself under a name: a game, a web player. It is up at once.
+    pub fn open_page(
+        &mut self,
+        key: &str,
+        server: &str,
+        path: &str,
+        bearer: &str,
+        background: (u8, u8, u8, u8),
+    ) -> Result<(), String> {
+        self.close(key);
+        self.host.open_page(key, server, path, bearer, background)?;
+        self.live.insert(
+            key.to_owned(),
+            Live { title: String::new(), keeps_playing: false, ready: true, leaving: false, storage: None },
+        );
+        Ok(())
+    }
+
     /// Where a view goes, in points from the window's top left corner; none hides it.
     pub fn place(&mut self, key: &str, at: Option<Bounds>) {
         self.host.place(key, at);
