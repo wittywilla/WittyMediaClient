@@ -198,6 +198,17 @@ impl Api {
         })
     }
 
+    /// Sends a picture the person chose as a logo and answers its reference, which a view keeps. (The contract has no
+    /// upload route yet: this is the hand-written `POST /api/v2/logos`, answering `{ref}`, until core sends one.)
+    pub fn upload_logo(&self, kind: &str, data: Vec<u8>) -> Result<String, Problem> {
+        let request = Request::builder().method("POST").uri("/api/v2/logos").header("Content-Type", kind);
+        let bytes = self.exchange_raw(request, Bytes::from(data)).map_err(problem)?;
+        serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .and_then(|answer| answer.get("ref").and_then(Value::as_str).map(str::to_owned))
+            .ok_or_else(unreadable)
+    }
+
     /// One call of the view bridge that the server answers, made for the person looking, on the contract's own routes:
     /// the module's route for `call`, a signed address for `socket`, `media` and `image`, the person's storage and
     /// settings. The reader's calls are the made-up server's until the contract has them.

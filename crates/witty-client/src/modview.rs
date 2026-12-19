@@ -458,12 +458,19 @@ impl Views {
         });
     }
 
-    /// What the app answers a view that asks it something. This app has no device picker and no logo chooser yet, and
-    /// says so as the contract allows: nothing chosen. A file goes to the person's downloads.
+    /// What the app answers a view that asks it something. A file goes to the person's downloads, a logo is chosen
+    /// with the system's own file dialog (on a computer; a phone's picker isn't wired yet, and says nothing was chosen
+    /// as the contract allows), and a device for casting isn't offered yet: nothing chosen.
     fn wanted(&mut self, wants: Wants, context: &Context) -> Result<Reply, Problem> {
         match wants {
             Wants::Cast { .. } => Ok(Reply::Json(serde_json::json!({"cancelled": true}))),
-            Wants::PickImage { .. } => Ok(Reply::Json(Value::Null)),
+            Wants::PickImage { .. } => match pick_image() {
+                Some((kind, data)) => {
+                    context.api.upload_logo(kind, data).map(|reference| Reply::Json(serde_json::json!({"ref": reference})))
+                }
+                // Nothing chosen, or nothing to choose with.
+                None => Ok(Reply::Json(Value::Null)),
+            },
             Wants::Save { name, data, .. } => {
                 let saved = save_folder(context.folder.as_deref())
                     .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
@@ -475,6 +482,46 @@ impl Views {
             }
         }
     }
+}
+
+/// The most a logo may be, so that a wrong pick can't fill the server.
+const LARGEST_LOGO: u64 = 8 * 1024 * 1024;
+
+/// The picture's type, from its name.
+fn image_kind(name: &str) -> Option<&'static str> {
+    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
+/// The picture the person chooses with the system's file dialog, as its type and bytes. `None` when nothing was
+/// chosen, or when this system has no such dialog here.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+fn pick_image() -> Option<(&'static str, Vec<u8>)> {
+    if cfg!(test) {
+        return None;
+    }
+    let chosen = rfd::FileDialog::new()
+        .set_title("Choose a picture")
+        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "gif", "svg"])
+        .pick_file()?;
+    let kind = image_kind(&chosen.to_string_lossy())?;
+    if std::fs::metadata(&chosen).ok()?.len() > LARGEST_LOGO {
+        log::warn!("A picture chosen as a logo is too big.");
+        return None;
+    }
+    Some((kind, std::fs::read(&chosen).ok()?))
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+fn pick_image() -> Option<(&'static str, Vec<u8>)> {
+    let _ = (image_kind(""), LARGEST_LOGO);
+    None
 }
 
 /// The bridge's name for this system.

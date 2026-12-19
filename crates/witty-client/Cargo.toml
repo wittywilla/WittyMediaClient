@@ -37,6 +37,7 @@ url = "2"
 # A page of the server that is a game or a player opens in the person's own browser from a button.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
 open = "5"
+rfd = "0.18"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -46,6 +47,7 @@ env_logger = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = { version = "0.15", default-features = false }
+jni = { version = "0.22", default-features = false }
 
 [dev-dependencies]
 accesskit.workspace = true

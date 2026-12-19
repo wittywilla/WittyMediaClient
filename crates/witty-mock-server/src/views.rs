@@ -26,6 +26,7 @@ pub const PHOTOS: u32 = 4;
 
 pub(crate) fn handles(path: &str) -> bool {
     path == "/api/v2/views"
+        || path == "/api/v2/logos"
         || path.starts_with("/api/v2/items/photo-")
         || path.starts_with(BASE)
         || (path.starts_with("/api/v2/items/") && (path.ends_with("/reader") || path.ends_with("/reader/bridge")))
@@ -86,6 +87,13 @@ fn photos(request: Request, path: &str) {
 pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     if path == "/api/v2/views" {
         return say(request, 200, &list());
+    }
+    if path == "/api/v2/logos" {
+        // A picture sent as a logo: the made-up server keeps nothing and answers its reference.
+        let mut sent = Vec::new();
+        let _ = std::io::Read::read_to_end(request.as_reader(), &mut sent);
+        state.sent.lock().unwrap().push(format!("POST /api/v2/logos {} bytes", sent.len()));
+        return say(request, 200, &json!({"ref": "logo-1"}));
     }
     if path.starts_with("/api/v2/items/photo-") {
         return photos(request, path);

@@ -19,14 +19,18 @@ pub mod serve;
 pub mod session;
 pub mod wire;
 
+#[cfg(target_os = "android")]
+pub mod android;
 #[cfg(not(any(target_os = "tvos", target_os = "android")))]
 mod native;
-#[cfg(any(target_os = "tvos", target_os = "android"))]
+#[cfg(target_os = "tvos")]
 mod none;
 
+#[cfg(target_os = "android")]
+pub use android::WebHost;
 #[cfg(not(any(target_os = "tvos", target_os = "android")))]
 pub use native::WebHost;
-#[cfg(any(target_os = "tvos", target_os = "android"))]
+#[cfg(target_os = "tvos")]
 pub use none::WebHost;
 
 pub use raw_window_handle::RawWindowHandle;
@@ -43,9 +47,8 @@ pub struct Bounds {
     pub height: f32,
 }
 
-/// Whether this system has a web view a module's view can be shown in. Apple TV has none; Android's needs an activity of
-/// its own, which the app's window doesn't have yet.
-pub const SUPPORTED: bool = cfg!(not(any(target_os = "tvos", target_os = "android")));
+/// Whether this system has a web view a module's view can be shown in. Apple TV has none.
+pub const SUPPORTED: bool = cfg!(not(target_os = "tvos"));
 
 impl Theme {
     /// The page's background as the web view's own, behind a page that hasn't drawn yet.

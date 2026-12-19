@@ -19,6 +19,11 @@ serde_json.workspace = true
 [target.'cfg(not(any(target_os = "tvos", target_os = "android")))'.dependencies]
 wry = "0.58"
 
+# Android's own web view, reached through Java (see `android`).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22", default-features = false }
+ndk-context = "0.1"
+
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gtk = "0.19"
 
