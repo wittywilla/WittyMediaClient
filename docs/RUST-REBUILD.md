@@ -109,8 +109,8 @@ witty-mock-server a made-up server for tests, with made-up titles
 boundary was agreed with the SDUI SDK session in both directions.
 
 **Text measuring** lives in our `witty-text` for now. WittyModule has a copy, `witty-screens-text`, so the editor breaks lines
-where the app does. We move to it once it uses the same parley as the rest of the app (two would cost size and memory on
-low-end devices) and can lay out lines for painting, so measuring and drawing can't disagree.
+where the app does. We move to it once it uses the same parley as the rest of the app and can lay out lines for painting, so measuring and
+drawing can't disagree.
 
 **A module's own views** hold no sign-in. A view asks the app over a message port (JSON-RPC, `view-bridge.json` in
 WittyModule), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
@@ -149,10 +149,13 @@ Memory is the app's own, without the GPU driver's share, which we can't control 
 | Start to first picture on the screen | 0.7 s | 2.0 s | 1.2 s | A log line at the first frame |
 | A key press to focus having moved | 50 ms | 80 ms | 80 ms | The shell times each input to its frame |
 | Decoded pictures kept | 64 MB | 32 MB | 32 MB | A hard limit in the cache |
-| Download size, one processor | 45 MB | 25 MB | 25 MB | The package itself |
+| Download size, one processor | 45 MB | 25 MB | 25 MB | The package itself: reported, never failing |
 
-These are targets, not results. CI will measure all of them on fixed runners, print the change from the last build and
-fail when one is broken. Real reference devices are checked by hand before a release.
+These are targets, not results. CI measures them on fixed runners and prints the change from the last build. **Features
+come first** (the owner, 2026-12-18): no feature is dropped, shrunk, stubbed or put off to meet a number here. Idle
+(frames, CPU and memory with nothing happening) fails a build. The busy numbers are alarms: when a feature needs more, its
+pull request raises the number with a one-line reason and keeps the feature. Size is measured and reported only, and
+builds are made for speed, never for size. Real reference devices are checked by hand before a release.
 
 ### How they're met
 
@@ -180,8 +183,9 @@ set by the coordinator:
 1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
    `--enable-nonfree`), and the build checks it. Where FFmpeg is linked statically (iOS and tvOS), each release also ships
    what the LGPL asks for relinking: the app's object files, or a documented way to rebuild it against another FFmpeg.
-2. **Only what is used.** The build enables only the decoders and demuxers the app needs, and CI prints a size line per
-   platform so growth is seen.
+2. **Everything the licence allows.** Every decoder, demuxer, parser and filter that the build's licence allows is enabled,
+   so the app plays whatever it's given. Desktop builds may add GPL parts; store builds stay LGPL and permissive. CI
+   prints a size line per platform, as a report only.
 3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
    (`AVSampleBufferDisplayLayer` on Apple, the system's on Android) and the route picker (`AVRoutePickerView` and the
    others) are calls of `Player`, so every app gets them.
