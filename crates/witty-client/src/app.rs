@@ -33,7 +33,6 @@ use crate::customise::{Customise, Density, Size};
 use crate::discover::{self, Browser, Rules};
 use crate::downloads::screen as dscreen;
 use crate::downloads::{self, Downloads, Offer, Spec, Who};
-use crate::engine::Engine as _;
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
@@ -3024,6 +3023,7 @@ impl App for Client {
                 {
                     sheet.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
+                let features = self.player.as_ref().map(|player| player.features()).unwrap_or_default();
                 let rows = film
                     .sheet
                     .as_ref()
