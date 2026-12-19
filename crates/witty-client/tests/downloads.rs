@@ -314,7 +314,7 @@ fn with_nothing_kept_and_no_server_the_app_still_opens_on_the_list_and_signing_i
 fn a_download_is_paused_resumed_and_deleted_with_buttons_that_name_the_title() {
     let mut sam = Person::new();
     sam.signs_in();
-    sam.mock().throttle(20);
+    sam.mock().throttle(80);
     sam.keeps_a_film();
     sam.until("some of it", |scene| has(scene, "Pause Film 1") && drawn(scene, "%"));
     sam.press("Pause Film 1");
