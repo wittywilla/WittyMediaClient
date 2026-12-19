@@ -1,0 +1,26 @@
+[package]
+name = "witty-webview"
+description = "Hosts a module's own view in the system's web view: the view bridge, what the view may load, and the window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+log.workspace = true
+raw-window-handle = "0.6"
+serde_json.workspace = true
+
+# The system's web view: WKWebView on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux and FreeBSD. Apple TV has no
+# web view, and Android's needs an activity of its own (see docs/RUST-REBUILD.md, "Module views").
+[target.'cfg(not(any(target_os = "tvos", target_os = "android")))'.dependencies]
+wry = "0.58"
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gtk = "0.18"
+
+[lints]
+workspace = true

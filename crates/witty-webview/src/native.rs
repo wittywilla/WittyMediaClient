@@ -1,0 +1,299 @@
+//! The system's web view, as a child of the app's window: WKWebView on macOS and iOS, WebView2 on Windows and WebKitGTK
+//! on Linux and FreeBSD, through `wry`.
+//!
+//! The web view is a native view on top of the window the app draws in. The app tells it where to be on each scene
+//! ([`WebHost::place`]), and the view itself sits where the app's own content would be, with the keys going to it while
+//! it has focus. Linux has to run GTK's loop beside the app's, so the host asks to be woken often while a view is open;
+//! with none open nothing runs.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::{Sender, channel};
+use std::time::{Duration, Instant};
+
+use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
+use wry::dpi::{LogicalPosition, LogicalSize};
+use wry::http::{Request, Response};
+use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
+
+use crate::runtime::{Backend, Event, Files, Open, Runtime, Served, Surface, Waker};
+use crate::serve::{Origins, SHELL_SCHEME, VIEW_SCHEME};
+use crate::session::Control;
+use crate::{Bounds, Problem, Reply};
+
+/// How often the host asks to be woken while a view is open on a system whose web view needs the app to run its loop.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+const GTK_EVERY: Duration = Duration::from_millis(16);
+
+/// The window the views are children of, as `wry` wants to be given one.
+struct Parent(RawWindowHandle);
+
+impl HasWindowHandle for Parent {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        // SAFETY: the app gives the handle of its window in `attach`, and closes every view before the window goes (the
+        // shell calls `attach` again with the new one, or the app ends), so the handle is valid for as long as a view
+        // that was made from it is alive.
+        Ok(unsafe { WindowHandle::borrow_raw(self.0) })
+    }
+}
+
+/// Puts text in the page of a view that is still being made.
+#[derive(Clone, Default)]
+struct Late(Rc<RefCell<Option<Rc<WebView>>>>);
+
+impl Surface for Late {
+    fn run(&mut self, script: &str) {
+        if let Some(web) = &*self.0.borrow()
+            && let Err(error) = web.evaluate_script(script)
+        {
+            log::warn!("A view's page couldn't be told something: {error}");
+        }
+    }
+}
+
+/// A job for the thread that answers the web view's requests for files, which may wait for the server.
+type Job = Box<dyn FnOnce() + Send>;
+
+/// One view on the screen.
+struct Shown {
+    runtime: Runtime,
+    web: Rc<WebView>,
+    at: Option<Bounds>,
+    visible: bool,
+    /// Held so the thread ends with the view.
+    _jobs: Sender<Job>,
+}
+
+/// The views that are open, by the name the app gave each.
+pub struct WebHost {
+    parent: Option<Parent>,
+    wake: Waker,
+    shown: HashMap<String, Shown>,
+    origins: Origins,
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    gtk: bool,
+}
+
+impl WebHost {
+    pub fn new(wake: Waker) -> Self {
+        Self {
+            parent: None,
+            wake,
+            shown: HashMap::new(),
+            origins: Origins::here(),
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            gtk: false,
+        }
+    }
+
+    /// The app's window is there, and views can be put in it. Views made for an older one are closed.
+    pub fn attach(&mut self, window: RawWindowHandle) {
+        if self.parent.as_ref().is_some_and(|parent| parent.0 != window) {
+            self.shown.clear();
+        }
+        self.parent = Some(Parent(window));
+    }
+
+    /// Whether this system can show a module's view in the window it has.
+    pub fn available(&self) -> bool {
+        self.parent.is_some() && Self::possible(self.parent.as_ref().map(|parent| &parent.0))
+    }
+
+    /// Linux can hold a child web view only in an X11 window: a Wayland window has to hold it another way.
+    fn possible(window: Option<&RawWindowHandle>) -> bool {
+        match window {
+            None => false,
+            #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+            Some(handle) => matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)),
+            #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+            Some(_) => true,
+        }
+    }
+
+    pub fn is_open(&self, key: &str) -> bool {
+        self.shown.contains_key(key)
+    }
+
+    /// Opens a view under a name. The web view is hidden until [`WebHost::place`] says where it goes.
+    pub fn open(&mut self, key: &str, open: Open, backend: Arc<dyn Backend>) -> Result<(), String> {
+        let Some(parent) = &self.parent else { return Err("There is no window to show a view in yet.".into()) };
+        if !Self::possible(Some(&parent.0)) {
+            return Err("This window can't hold a web view.".into());
+        }
+        self.close(key);
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if !self.gtk {
+            gtk::init().map_err(|error| format!("The system's web view can't start: {error}"))?;
+            self.gtk = true;
+        }
+        let late = Late::default();
+        let background = open.theme.surface_rgba();
+        let runtime = Runtime::new(open, backend, Box::new(late.clone()), self.wake.clone())?;
+        let files = Arc::new(runtime.files(self.origins.clone()));
+        let (jobs, work) = channel::<Job>();
+        std::thread::Builder::new()
+            .name("witty-view-files".into())
+            .spawn(move || {
+                while let Ok(job) = work.recv() {
+                    job();
+                }
+            })
+            .map_err(|error| error.to_string())?;
+        let listen = runtime.listener();
+        let (shell, view) = (self.origins.shell.clone(), self.origins.view.clone());
+        let builder = WebViewBuilder::new()
+            .with_asynchronous_custom_protocol(SHELL_SCHEME.into(), serve(files.clone(), true, jobs.clone()))
+            .with_asynchronous_custom_protocol(VIEW_SCHEME.into(), serve(files.clone(), false, jobs.clone()))
+            .with_ipc_handler(move |request| listen(request.into_body()))
+            .with_url(files.start())
+            .with_visible(false)
+            .with_devtools(false)
+            .with_clipboard(true)
+            .with_accept_first_mouse(true)
+            .with_background_color(background)
+            // Nothing leaves the page that holds the view, or the view's own files.
+            .with_navigation_handler(move |url| {
+                url.starts_with(&shell) || url.starts_with(&view) || url == "about:blank"
+            })
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_permission_handler(|_| PermissionResponse::Deny)
+            .with_download_started_handler(|_, _| false);
+        let web = Rc::new(
+            builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
+        );
+        *late.0.borrow_mut() = Some(web.clone());
+        self.shown.insert(key.to_owned(), Shown { runtime, web, at: None, visible: false, _jobs: jobs });
+        Ok(())
+    }
+
+    /// Puts a view where the app says, in points from the window's top left corner, or hides it with `None`.
+    pub fn place(&mut self, key: &str, at: Option<Bounds>) {
+        let Some(shown) = self.shown.get_mut(key) else { return };
+        match at {
+            Some(bounds) => {
+                if shown.at != Some(bounds) {
+                    let rect = wry::Rect {
+                        position: LogicalPosition::new(f64::from(bounds.x), f64::from(bounds.y)).into(),
+                        size: LogicalSize::new(f64::from(bounds.width.max(1.0)), f64::from(bounds.height.max(1.0)))
+                            .into(),
+                    };
+                    if let Err(error) = shown.web.set_bounds(rect) {
+                        log::warn!("A view couldn't be placed: {error}");
+                    }
+                    shown.at = Some(bounds);
+                }
+                if !shown.visible {
+                    let _ = shown.web.set_visible(true);
+                    shown.visible = true;
+                    shown.runtime.visibility(true);
+                }
+            }
+            None => {
+                if shown.visible {
+                    let _ = shown.web.set_visible(false);
+                    shown.visible = false;
+                    shown.runtime.visibility(false);
+                }
+            }
+        }
+    }
+
+    /// Moves keyboard focus into the view (so its keys, and a remote's, reach it), or back to the app.
+    pub fn focus(&mut self, key: &str, into: bool) {
+        if let Some(shown) = self.shown.get(key) {
+            let _ = if into { shown.web.focus() } else { shown.web.focus_parent() };
+        }
+    }
+
+    /// Reads what the views said and what the server answered; what is left is the app's to do.
+    pub fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if self.gtk {
+            while gtk::events_pending() {
+                gtk::main_iteration_do(false);
+            }
+        }
+        let mut all = Vec::new();
+        for (key, shown) in &mut self.shown {
+            all.extend(shown.runtime.pump(now).into_iter().map(|event| (key.clone(), event)));
+        }
+        all
+    }
+
+    /// When [`WebHost::pump`] has to be called again with nothing else happening.
+    pub fn due(&self, now: Instant) -> Option<Instant> {
+        let waiting = self.shown.values().filter_map(|shown| shown.runtime.due()).min();
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if self.gtk && !self.shown.is_empty() {
+            return Some(waiting.map_or(now + GTK_EVERY, |due| due.min(now + GTK_EVERY)));
+        }
+        let _ = now;
+        waiting
+    }
+
+    /// Asks a view whether it handled the person going back.
+    pub fn ask_back(&mut self, key: &str, now: Instant) {
+        if let Some(shown) = self.shown.get_mut(key) {
+            // What the view answers comes out of `pump` as `Event::Back`.
+            let _ = shown.runtime.ask_back(now);
+        }
+    }
+
+    pub fn control(&mut self, key: &str, what: Control, now: Instant) {
+        if let Some(shown) = self.shown.get_mut(key) {
+            let _ = shown.runtime.control(what, now);
+        }
+    }
+
+    pub fn restyle(&mut self, theme: &crate::Theme) {
+        for shown in self.shown.values_mut() {
+            let _ = shown.runtime.restyle(theme.clone());
+        }
+    }
+
+    /// The app's answer to an `Event::Ask`.
+    pub fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>) {
+        if let Some(shown) = self.shown.get_mut(key) {
+            let _ = shown.runtime.answer(id, answer);
+        }
+    }
+
+    /// Closes a view: its web view goes, and focus returns to the app.
+    pub fn close(&mut self, key: &str) {
+        if let Some(shown) = self.shown.remove(key) {
+            let _ = shown.web.focus_parent();
+        }
+    }
+
+    pub fn close_all(&mut self) {
+        self.shown.clear();
+    }
+}
+
+/// Answers what the web view asks of `witty-host` (the page) or `witty-view` (the view's files) on the thread that waits
+/// for the server.
+fn serve(
+    files: Arc<Files>,
+    page: bool,
+    jobs: Sender<Job>,
+) -> impl Fn(wry::WebViewId<'_>, Request<Vec<u8>>, wry::RequestAsyncResponder) + Send + Sync + 'static {
+    move |_, request, responder| {
+        let (files, path) = (files.clone(), request.uri().path().to_owned());
+        let job: Job = Box::new(move || {
+            let served = if page { files.shell(&path) } else { files.file(&path) };
+            responder.respond(response(served));
+        });
+        // A view that is closing has nothing waiting for the answer.
+        drop(jobs.send(job));
+    }
+}
+
+fn response(served: Served) -> Response<Vec<u8>> {
+    let mut builder = Response::builder().status(served.status);
+    for (name, value) in &served.headers {
+        builder = builder.header(name.as_str(), value.as_str());
+    }
+    builder.body(served.body).unwrap_or_else(|_| Response::new(Vec::new()))
+}
