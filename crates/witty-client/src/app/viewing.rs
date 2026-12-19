@@ -112,6 +112,11 @@ impl Client {
                 changed = true;
             }
             Chosen::Seek(to) => seek = Some(to),
+            Chosen::Do(command) => {
+                said = None;
+                self.player_command(command, ask);
+                return;
+            }
             Chosen::ForgetTitle => {
                 self.viewing.forget(&item);
                 changed = true;

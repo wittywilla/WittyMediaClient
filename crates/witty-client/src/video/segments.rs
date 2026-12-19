@@ -219,15 +219,6 @@ impl Skipper {
         &self.segs
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.segs.is_empty()
-    }
-
-    /// The stretch the film is in.
-    pub fn at(&self, position: f64) -> Option<&Seg> {
-        self.segs.iter().find(|seg| seg.start <= position && position < seg.end)
-    }
-
     /// What to do at this place. `playing` is false while paused or loading: nothing is skipped by itself then.
     pub fn decide(&mut self, position: f64, playing: bool, skips: &Skips) -> Decision {
         let found = self.segs.iter().enumerate().find(|(_, seg)| {

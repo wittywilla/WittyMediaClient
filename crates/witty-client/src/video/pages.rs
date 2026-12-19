@@ -74,6 +74,8 @@ pub enum Pick {
     CornerOnBack(bool),
     Seek(f64),
     ForgetTitle,
+    /// A key of the player, done from its line in the list of keys.
+    Do(shortcuts::Command),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -357,7 +359,12 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             ));
         }
         Page::Shortcuts => {
-            out.extend(shortcuts::LINES.iter().map(|line| Line::text(line.does, Some(line.keys.to_owned()))));
+            out.extend(shortcuts::LINES.iter().map(|line| Line {
+                label: line.does.to_owned(),
+                detail: Some(line.keys.to_owned()),
+                kind: if line.command.is_some() { Body::Link } else { Body::Text },
+                pick: line.command.map(Pick::Do),
+            }));
         }
     }
     out

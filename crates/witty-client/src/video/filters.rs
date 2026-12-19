@@ -142,10 +142,6 @@ impl Filterer {
         Self { hits }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.hits.is_empty()
-    }
-
     pub fn hits(&self) -> &[Hit] {
         &self.hits
     }

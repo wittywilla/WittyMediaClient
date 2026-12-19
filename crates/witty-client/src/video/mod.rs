@@ -114,12 +114,6 @@ impl Served {
     }
 }
 
-/// What the player is asked to look like, kept to send again when it is not the same as what was sent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Sent {
-    pub picture: Picture,
-}
-
 /// Everything the client keeps about one playing of a video, beside the engine's own state.
 #[derive(Clone, Debug)]
 pub struct Session {
