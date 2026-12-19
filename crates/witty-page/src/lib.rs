@@ -908,6 +908,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_native_view_is_a_slot_the_app_can_read_back() {
+        let slot = native_slot("timeline", "photos-1");
+        assert!(slot.starts_with(witty_scene::NATIVE));
+        assert_eq!(native_view(&slot), Some(("timeline", "photos-1")));
+        assert_eq!(native_view("visualizer"), None);
+        assert_eq!(native_view("native:no-library"), None);
+        let painted = paint(&screens::Paint::View { name: "timeline".into(), library: "photos-1".into() }, false);
+        assert!(matches!(painted, Some(Paint::View { slot: ref at }) if *at == slot));
+    }
+
+    #[test]
     fn a_command_keeps_where_it_was_pressed_what_it_declared_and_what_it_asks_first() {
         let document: Document = serde_json::from_value(serde_json::json!({
             "version": 9,
