@@ -33,6 +33,7 @@ use crate::customise::{Customise, Density, Size};
 use crate::discover::{self, Browser, Rules};
 use crate::downloads::screen as dscreen;
 use crate::downloads::{self, Downloads, Offer, Spec, Who};
+use crate::engine::Engine as _;
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
@@ -619,6 +620,7 @@ impl Client {
             player: player.map_err(|error| log::warn!("{error}")).ok(),
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
+            viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
             prefs: Prefs::load(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
@@ -658,7 +660,6 @@ impl Client {
             queue_note: None,
             others: Vec::new(),
             bar_nodes: Vec::new(),
-            viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
             fullscreen: false,
             replaying: None,
         };

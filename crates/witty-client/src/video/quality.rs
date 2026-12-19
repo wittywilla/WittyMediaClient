@@ -130,7 +130,7 @@ impl Guard {
     }
 
     /// The viewer chose `chosen`, and the title is being asked for at `now`, as when it was asked for again.
-    pub const fn lowered(chosen: Quality, now: Quality, at: f64) -> Self {
+    pub fn lowered(chosen: Quality, now: Quality, at: f64) -> Self {
         Self { now, changed_at: at, ..Self::new(chosen) }
     }
 

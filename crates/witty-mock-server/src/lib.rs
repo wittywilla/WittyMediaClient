@@ -79,6 +79,8 @@ struct State {
     limits_stale: AtomicBool,
     /// 0: copies are ready when asked for; 1: the server is making them; 2: they wait in a line.
     making: AtomicU8,
+    /// Films come with what a title can mark: scenes, parts to skip, what to filter, and where the credits begin.
+    marked: AtomicBool,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
@@ -497,6 +499,13 @@ impl Mock {
         self.state.making.store(how, Ordering::Relaxed);
     }
 
+    /// Makes every film come with scenes, parts to skip (an intro to press, a recap that skips itself, credits to
+    /// press), stretches to filter (a mute and a skip), 3D, and a place for what plays next to be offered from. All of
+    /// it made up, in a film of twenty seconds.
+    pub fn marked(&self, on: bool) {
+        self.state.marked.store(on, Ordering::Relaxed);
+    }
+
     /// Turns downloads off for every profile, or on again.
     pub fn downloads_off(&self, off: bool) {
         self.state.downloads_off.store(off, Ordering::Relaxed);
@@ -712,7 +721,7 @@ fn folder(path: &str) -> Result<Value, (u16, &'static str)> {
 
 /// How to play a title, as the server answers: a made-up item whose id starts with "song" is music with no picture in
 /// it, and what plays after it is the queue's next entry, or the next episode.
-fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Value {
+fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: &Value) -> Value {
     let made = queue::title(item);
     let (kind, has_video, runtime) =
         made.as_ref().map_or(("film", true, 20_000), |made| (made.playing(), made.has_video, made.runtime_ms));
@@ -729,7 +738,44 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Valu
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
     }
+    if state.marked.load(Ordering::Relaxed) && has_video {
+        marked(&mut answer, asked);
+    }
     answer
+}
+
+/// What a made-up title marks, in its twenty seconds, and how it answers what was asked of it.
+fn marked(answer: &mut Value, asked: &Value) {
+    answer["chapters"] = json!([
+        {"startMs": 0, "endMs": 6_000, "title": "Opening"},
+        {"startMs": 6_000, "endMs": 13_000, "title": "The long road"},
+        {"startMs": 13_000, "endMs": 20_000, "title": "Ending"}]);
+    answer["segments"] = json!([
+        {"kind": "intro", "action": "button", "source": "made-up", "startMs": 1_000, "endMs": 4_000},
+        {"kind": "recap", "action": "auto", "source": "made-up", "startMs": 9_000, "endMs": 12_000},
+        {"kind": "credits", "action": "button", "source": "made-up", "startMs": 15_000, "endMs": 20_000}]);
+    answer["filters"] = json!([
+        {"category": "language", "severity": 3, "startMs": 10_000, "endMs": 11_000, "action": "mute", "label": "Rude word"},
+        {"category": "fright", "severity": 2, "startMs": 16_000, "endMs": 17_000, "action": "skip", "label": "Jump scare"}]);
+    answer["stereo3d"] = json!("sbs");
+    answer["aspectRatio"] = json!("2.39:1");
+    answer["method"] = json!("transcode");
+    answer["reasons"] = json!([{"code": "container", "detail": "This device can't play the file's wrapper"}]);
+    answer["route"] = json!("made-up route");
+    // What plays next may be offered from where the credits begin.
+    if answer.get("next").is_some() {
+        answer["next"]["showAtMs"] = json!(15_000);
+    }
+    // Asking for a size, or for one eye of the 3D picture, is answered in the way it was asked.
+    if let Some(quality) = asked.get("quality").and_then(Value::as_str) {
+        answer["route"] = json!(format!("made-up route at {quality}"));
+    }
+    if asked.get("flatten3d").and_then(Value::as_bool) == Some(true) {
+        answer["stereo3d"] = Value::Null;
+    }
+    if let Some(at) = asked.get("positionMs").and_then(Value::as_i64) {
+        answer["positionMs"] = json!(at);
+    }
 }
 
 fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
@@ -1121,7 +1167,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             // Going to another entry answers with the way to play it, as playing any title does.
             if let Some(item) = answer.body.as_object_mut().and_then(|body| body.remove("play")) {
-                answer.body["playback"] = playback(state, (session, me), item.as_str().unwrap_or_default());
+                answer.body["playback"] =
+                    playback(state, (session, me), item.as_str().unwrap_or_default(), &Value::Null);
             }
             say(request, answer.status, &answer.body)
         }
@@ -1144,7 +1191,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => {
             let item = &path["/api/v2/items/".len()..path.len() - "/playback".len()];
-            say(request, 200, &playback(state, (token.unwrap_or(TOKEN), me), item))
+            let asked = body(&mut request, state);
+            say(request, 200, &playback(state, (token.unwrap_or(TOKEN), me), item, &asked))
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => {
             // What a device says it got to, kept for tests to look at.

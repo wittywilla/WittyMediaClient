@@ -11,7 +11,7 @@ use crate::video::pages::{self, Body, Ctx, Page as More, Pick as Chosen};
 use crate::video::quality::Move;
 use crate::video::shortcuts::{self, Command};
 use crate::video::viewing as seen;
-use crate::video::{self, Request, Session};
+use crate::video::{self, Request};
 
 /// What a playing asked for again is to come back as: its quality, and the corner it was in.
 pub(super) struct Replay {
