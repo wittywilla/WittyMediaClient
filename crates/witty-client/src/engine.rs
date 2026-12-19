@@ -14,11 +14,39 @@ use witty_player::{Chapter, Kind, Player, State, Track};
 pub enum Fit {
     /// All of the picture, with bars where it doesn't reach.
     #[default]
-    Fit,
+    Whole,
     /// The window full, and the edges of the picture cut off.
     Fill,
     /// The window full and the picture pulled to its shape.
     Stretch,
+}
+
+/// The shape the picture is drawn in, when it isn't the shape the file says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Aspect {
+    /// As the file says.
+    #[default]
+    Auto,
+    /// 4:3.
+    Square,
+    /// 16:9.
+    Wide,
+    /// 21:9.
+    Cinema,
+}
+
+impl Aspect {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Square, Self::Wide, Self::Cinema];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Auto => "As the file says",
+            Self::Square => "4:3",
+            Self::Wide => "16:9",
+            Self::Cinema => "21:9",
+        }
+    }
 }
 
 /// What an engine is asked to do with the picture. Zoom is a percentage: 100 is none.
@@ -26,6 +54,7 @@ pub enum Fit {
 pub struct Picture {
     pub fit: Fit,
     pub zoom: u16,
+    pub aspect: Aspect,
 }
 
 /// How subtitles are drawn when the engine draws them.
@@ -60,7 +89,8 @@ pub enum SubtitleColor {
     Green,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct SubtitleLook {
     pub size: SubtitleSize,
     pub style: SubtitleStyle,
@@ -80,6 +110,22 @@ pub enum ThreeD {
     OverUnder,
     /// Both eyes, red and cyan.
     Anaglyph,
+    /// One eye, made by the server (`flatten3d`): the one way that needs nothing of the engine.
+    Flat,
+}
+
+impl ThreeD {
+    pub const ALL: [Self; 5] = [Self::Stored, Self::SideBySide, Self::OverUnder, Self::Anaglyph, Self::Flat];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Stored => "As it is stored",
+            Self::SideBySide => "One eye of a side by side picture",
+            Self::OverUnder => "One eye of an over-under picture",
+            Self::Anaglyph => "Both eyes, red and cyan",
+            Self::Flat => "One eye, made by the server",
+        }
+    }
 }
 
 /// A key of a disc's menu, for the on-screen remote.

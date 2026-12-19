@@ -145,12 +145,6 @@ fn write(data: &Path, index: &Index) -> std::io::Result<()> {
     std::fs::rename(part, folder.join(INDEX))
 }
 
-/// A file extension the server named, if it is only letters and digits and short enough to be one.
-pub fn extension(named: &str) -> Option<String> {
-    let named = named.trim_start_matches('.').to_ascii_lowercase();
-    (!named.is_empty() && named.len() <= 5 && named.bytes().all(|byte| byte.is_ascii_alphanumeric())).then_some(named)
-}
-
 /// The extension a kind of file has, for a server that only says what it is.
 pub fn extension_of_type(mime: &str) -> Option<&'static str> {
     Some(match mime.split(';').next()?.trim() {
@@ -257,6 +251,7 @@ mod tests {
             expires_at: None,
             position_ms: 0,
             unsynced: false,
+            preparing: None,
         }
     }
 
@@ -294,12 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn only_plain_extensions_are_taken_from_a_server() {
-        assert_eq!(extension("MP4").as_deref(), Some("mp4"));
-        assert_eq!(extension(".mkv").as_deref(), Some("mkv"));
-        for bad in ["", "../x", "mp4/../..", "toolongname", "a b"] {
-            assert_eq!(extension(bad), None, "{bad}");
-        }
+    fn a_file_is_named_for_the_kind_the_server_says_and_for_nothing_else() {
         assert_eq!(extension_of_type("video/mp4; codecs=x"), Some("mp4"));
         assert_eq!(extension_of_type("application/x-nothing"), None);
     }

@@ -597,14 +597,13 @@ impl Downloads {
                     return Ended::Failed(words);
                 }
             }
-            let mut kind = None;
             let auth = source.auth.as_deref();
             let outcome =
-                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut kind, &mut |done, total| {
+                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut |done, total| {
                     self.progressed(&download.id, done, total);
                 });
             match outcome {
-                transfer::Outcome::Done => {
+                transfer::Outcome::Done(kind) => {
                     // The kind of file is what the server said it is, and a player needs a name that says so too.
                     let extension = kind.as_deref().and_then(store::extension_of_type).unwrap_or("bin");
                     let named = format!("{}.{extension}", download.id);

@@ -20,8 +20,8 @@ const PIECE: usize = 64 * 1024;
 /// How a transfer ended.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// All of the file is in the `.part` file.
-    Done,
+    /// All of the file is in the `.part` file. The kind of file the server said it is, when it said.
+    Done(Option<String>),
     /// Asked to stop with one of the codes above, which is what is said.
     Asked(u8),
     /// It can't go on, and asking again won't help.
@@ -39,7 +39,6 @@ pub fn fetch(
     total: Option<u64>,
     control: &AtomicU8,
     auth: Option<&str>,
-    kind: &mut Option<String>,
     progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Outcome {
     let mut have = std::fs::metadata(part).map_or(0, |found| found.len());
@@ -55,7 +54,7 @@ pub fn fetch(
     let status = answer.status().as_u16();
     let header = |name: &str| answer.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
     let range = header("content-range");
-    *kind = header("content-type");
+    let kind = header("content-type");
     let whole_of =
         |range: &Option<String>| range.as_deref().and_then(|range| range.rsplit('/').next()?.parse::<u64>().ok());
     let mut length = match status {
@@ -80,7 +79,7 @@ pub fn fetch(
         416 => {
             if whole_of(&range).or(total) == Some(have) {
                 progress(have, Some(have));
-                return Outcome::Done;
+                return Outcome::Done(kind);
             }
             discard(part);
             return Outcome::Retry("The part kept doesn't fit the file, so it starts again.".into());
@@ -135,7 +134,7 @@ pub fn fetch(
         Some(length) if have < length => Outcome::Retry("The connection was cut.".into()),
         _ => {
             progress(have, Some(have));
-            Outcome::Done
+            Outcome::Done(kind)
         }
     }
 }
