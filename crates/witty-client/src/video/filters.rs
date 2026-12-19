@@ -213,14 +213,7 @@ mod tests {
     use super::*;
 
     fn served(category: &str, severity: i32, start_ms: i64, end_ms: i64, action: &str) -> PlaybackFilter {
-        PlaybackFilter {
-            category: category.into(),
-            severity,
-            start_ms,
-            end_ms,
-            action: action.into(),
-            label: None,
-        }
+        PlaybackFilter { category: category.into(), severity, start_ms, end_ms, action: action.into(), label: None }
     }
 
     fn filterer() -> Filterer {

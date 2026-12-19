@@ -124,7 +124,18 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
     let labels: Vec<_> = menu.iter().map(|line| line.label.as_str()).collect();
     assert_eq!(
         labels,
-        ["Quality", "Picture", "Subtitle look", "Scenes", "Skipping", "Content filters", "3D", "How this is playing", "Viewing settings", "Keys"]
+        [
+            "Quality",
+            "Picture",
+            "Subtitle look",
+            "Scenes",
+            "Skipping",
+            "Content filters",
+            "3D",
+            "How this is playing",
+            "Viewing settings",
+            "Keys"
+        ]
     );
     for line in &menu {
         let Some(Pick::Open(page)) = &line.pick else { panic!("{} doesn't open a page", line.label) };

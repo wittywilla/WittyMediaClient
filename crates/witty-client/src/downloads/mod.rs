@@ -598,10 +598,9 @@ impl Downloads {
                 }
             }
             let auth = source.auth.as_deref();
-            let outcome =
-                transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut |done, total| {
-                    self.progressed(&download.id, done, total);
-                });
+            let outcome = transfer::fetch(&agent, &source.url, &part, known, control, auth, &mut |done, total| {
+                self.progressed(&download.id, done, total);
+            });
             match outcome {
                 transfer::Outcome::Done(kind) => {
                     // The kind of file is what the server said it is, and a player needs a name that says so too.

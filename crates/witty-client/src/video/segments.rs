@@ -230,11 +230,9 @@ impl Skipper {
 
     /// What to do at this place. `playing` is false while paused or loading: nothing is skipped by itself then.
     pub fn decide(&mut self, position: f64, playing: bool, skips: &Skips) -> Decision {
-        let found = self
-            .segs
-            .iter()
-            .enumerate()
-            .find(|(_, seg)| seg.start <= position && position < seg.end - END_SLACK && seg.how(skips.get(seg.kind)) != How::Mark);
+        let found = self.segs.iter().enumerate().find(|(_, seg)| {
+            seg.start <= position && position < seg.end - END_SLACK && seg.how(skips.get(seg.kind)) != How::Mark
+        });
         let Some((index, seg)) = found else { return Decision::Nothing };
         let prompt = Prompt { index, words: seg.button(), to: seg.end };
         let auto = seg.how(skips.get(seg.kind)) == How::Auto;
@@ -323,7 +321,10 @@ mod tests {
         assert_eq!(skipper.decide(5.0, true, &skips), Decision::Nothing);
         // An intro the title skips by itself, as it begins.
         let jump = skipper.decide(10.5, true, &skips);
-        assert!(matches!(&jump, Decision::Jump(prompt) if prompt.to == 30.0 && prompt.words == "Skip intro"), "{jump:?}");
+        assert!(
+            matches!(&jump, Decision::Jump(prompt) if prompt.to == 30.0 && prompt.words == "Skip intro"),
+            "{jump:?}"
+        );
         // Paused, it only offers.
         assert!(matches!(skipper.decide(10.5, false, &skips), Decision::Prompt(_)));
         // Someone who went into the middle of it is offered the button.

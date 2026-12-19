@@ -181,7 +181,12 @@ fn scope_line(ctx: &Ctx<'_>) -> Line {
         Scope::Everything => ("All titles on this device", Scope::ThisTitle),
         Scope::ThisTitle => ("This title only", Scope::Everything),
     };
-    Line { label: "Choices below are for".into(), detail: Some(words.into()), kind: Body::Link, pick: Some(Pick::Scope(next)) }
+    Line {
+        label: "Choices below are for".into(),
+        detail: Some(words.into()),
+        kind: Body::Link,
+        pick: Some(Pick::Scope(next)),
+    }
 }
 
 /// The note under a page for what the engine can't do yet.
@@ -204,7 +209,10 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             }));
             if ctx.session.guard.asking() != mine.quality {
                 out.push(Line::text(
-                    format!("Lowered to {} for now, because the picture kept stopping.", ctx.session.guard.asking().words()),
+                    format!(
+                        "Lowered to {} for now, because the picture kept stopping.",
+                        ctx.session.guard.asking().words()
+                    ),
                     None,
                 ));
             }
@@ -213,7 +221,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             out.push(scope_line(ctx));
             out.extend(kept_note(ctx.features.picture));
             out.push(heading("Fit"));
-            out.extend(FITS.iter().map(|fit| Line::radio(fit_words(*fit), mine.fit == *fit, Pick::Change(Change::Fit(*fit)))));
+            out.extend(
+                FITS.iter().map(|fit| Line::radio(fit_words(*fit), mine.fit == *fit, Pick::Change(Change::Fit(*fit)))),
+            );
             out.push(heading("Zoom"));
             out.extend(ZOOMS.iter().map(|zoom| {
                 let words = if *zoom == 100 { "No zoom".to_owned() } else { format!("{zoom}%") };
@@ -221,7 +231,11 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             }));
             out.push(heading("Shape"));
             out.extend(Aspect::ALL.iter().map(|aspect| {
-                let words = if *aspect == Aspect::Auto { shape(ctx.session.served.aspect.as_deref()) } else { aspect.words().to_owned() };
+                let words = if *aspect == Aspect::Auto {
+                    shape(ctx.session.served.aspect.as_deref())
+                } else {
+                    aspect.words().to_owned()
+                };
                 Line::radio(words, mine.aspect == *aspect, Pick::Change(Change::Aspect(*aspect)))
             }));
         }
@@ -247,7 +261,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 out.push(Line::text("This title has no scenes marked.", None));
             }
             for (at, scene) in ctx.session.served.scenes.iter().enumerate() {
-                out.push(Line::radio(scene.words(at), here == Some(at), Pick::Seek(scene.start)).with(clock(scene.start)));
+                out.push(
+                    Line::radio(scene.words(at), here == Some(at), Pick::Seek(scene.start)).with(clock(scene.start)),
+                );
             }
         }
         Page::Skip => {
@@ -255,7 +271,8 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             for kind in Kind::ALL {
                 let choice = ctx.kept.skips.get(kind);
                 let marked = ctx.session.skipper.segs().iter().any(|seg| seg.kind == kind);
-                let next = Skip::ALL[(Skip::ALL.iter().position(|skip| *skip == choice).unwrap_or(0) + 1) % Skip::ALL.len()];
+                let next =
+                    Skip::ALL[(Skip::ALL.iter().position(|skip| *skip == choice).unwrap_or(0) + 1) % Skip::ALL.len()];
                 let mut label = capital(kind.name());
                 if marked {
                     label.push_str(" · in this title");
@@ -273,7 +290,11 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             out.push(Line::switch("Filter what the title marks", choice.on, Pick::Filters(!choice.on)));
             let marked = ctx.session.filterer.hits().len();
             out.push(Line::text(
-                if marked == 0 { "This title has nothing marked.".to_owned() } else { format!("{marked} stretches are marked in this title.") },
+                if marked == 0 {
+                    "This title has nothing marked.".to_owned()
+                } else {
+                    format!("{marked} stretches are marked in this title.")
+                },
                 None,
             ));
             out.push(heading("Act on"));
@@ -281,7 +302,11 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 Line::radio(filters::Choice::severity_words(from), choice.from == from, Pick::FilterFrom(from))
             }));
             out.push(heading("What to do"));
-            out.extend(filters::Force::ALL.iter().map(|force| Line::radio(force.words(), choice.force == *force, Pick::FilterForce(*force))));
+            out.extend(
+                filters::Force::ALL
+                    .iter()
+                    .map(|force| Line::radio(force.words(), choice.force == *force, Pick::FilterForce(*force))),
+            );
             let categories = ctx.session.filterer.categories();
             if !categories.is_empty() {
                 out.push(heading("Kinds"));
@@ -294,9 +319,11 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
         Page::ThreeD => {
             out.push(scope_line(ctx));
             out.extend(kept_note(ctx.features.three_d));
-            out.extend(ThreeD::ALL.iter().map(|mode| {
-                Line::radio(mode.words(), mine.three_d == *mode, Pick::Change(Change::ThreeD(*mode)))
-            }));
+            out.extend(
+                ThreeD::ALL
+                    .iter()
+                    .map(|mode| Line::radio(mode.words(), mine.three_d == *mode, Pick::Change(Change::ThreeD(*mode)))),
+            );
         }
         Page::Info => {
             let facts = Facts {
@@ -311,7 +338,12 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
         Page::Viewing => {
             out.push(scope_line(ctx));
             if ctx.kept.has_own(ctx.item) {
-                out.push(Line { label: "Put this title's choices back".into(), detail: None, kind: Body::Link, pick: Some(Pick::ForgetTitle) });
+                out.push(Line {
+                    label: "Put this title's choices back".into(),
+                    detail: None,
+                    kind: Body::Link,
+                    pick: Some(Pick::ForgetTitle),
+                });
             }
             out.push(Line::switch(
                 "Lower the quality by itself when the picture keeps stopping",
@@ -335,14 +367,22 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     let mine = ctx.kept.of(ctx.item);
     let session = ctx.session;
     out.push(Line::link(Page::Quality.label(), Some(mine.quality.words().to_owned()), Page::Quality));
-    out.push(Line::link(Page::Picture.label(), Some(format!("{} · {}%", fit_short(mine.fit), mine.zoom)), Page::Picture));
+    out.push(Line::link(
+        Page::Picture.label(),
+        Some(format!("{} · {}%", fit_short(mine.fit), mine.zoom)),
+        Page::Picture,
+    ));
     out.push(Line::link(
         Page::Look.label(),
         Some(format!("{} · {}", size_words(mine.look.size), color_words(mine.look.color))),
         Page::Look,
     ));
     if !session.served.scenes.is_empty() {
-        out.push(Line::link(Page::Scenes.label(), Some(format!("{} marked", session.served.scenes.len())), Page::Scenes));
+        out.push(Line::link(
+            Page::Scenes.label(),
+            Some(format!("{} marked", session.served.scenes.len())),
+            Page::Scenes,
+        ));
     }
     let marked = session.skipper.segs().len();
     out.push(Line::link(
@@ -373,4 +413,3 @@ fn capital(words: &str) -> String {
     let mut chars = words.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
-

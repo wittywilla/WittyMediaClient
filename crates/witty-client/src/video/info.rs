@@ -52,13 +52,18 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
         };
         line("3D", words.into());
     }
-    line("Place", match snapshot.duration {
-        Some(all) => format!("{} of {}", clock(snapshot.position), clock(all)),
-        None => clock(snapshot.position),
-    });
+    line(
+        "Place",
+        match snapshot.duration {
+            Some(all) => format!("{} of {}", clock(snapshot.position), clock(all)),
+            None => clock(snapshot.position),
+        },
+    );
     line("Speed", crate::screens::speed_words(snapshot.speed));
     if features.buffered {
-        let ahead = snapshot.buffered.map_or_else(|| "Not known".to_owned(), |to| format!("{:.0} s", (to - snapshot.position).max(0.0)));
+        let ahead = snapshot
+            .buffered
+            .map_or_else(|| "Not known".to_owned(), |to| format!("{:.0} s", (to - snapshot.position).max(0.0)));
         line("Loaded ahead", ahead);
         line("Stops to wait for data", snapshot.stalls.to_string());
     }
@@ -84,7 +89,14 @@ mod tests {
 
     #[test]
     fn the_page_says_how_why_and_what_the_engine_is_doing() {
-        let snapshot = Snapshot { position: 65.0, duration: Some(3600.0), speed: 1.5, stalls: 2, buffered: Some(95.0), ..Snapshot::default() };
+        let snapshot = Snapshot {
+            position: 65.0,
+            duration: Some(3600.0),
+            speed: 1.5,
+            stalls: 2,
+            buffered: Some(95.0),
+            ..Snapshot::default()
+        };
         let served = served();
         let facts = Facts {
             served: &served,
@@ -112,8 +124,13 @@ mod tests {
         let mut served = served();
         served.local = true;
         let snapshot = Snapshot::default();
-        let facts =
-            Facts { served: &served, chosen: Quality::Auto, asking: Quality::Auto, snapshot: &snapshot, features: Features::default() };
+        let facts = Facts {
+            served: &served,
+            chosen: Quality::Auto,
+            asking: Quality::Auto,
+            snapshot: &snapshot,
+            features: Features::default(),
+        };
         let lines = lines(&facts);
         assert_eq!(lines[0], ("From".to_owned(), "A copy kept on this device".to_owned()));
         assert!(!lines.iter().any(|(name, _)| name == "How" || name == "Quality"));
