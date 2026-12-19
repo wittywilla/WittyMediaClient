@@ -51,6 +51,8 @@ pub fn placement(picture: Picture, three_d: ThreeD, whole: f32) -> Placement {
         (ThreeD::Stored | ThreeD::Anaglyph | ThreeD::Flat, None) => ([0.0, 0.0, 1.0, 1.0], false),
     };
     let shape = match picture.aspect {
+        // TODO(WittyMediaPlayer #42, not merged yet): an anamorphic file's display shape. When `VideoFrame::sar` lands,
+        // Auto is the frame's width times its sample aspect over its height (and a 3D half keeps that shape).
         Aspect::Auto => None,
         Aspect::Square => Some(4.0 / 3.0),
         Aspect::Wide => Some(16.0 / 9.0),

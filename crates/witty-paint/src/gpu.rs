@@ -99,7 +99,7 @@ impl Gpu {
         let more = self.upload(scene, pictures, device, queue);
         self.bind_views(views);
         self.upload_video(video, device, queue, encoder);
-        self.upload_overlays(video.as_ref().map_or(&[], |video| video.subtitles), device, queue);
+        self.upload_overlays(video.map_or(&[][..], |video| video.subtitles), device, queue);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
             Some(context) if (context.width(), context.height()) == (width, height) => {

@@ -191,12 +191,17 @@ on it, set by the coordinator:
    CI prints a size line per platform, as a report only.
 3. **Picture in picture and casting are in the player API**, not in each app, when they come.
 
-**What plays where (2026-12-18).**
+**What plays where (2026-12-19).** Every platform has the engine: there is no build without a player any more (the
+`engine` feature and `--no-default-features` are gone).
 
-| Platform | Engine | FFmpeg |
-|---|---|---|
-| Windows (x86-64), Linux, macOS | `wmp-media` | Built by `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit) and bundled beside the app by `scripts/bundle-ffmpeg.sh`; CI's `clean` job proves a machine with no player runs it |
-| iPhone, iPad, Apple TV, Android, FreeBSD, Windows on ARM | None yet: built with `--no-default-features`, and the app says "no player" when asked to play | Not cross-built yet. The next step is FFmpeg for these targets with WittyMediaPlayer's component list (Xcode's clang for Apple, the NDK for Android), then the `engine` feature goes on there |
+| Platform | FFmpeg | Hardware decoding | Sound | Proven in CI by |
+|---|---|---|---|---|
+| Windows (x86-64), macOS | `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit), bundled beside the app by `scripts/bundle-ffmpeg.sh` | D3D11VA; VideoToolbox | WASAPI; Core Audio | `clean`: `--selftest-play` with only the system's own libraries |
+| Linux | The same, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API where the engine has it | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
+| iPhone, iPad, Apple TV | WittyMediaPlayer's `setup-toolchain-cross.sh`, static, store profile (LGPL only) | VideoToolbox | Core Audio (tvOS too) | `apple`: device and simulator builds; the simulators play a clip, and so does the app linked again from its relink kit |
+| Android (64- and 32-bit ARM, x86-64) | The same, shared libraries in the APK, store profile, built with the NDK | MediaCodec (NDK, buffer output) | AAudio | `android`: the x86-64 build plays a clip in an emulator |
+| FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.3 machine |
+| Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
 **How it is split.**
 
@@ -228,24 +233,41 @@ on it, set by the coordinator:
 5. **The client draws the picture and the subtitles.** Each frame comes as YUV planes or RGBA (`VideoFrame`) and is drawn
    by `witty-paint` where the scene has its video, so how it sits is the client's: `witty_paint::Placement` (the part of
    the frame shown, its shape, contain, cover or stretch, zoom), made from what the viewer chose (fit, zoom, shape, one eye
-   of a side-by-side or over-under 3D picture). Subtitle words come from the engine's cues and are drawn by the player
-   screen with the viewer's look (size, colour, outline, shadow or box), the same on every platform; the scene is made
-   again only when the words change. Picture subtitles (PGS, DVD, DVB) are decoded by the engine but not drawn yet, so the
-   device tells the server it draws text subtitles only, and the server burns picture ones in.
+   of a side-by-side or over-under 3D picture, or both eyes in red and cyan). Subtitle words come from the engine's cues
+   and are drawn by the player screen with the viewer's look (size, colour, outline, shadow or box), the same on every
+   platform; the scene is made again only when the words change. Picture subtitles (PGS, DVD, DVB, XSUB) come from the
+   engine as RGBA with a place in the frame, and go to the painter with the frame (`Video::subtitles`, `Overlay`): they
+   are placed with the same transform as the picture (so a zoom, a crop or one eye moves them too), cut to it, sent to
+   the GPU once per cue and let go when the cue ends. So the device says it draws them, and the server burns none in.
 6. **What the device says it plays is the engine's list,** the same everywhere (`device::plays`): the build's containers,
    H.264, HEVC, AV1 and VP9 to 10 bits with HDR10 and HLG (tone-mapped by the client's shader), VP8, MPEG-2, MPEG-4, VC-1,
    and every sound codec it decodes, mixed down to what the device plays.
-7. **Not yet:** both eyes of a 3D picture in red and cyan (the halves have to be mixed in the shader; `set_three_d`
-   says no and the picture shows as stored), the display aspect of anamorphic files (`VideoFrame` has no sample aspect
-   ratio yet), disc menus (the server sends titles, not menus), surround passthrough, and hardware decoding by default.
+7. **Not yet:** the display aspect of anamorphic files (`VideoFrame::sar` comes with WittyMediaPlayer #42, not merged
+   at the time of writing: then `Placement::shape` takes it), disc menus (the server sends titles, not menus), surround
+   passthrough, and hardware decoding on FreeBSD.
+8. **Red and cyan** are mixed where the frame is turned into colour: `Placement::anaglyph` makes the shader (and the
+   CPU's `Video::to_rgba`, its reference) put the left eye's red with the right eye's green and blue into the left eye's
+   half, which the placement then shows. Plain SDR RGBA frames go through the converter too while it is on. The file
+   doesn't say how its pair is stored: a frame narrower than about square is taken as over-under, any other as side by
+   side.
+9. **iPhone, iPad and Apple TV link FFmpeg statically**, so each build makes a relink kit (`packaging/ios/relink-kit.sh`):
+   the app as a static library without FFmpeg (WittyMediaPlayer's `ffmpeg-sys-next` links FFmpeg `static:-bundle`
+   there), a three-line `main` and the link command. CI links the kit again with the same FFmpeg and plays a clip with
+   the result, so the kit is known to work. Dynamic frameworks would also do, but a static app is what was asked for and
+   the kit is the LGPL's own way for it.
+10. **Android's hardware decoding** is MediaCodec through FFmpeg's own `*_mediacodec` decoders, on the NDK's AMediaCodec
+   (no Java VM hookup), with the pictures in ordinary memory; the engine falls back to software in the middle of a
+   stream as on the others.
 
 **Clean-machine check.** `witty-client --selftest-play <clip>` plays a clip with no window and no sound, and fails unless
 pictures came and the clock ran. CI's `clean` job builds the release app, bundles FFmpeg, and runs it: on Linux in a bare
 container of the build machine's own Ubuntu with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
 nothing from Homebrew, and on Windows after checking `llvm-objdump` lists only Windows' own DLLs and the bundled ones. The
-clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. The
-Linux build needs a C library as new as the machine it was built on (the newest Ubuntu's): release builds for older
-distributions need an older build machine or container, which is still to do.
+clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. A
+Linux program needs a C library at least as new as the one it was built with, so Linux releases are built inside Ubuntu
+22.04 (`scripts/linux-baseline.sh`, docker or podman, nothing installed on the machine) and the check plays it in a bare
+Ubuntu 22.04: it runs there and on everything newer. The other systems' jobs play the same clip where CI has a machine
+for them (table above).
 
 ### HDR and YUV frames
 
