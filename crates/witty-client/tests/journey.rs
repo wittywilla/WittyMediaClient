@@ -898,6 +898,19 @@ fn sections(scene: &Scene) -> Vec<String> {
         .collect()
 }
 
+/// The name of the first section the page draws. A section with nothing in it now isn't drawn, so hiding it would change
+/// nothing a person can see.
+fn drawn_section(said: &[String]) -> Option<String> {
+    said.iter()
+        .find(|said| !said.contains("nothing in it now"))
+        .map(|said| said.split(", ").next().unwrap_or_default().to_owned())
+}
+
+/// Whether the arranging screen says the section is hidden, whatever else it says about it.
+fn hidden(scene: &Scene, name: &str) -> bool {
+    sections(scene).iter().any(|said| said.starts_with(&format!("{name}, hidden")))
+}
+
 fn selected(scene: &Scene, label: &str) -> bool {
     chosen_of(scene, label) == Some(Checked::Yes)
 }
@@ -998,8 +1011,8 @@ fn back_leaves_the_arranging_without_keeping_it_and_a_phone_has_a_button_for_it(
     sam.press("Customise this page");
     sam.until("the arranging screen", ready);
     let first = sections(&sam.scene);
-    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
-        eprintln!("skipped: the page has no sections to arrange");
+    let Some(top) = drawn_section(&first) else {
+        eprintln!("skipped: the page has no section with anything in it to arrange");
         return;
     };
     sam.press(&format!("Hide {top}"));
@@ -1062,8 +1075,8 @@ fn an_administrator_arranges_a_page_for_everyone_and_puts_it_back() {
     assert!(selected(&sam.scene, "For everyone"));
     sam.until("everyone's arrangement", ready);
     let first = sections(&sam.scene);
-    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
-        eprintln!("skipped: the page has no sections to arrange");
+    let Some(top) = drawn_section(&first) else {
+        eprintln!("skipped: the page has no section with anything in it to arrange");
         return;
     };
     sam.press(&format!("Hide {top}"));
@@ -1984,6 +1997,8 @@ fn the_folder_picker_says_what_the_server_says_when_it_cannot_list_a_folder_and_
 
 #[test]
 fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
+    // A real server shows the visualizer once it serves module views (core's RS5f); until then this needs the made-up one.
+    mock_only!();
     let mut sam = Person::new();
     sam.signs_in();
     let visualizer = |scene: &Scene| scene.nodes.iter().any(|node| matches!(node.paint, Paint::View { .. }));
@@ -2110,12 +2125,12 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     sam.signs_in();
     customising(&mut sam);
     let first = sections(&sam.scene);
-    let Some(top) = first.first().map(|said| said.split(", ").next().unwrap_or_default().to_owned()) else {
-        eprintln!("skipped: the page has no sections to arrange");
+    let Some(top) = drawn_section(&first) else {
+        eprintln!("skipped: the page has no section with anything in it to arrange");
         return;
     };
     sam.press(&format!("Hide {top}"));
-    assert!(sections(&sam.scene).iter().any(|said| *said == format!("{top}, hidden")), "{:?}", sections(&sam.scene));
+    assert!(hidden(&sam.scene, &top), "{:?}", sections(&sam.scene));
     // Nothing is kept until Done.
     sam.press("Done");
     back_on_the_page(&mut sam);
@@ -2123,7 +2138,7 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
 
     // Customising it again starts from there, and Reset puts it back.
     customising(&mut sam);
-    assert!(sections(&sam.scene).iter().any(|said| *said == format!("{top}, hidden")));
+    assert!(hidden(&sam.scene, &top));
     sam.press("Reset");
     back_on_the_page(&mut sam);
     sam.until("the first arrangement", |scene| words(scene).contains(&top.as_str()));
