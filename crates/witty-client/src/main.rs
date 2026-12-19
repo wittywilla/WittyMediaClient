@@ -18,6 +18,8 @@ fn main() {
         }
         return;
     }
+    // On Android the app is the library the system starts; this program only runs the check above.
+    #[cfg(not(target_os = "android"))]
     if let Err(error) = witty_client::start() {
         log::error!("{error}");
         std::process::exit(1);

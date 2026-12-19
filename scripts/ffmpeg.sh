@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Builds the FFmpeg the app plays with and bundles: WittyMediaPlayer's own minimal LGPL build, made by its own scripts
 # at the commit Cargo.toml pins wmp-media to, so the app and the player always have the same one. Prints the folder to
-# give cargo as FFMPEG_DIR. Nothing is installed on the system; everything lands in the toolchain folder.
+# give cargo as FFMPEG_DIR (the last line). Nothing is installed on the system; everything lands in the toolchain folder.
 #
-#   bash scripts/ffmpeg.sh [toolchain folder]        (default: $WMP_TOOLCHAIN, else ~/.witty-ffmpeg)
+#   bash scripts/ffmpeg.sh [toolchain folder] [Rust target]   (default: $WMP_TOOLCHAIN, else ~/.witty-ffmpeg)
+#
+# With a Rust target (iPhone, iPad, Apple TV, Android, FreeBSD, Windows on ARM), WittyMediaPlayer's
+# scripts/setup-toolchain-cross.sh builds it for that system instead: its top says what each needs. Then the lines
+# before the folder are `export ...` lines for cargo (the sysroot, the linker), meant for `eval`:
+#
+#   out="$(bash scripts/ffmpeg.sh ~/.witty-ffmpeg aarch64-linux-android)"
+#   eval "$(echo "$out" | grep '^export ')"; export FFMPEG_DIR="$(echo "$out" | tail -n 1)"
 #
 # Linux and macOS need what WittyMediaPlayer's scripts/setup-toolchain-unix.sh lists (a C compiler, make, CMake, Ninja,
 # NASM, curl, xz); Windows runs it in MSYS2's MINGW64 shell (scripts/setup-toolchain.sh there installs its own tools).
@@ -22,6 +29,9 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" init -q
   git -C "$SRC" fetch -q --depth 1 https://github.com/wittywilla/WittyMediaPlayer "$REV"
   git -C "$SRC" checkout -q FETCH_HEAD
+fi
+if [ -n "${2:-}" ]; then
+  WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
 P="$T/ffmpeg-min"

@@ -7,12 +7,9 @@
 
 pub mod remote;
 
-#[cfg(feature = "engine")]
 mod player;
 
-#[cfg(feature = "engine")]
 pub use player::{Cue, Player, Stats};
-#[cfg(feature = "engine")]
 pub use wmp_media::{Hdr, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

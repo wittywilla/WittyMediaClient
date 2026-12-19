@@ -9,11 +9,6 @@ repository.workspace = true
 publish.workspace = true
 default-run = "witty-client"
 
-[features]
-default = ["engine"]
-# The player (WittyMediaPlayer's engine, with FFmpeg). Left out only where FFmpeg isn't built for the target yet.
-engine = ["witty-player/engine"]
-
 [lib]
 # A shared library for Android, and an ordinary one for everything else.
 crate-type = ["cdylib", "rlib"]
@@ -28,7 +23,7 @@ witty-scene.workspace = true
 witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
-witty-player = { workspace = true, default-features = false }
+witty-player.workspace = true
 witty-visualizer.workspace = true
 witty-shell.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

@@ -80,8 +80,9 @@ fn audio(codecs: &[&str], channels: i32) -> Vec<AudioSupport> {
 
 /// What the one engine plays, the same on every device: WittyMediaPlayer's FFmpeg, with the decoders and containers its
 /// build has (its scripts/ffmpeg-components.sh), decoded in software where there is no hardware for it. HDR10 and HLG
-/// are drawn by the client's own tone-mapping. Every sound is mixed down to what the device plays. Subtitles in words
-/// are drawn by the client; subtitles that are pictures are burned in by the server for now.
+/// are drawn by the client's own tone-mapping. Every sound is mixed down to what the device plays. Subtitles are drawn
+/// by the client, words and pictures (Blu-ray's PGS, DVD's and DVB's, DivX's XSUB) alike, so the server never burns
+/// them in.
 pub fn plays() -> PlaybackDevice {
     let mut hevc = video("hevc", 10, 186);
     hevc.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
@@ -109,7 +110,16 @@ pub fn plays() -> PlaybackDevice {
             ],
             8,
         ),
-        subtitles: subtitles(&["subrip", "ass", "webvtt", "mov_text"]),
+        subtitles: subtitles(&[
+            "subrip",
+            "ass",
+            "webvtt",
+            "mov_text",
+            "hdmv_pgs_subtitle",
+            "dvd_subtitle",
+            "dvb_subtitle",
+            "xsub",
+        ]),
         hls: true,
         surround: None,
         switch_audio: None,

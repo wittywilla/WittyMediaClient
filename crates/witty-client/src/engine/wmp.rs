@@ -1,7 +1,7 @@
 //! The one engine, `wmp-media`, as the app's [`Engine`]. The engine decodes and plays; how the picture sits and what the
 //! subtitles look like are drawn by the client from what is kept here, so they are the same on every platform.
 
-use witty_paint::{Fit as Drawn, Hdr, Pixels, Placement, Planes, Primaries, Transfer, Video};
+use witty_paint::{Eyes, Fit as Drawn, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 use witty_player::Player;
 
 use super::{
@@ -15,6 +15,8 @@ pub struct Wmp {
     look: SubtitleLook,
     /// The snapshot last read by [`Engine::changed`].
     seen: Option<Snapshot>,
+    /// The subtitles that are pictures, as the last frame was drawn with them.
+    overlays: Vec<Overlay>,
 }
 
 impl Wmp {
@@ -25,6 +27,7 @@ impl Wmp {
             three_d: ThreeD::Stored,
             look: SubtitleLook::default(),
             seen: None,
+            overlays: Vec::new(),
         }
     }
 
@@ -36,11 +39,16 @@ impl Wmp {
 
 /// Where a frame's part goes, from what the viewer chose. `whole` is the shape of the whole frame.
 pub fn placement(picture: Picture, three_d: ThreeD, whole: f32) -> Placement {
-    // One eye of a 3D picture is half of it, shown in the shape of the whole: a half-width or half-height pair.
-    let (source, half) = match three_d {
-        ThreeD::SideBySide => ([0.0, 0.0, 0.5, 1.0], true),
-        ThreeD::OverUnder => ([0.0, 0.0, 1.0, 0.5], true),
-        ThreeD::Stored | ThreeD::Anaglyph | ThreeD::Flat => ([0.0, 0.0, 1.0, 1.0], false),
+    // Red and cyan mix a pair stored side by side or over-under. Which it is the file doesn't say: a frame narrower
+    // than about square holds two eyes over each other (full over-under), anything else two side by side (full or half).
+    let pair = if whole < 1.2 { Eyes::OverUnder } else { Eyes::SideBySide };
+    let anaglyph = (three_d == ThreeD::Anaglyph).then_some(pair);
+    // One eye of a 3D picture is half of it, shown in the shape of the whole: a half-width or half-height pair. The
+    // mixed red and cyan picture is drawn into the left eye's half.
+    let (source, half) = match (three_d, anaglyph) {
+        (ThreeD::SideBySide, _) | (_, Some(Eyes::SideBySide)) => ([0.0, 0.0, 0.5, 1.0], true),
+        (ThreeD::OverUnder, _) | (_, Some(Eyes::OverUnder)) => ([0.0, 0.0, 1.0, 0.5], true),
+        (ThreeD::Stored | ThreeD::Anaglyph | ThreeD::Flat, None) => ([0.0, 0.0, 1.0, 1.0], false),
     };
     let shape = match picture.aspect {
         Aspect::Auto => None,
@@ -57,6 +65,7 @@ pub fn placement(picture: Picture, three_d: ThreeD, whole: f32) -> Placement {
             Fit::Stretch => Drawn::Stretch,
         },
         zoom: f32::from(picture.zoom.max(1)) / 100.0,
+        anaglyph,
     }
 }
 
@@ -143,6 +152,18 @@ impl Engine for Wmp {
 
     fn frame(&mut self) -> Option<Video<'_>> {
         let (picture, three_d) = (self.picture, self.three_d);
+        // The picture subtitles showing now, drawn over the frame by the painter.
+        self.overlays = self
+            .player
+            .cues()
+            .into_iter()
+            .filter_map(|cue| {
+                let image = cue.image?;
+                // The cue's number, and which picture it is, so a new film's first cue isn't taken for the last one's.
+                let key = cue.id.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ std::sync::Arc::as_ptr(&image.rgba) as u64;
+                Some(Overlay { width: image.width, height: image.height, rgba: image.rgba, rect: image.rect, key })
+            })
+            .collect();
         let frame = self.player.frame()?;
         let placement = placement(picture, three_d, frame.width as f32 / frame.height.max(1) as f32);
         fn planes(planes: &witty_player::Planes) -> Planes<'_> {
@@ -170,6 +191,7 @@ impl Engine for Wmp {
             full_range: frame.full_range,
             serial: frame.serial,
             placement,
+            subtitles: &self.overlays,
         })
     }
 
@@ -215,9 +237,9 @@ impl Engine for Wmp {
     }
 
     fn set_three_d(&mut self, mode: ThreeD) -> bool {
+        // Every way is drawn: one eye by the placement, red and cyan by the painter's shader.
         self.three_d = mode;
-        // Both eyes in red and cyan need the two halves mixed: not drawn yet, so the picture shows as it is stored.
-        mode != ThreeD::Anaglyph
+        true
     }
 }
 
@@ -234,5 +256,21 @@ mod tests {
         assert_eq!((eye.fit, eye.zoom), (Drawn::Cover, 1.5));
         let wide = placement(Picture { aspect: Aspect::Wide, ..plain }, ThreeD::OverUnder, 2.0);
         assert_eq!((wide.source, wide.shape), ([0.0, 0.0, 1.0, 0.5], Some(16.0 / 9.0)));
+        assert_eq!(wide.anaglyph, None);
+    }
+
+    // Was: red and cyan were refused, and the picture shown as stored.
+    #[test]
+    fn red_and_cyan_mix_the_pair_into_one_eye() {
+        let plain = Picture { fit: Fit::Whole, zoom: 100, aspect: Aspect::Auto };
+        let wide = placement(plain, ThreeD::Anaglyph, 32.0 / 9.0);
+        assert_eq!(
+            (wide.source, wide.shape, wide.anaglyph),
+            ([0.0, 0.0, 0.5, 1.0], Some(32.0 / 9.0), Some(Eyes::SideBySide))
+        );
+        let half = placement(plain, ThreeD::Anaglyph, 16.0 / 9.0);
+        assert_eq!(half.anaglyph, Some(Eyes::SideBySide), "half side by side has the shape of an ordinary film");
+        let tall = placement(plain, ThreeD::Anaglyph, 1920.0 / 2160.0);
+        assert_eq!((tall.source, tall.anaglyph), ([0.0, 0.0, 1.0, 0.5], Some(Eyes::OverUnder)));
     }
 }

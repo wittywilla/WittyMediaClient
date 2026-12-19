@@ -294,7 +294,5 @@ pub trait Engine {
     }
 }
 
-#[cfg(feature = "engine")]
 mod wmp;
-#[cfg(feature = "engine")]
 pub use wmp::Wmp;

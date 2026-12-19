@@ -44,14 +44,12 @@ pub use discover::announcement;
 const TITLE: &str = "WittyMediaClient";
 
 /// The one engine, heard on this device's sound output.
-#[cfg(feature = "engine")]
 fn engine() -> Result<Box<dyn engine::Engine>, String> {
     Ok(Box::new(engine::Wmp::new(witty_player::Player::new())))
 }
 
 /// Plays a clip in silence, with no window, until pictures have come and the clock has run a second: what the release
 /// checks run on a clean machine. Says what played.
-#[cfg(feature = "engine")]
 pub fn selftest_play(clip: &std::path::Path) -> Result<String, String> {
     use std::time::{Duration, Instant};
     let clip = std::fs::canonicalize(clip).map_err(|error| format!("{}: {error}", clip.display()))?;
@@ -84,15 +82,18 @@ pub fn selftest_play(clip: &std::path::Path) -> Result<String, String> {
     Err(format!("Only {pictures} pictures came, and the clock is at {:.1} s.", player.status().position))
 }
 
-#[cfg(not(feature = "engine"))]
-pub fn selftest_play(_: &std::path::Path) -> Result<String, String> {
-    engine().map(|_| String::new())
-}
-
-/// A build for a system FFmpeg isn't made for yet has no engine, and says so when something is played.
-#[cfg(not(feature = "engine"))]
-fn engine() -> Result<Box<dyn engine::Engine>, String> {
-    Err("This build of the app has no player: its FFmpeg isn't built for this system yet.".into())
+/// The app, for a C program's `main` to call: what the relink kit of iPhone, iPad and Apple TV links FFmpeg to again
+/// (packaging/ios/relink-kit.sh), as the LGPL asks of an app that has FFmpeg linked in.
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[unsafe(no_mangle)]
+pub extern "C" fn witty_client_main() -> i32 {
+    match start() {
+        Ok(()) => 0,
+        Err(error) => {
+            log::error!("{error}");
+            1
+        }
+    }
 }
 
 /// Opens the app, and returns when it's closed.

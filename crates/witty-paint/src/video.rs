@@ -16,6 +16,48 @@ pub struct Video<'a> {
     pub serial: u64,
     /// How it sits where the scene has its video.
     pub placement: Placement,
+    /// Subtitles that are pictures (PGS, DVB, DVD), drawn over the frame where they say, placed with it.
+    pub subtitles: &'a [Overlay],
+}
+
+/// A subtitle that is a picture, over a frame.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Overlay {
+    pub width: u32,
+    pub height: u32,
+    /// 8-bit RGBA with straight (not premultiplied) alpha, rows with no gaps.
+    pub rgba: std::sync::Arc<Vec<u8>>,
+    /// Where it goes, in parts of the whole frame's width and height: x, y, width and height.
+    pub rect: [f32; 4],
+    /// The same for the same picture, and different for any other: the GPU keeps each one while it shows.
+    pub key: u64,
+}
+
+impl Overlay {
+    pub fn is_whole(&self) -> bool {
+        self.width > 0 && self.height > 0 && self.rgba.len() == self.width as usize * self.height as usize * 4
+    }
+
+    /// Its pixels with the colour multiplied by alpha, as the drawing takes them.
+    pub fn premultiplied(&self) -> Vec<u8> {
+        let mut out = self.rgba.as_ref().clone();
+        for pixel in out.as_chunks_mut::<4>().0 {
+            let a = u16::from(pixel[3]);
+            for c in &mut pixel[..3] {
+                *c = ((u16::from(*c) * a + 127) / 255) as u8;
+            }
+        }
+        out
+    }
+}
+
+/// How the two eyes of a stored 3D picture sit in its frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eyes {
+    /// The left eye in the left half, the right eye in the right half.
+    SideBySide,
+    /// The left eye on top.
+    OverUnder,
 }
 
 /// How a frame sits in the place the scene gives its video: which part of it, in what shape, how big.
@@ -29,11 +71,15 @@ pub struct Placement {
     pub fit: Fit,
     /// How much bigger than the fit makes it: 1 is none.
     pub zoom: f32,
+    /// Both eyes in one picture, for red and cyan glasses: the left eye's red with the right eye's green and blue,
+    /// mixed where each picture is turned into colour (the GPU's shader, or [`Video::to_rgba`]). The result is in the
+    /// left eye's half of the frame, which `source` then shows.
+    pub anaglyph: Option<Eyes>,
 }
 
 impl Default for Placement {
     fn default() -> Self {
-        Self { source: [0.0, 0.0, 1.0, 1.0], shape: None, fit: Fit::Contain, zoom: 1.0 }
+        Self { source: [0.0, 0.0, 1.0, 1.0], shape: None, fit: Fit::Contain, zoom: 1.0, anaglyph: None }
     }
 }
 
@@ -161,7 +207,7 @@ impl Video<'_> {
         };
         let mut out = Vec::with_capacity(w * h * 4);
         match self.pixels {
-            Pixels::Rgba(bytes) if self.hdr.is_none() => return Some(bytes.to_vec()),
+            Pixels::Rgba(bytes) if self.hdr.is_none() => out.extend_from_slice(bytes),
             Pixels::Rgba(bytes) => {
                 for pixel in bytes.as_chunks::<4>().0 {
                     let [r, g, b] = rgb([pixel[0], pixel[1], pixel[2]].map(|c| f32::from(c) / 255.0));
@@ -207,7 +253,26 @@ impl Video<'_> {
                 }
             }
         }
+        if let Some(eyes) = self.placement.anaglyph {
+            anaglyph(&mut out, w, h, eyes);
+        }
         Some(out)
+    }
+}
+
+/// Red from the left eye, green and blue from the right, into the left eye's half, as the shader does.
+fn anaglyph(rgba: &mut [u8], w: usize, h: usize, eyes: Eyes) {
+    let (ew, eh, offset) = match eyes {
+        Eyes::SideBySide => (w / 2, h, w / 2),
+        Eyes::OverUnder => (w, h / 2, h / 2 * w),
+    };
+    for y in 0..eh {
+        for x in 0..ew {
+            let left = (y * w + x) * 4;
+            let right = left + offset * 4;
+            rgba[left + 1] = rgba[right + 1];
+            rgba[left + 2] = rgba[right + 2];
+        }
     }
 }
 
@@ -281,7 +346,16 @@ mod tests {
     }
 
     fn video<'a>(pixels: Pixels<'a>, hdr: Option<Hdr>, full_range: bool) -> Video<'a> {
-        Video { width: 2, height: 2, pixels, hdr, full_range, serial: 1, placement: Placement::default() }
+        Video {
+            width: 2,
+            height: 2,
+            pixels,
+            hdr,
+            full_range,
+            serial: 1,
+            placement: Placement::default(),
+            subtitles: &[],
+        }
     }
 
     const PQ: Option<Hdr> = Some(Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: None });
@@ -442,5 +516,34 @@ mod tests {
             video(Pixels::Nv12(planes(&[0; 4], 1, &[128, 128], 2)), None, false).to_rgba().is_none(),
             "stride < row"
         );
+    }
+
+    // Was: nothing before: red and cyan 3D was refused and the picture shown as stored.
+    #[test]
+    fn red_and_cyan_take_red_from_the_left_eye_and_the_rest_from_the_right() {
+        // Side by side: left eye pure red-ish, right eye pure cyan-ish.
+        let rgba = [200, 10, 20, 255, 30, 140, 150, 255, 200, 10, 20, 255, 30, 140, 150, 255];
+        let mut frame = video(Pixels::Rgba(&rgba), None, false);
+        frame.placement.anaglyph = Some(Eyes::SideBySide);
+        let out = frame.to_rgba().unwrap();
+        assert_eq!(&out[..4], &[200, 140, 150, 255], "top row, left half");
+        assert_eq!(&out[8..12], &[200, 140, 150, 255], "bottom row, left half");
+        // Over-under: the top row is the left eye.
+        frame.placement.anaglyph = Some(Eyes::OverUnder);
+        let out = frame.to_rgba().unwrap();
+        assert_eq!(&out[..8], &[200, 10, 20, 255, 30, 140, 150, 255], "the pair is the same picture twice");
+        let top_bottom = [9, 1, 2, 255, 9, 1, 2, 255, 7, 50, 60, 255, 7, 50, 60, 255];
+        let mut frame = video(Pixels::Rgba(&top_bottom), None, false);
+        frame.placement.anaglyph = Some(Eyes::OverUnder);
+        assert_eq!(&frame.to_rgba().unwrap()[..8], &[9, 50, 60, 255, 9, 50, 60, 255]);
+    }
+
+    #[test]
+    fn a_picture_subtitle_is_premultiplied_for_drawing() {
+        let rgba = [255, 255, 255, 128, 10, 20, 30, 0, 100, 50, 0, 255];
+        let overlay = Overlay { width: 3, height: 1, rgba: rgba.to_vec().into(), rect: [0.1, 0.8, 0.8, 0.1], key: 1 };
+        assert!(overlay.is_whole());
+        assert_eq!(overlay.premultiplied(), [128, 128, 128, 128, 0, 0, 0, 0, 100, 50, 0, 255]);
+        assert!(!Overlay { width: 2, ..overlay }.is_whole());
     }
 }
