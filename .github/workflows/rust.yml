@@ -52,6 +52,20 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --locked --workspace
+      # A clean PC has no Visual C++ Redistributable: the app must not import its DLLs (.cargo/config.toml links the C
+      # runtime in).
+      - name: The Windows app needs no Visual C++ Redistributable
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          rustup component add llvm-tools
+          cargo build --locked -p witty-client
+          objdump="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
+          dlls=$("$objdump" -p target/debug/witty-client.exe | grep "DLL Name" | tr 'A-Z' 'a-z')
+          echo "$dlls"
+          if echo "$dlls" | grep -E "vcruntime|msvcp|ucrtbase|api-ms-win-crt-"; then
+            echo "The app imports the C runtime, which a clean PC doesn't have"; exit 1
+          fi
       - name: Build for Windows on ARM
         if: runner.os == 'Windows'
         run: |
