@@ -91,20 +91,21 @@ fn a_file_reads_and_seeks_by_ranges() {
     assert_eq!(start, whole[..4]);
     assert_eq!(file.size(), Some(whole.len() as u64));
 
-    // Far on: a new request from there.
+    // To the end: read through on the same answer, as the clip is shorter than a skip.
     let asked = server.asked.load(Ordering::Relaxed);
     file.seek(SeekFrom::Start(whole.len() as u64 - 100)).unwrap();
     let mut end = Vec::new();
     file.read_to_end(&mut end).unwrap();
     assert_eq!(end, whole[whole.len() - 100..]);
-    assert_eq!(server.asked.load(Ordering::Relaxed), asked + 1);
+    assert_eq!(server.asked.load(Ordering::Relaxed), asked);
 
-    // Back, and the length from the end.
+    // Back: a new request from there. The length counts from the end.
     assert_eq!(file.seek(SeekFrom::End(-10)).unwrap(), whole.len() as u64 - 10);
     file.seek(SeekFrom::Start(1000)).unwrap();
     let mut middle = [0; 64];
     file.read_exact(&mut middle).unwrap();
     assert_eq!(middle, whole[1000..1064]);
+    assert_eq!(server.asked.load(Ordering::Relaxed), asked + 1);
 
     // A short way on is read through, on the same answer.
     let asked = server.asked.load(Ordering::Relaxed);

@@ -76,7 +76,7 @@ jobs:
           cargo check --locked -p witty-client --no-default-features --target aarch64-pc-windows-msvc
 
   # A user installs nothing: the release app with its bundled FFmpeg plays a clip on a machine that has no player
-  # (scripts/clean-check.sh): a bare Debian container, and Windows and macOS with only their own libraries loaded.
+  # (scripts/clean-check.sh): a bare container of the runner's Ubuntu, and Windows and macOS with only their own libraries loaded.
   clean:
     strategy:
       fail-fast: false

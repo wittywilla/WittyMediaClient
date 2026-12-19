@@ -241,9 +241,11 @@ on it, set by the coordinator:
 
 **Clean-machine check.** `witty-client --selftest-play <clip>` plays a clip with no window and no sound, and fails unless
 pictures came and the clock ran. CI's `clean` job builds the release app, bundles FFmpeg, and runs it: on Linux in a bare
-Debian container with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
+container of the build machine's own Ubuntu with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
 nothing from Homebrew, and on Windows after checking `llvm-objdump` lists only Windows' own DLLs and the bundled ones. The
-clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve.
+clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. The
+Linux build needs a C library as new as the machine it was built on (the newest Ubuntu's): release builds for older
+distributions need an older build machine or container, which is still to do.
 
 ### HDR and YUV frames
 
