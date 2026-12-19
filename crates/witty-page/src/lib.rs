@@ -914,7 +914,7 @@ mod tests {
         assert_eq!(native_view(&slot), Some(("timeline", "photos-1")));
         assert_eq!(native_view("visualizer"), None);
         assert_eq!(native_view("native:no-library"), None);
-        let painted = paint(&screens::Paint::View { name: "timeline".into(), library: "photos-1".into() }, false);
+        let painted = paint(&screens::Paint::View { name: "timeline", library: "photos-1" }, false);
         assert!(matches!(painted, Some(Paint::View { slot: ref at }) if *at == slot));
     }
 
