@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use crate::page;
 use crate::serve::{self, Origins, Policy};
@@ -518,6 +518,7 @@ pub(crate) mod fake {
 mod tests {
     use super::fake::*;
     use super::*;
+    use serde_json::json;
     use std::time::Duration;
 
     fn runtime(reader: bool) -> (Runtime, Page, Arc<Server>, Arc<AtomicUsize>) {

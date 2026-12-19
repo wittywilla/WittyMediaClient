@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
@@ -56,9 +56,17 @@ impl Surface for Late {
 /// A job for the thread that answers the web view's requests for files, which may wait for the server.
 type Job = Box<dyn FnOnce() + Send>;
 
+/// What a web view shows.
+enum Kind {
+    /// A module's view, in a frame of its own, over the bridge.
+    View(Box<Runtime>),
+    /// A page of the server itself, which says only that the person went back.
+    Page(Receiver<()>),
+}
+
 /// One view on the screen.
 struct Shown {
-    runtime: Runtime,
+    kind: Kind,
     web: Rc<WebView>,
     at: Option<Bounds>,
     visible: bool,
@@ -71,6 +79,8 @@ pub struct WebHost {
     parent: Option<Parent>,
     wake: Waker,
     shown: HashMap<String, Shown>,
+    /// What happened to views that is told on the next [`WebHost::pump`].
+    early: Vec<(String, Event)>,
     origins: Origins,
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     gtk: bool,
@@ -82,6 +92,7 @@ impl WebHost {
             parent: None,
             wake,
             shown: HashMap::new(),
+            early: Vec::new(),
             origins: Origins::here(),
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
             gtk: false,
@@ -123,6 +134,7 @@ impl WebHost {
             return Err("This window can't hold a web view.".into());
         }
         self.close(key);
+        let Some(parent) = &self.parent else { return Err("There is no window to show a view in yet.".into()) };
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if !self.gtk {
             gtk::init().map_err(|error| format!("The system's web view can't start: {error}"))?;
@@ -164,7 +176,10 @@ impl WebHost {
             builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
         );
         *late.0.borrow_mut() = Some(web.clone());
-        self.shown.insert(key.to_owned(), Shown { runtime, web, at: None, visible: false, _jobs: jobs });
+        self.shown.insert(
+            key.to_owned(),
+            Shown { kind: Kind::View(Box::new(runtime)), web, at: None, visible: false, _jobs: jobs },
+        );
         Ok(())
     }
 
@@ -187,14 +202,18 @@ impl WebHost {
                 if !shown.visible {
                     let _ = shown.web.set_visible(true);
                     shown.visible = true;
-                    shown.runtime.visibility(true);
+                    if let Kind::View(runtime) = &mut shown.kind {
+                        runtime.visibility(true);
+                    }
                 }
             }
             None => {
                 if shown.visible {
                     let _ = shown.web.set_visible(false);
                     shown.visible = false;
-                    shown.runtime.visibility(false);
+                    if let Kind::View(runtime) = &mut shown.kind {
+                        runtime.visibility(false);
+                    }
                 }
             }
         }
@@ -215,16 +234,30 @@ impl WebHost {
                 gtk::main_iteration_do(false);
             }
         }
-        let mut all = Vec::new();
+        let mut all = std::mem::take(&mut self.early);
         for (key, shown) in &mut self.shown {
-            all.extend(shown.runtime.pump(now).into_iter().map(|event| (key.clone(), event)));
+            match &mut shown.kind {
+                Kind::View(runtime) => all.extend(runtime.pump(now).into_iter().map(|event| (key.clone(), event))),
+                Kind::Page(heard) => {
+                    while heard.try_recv().is_ok() {
+                        all.push((key.clone(), Event::BackKey));
+                    }
+                }
+            }
         }
         all
     }
 
     /// When [`WebHost::pump`] has to be called again with nothing else happening.
     pub fn due(&self, now: Instant) -> Option<Instant> {
-        let waiting = self.shown.values().filter_map(|shown| shown.runtime.due()).min();
+        let waiting = self
+            .shown
+            .values()
+            .filter_map(|shown| match &shown.kind {
+                Kind::View(runtime) => runtime.due(),
+                Kind::Page(_) => None,
+            })
+            .min();
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if self.gtk && !self.shown.is_empty() {
             return Some(waiting.map_or(now + GTK_EVERY, |due| due.min(now + GTK_EVERY)));
@@ -235,28 +268,33 @@ impl WebHost {
 
     /// Asks a view whether it handled the person going back.
     pub fn ask_back(&mut self, key: &str, now: Instant) {
-        if let Some(shown) = self.shown.get_mut(key) {
+        match self.shown.get_mut(key).map(|shown| &mut shown.kind) {
             // What the view answers comes out of `pump` as `Event::Back`.
-            let _ = shown.runtime.ask_back(now);
+            Some(Kind::View(runtime)) => drop(runtime.ask_back(now)),
+            // A page of the server has no way to handle it.
+            Some(Kind::Page(_)) => self.early.push((key.to_owned(), Event::Back(false))),
+            None => {}
         }
     }
 
     pub fn control(&mut self, key: &str, what: Control, now: Instant) {
-        if let Some(shown) = self.shown.get_mut(key) {
-            let _ = shown.runtime.control(what, now);
+        if let Some(Kind::View(runtime)) = self.shown.get_mut(key).map(|shown| &mut shown.kind) {
+            let _ = runtime.control(what, now);
         }
     }
 
     pub fn restyle(&mut self, theme: &crate::Theme) {
         for shown in self.shown.values_mut() {
-            let _ = shown.runtime.restyle(theme.clone());
+            if let Kind::View(runtime) = &mut shown.kind {
+                let _ = runtime.restyle(theme.clone());
+            }
         }
     }
 
     /// The app's answer to an `Event::Ask`.
     pub fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>) {
-        if let Some(shown) = self.shown.get_mut(key) {
-            let _ = shown.runtime.answer(id, answer);
+        if let Some(Kind::View(runtime)) = self.shown.get_mut(key).map(|shown| &mut shown.kind) {
+            let _ = runtime.answer(id, answer);
         }
     }
 
@@ -269,6 +307,93 @@ impl WebHost {
 
     pub fn close_all(&mut self) {
         self.shown.clear();
+        self.early.clear();
+    }
+
+    /// Hides every view, as when the screen has no place for them.
+    pub fn hide_all(&mut self) {
+        let keys: Vec<String> = self.shown.keys().cloned().collect();
+        for key in keys {
+            self.place(&key, None);
+        }
+    }
+
+    /// Gives a view another name, replacing one that has it. A view that goes on in a corner is the page's, moved.
+    pub fn rename(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        self.close(to);
+        if let Some(shown) = self.shown.remove(from) {
+            self.shown.insert(to.to_owned(), shown);
+        }
+    }
+
+    /// A page of the server itself, shown as it is (a game's page, a page only a browser draws). The sign-in goes with
+    /// the first request, as a header, and not into the page: the page gets what the server gives it back (a session
+    /// cookie, say), as it would in a browser the person signed in to. The page can't leave the server.
+    pub fn open_page(
+        &mut self,
+        key: &str,
+        server: &str,
+        path: &str,
+        bearer: &str,
+        background: (u8, u8, u8, u8),
+    ) -> Result<(), String> {
+        let Some(parent) = &self.parent else { return Err("There is no window to show a page in yet.".into()) };
+        if !Self::possible(Some(&parent.0)) {
+            return Err("This window can't hold a web view.".into());
+        }
+        self.close(key);
+        let Some(parent) = &self.parent else { return Err("There is no window to show a page in yet.".into()) };
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if !self.gtk {
+            gtk::init().map_err(|error| format!("The system's web view can't start: {error}"))?;
+            self.gtk = true;
+        }
+        let nonce = crate::runtime::unguessable();
+        let (told, heard) = channel();
+        let wake = self.wake.clone();
+        let origin = server.trim_end_matches('/').to_owned();
+        let mut headers = wry::http::HeaderMap::new();
+        let value = wry::http::HeaderValue::from_str(&format!("Bearer {bearer}"))
+            .map_err(|_| "The sign-in can't be sent.".to_owned())?;
+        headers.insert(wry::http::header::AUTHORIZATION, value);
+        let url = format!("{origin}/{}", path.trim_start_matches('/'));
+        let inside = origin.clone();
+        let keys = format!(
+            "addEventListener('keydown',function(e){{if(e.key==='Escape'||e.key==='GoBack'||e.key==='BrowserBack'){{window.ipc.postMessage('{nonce}')}}}},true)"
+        );
+        let builder = WebViewBuilder::new()
+            .with_url_and_headers(url, headers)
+            .with_initialization_script(keys)
+            .with_ipc_handler(move |request| {
+                if request.body() == &nonce && told.send(()).is_ok() {
+                    wake();
+                }
+            })
+            .with_visible(false)
+            .with_devtools(false)
+            .with_clipboard(true)
+            .with_accept_first_mouse(true)
+            .with_background_color(background)
+            .with_navigation_handler(move |url| {
+                url == "about:blank"
+                    || url
+                        .strip_prefix(&inside)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+            })
+            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            .with_permission_handler(|_| PermissionResponse::Deny)
+            .with_download_started_handler(|_, _| false);
+        let web = Rc::new(
+            builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
+        );
+        let (jobs, _) = channel::<Job>();
+        self.shown
+            .insert(key.to_owned(), Shown { kind: Kind::Page(heard), web, at: None, visible: false, _jobs: jobs });
+        self.early.push((key.to_owned(), Event::Ready));
+        Ok(())
     }
 }
 

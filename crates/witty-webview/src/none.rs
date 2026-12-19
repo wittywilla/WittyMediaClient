@@ -55,4 +55,12 @@ impl WebHost {
     pub fn close(&mut self, _: &str) {}
 
     pub fn close_all(&mut self) {}
+
+    pub fn hide_all(&mut self) {}
+
+    pub fn rename(&mut self, _: &str, _: &str) {}
+
+    pub fn open_page(&mut self, _: &str, _: &str, _: &str, _: &str, _: (u8, u8, u8, u8)) -> Result<(), String> {
+        Err("This device can't show a web page.".into())
+    }
 }
