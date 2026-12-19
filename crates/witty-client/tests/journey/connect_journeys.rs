@@ -25,6 +25,16 @@ impl Person {
         std::fs::read_dir(servers).unwrap().filter_map(Result::ok).next().expect("a folder for the server").path()
     }
 
+    /// Taps the key of the number pad with this digit: its name, as a screen reader says it, is just the digit.
+    fn taps(&mut self, digit: &str) {
+        let node = self.scene.nodes.iter().find(|node| {
+            node.access.as_ref().is_some_and(|access| access.role == Role::Button && access.label == digit)
+        });
+        let action = node.and_then(|node| node.action.clone()).unwrap_or_else(|| panic!("no key {digit}"));
+        self.app.act(action, &mut Ask::default());
+        self.look();
+    }
+
     fn at_the_code(&mut self) {
         let address = self.address();
         self.at_the_form();
@@ -219,12 +229,12 @@ fn a_code_can_be_typed_on_the_number_pad_with_erase() {
     let mut tv = Person::new();
     tv.at_the_code();
     for digit in "48279".chars() {
-        tv.press(&format!("{digit}"));
+        tv.taps(&digit.to_string());
     }
     tv.press("Erase");
     tv.press("Erase");
     for digit in "916".chars() {
-        tv.press(&format!("{digit}"));
+        tv.taps(&digit.to_string());
     }
     tv.until("Home", home);
     assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);

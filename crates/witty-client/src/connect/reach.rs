@@ -175,8 +175,14 @@ pub fn unanswered(error: &ureq::Error) -> Trouble {
 
 /// The secure connection's own error, wherever it is in what went wrong.
 fn secure_cause(error: &ureq::Error) -> Option<&rustls::Error> {
-    if let ureq::Error::Rustls(found) = error {
-        return Some(found);
+    match error {
+        ureq::Error::Rustls(found) => return Some(found),
+        ureq::Error::Io(io) => {
+            if let Some(inner) = io.get_ref().and_then(|inner| inner.downcast_ref::<rustls::Error>()) {
+                return Some(inner);
+            }
+        }
+        _ => {}
     }
     let mut at: Option<&(dyn std::error::Error + 'static)> = Some(error);
     while let Some(error) = at {
