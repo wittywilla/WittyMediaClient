@@ -58,14 +58,20 @@ impl Shared {
 }
 
 /// The one player.
+///
+/// The engine, and with it the sound device, is only made when something is opened, and let go when it stops: a sound
+/// device that is open plays silence all the time, which an app with nothing playing mustn't cost.
 pub struct Player {
-    engine: Arc<wmp_media::Player>,
+    engine: Option<Arc<wmp_media::Player>>,
+    /// Heard on the sound device, or played in silence.
+    heard: bool,
     agent: Agent,
     shared: Arc<Shared>,
     /// The picture last handed to the window.
     frame: Option<Arc<VideoFrame>>,
     volume: f64,
     muted: bool,
+    speed: f64,
     stalls: AtomicU32,
     was_stalled: AtomicBool,
 }
@@ -73,40 +79,56 @@ pub struct Player {
 impl Player {
     /// A player that is heard, on this computer's sound device; one that plays in silence when there is none, and says.
     pub fn new() -> Self {
-        let audio = AudioOutput::device().unwrap_or_else(|error| {
-            log::warn!("No sound: {error}");
-            NullSink::new()
-        });
-        Self::on(audio)
+        Self::made(true)
     }
 
     /// A player that is never heard: for tests and the self-test.
     pub fn silent() -> Self {
-        Self::on(NullSink::new())
+        Self::made(false)
     }
 
-    fn on(audio: Arc<AudioOutput>) -> Self {
-        let shared = Arc::new(Shared::default());
+    fn made(heard: bool) -> Self {
+        Self {
+            engine: None,
+            heard,
+            agent: remote::agent(),
+            shared: Arc::new(Shared::default()),
+            frame: None,
+            volume: 1.0,
+            muted: false,
+            speed: 1.0,
+            stalls: AtomicU32::new(0),
+            was_stalled: AtomicBool::new(false),
+        }
+    }
+
+    /// The engine, made when it is first wanted, with the speed and sound as they were left.
+    fn engine(&mut self) -> Arc<wmp_media::Player> {
+        if let Some(engine) = &self.engine {
+            return engine.clone();
+        }
+        let audio = if self.heard {
+            AudioOutput::device().unwrap_or_else(|error| {
+                log::warn!("No sound: {error}");
+                NullSink::new()
+            })
+        } else {
+            NullSink::new()
+        };
         let engine = Arc::new(wmp_media::Player::new(audio));
-        let events = shared.clone();
+        let events = self.shared.clone();
         engine.set_event_handler(move |event| {
             if event == Event::Frame {
                 events.fresh.store(true, Ordering::Release);
             }
             events.wake();
         });
-        let changes = shared.clone();
+        let changes = self.shared.clone();
         engine.set_waker(move || changes.wake());
-        Self {
-            engine,
-            agent: remote::agent(),
-            shared,
-            frame: None,
-            volume: 1.0,
-            muted: false,
-            stalls: AtomicU32::new(0),
-            was_stalled: AtomicBool::new(false),
-        }
+        engine.set_speed(self.speed);
+        engine.set_volume(if self.muted { 0.0 } else { self.volume });
+        self.engine = Some(engine.clone());
+        engine
     }
 
     /// What wakes the window, from any thread, when there is a new picture or something new to read.
@@ -116,7 +138,9 @@ impl Player {
 
     /// Opens an address, `file://` for a copy on this device, and plays it from `start` seconds.
     pub fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
-        self.engine.stop();
+        let engine = self.engine();
+        engine.stop();
+        engine.set_paused(false);
         self.frame = None;
         self.stalls.store(0, Ordering::Relaxed);
         self.was_stalled.store(false, Ordering::Relaxed);
@@ -131,13 +155,12 @@ impl Player {
                 .ok()
                 .and_then(|url| url.to_file_path().ok())
                 .ok_or("The copy's place can't be read.")?;
-            self.engine.open_with(MediaSource::File(path), options(start));
+            engine.open_with(MediaSource::File(path), options(start));
             return Ok(());
         }
         url::Url::parse(url).map_err(|error| format!("The film's address is wrong: {error}."))?;
         lock(&self.shared.opened).asking = true;
-        let (engine, agent, shared, url) =
-            (self.engine.clone(), self.agent.clone(), self.shared.clone(), url.to_owned());
+        let (agent, shared, url) = (self.agent.clone(), self.shared.clone(), url.to_owned());
         std::thread::Builder::new()
             .name("witty-open".into())
             .spawn(move || {
@@ -168,28 +191,40 @@ impl Player {
         Ok(())
     }
 
-    /// Ends playing and lets go of the picture.
+    /// Ends playing, lets go of the picture, and closes the sound device. The engine's threads end on a thread of
+    /// their own, so the window never waits for a source that is slow to answer.
     pub fn stop(&mut self) {
-        lock(&self.shared.opened).generation += 1;
-        self.engine.stop();
+        let mut opened = lock(&self.shared.opened);
+        *opened = Opened { generation: opened.generation + 1, ..Opened::default() };
+        drop(opened);
         self.frame = None;
+        self.shared.fresh.store(false, Ordering::Release);
+        if let Some(engine) = self.engine.take() {
+            engine.stop();
+            let _ = std::thread::Builder::new().name("witty-stop".into()).spawn(move || drop(engine));
+        }
     }
 
     pub fn play(&mut self) {
-        self.engine.set_paused(false);
+        if let Some(engine) = &self.engine {
+            engine.set_paused(false);
+        }
     }
 
     pub fn pause(&mut self) {
-        self.engine.set_paused(true);
+        if let Some(engine) = &self.engine {
+            engine.set_paused(true);
+        }
     }
 
     /// Goes to a time of the title. In HLS, a time outside the segment in hand is a new stream from its own segment.
     pub fn seek(&mut self, seconds: f64) {
+        let Some(engine) = self.engine.clone() else { return };
         let seconds = seconds.max(0.0);
         let mut opened = lock(&self.shared.opened);
         let Some(playlist) = opened.hls.clone() else {
             drop(opened);
-            self.engine.seek(seconds);
+            engine.seek(seconds);
             return;
         };
         let hls = Hls::new(self.agent.clone(), playlist, seconds);
@@ -197,18 +232,20 @@ impl Player {
             // In the stream the engine has, which it can seek in.
             let base = opened.base;
             drop(opened);
-            self.engine.seek(seconds - base);
+            engine.seek(seconds - base);
             return;
         }
         opened.base = hls.starts_at();
         let base = opened.base;
         drop(opened);
-        self.engine.open_with(stream(hls, "film.mp4".into()), options(seconds - base));
+        engine.open_with(stream(hls, "film.mp4".into()), options(seconds - base));
     }
 
     pub fn mute(&mut self, muted: bool) {
         self.muted = muted;
-        self.engine.set_volume(if muted { 0.0 } else { self.volume });
+        if let Some(engine) = &self.engine {
+            engine.set_volume(if muted { 0.0 } else { self.volume });
+        }
     }
 
     /// From 0 to 1, apart from [`Player::mute`].
@@ -218,25 +255,32 @@ impl Player {
 
     pub fn set_volume(&mut self, volume: f64) {
         self.volume = if volume.is_finite() { volume.clamp(0.0, 1.0) } else { 1.0 };
-        if !self.muted {
-            self.engine.set_volume(self.volume);
+        if let Some(engine) = self.engine.as_ref().filter(|_| !self.muted) {
+            engine.set_volume(self.volume);
         }
     }
 
     /// 1 is normal. Kept for the next thing opened.
     pub fn speed(&self) -> f64 {
-        self.engine.speed()
+        self.speed
     }
 
     pub fn set_speed(&mut self, speed: f64) {
-        self.engine.set_speed(crate::within(speed));
+        self.speed = crate::within(speed);
+        if let Some(engine) = &self.engine {
+            engine.set_speed(self.speed);
+        }
     }
 
     /// Where it is, cheaply.
     pub fn status(&self) -> Status {
         let opened = lock(&self.shared.opened);
+        let Some(engine) = &self.engine else {
+            let state = if opened.error.is_some() { State::Failed } else { State::Loading };
+            return Status { state, ..Status::default() };
+        };
         let duration = opened.hls.as_ref().and_then(|hls| hls.total()).or_else(|| {
-            let duration = self.engine.duration();
+            let duration = engine.duration();
             (duration > 0.0).then_some(duration)
         });
         let state = if opened.error.is_some() {
@@ -244,15 +288,19 @@ impl Player {
         } else if opened.asking {
             State::Loading
         } else {
-            state(&self.engine.status())
+            state(&engine.status())
         };
-        Status { position: self.engine.position() + opened.base, duration, state }
+        Status { position: engine.position() + opened.base, duration, state }
     }
 
     /// Everything the controls show. It counts the times the picture waited for data, as it sees them start.
     pub fn snapshot(&self) -> Snapshot {
-        let now = self.engine.state();
         let status = self.status();
+        let Some(engine) = &self.engine else {
+            let error = lock(&self.shared.opened).error.clone();
+            return Snapshot { state: status.state, speed: self.speed, error, ..Snapshot::default() };
+        };
+        let now = engine.state();
         if now.stalled && !self.was_stalled.swap(true, Ordering::Relaxed) {
             self.stalls.fetch_add(1, Ordering::Relaxed);
         } else if !now.stalled {
@@ -275,7 +323,7 @@ impl Player {
             duration: status.duration,
             buffered: (now.buffered > 0.0).then_some(status.position + now.buffered),
             state: status.state,
-            speed: now.speed,
+            speed: self.speed,
             audio: tracks(&now.audio_tracks, now.current_audio_track),
             subtitles: tracks(&now.subtitle_tracks, now.current_subtitle_track),
             chapters: now
@@ -302,17 +350,18 @@ impl Player {
 
     /// Chooses a track by its id, or `None` for no subtitles, or for the film's own choice of sound.
     pub fn select(&mut self, kind: Kind, track: Option<i64>) {
+        let Some(engine) = &self.engine else { return };
         let index = |id: i64| i32::try_from(id).unwrap_or(-1);
         match (kind, track) {
-            (Kind::Audio, Some(id)) => self.engine.set_audio_track(index(id)),
+            (Kind::Audio, Some(id)) => engine.set_audio_track(index(id)),
             (Kind::Audio, None) => {
-                let list = self.engine.audio_tracks();
+                let list = engine.audio_tracks();
                 if let Some(own) = list.iter().find(|track| track.is_default).or(list.first()) {
-                    self.engine.set_audio_track(own.index);
+                    engine.set_audio_track(own.index);
                 }
             }
-            (Kind::Subtitles, Some(id)) => self.engine.set_subtitle_track(index(id), false),
-            (Kind::Subtitles, None) => self.engine.set_subtitle_track(-1, false),
+            (Kind::Subtitles, Some(id)) => engine.set_subtitle_track(index(id), false),
+            (Kind::Subtitles, None) => engine.set_subtitle_track(-1, false),
         }
     }
 
@@ -328,18 +377,18 @@ impl Player {
     /// The newest picture, at the size it was made.
     pub fn frame(&mut self) -> Option<&VideoFrame> {
         self.shared.fresh.store(false, Ordering::Release);
-        self.frame = self.engine.latest_frame();
+        self.frame = self.engine.as_ref().and_then(|engine| engine.latest_frame());
         self.frame.as_deref()
     }
 
     /// The subtitles to show now, words or pictures.
     pub fn cues(&self) -> Vec<Cue> {
-        self.engine.active_cues(false)
+        self.engine.as_ref().map(|engine| engine.active_cues(false)).unwrap_or_default()
     }
 
     /// What this playing has done so far: pictures shown and dropped, the codecs, hardware decoding.
     pub fn stats(&self) -> Stats {
-        self.engine.stats()
+        self.engine.as_ref().map(|engine| engine.stats()).unwrap_or_default()
     }
 }
 

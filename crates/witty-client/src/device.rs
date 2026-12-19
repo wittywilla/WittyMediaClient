@@ -1,10 +1,8 @@
 //! What this device is, and what its player can play.
 
-#[cfg(target_vendor = "apple")]
-use witty_client_api::types::HdrFormat;
-#[cfg(target_vendor = "apple")]
-use witty_client_api::types::SubtitleSupport;
-use witty_client_api::types::{AudioSupport, ContainerSupport, PlaybackDevice, VideoSupport};
+use witty_client_api::types::{
+    AudioSupport, ContainerSupport, HdrFormat, PlaybackDevice, SubtitleSupport, VideoSupport,
+};
 
 /// The name the server's contract gives this system. Android on a television is a platform of its own.
 pub fn platform(tv: bool) -> &'static str {
@@ -41,7 +39,6 @@ fn containers(list: &[&str]) -> Vec<ContainerSupport> {
         .collect()
 }
 
-#[cfg(target_vendor = "apple")]
 fn subtitles(list: &[&str]) -> Vec<SubtitleSupport> {
     list.iter()
         .map(|format| SubtitleSupport {
@@ -58,7 +55,7 @@ fn video(codec: &str, depth: i32, level: i32) -> VideoSupport {
     VideoSupport {
         codec: codec.into(),
         profiles: None,
-        max_level: Some(level),
+        max_level: (level > 0).then_some(level),
         max_bit_depth: Some(depth),
         modes: None,
         interlaced: Some(false),
@@ -81,32 +78,38 @@ fn audio(codecs: &[&str], channels: i32) -> Vec<AudioSupport> {
     codecs.iter().map(support).collect()
 }
 
-/// What AVPlayer plays on every device that has iOS or tvOS 16, or a Mac of the same age.
-#[cfg(target_vendor = "apple")]
+/// What the one engine plays, the same on every device: WittyMediaPlayer's FFmpeg, with the decoders and containers its
+/// build has (its scripts/ffmpeg-components.sh), decoded in software where there is no hardware for it. HDR10 and HLG
+/// are drawn by the client's own tone-mapping. Every sound is mixed down to what the device plays. Subtitles in words
+/// are drawn by the client; subtitles that are pictures are burned in by the server for now.
 pub fn plays() -> PlaybackDevice {
-    let mut hevc = video("hevc", 10, 153);
+    let mut hevc = video("hevc", 10, 186);
     hevc.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
+    let mut av1 = video("av1", 10, 23);
+    av1.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
+    let mut vp9 = video("vp9", 10, 62);
+    vp9.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
     PlaybackDevice {
-        containers: containers(&["mp4", "mov", "m4v"]),
-        video: vec![video("h264", 8, 52), hevc],
-        audio: audio(&["aac", "ac3", "eac3", "alac", "mp3"], 8),
-        subtitles: subtitles(&["webvtt"]),
-        hls: true,
-        surround: None,
-        switch_audio: None,
-        // The screen is told apart from the decoder when the player can ask.
-        display: None,
-    }
-}
-
-/// What every Android device has to play. Asking the device for more comes with Media3.
-#[cfg(not(target_vendor = "apple"))]
-pub fn plays() -> PlaybackDevice {
-    PlaybackDevice {
-        containers: containers(&["mp4"]),
-        video: vec![video("h264", 8, 41)],
-        audio: audio(&["aac", "mp3"], 2),
-        subtitles: Vec::new(),
+        containers: containers(&["mkv", "webm", "mp4", "mov", "m4v", "avi", "ts", "m2ts", "mpeg", "ogg", "flv", "asf"]),
+        video: vec![
+            video("h264", 10, 62),
+            hevc,
+            av1,
+            vp9,
+            video("vp8", 8, 0),
+            video("mpeg2video", 8, 0),
+            video("mpeg4", 8, 0),
+            video("vc1", 8, 0),
+            video("wmv3", 8, 0),
+        ],
+        audio: audio(
+            &[
+                "aac", "ac3", "eac3", "dts", "truehd", "mp3", "mp2", "flac", "alac", "opus", "vorbis", "pcm", "wmav2",
+                "wmapro",
+            ],
+            8,
+        ),
+        subtitles: subtitles(&["subrip", "ass", "webvtt", "mov_text"]),
         hls: true,
         surround: None,
         switch_audio: None,

@@ -24,7 +24,7 @@ for abi in "${@:-arm64-v8a}"; do
 	linker=CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER
 	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" \
 		RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
-		cargo build --release --target "$target" --lib -p witty-client
+		cargo build --release --target "$target" --lib -p witty-client ${WITTY_FEATURES:-}
 	mkdir -p "$out/apk/lib/$abi"
 	cp "$target_dir/$target/release/libwitty_client.so" "$out/apk/lib/$abi/"
 done

@@ -8,7 +8,7 @@ use super::segments::{Kind, Skip};
 use super::shortcuts;
 use super::viewing::{Change, Kept, Scope, ZOOMS};
 use super::{Session, filters};
-use crate::engine::{Aspect, Features, Fit, Snapshot, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
+use crate::engine::{Aspect, Features, Fit, Snapshot, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
 use crate::screens::clock;
 
 /// Which page of More.
@@ -121,6 +121,8 @@ pub struct Ctx<'a> {
     pub session: &'a Session,
     pub snapshot: &'a Snapshot,
     pub features: Features,
+    /// The engine's numbers, read only for "How this is playing".
+    pub stats: Option<&'a Stats>,
 }
 
 pub const fn fit_words(fit: Fit) -> &'static str {
@@ -334,6 +336,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 asking: ctx.session.guard.asking(),
                 snapshot: ctx.snapshot,
                 features: ctx.features,
+                stats: ctx.stats,
             };
             out.extend(info::lines(&facts).into_iter().map(|(label, value)| Line::text(label, Some(value))));
         }

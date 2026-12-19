@@ -20,21 +20,28 @@ pub(super) struct Replay {
     corner: bool,
 }
 
-/// What the engine says now, as far as this client reads it.
-pub(super) fn snapshot_of(film: &Film) -> Snapshot {
+/// What the engine says now: the place as this client last read it, with what is loaded and how often it waited.
+pub(super) fn snapshot_of(film: &Film, player: Option<&dyn Engine>) -> Snapshot {
+    let engine = player.map(Engine::snapshot).unwrap_or_default();
     Snapshot {
         position: film.status.position,
         duration: film.status.duration.or(film.duration),
         state: film.status.state,
         speed: film.speed,
-        ..Snapshot::default()
+        ..engine
     }
 }
 
 /// The lines of the More tab's page.
-pub(super) fn more_rows(film: &Film, kept: &seen::Kept, features: Features) -> Vec<Row> {
-    let snapshot = snapshot_of(film);
-    let ctx = Ctx { kept, item: &film.item, session: &film.view, snapshot: &snapshot, features };
+pub(super) fn more_rows(film: &Film, kept: &seen::Kept, player: Option<&dyn Engine>) -> Vec<Row> {
+    let features = player.map(Engine::features).unwrap_or_default();
+    // Only the page that shows them asks the engine.
+    let (snapshot, stats) = if film.view.page == pages::Page::Info {
+        (snapshot_of(film, player), player.and_then(Engine::stats))
+    } else {
+        (snapshot_of(film, None), None)
+    };
+    let ctx = Ctx { kept, item: &film.item, session: &film.view, snapshot: &snapshot, features, stats: stats.as_ref() };
     pages::lines(film.view.page, &ctx)
         .into_iter()
         .map(|line| {
@@ -59,9 +66,16 @@ impl Client {
     pub(super) fn choose_more(&mut self, at: usize, ask: &mut Ask) {
         let features = self.engine_features();
         let Some(film) = &mut self.film else { return };
-        let snapshot = snapshot_of(film);
+        let snapshot = snapshot_of(film, None);
         let picked = {
-            let ctx = Ctx { kept: &self.viewing, item: &film.item, session: &film.view, snapshot: &snapshot, features };
+            let ctx = Ctx {
+                kept: &self.viewing,
+                item: &film.item,
+                session: &film.view,
+                snapshot: &snapshot,
+                features,
+                stats: None,
+            };
             pages::lines(film.view.page, &ctx).into_iter().nth(at)
         };
         let Some(pages::Line { label, pick: Some(pick), .. }) = picked else { return };

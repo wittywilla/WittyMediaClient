@@ -2099,7 +2099,7 @@ impl Client {
     }
 
     /// The lines of the sheet's list.
-    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, features: crate::engine::Features) -> Vec<Row> {
+    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, player: Option<&dyn Engine>) -> Vec<Row> {
         let row = |choice: &Choice| Row {
             label: choice.label.clone(),
             chosen: choice.chosen,
@@ -2108,7 +2108,7 @@ impl Client {
         };
         match sheet.tab {
             Tab::Queue => Vec::new(),
-            Tab::More => viewing::more_rows(film, kept, features),
+            Tab::More => viewing::more_rows(film, kept, player),
             Tab::Audio => sheet.audio.iter().map(row).collect(),
             Tab::Subtitles => {
                 let off = Row {
@@ -3024,11 +3024,10 @@ impl App for Client {
                 {
                     sheet.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                let features = self.player.as_ref().map(|player| player.features()).unwrap_or_default();
                 let rows = film
                     .sheet
                     .as_ref()
-                    .map(|sheet| Self::rows(film, sheet, &self.viewing, features))
+                    .map(|sheet| Self::rows(film, sheet, &self.viewing, self.player.as_deref()))
                     .unwrap_or_default();
                 let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 // The queue's buttons are there while the title is the queue's current entry.

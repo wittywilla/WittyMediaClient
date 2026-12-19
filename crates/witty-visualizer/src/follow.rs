@@ -1,11 +1,11 @@
-//! The sound of the music, for every engine alike.
+//! The sound of the music, decoded again beside the player.
 //!
-//! No player hands over what it plays: libmpv has no call for the decoded sound, and AVPlayer's and Android's taps would
-//! each be a second, platform's own way to get what is the same numbers. So the visualizer decodes the same file itself,
-//! in a thread of its own, and keeps its place by the player's position: it decodes only as far as a short way past
-//! where the player is, writes what it decoded into the core's [`SampleTap`], and the core reads from the tap the moment
-//! that is being heard. Seeking and pausing are followed, not guessed: a jump in the position moves the decoder; a
-//! pause stops it. The decoder is pure Rust (Symphonia), so it needs nothing installed and works the same everywhere.
+//! The visualizer decodes the same file itself, in a thread of its own, and keeps its place by the player's position: it
+//! decodes only as far as a short way past where the player is, writes what it decoded into the core's [`SampleTap`],
+//! and the core reads from the tap the moment that is being heard. Seeking and pausing are followed, not guessed: a jump
+//! in the position moves the decoder; a pause stops it. The decoder is pure Rust (Symphonia), so it needs nothing
+//! installed and works the same everywhere. (The one engine, `wmp-media`, has a tap of what it plays; reading that
+//! instead is the next step, which would drop the second decode.)
 //!
 //! It only works for a file that can be read in pieces and that Symphonia knows (MP3, AAC, ALAC, FLAC, Vorbis, WAV,
 //! in MP4, MKV, Ogg). Anything else (a stream the server makes on the fly, Opus) is said plainly, and the visualizer

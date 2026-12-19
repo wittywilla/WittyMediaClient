@@ -1,0 +1,44 @@
+name: FFmpeg for the engine
+description: >-
+  Builds, or takes from the cache, WittyMediaPlayer's own FFmpeg at the commit Cargo.toml pins wmp-media to
+  (scripts/ffmpeg.sh), and points cargo and the tests at it.
+runs:
+  using: composite
+  steps:
+    - name: The pinned WittyMediaPlayer
+      id: pin
+      shell: bash
+      run: echo "rev=$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+    - name: Build tools (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build nasm pkg-config curl xz-utils \
+          clang libclang-dev libasound2-dev
+    - name: Build tools (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install cmake ninja nasm pkg-config xz
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'Windows' && 'C:/witty-ffmpeg' || '~/.witty-ffmpeg' }}
+        key: witty-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.rev }}-${{ hashFiles('scripts/ffmpeg.sh') }}
+    - name: FFmpeg (Linux, macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        dir="$(bash scripts/ffmpeg.sh "$HOME/.witty-ffmpeg")"
+        echo "FFMPEG_DIR=$dir" >> "$GITHUB_ENV"
+        if [ "$RUNNER_OS" = Linux ]; then echo "LD_LIBRARY_PATH=$dir/lib" >> "$GITHUB_ENV"; fi
+        if [ "$RUNNER_OS" = macOS ]; then echo "DYLD_FALLBACK_LIBRARY_PATH=$dir/lib" >> "$GITHUB_ENV"; fi
+    # Built with MinGW in MSYS2 (preinstalled on the runner), as WittyMediaPlayer builds it; the app links it from the
+    # MSVC target through the import libraries scripts/ffmpeg.sh puts in lib/.
+    - name: FFmpeg (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        MSYSTEM=MINGW64 CHERE_INVOKING=1 MSYS2_PATH_TYPE=inherit \
+          C:/msys64/usr/bin/bash.exe -leo pipefail -c 'bash scripts/ffmpeg.sh C:/witty-ffmpeg'
+        echo "FFMPEG_DIR=C:/witty-ffmpeg/ffmpeg-min" >> "$GITHUB_ENV"
+        echo 'C:\witty-ffmpeg\ffmpeg-min\bin' >> "$GITHUB_PATH"

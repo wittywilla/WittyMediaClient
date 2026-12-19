@@ -10,6 +10,10 @@ on:
       - 'rust-toolchain.toml'
       - 'rustfmt.toml'
       - '.github/workflows/rust.yml'
+      - '.github/actions/ffmpeg/**'
+      - 'scripts/ffmpeg.sh'
+      - 'scripts/bundle-ffmpeg.sh'
+      - 'scripts/clean-check.sh'
   push:
     branches: [testing, nightly, alpha]
     paths: *paths
@@ -29,22 +33,20 @@ env:
 
 jobs:
   # Tests on every system, and everything clippy knows. The macOS machine also draws each scene with and without its GPU
-  # and compares them.
+  # and compares them. Every system builds the one engine with the FFmpeg the app bundles (scripts/ffmpeg.sh), and its
+  # tests play the made-up clips in crates/witty-player/tests/data, in silence.
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # So the player's test plays a test pattern for real. Windows and macOS have none here, and that test says so.
-      - name: libmpv
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2
+      - uses: ./.github/actions/ffmpeg
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --check
@@ -66,21 +68,55 @@ jobs:
           if echo "$dlls" | grep -E "vcruntime|msvcp|ucrtbase|api-ms-win-crt-"; then
             echo "The app imports the C runtime, which a clean PC doesn't have"; exit 1
           fi
+      # FFmpeg isn't built for ARM Windows yet: the rest of the app is checked without its engine.
       - name: Build for Windows on ARM
         if: runner.os == 'Windows'
         run: |
           rustup target add aarch64-pc-windows-msvc
-          cargo check --locked -p witty-client --target aarch64-pc-windows-msvc
+          cargo check --locked -p witty-client --no-default-features --target aarch64-pc-windows-msvc
 
-  # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
-  budgets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  # A user installs nothing: the release app with its bundled FFmpeg plays a clip on a machine that has no player
+  # (scripts/clean-check.sh): a bare Debian container, and Windows and macOS with only their own libraries loaded.
+  clean:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2
+      - uses: ./.github/actions/ffmpeg
+      - name: The release app, with FFmpeg beside it
+        shell: bash
+        run: |
+          cargo build --locked --release -p witty-client
+          mkdir -p dist
+          exe=witty-client; [ "$RUNNER_OS" != Windows ] || exe=witty-client.exe
+          cp "target/release/$exe" dist/
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get install -y --no-install-recommends patchelf; fi
+          if [ "$RUNNER_OS" = Windows ]; then rustup component add llvm-tools; fi
+          bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" "dist/$exe"
+      - name: It plays with only what it brings
+        shell: bash
+        run: |
+          # Nothing points at the toolchain's FFmpeg: the app has to find its own.
+          unset LD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
+          if [ "$RUNNER_OS" = Windows ]; then export PATH="$(echo "$PATH" | tr ':' '\n' | grep -v ffmpeg-min | paste -sd:)"; fi
+          bash scripts/clean-check.sh dist crates/witty-player/tests/data/clip.mkv
+
+  # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+      - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0
       - run: cargo build --locked --release -p witty-client -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:
@@ -88,6 +124,8 @@ jobs:
         run: |
           xvfb-run -s '-screen 0 1366x768x24' sh -c 'openbox & sleep 1; exec taskset -c 0,1 scripts/budgets.py target/release --keys'
 
+  # FFmpeg isn't cross-built for iPhone, iPad and Apple TV yet: these build the app without its engine, and it says
+  # "no player" when asked to play (docs/RUST-REBUILD.md, "Video and audio").
   apple:
     runs-on: macos-latest
     timeout-minutes: 60
@@ -99,13 +137,14 @@ jobs:
         run: |
           rustup target add aarch64-apple-ios aarch64-apple-tvos aarch64-apple-ios-sim aarch64-apple-tvos-sim
           for target in aarch64-apple-ios aarch64-apple-tvos; do
-            cargo check --locked -p witty-client --target $target
+            cargo check --locked -p witty-client --no-default-features --target $target
           done
           for target in aarch64-apple-ios-sim aarch64-apple-tvos-sim; do
-            cargo build --locked --release -p witty-client --target $target
+            cargo build --locked --release -p witty-client --no-default-features --target $target
             packaging/ios/bundle.sh $target
           done
 
+  # The same for Android until FFmpeg is cross-built with the NDK.
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -114,6 +153,8 @@ jobs:
         with:
           persist-credentials: false
       - name: 64-bit and 32-bit ARM, each within the download limit
+        env:
+          WITTY_FEATURES: --no-default-features
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi
           for abi in arm64-v8a armeabi-v7a; do
@@ -130,7 +171,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Checked from Linux for now: it needs no FreeBSD machine, and finds what doesn't compile.
+      # Checked from Linux for now: it needs no FreeBSD machine, and finds what doesn't compile. FreeBSD's FFmpeg
+      # comes with the first FreeBSD build machine.
       - run: |
           rustup target add x86_64-unknown-freebsd
-          cargo check --locked -p witty-client --target x86_64-unknown-freebsd
+          cargo check --locked -p witty-client --no-default-features --target x86_64-unknown-freebsd
