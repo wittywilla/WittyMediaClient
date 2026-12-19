@@ -25,6 +25,8 @@ witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "6c27
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "6c277c9" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "6c277c9" }
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "20c2420c4df551aace3744d06ae4cd73cc562bd7" }
+# The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
+wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "85d3a853d97e697a0e9052c23db12b9e5e3c820e" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.
@@ -38,6 +40,11 @@ accesskit = "0.25"
 
 serde_json = "1"
 log = "0.4"
+
+# The bindings to FFmpeg as WittyMediaPlayer builds them: bindgen kept to FFmpeg's own API, and rebuilt when the FFmpeg
+# it finds changes (its vendor/ffmpeg-sys-next/PATCH.md).
+[patch.crates-io]
+ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "85d3a853d97e697a0e9052c23db12b9e5e3c820e" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

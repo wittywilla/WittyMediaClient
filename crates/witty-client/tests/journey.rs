@@ -6,12 +6,12 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
-use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Access, Action, Checked, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
-use witty_shell::{App, Ask, Event, Key, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
 /// accounts. Without it every journey runs against the made-up server.
@@ -111,9 +111,7 @@ impl Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         self.note(format!("open {url}"), State::Playing);
         let mut held = self.0.lock().unwrap();
@@ -121,8 +119,6 @@ impl Player for Silent {
         (held.audio, held.subtitles) = (10, None);
         Ok(())
     }
-
-    fn place(&mut self, _: f64, _: f64, _: f64, _: f64, _: f64) {}
 
     fn play(&mut self) {
         self.note("play".into(), State::Playing);

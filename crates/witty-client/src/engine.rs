@@ -1,12 +1,13 @@
-//! What the controls need from whatever plays: one snapshot to read and a few commands. Nothing here decodes anything.
+//! What the controls need from whatever plays: one trait, [`Engine`], with a snapshot to read and a few commands.
 //!
-//! The controls are written against [`Engine`] only. Today it is [`Today`], which wraps the `witty_player::Player` of
-//! each system. The one shared player (`wmp-media`) hands out the same things as a state snapshot with a change counter,
-//! so moving to it is one new implementation of this trait and no change in the controls. What the engine can't do yet
-//! is said by [`Engine::features`], and the controls still keep what was chosen (see "Video controls" in
-//! docs/RUST-REBUILD.md), so that it applies the moment an engine can.
+//! The one engine is WittyMediaPlayer's `wmp-media` ([`Wmp`], over `witty_player::Player`) on every platform. It hands
+//! each picture to the client, which draws it under its controls, so how the picture sits (fit, zoom, shape, one eye of
+//! a 3D picture) and how subtitles look are the client's to draw, the same everywhere. Tests give the app an engine of
+//! their own that plays nothing. What an engine can't do is said by [`Engine::features`], and the controls keep what
+//! was chosen (see "Video controls" in docs/RUST-REBUILD.md).
 
-use witty_player::{Chapter, Kind, Player, State, Track};
+use witty_paint::Video;
+pub use witty_player::{Chapter, Kind, Snapshot, State, Status, Track};
 
 /// How the picture sits in the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -153,39 +154,132 @@ pub struct Features {
     pub buffered: bool,
 }
 
-/// What the engine says about the film right now.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Snapshot {
-    pub position: f64,
-    pub duration: Option<f64>,
-    /// How far ahead is loaded, in seconds from the start, when the engine knows.
-    pub buffered: Option<f64>,
-    pub state: State,
-    pub speed: f64,
-    pub audio: Vec<Track>,
-    pub subtitles: Vec<Track>,
-    pub chapters: Vec<Chapter>,
-    /// How many times the picture stopped to wait for data since it opened.
-    pub stalls: u32,
+/// Words or a picture the film's subtitles show now.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cue {
+    Words(String),
+    /// 8-bit RGBA, straight alpha, and where it goes in parts of the picture: x, y, width and height.
+    Picture {
+        width: u32,
+        height: u32,
+        rgba: std::sync::Arc<Vec<u8>>,
+        rect: [f32; 4],
+        id: u64,
+    },
 }
 
+/// What a playing has done, for "How this is playing".
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Stats {
+    pub shown: i64,
+    pub dropped: i64,
+    pub width: u32,
+    pub height: u32,
+    pub video_codec: String,
+    pub audio_codec: String,
+    /// Decoded by the graphics hardware.
+    pub hardware: bool,
+    /// Why it isn't, when it was asked for.
+    pub hardware_note: String,
+}
+
+/// Everything the app asks of what plays. Used from the window's thread only.
 pub trait Engine {
-    fn features(&self) -> Features;
-    fn snapshot(&self) -> Snapshot;
-    /// Whether something that [`Engine::snapshot`] holds changed since this was last read. An engine that can't tell
+    fn features(&self) -> Features {
+        Features::default()
+    }
+
+    /// Opens an address (`file://` for a copy on this device) and plays it from `start` seconds.
+    fn open(&mut self, url: &str, start: f64) -> Result<(), String>;
+
+    /// Ends playback and lets go of the picture.
+    fn stop(&mut self);
+
+    /// Where it is: cheap, read on every look.
+    fn status(&self) -> Status;
+
+    /// Everything the controls show.
+    fn snapshot(&self) -> Snapshot {
+        let status = self.status();
+        Snapshot {
+            position: status.position,
+            duration: status.duration,
+            state: status.state,
+            speed: self.speed(),
+            audio: self.tracks(Kind::Audio),
+            subtitles: self.tracks(Kind::Subtitles),
+            chapters: self.chapters(),
+            ..Snapshot::default()
+        }
+    }
+
+    /// Whether something that [`Engine::snapshot`] holds changed since this was last asked. An engine that can't tell
     /// says `true`.
     fn changed(&mut self) -> bool {
         true
     }
+
     fn play(&mut self);
     fn pause(&mut self);
     fn seek(&mut self, seconds: f64);
-    fn set_speed(&mut self, speed: f64);
-    fn set_volume(&mut self, volume: f64);
-    fn volume(&self) -> f64;
     fn mute(&mut self, muted: bool);
-    fn select(&mut self, kind: Kind, track: Option<i64>);
-    /// Each of these says whether the engine did it.
+
+    /// Moves by a number of seconds, back when it's negative, and stays inside the film.
+    fn step(&mut self, by: f64) {
+        let status = self.status();
+        let end = status.duration.unwrap_or(f64::MAX);
+        self.seek((status.position + by).clamp(0.0, end));
+    }
+
+    /// The tracks of one kind, once what was opened has loaded.
+    fn tracks(&self, _kind: Kind) -> Vec<Track> {
+        Vec::new()
+    }
+
+    /// Chooses a track, or `None` for no subtitles, or for the film's own choice of sound.
+    fn select(&mut self, _kind: Kind, _track: Option<i64>) {}
+
+    /// 1 is normal. Kept for the next thing opened.
+    fn speed(&self) -> f64 {
+        1.0
+    }
+
+    fn set_speed(&mut self, _speed: f64) {}
+
+    /// From 0 to 1, apart from [`Engine::mute`].
+    fn volume(&self) -> f64 {
+        1.0
+    }
+
+    fn set_volume(&mut self, _volume: f64) {}
+
+    fn chapters(&self) -> Vec<Chapter> {
+        Vec::new()
+    }
+
+    /// Called once, with what wakes the window from any thread: on a new picture, and when the snapshot changed.
+    fn wake_with(&mut self, _wake: Box<dyn Fn() + Send + Sync>) {}
+
+    /// Whether a new picture is waiting, so the window should draw. Costs nothing.
+    fn waiting(&self) -> bool {
+        false
+    }
+
+    /// The newest picture, placed as the viewer asked.
+    fn frame(&mut self) -> Option<Video<'_>> {
+        None
+    }
+
+    /// The subtitles to show now.
+    fn cues(&self) -> Vec<Cue> {
+        Vec::new()
+    }
+
+    fn stats(&self) -> Option<Stats> {
+        None
+    }
+
+    /// Each of these says whether the engine does it.
     fn set_picture(&mut self, _picture: Picture) -> bool {
         false
     }
@@ -200,57 +294,7 @@ pub trait Engine {
     }
 }
 
-/// The player of today's playback path, as an [`Engine`].
-pub struct Today<'a>(pub &'a mut dyn Player);
-
-impl Engine for Today<'_> {
-    fn features(&self) -> Features {
-        Features::default()
-    }
-
-    fn snapshot(&self) -> Snapshot {
-        let status = self.0.status();
-        Snapshot {
-            position: status.position,
-            duration: status.duration,
-            state: status.state,
-            speed: self.0.speed(),
-            audio: self.0.tracks(Kind::Audio),
-            subtitles: self.0.tracks(Kind::Subtitles),
-            chapters: self.0.chapters(),
-            ..Snapshot::default()
-        }
-    }
-
-    fn play(&mut self) {
-        self.0.play();
-    }
-
-    fn pause(&mut self) {
-        self.0.pause();
-    }
-
-    fn seek(&mut self, seconds: f64) {
-        self.0.seek(seconds);
-    }
-
-    fn set_speed(&mut self, speed: f64) {
-        self.0.set_speed(speed);
-    }
-
-    fn set_volume(&mut self, volume: f64) {
-        self.0.set_volume(volume);
-    }
-
-    fn volume(&self) -> f64 {
-        self.0.volume()
-    }
-
-    fn mute(&mut self, muted: bool) {
-        self.0.mute(muted);
-    }
-
-    fn select(&mut self, kind: Kind, track: Option<i64>) {
-        self.0.select(kind, track);
-    }
-}
+#[cfg(feature = "engine")]
+mod wmp;
+#[cfg(feature = "engine")]
+pub use wmp::Wmp;

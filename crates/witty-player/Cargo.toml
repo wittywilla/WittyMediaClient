@@ -1,6 +1,6 @@
 [package]
 name = "witty-player"
-description = "One way to play, whichever engine does it"
+description = "The client's side of the one engine: WittyMediaPlayer's wmp-media, fed from the server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,32 +8,19 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+default = ["engine"]
+# The engine itself, with FFmpeg. Without it (a target FFmpeg isn't built for yet) there is no player, and the app says
+# so when something is played.
+engine = ["dep:wmp-media"]
+
 [dependencies]
-raw-window-handle = "0.6"
-
-# libmpv is loaded when the app starts, not linked, so building needs nothing installed.
-[target.'cfg(not(target_os = "android"))'.dependencies]
-libloading = "0.8"
 log.workspace = true
-
-[target.'cfg(target_vendor = "apple")'.dependencies]
-objc2 = "0.6"
-objc2-foundation = "0.3"
-objc2-av-foundation = { version = "0.3", features = ["objc2-core-media", "objc2-quartz-core"] }
-objc2-core-media = "0.3"
-objc2-core-foundation = "0.3"
-objc2-quartz-core = "0.3"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", features = ["NSView", "NSResponder"] }
-
-[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder"] }
-
-[target.'cfg(target_os = "android")'.dependencies]
-android-activity = "0.6"
-jni = { version = "0.22", default-features = false }
-log.workspace = true
+m3u8-rs = "6"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+url = "2"
+wmp-media = { workspace = true, optional = true }
 
 [lints]
 workspace = true

@@ -9,7 +9,8 @@ use wgpu::{
 };
 use witty_page::{Space, parse, still};
 use witty_paint::{
-    Gpu, Hdr, Marks, Pictures, Pixels, Pixmap, Planes, Primaries, Text, Transfer, Video, View, Views, render,
+    Fit, Gpu, Hdr, Marks, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Text, Transfer, Video, View, Views,
+    render,
 };
 use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
@@ -138,6 +139,56 @@ fn the_gpu_draws_what_memory_draws() {
     assert!(apart < CLOSE, "they are {apart:.2} apart");
 }
 
+/// A frame sits in its place as it is asked: all of it with bars, one eye of a side by side picture, filled, zoomed.
+#[test]
+fn the_film_sits_as_it_is_asked() {
+    // Left half red, right half blue: a side by side picture of 200 by 100.
+    let (width, height) = (200usize, 100usize);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|at| if at % width < width / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })
+        .collect();
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    // A square place: a wide picture has bars above and below.
+    scene.push("video", Rect::new(0.0, 0.0, 400.0, 400.0), None, Paint::Video);
+    let mut text = Text::default();
+    let draw = |placement: Placement, text: &mut Text| {
+        let video = Video {
+            width: width as u32,
+            height: height as u32,
+            pixels: Pixels::Rgba(&pixels),
+            hdr: None,
+            full_range: false,
+            serial: 1,
+            placement,
+        };
+        render(&scene, 1.0, Marks::default(), text, &Pictures::default(), Some(video), &Views::default())
+    };
+    let at = |memory: &Pixmap, x: usize, y: usize| {
+        let pixel = memory.data()[y * usize::from(memory.width()) + x];
+        (pixel.r, pixel.b, pixel.a)
+    };
+    // All of it: 400 by 200 in the middle, nothing above.
+    let whole = draw(Placement::default(), &mut text);
+    assert_eq!(at(&whole, 200, 50).2, 0);
+    assert_eq!(at(&whole, 50, 200), (255, 0, 255));
+    assert_eq!(at(&whole, 350, 200), (0, 255, 255));
+    // One eye, in the shape of the whole frame: red only, the same size.
+    let eye = Placement { source: [0.0, 0.0, 0.5, 1.0], shape: Some(2.0), ..Placement::default() };
+    let eye = draw(eye, &mut text);
+    assert_eq!(at(&eye, 350, 200), (255, 0, 255));
+    assert_eq!(at(&eye, 200, 50).2, 0);
+    // Filling the place: no bars.
+    let fill = draw(Placement { fit: Fit::Cover, ..Placement::default() }, &mut text);
+    assert_eq!(at(&fill, 200, 10).2, 255);
+    // Zoomed twice: the middle of the picture fills the width, cut to the place.
+    let zoom = draw(Placement { zoom: 2.0, ..Placement::default() }, &mut text);
+    assert_eq!(at(&zoom, 10, 200), (255, 0, 255));
+    assert_eq!(at(&zoom, 200, 5).2, 255);
+    // Beside the place, nothing: the picture is cut to it.
+    let wider = 400 + 20;
+    assert_eq!(at(&zoom, wider, 200).2, 0);
+}
+
 /// A frame from a film goes where the scene has its video, the same with the GPU as without, and again when it changes.
 #[test]
 fn the_film_is_drawn_where_the_scene_says() {
@@ -158,6 +209,7 @@ fn the_film_is_drawn_where_the_scene_says() {
         hdr: None,
         full_range: false,
         serial: 1,
+        placement: Placement::default(),
     };
     let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
     let at = |x: usize, y: usize| memory.data()[y * usize::from(memory.width()) + x];
@@ -215,7 +267,15 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
         ("rgba pq", Pixels::Rgba(&rgba), pq, false),
     ];
     for (name, pixels, hdr, full_range) in cases {
-        let video = Video { width: width as u32, height: height as u32, pixels, hdr, full_range, serial: 1 };
+        let video = Video {
+            width: width as u32,
+            height: height as u32,
+            pixels,
+            hdr,
+            full_range,
+            serial: 1,
+            placement: Placement::default(),
+        };
         let memory =
             render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
         // Not a flat colour, or the comparison says nothing.

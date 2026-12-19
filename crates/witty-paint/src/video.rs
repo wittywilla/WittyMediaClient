@@ -14,6 +14,63 @@ pub struct Video<'a> {
     pub full_range: bool,
     /// Changes whenever the picture does. The GPU only takes the pixels again when it has.
     pub serial: u64,
+    /// How it sits where the scene has its video.
+    pub placement: Placement,
+}
+
+/// How a frame sits in the place the scene gives its video: which part of it, in what shape, how big.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    /// The part of the frame that is shown, in parts of its width and height: x, y, width and height. One eye of a 3D
+    /// picture is half of it.
+    pub source: [f32; 4],
+    /// The shape it is shown in, width over height. `None` is the shape of the pixels shown.
+    pub shape: Option<f32>,
+    pub fit: Fit,
+    /// How much bigger than the fit makes it: 1 is none.
+    pub zoom: f32,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self { source: [0.0, 0.0, 1.0, 1.0], shape: None, fit: Fit::Contain, zoom: 1.0 }
+    }
+}
+
+/// How the shape of the picture meets the shape of its place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Fit {
+    /// All of it, with bars where it doesn't reach.
+    #[default]
+    Contain,
+    /// All of the place, and the edges of the picture cut off.
+    Cover,
+    /// All of the place, and the picture pulled to its shape.
+    Stretch,
+}
+
+impl Placement {
+    /// Where the part shown goes in `area` (`x`, `y`, width and height, in points), for a frame of this many pixels.
+    pub fn place(&self, area: [f32; 4], width: u32, height: u32) -> [f32; 4] {
+        let [x, y, w, h] = area;
+        let [_, _, part_w, part_h] = self.source.map(|part| part.clamp(0.0, 1.0));
+        let pixels = (width as f32 * part_w, height as f32 * part_h);
+        let shape = self.shape.filter(|shape| shape.is_finite() && *shape > 0.0).unwrap_or(if pixels.1 > 0.0 {
+            pixels.0 / pixels.1
+        } else {
+            1.0
+        });
+        let (mut out_w, mut out_h) = match self.fit {
+            Fit::Stretch => (w, h),
+            Fit::Contain if w / h > shape => (h * shape, h),
+            Fit::Contain => (w, w / shape),
+            Fit::Cover if w / h > shape => (w, w / shape),
+            Fit::Cover => (h * shape, h),
+        };
+        let zoom = if self.zoom.is_finite() && self.zoom > 0.0 { self.zoom } else { 1.0 };
+        (out_w, out_h) = (out_w * zoom, out_h * zoom);
+        [x + (w - out_w) / 2.0, y + (h - out_h) / 2.0, out_w, out_h]
+    }
 }
 
 /// How a frame's bytes are laid out.
@@ -224,7 +281,7 @@ mod tests {
     }
 
     fn video<'a>(pixels: Pixels<'a>, hdr: Option<Hdr>, full_range: bool) -> Video<'a> {
-        Video { width: 2, height: 2, pixels, hdr, full_range, serial: 1 }
+        Video { width: 2, height: 2, pixels, hdr, full_range, serial: 1, placement: Placement::default() }
     }
 
     const PQ: Option<Hdr> = Some(Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: None });

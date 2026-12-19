@@ -712,6 +712,73 @@ pub struct Playing<'a> {
     pub next: Option<NextCard<'a>>,
     /// What the video controls put over the picture: skipping, what the filters did, the remote, marks on the bar.
     pub view: View<'a>,
+    /// The subtitles' words now, and how the viewer likes them to look.
+    pub captions: Captions<'a>,
+}
+
+/// Subtitles, drawn by the client over the picture the same way on every platform.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Captions<'a> {
+    pub words: &'a [String],
+    pub look: crate::engine::SubtitleLook,
+}
+
+/// The subtitles' words at the bottom of the picture, above the controls when they show.
+fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captions<'_>, controls: bool) {
+    use crate::engine::{SubtitleColor, SubtitleSize, SubtitleStyle};
+    if captions.words.is_empty() {
+        return;
+    }
+    let (width, height) = viewport.size;
+    let text = captions.words.join("\n");
+    let lines = text.lines().count().clamp(1, 6);
+    let scale = match captions.look.size {
+        SubtitleSize::Small => 1.1,
+        SubtitleSize::Normal => 1.4,
+        SubtitleSize::Large => 1.8,
+        SubtitleSize::Huge => 2.3,
+    };
+    let color = match captions.look.color {
+        SubtitleColor::White => WHITE,
+        SubtitleColor::Yellow => Rgba([255, 230, 80, 255]),
+        SubtitleColor::Cyan => Rgba([110, 230, 255, 255]),
+        SubtitleColor::Green => Rgba([120, 235, 120, 255]),
+    };
+    let points = size * scale;
+    let high = points * 1.35 * lines as f32;
+    let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
+    let x = (width - wide) / 2.0;
+    let bottom = height - viewport.insets.bottom - if controls { size * 13.0 } else { size * 3.0 };
+    let rect = Rect::new(x, bottom - high, wide, high);
+    let style = TextStyle::new(points, color).bold().centered().lines(lines);
+    let dark = TextStyle { color: black(230), ..style };
+    match captions.look.style {
+        SubtitleStyle::Plain => {}
+        SubtitleStyle::Box => {
+            let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 0.4, border: None };
+            let pad = size * 0.6;
+            scene.push(
+                "captions/box",
+                Rect::new(x - pad, rect.y - pad, wide + pad * 2.0, high + pad * 2.0),
+                None,
+                paint,
+            );
+        }
+        SubtitleStyle::Shadow => {
+            let off = (points / 14.0).max(1.0);
+            let paint = Paint::Text { text: text.clone(), style: dark };
+            scene.push("captions/shadow", Rect::new(x + off, rect.y + off, wide, high), None, paint);
+        }
+        SubtitleStyle::Outline => {
+            let off = (points / 18.0).max(1.0);
+            for (at, (dx, dy)) in [(-off, 0.0), (off, 0.0), (0.0, -off), (0.0, off)].into_iter().enumerate() {
+                let paint = Paint::Text { text: text.clone(), style: dark };
+                scene.push(&format!("captions/outline{at}"), Rect::new(x + dx, rect.y + dy, wide, high), None, paint);
+            }
+        }
+    }
+    let node = scene.push("captions", rect, None, Paint::Text { text: text.clone(), style });
+    node.access = Some(Access::new(Role::Text, &text));
 }
 
 pub fn clock(seconds: f64) -> String {
@@ -845,6 +912,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     }
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
+    if !playing.music {
+        captions(&mut scene, viewport, size, &playing.captions, playing.controls);
+    }
     if let Some(card) = &playing.next {
         next_card(&mut scene, viewport, theme, size, card);
     }
