@@ -2818,7 +2818,8 @@ impl App for Client {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let now = now();
-                let logos: Vec<Option<String>> = self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
+                let logos: Vec<Option<String>> =
+                    self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
                     line: Book::reached(saved, now),

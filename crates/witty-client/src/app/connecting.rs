@@ -180,25 +180,56 @@ pub(super) fn logo_peek(artwork: &Artwork, server: &str) -> Option<String> {
 /// What came back to the screen from a thing that took time.
 pub(super) enum Arrived {
     /// A server said what it is, or why it can't be used.
-    Probed { api: Api, seen: Result<Seen, Trouble>, next: Next },
+    Probed {
+        api: Api,
+        seen: Result<Seen, Trouble>,
+        next: Next,
+    },
     /// The server was challenged for its key, or the challenge wasn't an option.
-    Identified { api: Api, seen: Seen, offered: Result<Option<Offered>, String>, next: Next },
+    Identified {
+        api: Api,
+        seen: Seen,
+        offered: Result<Option<Offered>, String>,
+        next: Next,
+    },
     /// What was found about the server of a kept sign-in before its token is sent.
-    Verified { kept: Kept, outcome: Outcome },
-    Redeemed { api: Api, result: Redeemed },
-    Found { code: String, result: Result<PairingRequest, String> },
-    Answered { approved: bool, result: Answered },
+    Verified {
+        kept: Kept,
+        outcome: Outcome,
+    },
+    Redeemed {
+        api: Api,
+        result: Redeemed,
+    },
+    Found {
+        code: String,
+        result: Result<PairingRequest, String>,
+    },
+    Answered {
+        approved: bool,
+        result: Answered,
+    },
     /// A server of the list answered, or didn't.
-    Listed { server: String, trouble: Option<Trouble> },
+    Listed {
+        server: String,
+        trouble: Option<Trouble>,
+    },
     /// A server's kept logo was read, or fetched and kept.
-    Logo { server: String, picture: Option<Arc<Pixmap>> },
+    Logo {
+        server: String,
+        picture: Option<Arc<Pixmap>>,
+    },
 }
 
 /// What looking at the server of a kept sign-in found.
 pub(super) enum Outcome {
     /// Nothing to be wary of; a server not seen before is trusted as it is, which it was by being signed in to.
     Fine(Option<(Seen, Offered)>),
-    Changed { seen: Seen, offered: Offered, was: Pin },
+    Changed {
+        seen: Seen,
+        offered: Offered,
+        was: Pin,
+    },
     /// It isn't to be sent anything.
     Refused(String),
 }
@@ -208,7 +239,14 @@ impl Client {
 
     /// Starts connecting to a server: asks what it is, checks it is the one remembered, then does `next`.
     pub(super) fn reach(&mut self, server: String, next: Next) {
-        let shown = Shown { server: server.clone(), kind: Kind::Steps(Stage::Reaching), next: next.clone(), backoff: Backoff::default(), due: None, busy: true };
+        let shown = Shown {
+            server: server.clone(),
+            kind: Kind::Steps(Stage::Reaching),
+            next: next.clone(),
+            backoff: Backoff::default(),
+            due: None,
+            busy: true,
+        };
         self.screen = Screen::Status(Box::new(shown));
         self.probe(server, next);
     }
@@ -392,7 +430,7 @@ impl Client {
     }
 
     fn redeemed(&mut self, api: Api, result: Redeemed, ask: &mut Ask) {
-        let Screen::Status(_) | Screen::Enter(_) = &self.screen else { return };
+        let (Screen::Status(_) | Screen::Enter(_)) = &self.screen else { return };
         let words = match result {
             Redeemed::SignedIn => return self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask),
             Redeemed::Wrong => "That isn't a code the server knows. Check the digits, and try again.".to_owned(),
@@ -402,7 +440,12 @@ impl Client {
             Redeemed::Said(words) => words,
         };
         let server = api.server().to_owned();
-        self.screen = Screen::Enter(Box::new(Entering { pad: Pad::default(), server: Some(server), problem: Some(words), busy: false }));
+        self.screen = Screen::Enter(Box::new(Entering {
+            pad: Pad::default(),
+            server: Some(server),
+            problem: Some(words),
+            busy: false,
+        }));
     }
 
     // ---- trusting a server ------------------------------------------------------------------------------------
@@ -430,7 +473,9 @@ impl Client {
         if let Some(folder) = &self.folder {
             self.connect.trusted.save(folder);
         }
-        if let Some(saved) = self.book.list().iter().find(|saved| saved.url == url || (!id.is_empty() && saved.id == id)).cloned() {
+        if let Some(saved) =
+            self.book.list().iter().find(|saved| saved.url == url || (!id.is_empty() && saved.id == id)).cloned()
+        {
             self.forget_server(&saved);
         }
         self.choose_server();
@@ -449,7 +494,8 @@ impl Client {
     fn open_enter(&mut self, problem: Option<String>) {
         self.stop_camera();
         let server = self.code_target();
-        let problem = problem.or_else(|| server.is_none().then(|| "Type the server's address first, then enter the code.".to_owned()));
+        let problem = problem
+            .or_else(|| server.is_none().then(|| "Type the server's address first, then enter the code.".to_owned()));
         self.screen = Screen::Enter(Box::new(Entering { pad: Pad::default(), server, problem, busy: false }));
     }
 
@@ -518,7 +564,13 @@ impl Client {
         }
         self.stop_camera();
         let has = code.is_some();
-        self.screen = Screen::Approve(Box::new(Approving { code: code.unwrap_or_default(), found: None, done: None, problem: None, busy: false }));
+        self.screen = Screen::Approve(Box::new(Approving {
+            code: code.unwrap_or_default(),
+            found: None,
+            done: None,
+            problem: None,
+            busy: false,
+        }));
         if has {
             self.find_device();
         }
@@ -652,13 +704,21 @@ impl Client {
         if let Some(api) = &self.api {
             if link.server.as_deref().is_some_and(|server| server != api.server()) {
                 let words = "That code is for another server than the one you are signed in to.".to_owned();
-                self.screen = Screen::Approve(Box::new(Approving { code: String::new(), found: None, done: None, problem: Some(words), busy: false }));
+                self.screen = Screen::Approve(Box::new(Approving {
+                    code: String::new(),
+                    found: None,
+                    done: None,
+                    problem: Some(words),
+                    busy: false,
+                }));
                 return;
             }
             return self.open_approve(Some(link.code));
         }
         let Some(server) = link.server.clone().or_else(|| self.code_target()) else {
-            return self.open_enter(Some("That code doesn't say which server it is for. Type the server's address first.".into()));
+            return self.open_enter(Some(
+                "That code doesn't say which server it is for. Type the server's address first.".into(),
+            ));
         };
         self.address.clone_from(&server);
         self.reach(server, Next::Redeem(link.code));
@@ -917,7 +977,9 @@ impl Client {
             _ => None,
         };
         let lost = matches!(self.screen, Screen::Servers(_))
-            .then(|| self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min())
+            .then(|| {
+                self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min()
+            })
             .flatten();
         status.into_iter().chain(lost).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
     }

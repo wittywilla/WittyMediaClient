@@ -74,7 +74,9 @@ impl Trusted {
 
     /// Looks at a server that said who it is, against what is remembered.
     pub fn check(&self, id: &str, offered: Option<&Offered>) -> Verdict {
-        let Some(offered) = offered.filter(|offered| !offered.fingerprint.is_empty()) else { return Verdict::Unchecked };
+        let Some(offered) = offered.filter(|offered| !offered.fingerprint.is_empty()) else {
+            return Verdict::Unchecked;
+        };
         match self.pins.get(id) {
             None => Verdict::New,
             Some(pin) if same(pin, offered) => Verdict::Same,

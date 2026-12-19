@@ -54,7 +54,9 @@ pub enum Trouble {
     /// A WittyMediaServer that speaks a newer contract than this app does.
     AppTooOld,
     /// Nobody has made the first account: it's finished in a browser.
-    SetupNeeded { name: String },
+    SetupNeeded {
+        name: String,
+    },
     /// The server is up, and starting or updating: it will be a moment.
     Updating,
     /// The server updated, and an administrator has to finish what the update asks before anyone signs in.
@@ -120,7 +122,10 @@ impl Trouble {
 
     /// Whether asking again by itself may help: the server may only be on its way.
     pub fn is_temporary(&self) -> bool {
-        matches!(self, Self::Offline | Self::Unreachable | Self::Updating | Self::UpdateWaiting | Self::SetupNeeded { .. })
+        matches!(
+            self,
+            Self::Offline | Self::Unreachable | Self::Updating | Self::UpdateWaiting | Self::SetupNeeded { .. }
+        )
     }
 }
 
@@ -258,7 +263,10 @@ mod tests {
     #[test]
     fn a_server_that_is_ready_says_what_it_is() {
         let seen = judge(200, &info("2.0.0", false)).unwrap();
-        assert_eq!((seen.id.as_str(), seen.name.as_str(), seen.fingerprint.as_deref()), ("abc", "Den", Some("ABCD-EF01-2345")));
+        assert_eq!(
+            (seen.id.as_str(), seen.name.as_str(), seen.fingerprint.as_deref()),
+            ("abc", "Den", Some("ABCD-EF01-2345"))
+        );
         assert_eq!(seen.version.as_deref(), Some("0.10.0"));
     }
 
@@ -299,7 +307,8 @@ mod tests {
         assert_eq!(certificate(&CertificateError::NotValidYet), Certificate::NotYet);
         let error = ureq::Error::Rustls(rustls::Error::InvalidCertificate(CertificateError::UnknownIssuer));
         assert_eq!(unanswered(&error), Trouble::Certificate(Certificate::Unknown));
-        let wrapped = ureq::Error::Io(std::io::Error::other(rustls::Error::InvalidCertificate(CertificateError::Expired)));
+        let wrapped =
+            ureq::Error::Io(std::io::Error::other(rustls::Error::InvalidCertificate(CertificateError::Expired)));
         assert_eq!(unanswered(&wrapped), Trouble::Certificate(Certificate::Expired));
         let broken = ureq::Error::Rustls(rustls::Error::General("no".into()));
         assert_eq!(unanswered(&broken), Trouble::Certificate(Certificate::Handshake));

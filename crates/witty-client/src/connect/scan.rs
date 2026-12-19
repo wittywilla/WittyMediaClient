@@ -28,7 +28,8 @@ const LONGEST: usize = 512;
 /// A code that was typed or pasted, as the server knows it: letters and digits, in capitals, with spaces and dashes
 /// taken out. `None` when nothing is left, or what is left is too long to be one.
 pub fn tidy(typed: &str) -> Option<String> {
-    let code: String = typed.chars().filter(|char| char.is_ascii_alphanumeric()).map(|char| char.to_ascii_uppercase()).collect();
+    let code: String =
+        typed.chars().filter(|char| char.is_ascii_alphanumeric()).map(|char| char.to_ascii_uppercase()).collect();
     (!code.is_empty() && code.len() <= 16).then_some(code)
 }
 
@@ -149,14 +150,20 @@ mod tests {
         );
         let with_id = "wms://pair?v=1&s=abc&u=http%3A%2F%2F10.0.0.5%3A9797&c=k7mp-2q&k=sealed";
         let link = parse(with_id).unwrap();
-        assert_eq!((link.id.as_deref(), link.code.as_str(), link.check.as_deref()), (Some("abc"), "K7MP2Q", Some("sealed")));
+        assert_eq!(
+            (link.id.as_deref(), link.code.as_str(), link.check.as_deref()),
+            (Some("abc"), "K7MP2Q", Some("sealed"))
+        );
     }
 
     #[test]
     fn the_approval_pages_address_says_the_same() {
         let link = parse("http://192.168.1.20:9797/pair?code=k7mp2q").unwrap();
         assert_eq!((link.server.as_deref(), link.code.as_str()), (Some("http://192.168.1.20:9797"), "K7MP2Q"));
-        assert_eq!(parse("https://example.com/pair?code=k7mp2q").unwrap().server.as_deref(), Some("https://example.com"));
+        assert_eq!(
+            parse("https://example.com/pair?code=k7mp2q").unwrap().server.as_deref(),
+            Some("https://example.com")
+        );
     }
 
     #[test]

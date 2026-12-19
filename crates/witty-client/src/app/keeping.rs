@@ -6,7 +6,6 @@ use witty_client_api::types::{Playback, PlaybackKind, PlaybackMethod};
 
 use super::*;
 
-
 impl Client {
     /// Opens the list of what is kept.
     pub(super) fn open_downloads(&mut self) {

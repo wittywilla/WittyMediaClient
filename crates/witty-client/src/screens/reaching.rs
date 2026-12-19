@@ -4,9 +4,7 @@
 
 use std::sync::OnceLock;
 
-use witty_scene::{
-    Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
-};
+use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
 use super::{CANCEL, CHANGE_SERVER, Entry, Field, Form, RETRY, base, column, entry, numbered};
@@ -49,7 +47,8 @@ fn mark(form: &mut Form<'_>, theme: &Theme, brand: &Brand<'_>) {
     match brand.logo {
         Some(url) => {
             let paint = Paint::Image { url: url.to_owned(), fill: false, radius: side * 0.22, placeholder: theme.card };
-            form.scene.push("mark", rect, None, paint).access = Some(Access::new(Role::Image, format!("{} logo", brand.name)));
+            form.scene.push("mark", rect, None, paint).access =
+                Some(Access::new(Role::Image, format!("{} logo", brand.name)));
         }
         None => {
             let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.22, border: None };
@@ -71,7 +70,13 @@ fn start(viewport: &Viewport, size: f32, fraction: f32) -> f32 {
     (viewport.size.1 * fraction).max(viewport.insets.top + size)
 }
 
-fn form<'a>(viewport: &Viewport, theme: &Theme, text: &'a mut dyn TextMeasure, name: &'static str, wide: f32) -> Form<'a> {
+fn form<'a>(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &'a mut dyn TextMeasure,
+    name: &'static str,
+    wide: f32,
+) -> Form<'a> {
     let size = base(viewport);
     let (x, width) = column(viewport, size * wide);
     let mut form = Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -115,7 +120,10 @@ pub struct Status<'a> {
 
 pub enum What<'a> {
     /// The steps of connecting, and which is being done. `last` is what the last step is called.
-    Steps { stage: Stage, last: &'a str },
+    Steps {
+        stage: Stage,
+        last: &'a str,
+    },
     Trouble(Trouble<'a>),
 }
 
@@ -231,7 +239,8 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     };
     paragraph(&mut form, theme, "intro", &intro);
     let style = TextStyle::new(size * 1.7, theme.text).bold().centered();
-    let spoken: String = view.fingerprint.chars().map(|c| if c == '-' { ", ".to_owned() } else { format!("{c} ") }).collect();
+    let spoken: String =
+        view.fingerprint.chars().map(|c| if c == '-' { ", ".to_owned() } else { format!("{c} ") }).collect();
     form.line("fingerprint", view.fingerprint, style, Role::Text);
     if let Some(node) = form.scene.nodes.last_mut() {
         node.access = Some(Access::new(Role::Text, format!("Fingerprint: {spoken}")));
@@ -242,8 +251,10 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.line("was", &format!("It was {was}"), style, Role::Text);
         form.y += size * 0.9;
     }
-    let (yes, back) = if changed { ("This is my server, trust it", "Don't connect") } else { ("Trust this server", "Don't connect") };
-    let mut list = vec![(TRUST, if view.busy { "Working…" } else { yes }, !changed, !view.busy), (CANCEL, back, changed, true)];
+    let (yes, back) =
+        if changed { ("This is my server, trust it", "Don't connect") } else { ("Trust this server", "Don't connect") };
+    let mut list =
+        vec![(TRUST, if view.busy { "Working…" } else { yes }, !changed, !view.busy), (CANCEL, back, changed, true)];
     if changed {
         list.push((FORGET, "Remove this server from this device", false, !view.busy));
     }
@@ -269,7 +280,8 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let size = form.size;
     form.y = start(viewport, size, 0.04);
     heading(&mut form, theme, "Enter the code");
-    let intro = format!("Type the {DIGITS} digits the server or the other device shows. It is tried at {}.", view.whereto);
+    let intro =
+        format!("Type the {DIGITS} digits the server or the other device shows. It is tried at {}.", view.whereto);
     paragraph(&mut form, theme, "intro", &intro);
     // The boxes are one field, so that a keyboard, a paste and a screen reader's typing all reach them.
     let across = (form.width / DIGITS as f32).min(size * 3.2);
@@ -278,7 +290,12 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let row_w = across * DIGITS as f32 - gap;
     let left = form.x + (form.width - row_w) / 2.0;
     let field = Rect::new(left - gap, form.y - gap, row_w + gap * 2.0, box_w * 1.3 + gap * 2.0);
-    let node = form.scene.push(BOXES, field, None, Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: gap * 2.0, border: None });
+    let node = form.scene.push(
+        BOXES,
+        field,
+        None,
+        Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: gap * 2.0, border: None },
+    );
     node.focus = Some(Focus { order: 1, group: None });
     node.action = Some(Action::App(BOXES));
     node.access = Some(Access::new(Role::TextField, "Code").value(view.spoken));
@@ -319,7 +336,8 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
             node.action = works.then_some(Action::App(name));
             node.access = Some(Access::new(Role::Button, label.as_str()));
             let words = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
-            let style = TextStyle::new(if digit.is_some() { size * 1.3 } else { size * 0.9 }, theme.text).bold().centered();
+            let style =
+                TextStyle::new(if digit.is_some() { size * 1.3 } else { size * 0.9 }, theme.text).bold().centered();
             form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
         }
     }
@@ -351,8 +369,11 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
         Approving::Code { value } => {
             let fields = [Field { key: APPROVE_CODE, label: "The code it shows", value, secret: false }];
             let words = if view.busy { "Looking…" } else { "Find the device" };
-            let buttons =
-                [(APPROVE_FIND, words, true, !view.busy), (SCAN, "Scan its QR code", false, !view.busy), (CANCEL, "Cancel", false, true)];
+            let buttons = [
+                (APPROVE_FIND, words, true, !view.busy),
+                (SCAN, "Scan its QR code", false, !view.busy),
+                (CANCEL, "Cancel", false, true),
+            ];
             let page = Entry {
                 scene: "Approve",
                 title: "Sign in another device",
@@ -373,7 +394,11 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             paragraph(&mut form, theme, "careful", warn);
             problem(&mut form, theme, view.problem);
             let words = if view.busy { "Working…" } else { "Sign it in" };
-            buttons(&mut form, theme, &[(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)]);
+            buttons(
+                &mut form,
+                theme,
+                &[(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)],
+            );
             let _ = size;
             form.scene.default_focus = Some(NodeId::of(APPROVE_NO));
             form.scene
@@ -414,7 +439,8 @@ pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     match view.preview {
         Some(url) => {
             let paint = Paint::Image { url: url.to_owned(), fill: true, radius: size, placeholder: theme.card };
-            form.scene.push("preview", frame, None, paint).access = Some(Access::new(Role::Image, "What the camera sees"));
+            form.scene.push("preview", frame, None, paint).access =
+                Some(Access::new(Role::Image, "What the camera sees"));
         }
         None => {
             let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };

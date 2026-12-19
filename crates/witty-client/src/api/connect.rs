@@ -187,7 +187,12 @@ impl Api {
             200 => {
                 let tag = answer.headers().get("ETag").and_then(|tag| tag.to_str().ok()).unwrap_or_default().to_owned();
                 let mut bytes = Vec::new();
-                answer.body_mut().as_reader().take(LARGEST).read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+                answer
+                    .body_mut()
+                    .as_reader()
+                    .take(LARGEST)
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| error.to_string())?;
                 Ok(Logo::New(bytes, tag))
             }
             other => Err(format!("The server's logo answered {other}.")),

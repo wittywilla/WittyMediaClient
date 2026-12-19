@@ -2607,14 +2607,19 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let mark = Rect::new(rect.x + size, rect.y + (rect.h - side) / 2.0, side, side);
                 match &card.logo {
                     Some(url) => {
-                        let paint =
-                            Paint::Image { url: url.clone(), fill: false, radius: side * 0.2, placeholder: theme.border };
+                        let paint = Paint::Image {
+                            url: url.clone(),
+                            fill: false,
+                            radius: side * 0.2,
+                            placeholder: theme.border,
+                        };
                         scene.push(&format!("{key}/mark"), mark, scroller, paint);
                     }
                     None => {
                         let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.2, border: None };
                         scene.push(&format!("{key}/mark"), mark, scroller, paint);
-                        let initial = card.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
+                        let initial =
+                            card.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
                         let letter = Rect::new(mark.x, mark.y + side * 0.2, side, side * 0.6);
                         let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
                         let paint = Paint::Text { text: initial.unwrap_or_default(), style };
