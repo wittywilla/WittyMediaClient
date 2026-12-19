@@ -104,6 +104,9 @@ struct Answer {
     kind: String,
 }
 
+/// How many pictures' addresses are asked for at the same time.
+const IMAGES_AT_ONCE: usize = 8;
+
 fn problem(failed: Failed) -> Problem {
     let status = u16::try_from(failed.status).ok().filter(|status| *status >= 400).unwrap_or(502);
     let code = if failed.code.is_empty() { "WM5001".to_owned() } else { failed.code };
@@ -265,6 +268,47 @@ impl Api {
                 }
                 self.signed(module, view, &body, false)
             }
+            "images" => {
+                // The contract signs one picture a call; a screenful of a grid is signed a few at a time, and the
+                // answer keeps the order. One item's error is its own entry and doesn't fail the rest.
+                let items: Vec<&str> = params
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect();
+                let picture = params.get("kind").and_then(Value::as_str).unwrap_or("poster");
+                let width = params.get("width").cloned();
+                let one = |item: &str| {
+                    let mut body = serde_json::json!({"kind": "image", "item": item, "picture": picture});
+                    if let Some(width) = &width {
+                        body["width"] = width.clone();
+                    }
+                    match self.signed(module, view, &body, false) {
+                        Ok(Reply::Json(mut done)) => {
+                            done["item"] = Value::from(item);
+                            done
+                        }
+                        Ok(Reply::Bytes { .. }) => unreachable!("a signed address is JSON"),
+                        Err(failed) => serde_json::json!({"item": item,
+                            "error": {"code": failed.code, "message": failed.detail.unwrap_or(failed.title)}}),
+                    }
+                };
+                let mut images = vec![Value::Null; items.len()];
+                let beside = items.len().div_ceil(IMAGES_AT_ONCE).max(1);
+                std::thread::scope(|scope| {
+                    for (part, out) in items.chunks(beside).zip(images.chunks_mut(beside)) {
+                        let one = &one;
+                        scope.spawn(move || {
+                            for (item, slot) in part.iter().zip(out.iter_mut()) {
+                                *slot = one(item);
+                            }
+                        });
+                    }
+                });
+                Ok(Reply::Json(serde_json::json!({"images": images})))
+            }
             "storage.get" => {
                 match self
                     .exchange_raw(Request::get(route(&format!("/storage/{}", encode_part(text("key"))))), Bytes::new())
@@ -399,6 +443,30 @@ mod tests {
         let page = api.view_file(MODULE, "shelf", "index.html").unwrap();
         assert!(String::from_utf8(page).unwrap().contains("app.js"));
         assert_eq!(api.view_file(MODULE, "shelf", "missing.js").unwrap_err().status, 404);
+    }
+
+    #[test]
+    fn two_hundred_pictures_come_back_in_order_and_a_bad_one_is_its_own_error() {
+        let mock = Mock::start("127.0.0.1:0", None).unwrap();
+        let api = api(&mock);
+        let info = api.module_view(MODULE, "shelf").unwrap();
+        let items: Vec<String> =
+            (0..200).map(|number| if number == 77 { "missing-1".into() } else { format!("p{number}") }).collect();
+        let answer = json_of(ask(&api, &info, "images", json!({"items": items, "kind": "thumbnail", "width": 200})));
+        let images = answer["images"].as_array().unwrap();
+        assert_eq!(images.len(), 200);
+        for (number, entry) in images.iter().enumerate() {
+            assert_eq!(entry["item"], items[number], "in the order asked");
+            if number == 77 {
+                assert!(entry["url"].is_null() && entry["error"]["code"].is_string(), "{entry}");
+            } else {
+                let url = entry["url"].as_str().unwrap();
+                assert!(
+                    url.starts_with("http://127.0.0.1:") && url.contains(&format!("/pictures/p{number}?")),
+                    "{url}"
+                );
+            }
+        }
     }
 
     #[test]

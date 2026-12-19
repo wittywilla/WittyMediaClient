@@ -208,7 +208,15 @@ fn views(mut request: Request, rest: &str, state: &State) {
                 say(request, 200, &json!({"url": format!("{BASE}live?sig=hour"), "expiresAt": "2026-01-01T01:00:00Z"}))
             }
             "image" => {
-                say(request, 200, &json!({"url": "/api/v2/pictures/p1?sig=hour", "expiresAt": "2026-01-01T01:00:00Z"}))
+                let item = sent["item"].as_str().unwrap_or("p1");
+                if item.starts_with("missing") {
+                    return refuse(request, 404, "No such item.");
+                }
+                say(
+                    request,
+                    200,
+                    &json!({"url": format!("/api/v2/pictures/{item}?sig=hour"), "expiresAt": "2026-01-01T01:00:00Z"}),
+                )
             }
             "files" => {
                 say(request, 200, &json!({"url": format!("{BASE}views/{view}/"), "expiresAt": "2026-01-01T01:00:00Z"}))

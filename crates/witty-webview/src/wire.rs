@@ -38,6 +38,7 @@ pub const METHODS: &[&str] = &[
     "theme",
     "resize",
     "image",
+    "images",
     "pickImage",
     "close",
     "save",
@@ -385,6 +386,25 @@ fn check(method: &str, params: &Map<String, Value>) -> Check {
             }
             params.get("width").map_or(Ok(()), |width| integer(width, "width", 1, 4096))
         }
+        "images" => {
+            only(params, &["items", "kind", "width"])?;
+            let Some(Value::Array(items)) = params.get("items") else { return Err("items is a list of items.".into()) };
+            if items.is_empty() || items.len() > 200 {
+                return Err("items holds 1 to 200 items.".into());
+            }
+            let mut seen = std::collections::HashSet::new();
+            for item in items {
+                match item.as_str() {
+                    Some(item) if (1..=200).contains(&item.chars().count()) && seen.insert(item) => {}
+                    _ => return Err("items are different texts of 1 to 200 characters.".into()),
+                }
+            }
+            match params.get("kind").map(Value::as_str) {
+                None | Some(Some("poster" | "backdrop" | "logo" | "thumbnail")) => {}
+                _ => return Err("kind is poster, backdrop, logo or thumbnail.".into()),
+            }
+            params.get("width").map_or(Ok(()), |width| integer(width, "width", 1, 4096))
+        }
         "pickImage" => {
             only(params, &["kind", "query"])?;
             if params.get("kind").and_then(Value::as_str) != Some("logo") {
@@ -668,6 +688,12 @@ mod tests {
         assert!(fits("image", json!({"item": "7", "kind": "motion"})));
         assert!(!fits("image", json!({"item": "7", "width": 4097})));
         assert!(!fits("image", json!({"item": "7", "kind": "poster2"})));
+        assert!(fits("images", json!({"items": ["1", "2"], "kind": "thumbnail", "width": 200})));
+        assert!(!fits("images", json!({"items": []})));
+        assert!(!fits("images", json!({"items": ["1", "1"]})));
+        assert!(!fits("images", json!({"items": ["1"], "kind": "motion"})));
+        let many: Vec<String> = (0..201).map(|n| n.to_string()).collect();
+        assert!(!fits("images", json!({"items": many})));
         assert!(fits("pickImage", json!({"kind": "logo", "query": "made up"})));
         assert!(!fits("pickImage", json!({"kind": "poster"})));
     }
