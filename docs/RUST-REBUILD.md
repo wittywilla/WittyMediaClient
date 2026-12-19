@@ -992,3 +992,73 @@ Windows, with Linux and FreeBSD in virtual machines.
 - Apple (iOS, tvOS, macOS): `discover/apple.rs` uses the system's own DNS-SD from libSystem through plain C (`DNSServiceBrowse`, then `DNSServiceResolve` and `DNSServiceGetAddrInfo` for each server found), with the sockets of those calls polled on the same single discovery thread together with the packet that wakes it to stop, so nothing runs while nothing is heard. The system says when a server has gone, so nothing times servers out there. It needs only `NSBonjourServices` (`_wittymedia._tcp`) and `NSLocalNetworkUsageDescription`, both in `packaging/ios/Info.plist`, and not the Multicast Networking entitlement that asking the group from our own socket would. Everything else (the list, its look, the validation in `make`, the idle behaviour) is shared; only how answers arrive differs, and the Linux, Windows and Android code (`discover/multicast.rs`) is unchanged. The Apple file is `cfg(target_vendor = "apple")` and was written without a build on this machine: CI's Apple job is its first compile, and it has not run against a real network.
 - Tests: the parsing is unit-tested, and (not on Apple) a journey runs a small announcer on a local port standing in for the group, so no test uses the real network.
 
+
+## Module views
+
+A module's own view (a static web app the module ships) runs in the system's web view. Apple TV has none and says so.
+The code is the crate `witty-webview` (the host and the bridge) and `witty-client`'s `modview.rs`, `app/modules.rs` and
+`api/views.rs`.
+
+**Web view.** [`wry`](https://crates.io/crates/wry) 0.58 (MIT/Apache-2.0) as a child of the app's own window: WKWebView
+on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux and FreeBSD. Not Electron, and the window stays winit's. Why
+`wry` and not our own: three system web views have three sets of rules, and `wry` is what Tauri ships on all of them.
+- Linux works in an X11 window only. `wry` cannot put a child web view in a Wayland window; the client then says the
+  view can't be shown, the same as a television. GTK has to be started (`gtk::init`) and its loop pumped, so while a
+  view is open `due()` asks for a wake every 16 ms; with none open the app is idle as before.
+- Android needs a Kotlin/JNI activity to hold a `WebView`; `wry` has no way in with winit's `NativeActivity`. It gets the
+  same stub as tvOS (`none.rs`): the message, not a view. This is open.
+- The iOS child web view is in `wry`'s `wkwebview` and is compiled on the Mac; nothing here checks it.
+
+**The page and the frame.** The bridge (WittyModule `docs/VIEWS.md`, `schemas/7/view-bridge.json`) wants a view with an
+opaque origin, no token, and a `MessagePort`. So the web view's page is a *shell* (custom protocol `witty-host`) that
+holds one `sandbox="allow-scripts"` frame (no `allow-same-origin`) with the view's own page (custom protocol
+`witty-view`), and offers the frame a `MessageChannel` (`{witty: 7}` with port2, re-offered every 200 ms up to 50 times
+until the view says `hello`). The shell relays between the port and `window.ipc`. Every message to Rust starts with a
+nonce that only the shell knows, so a view can't forge the shell's messages (it can't reach `window.ipc` at all). The
+sign-in never reaches the page: the view's files and every bridge call are made by the app, on its own threads, with
+the sign-in.
+- **Files** are served from Rust memory with `Content-Security-Policy` (`default-src 'none'`; scripts, styles and
+  fonts from the view itself; images from the view, the server's pictures, the manifest's outside hosts, `data:`,
+  `blob:`; sockets to the server only; `frame-ancestors` the shell; no `unsafe-eval`), `nosniff` and `no-store`. A path
+  with `..`, backslash, NUL or a control character is refused, also percent-encoded.
+- **Back keys.** Escape, GoBack, BrowserBack, XF86Back and Alt+Left in the view post to the shell, which tells the app.
+  The app sends the view `back` and waits 1 s; a view that doesn't answer true is left. Remote and keyboard focus go to
+  the web view when it is ready (`focus()`), and the bar over it is the app's own scene with Back, so a screen reader
+  and the focus order still reach it.
+- **Binary**: an `ArrayBuffer` or `Blob` in a call or save is sent as base64 with its length (64 MB cap, as the
+  contract); bytes the server answers are turned back into an `ArrayBuffer` in the shell.
+- **Limits** are the contract's (storage 64 KB and 512 keys, params 4 and 16 KB, close result 64 KB, settings 64 KB, a
+  message 128 MB at most); each is a unit test of `wire.rs` or `session.rs`. At most 16 server calls are in flight for
+  a view; the 17th is answered WM5010.
+- **Theme and colours.** Design tokens from the app's own theme (`modview::look`), dark by the background's luminance;
+  `theme.changed` goes to open views when the look changes (the owner's coloured server name is in the theme, so it
+  stays).
+- **Nothing leaves.** The navigation handler allows only the shell, the view's origin and `about:blank`; new windows,
+  permissions and downloads are refused; developer tools are off. `open-url` is the view's `navigate` and `play`, which
+  the app acts on; an address is never opened by the view.
+- **What the app answers itself**: `cast` (no device picker yet) answers `{cancelled: true}`; `pickImage` answers null;
+  `save` writes to the downloads folder under the name given and never over a file (`name (1).ext`); `storage` is kept
+  in a file per server, person and view in the app folder.
+
+**What the server has to give.** At the pinned revisions the server has none of the 0.10 view host. The client makes
+these narrow calls by hand (`api/views.rs`, over `read`/`exchange_raw`/`fetch`; the shared `witty-client-api` pin is
+not touched), and the mock server answers them. They are a proposal for the server repo to confirm or to replace:
+- `GET /api/v2/modules/{module}/views/{view}` gives `{title, images[], reader, display?, keepsPlaying?}`.
+- `GET /api/v2/modules/{module}/views/{view}/files/{path}` gives a file of the view.
+- `POST /api/v2/modules/{module}/views/{view}/bridge` with `{method, params, item?}` gives `{"result": ...}` or
+  `{"bytes": "<base64>", "type": "image/png"}`, made for the person whose sign-in is on it.
+- `GET /api/v2/items/{item}/reader` gives `{module, view, params: {item, format, reading?, start, key, book}}`, or 404.
+- A page asks for `moduleViews` in its capabilities only where a web view can be had (not on a television).
+
+**Where it opens.** `/view/<module>.<view>?key=value` and `/read/<item>` (a book, in the reader the server names) are
+routes any page's button can use. `/web/<path>` is a page the server draws itself (a game, a web player), loaded with the
+sign-in as a header on the first request only. On a television or a window with no web view the screen says "This can
+only be opened on a phone, tablet or computer. Open it there." (and, for a web page on a television,
+"That can only be played on an iPhone or iPad."). Back asks the view first; the bar's Back does the same.
+
+**Not done.** The view in a slot of an SDUI page (`NativeView`, `witty_page::paint` still drops it) and in the corner
+card (the flag is read, the card is still the frame's empty ground); a native photo viewer with Left/Right for Apple TV;
+Android; Wayland; `cast` and `pickImage` UIs. Each is listed on its PARITY row.
+
+**Checked where.** `witty-webview` compiles and its unit tests run on Linux (WSL); the client's clippy and tests run on
+Linux and Windows. Not checked: Apple targets (macOS, iOS, tvOS), which need the Mac.

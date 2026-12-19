@@ -3076,3 +3076,35 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
     sam.app.wake(&mut Ask::default());
     assert_eq!(gets(&sam), before);
 }
+
+#[test]
+fn a_module_view_says_so_on_a_television() {
+    let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
+    for to in ["/view/madeup.shelf?library=1", "/read/900"] {
+        sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
+        sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+        // Back leaves the message, to the page it came from.
+        sam.app.act(Action::Back, &mut Ask::default());
+        sam.until("Home", |scene| on(scene, "home", "/"));
+    }
+}
+
+#[test]
+fn a_web_page_says_so_where_no_web_view_can_be_had() {
+    // A window with no web view behind it, as these journeys have. A television says it can only be played on a
+    // phone or tablet from Apple; any other window says where it can be opened.
+    let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
+    tv.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
+    tv.until("the message", |scene| drawn(scene, "That can only be played on an iPhone or iPad."));
+
+    let Some(mut desk) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    desk.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
+    desk.until("the message", |scene| drawn(scene, "Open it there"));
+}
+
+#[test]
+fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    sam.app.act(Action::Navigate("/view/madeup.shelf".into()), &mut Ask::default());
+    sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+}

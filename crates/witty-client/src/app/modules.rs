@@ -41,7 +41,7 @@ impl Client {
     /// What can't be shown here is said, with where it can be opened.
     fn not_here(&mut self, played: bool) {
         let tv = self.viewport.as_ref().is_some_and(|viewport| viewport.tv);
-        let words = if played && !tv { modview::NOT_PLAYED_HERE } else { modview::NOT_HERE };
+        let words = if played && tv { modview::NOT_PLAYED_HERE } else { modview::NOT_HERE };
         self.screen = Screen::Message(words.into());
     }
 
