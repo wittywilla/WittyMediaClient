@@ -106,7 +106,7 @@ impl Kept {
             let problem = json!({"title": "Not ready", "status": status, "code": code, "detail": "Not ready."});
             return (*status, problem);
         }
-        let mark = if link.image_mark { json!({"kind": "image"}) } else { mark };
+        let mark = if link.image_mark { json!({"kind": "image", "shown": ""}) } else { mark };
         let mut details = json!({"product": "WittyMediaServer", "name": name, "nameParts": parts, "mark": mark,
             "id": SERVER_ID, "api": link.api, "setupRequired": link.setup});
         if let Some(print) = &link.fingerprint {

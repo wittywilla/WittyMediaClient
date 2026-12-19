@@ -2,6 +2,7 @@
 //! used yet, trusting a server and noticing when it isn't the same one, typing or scanning a code, approving another
 //! device, and taking servers off the list with a way back. They run against the made-up server.
 
+use super::settings_journeys::open_settings;
 use super::*;
 use witty_client::{Camera, CameraEvent, CameraSink, Frame};
 use witty_mock_server::{Challenge, DEVICE_CODE, REDEEM_CODE};
@@ -93,7 +94,9 @@ fn a_server_that_does_not_answer_is_asked_again_with_longer_waits() {
     sam.until("the trouble", |scene| said(scene, "Can't reach the server"));
     let first = sam.app.alarm().expect("a time to ask again");
     sam.press("Try again");
-    sam.until("the trouble again", |scene| said(scene, "Can't reach the server") && words(scene).contains(&"Try again"));
+    sam.until("the trouble again", |scene| {
+        said(scene, "Can't reach the server") && words(scene).contains(&"Try again")
+    });
     let second = sam.app.alarm().expect("a time to ask again");
     assert!(second > first, "each wait is longer than the one before");
 }
@@ -105,7 +108,10 @@ fn a_new_server_with_a_fingerprint_asks_to_be_trusted_once() {
     sam.server().identity(Some(PRINT), 1, Challenge::Signs);
     sam.tries_to_sign_in();
     sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
-    assert!(said(&sam.scene, &format!("Fingerprint: {}", PRINT.replace('-', " ").to_lowercase())) || said(&sam.scene, "Fingerprint"));
+    assert!(
+        said(&sam.scene, &format!("Fingerprint: {}", PRINT.replace('-', " ").to_lowercase()))
+            || said(&sam.scene, "Fingerprint")
+    );
     assert!(!sam.saw("POST /api/v2/sessions"), "nothing is sent before it is trusted");
     sam.press("Trust this server");
     sam.until("Home", home);
@@ -212,12 +218,14 @@ fn a_code_can_be_typed_on_the_number_pad_with_erase() {
     mock_only!();
     let mut tv = Person::new();
     tv.at_the_code();
-    for digit in "4829".chars() {
+    for digit in "48279".chars() {
         tv.press(&format!("{digit}"));
     }
     tv.press("Erase");
-    tv.press("1");
-    tv.press("6");
+    tv.press("Erase");
+    for digit in "916".chars() {
+        tv.press(&format!("{digit}"));
+    }
     tv.until("Home", home);
     assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
 }
@@ -238,10 +246,8 @@ fn a_code_that_ran_out_or_was_used_says_which() {
 #[test]
 fn a_signed_in_device_approves_the_code_of_another() {
     mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
-    sam.press("Settings");
-    sam.until("the settings", |scene| words(scene).contains(&"Your account"));
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
     sam.press("Sign in another device");
     sam.until("the code field", |scene| words(scene).contains(&"The code it shows"));
     sam.type_in("The code it shows", DEVICE_CODE);
@@ -256,10 +262,8 @@ fn a_signed_in_device_approves_the_code_of_another() {
 #[test]
 fn a_device_can_be_refused_and_the_password_may_be_asked_for_first() {
     mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
-    sam.press("Settings");
-    sam.until("the settings", |scene| words(scene).contains(&"Your account"));
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
     sam.press("Sign in another device");
     sam.type_in("The code it shows", DEVICE_CODE);
     sam.press("Find the device");
@@ -355,12 +359,10 @@ fn a_device_with_no_camera_says_so() {
 #[test]
 fn a_scanned_code_of_another_device_is_approved_when_signed_in() {
     mock_only!();
-    let mut sam = Person::new();
-    sam.signs_in();
+    let mut sam = Person::framed(DESKTOP, "lumen");
     let link = format!("wms://pair?v=1&u={}&c={DEVICE_CODE}", sam.address().replace(':', "%3A").replace('/', "%2F"));
     sam.with_camera(Some(picture(&link)), false);
-    sam.press("Settings");
-    sam.until("the settings", |scene| words(scene).contains(&"Your account"));
+    open_settings(&mut sam);
     sam.press("Sign in another device");
     sam.press("Scan its QR code");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
@@ -398,7 +400,10 @@ fn a_server_of_the_list_that_does_not_answer_says_so() {
     sam.restart();
     sam.server().busy(Some((503, "")));
     sam.until("the server not answering", |scene| {
-        scene.node(NodeId::of("server/0")).and_then(|node| node.access.clone()).is_some_and(|a| a.label.contains("Not answering"))
+        scene
+            .node(NodeId::of("server/0"))
+            .and_then(|node| node.access.clone())
+            .is_some_and(|a| a.label.contains("Not answering"))
     });
 }
 
