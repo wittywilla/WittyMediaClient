@@ -18,6 +18,7 @@ mod here;
 mod keep;
 mod languages;
 mod modform;
+mod modview;
 mod ops;
 mod prefs;
 mod queue;

@@ -441,6 +441,7 @@ impl Files {
 #[cfg(test)]
 pub(crate) mod fake {
     use super::*;
+    use serde_json::json;
 
     #[derive(Clone, Default)]
     pub struct Page(pub Arc<Mutex<Vec<String>>>);

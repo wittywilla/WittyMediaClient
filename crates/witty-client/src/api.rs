@@ -89,6 +89,8 @@ pub struct Window {
     pub form: FormFactor,
     pub size: (f32, f32),
     pub scale: f32,
+    /// Whether the window can show a module's own view in a web view.
+    pub views: bool,
 }
 
 impl Api {
@@ -139,6 +141,11 @@ impl Api {
 
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    /// The account's id, once it's known.
+    pub fn account(&self) -> Option<&str> {
+        self.account.as_deref()
     }
 
     pub fn token(&self) -> Option<&Secret> {
@@ -356,7 +363,11 @@ impl Api {
             scale_percent: (window.scale * 100.0).round() as i32,
             locale: "en-GB".into(),
             // The visualizer is drawn with the GPU, or as plain bars without one, so every window can show it.
-            capabilities: Some(vec!["visualizer".into()]),
+            capabilities: Some(if window.views {
+                vec!["visualizer".into(), "moduleViews".into()]
+            } else {
+                vec!["visualizer".into()]
+            }),
             native_views: None,
             params,
         }

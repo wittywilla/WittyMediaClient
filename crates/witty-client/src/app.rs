@@ -53,6 +53,7 @@ use crate::tracks::{self, Choice};
 use crate::work::Work;
 
 mod keeping;
+mod modules;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -232,6 +233,8 @@ enum Screen {
     Settings(Box<Form>),
     /// The app's own settings: the account, this device, and for an administrator the server's name and network.
     Preferences(Box<Preferences>),
+    /// A module's own view, or a page of the server's, in the system's web view under a bar.
+    Module(Box<modules::Opened>),
     /// The servers used before and those found on the network, to choose one from.
     Servers(Choosing),
     /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
@@ -495,6 +498,9 @@ pub struct Client {
     tv: bool,
     /// Where the sign-in is kept, if the system has a place.
     folder: Option<PathBuf>,
+    /// The web views of modules' own views, and what the one on screen was opened as.
+    modules: crate::modview::Views,
+    module_open: Option<crate::modview::Want>,
     /// What this device keeps for modules' settings, which the server never gets.
     here: Here,
     /// What this device says about where the app opens and about comfort.
@@ -604,6 +610,8 @@ impl Client {
             offline: None,
             viewport: None,
             tv: false,
+            modules: crate::modview::Views::new(waker),
+            module_open: None,
             folder,
             events: None,
             waker: waker.clone(),
@@ -971,7 +979,12 @@ impl Client {
             return;
         };
         (top.flying, top.form, top.problem) = (true, Some(form), None);
-        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        let window = Window {
+            form,
+            size: viewport.size,
+            scale: viewport.scale,
+            views: !viewport.tv && self.modules.available(),
+        };
         self.work.start(move || {
             let result = api.screen(&target, window).and_then(|page| {
                 witty_page::parse(&page).map_err(|error| {
@@ -991,7 +1004,12 @@ impl Client {
             return;
         }
         (self.frame_stale, self.frame_form) = (false, Some(form));
-        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        let window = Window {
+            form,
+            size: viewport.size,
+            scale: viewport.scale,
+            views: !viewport.tv && self.modules.available(),
+        };
         self.work.start(move || {
             let menu = api.menu(window).and_then(|menu| {
                 menu.map(|json| {
@@ -1026,7 +1044,7 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) {
+        if self.keeping_route(to) || self.module_route(to) {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1427,6 +1445,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if matches!(self.screen, Screen::Module(_)) {
+            return self.module_back();
+        }
         // On what is kept, with no server to go back to, Back leaves the app.
         if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
             return false;
@@ -1487,7 +1508,8 @@ impl Client {
             | Screen::Who { .. }
             | Screen::Servers(_)
             | Screen::Downloads(_)
-            | Screen::Sizes(_) => {}
+            | Screen::Sizes(_)
+            | Screen::Module(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -2579,6 +2601,7 @@ impl Client {
 
 impl App for Client {
     fn attach(&mut self, window: RawWindowHandle) {
+        self.modules.attach(window);
         if let Some(player) = &mut self.player {
             player.attach(window);
         }
@@ -2696,7 +2719,10 @@ impl App for Client {
         self.viewport = Some(*viewport);
         self.browse();
         let shown = self.page_theme.clone();
-        self.theme = app_theme(&shown);
+        let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
+        if self.theme != before_theme {
+            self.modules_restyle();
+        }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
         if let Some(before) = before {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
@@ -2883,6 +2909,7 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3315,7 +3342,11 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) => true,
+            Screen::Customise(_)
+            | Screen::Settings(_)
+            | Screen::Preferences(_)
+            | Screen::Sizes(_)
+            | Screen::Module(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
@@ -3363,6 +3394,7 @@ impl App for Client {
         }
         self.claim();
         self.keeping_wake(ask);
+        self.modules_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -3406,6 +3438,7 @@ impl App for Client {
             .into_iter()
             .chain(self.keeping_alarm())
             .chain(self.clock_due)
+            .chain(self.modules_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

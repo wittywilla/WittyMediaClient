@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::{RawWindowHandle, Viewport, Waker};
 use witty_webview::{
-    Backend, Bounds, Device, Display, Effect, Event, Open, Params, Person, Problem, Reply, Tokens, WebHost, Wants,
+    Backend, Bounds, Device, Display, Effect, Event, Open, Params, Person, Problem, Reply, Tokens, Wants, WebHost,
 };
 
 use crate::api::{Api, ReaderOpen, ViewInfo};
@@ -52,7 +52,8 @@ impl Want {
     /// `<module>.<name>`, as a page names a view.
     pub fn of(id: &str, params: Params) -> Option<Self> {
         let (module, view) = id.split_once('.')?;
-        let ok = |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+        let ok =
+            |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
         (ok(module) && ok(view)).then(|| Self { module: module.into(), view: view.into(), params, book: None })
     }
 
@@ -132,16 +133,40 @@ pub struct Context {
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     /// The view is open.
-    Opened { key: String, title: String, keeps_playing: bool },
+    Opened {
+        key: String,
+        title: String,
+        keeps_playing: bool,
+    },
     /// It couldn't be opened, in words.
-    Failed { key: String, words: String },
+    Failed {
+        key: String,
+        words: String,
+    },
     /// The view is done (or the person went back and it didn't handle it).
-    Closed { key: String },
-    Navigate { key: String, view: Option<String>, page: Option<String>, params: Params },
-    Play { item: Option<String>, stream: Option<String>, at: f64 },
-    Notify { text: String, tone: String },
+    Closed {
+        key: String,
+    },
+    Navigate {
+        key: String,
+        view: Option<String>,
+        page: Option<String>,
+        params: Params,
+    },
+    Play {
+        item: Option<String>,
+        stream: Option<String>,
+        at: f64,
+    },
+    Notify {
+        text: String,
+        tone: String,
+    },
     /// Its page said it wants to be this tall, which only matters inside a page.
-    Resize { key: String, height: u32 },
+    Resize {
+        key: String,
+        height: u32,
+    },
 }
 
 /// A view that is being opened or is open.
@@ -453,7 +478,11 @@ fn fetch(api: &Api, want: &Want) -> Result<(ViewInfo, Option<ReaderOpen>), Strin
 pub fn look(theme: &Theme) -> witty_webview::Theme {
     let css = |c: witty_scene::Rgba| {
         let [r, g, b, a] = c.0;
-        if a == 255 { format!("#{r:02x}{g:02x}{b:02x}") } else { format!("rgba({r}, {g}, {b}, {:.3})", f32::from(a) / 255.0) }
+        if a == 255 {
+            format!("#{r:02x}{g:02x}{b:02x}")
+        } else {
+            format!("rgba({r}, {g}, {b}, {:.3})", f32::from(a) / 255.0)
+        }
     };
     let [r, g, b, _] = theme.background.0;
     let luminance = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
@@ -565,19 +594,23 @@ pub fn screen(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ti
     node.access = Some(Access::new(Role::Button, "Back"));
     scene.default_focus = Some(NodeId::of("back"));
     let style = TextStyle::new(size, theme.text).bold().centered();
-    scene.push("back/label", Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3), None, Paint::Text {
-        text: "Back".into(),
-        style,
-    });
+    scene.push(
+        "back/label",
+        Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3),
+        None,
+        Paint::Text { text: "Back".into(), style },
+    );
     let name = TextStyle::new(size, theme.text).bold();
     let left = button.x + button.w + 16.0;
     let width = (viewport.size.0 - left - insets.right - 12.0).max(1.0);
     let height = text.measure(title, &name, width).height.max(size * 1.3);
     scene
-        .push("title", Rect::new(left, insets.top + (BAR - height) / 2.0, width, height), None, Paint::Text {
-            text: title.into(),
-            style: name,
-        })
+        .push(
+            "title",
+            Rect::new(left, insets.top + (BAR - height) / 2.0, width, height),
+            None,
+            Paint::Text { text: title.into(), style: name },
+        )
         .access = Some(Access::new(Role::Heading, title));
     if opening {
         let words = "Opening…";
@@ -602,7 +635,9 @@ mod tests {
         assert_eq!(want.params["zoom"], 2);
         assert_eq!(want.params["title"], "A B");
         assert_eq!(route("/view/madeup.shelf").unwrap().params.len(), 0);
-        for bad in ["/view/", "/view/nodot", "/view/a.b.c", "/view/a./x", "/view/a b.c", "/read/", "/read/1/2", "/library/1"] {
+        for bad in
+            ["/view/", "/view/nodot", "/view/a.b.c", "/view/a./x", "/view/a b.c", "/read/", "/read/1/2", "/library/1"]
+        {
             assert_eq!(route(bad), None, "{bad}");
         }
     }
