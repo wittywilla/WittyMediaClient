@@ -2130,8 +2130,9 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     assert_eq!(sections(&sam.scene), first);
 }
 
-#[path = "journey/settings_journeys.rs"]
+#[path = "journey/connect_journeys.rs"]
 mod connect_journeys;
+#[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
 
 // Who's watching, and signing in with a tap.

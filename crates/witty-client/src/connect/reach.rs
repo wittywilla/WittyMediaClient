@@ -1,7 +1,6 @@
 //! What a server at an address turned out to be, and when it wasn't one this app can use yet: why, in words a screen can
 //! say. Everything here is decided from what came back, so each case is a test and none needs a network.
 
-use std::time::Duration;
 
 use rustls::CertificateError;
 use serde_json::Value;
