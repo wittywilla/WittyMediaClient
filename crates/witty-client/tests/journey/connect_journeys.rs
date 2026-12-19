@@ -184,17 +184,6 @@ fn a_changed_server_can_be_removed_from_the_device() {
 }
 
 #[test]
-fn a_server_with_no_identity_call_is_used_with_the_fingerprint_it_shows() {
-    mock_only!();
-    let mut sam = Person::new();
-    sam.server().identity(Some(PRINT), 1, Challenge::Missing);
-    sam.tries_to_sign_in();
-    sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
-    sam.press("Trust this server");
-    sam.until("Home", home);
-}
-
-#[test]
 fn the_token_is_not_in_the_file_of_the_sign_in() {
     mock_only!();
     let mut sam = Person::new();

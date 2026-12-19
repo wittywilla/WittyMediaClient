@@ -25,8 +25,6 @@ pub(crate) const SERVER_ID: &str = "made-up-server";
 pub enum Challenge {
     /// Signs it with its key.
     Signs,
-    /// Has no such call, as a server that is older than the call.
-    Missing,
     /// Answers with a signature that isn't of its key.
     Lies,
 }
@@ -170,9 +168,6 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
                 let held = link.0.lock().unwrap();
                 (held.seed, held.challenge, held.fingerprint.clone())
             };
-            if kind == Challenge::Missing {
-                return problem(request, 404, "not_found", "There is no such call.");
-            }
             let key = SigningKey::from_bytes(&[seed; 32]);
             let nonce = asked["nonce"].as_str().unwrap_or_default();
             // A liar signs with another key than the one it shows.

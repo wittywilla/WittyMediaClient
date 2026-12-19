@@ -238,12 +238,6 @@ pub fn judge(status: u16, body: &[u8]) -> Result<Seen, Trouble> {
     }
 }
 
-/// An older server's answer at the places the first contract had: it is a WittyMediaServer, only an old one.
-pub fn is_older_server(body: &[u8]) -> bool {
-    let Ok(said) = serde_json::from_slice::<Value>(body) else { return false };
-    said["server"] == PRODUCT || said["name"] == PRODUCT || said["product"] == PRODUCT
-}
-
 fn major(api: &str) -> Option<u32> {
     api.split('.').next()?.trim().parse().ok()
 }
@@ -287,8 +281,6 @@ mod tests {
         assert_eq!(judge(200, b"<html>"), Err(Trouble::NotAServer));
         assert_eq!(judge(200, br#"{"product":"Other"}"#), Err(Trouble::NotAServer));
         assert_eq!(judge(404, b""), Err(Trouble::NotAServer));
-        assert!(is_older_server(br#"{"name":"WittyMediaServer"}"#));
-        assert!(!is_older_server(b"nope"));
     }
 
     #[test]

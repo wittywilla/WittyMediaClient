@@ -286,7 +286,7 @@ impl Client {
                     return self.identified(api, seen, Ok(None), next);
                 }
                 self.work.start(move || {
-                    let offered = api.challenge(&seen.id);
+                    let offered = api.challenge(&seen.id).map(Some);
                     Done::Connect(Box::new(Arrived::Identified { api, seen, offered, next }))
                 });
             }
@@ -301,7 +301,7 @@ impl Client {
         }
         let offered = match offered {
             Ok(Some(offered)) => Some(offered),
-            Ok(None) => seen.fingerprint.clone().map(|fingerprint| Offered { fingerprint, key: String::new() }),
+            Ok(None) => None,
             Err(words) => {
                 shown.kind = Kind::Trouble(Trouble::Said(words));
                 return;
@@ -1101,11 +1101,13 @@ fn verify(api: &Api, trusted: &Trusted) -> Outcome {
         }
         Err(_) => return Outcome::Fine(None),
     };
-    let offered = match (&seen.fingerprint, api.challenge(&seen.id)) {
-        (_, Err(words)) => return Outcome::Refused(words),
-        (_, Ok(Some(offered))) => Some(offered),
-        (Some(fingerprint), Ok(None)) => Some(Offered { fingerprint: fingerprint.clone(), key: String::new() }),
-        (None, Ok(None)) => None,
+    // A server that shows no fingerprint has no key to prove.
+    let offered = match &seen.fingerprint {
+        None => None,
+        Some(_) => match api.challenge(&seen.id) {
+            Ok(offered) => Some(offered),
+            Err(words) => return Outcome::Refused(words),
+        },
     };
     match trusted.check(&seen.id, offered.as_ref()) {
         Verdict::Unchecked | Verdict::Same => Outcome::Fine(None),

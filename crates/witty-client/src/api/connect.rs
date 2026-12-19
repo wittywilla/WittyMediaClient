@@ -69,19 +69,7 @@ impl Api {
     /// the contract is told from the first contract's own answers.
     pub fn probe(&self) -> Result<Seen, Trouble> {
         let (status, body) = self.ask("/api/v2/server", &[]).map_err(|error| reach::unanswered(&error))?;
-        match reach::judge(status, &body) {
-            Err(Trouble::NotAServer) if status == 404 => {
-                for old in ["/api/v1/capabilities", "/api/status"] {
-                    if let Ok((200, body)) = self.ask(old, &[])
-                        && reach::is_older_server(&body)
-                    {
-                        return Err(Trouble::ServerTooOld);
-                    }
-                }
-                Err(Trouble::NotAServer)
-            }
-            found => found,
-        }
+        reach::judge(status, &body)
     }
 
     /// Notes who the server said it is, for the list of servers used before.
@@ -102,17 +90,12 @@ impl Api {
     }
 
     /// Makes the server prove it holds its key: `POST /api/v2/identity {nonce}` answers its id, public key, fingerprint
-    /// and a signature over the id and the nonce. `Ok(None)`: the server has no such call yet. An answer that doesn't
-    /// check out is an error: nothing may be sent to that server.
-    pub fn challenge(&self, id: &str) -> Result<Option<Offered>, String> {
+    /// and a signature over the id and the nonce. An answer that doesn't check out is an error: nothing may be sent
+    /// to that server.
+    pub fn challenge(&self, id: &str) -> Result<Offered, String> {
         let nonce = trust::nonce();
         let body = serde_json::json!({ "nonce": nonce });
-        let sent = self.send_open("POST", "/api/v2/identity", &body);
-        let bytes = match sent {
-            Ok(bytes) => bytes,
-            Err(failed) if matches!(failed.status, 404 | 405 | 501) => return Ok(None),
-            Err(failed) => return Err(failed.words),
-        };
+        let bytes = self.send_open("POST", "/api/v2/identity", &body).map_err(|failed| failed.words)?;
         let said: Signed = serde_json::from_slice(&bytes).map_err(|error| {
             log::warn!("An identity answer that can't be read: {error}");
             "The server's proof of who it is can't be read.".to_owned()
@@ -126,7 +109,7 @@ impl Api {
         if !trust::proves(&proof, id, &nonce) {
             return Err("The server couldn't prove it holds the key it showed. Nothing was sent to it.".into());
         }
-        Ok(Some(Offered { fingerprint: said.fingerprint, key: said.public_key }))
+        Ok(Offered { fingerprint: said.fingerprint, key: said.public_key })
     }
 
     /// A call with a JSON body and no sign-in.
