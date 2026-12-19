@@ -3012,13 +3012,13 @@ impl App for Client {
                 if let Some((words, bad, _)) = &self.toast {
                     screens::toast(&mut scene, viewport, &self.theme, words, *bad);
                 }
+                let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
                     chrome.paint(&mut scene, before, text);
-                    let at = chrome.corner_view();
-                    if let Some(view) = at {
+                    corner_at = chrome.corner_view();
+                    if let Some(view) = corner_at {
                         corner_placeholder(&mut scene, view, &self.theme);
                     }
-                    self.modules_corner(at);
                 }
                 // Its page came on screen: the view plays there again.
                 Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
@@ -3046,6 +3046,7 @@ impl App for Client {
                         });
                     }
                 }
+                self.modules_corner(corner_at);
                 scene
             }
             Screen::Player => {

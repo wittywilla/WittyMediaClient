@@ -315,8 +315,10 @@ impl Api {
                 {
                     Ok(bytes) => {
                         let kept = json_of(&bytes)?;
-                        let value =
-                            kept.get("json").and_then(Value::as_str).and_then(|json| serde_json::from_str(json).ok());
+                        let value = kept
+                            .get("json")
+                            .and_then(Value::as_str)
+                            .and_then(|json| serde_json::from_str::<Value>(json).ok());
                         Ok(Reply::Json(
                             value.map_or_else(|| serde_json::json!({}), |value| serde_json::json!({"value": value})),
                         ))

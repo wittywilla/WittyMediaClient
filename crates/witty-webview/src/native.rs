@@ -83,6 +83,7 @@ fn build_web(
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     if matches!(parent.0, RawWindowHandle::Wayland(_)) {
         use gtk::prelude::{ContainerExt, GtkWindowExt, WidgetExt};
+        use wry::WebViewBuilderExtUnix;
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_title(title);
         window.set_default_size(1280, 720);
