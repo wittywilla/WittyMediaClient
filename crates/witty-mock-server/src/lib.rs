@@ -528,9 +528,17 @@ impl Mock {
         self.state.taken_back.lock().unwrap().push(item.to_owned());
     }
 
-    /// Makes the server show this fingerprint (or none), hold the key made from this seed, and answer a challenge as
+    /// The `trusted.json` of a device that already trusts this server as it is now, so a journey that isn't about
+    /// trust goes straight on.
+    pub fn trusted_file(&self) -> String {
+        let mut file = String::new();
+        self.state.link.change(|link| file = link.trusted_file());
+        file
+    }
+
+    /// Makes the server show this fingerprint, hold the key made from this seed, and answer a challenge as
     /// `challenge` says. A different seed is a server with another key.
-    pub fn identity(&self, fingerprint: Option<&str>, seed: u8, challenge: Challenge) {
+    pub fn identity(&self, fingerprint: &str, seed: u8, challenge: Challenge) {
         self.state.link.change(|link| link.set_identity(fingerprint, seed, challenge));
     }
 

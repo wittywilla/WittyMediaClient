@@ -86,7 +86,17 @@ impl Client {
     /// Runs the connection check, against the server this device is signed in to, or the address on the connect screen, or the
     /// one used last.
     fn diag_check(&mut self) {
-        let server = self.current_server().or_else(|| self.book.latest().map(|saved| saved.url.clone()));
+        // The server a failed connection screen is about comes first: it may not be anywhere else yet.
+        let failing = match &self.screen {
+            Screen::Diagnostics(looking) => match &looking.under {
+                Screen::Status(shown) => Some(shown.server.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let server = failing
+            .or_else(|| self.current_server())
+            .or_else(|| self.book.latest().map(|saved| saved.url.clone()));
         let sign_in = self.api.as_ref().and_then(|api| Some((api.name()?.to_owned(), api.token()?.clone())));
         let Screen::Diagnostics(looking) = &mut self.screen else { return };
         let Some(server) = server else {

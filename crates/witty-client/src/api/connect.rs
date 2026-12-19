@@ -166,7 +166,7 @@ impl Api {
             request.config().timeout_global(Some(PROBE)).build().call().map_err(|error| error.to_string())?;
         match answer.status().as_u16() {
             304 => Ok(Logo::Same),
-            404 | 501 => Ok(Logo::None),
+            404 => Ok(Logo::None),
             200 => {
                 let tag = answer.headers().get("ETag").and_then(|tag| tag.to_str().ok()).unwrap_or_default().to_owned();
                 let mut bytes = Vec::new();

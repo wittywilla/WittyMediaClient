@@ -31,7 +31,7 @@ pub enum Challenge {
 
 /// What connecting changed.
 pub(crate) struct Link {
-    fingerprint: Option<String>,
+    fingerprint: String,
     seed: u8,
     challenge: Challenge,
     api: String,
@@ -52,7 +52,7 @@ pub(crate) struct Link {
 impl Default for Link {
     fn default() -> Self {
         Self {
-            fingerprint: None,
+            fingerprint: "ABCD-EF01-2345-6789".into(),
             seed: 1,
             challenge: Challenge::Signs,
             api: "2.0.0".into(),
@@ -107,16 +107,22 @@ impl Kept {
         let mark = if link.image_mark { json!({"kind": "image", "shown": ""}) } else { mark };
         let mut details = json!({"product": "WittyMediaServer", "name": name, "nameParts": parts, "mark": mark,
             "id": SERVER_ID, "api": link.api, "setupRequired": link.setup});
-        if let Some(print) = &link.fingerprint {
-            details["fingerprint"] = json!(print);
-        }
+        details["fingerprint"] = json!(link.fingerprint);
         (200, details)
     }
 }
 
 impl Link {
-    pub(crate) fn set_identity(&mut self, fingerprint: Option<&str>, seed: u8, challenge: Challenge) {
-        self.fingerprint = fingerprint.map(str::to_owned);
+    /// What a device that trusted this server's default identity keeps: the content of its `trusted.json`.
+    pub(crate) fn trusted_file(&self) -> String {
+        let key = SigningKey::from_bytes(&[self.seed; 32]);
+        json!({SERVER_ID: {"name": "", "fingerprint": self.fingerprint,
+            "key": STANDARD.encode(key.verifying_key().to_bytes())}})
+        .to_string()
+    }
+
+    pub(crate) fn set_identity(&mut self, fingerprint: &str, seed: u8, challenge: Challenge) {
+        self.fingerprint = fingerprint.to_owned();
         self.seed = seed;
         self.challenge = challenge;
     }
@@ -181,7 +187,7 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
                 request,
                 200,
                 &json!({"serverId": SERVER_ID, "publicKey": STANDARD.encode(key.verifying_key().to_bytes()),
-                    "fingerprint": print.unwrap_or_default(), "signature": STANDARD.encode(signature.to_bytes())}),
+                    "fingerprint": print, "signature": STANDARD.encode(signature.to_bytes())}),
             );
         }
         "/api/v2/pairings/redeem" => {

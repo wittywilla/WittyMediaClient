@@ -15,8 +15,8 @@ pub struct Seen {
     pub id: String,
     pub name: String,
     pub version: Option<String>,
-    /// The short form of its key, such as `ABCD-EF01-2345`, for people to compare by eye.
-    pub fingerprint: Option<String>,
+    /// The short form of its key, such as `ABCD-EF01-2345`, for people to compare by eye. Every server shows one.
+    pub fingerprint: String,
     /// The version of the contract it speaks.
     pub api: String,
     /// Which version of its logo the server has, if it has one: it changes when the logo does.
@@ -209,12 +209,15 @@ pub fn judge(status: u16, body: &[u8]) -> Result<Seen, Trouble> {
                 id: text(info, "id").unwrap_or_default(),
                 name: text(info, "name").unwrap_or_default(),
                 version: text(info, "version").filter(|version| !version.is_empty()),
-                fingerprint: text(info, "fingerprint").filter(|print| !print.is_empty()),
+                fingerprint: text(info, "fingerprint").unwrap_or_default(),
                 api: text(info, "api").unwrap_or_default(),
                 logo: text(info, "logo")
                     .filter(|logo| !logo.is_empty())
                     .or_else(|| (info["mark"]["kind"] == "image").then(String::new)),
             };
+            if seen.fingerprint.is_empty() {
+                return Err(Trouble::NotAServer);
+            }
             match major(&seen.api) {
                 Some(major) if major < API_MAJOR => return Err(Trouble::ServerTooOld),
                 Some(major) if major > API_MAJOR => return Err(Trouble::AppTooOld),
@@ -257,7 +260,7 @@ mod tests {
     fn a_server_that_is_ready_says_what_it_is() {
         let seen = judge(200, &info("2.0.0", false)).unwrap();
         assert_eq!(
-            (seen.id.as_str(), seen.name.as_str(), seen.fingerprint.as_deref()),
+            (seen.id.as_str(), seen.name.as_str(), Some(seen.fingerprint.as_str())),
             ("abc", "Den", Some("ABCD-EF01-2345"))
         );
         assert_eq!(seen.version.as_deref(), Some("0.10.0"));

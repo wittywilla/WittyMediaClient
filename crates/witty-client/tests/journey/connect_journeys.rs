@@ -19,6 +19,12 @@ impl Person {
         self.signs_in_as(NAME);
     }
 
+    /// Starts again as a device that never trusted any server.
+    fn forgets_trust(&mut self) {
+        let _ = std::fs::remove_file(self.folder.join("trusted.json"));
+        self.restart();
+    }
+
     /// The made-up server's own folder of what this device keeps for it.
     fn server_folder(&self) -> PathBuf {
         let servers = self.folder.join("servers");
@@ -115,7 +121,8 @@ fn a_server_that_does_not_answer_is_asked_again_with_longer_waits() {
 fn a_new_server_with_a_fingerprint_asks_to_be_trusted_once() {
     mock_only!();
     let mut sam = Person::new();
-    sam.server().identity(Some(PRINT), 1, Challenge::Signs);
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
     sam.tries_to_sign_in();
     sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
     assert!(
@@ -134,14 +141,15 @@ fn a_new_server_with_a_fingerprint_asks_to_be_trusted_once() {
 fn a_server_that_shows_another_key_is_not_signed_in_to_until_it_is_trusted_again() {
     mock_only!();
     let mut sam = Person::new();
-    sam.server().identity(Some(PRINT), 1, Challenge::Signs);
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
     sam.tries_to_sign_in();
     sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
     sam.press("Trust this server");
     sam.until("Home", home);
     let kept_before = sam.kept_name();
 
-    sam.server().identity(Some("EEEE-FFFF-0000-1111"), 2, Challenge::Signs);
+    sam.server().identity("EEEE-FFFF-0000-1111", 2, Challenge::Signs);
     sam.restart();
     sam.until("the warning", |scene| said(scene, "This isn't the server you used before"));
     assert!(said(&sam.scene, &format!("It was {PRINT}")), "{:?}", words(&sam.scene));
@@ -161,7 +169,7 @@ fn a_server_that_shows_another_key_is_not_signed_in_to_until_it_is_trusted_again
 fn a_server_that_cannot_prove_its_key_is_refused() {
     mock_only!();
     let mut sam = Person::new();
-    sam.server().identity(Some(PRINT), 1, Challenge::Lies);
+    sam.server().identity(PRINT, 1, Challenge::Lies);
     sam.tries_to_sign_in();
     sam.until("the refusal", |scene| said(scene, "couldn't prove"));
     assert!(!sam.saw("POST /api/v2/sessions"));
@@ -171,12 +179,13 @@ fn a_server_that_cannot_prove_its_key_is_refused() {
 fn a_changed_server_can_be_removed_from_the_device() {
     mock_only!();
     let mut sam = Person::new();
-    sam.server().identity(Some(PRINT), 1, Challenge::Signs);
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
     sam.tries_to_sign_in();
     sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
     sam.press("Trust this server");
     sam.until("Home", home);
-    sam.server().identity(Some("EEEE-FFFF-0000-1111"), 2, Challenge::Signs);
+    sam.server().identity("EEEE-FFFF-0000-1111", 2, Challenge::Signs);
     sam.restart();
     sam.until("the warning", |scene| said(scene, "This isn't the server you used before"));
     sam.press("Remove this server from this device");

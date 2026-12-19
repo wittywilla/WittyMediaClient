@@ -222,11 +222,16 @@ impl Person {
             std::process::id(),
             COUNT.fetch_add(1, Ordering::Relaxed)
         ));
+        let mock = real().is_none().then(|| Mock::start("127.0.0.1:0", None).unwrap());
+        // A device that has used this server before already trusts it: only journeys about trust start without that.
+        if let Some(mock) = &mock {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("trusted.json"), mock.trusted_file()).unwrap();
+        }
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;
         let scene = app.scene(&VIEW, None, &mut text);
-        let mock = real().is_none().then(|| Mock::start("127.0.0.1:0", None).unwrap());
         Self { app, mock, player, woken, text, scene, view: VIEW, folder }
     }
 
@@ -276,6 +281,13 @@ impl Person {
 
     fn signs_in(&mut self) {
         self.signs_in_as(NAME);
+        if real().is_some() {
+            // A real server isn't known to this device yet: it is trusted the first time.
+            self.until("Home or the trust screen", |scene| home(scene) || words(scene).contains(&"Is this your server?"));
+            if !home(&self.scene) {
+                self.press("Trust this server");
+            }
+        }
         self.until("Home", home);
     }
 

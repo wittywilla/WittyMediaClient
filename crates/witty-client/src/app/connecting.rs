@@ -185,11 +185,11 @@ pub(super) enum Arrived {
         seen: Result<Seen, Trouble>,
         next: Next,
     },
-    /// The server was challenged for its key, or the challenge wasn't an option.
+    /// The server was challenged for its key.
     Identified {
         api: Api,
         seen: Seen,
-        offered: Result<Option<Offered>, String>,
+        offered: Result<Offered, String>,
         next: Next,
     },
     /// What was found about the server of a kept sign-in before its token is sent.
@@ -281,12 +281,8 @@ impl Client {
                 if seen.logo.is_some() {
                     self.connect.logos.remove(api.server());
                 }
-                if seen.fingerprint.is_none() {
-                    // A server with no key to show has nothing to prove.
-                    return self.identified(api, seen, Ok(None), next);
-                }
                 self.work.start(move || {
-                    let offered = api.challenge(&seen.id).map(Some);
+                    let offered = api.challenge(&seen.id);
                     Done::Connect(Box::new(Arrived::Identified { api, seen, offered, next }))
                 });
             }
@@ -294,27 +290,24 @@ impl Client {
     }
 
     /// What the server offered of its key, against what is remembered.
-    fn identified(&mut self, api: Api, seen: Seen, offered: Result<Option<Offered>, String>, next: Next) {
+    fn identified(&mut self, api: Api, seen: Seen, offered: Result<Offered, String>, next: Next) {
         let Screen::Status(shown) = &mut self.screen else { return };
         if shown.server != api.server() {
             return;
         }
         let offered = match offered {
-            Ok(Some(offered)) => Some(offered),
-            Ok(None) => None,
+            Ok(offered) => offered,
             Err(words) => {
                 shown.kind = Kind::Trouble(Trouble::Said(words));
                 return;
             }
         };
-        match self.connect.trusted.check(&seen.id, offered.as_ref()) {
-            Verdict::Unchecked | Verdict::Same => self.go_on(api, next),
+        match self.connect.trusted.check(&seen.id, &offered) {
+            Verdict::Same => self.go_on(api, next),
             Verdict::New => {
-                let offered = offered.unwrap_or_default();
                 self.screen = Screen::Trust(Box::new(Trusting { api, seen, offered, was: None, next, busy: false }));
             }
             Verdict::Changed { was } => {
-                let offered = offered.unwrap_or_default();
                 let trusting = Trusting { api, seen, offered, was: Some(was), next, busy: false };
                 self.screen = Screen::Trust(Box::new(trusting));
             }
@@ -904,6 +897,8 @@ impl Client {
             reaching::FORGET => self.forget_untrusted(),
             reaching::ENTER_CODE => self.open_enter(None),
             reaching::SCAN => self.open_scan(),
+            reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
+            reaching::LOGS => self.open_logs_folder(),
             reaching::BOXES => {}
             reaching::APPROVE_FIND => self.find_device(),
             reaching::APPROVE_YES => self.answer_device(true),
@@ -918,6 +913,14 @@ impl Client {
             _ => return false,
         }
         true
+    }
+
+    /// Shows the folder the app's log is in, from the screen that says a server can't be used.
+    fn open_logs_folder(&mut self) {
+        let Some(folder) = self.folder.as_deref() else { return };
+        if let Err(why) = crate::diagnostics::outside::get().show_folder(&crate::diagnostics::logfile::folder_of(folder)) {
+            log::warn!("The logs folder couldn't be opened: {why}");
+        }
     }
 
     /// Asks again now, which a person pressed, instead of at the moment the app chose.
@@ -1017,6 +1020,7 @@ impl Client {
                             again,
                             by_itself: shown.due.is_some(),
                             busy: shown.busy,
+                            can_show_logs: self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder(),
                         })
                     }
                 };
@@ -1101,18 +1105,14 @@ fn verify(api: &Api, trusted: &Trusted) -> Outcome {
         }
         Err(_) => return Outcome::Fine(None),
     };
-    // A server that shows no fingerprint has no key to prove.
-    let offered = match &seen.fingerprint {
-        None => None,
-        Some(_) => match api.challenge(&seen.id) {
-            Ok(offered) => Some(offered),
-            Err(words) => return Outcome::Refused(words),
-        },
+    let offered = match api.challenge(&seen.id) {
+        Ok(offered) => offered,
+        Err(words) => return Outcome::Refused(words),
     };
-    match trusted.check(&seen.id, offered.as_ref()) {
-        Verdict::Unchecked | Verdict::Same => Outcome::Fine(None),
+    match trusted.check(&seen.id, &offered) {
+        Verdict::Same => Outcome::Fine(None),
         // It was signed in to before this was remembered: what it shows now is what is trusted from here on.
-        Verdict::New => Outcome::Fine(offered.map(|offered| (seen, offered))),
-        Verdict::Changed { was } => Outcome::Changed { seen, offered: offered.unwrap_or_default(), was },
+        Verdict::New => Outcome::Fine(Some((seen, offered))),
+        Verdict::Changed { was } => Outcome::Changed { seen, offered, was },
     }
 }

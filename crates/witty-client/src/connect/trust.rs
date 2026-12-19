@@ -34,8 +34,6 @@ pub struct Offered {
 /// What came of looking at a server against what is remembered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// The server has no key to show, so there is nothing to check. It's said so where its details are.
-    Unchecked,
     /// It is the one remembered.
     Same,
     /// A server not seen before: its fingerprint is shown to be compared, once.
@@ -69,10 +67,7 @@ impl Trusted {
     }
 
     /// Looks at a server that said who it is, against what is remembered.
-    pub fn check(&self, id: &str, offered: Option<&Offered>) -> Verdict {
-        let Some(offered) = offered.filter(|offered| !offered.fingerprint.is_empty()) else {
-            return Verdict::Unchecked;
-        };
+    pub fn check(&self, id: &str, offered: &Offered) -> Verdict {
         match self.pins.get(id) {
             None => Verdict::New,
             Some(pin) if same(pin, offered) => Verdict::Same,
@@ -94,13 +89,9 @@ impl Trusted {
     }
 }
 
-/// The same key: the public key when both have one, otherwise the fingerprint. A server that is first seen without a
-/// way to prove its key and later offers one is the same server when the fingerprint is.
+/// The same key: the one remembered is the one offered.
 fn same(pin: &Pin, offered: &Offered) -> bool {
-    if !pin.key.is_empty() && !offered.key.is_empty() {
-        return pin.key == offered.key;
-    }
-    pin.fingerprint.eq_ignore_ascii_case(&offered.fingerprint)
+    pin.key == offered.key
 }
 
 /// What a server answered to a challenge.
@@ -149,36 +140,16 @@ mod tests {
     #[test]
     fn a_server_is_new_then_the_same_then_changed_when_its_key_is_not() {
         let mut trusted = Trusted::default();
-        let first = offered("AAAA-BBBB-CCCC", "");
-        assert_eq!(trusted.check("id", Some(&first)), Verdict::New);
+        let first = offered("AAAA-BBBB-CCCC", "key-one");
+        assert_eq!(trusted.check("id", &first), Verdict::New);
         trusted.trust("id", "Den", &first);
-        assert_eq!(trusted.check("id", Some(&first)), Verdict::Same);
-        assert_eq!(trusted.check("id", Some(&offered("aaaa-bbbb-cccc", ""))), Verdict::Same);
+        assert_eq!(trusted.check("id", &first), Verdict::Same);
         let was = trusted.pins.get("id").unwrap().clone();
-        assert_eq!(trusted.check("id", Some(&offered("1111-2222-3333", ""))), Verdict::Changed { was });
+        assert_eq!(trusted.check("id", &offered("AAAA-BBBB-CCCC", "key-two")), Verdict::Changed { was });
         // Another server is its own.
-        assert_eq!(trusted.check("other", Some(&first)), Verdict::New);
+        assert_eq!(trusted.check("other", &first), Verdict::New);
         trusted.forget("id");
-        assert_eq!(trusted.check("id", Some(&first)), Verdict::New);
-    }
-
-    #[test]
-    fn a_server_with_no_key_has_nothing_to_check() {
-        let trusted = Trusted::default();
-        assert_eq!(trusted.check("id", None), Verdict::Unchecked);
-        assert_eq!(trusted.check("id", Some(&offered("", ""))), Verdict::Unchecked);
-    }
-
-    #[test]
-    fn the_public_key_decides_when_both_have_one() {
-        let mut trusted = Trusted::default();
-        trusted.trust("id", "Den", &offered("AAAA-BBBB-CCCC", "key-one"));
-        assert_eq!(trusted.check("id", Some(&offered("AAAA-BBBB-CCCC", "key-one"))), Verdict::Same);
-        assert!(matches!(trusted.check("id", Some(&offered("AAAA-BBBB-CCCC", "key-two"))), Verdict::Changed { .. }));
-        // The key is learned later by a server that first only had its fingerprint.
-        let mut later = Trusted::default();
-        later.trust("id", "Den", &offered("AAAA-BBBB-CCCC", ""));
-        assert_eq!(later.check("id", Some(&offered("AAAA-BBBB-CCCC", "key-one"))), Verdict::Same);
+        assert_eq!(trusted.check("id", &first), Verdict::New);
     }
 
     #[test]

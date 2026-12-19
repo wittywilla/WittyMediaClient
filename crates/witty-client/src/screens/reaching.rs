@@ -16,6 +16,8 @@ pub const TRUST: &str = "trust/yes";
 pub const FORGET: &str = "trust/forget";
 pub const ENTER_CODE: &str = "reach/enter-code";
 pub const SCAN: &str = "reach/scan";
+pub const CHECK: &str = "reach/check";
+pub const LOGS: &str = "reach/logs";
 pub const BOXES: &str = "code-boxes";
 pub const PAD: &str = "pad/";
 pub const PAD_ERASE: &str = "pad/erase";
@@ -137,6 +139,8 @@ pub struct Trouble<'a> {
     pub by_itself: bool,
     /// Something is being asked now.
     pub busy: bool,
+    /// This device can show the folder the app's log is in.
+    pub can_show_logs: bool,
 }
 
 /// The steps while a server is reached, or why it can't be used yet.
@@ -201,6 +205,10 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
                 list.push((RETRY, if trouble.busy { "Asking…" } else { again }, true, !trouble.busy));
             }
             list.push((CHANGE_SERVER, "Change server", trouble.again.is_none(), true));
+            list.push((CHECK, "Run a connection check", false, true));
+            if trouble.can_show_logs {
+                list.push((LOGS, "Open logs folder", false, true));
+            }
             buttons(&mut form, theme, &list);
             form.scene.default_focus = Some(NodeId::of(if trouble.again.is_some() { RETRY } else { CHANGE_SERVER }));
         }
