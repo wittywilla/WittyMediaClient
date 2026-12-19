@@ -465,9 +465,10 @@ impl Views {
         match wants {
             Wants::Cast { .. } => Ok(Reply::Json(serde_json::json!({"cancelled": true}))),
             Wants::PickImage { .. } => match pick_image() {
-                Some((kind, data)) => {
-                    context.api.upload_logo(kind, data).map(|reference| Reply::Json(serde_json::json!({"ref": reference})))
-                }
+                Some((kind, data)) => context
+                    .api
+                    .upload_logo(kind, data)
+                    .map(|reference| Reply::Json(serde_json::json!({"ref": reference}))),
                 // Nothing chosen, or nothing to choose with.
                 None => Ok(Reply::Json(Value::Null)),
             },

@@ -57,9 +57,8 @@ pub fn back(id: i64) {
 
 /// What Java calls for a file: the status, each header on a line, an empty line, and the body.
 pub fn serve(id: i64, shell: bool, path: &str) -> Vec<u8> {
-    let served = hosted(id, |view| {
-        view.files.as_ref().map(|files| if shell { files.shell(path) } else { files.file(path) })
-    });
+    let served =
+        hosted(id, |view| view.files.as_ref().map(|files| if shell { files.shell(path) } else { files.file(path) }));
     let Some(Some(served)) = served else { return b"404\n\n".to_vec() };
     let mut out = format!("{}\n", served.status).into_bytes();
     for (name, value) in &served.headers {
@@ -425,10 +424,11 @@ impl WebHost {
                 wake();
             }
         };
-        HOSTED.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(HashMap::new).insert(
-            id,
-            Hosted { files: None, listen: Box::new(|_| {}), back: Box::new(tell) },
-        );
+        HOSTED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashMap::new)
+            .insert(id, Hosted { files: None, listen: Box::new(|_| {}), back: Box::new(tell) });
         let started = with_java(|env, activity, class| {
             let (name, address, token, from) =
                 (env.new_string(key)?, env.new_string(&url)?, env.new_string(bearer)?, env.new_string(&origin)?);

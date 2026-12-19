@@ -58,6 +58,53 @@ impl Surface for Late {
 /// A job for the thread that answers the web view's requests for files, which may wait for the server.
 type Job = Box<dyn FnOnce() + Send>;
 
+impl Drop for Shown {
+    fn drop(&mut self) {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if let Some(window) = self.window.take() {
+            use gtk::prelude::WidgetExt;
+            // SAFETY: the window is ours alone, and nothing uses it after this.
+            unsafe { window.destroy() };
+        }
+    }
+}
+
+/// Builds the web view as a child of the app's window. A Wayland window can't hold a child window of another toolkit
+/// (a client doesn't place its own surfaces there), so the view gets a window of its own, made as large as the screen
+/// allows and shown while the app would show the view: the page it belongs to stays behind it. Closing that window is
+/// going back. X11, Windows and Apple systems hold the view in place, in the app's window.
+fn build_web(
+    builder: WebViewBuilder,
+    parent: &Parent,
+    title: &str,
+    wake: &Waker,
+) -> Result<(Rc<WebView>, Option<Toplevel>, Option<Receiver<()>>), String> {
+    let failed = |error: wry::Error| format!("The system's web view can't open: {error}");
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    if matches!(parent.0, RawWindowHandle::Wayland(_)) {
+        use gtk::prelude::{ContainerExt, GtkWindowExt, WidgetExt};
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_title(title);
+        window.set_default_size(1280, 720);
+        window.maximize();
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        window.add(&content);
+        let web = builder.build_gtk(&content).map_err(failed)?;
+        let (told, closed) = channel();
+        let wake = wake.clone();
+        window.connect_delete_event(move |window, _| {
+            window.hide();
+            if told.send(()).is_ok() {
+                wake();
+            }
+            gtk::glib::Propagation::Stop
+        });
+        return Ok((Rc::new(web), Some(window), Some(closed)));
+    }
+    let _ = (title, wake);
+    Ok((Rc::new(builder.build_as_child(parent).map_err(failed)?), None, None))
+}
+
 /// What a web view shows.
 enum Kind {
     /// A module's view, in a frame of its own, over the bridge.
@@ -66,10 +113,20 @@ enum Kind {
     Page(Receiver<()>),
 }
 
+/// A window of its own that holds a web view, where the app's window can't (a Wayland one: see [`build_web`]).
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+type Toplevel = gtk::Window;
+#[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+type Toplevel = std::convert::Infallible;
+
 /// One view on the screen.
 struct Shown {
     kind: Kind,
     web: Rc<WebView>,
+    /// The window the web view is in, when it is not in the app's.
+    window: Option<Toplevel>,
+    /// The person closed that window.
+    closed: Option<Receiver<()>>,
     at: Option<Bounds>,
     visible: bool,
     /// Held so the thread ends with the view.
@@ -127,12 +184,14 @@ impl WebHost {
         self.parent.is_some() && Self::possible(self.parent.as_ref().map(|parent| &parent.0))
     }
 
-    /// Linux can hold a child web view only in an X11 window: a Wayland window has to hold it another way.
+    /// Linux holds a child web view in an X11 window, and gives a Wayland window's views a window of their own.
     fn possible(window: Option<&RawWindowHandle>) -> bool {
         match window {
             None => false,
             #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-            Some(handle) => matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)),
+            Some(handle) => {
+                matches!(handle, RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) | RawWindowHandle::Wayland(_))
+            }
             #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
             Some(_) => true,
         }
@@ -157,6 +216,7 @@ impl WebHost {
         }
         let late = Late::default();
         let background = open.theme.surface_rgba();
+        let title = format!("{} - WittyMediaClient", open.view);
         let runtime = Runtime::new(open, backend, Box::new(late.clone()), self.wake.clone())?;
         let files = Arc::new(runtime.files(self.origins.clone()));
         let (jobs, work) = channel::<Job>();
@@ -187,13 +247,11 @@ impl WebHost {
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_permission_handler(|_| PermissionResponse::Deny)
             .with_download_started_handler(|_, _| false);
-        let web = Rc::new(
-            builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
-        );
+        let (web, window, closed) = build_web(builder, parent, &title, &self.wake)?;
         *late.0.borrow_mut() = Some(web.clone());
         self.shown.insert(
             key.to_owned(),
-            Shown { kind: Kind::View(Box::new(runtime)), web, at: None, visible: false, _jobs: jobs },
+            Shown { kind: Kind::View(Box::new(runtime)), web, window, closed, at: None, visible: false, _jobs: jobs },
         );
         Ok(())
     }
@@ -209,12 +267,21 @@ impl WebHost {
                         size: LogicalSize::new(f64::from(bounds.width.max(1.0)), f64::from(bounds.height.max(1.0)))
                             .into(),
                     };
-                    if let Err(error) = shown.web.set_bounds(rect) {
+                    // A view with a window of its own has all of it, wherever the page would put it.
+                    if shown.window.is_none()
+                        && let Err(error) = shown.web.set_bounds(rect)
+                    {
                         log::warn!("A view couldn't be placed: {error}");
                     }
                     shown.at = Some(bounds);
                 }
                 if !shown.visible {
+                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                    if let Some(window) = &shown.window {
+                        use gtk::prelude::{GtkWindowExt, WidgetExt};
+                        window.show_all();
+                        window.present();
+                    }
                     let _ = shown.web.set_visible(true);
                     shown.visible = true;
                     if let Kind::View(runtime) = &mut shown.kind {
@@ -224,6 +291,11 @@ impl WebHost {
             }
             None => {
                 if shown.visible {
+                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                    if let Some(window) = &shown.window {
+                        use gtk::prelude::WidgetExt;
+                        window.hide();
+                    }
                     let _ = shown.web.set_visible(false);
                     shown.visible = false;
                     if let Kind::View(runtime) = &mut shown.kind {
@@ -237,7 +309,7 @@ impl WebHost {
     /// Moves keyboard focus into the view (so its keys, and a remote's, reach it), or back to the app.
     pub fn focus(&mut self, key: &str, into: bool) {
         if let Some(shown) = self.shown.get(key) {
-            let _ = if into { shown.web.focus() } else { shown.web.focus_parent() };
+            let _ = if into || shown.window.is_some() { shown.web.focus() } else { shown.web.focus_parent() };
         }
     }
 
@@ -253,6 +325,10 @@ impl WebHost {
         #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
         self.tell_pads(now);
         for (key, shown) in &mut self.shown {
+            // The person closed the view's own window: that is going back.
+            if shown.closed.as_ref().is_some_and(|closed| closed.try_recv().is_ok()) {
+                all.push((key.clone(), Event::BackKey));
+            }
             match &mut shown.kind {
                 Kind::View(runtime) => all.extend(runtime.pump(now).into_iter().map(|event| (key.clone(), event))),
                 Kind::Page(heard) => {
@@ -452,12 +528,12 @@ impl WebHost {
                     None => false,
                 }
             });
-        let web = Rc::new(
-            builder.build_as_child(parent).map_err(|error| format!("The system's web view can't open: {error}"))?,
-        );
+        let (web, window, closed) = build_web(builder, parent, "WittyMediaClient", &self.wake)?;
         let (jobs, _) = channel::<Job>();
-        self.shown
-            .insert(key.to_owned(), Shown { kind: Kind::Page(heard), web, at: None, visible: false, _jobs: jobs });
+        self.shown.insert(
+            key.to_owned(),
+            Shown { kind: Kind::Page(heard), web, window, closed, at: None, visible: false, _jobs: jobs },
+        );
         self.early.push((key.to_owned(), Event::Ready));
         Ok(())
     }
