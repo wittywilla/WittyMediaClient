@@ -40,6 +40,6 @@ runs:
       run: |
         script="$(cygpath -u '${{ github.workspace }}')/scripts/ffmpeg.sh"
         MSYSTEM=MINGW64 MSYS2_PATH_TYPE=inherit \
-          C:/msys64/usr/bin/bash.exe -leo pipefail -c "bash '$script' C:/witty-ffmpeg"
+          C:/msys64/usr/bin/bash.exe -leo pipefail -c "pacman -S --needed --noconfirm git >/dev/null && bash '$script' C:/witty-ffmpeg"
         echo "FFMPEG_DIR=C:/witty-ffmpeg/ffmpeg-min" >> "$GITHUB_ENV"
         echo 'C:\witty-ffmpeg\ffmpeg-min\bin' >> "$GITHUB_PATH"
