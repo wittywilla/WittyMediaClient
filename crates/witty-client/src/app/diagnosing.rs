@@ -94,9 +94,8 @@ impl Client {
             },
             _ => None,
         };
-        let server = failing
-            .or_else(|| self.current_server())
-            .or_else(|| self.book.latest().map(|saved| saved.url.clone()));
+        let server =
+            failing.or_else(|| self.current_server()).or_else(|| self.book.latest().map(|saved| saved.url.clone()));
         let sign_in = self.api.as_ref().and_then(|api| Some((api.name()?.to_owned(), api.token()?.clone())));
         let Screen::Diagnostics(looking) = &mut self.screen else { return };
         let Some(server) = server else {

@@ -283,7 +283,9 @@ impl Person {
         self.signs_in_as(NAME);
         if real().is_some() {
             // A real server isn't known to this device yet: it is trusted the first time.
-            self.until("Home or the trust screen", |scene| home(scene) || words(scene).contains(&"Is this your server?"));
+            self.until("Home or the trust screen", |scene| {
+                home(scene) || words(scene).contains(&"Is this your server?")
+            });
             if !home(&self.scene) {
                 self.press("Trust this server");
             }

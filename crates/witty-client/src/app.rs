@@ -3212,7 +3212,8 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
-            Action::App(name) if self.keeping(name, ask) || self.connecting(name, ask) || self.diagnosing(name, ask) => {}
+            Action::App(name)
+                if self.keeping(name, ask) || self.connecting(name, ask) || self.diagnosing(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }

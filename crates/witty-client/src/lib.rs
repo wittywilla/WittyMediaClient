@@ -31,8 +31,8 @@ mod servers;
 mod settings;
 mod settings_screens;
 mod tracks;
-mod video;
 mod vault;
+mod video;
 mod visualizer;
 mod work;
 

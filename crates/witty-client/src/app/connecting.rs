@@ -918,7 +918,9 @@ impl Client {
     /// Shows the folder the app's log is in, from the screen that says a server can't be used.
     fn open_logs_folder(&mut self) {
         let Some(folder) = self.folder.as_deref() else { return };
-        if let Err(why) = crate::diagnostics::outside::get().show_folder(&crate::diagnostics::logfile::folder_of(folder)) {
+        if let Err(why) =
+            crate::diagnostics::outside::get().show_folder(&crate::diagnostics::logfile::folder_of(folder))
+        {
             log::warn!("The logs folder couldn't be opened: {why}");
         }
     }
@@ -1020,7 +1022,8 @@ impl Client {
                             again,
                             by_itself: shown.due.is_some(),
                             busy: shown.busy,
-                            can_show_logs: self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder(),
+                            can_show_logs: self.folder.is_some()
+                                && crate::diagnostics::outside::get().can_show_folder(),
                         })
                     }
                 };
