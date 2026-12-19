@@ -6,9 +6,6 @@ use witty_client_api::types::{Playback, PlaybackKind, PlaybackMethod};
 
 use super::*;
 
-/// How long the offline start waits before asking the server again by itself.
-pub(super) const TRY_EVERY: Duration = Duration::from_secs(30);
-
 impl Client {
     /// Opens the list of what is kept.
     pub(super) fn open_downloads(&mut self) {
@@ -173,8 +170,10 @@ impl Client {
     /// The server didn't answer to a kept sign-in: the app opens on what is kept on this device.
     pub(super) fn go_offline(&mut self, problem: String) {
         log::info!("No server: {problem}");
-        let next_try = Instant::now() + TRY_EVERY;
-        self.offline = Some(Offline { problem, next_try, trying: false });
+        // Each time the server still doesn't answer, the wait is longer.
+        let mut backoff = self.offline.as_ref().map(|offline| offline.backoff).unwrap_or_default();
+        let next_try = backoff.next(Instant::now());
+        self.offline = Some(Offline { problem, next_try, trying: false, backoff });
         if !matches!(self.screen, Screen::Player) {
             self.open_downloads();
         }

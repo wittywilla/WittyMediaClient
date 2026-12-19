@@ -31,6 +31,15 @@ log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 url = "2"
+# What connecting needs: reading a QR code from the camera, proving a server's key, and keeping the sign-in's secret in
+# the system's secret store.
+rqrr = { version = "0.11", default-features = false }
+ed25519-dalek = "2"
+base64 = "0.23"
+getrandom = "0.4"
+
+[target.'cfg(not(any(target_os = "android", target_os = "tvos")))'.dependencies]
+keyring = "4"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -42,6 +51,7 @@ env_logger = { version = "0.11", default-features = false }
 android_logger = { version = "0.15", default-features = false }
 
 [dev-dependencies]
+qrcodegen = "1.8"
 accesskit.workspace = true
 witty-mock-server.workspace = true
 

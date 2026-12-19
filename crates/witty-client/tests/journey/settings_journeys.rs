@@ -5,7 +5,7 @@ use super::*;
 use witty_scene::Checked;
 
 /// Opens the settings from the menu, as a person does.
-fn open_settings(sam: &mut Person) {
+pub(super) fn open_settings(sam: &mut Person) {
     sam.press("Settings");
     sam.until("the settings", |scene| words(scene).contains(&"Your account"));
 }

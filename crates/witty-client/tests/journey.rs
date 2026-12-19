@@ -2127,6 +2127,8 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
     assert_eq!(sections(&sam.scene), first);
 }
 
+#[path = "journey/connect_journeys.rs"]
+mod connect_journeys;
 #[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
 
@@ -2561,9 +2563,10 @@ fn removing_a_server_forgets_what_was_kept_for_it() {
     sam.press("Remove servers");
     use_key(&mut sam, "remove/0");
     assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
+    // What was kept goes when the way back has closed; a start of the app that comes first settles it.
+    sam.restart();
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
     // Nothing is left to go to but typing an address.
-    sam.restart();
     assert!(words(&sam.scene).contains(&"Server address"));
 }
 
