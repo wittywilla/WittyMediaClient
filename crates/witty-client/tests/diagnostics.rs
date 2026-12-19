@@ -177,7 +177,7 @@ impl Person {
                 .mock
                 .sent()
                 .into_iter()
-                .find(|sent| sent.starts_with("POST /api/logs/client") && sent.contains(needle))
+                .find(|sent| sent.starts_with("POST /api/v2/logs/client") && sent.contains(needle))
             {
                 return found;
             }
@@ -285,7 +285,7 @@ fn a_crash_is_found_read_and_sent_to_the_server_only_once_the_person_agreed() {
     // Nothing goes before the person agrees.
     sam.press("Send to the server");
     assert!(drawn(&sam.scene, "Turn on error reports"), "{:?}", words(&sam.scene));
-    assert!(sam.mock.sent().iter().all(|sent| !sent.starts_with("POST /api/logs/client")));
+    assert!(sam.mock.sent().iter().all(|sent| !sent.starts_with("POST /api/v2/logs/client")));
     sam.back();
     sam.back();
     sam.press("Error reports");

@@ -570,20 +570,32 @@ impl Api {
         Ok(bytes)
     }
 
-    /// Only ever this server's: an address in a page can't send the sign-in anywhere else.
-    /// Sends what went wrong in the app to the server's log. This route is not in the generated contract (it is the server's
-    /// `POST /api/logs/client`, for any signed-in account), so it is carried by hand. The status it answered with.
-    pub(crate) fn post_client_log(&self, body: &serde_json::Value) -> Result<u16, String> {
+    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). The pinned
+    /// `witty-client-api` has no call for it yet, so it is carried by hand, with the body the contract describes. The status
+    /// it answered with, and the wait a 429 asked for (`Retry-After`, in seconds).
+    pub(crate) fn post_client_log(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<(u16, Option<std::time::Duration>), String> {
         let token = self.token.as_ref().ok_or("no sign-in")?;
         let bytes = serde_json::to_vec(body).map_err(|error| error.to_string())?;
         let answer = self
             .agent
-            .post(self.url("/api/logs/client"))
+            .post(self.url("/api/v2/logs/client"))
+            .config()
+            .http_status_as_error(false)
+            .build()
             .header("Authorization", format!("Bearer {}", token.expose()))
             .header("Content-Type", "application/json")
             .send(&bytes[..])
             .map_err(|error| error.to_string())?;
-        Ok(answer.status().as_u16())
+        let wait = answer
+            .headers()
+            .get("Retry-After")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .map(std::time::Duration::from_secs);
+        Ok((answer.status().as_u16(), wait))
     }
 
     pub(crate) fn url(&self, path: &str) -> String {

@@ -27,7 +27,9 @@ const SOON: Duration = Duration::from_millis(800);
 /// How long to wait when the server says it has had enough.
 const BACK_OFF: Duration = Duration::from_secs(60);
 /// The server keeps this much of each.
-const MESSAGE: usize = 2000;
+const MESSAGE: usize = 1000;
+/// The most the server takes of one report, in bytes.
+const REPORT_BYTES: usize = 64 * 1024;
 const STACK: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,7 +46,7 @@ impl Event {
     fn json(&self) -> Value {
         json!({
             "level": self.level, "kind": self.kind, "message": self.message, "stack": self.stack,
-            "page": "", "count": self.count, "time": iso(self.when_ms),
+            "count": self.count, "time": iso(self.when_ms),
         })
     }
 }
@@ -192,29 +194,40 @@ fn sender() {
             inner.due = None;
             continue;
         };
-        let take = inner.queue.len().min(BATCH);
+        // As many as the server takes in one report: at most BATCH, and under its size limit with what goes around them.
+        let mut size = 1024;
+        let take = inner
+            .queue
+            .iter()
+            .take(BATCH)
+            .take_while(|event| {
+                size += event.json().to_string().len() + 1;
+                size <= REPORT_BYTES
+            })
+            .count()
+            .max(1);
         let batch: Vec<Event> = inner.queue.drain(..take).collect();
         inner.due = (!inner.queue.is_empty()).then_some(now);
         drop(inner);
         let answer = deliver(&api, &batch);
         inner = lock();
         match answer {
-            Ok(status) if (200..300).contains(&status) => inner.sent += u32::try_from(batch.len()).unwrap_or(0),
-            Ok(429) => {
+            Ok((status, _)) if (200..300).contains(&status) => inner.sent += u32::try_from(batch.len()).unwrap_or(0),
+            Ok((429, wait)) => {
                 // Told to wait: they stay, in front of what came since.
                 for event in batch.into_iter().rev() {
                     inner.queue.push_front(event);
                 }
-                inner.quiet_until = Some(Instant::now() + BACK_OFF);
+                inner.quiet_until = Some(Instant::now() + wait.unwrap_or(BACK_OFF));
                 inner.due.get_or_insert(Instant::now());
             }
-            Ok(401) => {
+            Ok((401, _)) => {
                 // The sign-in is over: nothing more is sent until there is a new one.
                 inner.api = None;
                 inner.queue.clear();
                 inner.due = None;
             }
-            Ok(status) => {
+            Ok((status, _)) => {
                 inner.dropped += u32::try_from(batch.len()).unwrap_or(0);
                 log::warn!("Reports to the server were dropped: it answered {status}");
             }
@@ -226,7 +239,8 @@ fn sender() {
     }
 }
 
-fn deliver(api: &Api, batch: &[Event]) -> Result<u16, String> {
+/// `POST /api/v2/logs/client` (reportClientErrors): the status, and how long the server asked to wait when it said so.
+fn deliver(api: &Api, batch: &[Event]) -> Result<(u16, Option<Duration>), String> {
     let body = json!({
         "app": concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")),
         "version": env!("CARGO_PKG_VERSION"),

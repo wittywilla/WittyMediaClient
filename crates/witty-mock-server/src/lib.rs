@@ -1254,8 +1254,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             let picture = pattern(path, 480, if path.ends_with("poster") { 720 } else { 270 });
             reply(request, 200, "image/png", picture);
         }
-        // Errors the app sends to the server's log, for any signed-in account. Not part of the v2 contract.
-        "/api/logs/client" if *request.method() == Method::Post => {
+        // Errors the app sends to the server's log (reportClientErrors), for any signed-in account.
+        "/api/v2/logs/client" if *request.method() == Method::Post => {
             let _ = body(&mut request, state);
             if signed_in { reply(request, 204, "", Vec::new()) } else { refuse(request, 401, "Sign in first.") }
         }
