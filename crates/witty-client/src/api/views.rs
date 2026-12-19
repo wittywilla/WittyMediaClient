@@ -120,3 +120,56 @@ impl Api {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use witty_client_api::Secret;
+    use witty_mock_server::{Mock, NAME, views::BOOK, views::MODULE, views::NOT_A_BOOK};
+
+    fn api(mock: &Mock) -> Api {
+        Api::resume(mock.url(), NAME.to_owned(), Secret::new("made-up-token"))
+    }
+
+    #[test]
+    fn a_view_is_described_and_its_files_come_signed_in() {
+        let mock = Mock::start("127.0.0.1:0", None).unwrap();
+        let api = api(&mock);
+        let info = api.module_view(MODULE, "shelf").unwrap();
+        assert_eq!((info.title.as_str(), info.reader, info.keeps_playing), ("Shelf", false, false));
+        assert!(api.module_view(MODULE, "reader").unwrap().reader);
+        assert!(api.module_view(MODULE, "nowhere").is_err());
+        let page = api.view_file(MODULE, "shelf", "index.html").unwrap();
+        assert!(String::from_utf8(page).unwrap().contains("app.js"));
+        assert_eq!(api.view_file(MODULE, "shelf", "missing.js").unwrap_err().status, 404);
+    }
+
+    #[test]
+    fn a_book_is_opened_by_the_view_that_reads_it() {
+        let mock = Mock::start("127.0.0.1:0", None).unwrap();
+        let api = api(&mock);
+        let open = api.book_reader(BOOK).unwrap();
+        assert_eq!((open.module.as_str(), open.view.as_str()), (MODULE, "reader"));
+        assert_eq!(open.params["item"], BOOK);
+        assert_eq!(open.params["format"], "epub");
+        assert!(api.book_reader(NOT_A_BOOK).is_err());
+    }
+
+    #[test]
+    fn the_bridges_calls_are_made_for_the_person_and_may_answer_bytes() {
+        let mock = Mock::start("127.0.0.1:0", None).unwrap();
+        let api = api(&mock);
+        let params = serde_json::Map::new();
+        match api.view_bridge(MODULE, "shelf", "call", &params, None).unwrap() {
+            Reply::Json(value) => assert_eq!(value["shelves"][1], "two"),
+            Reply::Bytes { .. } => panic!("a call answers JSON"),
+        }
+        match api.view_bridge(MODULE, "shelf", "image", &params, None).unwrap() {
+            Reply::Bytes { kind, data } => assert_eq!((kind.as_str(), &data[1..4]), ("image/png", &b"PNG"[..])),
+            Reply::Json(_) => panic!("an image answers bytes"),
+        }
+        assert_eq!(api.view_bridge(MODULE, "shelf", "nothing", &params, None).unwrap_err().status, 404);
+        let said = mock.sent().join("\n");
+        assert!(said.contains("\"method\":\"call\""), "{said}");
+    }
+}

@@ -12,6 +12,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 mod account;
+pub mod views;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
@@ -828,6 +829,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if views::handles(path) => views::answer(request, path, state),
         "/api/v2/me" => {
             let mut json = account_json(me);
             if me == NAME && state.kept.two_factor.load(Ordering::Relaxed) {
