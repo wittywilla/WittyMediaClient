@@ -240,6 +240,26 @@ impl Session {
         .min()
     }
 
+    /// This is the playing a replay asked for: what it was asked at is what the guard is at now.
+    pub fn resume_at(&mut self, quality: Quality, at: f64) {
+        self.guard = Guard::lowered(self.guard.chosen(), quality, at);
+        self.asked.quality = quality;
+    }
+
+    /// The stretches the title marks, as parts of the way, for the seek bar.
+    pub fn spans(&self, duration: f64) -> Vec<(f32, f32)> {
+        if duration <= 0.0 {
+            return Vec::new();
+        }
+        let part = |at: f64| (at / duration).clamp(0.0, 1.0) as f32;
+        self.skipper.segs().iter().map(|seg| (part(seg.start), part(seg.end))).collect()
+    }
+
+    /// The scene a place is in, in words.
+    pub fn scene_words(&self, position: f64) -> Option<String> {
+        self.served.scene_at(position).and_then(|at| self.served.scenes.get(at).map(|scene| scene.words(at)))
+    }
+
     /// The seek bar's marks: the scenes' starts, as a part of the way, and the marked stretches.
     pub fn marks(&self, duration: f64) -> Vec<f32> {
         if duration <= 0.0 {
@@ -256,6 +276,37 @@ pub struct Looked {
     pub jump: Option<f64>,
     /// Sound goes off (`true`) or comes back (`false`).
     pub mute: Option<bool>,
+}
+
+#[cfg(test)]
+impl Session {
+    /// A playing with nothing marked, for tests of what is around it.
+    pub fn plain() -> Self {
+        Self {
+            served: Served {
+                method: Method::Direct,
+                reasons: Vec::new(),
+                route: None,
+                stereo3d: None,
+                aspect: None,
+                scenes: Vec::new(),
+                next_at: None,
+                local: false,
+            },
+            skipper: Skipper::default(),
+            filterer: Filterer::new(Vec::new()),
+            guard: Guard::new(Quality::Auto),
+            page: pages::Page::Menu,
+            scope: Scope::Everything,
+            prompt: None,
+            note: None,
+            muted: false,
+            remote: false,
+            corner: false,
+            sent: None,
+            asked: Request { quality: Quality::Auto, flatten: false },
+        }
+    }
 }
 
 /// The next fit: for the key that goes round them.

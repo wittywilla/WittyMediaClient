@@ -129,6 +129,16 @@ impl Guard {
         Self { chosen, now: chosen, seen: 0, recent: Vec::new(), changed_at: 0.0, went_up: false, given_up: false }
     }
 
+    /// The viewer chose `chosen`, and the title is being asked for at `now`, as when it was asked for again.
+    pub const fn lowered(chosen: Quality, now: Quality, at: f64) -> Self {
+        Self { now, changed_at: at, ..Self::new(chosen) }
+    }
+
+    /// What the viewer chose.
+    pub const fn chosen(&self) -> Quality {
+        self.chosen
+    }
+
     pub const fn asking(&self) -> Quality {
         self.now
     }

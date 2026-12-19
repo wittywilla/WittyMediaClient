@@ -457,8 +457,22 @@ impl Api {
     }
 
     /// Asks to play a title. Its address comes back whole.
-    pub fn play(&self, item: &str, resume: bool) -> Result<Playback, String> {
-        let body = Self::playing(resume);
+    ///
+    /// `want` is the quality and the 3D way the viewer asked for. `at_ms` asks to start there instead, as when it is
+    /// the same title again at another quality.
+    pub fn play(
+        &self,
+        item: &str,
+        resume: bool,
+        want: crate::video::Request,
+        at_ms: Option<i64>,
+    ) -> Result<Playback, String> {
+        let mut body = Self::playing(resume);
+        if let Some(at) = at_ms {
+            body.position_ms = Some(at.max(0));
+        }
+        body.quality = want.quality.code().map(str::to_owned);
+        body.flatten3d = want.flatten.then_some(true);
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }

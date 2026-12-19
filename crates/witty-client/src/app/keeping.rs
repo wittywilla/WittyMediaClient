@@ -153,6 +153,8 @@ impl Client {
         self.start(local.item, playback, named, true);
         if let Some(film) = &mut self.film {
             film.local = Some(id.to_owned());
+            film.view.served.local = true;
+            film.view.served.local = true;
         }
     }
 

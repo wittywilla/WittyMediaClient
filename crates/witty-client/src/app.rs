@@ -50,9 +50,13 @@ use crate::screens::{
 };
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
+use crate::video::shortcuts::Command;
+use crate::video::shortcuts::Command;
+use crate::video::{self, Session};
 use crate::work::Work;
 
 mod keeping;
+mod viewing;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -114,6 +118,8 @@ enum Done {
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
     Frame(FormFactor, Result<Option<Box<Menu>>, String>, Box<Result<ServerName, String>>),
     Playback(String, Result<(Playback, Named), String>),
+    /// The same title asked for again, at another quality or in another way.
+    Replayed(String, Result<(Playback, Named), String>),
     /// The play queue, asked for in full.
     Queue(Result<Queue, String>),
     /// A change to the queue was made, or not, and what to do once it was.
@@ -362,6 +368,12 @@ struct Film {
     up: Up,
     /// The queue was asked for the next or the previous entry, and hasn't answered.
     advancing: bool,
+    /// What the title marks, what the filters do, and how it is shown.
+    view: Session,
+    /// When what the title marks is next to be looked at.
+    view_at: Option<Instant>,
+    /// Sound was turned off by hand.
+    hushed: bool,
 }
 
 impl Film {
@@ -403,7 +415,11 @@ impl Film {
             }
             _ => None,
         };
-        let due = [Some(self.saved + SAVE_EVERY), end, count].into_iter().flatten().min().unwrap_or(now + SAVE_EVERY);
+        let due = [Some(self.saved + SAVE_EVERY), end, count, self.view_at]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(now + SAVE_EVERY);
         due.max(now + Duration::from_millis(250))
     }
 }
@@ -558,6 +574,12 @@ pub struct Client {
     others: Vec<QueueSummary>,
     /// The buttons of the bar over the page, in order, as the last scene had them.
     bar_nodes: Vec<NodeId>,
+    /// How this device likes to watch: the picture, the subtitles' look, skipping, the filters.
+    viewing: video::viewing::Kept,
+    /// The window fills the screen, which a key asked for.
+    fullscreen: bool,
+    /// What a title asked for again is to come back as.
+    replaying: Option<viewing::Replay>,
 }
 
 /// The server wasn't there when the app started or came back.
@@ -637,6 +659,9 @@ impl Client {
             queue_note: None,
             others: Vec::new(),
             bar_nodes: Vec::new(),
+            viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
+            fullscreen: false,
+            replaying: None,
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -1473,9 +1498,12 @@ impl Client {
         }
         match &self.screen {
             // Music goes on in the bar over the page; a film stops.
-            Screen::Player if self.film.as_ref().is_some_and(|film| film.audio_only) => {
+            Screen::Player if self.film.as_ref().is_some_and(|film| film.audio_only || self.viewing.corner_on_back) => {
                 self.save();
                 self.show = None;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = !film.audio_only;
+                }
             }
             Screen::Player => self.stop_film(),
             Screen::Message(_)
@@ -1551,8 +1579,9 @@ impl Client {
     /// Plays a title. `known` is what it is called, when that is known already.
     fn play(&mut self, item: String, resume: bool, known: Option<Named>) {
         let Some(api) = self.api.clone() else { return };
+        let want = Session::request(self.viewing.of(&item));
         self.work.start(move || {
-            let playback = api.play(&item, resume).map(|playback| {
+            let playback = api.play(&item, resume, want, None).map(|playback| {
                 let named =
                     known.unwrap_or_else(|| Named { title: api.title(&item).unwrap_or_default(), ..Named::default() });
                 (playback, named)
@@ -1590,6 +1619,7 @@ impl Client {
                     });
                 }
                 let audio_only = !playback.has_video;
+                let view = Session::open(&playback, &self.viewing, &item, false);
                 self.film = Some(Film {
                     item,
                     audio_only,
@@ -1613,8 +1643,12 @@ impl Client {
                     next: playback.next,
                     up: Up::Waiting,
                     advancing: false,
+                    view,
+                    view_at: None,
+                    hushed: false,
                 });
-                if show || !audio_only || matches!(self.screen, Screen::Player) {
+                let corner = self.resumed();
+                if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
                     self.screen = Screen::Player;
                 }
             }
@@ -1969,7 +2003,9 @@ impl Client {
         if !film.applied && film.status.state != State::Loading {
             film.applied = true;
             self.habits_apply();
+            self.apply_picture();
         }
+        self.viewing_tick(now);
         let on_player = matches!(self.screen, Screen::Player);
         let Some(film) = &mut self.film else { return };
         film.next_tick = film.due(now);
@@ -2068,21 +2104,28 @@ impl Client {
     fn open_tab(&mut self, tab: Tab) {
         if let Some(Film { sheet: Some(sheet), .. }) = &mut self.film {
             (sheet.tab, sheet.scrolled, sheet.fresh) = (tab, None, true);
+            film.view.page = video::pages::Page::Menu;
         }
     }
 
     /// The lines of the sheet's list.
-    fn rows(film: &Film, sheet: &Sheet) -> Vec<Row> {
-        let row =
-            |choice: &Choice| Row { label: choice.label.clone(), chosen: choice.chosen, works: choice.id.is_some() };
+    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, features: crate::engine::Features) -> Vec<Row> {
+        let row = |choice: &Choice| Row {
+            label: choice.label.clone(),
+            chosen: choice.chosen,
+            works: choice.id.is_some(),
+            ..Row::default()
+        };
         match sheet.tab {
             Tab::Queue => Vec::new(),
+            Tab::More => viewing::more_rows(film, kept, features),
             Tab::Audio => sheet.audio.iter().map(row).collect(),
             Tab::Subtitles => {
                 let off = Row {
                     label: "Off".into(),
                     chosen: !sheet.subtitles.iter().any(|choice| choice.chosen),
                     works: true,
+                    ..Row::default()
                 };
                 std::iter::once(off).chain(sheet.subtitles.iter().map(row)).collect()
             }
@@ -2092,6 +2135,7 @@ impl Client {
                     label: screens::speed_words(*speed),
                     chosen: (film.speed - speed).abs() < 0.01,
                     works: true,
+                    ..Row::default()
                 })
                 .collect(),
         }
@@ -2099,10 +2143,13 @@ impl Client {
 
     /// Something in the sheet's list is chosen, and kept for the next film.
     fn choose(&mut self, at: usize, ask: &mut Ask) {
+        if self.film.as_ref().and_then(|film| film.sheet.as_ref()).is_some_and(|sheet| sheet.tab == Tab::More) {
+            return self.choose_more(at, ask);
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         let Some(sheet) = &mut film.sheet else { return };
         let told = match sheet.tab {
-            Tab::Queue => return,
+            Tab::Queue | Tab::More => return,
             Tab::Audio => {
                 let Some(Choice { id: Some(id), language, label, .. }) = sheet.audio.get(at) else { return };
                 player.select(Kind::Audio, Some(*id));
@@ -2426,6 +2473,7 @@ impl Client {
             Done::Page { .. }
             | Done::Items { .. }
             | Done::Playback(..)
+            | Done::Replayed(..)
             | Done::Frame(..)
             | Done::Queue(_)
             | Done::Queued(..)
@@ -2559,6 +2607,7 @@ impl Client {
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
+            Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playback(_, Err(problem)) => {
                 // A title that was to follow the one that ended has nothing to follow it with.
                 if self.film.as_ref().is_some_and(|film| film.advancing) {
@@ -2913,7 +2962,8 @@ impl App for Client {
                 };
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
                 let lift = here.insets.bottom;
-                if bar.is_some() {
+                let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
+                if bar.is_some() && !corner {
                     here.insets.bottom += screens::bar_height(viewport);
                 }
                 let mut scene = page.scene(&here, before, text);
@@ -2953,6 +3003,21 @@ impl App for Client {
                 // Its page came on screen: the view plays there again.
                 Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
                 self.bar_nodes = match &bar {
+                    Some(_) if corner => match (&self.film, &mut self.player) {
+                        (Some(film), Some(player)) => {
+                            let (rect, nodes) =
+                                screens::mini(&mut scene, viewport, &self.theme, &viewing::corner_card(film), lift);
+                            player.place(
+                                rect.x.into(),
+                                rect.y.into(),
+                                rect.w.into(),
+                                rect.h.into(),
+                                viewport.scale.into(),
+                            );
+                            nodes
+                        }
+                        _ => Vec::new(),
+                    },
                     Some(bar) => {
                         let shown = screens::Bar {
                             kind: match &bar.device {
@@ -2997,7 +3062,16 @@ impl App for Client {
                 {
                     sheet.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                let rows = film.sheet.as_ref().map(|sheet| Self::rows(film, sheet)).unwrap_or_default();
+                let features = self
+                    .player
+                    .as_mut()
+                    .map(|player| crate::engine::Today(player.as_mut()).features())
+                    .unwrap_or_default();
+                let rows = film
+                    .sheet
+                    .as_ref()
+                    .map(|sheet| Self::rows(film, sheet, &self.viewing, features))
+                    .unwrap_or_default();
                 let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 // The queue's buttons are there while the title is the queue's current entry.
                 let queue = queue.filter(|queue| queue::is_playing(queue, &film.item));
@@ -3023,6 +3097,19 @@ impl App for Client {
                     _ => Vec::new(),
                 };
                 let tabs: &[Tab] = if queue.is_some() { &Tab::ALL } else { &Tab::ALL[1..] };
+                let all = film.status.duration.or(film.duration).unwrap_or(0.0);
+                let scene_name =
+                    film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
+                let view = screens::View {
+                    prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
+                    undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
+                    note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
+                    ticks: film.view.marks(all),
+                    spans: film.view.spans(all),
+                    scene: scene_name.as_deref(),
+                    remote: film.view.remote && features.disc_menu,
+                    can_remote: features.disc_menu,
+                };
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
@@ -3050,12 +3137,15 @@ impl App for Client {
                     title: if film.title.is_empty() { "Playing" } else { &film.title },
                     subtitle: film.subtitle.as_deref().filter(|sub| !sub.is_empty()),
                     music: film.audio_only,
+                    view,
                     steps: queue.map(queue::steps),
                     next: match (film.up, &film.next) {
                         (Up::Counting(until), Some(next)) => Some(screens::NextCard {
                             title: &next.title,
                             subtitle: next.subtitle.as_deref().filter(|sub| !sub.is_empty()),
-                            seconds: Some(until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32),
+                            // Offered from where the credits begin, and counted once it is close.
+                            seconds: Some(until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32)
+                                .filter(|seconds| *seconds <= next.countdown_sec.max(0) as u32),
                         }),
                         _ => None,
                     },
@@ -3100,6 +3190,7 @@ impl App for Client {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
             Action::App(name) if self.keeping(name, ask) => {}
+            Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
             Action::App(witty_page::OPTIONS) => {
@@ -3124,6 +3215,9 @@ impl App for Client {
             Action::App(BAR_PLAY_PAUSE) => self.play_pause(),
             Action::App(BAR_OPEN) => {
                 self.screen = Screen::Player;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = false;
+                }
                 self.show_if_music();
             }
             Action::App(BAR_STOP) => self.stop_film(),
@@ -3167,7 +3261,9 @@ impl App for Client {
             Action::App(name) if name.starts_with(CHOOSE) => {
                 self.choose(screens::numbered_by(name, CHOOSE).unwrap_or(usize::MAX), ask);
             }
-            Action::App(name) if [Tab::Audio, Tab::Subtitles, Tab::Speed].iter().any(|tab| tab.key() == name) => {
+            Action::App(name)
+                if [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More].iter().any(|tab| tab.key() == name) =>
+            {
                 if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.key() == name) {
                     self.open_tab(tab);
                 }
@@ -3255,14 +3351,20 @@ impl App for Client {
             }
             // The media key works for what is in the bar, too.
             Event::PlayPause if self.film.is_some() => self.play_pause(),
+            Event::Up | Event::Down | Event::Left | Event::Right
+                if playing && !sheet && self.film.as_ref().is_some_and(|film| film.view.remote) =>
+            {
+                if let (Some(key), Some(player)) = (viewing::disc_key_of(&event), &mut self.player) {
+                    crate::engine::Today(player.as_mut()).disc_key(key);
+                }
+            }
             Event::Left if playing && !sheet => self.step(-self.habits.back),
             Event::Right if playing && !sheet => self.step(self.habits.forward),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Up | Event::Down if playing && !sheet => {
-                if let Some(film) = &mut self.film {
-                    film.show_controls();
-                }
+                let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
+                self.player_command(command, ask);
             }
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
@@ -3274,6 +3376,7 @@ impl App for Client {
                     return false;
                 }
             }
+            Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
                 if !self.typed_in_form(field, Some(&words)) {
@@ -3453,6 +3556,9 @@ mod tests {
             next: None,
             up: Up::Waiting,
             advancing: false,
+            view: Session::plain(),
+            view_at: None,
+            hushed: false,
         }
     }
 

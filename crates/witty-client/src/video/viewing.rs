@@ -183,7 +183,6 @@ impl Kept {
 
     /// Whatever the file said, held to what the controls can do.
     fn sane(mut self) -> Self {
-        let held = |zoom: u16| ZOOMS.iter().copied().min_by_key(|step| step.abs_diff(zoom)).unwrap_or(100);
         self.device.zoom = held(self.device.zoom);
         for (_, own) in &mut self.titles {
             own.zoom = own.zoom.map(held);
@@ -192,6 +191,11 @@ impl Kept {
         self.titles.truncate(TITLES);
         self
     }
+}
+
+/// The zoom step nearest to what the file said.
+fn held(zoom: u16) -> u16 {
+    ZOOMS.iter().copied().min_by_key(|step| step.abs_diff(zoom)).unwrap_or(100)
 }
 
 /// What was kept, or the usual for what wasn't or can't be read.
