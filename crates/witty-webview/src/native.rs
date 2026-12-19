@@ -62,7 +62,7 @@ impl Drop for Shown {
     fn drop(&mut self) {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if let Some(window) = self.window.take() {
-            use gtk::prelude::WidgetExt;
+            use gtk::prelude::*;
             // SAFETY: the window is ours alone, and nothing uses it after this.
             unsafe { window.destroy() };
         }
