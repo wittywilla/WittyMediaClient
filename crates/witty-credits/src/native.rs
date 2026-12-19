@@ -111,7 +111,9 @@ impl File {
         for linked in &self.linked {
             let says = usize::from(linked.own) + usize::from(linked.system) + usize::from(linked.native.is_some());
             match (&linked.native, says) {
-                (_, 0) => found.push(format!("{}: say `own = true`, `system = true` or name its `native` entry", linked.name)),
+                (_, 0) => {
+                    found.push(format!("{}: say `own = true`, `system = true` or name its `native` entry", linked.name))
+                }
                 (_, 2..) => found.push(format!("{}: only one of own, system and native", linked.name)),
                 (Some(name), _) if !self.native.iter().any(|native| native.name == *name) => {
                     found.push(format!("{}: there is no native entry {name}", linked.name));

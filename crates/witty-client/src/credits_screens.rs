@@ -111,9 +111,9 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     };
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
     let height = text.measure(&said, &style, width).height;
-    scene
-        .push("credits/count", Rect::new(x, y, width, height), None, Paint::Text { text: said.clone(), style })
-        .access = Some(Access::new(Role::Status, said));
+    let access = Access::new(Role::Status, said.clone());
+    scene.push("credits/count", Rect::new(x, y, width, height), None, Paint::Text { text: said, style }).access =
+        Some(access);
     y += height + size * 0.5;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
@@ -226,9 +226,9 @@ pub fn detail(
     }
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(6);
     let height = text.measure(&facts, &style, width).height;
-    scene
-        .push("credits/facts", Rect::new(x, y, width, height), None, Paint::Text { text: facts.clone(), style })
-        .access = Some(Access::new(Role::Text, facts));
+    let access = Access::new(Role::Text, facts.clone());
+    scene.push("credits/facts", Rect::new(x, y, width, height), None, Paint::Text { text: facts, style }).access =
+        Some(access);
     y += height + size * 0.3;
 
     // Where the source is, as words to read even where there is no browser to open it in.
