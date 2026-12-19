@@ -70,7 +70,8 @@ pub fn read(app: &Path, id: &str) -> Option<String> {
     if !ours(id) {
         return None;
     }
-    fs::read_to_string(folder_of(app).join(id)).ok()
+    // Written redacted, and redacted again: a file may have been put there by something else.
+    fs::read_to_string(folder_of(app).join(id)).ok().map(|text| redact(&text))
 }
 
 pub fn delete(app: &Path, id: &str) {
