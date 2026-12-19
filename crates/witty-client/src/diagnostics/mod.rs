@@ -22,7 +22,6 @@ pub mod reports;
 mod trace;
 pub mod view;
 
-pub use check::{Report, Step, StepState, connection_check};
 pub use outside::Outside;
 pub use trace::{flush, init};
 pub use view::View;

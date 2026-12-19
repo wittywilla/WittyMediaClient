@@ -66,11 +66,6 @@ pub fn list(app: &Path) -> Vec<Crash> {
     found
 }
 
-/// How many have not been sent anywhere.
-pub fn unsent(app: &Path) -> usize {
-    list(app).iter().filter(|crash| !crash.sent).count()
-}
-
 pub fn read(app: &Path, id: &str) -> Option<String> {
     if !ours(id) {
         return None;
@@ -181,9 +176,9 @@ mod tests {
         assert!(!found[0].sent);
         let text = read(&app, &found[0].id).unwrap();
         assert!(text.contains("token=hidden") && !text.contains("abc123"), "{text}");
-        assert_eq!(unsent(&app), 1);
+        assert_eq!(list(&app).iter().filter(|crash| !crash.sent).count(), 1);
         mark_sent(&app, &found[0].id);
-        assert_eq!(unsent(&app), 0);
+        assert!(list(&app).iter().all(|crash| crash.sent));
         assert!(list(&app)[0].sent);
         delete_all(&app);
         assert!(list(&app).is_empty());

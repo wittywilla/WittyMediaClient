@@ -178,17 +178,6 @@ fn shorten(line: &str) -> String {
     }
 }
 
-/// The names of the files the log is in, newest first, with how big each is.
-pub fn files(folder: &Path) -> Vec<(PathBuf, u64)> {
-    (0..FILES)
-        .filter_map(|number| {
-            let path = folder.join(name(number));
-            let size = fs::metadata(&path).ok()?.len();
-            Some((path, size))
-        })
-        .collect()
-}
-
 /// What a line of the log is made of by the time it is written: the secrets out, one line, not too long.
 pub fn tidy(line: &[u8]) -> String {
     let text = String::from_utf8_lossy(line);
@@ -204,6 +193,17 @@ pub fn tidy(line: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The names of the files the log is in, newest first, with how big each is.
+    fn files(folder: &Path) -> Vec<(PathBuf, u64)> {
+        (0..FILES)
+            .filter_map(|number| {
+                let path = folder.join(name(number));
+                let size = fs::metadata(&path).ok()?.len();
+                Some((path, size))
+            })
+            .collect()
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("witty-log-test-{name}-{}", std::process::id()));
