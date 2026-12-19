@@ -123,7 +123,7 @@ impl Book {
             return;
         }
         self.list.push(server);
-        self.list.sort_by(|a, b| b.last_seen.cmp(&a.last_seen));
+        self.list.sort_by_key(|server| std::cmp::Reverse(server.last_seen));
         self.list.truncate(LIMIT);
     }
 
