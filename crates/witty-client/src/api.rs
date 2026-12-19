@@ -19,7 +19,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
 
-pub use views::{ReaderOpen, ViewInfo};
+pub use views::{Operation, ReaderOpen, ViewInfo};
 
 use crate::command::Answer;
 use crate::device;
@@ -442,8 +442,17 @@ impl Api {
     }
 
     /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
-    pub(crate) fn exchange_raw(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
-        request = request.header("Accept", "application/json");
+    pub(crate) fn exchange_raw(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
+        self.exchange_typed(request, body).map(|(bytes, _)| bytes)
+    }
+
+    /// [`Api::exchange_raw`], with the type of what came back (empty when the server named none).
+    pub(crate) fn exchange_typed(
+        &self,
+        mut request: ureq::http::request::Builder,
+        body: Bytes,
+    ) -> Result<(Bytes, String), Failed> {
+        request = request.header("Accept", "application/json, */*;q=0.1");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
@@ -458,7 +467,13 @@ impl Api {
         let answer =
             pollster::block_on(http.send(request)).map_err(|error| self.failed(Error::Transport(error.into())))?;
         if answer.status().is_success() {
-            return Ok(answer.into_body());
+            let kind = answer
+                .headers()
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            return Ok((answer.into_body(), kind));
         }
         match serde_json::from_slice::<Problem>(answer.body()) {
             Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem)))),

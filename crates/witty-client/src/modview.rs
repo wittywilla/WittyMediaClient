@@ -21,7 +21,7 @@ use witty_webview::{
     Backend, Bounds, Device, Display, Effect, Event, Open, Params, Person, Problem, Reply, Tokens, Wants, WebHost,
 };
 
-use crate::api::{Api, ReaderOpen, ViewInfo};
+use crate::api::{Api, Operation, ReaderOpen, ViewInfo};
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
@@ -172,7 +172,6 @@ struct Live {
     ready: bool,
     /// Asked to go back, and the answer isn't in yet.
     leaving: bool,
-    storage: Option<PathBuf>,
 }
 
 struct Fetched {
@@ -198,6 +197,8 @@ struct Server {
     view: String,
     /// The book a reader is open on: its calls are about it and no other.
     item: Option<String>,
+    /// The module's routes this person may call from a view.
+    operations: Vec<Operation>,
 }
 
 impl Backend for Server {
@@ -209,7 +210,7 @@ impl Backend for Server {
     }
 
     fn ask(&self, open: &Open, method: &str, params: &Map<String, Value>) -> Result<Reply, Problem> {
-        self.api.view_bridge(&open.module, &open.view, method, params, self.item.as_deref())
+        self.api.view_ask(&open.module, &open.view, &self.operations, method, params, self.item.as_deref())
     }
 }
 
@@ -245,10 +246,9 @@ impl Views {
     /// opens it when that comes; [`Views::pump`] says how it went. A name that is open is closed first.
     pub fn open(&mut self, key: &str, want: Want, context: Context) {
         self.close(key);
-        let storage = context.folder.as_deref().map(|folder| storage_path(folder, &context, &want));
         self.live.insert(
             key.to_owned(),
-            Live { title: String::new(), keeps_playing: false, ready: false, leaving: false, storage },
+            Live { title: String::new(), keeps_playing: false, ready: false, leaving: false },
         );
         let (tell, waker, key) = (self.tell.clone(), self.waker.clone(), key.to_owned());
         let spawned = std::thread::Builder::new().name("witty-view-open".into()).spawn(move || {
@@ -275,7 +275,7 @@ impl Views {
         self.host.open_page(key, server, path, bearer, background)?;
         self.live.insert(
             key.to_owned(),
-            Live { title: String::new(), keeps_playing: false, ready: true, leaving: false, storage: None },
+            Live { title: String::new(), keeps_playing: false, ready: true, leaving: false },
         );
         Ok(())
     }
@@ -350,7 +350,6 @@ impl Views {
             // A page may not give a view what only the host knows of a book.
             params.remove("item");
         }
-        let stored = self.live.get(&key).and_then(|live| live.storage.as_deref()).map(read_storage).unwrap_or_default();
         let open = Open {
             module: module.clone(),
             view: view.clone(),
@@ -360,13 +359,11 @@ impl Views {
             locale: "en-GB".into(),
             params,
             theme: context.theme.clone(),
-            stored,
             server: witty_webview::serve::server_origin(context.api.server()).unwrap_or_default(),
-            images: info.images.clone(),
             reader: info.reader || book.is_some(),
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
         };
-        let backend = Arc::new(Server { api: context.api.clone(), module, view, item });
+        let backend = Arc::new(Server { api: context.api.clone(), module, view, item, operations: info.operations.clone() });
         match self.host.open(&key, open, backend) {
             Ok(()) => {
                 if let Some(live) = self.live.get_mut(&key) {
@@ -404,11 +401,6 @@ impl Views {
                 }
             }
             Event::Control(_) => {}
-            Event::Keep(map) => {
-                if let Some(path) = self.live.get(&key).and_then(|live| live.storage.clone()) {
-                    write_storage(&path, &map);
-                }
-            }
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
                 let answer = self.wanted(wants, context);
@@ -498,36 +490,6 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
             radius: 6.0,
             font: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif".into(),
         },
-    }
-}
-
-/// Where what a view keeps on this device is: one file for each server, person, module and view.
-fn storage_path(folder: &Path, context: &Context, want: &Want) -> PathBuf {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    context.api.server().hash(&mut hasher);
-    context.person.id.hash(&mut hasher);
-    // A book's reader is only known once the server says.
-    let name = if want.book.is_some() { "reader".to_owned() } else { want.id() };
-    folder.join("views").join(format!("{:016x}-{name}.json", hasher.finish()))
-}
-
-fn read_storage(path: &Path) -> Map<String, Value> {
-    std::fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .and_then(|value| if let Value::Object(map) = value { Some(map) } else { None })
-        .unwrap_or_default()
-}
-
-fn write_storage(path: &Path, map: &Map<String, Value>) {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let Ok(text) = serde_json::to_vec(map) else { return };
-    let temporary = path.with_extension("tmp");
-    if std::fs::write(&temporary, text).and_then(|()| std::fs::rename(&temporary, path)).is_err() {
-        log::warn!("What a view keeps couldn't be written.");
     }
 }
 

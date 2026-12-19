@@ -53,8 +53,8 @@ pub struct Policy<'a> {
     pub files: &'a str,
     /// The server, as `https://host:port`.
     pub server: &'a str,
-    /// What the manifest lists as outside hosts for pictures (`views.<name>.images`).
-    pub images: &'a [String],
+    /// The module the view is of: its own routes are the one place under the server the view may reach (signed).
+    pub module: &'a str,
     /// Whether the view reads books: it may also fetch from, and show pictures from, the folder of readers' addresses.
     pub reader: bool,
     /// The page that holds the view.
@@ -68,17 +68,15 @@ pub struct Policy<'a> {
 pub fn csp(policy: &Policy<'_>) -> String {
     let own = format!("{}/", policy.files);
     let server = policy.server.trim_end_matches('/');
-    let pictures = format!("{server}/api/items/");
-    let media = format!("{server}/api/media/");
+    let module = format!("{server}/api/v2/modules/{}/", policy.module);
+    let pictures = format!("{server}/api/v2/items/");
     let kit = format!("{server}/api/kit/");
     let readers = format!("{server}/api/reader/");
-    let sockets = format!("{}/api/socket/", socket_origin(server));
+    let sockets = format!("{}/api/v2/modules/{}/", socket_origin(server), policy.module);
     let book = if policy.reader { format!(" {readers}") } else { String::new() };
-    let outside: String =
-        policy.images.iter().filter(|origin| outside_origin(origin)).map(|origin| format!(" {origin}")).collect();
     format!(
         "sandbox allow-scripts; default-src 'none'; script-src {own} {kit} 'nonce-{nonce}' 'wasm-unsafe-eval'; style-src {own} 'unsafe-inline'; \
-         img-src {own} {pictures} {media}{book}{outside} data: blob:; font-src {own}; media-src {own} {pictures} {media} blob:; \
+         img-src {own} {module} {pictures}{book} data: blob:; font-src {own}; media-src {own} {module} {pictures} blob:; \
          connect-src {sockets}{book}; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors {shell}",
         nonce = policy.nonce,
         shell = policy.shell,
@@ -90,24 +88,6 @@ pub fn shell_csp(view_origin: &str, nonce: &str) -> String {
     format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; frame-src {view_origin}/; base-uri 'none'; form-action 'none'"
     )
-}
-
-/// `https://host` or `https://host:port`, in lower case, with no path, query, user name or wildcard.
-pub fn outside_origin(origin: &str) -> bool {
-    let Some(rest) = origin.strip_prefix("https://") else { return false };
-    let (host, port) = match rest.split_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (rest, None),
-    };
-    let host_ok = !host.is_empty()
-        && host.len() <= 253
-        && host.split('.').all(|label| {
-            !label.is_empty()
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-        });
-    host_ok && port.is_none_or(|port| port.parse::<u16>().is_ok_and(|p| p > 0) && !port.starts_with('0'))
 }
 
 /// The server's origin from any address of it: `https://host:port`. Anything but http and https is none.
@@ -225,11 +205,11 @@ mod tests {
         assert_eq!(win.files("madeup", "shelf"), "http://witty-view.app/madeup/shelf");
     }
 
-    fn policy<'a>(images: &'a [String], reader: bool) -> Policy<'a> {
+    fn policy(reader: bool) -> Policy<'static> {
         Policy {
             files: "witty-view://app/madeup/shelf",
             server: "https://server.example:8443",
-            images,
+            module: "madeup",
             reader,
             shell: "witty-host://app",
             nonce: "abc123",
@@ -238,13 +218,13 @@ mod tests {
 
     #[test]
     fn a_view_reaches_its_files_and_what_the_bridge_hands_it_and_nothing_else() {
-        let csp = csp(&policy(&[], false));
+        let csp = csp(&policy(false));
         for part in [
             "sandbox allow-scripts",
             "default-src 'none'",
             "script-src witty-view://app/madeup/shelf/ https://server.example:8443/api/kit/ 'nonce-abc123' 'wasm-unsafe-eval'",
-            "img-src witty-view://app/madeup/shelf/ https://server.example:8443/api/items/ https://server.example:8443/api/media/ data: blob:",
-            "connect-src wss://server.example:8443/api/socket/;",
+            "img-src witty-view://app/madeup/shelf/ https://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/v2/items/ data: blob:",
+            "connect-src wss://server.example:8443/api/v2/modules/madeup/;",
             "frame-ancestors witty-host://app",
         ] {
             assert!(csp.contains(part), "{part} in {csp}");
@@ -260,32 +240,12 @@ mod tests {
 
     #[test]
     fn a_reader_may_also_fetch_its_book() {
-        let csp = csp(&policy(&[], true));
+        let csp = csp(&policy(true));
         assert!(csp.contains("img-src") && csp.contains("https://server.example:8443/api/reader/"));
         assert!(
-            csp.contains("connect-src wss://server.example:8443/api/socket/ https://server.example:8443/api/reader/;")
-        );
-    }
-
-    #[test]
-    fn outside_pictures_are_only_the_hosts_the_manifest_names_and_only_proper_ones() {
-        let images = vec![
-            "https://tiles.example.org".to_owned(),
-            "http://plain.example".to_owned(),
-            "https://*.example.org".to_owned(),
-            "https://Upper.example".to_owned(),
-            "https://x.example/path".to_owned(),
-            "https://maps.example:8080".to_owned(),
-        ];
-        let csp = csp(&policy(&images, false));
-        assert!(csp.contains(" https://tiles.example.org") && csp.contains(" https://maps.example:8080"));
-        for bad in ["http://plain.example", "*.example.org", "Upper", "/path"] {
-            assert!(!csp.contains(bad), "{bad}");
-        }
-        assert!(
-            outside_origin("https://a-b.example")
-                && !outside_origin("https://-a.example")
-                && !outside_origin("https://a.example:0")
+            csp.contains(
+                "connect-src wss://server.example:8443/api/v2/modules/madeup/ https://server.example:8443/api/reader/;"
+            )
         );
     }
 

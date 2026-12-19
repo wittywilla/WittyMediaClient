@@ -56,12 +56,8 @@ pub struct Open {
     /// What opened it (its `witty.params`).
     pub params: Params,
     pub theme: Theme,
-    /// What the view kept on this device before.
-    pub stored: Map<String, Value>,
     /// The server, as `https://host:port`.
     pub server: String,
-    /// The outside hosts its manifest lists for pictures.
-    pub images: Vec<String>,
     /// Whether it is a reader, which may read its book.
     pub reader: bool,
     pub display: Display,
@@ -87,8 +83,6 @@ pub enum Event {
         id: u64,
         wants: Wants,
     },
-    /// What the view keeps on this device, to write down.
-    Keep(Map<String, Value>),
     /// The view's answer to back: whether it handled it.
     Back(bool),
     Control(bool),
@@ -142,7 +136,7 @@ impl Runtime {
             platform: open.platform.clone(),
             locale: open.locale.clone(),
         };
-        let session = Session::new(who, open.params.clone(), open.theme.clone(), open.stored.clone())?;
+        let session = Session::new(who, open.params.clone(), open.theme.clone())?;
         let (into, inbox) = channel();
         Ok(Self {
             open,
@@ -226,7 +220,6 @@ impl Runtime {
                 Out::Forward { id, method, params } => self.forward(id, method, params, events),
                 Out::Ask { id, wants } => events.push(Event::Ask { id, wants }),
                 Out::Do(effect) => events.push(Event::Do(effect)),
-                Out::Keep(map) => events.push(Event::Keep(map)),
                 Out::Back(handled) => events.push(Event::Back(handled)),
                 Out::Control(handled) => events.push(Event::Control(handled)),
             }
@@ -326,7 +319,6 @@ pub struct Files {
     backend: Arc<dyn Backend>,
     origins: Origins,
     server: String,
-    images: Vec<String>,
     reader: bool,
     nonce: String,
     /// Files already fetched, so a page that loads one twice asks once.
@@ -346,7 +338,6 @@ impl Files {
             backend,
             origins,
             server: open.server.clone(),
-            images: open.images.clone(),
             reader: open.reader,
             nonce,
             kept: Mutex::default(),
@@ -400,7 +391,7 @@ impl Files {
         let csp = serve::csp(&Policy {
             files: &files,
             server: &self.server,
-            images: &self.images,
+            module: &self.module,
             reader: self.reader,
             shell: &self.origins.shell,
             nonce: &self.nonce,
@@ -500,15 +491,13 @@ pub(crate) mod fake {
         Open {
             module: "madeup".into(),
             view: "shelf".into(),
-            person: Person { id: 1, name: "Sam".into(), profile: None, admin: false },
+            person: Person { id: "1".into(), name: "Sam".into(), profile: None, admin: false },
             device: Device::Desktop,
             platform: "linux".into(),
             locale: "en-GB".into(),
             params,
             theme: Theme { dark: true, tokens: tokens() },
-            stored: Map::new(),
             server: "https://server.example".into(),
-            images: Vec::new(),
             reader,
             display: Display::Page,
         }

@@ -23,7 +23,7 @@ impl Client {
             _ => witty_webview::Device::Desktop,
         };
         let person = Person {
-            id: api.account().and_then(|account| account.parse().ok()).unwrap_or(0),
+            id: api.account().map(str::to_owned).unwrap_or_default(),
             name: api.name().unwrap_or_default().to_owned(),
             profile: None,
             admin: api.admin(),

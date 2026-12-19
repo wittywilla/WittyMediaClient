@@ -41,7 +41,7 @@ impl Device {
 /// Who is looking.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Person {
-    pub id: i64,
+    pub id: String,
     pub name: String,
     pub profile: Option<String>,
     pub admin: bool,
@@ -164,8 +164,6 @@ pub enum Out {
         wants: Wants,
     },
     Do(Effect),
-    /// What the view keeps on this device, all of it, to write down now.
-    Keep(Map<String, Value>),
     /// The view answered `back`: whether it handled it. When it didn't, the host goes back itself.
     Back(bool),
     /// The view answered `control`.
@@ -189,7 +187,6 @@ pub struct Session {
     who: Identity,
     params: Params,
     theme: Theme,
-    stored: Map<String, Value>,
     /// Whether the view was opened for a book, so that its `reader.*` calls have one to be about.
     book: bool,
     next: u64,
@@ -206,14 +203,14 @@ enum Kind {
 }
 
 impl Session {
-    /// A view that was opened. `stored` is what it kept on this device before. `params` is what opened it, which the
+    /// A view that was opened. `params` is what opened it, which the
     /// host never makes bigger than 16 KB; a reader's has its `item`.
-    pub fn new(who: Identity, params: Params, theme: Theme, stored: Map<String, Value>) -> Result<Self, String> {
+    pub fn new(who: Identity, params: Params, theme: Theme) -> Result<Self, String> {
         if wire::written(&Value::Object(params.clone())) > wire::MAX_OPEN_PARAMS {
             return Err("What opens a view is at most 16 KB.".into());
         }
         let book = params.get("item").is_some_and(Value::is_string);
-        Ok(Self { who, params, theme, stored, book, next: 0, asking: Vec::new(), waiting: Vec::new() })
+        Ok(Self { who, params, theme, book, next: 0, asking: Vec::new(), waiting: Vec::new() })
     }
 
     pub fn identity(&self) -> &Identity {
@@ -223,7 +220,7 @@ impl Session {
     /// What the view says first, and what a new view must be answered with: the whole of `hello`.
     pub fn hello(&self) -> Value {
         let mut person = Map::new();
-        person.insert("id".into(), self.who.person.id.into());
+        person.insert("id".into(), self.who.person.id.clone().into());
         person.insert("name".into(), self.who.person.name.clone().into());
         if let Some(profile) = &self.who.person.profile {
             person.insert("profile".into(), profile.clone().into());
@@ -328,31 +325,6 @@ impl Session {
                 }
                 Err(problem) => vec![Out::Send(wire::problem_failure(id, &problem))],
             },
-            "storage.get" => {
-                let key = params.get("key").and_then(Value::as_str).unwrap_or_default();
-                done(match self.stored.get(key) {
-                    Some(value) => json!({"value": value}),
-                    None => json!({}),
-                })
-            }
-            "storage.keys" => done(json!({"keys": self.stored.keys().collect::<Vec<_>>()})),
-            "storage.set" | "storage.remove" => {
-                let key = params.get("key").and_then(Value::as_str).unwrap_or_default().to_owned();
-                let mut after = self.stored.clone();
-                if method == "storage.set" {
-                    after.insert(key, params.get("value").cloned().unwrap_or(Value::Null));
-                    if wire::written(&Value::Object(after.clone())) > wire::MAX_STORAGE || after.len() > 512 {
-                        return vec![Out::Send(wire::problem_failure(id, &Problem::storage_full()))];
-                    }
-                } else {
-                    after.remove(&key);
-                }
-                if after == self.stored {
-                    return done(json!({}));
-                }
-                self.stored = after;
-                vec![Out::Send(wire::success(id, &json!({}))), Out::Keep(self.stored.clone())]
-            }
             reader if reader.starts_with("reader.") && !self.book => {
                 vec![Out::Send(wire::problem_failure(id, &Problem::not_a_reader()))]
             }
@@ -499,12 +471,12 @@ mod tests {
         let who = Identity {
             module: "madeup".into(),
             view: "shelf".into(),
-            person: Person { id: 7, name: "Sam".into(), profile: None, admin: true },
+            person: Person { id: "7".into(), name: "Sam".into(), profile: None, admin: true },
             device: Device::Desktop,
             platform: "linux".into(),
             locale: "en-GB".into(),
         };
-        Session::new(who, params, Theme { dark: true, tokens: tokens() }, Map::new()).unwrap()
+        Session::new(who, params, Theme { dark: true, tokens: tokens() }).unwrap()
     }
 
     fn ask(session: &mut Session, id: u64, method: &str, params: Value) -> Vec<Out> {
@@ -524,7 +496,7 @@ mod tests {
         let hello = &reply["result"];
         assert_eq!(hello["api"], "7.0");
         assert_eq!((hello["module"].as_str(), hello["view"].as_str()), (Some("madeup"), Some("shelf")));
-        assert_eq!(hello["person"], json!({"id": 7, "name": "Sam", "admin": true}));
+        assert_eq!(hello["person"], json!({"id": "7", "name": "Sam", "admin": true}));
         assert_eq!((hello["device"].as_str(), hello["platform"].as_str()), (Some("desktop"), Some("linux")));
         assert_eq!(hello["theme"]["mode"], "dark");
         assert_eq!(hello["theme"]["tokens"]["surfaceRaised"], "#202020");
@@ -545,7 +517,7 @@ mod tests {
         let mut big = Params::new();
         big.insert("k".into(), "x".repeat(wire::MAX_OPEN_PARAMS).into());
         let who = s.identity().clone();
-        assert!(Session::new(who, big, Theme { dark: false, tokens: tokens() }, Map::new()).is_err());
+        assert!(Session::new(who, big, Theme { dark: false, tokens: tokens() }).is_err());
     }
 
     #[test]
@@ -607,31 +579,18 @@ mod tests {
     }
 
     #[test]
-    fn storage_is_kept_per_view_and_never_over_64_kb() {
+    fn storage_is_the_servers_and_goes_on_as_it_is() {
         let mut s = session(Params::new());
-        let out = ask(&mut s, 1, "storage.set", json!({"key": "filter", "value": {"sort": "new"}}));
-        assert_eq!(sent(&out[0])["result"], json!({}));
-        assert_eq!(out[1], Out::Keep(json!({"filter": {"sort": "new"}}).as_object().unwrap().clone()));
-        assert_eq!(
-            sent(&ask(&mut s, 2, "storage.get", json!({"key": "filter"}))[0])["result"],
-            json!({"value": {"sort": "new"}})
-        );
-        assert_eq!(sent(&ask(&mut s, 3, "storage.get", json!({"key": "none"}))[0])["result"], json!({}));
-        assert_eq!(sent(&ask(&mut s, 4, "storage.keys", json!({}))[0])["result"], json!({"keys": ["filter"]}));
-        // Two values of 40 KB are over 64 KB in all: refused with WM4021, and nothing changes.
-        let big = "x".repeat(40_000);
-        assert!(matches!(
-            ask(&mut s, 5, "storage.set", json!({"key": "a", "value": big}))[..],
-            [Out::Send(_), Out::Keep(_)]
-        ));
-        let out = ask(&mut s, 6, "storage.set", json!({"key": "b", "value": big}));
-        assert_eq!(sent(&out[0])["error"]["data"]["code"], "WM4021");
-        assert_eq!(out.len(), 1);
-        assert_eq!(sent(&ask(&mut s, 7, "storage.keys", json!({}))[0])["result"]["keys"].as_array().unwrap().len(), 2);
-        let out = ask(&mut s, 8, "storage.remove", json!({"key": "a"}));
-        assert!(matches!(out[1], Out::Keep(_)));
-        // Removing what isn't there changes nothing, so nothing is written.
-        assert_eq!(ask(&mut s, 9, "storage.remove", json!({"key": "a"})).len(), 1);
+        for method in ["storage.get", "storage.set", "storage.remove", "storage.keys", "settings.get"] {
+            let params = match method {
+                "storage.set" => json!({"key": "filter", "value": {"sort": "new"}}),
+                "storage.get" | "storage.remove" => json!({"key": "filter"}),
+                _ => json!({}),
+            };
+            let out = ask(&mut s, 1, method, params);
+            assert!(matches!(&out[..], [Out::Forward { id: 1, .. }]), "{method}: {out:?}");
+            s.answer(1, Ok(Reply::Json(json!({}))));
+        }
     }
 
     #[test]
