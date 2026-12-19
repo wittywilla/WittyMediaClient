@@ -5,9 +5,6 @@
 //! a few commands; what an engine can't do yet it says in `Engine::features`, and the choices are kept to apply when it
 //! can. See "Video controls" in docs/RUST-REBUILD.md.
 
-// TEMPORARY while the controls are being wired in.
-#![allow(dead_code)]
-
 pub mod filters;
 pub mod info;
 pub mod pages;

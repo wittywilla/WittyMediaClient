@@ -269,7 +269,7 @@ impl Client {
         match name {
             screens::SKIP => self.skip_now(ask),
             screens::SKIP_UNDO => self.undo_skip(),
-            screens::MINI => self.to_corner(),
+            screens::MINI => self.keep_in_corner(),
             screens::REMOTE_OPEN => self.set_remote(true, ask),
             screens::REMOTE_CLOSE => self.set_remote(false, ask),
             _ => {
@@ -291,7 +291,7 @@ impl Client {
     }
 
     /// Keeps the film playing in the corner of the page it came from.
-    pub(super) fn to_corner(&mut self) {
+    pub(super) fn keep_in_corner(&mut self) {
         let Some(film) = &mut self.film else { return };
         if film.audio_only {
             return;
@@ -375,7 +375,7 @@ impl Client {
                 self.fullscreen = !self.fullscreen;
                 ask.fullscreen(self.fullscreen);
             }
-            Command::Mini => self.to_corner(),
+            Command::Mini => self.keep_in_corner(),
             Command::NextScene | Command::PreviousScene => {
                 let Some(film) = &self.film else { return true };
                 let scenes = &film.view.served.scenes;

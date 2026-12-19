@@ -2054,9 +2054,10 @@ impl Client {
 
     fn play_pause(&mut self) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let mut engine = crate::engine::Today(player.as_mut());
         match film.status.state {
-            State::Paused => player.play(),
-            _ => player.pause(),
+            State::Paused => engine.play(),
+            _ => engine.pause(),
         }
         film.show_controls();
         film.next_tick = Instant::now() + Duration::from_millis(100);
