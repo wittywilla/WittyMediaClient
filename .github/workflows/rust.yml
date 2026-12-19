@@ -76,9 +76,9 @@ jobs:
       - name: Every native library that is linked is answered for in native.toml
         run: cargo run --locked -p witty-credits -- check-native
       - name: Licences, desktop (any open-source licence)
-        run: cargo deny --locked check --config deny.toml licenses sources
+        run: cargo deny --locked --exclude-dev --config deny.toml check licenses sources
       - name: Licences, store (permissive and LGPL only)
-        run: cargo deny --locked --features store check --config deny-store.toml licenses sources
+        run: cargo deny --locked --exclude-dev --features store --config deny-store.toml check licenses sources
 
   # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
   budgets:

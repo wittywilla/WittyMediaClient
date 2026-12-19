@@ -37,6 +37,19 @@ source = "https://github.com/google/material-design-icons"
 kind = "asset"
 note = "Some of the shapes of the icons the app draws follow Google's Material Icons. WittyScreens' THIRD_PARTY_LICENSES lists them."
 
+[[native]]
+name = "Fontconfig"
+version = "the system's"
+licence = "HPND-sell-variant"
+texts = ["licenses/Fontconfig.txt"]
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig"
+note = "Finds the fonts installed on Linux and FreeBSD. It is loaded from the system when the app starts, not linked, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[linked]]
+crate = "yeslogic-fontconfig-sys"
+native = "Fontconfig"
+
 [[linked]]
 crate = "ring"
 own = true
