@@ -51,7 +51,6 @@ use crate::screens::{
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::video::shortcuts::Command;
-use crate::video::shortcuts::Command;
 use crate::video::{self, Session};
 use crate::work::Work;
 
@@ -2102,9 +2101,9 @@ impl Client {
     }
 
     fn open_tab(&mut self, tab: Tab) {
-        if let Some(Film { sheet: Some(sheet), .. }) = &mut self.film {
+        if let Some(Film { sheet: Some(sheet), view, .. }) = &mut self.film {
             (sheet.tab, sheet.scrolled, sheet.fresh) = (tab, None, true);
-            film.view.page = video::pages::Page::Menu;
+            view.page = video::pages::Page::Menu;
         }
     }
 
