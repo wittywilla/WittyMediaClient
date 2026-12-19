@@ -158,6 +158,7 @@ impl Client {
     /// The server is there: what is kept is its account's, and what is owed it is settled.
     pub(super) fn after_sign_in(&mut self, api: &Api) {
         self.offline = None;
+        self.diag_signed_in(Some(api));
         let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
         self.downloads.set_account(Some(Who { server: api.server().to_owned(), name }), Some(api.clone()));
         let (downloads, api) = (self.downloads.clone(), api.clone());

@@ -52,6 +52,7 @@ use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::work::Work;
 
+mod diagnosing;
 mod keeping;
 
 /// The place a corner's view is drawn in.
@@ -238,6 +239,8 @@ enum Screen {
     Downloads(Box<dscreen::List>),
     /// The choice of a size to keep a title at.
     Sizes(Box<dscreen::Choosing>),
+    /// Help, the app's log, the connection check and crash reports, over the screen they were opened from.
+    Diagnostics(Box<diagnosing::Looking>),
 }
 
 /// The list of servers, and how it is shown.
@@ -544,6 +547,8 @@ pub struct Client {
     discovery: (std::net::SocketAddr, Rules),
     /// What is kept on this device, to play with no server.
     downloads: Downloads,
+    /// The log, the connection check and the reports of errors.
+    diag: diagnosing::Diag,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -601,6 +606,7 @@ impl Client {
             prefs: Prefs::load(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
+            diag: diagnosing::Diag::new(folder.as_deref()),
             offline: None,
             viewport: None,
             tv: false,
@@ -848,6 +854,7 @@ impl Client {
         }
         self.offline = None;
         self.downloads.set_account(None, None);
+        self.diag_signed_in(None);
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.trail.clear();
@@ -1026,7 +1033,7 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) {
+        if self.keeping_route(to) || self.diagnostics_route(to) {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1446,6 +1453,9 @@ impl Client {
             film.show_controls();
             return true;
         }
+        if matches!(self.screen, Screen::Diagnostics(_)) {
+            return self.diag_back();
+        }
         // A page of the settings goes back to the one it was opened from.
         if let Screen::Preferences(view) = &mut self.screen
             && view.back()
@@ -1487,7 +1497,8 @@ impl Client {
             | Screen::Who { .. }
             | Screen::Servers(_)
             | Screen::Downloads(_)
-            | Screen::Sizes(_) => {}
+            | Screen::Sizes(_)
+            | Screen::Diagnostics(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -2883,6 +2894,7 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3099,7 +3111,7 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
-            Action::App(name) if self.keeping(name, ask) => {}
+            Action::App(name) if self.keeping(name, ask) || self.diagnosing(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
             Action::App(witty_page::OPTIONS) => {
@@ -3315,7 +3327,11 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) => true,
+            Screen::Customise(_)
+            | Screen::Settings(_)
+            | Screen::Preferences(_)
+            | Screen::Sizes(_)
+            | Screen::Diagnostics(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
@@ -3363,6 +3379,7 @@ impl App for Client {
         }
         self.claim();
         self.keeping_wake(ask);
+        self.diag_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
