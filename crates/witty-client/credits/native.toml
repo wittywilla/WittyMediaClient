@@ -16,6 +16,7 @@
 #   crate              a crate of the build whose manifest has `links`
 #   own = true         the library is the crate's own code, under the crate's licence, which cargo-about credits
 #   native = "name"    or: the [[native]] entry above that gives the library's licence
+#   system = true      or: the library is the operating system's own, which the app uses and does not ship
 #
 # FFmpeg is added here, with each of its enabled external libraries (dav1d and the rest), by the build that bundles it.
 
@@ -53,3 +54,8 @@ native = "Fontconfig"
 [[linked]]
 crate = "ring"
 own = true
+
+# Apple's Objective-C runtime, which every app on Apple systems uses and no app ships.
+[[linked]]
+crate = "objc-sys"
+system = true
