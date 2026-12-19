@@ -1206,7 +1206,9 @@ impl Person {
         sam.server().look(look);
         sam.view = view;
         sam.signs_in_as(NAME);
-        sam.until("the menu", |scene| words(scene).contains(&"Films"));
+        // The menu is asked for after the page is shown, and a page can say "Films" itself: wait for the menu's own
+        // stops, or the walk can begin before there is a menu to walk into.
+        sam.until("the menu", |scene| has_frame(scene) && words(scene).contains(&"Films"));
         sam.settles();
         sam
     }
