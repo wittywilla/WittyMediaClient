@@ -935,6 +935,64 @@ The owner's coloured server name stays, on every screen that shows it.
 - **winit doesn't say what Android's bars and camera cover.** `witty-shell/src/activity.rs` asks the system.
 - **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.
 
+## Credits
+
+*Decided 2026-12-18 (owner: "include what we can, and give credit. Especially GPL code").* The app lists everything it is
+built from, with each licence's full text, from data the build makes: nothing about a dependency is typed by hand.
+
+**What holds it** (all in `crates/witty-client/credits`):
+
+- `crates.json` is made by `cargo run -p witty-credits -- generate`, which runs **cargo-about** (MIT or Apache) once for each
+  of the seven targets (Windows, Linux, macOS, iOS, tvOS, Android, FreeBSD; `about.toml` has the list of accepted licences)
+  and merges the answers: a crate lists the targets it is built for, none listed meaning all, and each licence text is kept
+  once, under an id made of the licence and a hash of the words. `generate --check` is what CI runs: it fails when cargo-about
+  fails (a crate under a licence nobody accepted, or with no text) or when the committed file is out of date.
+- `native.toml` is written by hand, for what cargo doesn't list: native libraries and assets (a font, the icon shapes), each
+  with name, version, licence, the full text as a file in `licenses/`, and its source address. FFmpeg and each external
+  library it is built with are added there by the build that bundles them. Its `[[linked]]` list answers, crate by crate,
+  for every crate of the build that links a native library (`links` in its manifest): `own = true` where the library is the
+  crate's own code (credited by cargo-about), or `native = "..."` naming its entry. `witty-credits check-native` fails in CI
+  on a crate that links something not answered for, on an answer for a crate that isn't there, and on an entry with no
+  licence text.
+- `witty-client`'s `build.rs` reads both, keeps what its target has, checks every credit has a licence, a text and a source
+  address (a build that doesn't fails, so an incomplete list can't ship), and embeds the result deflated (`miniz_oxide`, pure
+  Rust). The app inflates it only when the credits screen is opened, and lets it go when it is closed: nothing is in
+  memory otherwise.
+
+**Why these choices.** One merged `crates.json` instead of seven files: it is far smaller (most crates are in every target and
+the texts are shared), a person can see in one diff what changed, and the build still keeps only its own target's. Committed
+instead of made in `build.rs`: a build must work offline and must not need cargo-about, and CI proves the file is current.
+Deflate and not zstd: zstd's Rust crate wraps C; the credits are read once in a while and size doesn't matter.
+
+**The screen** (`credits.rs`, `credits_screens.rs`, `app/credits.rs`): Settings, About and licences, "Open-source credits", and
+a button in the footer of the sign-in screen. A search field (name, version, licence; every word has to match), a count, and
+the list: one button for each part, named and spoken as "name version, licence". The list is virtualised on the scene's own
+mechanism: rows have a fixed height, only those within a screen of what is in sight are drawn, and the scroller's `covers`
+makes the shell ask for another scene when it is scrolled past them; focus kept on a row that has left the scene stays
+(`outgrown_by`). A part's page has its kind, licence, source address as text, "Open source page" and "Copy licence text"
+buttons, and the licence text as paragraphs (lines broken for eighty columns are joined again, indented lines and list items
+keep theirs). Each paragraph can take focus, so keys, a remote and a screen reader scroll through it; the measuring of the
+paragraphs is kept between scenes, so scrolling past what a scene holds doesn't measure the text again. Back goes from the
+page to the list (with its search) and from the list to where it was opened.
+
+*Selectable text.* The scene has no text selection, so "selectable/copyable" is done as a "Copy licence text" button, which is
+the same on every platform and works with keys and a remote.
+
+**Shell: opening and copying** (`witty-shell::system`, `Ask::open_link`, `Ask::copy`; `CAN_OPEN`, `CAN_COPY`). Desktop uses
+**opener** (MIT/Apache) and **arboard** (MIT/Apache; kept alive between copies, as X11 and Wayland need). Android calls
+`ACTION_VIEW` and `ClipboardManager` through the JNI the shell already has. iOS uses `UIApplication` and `UIPasteboard`. An
+Apple TV has neither, so its page shows the address and has no buttons. Only `http` and `https` addresses are opened. Copying
+says "Copied." to a screen reader.
+
+**CI and licences** (`rust.yml`, job `credits`): `generate --check`, `check-native`, and **cargo-deny** twice: `deny.toml` for
+desktop (any open-source licence, GPL and AGPL included) and `deny-store.toml` with `--features store` (permissive and LGPL
+only). `store` is a feature of `witty-client` that changes no code yet: it is the switch the store builds will use, and the
+second check is what keeps a GPL or AGPL dependency from getting into them.
+
+**NOTICE.** The Rust client's hand-kept list is gone from `NOTICE`, replaced by a pointer to the screen; the project's own
+header stays and is what About shows. The other apps' lists stay in it (they ship it, and an Android test requires
+`shared/data/NOTICE.txt` to be byte-for-byte the same), until those apps are removed.
+
 ## Windows handoff
 
 For carrying on from the owner's Windows machine, with nothing from the Mac. The whole project's handoff is

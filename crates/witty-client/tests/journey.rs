@@ -2133,6 +2133,9 @@ fn a_page_is_arranged_for_me_kept_and_put_back() {
 #[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
 
+#[path = "journey/credits_journeys.rs"]
+mod credits_journeys;
+
 // Who's watching, and signing in with a tap.
 
 const WHO: &str = "Who's watching?";

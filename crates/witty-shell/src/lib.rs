@@ -143,6 +143,16 @@ impl Ask {
         self.quit = true;
     }
 
+    /// The address the app asked to open, which a test of an app can read.
+    pub fn linking(&self) -> Option<&str> {
+        self.link.as_deref()
+    }
+
+    /// The words the app asked to copy, which a test of an app can read.
+    pub fn copying(&self) -> Option<&str> {
+        self.copy.as_deref()
+    }
+
     /// Where the app asked focus to go, which a test of an app can read.
     pub fn focusing(&self) -> Option<NodeId> {
         self.focus
