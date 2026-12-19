@@ -3333,7 +3333,11 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) | Screen::Credits(_) => true,
+            Screen::Customise(_)
+            | Screen::Settings(_)
+            | Screen::Preferences(_)
+            | Screen::Sizes(_)
+            | Screen::Credits(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)

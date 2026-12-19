@@ -65,7 +65,8 @@ impl File {
         for native in &self.native {
             let mut texts = Vec::new();
             for file in &native.texts {
-                let text = std::fs::read_to_string(folder.join(file)).map_err(|why| format!("{}: {file}: {why}", native.name))?;
+                let text = std::fs::read_to_string(folder.join(file))
+                    .map_err(|why| format!("{}: {file}: {why}", native.name))?;
                 texts.push(source.add_text(&native.licence, &text));
             }
             source.credits.push(Credit {
@@ -87,7 +88,9 @@ impl File {
         let mut found = Vec::new();
         for native in &self.native {
             let who = &native.name;
-            for (what, value) in [("version", &native.version), ("licence", &native.licence), ("source", &native.source)] {
+            for (what, value) in
+                [("version", &native.version), ("licence", &native.licence), ("source", &native.source)]
+            {
                 if value.trim().is_empty() {
                     found.push(format!("{who}: no {what}"));
                 }
@@ -126,7 +129,10 @@ impl File {
         }
         for linked in &self.linked {
             if !linking.contains(&linked.name) {
-                found.push(format!("{} is in [[linked]] but no crate of the build by that name links anything", linked.name));
+                found.push(format!(
+                    "{} is in [[linked]] but no crate of the build by that name links anything",
+                    linked.name
+                ));
             }
         }
         found

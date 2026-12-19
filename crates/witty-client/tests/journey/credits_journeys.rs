@@ -5,7 +5,15 @@
 use super::*;
 
 fn rows(scene: &Scene) -> usize {
-    scene.nodes.iter().filter(|node| node.access.as_ref().is_some_and(|access| access.role == Role::Button && node.focus.is_some() && access.label.contains(", "))).count()
+    scene
+        .nodes
+        .iter()
+        .filter(|node| {
+            node.access.as_ref().is_some_and(|access| {
+                access.role == Role::Button && node.focus.is_some() && access.label.contains(", ")
+            })
+        })
+        .count()
 }
 
 fn search(sam: &mut Person, words_typed: &str) {
@@ -54,18 +62,34 @@ fn a_known_crate_is_found_and_its_licence_text_opens() {
         .scene
         .nodes
         .iter()
-        .filter(|node| node.access.as_ref().is_some_and(|access| access.role == Role::Text && node.id != NodeId::of("credits/facts")))
+        .filter(|node| {
+            node.access
+                .as_ref()
+                .is_some_and(|access| access.role == Role::Text && node.id != NodeId::of("credits/facts"))
+        })
         .collect();
     assert!(texts.iter().any(|node| node.focus.is_some()));
     // The source opens in the browser, and the text is copied, when the system can.
     if witty_shell::CAN_OPEN {
-        let action = sam.scene.nodes.iter().find(|node| node.id == NodeId::of("credits/link")).and_then(|node| node.action.clone()).expect("a link button");
+        let action = sam
+            .scene
+            .nodes
+            .iter()
+            .find(|node| node.id == NodeId::of("credits/link"))
+            .and_then(|node| node.action.clone())
+            .expect("a link button");
         let mut ask = Ask::default();
         sam.app.act(action, &mut ask);
         assert!(ask.linking().is_some_and(|url| url.starts_with("https://")), "{:?}", ask.linking());
     }
     if witty_shell::CAN_COPY {
-        let action = sam.scene.nodes.iter().find(|node| node.id == NodeId::of("credits/copy")).and_then(|node| node.action.clone()).expect("a copy button");
+        let action = sam
+            .scene
+            .nodes
+            .iter()
+            .find(|node| node.id == NodeId::of("credits/copy"))
+            .and_then(|node| node.action.clone())
+            .expect("a copy button");
         let mut ask = Ask::default();
         sam.app.act(action, &mut ask);
         assert!(ask.copying().is_some_and(|text| text.len() > 200), "{:?}", ask.copying().map(str::len));
@@ -83,7 +107,13 @@ fn a_search_that_finds_nothing_says_so_and_erasing_brings_the_list_back() {
     search(&mut sam, "zzzqqqxxx");
     assert!(words(&sam.scene).iter().any(|said| said.starts_with("No part matches")), "{:?}", words(&sam.scene));
     assert_eq!(rows(&sam.scene), 0);
-    let id = sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|access| access.role == Role::SearchField)).unwrap().id;
+    let id = sam
+        .scene
+        .nodes
+        .iter()
+        .find(|node| node.access.as_ref().is_some_and(|access| access.role == Role::SearchField))
+        .unwrap()
+        .id;
     for _ in 0..9 {
         sam.app.event(Event::Erase(id), &mut Ask::default());
     }
@@ -108,7 +138,12 @@ fn a_long_list_draws_only_what_is_near_the_screen_and_scrolling_asks_for_more() 
     sam.look();
     assert!(rows(&sam.scene) > 0 && rows(&sam.scene) < all / 2);
     assert_ne!(
-        before.nodes.iter().filter_map(|node| node.access.as_ref()).map(|access| access.label.clone()).collect::<Vec<_>>(),
+        before
+            .nodes
+            .iter()
+            .filter_map(|node| node.access.as_ref())
+            .map(|access| access.label.clone())
+            .collect::<Vec<_>>(),
         words(&sam.scene).into_iter().map(str::to_owned).collect::<Vec<_>>()
     );
     assert!(sam.scene.scrollers[0].offset > 0.0);
@@ -121,11 +156,15 @@ fn the_settings_reach_the_credits_through_about() {
     sam.press("Settings");
     sam.until("the settings", |scene| words(scene).contains(&"Your account"));
     sam.press("About and licences");
-    sam.until("About", |scene| words(scene).iter().any(|said| said.contains("Licensed under the GNU General Public License")));
+    sam.until("About", |scene| {
+        words(scene).iter().any(|said| said.contains("Licensed under the GNU General Public License"))
+    });
     // The old hand-kept lists of other apps aren't shown here.
     assert!(!words(&sam.scene).iter().any(|said| said.contains("Electron")), "{:?}", words(&sam.scene));
     sam.press("Open-source credits");
     sam.until("the credits", |scene| words(scene).iter().any(|said| said.ends_with(" parts")));
     sam.back();
-    sam.until("About again", |scene| words(scene).iter().any(|said| said.contains("Licensed under the GNU General Public License")));
+    sam.until("About again", |scene| {
+        words(scene).iter().any(|said| said.contains("Licensed under the GNU General Public License"))
+    });
 }

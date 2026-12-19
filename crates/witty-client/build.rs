@@ -8,10 +8,12 @@ fn main() {
     let folder = Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets it")).join("credits");
     println!("cargo:rerun-if-changed={}", folder.display());
     println!("cargo:rerun-if-changed=build.rs");
-    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_else(|why| panic!("credits/{name}: {why}"));
+    let read =
+        |name: &str| std::fs::read_to_string(folder.join(name)).unwrap_or_else(|why| panic!("credits/{name}: {why}"));
     let mut source: witty_credits::Source =
         serde_json::from_str(&read("crates.json")).unwrap_or_else(|why| panic!("credits/crates.json: {why}"));
-    let native = witty_credits::native::File::parse(&read("native.toml")).unwrap_or_else(|why| panic!("credits/native.toml: {why}"));
+    let native = witty_credits::native::File::parse(&read("native.toml"))
+        .unwrap_or_else(|why| panic!("credits/native.toml: {why}"));
     native.add_to(&mut source, &folder).unwrap_or_else(|why| panic!("credits/native.toml: {why}"));
     source.sort();
     let mut problems = native.problems();

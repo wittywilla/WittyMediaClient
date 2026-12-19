@@ -1463,9 +1463,12 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
     ];
     // Only the notice's own part: the rest of the file is for the other apps, and this one's list is the credits.
     let own = NOTICE.split("Third-party components").next().unwrap_or(NOTICE);
-    items.extend(own.split("\n\n").map(str::trim).filter(|paragraph| !paragraph.is_empty()).map(|paragraph| {
-        Item::Text(paragraph.to_owned(), Tone::Quiet)
-    }));
+    items.extend(
+        own.split("\n\n")
+            .map(str::trim)
+            .filter(|paragraph| !paragraph.is_empty())
+            .map(|paragraph| Item::Text(paragraph.to_owned(), Tone::Quiet)),
+    );
     items.push(Item::Row {
         label: "Open-source credits".into(),
         value: "Every library this app is built from, and its licence".into(),

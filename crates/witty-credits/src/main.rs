@@ -78,7 +78,10 @@ fn about(root: &Path, target: &str, source: &mut Source) -> Result<(), String> {
                 .map_or_else(|| format!("https://crates.io/crates/{name}"), str::to_owned);
             // A crate under two licences has both of their texts.
             match source.credits.iter_mut().find(|credit| {
-                credit.name == name && credit.version == version && credit.kind == Kind::Crate && credit.targets == [target]
+                credit.name == name
+                    && credit.version == version
+                    && credit.kind == Kind::Crate
+                    && credit.targets == [target]
             }) {
                 Some(credit) => {
                     if !credit.texts.contains(&text_id) {
@@ -153,7 +156,8 @@ fn linking(root: &Path, target: &str) -> Result<BTreeSet<String>, String> {
         let Some(node) = nodes.iter().find(|node| node["id"] == id) else { continue };
         for dep in node["deps"].as_array().into_iter().flatten() {
             // Only what is built into the app: normal dependencies.
-            let normal = dep["dep_kinds"].as_array().is_some_and(|kinds| kinds.iter().any(|kind| kind["kind"].is_null()));
+            let normal =
+                dep["dep_kinds"].as_array().is_some_and(|kinds| kinds.iter().any(|kind| kind["kind"].is_null()));
             if let (true, Some(next)) = (normal, dep["pkg"].as_str()) {
                 todo.push(next);
             }

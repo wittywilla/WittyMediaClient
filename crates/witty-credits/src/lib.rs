@@ -86,7 +86,8 @@ pub fn text_id(licence: &str, text: &str) -> String {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-    let licence: String = licence.chars().filter(|each| each.is_ascii_alphanumeric() || *each == '.' || *each == '-').collect();
+    let licence: String =
+        licence.chars().filter(|each| each.is_ascii_alphanumeric() || *each == '.' || *each == '-').collect();
     format!("{licence}-{:08x}", hash >> 32)
 }
 
@@ -230,7 +231,8 @@ impl Bundle {
 
     /// The text of an entry's licence, each of its texts one after the other.
     pub fn text_of(&self, entry: &Entry) -> String {
-        let all: Vec<&str> = entry.texts.iter().filter_map(|at| self.texts.get(*at as usize)).map(String::as_str).collect();
+        let all: Vec<&str> =
+            entry.texts.iter().filter_map(|at| self.texts.get(*at as usize)).map(String::as_str).collect();
         all.join("\n\n----------------------------------------\n\n")
     }
 }
@@ -256,10 +258,7 @@ mod tests {
         let mut source = Source::default();
         let mit = source.add_text("MIT", "Permission is hereby granted\r\nfree of charge");
         let apache = source.add_text("Apache-2.0", "Apache License Version 2.0");
-        source.credits = vec![
-            credit("beta", &[&mit, &apache], &["aarch64-apple-ios"]),
-            credit("alpha", &[&mit], &[]),
-        ];
+        source.credits = vec![credit("beta", &[&mit, &apache], &["aarch64-apple-ios"]), credit("alpha", &[&mit], &[])];
         source
     }
 
@@ -291,7 +290,8 @@ mod tests {
         source.sort();
         assert_eq!(source.credits.len(), 1);
         assert!(source.credits[0].targets.is_empty());
-        source.credits = vec![credit("same", &[&id], &["aarch64-apple-ios"]), credit("same", &[&id], &["aarch64-apple-tvos"])];
+        source.credits =
+            vec![credit("same", &[&id], &["aarch64-apple-ios"]), credit("same", &[&id], &["aarch64-apple-tvos"])];
         source.sort();
         assert_eq!(source.credits[0].targets, ["aarch64-apple-ios", "aarch64-apple-tvos"]);
     }

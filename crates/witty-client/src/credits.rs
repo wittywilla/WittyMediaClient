@@ -52,7 +52,8 @@ impl Credits {
             .copied()
             .filter(|at| {
                 let entry = &self.bundle.entries[*at];
-                let hay = format!("{} {} {} {}", entry.name, entry.version, entry.licence, kind_words(entry.kind)).to_lowercase();
+                let hay = format!("{} {} {} {}", entry.name, entry.version, entry.licence, kind_words(entry.kind))
+                    .to_lowercase();
                 words.iter().all(|word| hay.contains(word.as_str()))
             })
             .collect()

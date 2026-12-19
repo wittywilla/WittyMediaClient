@@ -68,13 +68,15 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
     let height = text.measure(LIST, &style, width).height;
-    let node = scene.push("credits/title", Rect::new(x, y, width, height), None, Paint::Text { text: LIST.into(), style });
+    let node =
+        scene.push("credits/title", Rect::new(x, y, width, height), None, Paint::Text { text: LIST.into(), style });
     let mut access = Access::new(Role::Heading, LIST);
     access.level = 1;
     node.access = Some(access);
     y += height + size * 0.4;
 
-    let intro = "Everything this app is built from, and the licence each part is under. Open a part to read its licence.";
+    let intro =
+        "Everything this app is built from, and the licence each part is under. Open a part to read its licence.";
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(3);
     let height = text.measure(intro, &style, width).height;
     scene
@@ -91,8 +93,14 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     node.access = Some(Access::new(Role::SearchField, "Search by name or licence").value(view.query));
     let shown = if view.query.is_empty() { "Search by name or licence" } else { view.query };
     let ink = if view.query.is_empty() { theme.text_secondary } else { theme.text };
-    let inside = Rect::new(field.x + size * 0.8, field.y + (field.h - size * 1.3) / 2.0, field.w - size * 1.6, size * 1.3);
-    scene.push("credits/search/words", inside, None, Paint::Text { text: shown.into(), style: TextStyle::new(size, ink) });
+    let inside =
+        Rect::new(field.x + size * 0.8, field.y + (field.h - size * 1.3) / 2.0, field.w - size * 1.6, size * 1.3);
+    scene.push(
+        "credits/search/words",
+        inside,
+        None,
+        Paint::Text { text: shown.into(), style: TextStyle::new(size, ink) },
+    );
     y += field.h + size * 0.5;
 
     let count = view.shown.len();
@@ -103,8 +111,9 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     };
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
     let height = text.measure(&said, &style, width).height;
-    scene.push("credits/count", Rect::new(x, y, width, height), None, Paint::Text { text: said.clone(), style }).access =
-        Some(Access::new(Role::Status, said));
+    scene
+        .push("credits/count", Rect::new(x, y, width, height), None, Paint::Text { text: said.clone(), style })
+        .access = Some(Access::new(Role::Status, said));
     y += height + size * 0.5;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
@@ -143,7 +152,8 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
         covers,
     });
     let scroller = Some(0);
-    let (name_style, line_style) = (TextStyle::new(size, theme.text).bold(), TextStyle::new(size * 0.85, theme.text_secondary));
+    let (name_style, line_style) =
+        (TextStyle::new(size, theme.text).bold(), TextStyle::new(size * 0.85, theme.text_secondary));
     for (row, at) in view.shown.iter().enumerate().take(last).skip(first) {
         let Some(entry) = view.credits.entry(*at) else { continue };
         let Some(key) = row_name(row) else { break };
@@ -157,7 +167,12 @@ pub fn list(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
         let paint = Paint::Text { text: entry.name.clone(), style: name_style };
         scene.push(&format!("{key}/name"), Rect::new(pad, top + pad * 0.8, inner, size * 1.3), scroller, paint);
         let paint = Paint::Text { text: line_of(entry), style: line_style };
-        scene.push(&format!("{key}/line"), Rect::new(pad, top + pad * 0.8 + size * 1.5, inner, size * 1.1), scroller, paint);
+        scene.push(
+            &format!("{key}/line"),
+            Rect::new(pad, top + pad * 0.8 + size * 1.5, inner, size * 1.1),
+            scroller,
+            paint,
+        );
     }
     scene.default_focus = Some(NodeId::of(SEARCH));
     scene
@@ -197,7 +212,8 @@ pub fn detail(
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(3);
     let height = text.measure(&title, &style, width).height;
-    let node = scene.push("credits/title", Rect::new(x, y, width, height), None, Paint::Text { text: title.clone(), style });
+    let node =
+        scene.push("credits/title", Rect::new(x, y, width, height), None, Paint::Text { text: title.clone(), style });
     let mut access = Access::new(Role::Heading, title.clone());
     access.level = 1;
     node.access = Some(access);
@@ -210,14 +226,20 @@ pub fn detail(
     }
     let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(6);
     let height = text.measure(&facts, &style, width).height;
-    scene.push("credits/facts", Rect::new(x, y, width, height), None, Paint::Text { text: facts.clone(), style }).access =
-        Some(Access::new(Role::Text, facts));
+    scene
+        .push("credits/facts", Rect::new(x, y, width, height), None, Paint::Text { text: facts.clone(), style })
+        .access = Some(Access::new(Role::Text, facts));
     y += height + size * 0.3;
 
     // Where the source is, as words to read even where there is no browser to open it in.
     let style = TextStyle::new(size * 0.85, theme.accent).lines(3);
     let height = text.measure(&entry.source, &style, width).height;
-    let node = scene.push("credits/source", Rect::new(x, y, width, height), None, Paint::Text { text: entry.source.clone(), style });
+    let node = scene.push(
+        "credits/source",
+        Rect::new(x, y, width, height),
+        None,
+        Paint::Text { text: entry.source.clone(), style },
+    );
     node.access = Some(Access::new(Role::Text, format!("Source: {}", entry.source)));
     y += height + size * 0.6;
 
@@ -229,9 +251,22 @@ pub fn detail(
         buttons.push((COPY, "Copy licence text", format!("Copy the licence text of {}", entry.name)));
     }
     let plain = (theme.card, theme.text);
-    for (at, (rect, (key, words, spoken))) in across(x, y, width, chip_h, gap, buttons.len()).zip(buttons.iter()).enumerate() {
+    for (at, (rect, (key, words, spoken))) in
+        across(x, y, width, chip_h, gap, buttons.len()).zip(buttons.iter()).enumerate()
+    {
         let focus = Focus { order: 10 + at as u32, group: Some("credits/buttons".into()) };
-        let button = Chip { key, words, spoken: spoken.clone(), rect, works: true, chosen: None, group: None, focus, scroller: None, plain };
+        let button = Chip {
+            key,
+            words,
+            spoken: spoken.clone(),
+            rect,
+            works: true,
+            chosen: None,
+            group: None,
+            focus,
+            scroller: None,
+            plain,
+        };
         chip(&mut scene, theme, size, button);
     }
     if !buttons.is_empty() {
@@ -301,7 +336,13 @@ pub fn detail(
         node.focus = Some(Focus { order: 100 + index as u32, group: None });
         node.access = Some(Access::new(Role::Text, view.paragraphs[index].clone()));
     }
-    scene.default_focus = Some(NodeId::of(if view.can_open { LINK } else if view.can_copy { COPY } else { BACK }));
+    scene.default_focus = Some(NodeId::of(if view.can_open {
+        LINK
+    } else if view.can_copy {
+        COPY
+    } else {
+        BACK
+    }));
     scene
 }
 

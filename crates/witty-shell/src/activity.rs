@@ -108,7 +108,8 @@ pub fn open_link(event_loop: &dyn ActiveEventLoop, url: &str) -> bool {
         let uri = env.call_static_method(class, jni_str!(jni = jni, "parse"), sig, &[(&url).into()])?.l()?;
         let action = env.new_string("android.intent.action.VIEW")?;
         let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Landroid/net/Uri;)V");
-        let intent = env.new_object(jni_str!(jni = jni, "android/content/Intent"), sig, &[(&action).into(), (&uri).into()])?;
+        let intent =
+            env.new_object(jni_str!(jni = jni, "android/content/Intent"), sig, &[(&action).into(), (&uri).into()])?;
         let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
         env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
     });
@@ -123,15 +124,14 @@ pub fn copy(event_loop: &dyn ActiveEventLoop, words: &str) -> bool {
     let copied = with_java(event_loop.android_app(), |env, activity| {
         let service = env.new_string("clipboard")?;
         let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
-        let manager = env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+        let manager =
+            env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
         let (label, words) = (env.new_string("licence")?, env.new_string(words)?);
         let class = env.find_class(jni_str!(jni = jni, "android/content/ClipData"))?;
-        let sig = jni_sig!(
-            jni = jni,
-            "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;"
-        );
-        let clip =
-            env.call_static_method(class, jni_str!(jni = jni, "newPlainText"), sig, &[(&label).into(), (&words).into()])?.l()?;
+        let sig = jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+        let clip = env
+            .call_static_method(class, jni_str!(jni = jni, "newPlainText"), sig, &[(&label).into(), (&words).into()])?
+            .l()?;
         let sig = jni_sig!(jni = jni, "(Landroid/content/ClipData;)V");
         env.call_method(&manager, jni_str!(jni = jni, "setPrimaryClip"), sig, &[(&clip).into()]).map(drop)
     });
