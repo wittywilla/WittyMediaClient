@@ -7,6 +7,8 @@ mod artwork;
 mod brand;
 mod command;
 mod corner;
+mod credits;
+mod credits_screens;
 mod customise;
 mod device;
 mod discover;

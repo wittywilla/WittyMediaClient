@@ -273,6 +273,14 @@ impl Shell {
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
         }
+        if let Some(url) = ask.link {
+            crate::system::open_link(event_loop, &url);
+        }
+        if let Some(words) = ask.copy
+            && crate::system::copy(event_loop, &words)
+        {
+            self.say("Copied.".into());
+        }
         if ask.quit {
             self.close(event_loop);
         }

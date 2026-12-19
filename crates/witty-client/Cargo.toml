@@ -26,6 +26,7 @@ witty-paint.workspace = true
 witty-player.workspace = true
 witty-visualizer.workspace = true
 witty-shell.workspace = true
+witty-credits.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -40,6 +41,14 @@ env_logger = { version = "0.11", default-features = false }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = { version = "0.15", default-features = false }
+
+[build-dependencies]
+witty-credits.workspace = true
+serde_json.workspace = true
+
+[features]
+# The build for an app store: only LGPL and permissive code (cargo-deny checks the graph with this on). Nothing differs yet.
+store = []
 
 [dev-dependencies]
 accesskit.workspace = true

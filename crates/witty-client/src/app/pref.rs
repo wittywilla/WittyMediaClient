@@ -173,6 +173,7 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
+            Effect::Credits => self.open_credits(),
             Effect::Next => {}
         }
         ask.refresh();

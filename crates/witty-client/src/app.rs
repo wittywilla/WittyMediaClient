@@ -22,6 +22,7 @@ use crate::prefs::Prefs;
 use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod credits;
 mod pref;
 
 use crate::address;
@@ -238,6 +239,8 @@ enum Screen {
     Downloads(Box<dscreen::List>),
     /// The choice of a size to keep a title at.
     Sizes(Box<dscreen::Choosing>),
+    /// The open-source credits, over the screen they were opened from.
+    Credits(Box<credits::Open>),
 }
 
 /// The list of servers, and how it is shown.
@@ -1444,6 +1447,9 @@ impl Client {
             && film.sheet.take().is_some()
         {
             film.show_controls();
+            return true;
+        }
+        if self.back_in_credits() {
             return true;
         }
         // A page of the settings goes back to the one it was opened from.
@@ -2883,6 +2889,7 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Credits(_) => self.credits_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3099,6 +3106,7 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.credits_pressed(name, ask) => {}
             Action::App(name) if self.keeping(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -3264,6 +3272,16 @@ impl App for Client {
                     film.show_controls();
                 }
             }
+            Event::Type(field, words) if matches!(self.screen, Screen::Credits(_)) => {
+                if !self.typed_in_credits(field, Some(&words)) {
+                    return false;
+                }
+            }
+            Event::Erase(field) if matches!(self.screen, Screen::Credits(_)) => {
+                if !self.typed_in_credits(field, None) {
+                    return false;
+                }
+            }
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
                     return false;
@@ -3315,7 +3333,7 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
-            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) => true,
+            Screen::Customise(_) | Screen::Settings(_) | Screen::Preferences(_) | Screen::Sizes(_) | Screen::Credits(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)

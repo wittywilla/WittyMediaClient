@@ -15,6 +15,7 @@ mod keys;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
+mod system;
 mod window;
 
 use std::time::Instant;
@@ -28,6 +29,7 @@ pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use keys::{Key, NamedKey};
 pub use raw_window_handle::RawWindowHandle;
+pub use system::{CAN_COPY, CAN_OPEN};
 pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
@@ -90,6 +92,8 @@ pub struct Ask {
     pub(crate) announce: Option<String>,
     pub(crate) fullscreen: Option<bool>,
     pub(crate) title: Option<String>,
+    pub(crate) link: Option<String>,
+    pub(crate) copy: Option<String>,
 }
 
 impl Ask {
@@ -123,6 +127,16 @@ impl Ask {
     /// Names the window, in its title bar and in the list of windows. Does nothing where windows have no title.
     pub fn title(&mut self, title: impl Into<String>) {
         self.title = Some(title.into());
+    }
+
+    /// Opens a web address in the system's browser ([`CAN_OPEN`] says whether there is one).
+    pub fn open_link(&mut self, url: impl Into<String>) {
+        self.link = Some(url.into());
+    }
+
+    /// Puts words on the system's clipboard ([`CAN_COPY`] says whether there is one).
+    pub fn copy(&mut self, words: impl Into<String>) {
+        self.copy = Some(words.into());
     }
 
     pub fn quit(&mut self) {

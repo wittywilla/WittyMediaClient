@@ -1,0 +1,42 @@
+# What the app bundles or loads that cargo doesn't list: native libraries, fonts, artwork. The build embeds each entry
+# below in the credits of its targets, with the full text of its licence, and fails when one is incomplete.
+# CI also checks `[[linked]]` against the crates of every target that link a native library (cargo's `links`): a new
+# one has to be answered for here before it builds.
+#
+# [[native]]
+#   name, version      what it is, and which version ships
+#   licence            an SPDX expression
+#   texts              the licence's full texts, as files beside this one (licenses/)
+#   source             where its source is: an https address
+#   kind               "library" (the default) or "asset" (a font, artwork)
+#   note               a line about how the app uses it
+#   targets            the targets it is in, from witty_credits::TARGETS; none means all of them
+#
+# [[linked]]
+#   crate              a crate of the build whose manifest has `links`
+#   own = true         the library is the crate's own code, under the crate's licence, which cargo-about credits
+#   native = "name"    or: the [[native]] entry above that gives the library's licence
+#
+# FFmpeg is added here, with each of its enabled external libraries (dav1d and the rest), by the build that bundles it.
+
+[[native]]
+name = "libmpv"
+version = "the system's"
+licence = "LGPL-2.1-or-later OR GPL-2.0-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt", "licenses/GPL-2.0-or-later.txt"]
+source = "https://github.com/mpv-player/mpv"
+note = "Plays the picture and sound on desktop systems. It is loaded from the system when a film plays, and is not part of this app's files; the system's package says which of the two licences its build is under."
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "Material Icons"
+version = "the shapes WittyScreens draws"
+licence = "Apache-2.0"
+texts = ["licenses/Apache-2.0.txt"]
+source = "https://github.com/google/material-design-icons"
+kind = "asset"
+note = "Some of the shapes of the icons the app draws follow Google's Material Icons. WittyScreens' THIRD_PARTY_LICENSES lists them."
+
+[[linked]]
+crate = "ring"
+own = true
