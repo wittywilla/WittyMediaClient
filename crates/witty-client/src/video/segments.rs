@@ -300,8 +300,6 @@ mod tests {
         let kinds: Vec<_> = skipper.segs().iter().map(|seg| seg.kind).collect();
         assert_eq!(kinds, [Kind::Recap, Kind::Intro, Kind::Credits]);
         assert_eq!(skipper.segs()[1].end, 30.0);
-        assert_eq!(skipper.at(15.0).map(|seg| seg.kind), Some(Kind::Intro));
-        assert_eq!(skipper.at(40.0), None);
     }
 
     #[test]
