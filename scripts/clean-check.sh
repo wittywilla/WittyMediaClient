@@ -5,7 +5,7 @@
 #
 #   bash scripts/clean-check.sh <folder with the app> <clip>
 #
-# Linux plays it in a bare Debian container that has no FFmpeg, mpv or VLC; Windows and macOS on the machine, after the
+# Linux plays it in a bare Debian 13 container that has no FFmpeg, mpv or VLC; Windows and macOS on the machine, after the
 # library check.
 set -euo pipefail
 DIR="$(cd "$1" && pwd)"
@@ -14,9 +14,9 @@ fail() { echo "clean-check: $*" >&2; exit 1; }
 case "$(uname -s)" in
   Linux)
     cp "$CLIP" "$DIR/clip"
-    docker run --rm -v "$DIR:/app:ro" debian:bookworm-slim sh -euc '
+    docker run --rm -v "$DIR:/app:ro" debian:trixie-slim sh -euc '
       # The system sound library is all a desktop has to have; nothing that plays.
-      apt-get update -qq && apt-get install -y -qq --no-install-recommends libasound2 >/dev/null
+      apt-get update -qq && apt-get install -y -qq --no-install-recommends libasound2t64 >/dev/null
       if command -v ffmpeg mpv vlc >/dev/null 2>&1 || ls /usr/lib/*/libavcodec* /usr/lib/*/libmpv* 2>/dev/null; then
         echo "the container has a player"; exit 1
       fi
