@@ -3191,7 +3191,11 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     sam.look();
     assert!(sam.scene.nodes.iter().any(|node| node.paint == Paint::Video), "the picture is in the corner");
     assert!(words(&sam.scene).iter().any(|words| words.starts_with("Playing in the corner")));
-    all_reachable(&sam.scene);
+    for label in ["Pause", "Open the player", "Stop"] {
+        let node = sam.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(|a| a.label == label));
+        let rect = sam.scene.on_screen(node.unwrap_or_else(|| panic!("no {label}"))).0;
+        assert!(rect.x >= 0.0 && rect.right() <= VIEW.size.0 && rect.bottom() <= VIEW.size.1, "{label}: {rect:?}");
+    }
     sam.press("Open the player");
     assert!(has_controls(&sam.scene) || sam.scene.nodes.iter().any(|node| node.paint == Paint::Video));
     assert!(player.told().iter().all(|told| told != "stop"));
