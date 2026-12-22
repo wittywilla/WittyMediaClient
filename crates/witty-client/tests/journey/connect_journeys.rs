@@ -451,8 +451,8 @@ fn a_device_shows_the_pin_beside_its_code_and_the_next_one_when_it_changes() {
     tv.at_the_form();
     tv.type_in("Server address", &address);
     tv.press("Use a code instead");
-    tv.until("the code and its PIN", |scene| words(scene).contains(&"PIN 135246"));
-    tv.until("the next PIN", |scene| words(scene).contains(&"PIN 975310"));
+    tv.until("the code and its PIN", |scene| words(scene).contains(&"PIN 1 3 5 2 4 6"));
+    tv.until("the next PIN", |scene| words(scene).contains(&"PIN 9 7 5 3 1 0"));
     tv.server().pairing_waits(false);
     tv.until("Home", home);
 }
@@ -484,7 +484,11 @@ fn a_signed_in_device_makes_a_code_to_type_on_another() {
     open_settings(&mut sam);
     sam.press("Sign in another device");
     sam.press("Make a code to type on it");
-    sam.until("the code", |scene| words(scene).contains(&MADE_CODE));
+    // Drawn in its two halves, and spelled out to a screen reader.
+    sam.until("the code", |scene| {
+        scene.nodes.iter().any(|node| matches!(&node.paint, Paint::Text { text, .. } if text == MADE_CODE))
+    });
+    assert!(words(&sam.scene).contains(&"W X Y Z 2 3 4 5 6 7"));
     sam.press("Done");
     sam.until("Home", home);
 }
