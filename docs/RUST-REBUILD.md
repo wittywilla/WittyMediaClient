@@ -651,7 +651,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   | Alert | Alert (polite live) | none | SDUI `alert`, errors |
 
   `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
-  says (revision 6c277c9) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  says (revision 3c0665c) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
   warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
   when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
   switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
