@@ -32,6 +32,11 @@ env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
 
+# Bash everywhere, as naming it turns on `pipefail`: a self-test that fails has to fail its job through `| tee` too.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # Tests on every system, and everything clippy knows. The macOS machine also draws each scene with and without its GPU
   # and compares them. Every system builds the one engine with the FFmpeg the app bundles (scripts/ffmpeg.sh), and its
@@ -225,10 +230,12 @@ jobs:
           arch: x86_64
           target: google_apis
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          # Each line runs in an `sh` of its own, which has no `pipefail`.
           script: |
             adb push target/android-x86_64 /data/local/tmp/wmc
             adb push crates/witty-player/tests/data/clip.mkv /data/local/tmp/wmc/clip.mkv
-            adb shell 'cd /data/local/tmp/wmc && chmod 755 witty-client && LD_LIBRARY_PATH=/data/local/tmp/wmc ./witty-client --selftest-play clip.mkv' | tee -a "$GITHUB_STEP_SUMMARY"
+            adb shell 'cd /data/local/tmp/wmc && chmod 755 witty-client && LD_LIBRARY_PATH=/data/local/tmp/wmc ./witty-client --selftest-play clip.mkv' > played.txt || { cat played.txt; exit 1; }
+            tee -a "$GITHUB_STEP_SUMMARY" < played.txt
 
   # FreeBSD: cross-built from Linux against FreeBSD's own base system, with FFmpeg beside it, then played in a FreeBSD
   # machine in silence. Decoding is in software there (VA-API would need libva bundled).
