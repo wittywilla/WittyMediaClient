@@ -170,6 +170,8 @@ pub struct Session {
     pub stay: Duration,
     /// The last place it was seen playing at, which a player that failed no longer knows.
     pub place: f64,
+    /// Whether it is on a screen that turns.
+    pub turns: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -259,6 +261,7 @@ impl Session {
             paused_for_scenes: false,
             stay: kept.stay(),
             place: playback.position_ms as f64 / 1000.0,
+            turns: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -437,6 +440,7 @@ impl Session {
             paused_for_scenes: false,
             stay: CONTROLS_STAY,
             place: 0.0,
+            turns: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }

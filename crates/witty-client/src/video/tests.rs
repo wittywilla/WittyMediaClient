@@ -130,19 +130,29 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
             "Quality",
             "Picture",
             "Subtitle look",
+            "Subtitle timing",
+            "Find in the subtitles",
             "Scenes",
             "Skipping",
             "Content filters",
             "3D",
+            "Sleep timer",
+            "Sound off or on",
+            "Full screen",
+            "Small window over the others",
+            "Remote on the screen",
             "Play on another device",
             "Watch party",
+            "Streaming",
+            "Controls",
             "How this is playing",
             "Viewing settings",
             "Keys"
         ]
     );
-    for line in menu.iter().filter(|line| !matches!(line.pick, Some(Pick::Elsewhere | Pick::Party))) {
-        let Some(Pick::Open(page)) = &line.pick else { panic!("{} doesn't open a page", line.label) };
+    assert!(menu.iter().all(|line| line.pick.is_some()));
+    for line in &menu {
+        let Some(Pick::Open(page)) = &line.pick else { continue };
         let lines = pages::lines(*page, &ctx);
         assert!(!lines.is_empty(), "{page:?}");
         assert_eq!(lines[0].pick, Some(Pick::Open(Page::Menu)), "{page:?} has no way back");

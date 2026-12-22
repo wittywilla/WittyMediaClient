@@ -8,8 +8,10 @@
 pub mod remote;
 pub mod way;
 
+mod live;
 mod player;
 
+pub use live::{LiveStart, LiveWindow};
 pub use player::{Cue, Player, Stats};
 pub use wmp_media::{Hdr, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
 

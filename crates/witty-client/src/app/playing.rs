@@ -569,6 +569,7 @@ impl Client {
             }
             Command::Stop => self.stop_film(),
             Command::Small => self.float(ask),
+            Command::Turn => self.turn_film(ask),
             Command::Leaving => self.go(super::system::ROUTE),
             _ => return false,
         }

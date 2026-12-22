@@ -398,6 +398,10 @@ impl Client {
     /// Keeps what this device was told about the app. A computer that becomes a television fills its screen.
     pub(super) fn keep_prefs(&mut self, prefs: crate::prefs::Prefs, ask: &mut Ask) {
         let before = self.tv_mode();
+        // Choosing it says more than how the app was started.
+        if prefs.tv != self.prefs.tv {
+            self.television.forced = None;
+        }
         prefs.store(&mut self.here, self.folder.as_deref());
         self.prefs = prefs;
         let now = self.tv_mode();
