@@ -9,10 +9,9 @@
 //!   and hands on what is the server's or the app's;
 //! - [`serve`] and [`runtime`] serve the view's files under its content rules and run the calls on threads of their own;
 //! - [`page`] is the page that holds the frame and relays the bridge's `MessagePort`;
-//! - [`WebHost`] puts it all in a web view that is a child of the app's window.
+//! - a [`Host`] puts it all in a web view that is a child of the app's window: `witty-webview-system`'s on a computer,
+//!   iPhone and iPad, and the one here on Android.
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-mod pads;
 pub mod page;
 pub mod runtime;
 pub mod serve;
@@ -21,15 +20,15 @@ pub mod wire;
 
 #[cfg(target_os = "android")]
 pub mod android;
-#[cfg(not(any(target_os = "tvos", target_os = "android")))]
-mod native;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub mod library;
 #[cfg(target_os = "tvos")]
 mod none;
 
 #[cfg(target_os = "android")]
 pub use android::WebHost;
-#[cfg(not(any(target_os = "tvos", target_os = "android")))]
-pub use native::WebHost;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+pub use library::Library;
 #[cfg(target_os = "tvos")]
 pub use none::WebHost;
 
@@ -42,7 +41,7 @@ pub use runtime::{Backend, Display, Event, Open, Waker};
 pub use session::{Control, Device, Effect, Params, Person, Reply, Theme, Tokens, Wants, is_binary_type};
 pub use wire::Problem;
 
-/// What the app asks of whatever shows views. [`WebHost`] is the one that does; a test stands in for it, so that
+/// What the app asks of whatever shows views. The one of the system does; a test stands in for it, so that
 /// opening, placing and closing views can be checked where there is no window.
 pub trait Host {
     fn attach(&mut self, window: RawWindowHandle);
@@ -69,6 +68,7 @@ pub trait Host {
     fn close(&mut self, key: &str);
 }
 
+#[cfg(any(target_os = "android", target_os = "tvos"))]
 impl Host for WebHost {
     fn attach(&mut self, window: RawWindowHandle) {
         WebHost::attach(self, window);

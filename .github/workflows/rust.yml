@@ -104,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2 libwebkit2gtk-4.1-dev libudev-dev
-      - run: cargo build --locked --release -p witty-client -p witty-mock-server
+      - run: cargo build --locked --release -p witty-client -p witty-webview-gtk -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:
           WITTY_DRAW: memory
