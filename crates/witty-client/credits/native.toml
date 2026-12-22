@@ -102,6 +102,24 @@ note = "The thread library FFmpeg's libraries use, beside the app."
 targets = ["x86_64-pc-windows-msvc"]
 
 [[native]]
+name = "Nunito"
+version = "as Google Fonts has it"
+licence = "OFL-1.1"
+texts = ["licenses/Nunito.txt"]
+source = "https://github.com/googlefonts/nunito"
+kind = "asset"
+note = "The rounded letters of the settings."
+
+[[native]]
+name = "Source Sans 3"
+version = "as Google Fonts has it"
+licence = "OFL-1.1"
+texts = ["licenses/SourceSans3.txt"]
+source = "https://github.com/adobe-fonts/source-sans"
+kind = "asset"
+note = "The humanist letters of the settings."
+
+[[native]]
 name = "Material Icons"
 version = "the shapes WittyScreens draws"
 licence = "Apache-2.0"

@@ -46,6 +46,7 @@ mod playing;
 mod queue;
 mod reading;
 mod search;
+mod tasks;
 mod sharing;
 mod remote;
 mod views;

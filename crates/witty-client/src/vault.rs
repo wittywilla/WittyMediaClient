@@ -1,20 +1,58 @@
 //! Where the secret of a sign-in is kept: the system's secret store (the Keychain, the Credential Manager, the Secret
-//! Service) where the app has one, and a file only its owner can read where it hasn't. The sign-in's token never goes in
+//! Service) where the app has one, and a sealed file (`sealed`) where it hasn't or it won't take it. The sign-in's token never goes in
 //! the file that names the account: that file says who, and this says how to prove it.
 //!
 //! The app's own folder is the only place the system store is used for. A client given another folder (a test, or a
 //! development copy with `WITTY_DATA`) keeps what it holds in that folder, so running a test never touches what a person
 //! has in their Keychain.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crate::keep;
+
+pub mod sealed;
 
 /// The name the system store files the app's secrets under.
 #[cfg(not(any(target_os = "android", target_os = "tvos")))]
 const SERVICE: &str = "WittyMediaClient";
 const FILE: &str = "secret";
+
+/// Where a secret went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Put {
+    /// In the system's store, or in the sealed file where there is no store.
+    Kept,
+    /// In the sealed file, because the system's store wouldn't take it.
+    Beside(Why),
+    /// Nowhere: it takes signing in again after the app stops.
+    Lost,
+}
+
+/// Why the system's store wouldn't take a secret.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// It is locked, or whoever was asked said no.
+    Locked,
+    /// This copy of the app isn't signed, which Apple's store asks for.
+    Unsigned,
+    Other,
+}
+
+impl Put {
+    /// What a person is told, when there is something to tell.
+    pub const fn words(self) -> Option<&'static str> {
+        Some(match self {
+            Self::Kept | Self::Beside(Why::Other) => return None,
+            Self::Beside(Why::Locked) => {
+                "This device's keychain is locked, so your sign-in is kept in the app's own sealed file. Unlock the keychain and sign in again to keep it there."
+            }
+            Self::Beside(Why::Unsigned) => {
+                "This copy of the app isn't signed, so it can't use the keychain. Your sign-in is kept in the app's own sealed file."
+            }
+            Self::Lost => "This device couldn't keep your sign-in. You will have to sign in again the next time the app starts.",
+        })
+    }
+}
 
 pub struct Vault {
     folder: PathBuf,
@@ -34,19 +72,26 @@ impl Vault {
             return Some(found);
         }
         // What was written when the system had no store, or when it wasn't answering.
-        let bytes = std::fs::read(self.file(server)).ok()?;
-        String::from_utf8(bytes).ok().filter(|secret| !secret.is_empty())
+        sealed::open(&self.folder, server, &std::fs::read(self.file(server)).ok()?)
     }
 
-    /// Keeps a secret. In the system's store when it takes it; otherwise in the folder.
-    pub fn set(&self, server: &str, secret: &str) {
-        if self.system && system::set(server, secret) {
-            // It is in one place only.
-            drop(std::fs::remove_file(self.file(server)));
-            return;
-        }
-        if let Err(error) = self.write(server, secret) {
-            log::warn!("The sign-in's secret wasn't kept: {error}");
+    /// Keeps a secret. In the system's store when it takes it; otherwise sealed in the folder.
+    pub fn set(&self, server: &str, secret: &str) -> Put {
+        let refused = match self.system.then(|| system::set(server, secret)) {
+            Some(Ok(())) => {
+                // It is in one place only.
+                drop(std::fs::remove_file(self.file(server)));
+                return Put::Kept;
+            }
+            Some(Err(why)) => Some(why),
+            None => None,
+        };
+        match sealed::seal(&self.folder, server, secret).and_then(|sealed| sealed::write(&self.file(server), &sealed)) {
+            Ok(()) => refused.map_or(Put::Kept, Put::Beside),
+            Err(error) => {
+                log::warn!("The sign-in's secret wasn't kept: {error}");
+                Put::Lost
+            }
         }
     }
 
@@ -63,23 +108,6 @@ impl Vault {
 
     fn file(&self, server: &str) -> PathBuf {
         keep::server_folder(&self.folder, server).join(FILE)
-    }
-
-    fn write(&self, server: &str, secret: &str) -> std::io::Result<()> {
-        let file = self.file(server);
-        if let Some(parent) = file.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        // Written whole beside it, then moved over, so a stop half way leaves the old one.
-        let part = file.with_extension("part");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut open = options.open(&part)?;
-        open.write_all(secret.as_bytes())?;
-        open.sync_all()?;
-        std::fs::rename(part, file)
     }
 }
 
@@ -98,12 +126,27 @@ fn uses_system(folder: &Path) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "tvos")))]
 mod system {
-    use super::SERVICE;
+    use super::{SERVICE, Why};
 
     #[cfg(not(target_os = "ios"))]
-    use keyring::{Entry, Result};
+    use keyring::{Entry, Error, Result};
     #[cfg(target_os = "ios")]
-    use keyring_core::{Entry, Result};
+    use keyring_core::{Entry, Error, Result};
+
+    /// `errSecMissingEntitlement`: what an app that isn't signed gets from Apple's store.
+    const UNSIGNED: &str = "-34018";
+    /// `errSecInteractionNotAllowed` and `errSecAuthFailed`: the store is locked, or somebody said no.
+    const LOCKED: [&str; 2] = ["-25308", "-25293"];
+
+    fn why(error: &Error) -> Why {
+        let words = format!("{error} {error:?}");
+        match error {
+            _ if words.contains(UNSIGNED) || words.contains("entitlement") => Why::Unsigned,
+            _ if LOCKED.iter().any(|code| words.contains(code)) => Why::Locked,
+            Error::NoStorageAccess(_) => Why::Locked,
+            _ => Why::Other,
+        }
+    }
 
     #[cfg(not(target_os = "ios"))]
     fn open(server: &str) -> Result<Entry> {
@@ -117,24 +160,25 @@ mod system {
         Entry::new_in_store(&(store as _), SERVICE, server)
     }
 
-    fn entry(server: &str) -> Option<Entry> {
-        open(server).map_err(|error| log::warn!("The system's secret store isn't there: {error}")).ok()
+    fn entry(server: &str) -> Result<Entry> {
+        open(server).inspect_err(|error| log::warn!("The system's secret store isn't there: {error}"))
     }
 
     pub fn get(server: &str) -> Option<String> {
-        entry(server)?.get_password().ok()
+        entry(server).ok()?.get_password().ok()
     }
 
-    pub fn set(server: &str, secret: &str) -> bool {
-        let Some(entry) = entry(server) else { return false };
-        entry
-            .set_password(secret)
-            .map_err(|error| log::warn!("The system's secret store didn't keep it: {error}"))
-            .is_ok()
+    /// Where no store runs at all, as on a small Linux desktop, that isn't a thing to tell anybody.
+    pub fn set(server: &str, secret: &str) -> std::result::Result<(), Why> {
+        let entry = entry(server).map_err(|_| Why::Other)?;
+        entry.set_password(secret).map_err(|error| {
+            log::warn!("The system's secret store didn't keep it: {error}");
+            why(&error)
+        })
     }
 
     pub fn remove(server: &str) {
-        if let Some(entry) = entry(server) {
+        if let Ok(entry) = entry(server) {
             // Nothing there is as good as deleted.
             drop(entry.delete_credential());
         }
@@ -146,8 +190,8 @@ mod system {
     pub fn get(_: &str) -> Option<String> {
         None
     }
-    pub fn set(_: &str, _: &str) -> bool {
-        false
+    pub fn set(_: &str, _: &str) -> Result<(), super::Why> {
+        Err(super::Why::Other)
     }
     pub fn remove(_: &str) {}
 }
@@ -161,7 +205,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("witty-vault-test-{}", std::process::id()));
         let vault = Vault::open(&folder);
         assert!(!vault.system, "a folder that isn't the app's own never uses the system's store");
-        vault.set("http://a", "made-up-secret");
+        assert_eq!(vault.set("http://a", "made-up-secret"), Put::Kept);
         vault.set("http://b", "another");
         assert_eq!(vault.get("http://a").as_deref(), Some("made-up-secret"));
         assert_eq!(vault.get("http://b").as_deref(), Some("another"));
