@@ -5,11 +5,10 @@
 use std::io::Read;
 use std::time::Duration;
 
-use bytes::Bytes;
-use serde::Deserialize;
-use ureq::http::Request;
 use witty_client_api::Secret;
-use witty_client_api::types::{Account, Role, InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
+use witty_client_api::types::{
+    Account, IdentityChallenge, InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest, Role,
+};
 
 use super::{Api, Failed, LARGEST};
 use crate::connect::reach::{self, Seen, Trouble};
@@ -18,18 +17,6 @@ use crate::device;
 
 /// How long a server has to say what it is before it counts as not answering.
 const PROBE: Duration = Duration::from_secs(6);
-
-/// The server's answer to a challenge, as `POST /api/v2/identity` gives it.
-#[derive(Deserialize)]
-struct Signed {
-    #[serde(rename = "serverId")]
-    server_id: String,
-    #[serde(rename = "publicKey")]
-    public_key: String,
-    #[serde(default)]
-    fingerprint: String,
-    signature: String,
-}
 
 /// What came of typing a code a server gave.
 #[derive(Debug, PartialEq, Eq)]
@@ -105,12 +92,10 @@ impl Api {
     /// to that server.
     pub fn challenge(&self, id: &str) -> Result<Offered, String> {
         let nonce = trust::nonce();
-        let body = serde_json::json!({ "nonce": nonce });
-        let bytes = self.send_open("POST", "/api/v2/identity", &body).map_err(|failed| failed.words)?;
-        let said: Signed = serde_json::from_slice(&bytes).map_err(|error| {
-            log::warn!("An identity answer that can't be read: {error}");
-            "The server's proof of who it is can't be read.".to_owned()
-        })?;
+        // A sign-in only means something to the server that gave it: the question carries none.
+        let held = Self { token: None::<Secret>, ..self.clone() };
+        let body = IdentityChallenge { nonce: nonce.clone() };
+        let said = held.call(async |client| client.prove_identity(&body).await)?;
         let proof = Proof {
             server_id: said.server_id,
             key: said.public_key.clone(),
@@ -121,12 +106,6 @@ impl Api {
             return Err("The server couldn't prove it holds the key it showed. Nothing was sent to it.".into());
         }
         Ok(Offered { fingerprint: said.fingerprint, key: said.public_key })
-    }
-
-    /// A call with a JSON body and no sign-in.
-    fn send_open(&self, method: &str, path: &str, body: &serde_json::Value) -> Result<Bytes, Failed> {
-        let request = Request::builder().method(method).uri(path).header("Content-Type", "application/json");
-        self.exchange_open(request, Bytes::from(body.to_string()))
     }
 
     /// Signs in with a code someone made for this device.
@@ -214,13 +193,6 @@ impl Api {
             }
             other => Err(format!("The server's logo answered {other}.")),
         }
-    }
-
-    /// The code someone typed can only be used once, and a sign-in only means something to this server: this one
-    /// carries no token.
-    fn exchange_open(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
-        let held = Self { token: None::<Secret>, ..self.clone() };
-        held.exchange_raw(request, body)
     }
 }
 
