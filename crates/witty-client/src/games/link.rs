@@ -383,7 +383,7 @@ impl Link {
         let params = json!({"operationId": SOCKET, "path": {"sid": sid}});
         let signed = self
             .api
-            .view_ask(&self.module, &self.view, &self.operations, "socket", params.as_object().unwrap_or(&Default::default()), None)
+            .view_ask(&self.module, &self.view, &self.operations, "socket", params.as_object().unwrap_or(&Default::default()))
             .map_err(|problem| Loss::Refused(problem.status as u16, problem.title.clone()))?;
         let Reply::Json(signed) = signed else { return Err(Loss::Unreachable("The address can’t be read.".into())) };
         let url = signed.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
