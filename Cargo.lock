@@ -7893,7 +7893,7 @@ version = "0.10.0-alpha"
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=e727b06f247810a567570a669821976c534dff94#e727b06f247810a567570a669821976c534dff94"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
 dependencies = [
  "flate2",
  "jiff",
@@ -7910,7 +7910,7 @@ dependencies = [
 [[package]]
 name = "witty-screens-assets"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=e727b06f247810a567570a669821976c534dff94#e727b06f247810a567570a669821976c534dff94"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
 
 [[package]]
 name = "witty-shell"
@@ -7932,6 +7932,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-ui-kit 0.3.2",
  "open",
+ "percent-encoding",
  "pollster 0.4.0",
  "raw-window-handle",
  "softbuffer",
@@ -7971,7 +7972,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=e727b06f247810a567570a669821976c534dff94#e727b06f247810a567570a669821976c534dff94"
+source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
 dependencies = [
  "serde",
 ]

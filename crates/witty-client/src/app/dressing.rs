@@ -8,9 +8,8 @@ const BACKDROP: &[u8] = include_bytes!("../../assets/backdrop.jpg");
 const BACKDROP_URL: &str = "local:backdrop";
 
 impl Client {
-    /// Dresses the scene that is about to be shown.
-    pub(super) fn dressed(&mut self, scene: &mut Scene, _text: &mut Text) {
-        let Some(viewport) = self.viewport else { return };
+    /// Puts what belongs behind a scene that is about to be shown there.
+    pub(super) fn stand_behind(&mut self, scene: &mut Scene, viewport: &Viewport) {
         let signing_in = self.api.is_none()
             && matches!(
                 self.screen,
@@ -26,7 +25,7 @@ impl Client {
                     | Screen::Scan(_)
             );
         if signing_in {
-            self.light(scene, &viewport);
+            self.light(scene, viewport);
         }
     }
 

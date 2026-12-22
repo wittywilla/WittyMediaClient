@@ -12,6 +12,7 @@ use witty_shell::{Comfort, Viewport};
 use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
 
+pub mod livetv;
 pub mod playing;
 mod video;
 pub(crate) use video::marks;
@@ -193,8 +194,15 @@ impl Form<'_> {
     }
 }
 
+/// The size of the text of a television's pages, 1080 points high.
+const TV_TEXT: f32 = 29.0;
+
 /// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
 pub(crate) fn base(viewport: &Viewport) -> f32 {
+    // Across a room it is the body text every television page has, and nothing to press is under 66 points high.
+    if viewport.tv {
+        return TV_TEXT * viewport.comfort.text_scale;
+    }
     (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
 }
 

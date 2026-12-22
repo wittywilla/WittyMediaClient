@@ -1,6 +1,6 @@
 //! Keys the shell hands to an app as they are, for what it has no event of its own.
 
-use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named};
+use winit::keyboard::{Key as Pressed, ModifiersState, NamedKey as Named, NativeKey};
 
 /// A key that isn't a character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,6 +55,18 @@ pub enum NamedKey {
     VolumeUp,
     VolumeDown,
     VolumeMute,
+    /// What a television's remote has besides.
+    ChannelUp,
+    ChannelDown,
+    /// Back to the channel before.
+    LastChannel,
+    Guide,
+    Info,
+    Record,
+    Red,
+    Green,
+    Yellow,
+    Blue,
 }
 
 /// A key press.
@@ -146,8 +158,61 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
             Named::AudioVolumeUp => NamedKey::VolumeUp,
             Named::AudioVolumeDown => NamedKey::VolumeDown,
             Named::AudioVolumeMute => NamedKey::VolumeMute,
+            Named::ChannelUp => NamedKey::ChannelUp,
+            Named::ChannelDown => NamedKey::ChannelDown,
+            Named::NavigatePrevious => NamedKey::LastChannel,
+            Named::Guide => NamedKey::Guide,
+            Named::Info => NamedKey::Info,
+            Named::MediaRecord => NamedKey::Record,
+            Named::ColorF0Red => NamedKey::Red,
+            Named::ColorF1Green => NamedKey::Green,
+            Named::ColorF2Yellow => NamedKey::Yellow,
+            Named::ColorF3Blue => NamedKey::Blue,
             _ => return None,
         }),
+        // Android's numbers for them (`KeyEvent.KEYCODE_…`), which the window has no names for.
+        Pressed::Unidentified(NativeKey::Android(code)) => Key::Named(match code {
+            130 => NamedKey::Record,
+            165 => NamedKey::Info,
+            166 => NamedKey::ChannelUp,
+            167 => NamedKey::ChannelDown,
+            172 => NamedKey::Guide,
+            183 => NamedKey::Red,
+            184 => NamedKey::Green,
+            185 => NamedKey::Yellow,
+            186 => NamedKey::Blue,
+            229 => NamedKey::LastChannel,
+            _ => return None,
+        }),
+        _ => return None,
+    })
+}
+
+/// What a button of a game controller is, where the system tells of it as a key it has no name for.
+#[cfg(target_os = "android")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PadPress {
+    Key(Named),
+    Button(crate::Button),
+}
+
+/// The buttons as Android numbers them (`KeyEvent.KEYCODE_BUTTON_*`). The D-pad and the sticks come as arrows.
+#[cfg(target_os = "android")]
+pub(crate) fn pad_button(key: &Pressed) -> Option<PadPress> {
+    use crate::Button;
+    use winit::keyboard::NativeKey;
+    let Pressed::Unidentified(NativeKey::Android(code)) = key else { return None };
+    Some(match code {
+        96 => PadPress::Key(Named::Enter),
+        97 => PadPress::Key(Named::GoBack),
+        99 => PadPress::Button(Button::Options),
+        100 => PadPress::Button(Button::Search),
+        102 => PadPress::Button(Button::LeftBumper),
+        103 => PadPress::Button(Button::RightBumper),
+        104 => PadPress::Button(Button::LeftTrigger),
+        105 => PadPress::Button(Button::RightTrigger),
+        107 => PadPress::Button(Button::RightStick),
+        108 => PadPress::Button(Button::Menu),
         _ => return None,
     })
 }

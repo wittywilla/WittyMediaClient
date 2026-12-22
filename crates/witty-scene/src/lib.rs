@@ -7,8 +7,9 @@
 //! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
 
 mod focus;
+pub mod spatial;
 
-pub use focus::{Direction, step};
+pub use focus::{Direction, step, step_with};
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -328,6 +329,10 @@ pub enum Role {
     Region,
     /// Fields that are filled in and sent together.
     Form,
+    /// A line of a table, such as a channel in a TV guide.
+    Row,
+    /// One place of a line of a table.
+    Cell,
 }
 
 /// Whether something is ticked.
@@ -552,10 +557,16 @@ pub struct Scene {
     pub background: Rgba,
     /// The ring around what has focus. `None` when the scene has nodes that show it.
     pub ring: Option<Rgba>,
+    /// It is looked at from across a room: the ring is wider, and further from what it is around.
+    pub far: bool,
+    /// How much larger what has focus is drawn, with everything on it. 1 is as it is.
+    pub lift: f32,
     pub nodes: Vec<Node>,
     pub scrollers: Vec<Scroller>,
     /// Where focus starts.
     pub default_focus: Option<NodeId>,
+    /// Where focus goes now, whatever has it: something opened over the screen, or a page was opened from the menu.
+    pub claim: Option<NodeId>,
 }
 
 impl Scene {
@@ -567,9 +578,12 @@ impl Scene {
             size,
             background: theme.background,
             ring: Some(theme.focus),
+            far: false,
+            lift: 1.0,
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,
+            claim: None,
         }
     }
 
