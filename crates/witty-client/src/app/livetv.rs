@@ -166,6 +166,9 @@ impl Client {
         }
         self.live_release();
         let settled = self.here.get(HERE, "tvSettled").and_then(serde_json::Value::as_i64);
+        // From away it starts at 720 lines, whatever this device settled on at home.
+        let away = self.api.as_ref().is_some_and(|api| witty_player::way::most(api.server()).is_some());
+        let settled = if away { Some(settled.unwrap_or(720).min(720)) } else { settled };
         let wish = self.here.get(HERE, "tvHeight").and_then(serde_json::Value::as_i64);
         let mut watch = Watch::new(key, when, place, wish.map_or(Wish::Auto, Wish::Height), settled);
         watch.controls_until = None;
