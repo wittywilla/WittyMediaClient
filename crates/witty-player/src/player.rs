@@ -7,12 +7,13 @@
 //! Nothing here runs a timer: the engine's waker says when its state changed, and its frame event when a new picture is
 //! waiting. A paused or stopped player costs nothing.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use ureq::Agent;
 use wmp_media::{AudioOutput, Event, MediaSource, NullSink, OpenOptions, Status as Engine, VideoFrame};
 
+use crate::live::{self, Live, LiveStart, LiveWindow};
 use crate::remote::{self, Hls, Playlist, Ranged};
 use crate::{Chapter, Kind, Snapshot, State, Status, Track};
 
@@ -39,6 +40,21 @@ struct Opened {
     base: f64,
     /// Where what the engine reads says why it gave up. The engine takes a read that failed for the end of the film.
     trouble: Option<remote::Trouble>,
+    /// The live channel, when that is what plays.
+    live: Option<Kept>,
+    /// The number of the segment after what the engine was given of it.
+    reached: Option<Arc<AtomicU64>>,
+    /// The live channel ended, and what was kept of it was played.
+    over: bool,
+}
+
+/// A live channel for as long as it plays: letting go of it ends the thread that keeps it.
+struct Kept(Arc<Live>);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
 }
 
 /// What the engine's threads reach.
@@ -48,6 +64,8 @@ struct Shared {
     /// A picture the window hasn't taken.
     fresh: AtomicBool,
     opened: Mutex<Opened>,
+    /// The live channel that plays, for the engine's threads, which must never wait for `opened`.
+    live: Mutex<Option<Arc<Live>>>,
 }
 
 impl Shared {
@@ -57,6 +75,24 @@ impl Shared {
             wake();
         }
     }
+
+    /// The engine has played what it had: of a live channel there is more.
+    fn played(&self) {
+        let live = lock(&self.live).clone();
+        if let Some(live) = live {
+            live.played();
+        }
+    }
+}
+
+/// Hands the engine a live channel from a moment on.
+fn give(engine: &wmp_media::Player, opened: &mut Opened, from: LiveStart) {
+    let Some((run, base, into)) = opened.live.as_ref().and_then(|live| live.0.run(from)) else { return };
+    opened.base = base;
+    opened.trouble = Some(run.trouble());
+    opened.reached = Some(run.reached());
+    opened.over = false;
+    engine.open_with(stream(run, "film.mp4".into()), options(into));
 }
 
 /// The one player.
@@ -122,6 +158,8 @@ impl Player {
         engine.set_event_handler(move |event| {
             if event == Event::Frame {
                 events.fresh.store(true, Ordering::Release);
+            } else if event == Event::Ended {
+                events.played();
             }
             events.wake();
         });
@@ -197,12 +235,83 @@ impl Player {
         Ok(())
     }
 
+    /// Opens a live channel. It plays until it is stopped, one run of the server's stream after another.
+    pub fn open_live(&mut self, url: &str, from: LiveStart) -> Result<(), String> {
+        let engine = self.engine();
+        engine.stop();
+        engine.set_paused(false);
+        self.frame = None;
+        self.stalls.store(0, Ordering::Relaxed);
+        self.was_stalled.store(false, Ordering::Relaxed);
+        url::Url::parse(url).map_err(|error| format!("The channel's address is wrong: {error}."))?;
+        let generation = {
+            let mut opened = lock(&self.shared.opened);
+            *opened = Opened { generation: opened.generation + 1, asking: true, ..Opened::default() };
+            opened.generation
+        };
+        let (agent, shared, url) = (self.agent.clone(), self.shared.clone(), url.to_owned());
+        std::thread::Builder::new()
+            .name("witty-live".into())
+            .spawn(move || {
+                let answer = Live::open(&agent, &url);
+                let live = {
+                    let mut opened = lock(&shared.opened);
+                    if opened.generation != generation {
+                        return;
+                    }
+                    opened.asking = false;
+                    match answer {
+                        Ok(live) => {
+                            *lock(&shared.live) = Some(live.clone());
+                            opened.live = Some(Kept(live.clone()));
+                            give(&engine, &mut opened, from);
+                            Some(live)
+                        }
+                        Err(error) => {
+                            log::warn!("{error}");
+                            opened.error = Some(error);
+                            None
+                        }
+                    }
+                };
+                shared.wake();
+                let Some(live) = live else { return };
+                let mine = |opened: &Opened| opened.generation == generation;
+                live::keep(
+                    &live,
+                    || lock(&shared.opened).reached.as_ref().map_or(0, |at| at.load(Ordering::Acquire)),
+                    |next| {
+                        let mut opened = lock(&shared.opened);
+                        // The end of a run that was left since, by a seek, says nothing of this one.
+                        if !mine(&opened) || engine.status() != Engine::Ended {
+                            return;
+                        }
+                        match next {
+                            Some(at) => give(&engine, &mut opened, LiveStart::At(at)),
+                            None => opened.over = true,
+                        }
+                        drop(opened);
+                        shared.wake();
+                    },
+                    || shared.wake(),
+                );
+            })
+            .map_err(|error| format!("The channel couldn't be opened: {error}."))?;
+        Ok(())
+    }
+
+    /// What can be played of the live channel, once it is open.
+    pub fn live(&self) -> Option<LiveWindow> {
+        lock(&self.shared.opened).live.as_ref().map(|live| live.0.window())
+    }
+
     /// Ends playing, lets go of the picture, and closes the sound device. The engine's threads end on a thread of
     /// their own, so the window never waits for a source that is slow to answer.
     pub fn stop(&mut self) {
         let mut opened = lock(&self.shared.opened);
         *opened = Opened { generation: opened.generation + 1, ..Opened::default() };
         drop(opened);
+        *lock(&self.shared.live) = None;
         self.frame = None;
         self.shared.fresh.store(false, Ordering::Release);
         if let Some(engine) = self.engine.take() {
@@ -228,6 +337,10 @@ impl Player {
         let Some(engine) = self.engine.clone() else { return };
         let seconds = seconds.max(0.0);
         let mut opened = lock(&self.shared.opened);
+        if opened.live.is_some() {
+            give(&engine, &mut opened, LiveStart::At(seconds));
+            return;
+        }
         let Some(playlist) = opened.hls.clone() else {
             drop(opened);
             engine.seek(seconds);
@@ -286,6 +399,14 @@ impl Player {
             let state = if opened.error.is_some() { State::Failed } else { State::Loading };
             return Status { state, ..Status::default() };
         };
+        if let Some(live) = &opened.live {
+            let state = match state(&engine.status()) {
+                _ if live.0.error().is_some() => State::Failed,
+                State::Ended if !opened.over => State::Loading,
+                state => state,
+            };
+            return Status { position: engine.position() + opened.base, duration: None, state };
+        }
         let duration = opened.hls.as_ref().and_then(|hls| hls.total()).or_else(|| {
             let duration = engine.duration();
             (duration > 0.0).then_some(duration)
@@ -323,7 +444,8 @@ impl Player {
             let opened = lock(&self.shared.opened);
             let broke =
                 opened.trouble.as_ref().filter(|_| status.state == State::Failed).and_then(remote::Trouble::said);
-            opened.error.clone().or(now.error).or(broke)
+            let live = opened.live.as_ref().and_then(|live| live.0.error());
+            opened.error.clone().or(live).or(now.error).or(broke)
         };
         let tracks = |list: &[wmp_media::TrackInfo], current: i32| {
             list.iter()
