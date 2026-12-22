@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use windows::Foundation::IAsyncOperation;
+use windows_future::IAsyncOperation;
 use windows::Media::SpeechRecognition::{SpeechRecognitionResult, SpeechRecognitionResultStatus, SpeechRecognizer};
 
 use super::{Report, Speech, Spoken};

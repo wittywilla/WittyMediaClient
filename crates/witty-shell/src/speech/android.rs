@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use accesskit_android::jni::{jni_sig, jni_str};
+use accesskit_android::jni::{self, jni_sig, jni_str};
 
 use super::{Report, Speech, Spoken};
 
