@@ -392,6 +392,40 @@ fn timeline(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, playing: &Pla
             scene.push(&format!("tick/{at}"), Rect::new(x - 1.5, track.y - 1.0, 3.0, track.h + 2.0), None, paint);
         }
     }
+    if let Some(aim) = view.aim {
+        card(scene, u, track, aim, duration);
+    }
+}
+
+/// Over the pointer: the chapter's picture, the time there, and the chapter's name.
+fn card(scene: &mut Scene, u: f32, track: Rect, aim: Aim<'_>, duration: f64) {
+    let at = aim.at.clamp(0.0, 1.0);
+    let pad = u * 0.4;
+    let wide = if aim.picture.is_some() || aim.chapter.is_some() { u * 11.0 } else { u * 5.5 };
+    let pictured = if aim.picture.is_some() { (wide - pad * 2.0) * 9.0 / 16.0 } else { 0.0 };
+    let (time_h, name_h) = (u * 1.15, if aim.chapter.is_some() { u * 1.05 } else { 0.0 });
+    let tall = pictured + time_h + name_h + pad * 2.0;
+    let x = (track.x + track.w * at - wide / 2.0).min(track.right() - wide).max(track.x);
+    let rect = Rect::new(x, track.y - u * 0.9 - tall, wide, tall);
+    let border = Some((1.0, WHITE.with_opacity(0.24)));
+    let paint = Paint::Box { fill: Fill::Solid(black(220)), radius: u * 0.5, border };
+    scene.push("aim", rect, None, paint).access = Some(Access::hidden());
+    let inner = wide - pad * 2.0;
+    if let Some(url) = aim.picture {
+        let paint =
+            Paint::Image { url: url.to_owned(), fill: true, radius: u * 0.25, placeholder: WHITE.with_opacity(0.12) };
+        scene.push("aim/picture", Rect::new(rect.x + pad, rect.y + pad, inner, pictured), None, paint);
+    }
+    let mut y = rect.y + pad + pictured;
+    let style = TextStyle::new(u * 0.875, WHITE).bold().centered();
+    let paint = Paint::Text { text: clock(duration * f64::from(at)), style };
+    scene.push("aim/time", Rect::new(rect.x + pad, y, inner, time_h), None, paint);
+    y += time_h;
+    if let Some(name) = aim.chapter {
+        let style = TextStyle::new(u * 0.75, WHITE.with_opacity(0.78)).centered();
+        let paint = Paint::Text { text: name.to_owned(), style };
+        scene.push("aim/chapter", Rect::new(rect.x + pad, y, inner, name_h), None, paint);
+    }
 }
 
 /// The title and what it is from, at the left beside Back.

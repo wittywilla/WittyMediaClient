@@ -45,6 +45,16 @@ pub fn remote_key(name: &str) -> Option<DiscKey> {
 pub const PARTY_OPEN: &str = "player/party";
 pub const PLAY_ON: &str = "player/play-on";
 
+/// The moment under the pointer, or under the finger that drags, on the timeline.
+#[derive(Clone, Copy)]
+pub struct Aim<'a> {
+    /// As a part of the whole length.
+    pub at: f32,
+    pub chapter: Option<&'a str>,
+    /// The chapter's own picture, where the server has one.
+    pub picture: Option<&'a str>,
+}
+
 /// What is over the picture besides the controls.
 #[derive(Default)]
 pub struct View<'a> {
@@ -108,6 +118,7 @@ pub struct View<'a> {
     pub volume: f32,
     /// The seek bar was turned off.
     pub no_bar: bool,
+    pub aim: Option<Aim<'a>>,
 }
 
 /// The skip button, its undo, the note about what the filters did, and the remote. `controls` says whether the buttons
