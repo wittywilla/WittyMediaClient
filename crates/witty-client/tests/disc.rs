@@ -696,6 +696,18 @@ fn a_disc_plays_on_in_the_corner_of_every_page_and_comes_back_as_it_was() {
 }
 
 #[test]
+fn on_a_television_back_stops_the_disc() {
+    let mut sam = Person::new();
+    sam.view.tv = true;
+    sam.look();
+    sam.inserts(film(1));
+    sam.until("the film", |sam| sam.shows("Pause"));
+    assert!(sam.event(Event::Back));
+    assert!(!sam.shows("Playing in the corner"));
+    sam.until("closed", |sam| sam.mock.disc_closed() == 1);
+}
+
+#[test]
 fn the_remote_has_three_styles_and_its_choice_is_kept() {
     let mut sam = Person::new();
     sam.inserts(film(1));
