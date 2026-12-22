@@ -1,0 +1,53 @@
+#!/bin/bash
+# Builds WittyMediaClient.apk, with no Gradle: build.sh [arm64-v8a|armeabi-v7a|x86_64 ...]
+# It's signed with Android's debug key. The store's key comes later; see docs/RUST-REBUILD.md.
+# FFmpeg is built for each kind of device by scripts/ffmpeg.sh (LGPL only, with MediaCodec), kept in
+# $WITTY_FFMPEG (default ~/.witty-ffmpeg), and its libraries go in the package beside the app's.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
+ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | tail -1)}
+tools=$(ls -d "$sdk"/build-tools/* | tail -1)
+platform=$(ls -d "$sdk"/platforms/* | tail -1)
+bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin)
+target_dir=${CARGO_TARGET_DIR:-target}
+out=$target_dir/android
+rm -rf "$out"
+mkdir -p "$out/apk"
+
+for abi in "${@:-arm64-v8a}"; do
+	case $abi in
+	arm64-v8a) target=aarch64-linux-android clang=aarch64-linux-android26-clang ;;
+	armeabi-v7a) target=armv7-linux-androideabi clang=armv7a-linux-androideabi26-clang ;;
+	x86_64) target=x86_64-linux-android clang=x86_64-linux-android26-clang ;;
+	*) echo "No such kind of device: $abi" >&2 && exit 1 ;;
+	esac
+	name=${target//-/_}
+	linker=CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER
+	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
+	# The library, and (for the emulator's check) the program that plays a clip with no window.
+	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" FFMPEG_DIR="$ffmpeg" \
+		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
+		cargo build --release --target "$target" --lib --bin witty-client -p witty-client
+	mkdir -p "$out/apk/lib/$abi" "$out/$abi"
+	cp "$target_dir/$target/release/libwitty_client.so" "$ffmpeg"/lib/lib*.so "$out/apk/lib/$abi/"
+	cp "$target_dir/$target/release/witty-client" "$ffmpeg"/lib/lib*.so "$out/$abi/"
+done
+
+# The classes the library calls into (the module views' web views), as the one dex the app has.
+mkdir -p "$out/classes"
+javac -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
+	$(find packaging/android/java -name '*.java')
+"$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
+"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk"
+# Stored, not squeezed, so the system can run the library straight from the file.
+(cd "$out/apk" && zip -q -0 -r ../bare.apk lib && zip -q ../bare.apk classes.dex)
+"$tools/zipalign" -f -P 16 4 "$out/bare.apk" "$out/WittyMediaClient.apk"
+key=$HOME/.android/debug.keystore
+if [ ! -f "$key" ]; then
+	mkdir -p "$(dirname "$key")"
+	keytool -genkeypair -keystore "$key" -storepass android -alias androiddebugkey -keypass android \
+		-keyalg RSA -validity 10000 -dname "CN=Android Debug"
+fi
+"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/WittyMediaClient.apk"
+ls -lh "$out/WittyMediaClient.apk"

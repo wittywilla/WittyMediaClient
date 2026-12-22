@@ -1,0 +1,59 @@
+# cargo-deny for app-store builds, run with `--features store`: only permissive licences and the LGPL, which stays a
+# separate, relinkable library there. GPL and AGPL are not allowed, so nothing under them can get into a store build by
+# way of a dependency. Everything else is as deny.toml.
+[graph]
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "aarch64-apple-ios",
+    "aarch64-apple-tvos",
+    "aarch64-linux-android",
+    "x86_64-unknown-freebsd",
+]
+
+[licenses]
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "0BSD",
+    "Unlicense",
+    "BSL-1.0",
+    "OFL-1.1",
+    "CDLA-Permissive-2.0",
+    "WTFPL",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+]
+# This repository's own crates are GPL-3.0-only and not published: the app-store permission is the owner's to give.
+private = { ignore = true }
+# The owner's own crates from WittyModule are AGPL-3.0-or-later. The store permission for what the owner wrote is the
+# owner's to give (docs/RUST-REBUILD.md, "Credits"), so these three, and only these, are let through; any other crate under
+# the AGPL or GPL still fails.
+exceptions = [
+    { crate = "witty-screens", allow = ["AGPL-3.0-or-later"] },
+    { crate = "witty-screens-assets", allow = ["AGPL-3.0-or-later"] },
+    { crate = "witty-visualizer-core", allow = ["AGPL-3.0-or-later"] },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+    "https://github.com/wittywilla/WittyModule",
+    "https://github.com/wittywilla/WittyMediaServer",
+    "https://github.com/wittywilla/WittyMediaPlayer",
+    # Sound: cpal's own repository, at one commit, until a release has its OSS output (FreeBSD).
+    "https://github.com/RustAudio/cpal",
+]

@@ -1,0 +1,117 @@
+@GAM
+Games library: shelves, per console, sorts, search, home shelves | 3 17 18 32 33 34 36 37
+Game page: details, background picture, actions, resume choice | 11 15 23 24 49 52
+Play a game in the app (console cores): preparation, loading, problems, in-game menu | 20 25 26 38 40 46
+Save slots and save moments | 21 50 51
+Play a game that runs on a PC: connection and picture modes, video stream, sound delay | 12 30 35 42 43 44 45 47 54 55
+Controllers: input, mapping profiles, settings, remote and keyboard mapping, held shortcuts | 6 9 10 13 14 53 58
+Controller extras: battery, lights, motion, rumble | 1 2 4 5 7 8
+Touch controls: layout, editing, on-screen pads | 31 41 56 57
+Multiplayer: invites, joining, ports and players, a device as a player seat | 16 22 29 39 48
+Game limits and settings | 19 28
+The server's game pages shown in the app | 27 59
+@DLD
+Keep titles on the device: the downloads page, messages, removal with the server | 2 3 4 9
+Offline mode: the app starts and plays with no server | 6 7 8
+Save a file a page offers (a song, a document, a log) | 5 10 11 12
+What is kept is cleared on sign-out or a change of profile | 1
+Recent titles on the TV's own home screen | 13
+
+@RMT
+Play on another device: the list of devices, sending a title or queue, moving it here | 1 2 18 19 20 21 40
+Remote for another device: transport, seek, volume, speed, tracks, queue, direction pad | 11 22 23 24 29 30 31 32 34 35 36 37 43
+This device takes commands from others, reports its state, and can refuse | 8 9 10 12 14 15 16 27 33 39 41
+Remote keys and navigation on every kind of remote | 4 5 26 42
+Remote control settings, limits and failure messages | 3 25 28 38
+Casting to other makers' receivers | 6 7
+Pair a TV from the phone | 17
+Game streaming from a PC to this or another device | 13
+@WTG
+Start a watch party from a title or the player | 23 24 25 26 32 33
+Join a party by code, from the list, or by invitation | 1 4 5 6 7 13
+Party room: code, members, invitations, host controls | 2 3 14 15 20 30 31 34
+Party queue | 18 19
+Players keep in step, and the party steers the player | 11 16 17 21 22 27
+Leave or end a party | 8 9 10 12
+Watch parties turned off | 28 29
+@SET
+The settings menu: grouped lists, rows the app adds, You tab, TV-only rows | 9 43 44 45 46 47 48 58
+Appearance: looks, themes, automatic theme, personal colours, typefaces | 2 3 5 27 56 60
+Account: password, two-step sign-in, signed-in devices | 7 49 55 59
+Servers on this device and what is remembered per server and person | 33 36 37 41
+Server details, name and mark (administrators), server settings pages | 22 23 38 39 40
+Playback settings: streaming choice, subtitle size, automatic skips, picture in picture, rotation | 4 28 30 52 53
+Music and sound settings, karaoke defaults | 10 21 50 51
+Module settings and the modules' menu entries; layout settings | 11 18 19 20 42
+Live TV and recording settings | 16 29 32
+Notification choices | 24 25 26
+Remote control and away-from-home settings | 6 34 35
+Game settings | 8
+Activity: the server's background tasks | 1
+Licences, legal notices, version, this app's log, server logs | 12 13 14 15 17 54 57
+Profiles and limits apply everywhere | 31
+@A11
+Screen reader: roles, names, values and announcements on every screen | 1 15 28 29 30 31 32 38
+Keys, remote and controller reach everything; focus memory, ring and Escape | 4 5 7 10 11 16 24 25 26 37
+Text size, large TV layout and touch-sized targets | 12 23 35 36
+Reduce motion and reduce transparency; modest devices | 17 18 19 20 21 22
+High contrast, forced colours and contrast checks | 2 3 6
+The layout editor by keys, remote and spoken words | 8 13 14 27
+Subtitle size, caption style and player shortcuts sheet | 9 33 34
+@NTF
+Notifications list: read, clear, open what it is about | 1 3 5 7 8 9 10 16
+Choose what you are told about, per device | 2 11
+The system's own notifications: new server news, downloads | 4 6
+Programme reminders | 12 13
+Screen time warnings | 14
+Notices over the picture: skips with Undo, parties, news | 15 17
+@SYS
+TV home screen: channels, Watch Next and top shelf | 1 2 39 40
+Background sound, media session, system Now Playing and remote keys | 3 4 12 23 36
+Picture in picture | 31
+Links into the app, and opening links outside it | 8 15 16 26 28 34 44
+Clipboard, share, camera, permissions | 5 6 30 33
+Window: title bar, buttons, full screen, size remembered, single window, zoom | 7 10 11 21 35 38 45 47
+Menus: Mac menu bar, Help menu, TV menu, help and licences | 13 20 25 41
+TV mode on a computer | 42
+Open this on a phone or computer | 27
+Right-to-left and mixed text | 32
+Controllers with swapped buttons | 24
+Packages, installers and uninstallers for every system | 9 17 22 46
+Assistants, shortcuts and widgets | 37
+Local network and shared storage; logo for light or dark | 18 19
+Away-from-home helper and reconnecting after sleep | 14 43
+Album booklet as a PDF | 29
+@AWY
+Reach the server from away without opening a port | 4 7 8 9 10 11 19
+Invites: make, share, join with a code, a code for a TV | 2 6 14 16
+The connection stays alive: network changes, background, sleep, return home | 1 5 12 23
+Status of the away connection | 3 13 18
+Devices allowed from away: list and remove | 21 22
+Sign-in and the server remembered from away; lower quality | 15 20 24
+Notices for the away-from-home libraries | 17
+@DGN
+This app's log: view, copy, share, open the folder, send to the server | 1 2 7 13 14 15 21 23
+Connection check with a report to copy and share | 4 5 6
+Crash handling and reports | 8 9 10
+Problems said clearly, with what to do and a retry | 3 16 17 19
+Errors reported to the server; server features check | 12 20 22
+Design gallery; reading and selecting text | 11 18
+@OTH
+Server pages inside the app, refreshed while open, redrawn per server and person | 27 37 38 40 41 44
+Pages with no screen of the app's own: said clearly, or opened elsewhere | 4 8 9 26 33 49
+Tabs keep their own place; phone bars, menu sheet, mini player above the bar | 15 22 23 29 30 42
+Activity: the server's background work, with pause, resume, cancel and history | 1 2 3 28 46
+Server unreachable, updating, or changed identity; error and empty states with actions | 16 31 36 39
+Up next, autoplay and continuing from another device | 50 51
+Help, About, version footer and legal text | 17 18 19 21
+Screen stays awake and the screen saver waits while playing | 34 35 47
+TV focus ring and lift; input-in-use indicator | 7 20
+Theme follows the system's light or dark | 12
+Notices at the top for remote and party events; links to them | 25 48
+Moving artwork on pages; sign-in backdrop | 6 45
+Privacy of what the app stores: no cloud backup, network rules | 13 24
+Copy text; alerts that close; shake on error | 5 11 43
+Recording start and finish margins | 32
+Debug touch preview | 14
+The TV's own home screen shows the server's picks | 10

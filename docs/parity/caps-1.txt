@@ -1,0 +1,113 @@
+# section prefix; then: capability name | row numbers
+@CON
+Find servers on the local network and list them, with looking and none-found states | 30 31 32 33 36
+Remembered servers: list, cards with logo and name, saved shown first | 2 7 46 48 49 50 62 64 71
+Choose a server, also one that moved to a new address | 5 6 58
+Type a server address, safely (https for public names, no plain http outside the local network) | 28 29 47 75
+Remove one server, all servers, or those not reached for a while, with Undo | 24 34 35 42 51 52 53 54 76
+Check and trust the server's identity; warn when the key changed | 4 37 59 74
+Connecting progress with steps, elapsed time and a way out | 16 17 18 19 40
+Connection check with a report when connecting fails | 20 21 22 67
+Clear messages: certificate problem, offline, lost contact | 3 41 43
+Server not set up, just updated, or too old for this app | 60 61 65 66 68 69 70
+Connect or sign in with a code typed on the device | 15 25 26 27 72 73
+Connect by scanning a QR code | 10 55
+Approve another device's sign-in (QR code, code and PIN) | 1
+The server's brand on connect and sign-in: logo, mark, name colouring | 56 57 63
+Keys, remote and controller on the connect screens | 39
+Open the logs from the connect screen | 44
+Connect away from home: private connection, invite links, TV code | 8 9 11 12 13 23 38 45
+Connect page in a plain web browser | 14
+@SGN
+Sign in with username and password | 26 27 35 20
+Two-step sign-in: authenticator and recovery codes, and setting it up | 14 33 34
+Sign in with a code shown on the server or another device (typed, number pad, boxes) | 4 5 6 12 22 23 25 29
+Sign in with a QR code and changing PIN, approved from a signed-in device | 2 3 8 15 16 17 19 21 24
+Sign-in kept safely by the system, one per server and account | 9 10 30 31 11
+Sign out of this device; asked to sign in again when the sign-in ends | 13 28
+Administrator actions ask for the password again | 1
+Who's watching: pick a profile, also one with no password | 36 37
+Sign-in page layouts for every kind of device | 32
+First-run look and theme choice | 7
+Sign in from away with a one-time invite | 18
+@ACC
+Who's watching and switching profile, with password, PIN or authenticator code | 55 70 72 73 74 75 76 81
+Sign out and leave a server | 71
+Change own password, two-step sign-in, and see or sign out devices | 9 10 66
+Parents' PIN: set, change, remove; needed to leave a children's profile | 32 33 34 35 36
+Manage profiles: add (kinds), rename, username, password or PIN, remove | 2 16 27 28 29 37 40 46 47 48 56 57 58
+Profile picture and colour | 39 49 50 51 67 83
+Profile limits: age, kinds, libraries, collections, genres, tags, exceptions per title | 5 6 11 12 15 19 20 21 24 31 41 42 43 45 59
+Profile limits: what they can do (feature switches) | 17 44 80
+Screen time: allowance, bedtime, warnings, asking a parent for more | 7 8 30 54 60 61 62 63 64 65
+Activity and watch report for a profile; forget its history | 1 18 52 53 79
+Look and theme: per device, per profile, for everyone, or required by an administrator | 4 23 25 26 77
+Personal colours, theme maker and importing a theme file | 22 38 78
+Customise a page and the main menu; administrator placement settings | 3 13 14
+Shell layout editor and wireframe layouts | 69 82
+Channel sets shared with every profile | 68
+@HOM
+Home drawn from the server's layout: rows, sections, modules' sections | 17 18 19 20 27 35
+Hero: featured banner, rotation, facts, main button, picture fade | 8 10 11 15
+Greeting by time of day | 9 14
+Cards: badges and progress | 4
+Rows: recommendations, on TV now, random pick | 3 30 31 34
+Home that cannot load, and empty library states | 7 13
+Customise Home: arrange, hide, card size and density per row, layout experiences | 5 6 16 21 22 23 24 25 32
+Menu style and position, per kind of device (bars, tabs, TV menu) | 1 26 33 37
+Brand name, logo, colours and the coloured server name on every bar | 2 36
+Newer server notice | 28 29
+Continue watching on the TV's own home screen (top shelf) | 12 38
+@BRW
+Libraries: list, kinds, and each opening as the right kind of page | 5 16 20 22
+Library page: cards, sizes, long lists loading as you scroll, title counts | 6 11 17 27 44
+Library layout: grid or shelves | 19
+Sort and filter a library; saved views | 12 14 18 23 24 25 35
+Library that doesn't load | 21
+Collections, playlists and smart playlists; Watch later | 8 9 40 46
+Art for categories, collections, studios, networks and services | 7 42
+Music library: tabs, views and sorts for albums, artists and songs | 28 29 30 31 32 33 41
+Album, artist and author pages; track lists | 2 3 4 45
+Show seasons and episodes choice | 38
+Shuffle a library | 39
+Pin a library in the menu | 26 34
+Administrators: add or scan a library, titles awaiting a match check | 1 36 43
+Games shelf sorts | 13
+Cover flow | 10
+Item page reached from a library | 15
+Search box on a library | 37
+@LAY
+Look (the whole layout), chosen per device and at first run | 13 15 16
+Theme (colours), custom colours, theme maker and importing a theme file | 5 12 27 28 29 30
+Finish: scene background, glass panels, buttons, type | 10
+Menu style: side menu, rail, drawer, bottom or top tabs, TV menus | 14 19 20 25 26 32
+Brand mark, name and the server name coloured in every frame | 1 2 21 22
+Density and card sizes | 4 6 7
+Edit a page's layout | 8 9
+Grid, list or shelves on library and collection pages; views and filters on Home | 3 11 36
+Settings menu layout; show episode layout | 23 24
+The page's dock at the side | 17
+A module's view keeps playing in a corner | 18
+Title bar colours follow the page | 31
+TV guide: row height, preview size, highlight and theme | 33 34 35
+@ITM
+Title page: hero with backdrop, title logo, facts, technical details, crumb trail | 6 15 16 18 19 21 37 38 40 43
+Play, resume and start over from a title | 20 29 30
+Mark watched or unwatched, like, watch later, save to a collection | 23 31
+Cast, crew, guests and credits | 4 5
+Seasons and episodes on a show's page | 34 35
+Other versions, editions, extras, bonus features and trailers | 3 14 27 39 42
+Where to watch: streaming services, rent or buy | 24 44 45
+Scene pictures, moving artwork (canvas), skip points and background loops | 2 25 26 32
+Disc pages: copies, menus and titles, encrypted discs, why a title was picked | 7 8 10 11 13 46 47
+Play on another device or start a watch party from a title | 28 36
+Title not found or not allowed | 41
+Administrator tools on a title: match, artwork, disc choice, scene names, intros and credits, canvas | 1 9 12 17 22
+Server task progress card | 33
+@SRC
+Search the whole server as you type, with results grouped by kind | 5 8 9 10 11 12 14 15
+Search states: guidance when empty, nothing found, failed | 1
+Search filters | 6
+Find within a library: songs, videos, artists, authors, by words | 3 13
+Find a channel by number or name; search upcoming programmes | 2 16
+Find lyrics online and other versions of lyrics | 4 7

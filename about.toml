@@ -1,0 +1,38 @@
+# cargo-about: the licences of what the app is built from (see docs/RUST-REBUILD.md, "Credits"). `witty-credits generate`
+# adds `targets = [...]` for each platform in turn. Every licence the dependencies are under has to be listed here: a
+# crate under one that isn't fails the build of the credits, and so CI, until the owner decides whether to take it.
+# A crate under "A OR B" is credited under the first of these it can be taken under.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "0BSD",
+    "Unlicense",
+    "BSL-1.0",
+    "OFL-1.1",
+    "CDLA-Permissive-2.0",
+    "WTFPL",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "GPL-2.0-only",
+    "GPL-2.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+]
+# What is only used while building, or testing, isn't in the app.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# This repository's own crates are credited by the project's NOTICE, which every credits screen starts from.
+private = { ignore = true }
+workarounds = ["ring"]

@@ -1,0 +1,107 @@
+//! The calls of the settings screens: your own account, the server's name, its network. They're here, away from the
+//! rest of the API, for what they have in common: the server may want the password again first.
+
+use std::time::Duration;
+
+use witty_client_api::Secret;
+use witty_client_api::types::{Confirmation, PasswordChange, PortChange, ResetLookQuery, TwoFactorCode};
+
+use super::{Api, Failed};
+use crate::looks::Appearance;
+use crate::ops::{Answer, Op, Refused, Why};
+
+/// How many times a restarted server is asked for, a second apart, before giving up on it.
+const WAIT_FOR_SERVER: u32 = 90;
+
+impl Api {
+    /// Does one thing the settings screens ask. A server that wants the password again says so, and nothing was done.
+    pub fn run(&self, op: &Op) -> Result<Answer, Refused> {
+        let done = match op {
+            Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
+            Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
+            Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
+            Op::TurnOnTwoFactor(code) => {
+                let body = TwoFactorCode { code: code.clone() };
+                self.attempt(async |client| client.turn_on_two_factor(&body).await).map(Answer::Codes)
+            }
+            Op::TurnOffTwoFactor => {
+                self.attempt(async |client| client.turn_off_two_factor().await).map(|()| Answer::Done)
+            }
+            Op::ChangePassword { current, new } => {
+                let body = PasswordChange { current: current.clone(), new: new.clone() };
+                self.attempt(async |client| client.change_my_password(&body).await).map(|()| Answer::Done)
+            }
+            Op::Settings => {
+                self.attempt(async |client| client.get_settings().await).map(|found| Answer::Settings(Box::new(found)))
+            }
+            Op::SaveSettings(change) => self
+                .attempt(async |client| client.change_settings(change).await)
+                .map(|kept| Answer::Settings(Box::new(kept))),
+            Op::Network => self.attempt(async |client| client.get_network().await).map(Answer::Network),
+            Op::Looks => self
+                .attempt(async |client| {
+                    let list = client.list_looks().await?;
+                    Ok(Appearance { list, themes: client.list_themes().await?.themes })
+                })
+                .map(|there| Answer::Looks(Box::new(there))),
+            Op::ChooseLook(choice) => {
+                self.attempt(async |client| client.choose_look(choice).await).map(|()| Answer::Done)
+            }
+            Op::Sample(trial) => {
+                return self.sample(trial).map(|sample| Answer::Sample(Box::new(sample))).map_err(Refused::Words);
+            }
+            Op::ResetLook(scope) => self
+                .attempt(async |client| {
+                    client.reset_look(&ResetLookQuery { r#for: scope.whose, form_factor: scope.device }).await
+                })
+                .map(|()| Answer::Done),
+            Op::ChangePort(port) => {
+                let body = PortChange { port: *port };
+                self.attempt(async |client| client.change_port(&body).await).map(Answer::Network)
+            }
+            Op::Restart => self.attempt(async |client| client.restart_server().await).map(|()| Answer::Done),
+        };
+        done.map_err(|failed: Failed| {
+            if failed.status == 403 && failed.code == "confirm_needed" {
+                Refused::Confirm
+            } else {
+                Refused::Words(failed.words)
+            }
+        })
+    }
+
+    /// Gives the server the password again (and a code, for an account that has them), for what it wants confirmed.
+    pub fn confirm(&self, password: &str, code: &str) -> Result<(), Why> {
+        let body = Confirmation {
+            password: Secret::new(password),
+            code: Some(code.trim().to_owned()).filter(|code| !code.is_empty()),
+        };
+        self.attempt(async |client| client.confirm_me(&body).await).map_err(|failed| Why {
+            code_needed: failed.status == 401 && failed.code == "code_needed",
+            words: failed.words,
+        })
+    }
+
+    /// The same server and sign-in at another address.
+    #[must_use]
+    pub fn at(&self, server: String) -> Self {
+        Self { server: server.into(), ..self.clone() }
+    }
+
+    /// Waits for a server that was told to restart, at either of the addresses it may come back at: the same one, or the
+    /// one with the new port. It's the same server when its `id` is. Slow, so it's for a thread of its own.
+    pub fn restarted(&self, id: &str, addresses: &[String]) -> Result<Self, String> {
+        for _ in 0..WAIT_FOR_SERVER {
+            std::thread::sleep(Duration::from_secs(1));
+            for address in addresses {
+                let at = self.at(address.clone());
+                let same = at.call(async |client| client.get_server().await).is_ok_and(|found| found.id == id);
+                // The sign-in has to hold there too: it's the same data, so it should.
+                if same && at.call(async |client| client.get_me().await).is_ok() {
+                    return Ok(at);
+                }
+            }
+        }
+        Err("The server didn't come back in a minute and a half. Check that it is on, then sign in again.".into())
+    }
+}

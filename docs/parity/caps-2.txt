@@ -1,0 +1,75 @@
+@VID
+Play a video full screen with controls that hide by themselves | 19 21 25 26 55 56 118 119
+Play, pause, step back and forward, seek bar with chapter marks and loaded part | 14 54 81 82 83 84 85
+Resume where left off, start over, progress saved and marked watched | 72 73 74 100 128
+Sound and subtitle track choice, ordered by language and recent use, matched on load | 9 10 11 16 107 108 109 115 116
+Subtitle size and look | 110 111
+Playback speed up to the server's maximum | 60 61 62 63 99
+Quality: Auto, Original or a size; automatic drop when the server can't keep up | 12 67 68 69 70 102 120
+Streaming mode per device | 104 105 106
+Picture fit, fill and zoom; viewing settings per title or for everything | 49 50 121 122 123 124
+3D films: shown as 2D, side by side, over-under or red and cyan | 6 7 8
+Scenes and chapters panel with pictures | 15 76 77 78 79
+Skip intros, recaps, adverts, credits and marked parts, by button or by itself, set per kind | 88 89 90 91 92 93 94 95 96
+Content filters over a title: mute or skip marked scenes | 1
+Next episode and watch next: card, countdown, recommendation when nothing follows | 39 40 41 42 43 65 126 129
+How this is playing: source, picture, sound, direct play or conversion | 2 3 4 29
+Mini player: keep watching in a corner while browsing | 36 37 38
+More menu, keyboard shortcuts and their sheet, controller and remote keys | 5 20 28 33 34 35 71
+Touch: tap, double-tap, gestures, the on-screen remote | 17 24 44 48 113 114
+Volume and mute | 125
+Failure and recovery: retry by itself, clear messages, Try again, stalls, pace notice | 13 18 45 57 59 64 103
+Screen stays awake, system bars hide, rotation and pointer while playing | 31 32 47 66 75
+Picture in picture, background playback, pausing on leaving or on a call | 27 30 46 51 52 53 58
+System Now Playing info and media keys | 112
+The display matches the film: frame rate and HDR | 117
+Stopped by screen time | 80 101
+Watch party in the player | 127 130
+Disc feature and bonus-feature choice | 22
+The server's own web player page | 86 87
+Sound shaping on the media side: levelling, equaliser, effects | 23 97 98
+@AUD
+Now Playing: bar, full screen, background picture, show modes | 8 20 42 49 50 63
+Background audio with lock-screen and system media controls | 4 7 46
+Queue: view, reorder, remove, clear, shuffle, repeat, previous-track rule | 55 56 57 58 59 64
+Music playback speed | 43 44 45 53
+Audiobooks and podcasts: chapters, kept place, resume or start over | 5 6 12 61 62
+Converted audio when a track can't play directly | 13
+Sound visualizer, effects and calm mode | 71 72 76 77 78
+Sound settings: gapless, crossfade, equaliser, volume levelling, mono check | 15 16 17 18 19 21 36 40 70 82 83
+Lyrics: show, follow, timing, search, correct | 37 38 39 69 75
+Karaoke: voice and music separated, sliders, key and speed change, voice settings | 23 24 25 26 27 28 29 30 79 80 81
+Like songs; playlists and lists | 31 32 33 34 54
+Sleep timer | 65 66 67 68
+Station from a song; play all my music | 51 73 74
+Go to the artist, album or book from the player; artist information | 2 22
+Moving artwork (canvas) behind songs | 1 11 41
+Album booklet and text | 9 10 60
+Music videos | 47 48
+Cover browsing | 14
+Audio CD in the server's drive | 3
+Play music on another device | 52
+Listening report | 35
+@LTV
+Programme guide: grid, hero for the highlighted programme, logos, look and themes | 4 27 29 45 55 71 72 73
+Move in the guide: paging, channels per page, half hours, days, keeping your place | 10 11 28 31 32 33 36
+Guide controls dock, actions and hold menu on a programme | 12 23 25 37 49 54
+Find a channel by name or number; filter and search the guide | 5 19 20 21 22 35
+Watch a channel: full screen, banner, last channel, tracks, leaving stops it | 38 39 40 70 74 75 76
+Live preview of the highlighted channel | 1 34 42
+Start over, catch-up and time-shift | 7 68 69 77
+Live quality and picture guards | 41 43 44 53
+Channel sets: choose, make, edit, share | 2 8 9 13 15 24 50
+Favourite channels | 18
+Programme details, reminders | 3 51 56 57 66 67
+Record a programme or a series; recordings list | 58 59 60 61 62 63 64 65
+Guide and channel problems: empty, gaps, failures with actions | 6 16 17 26 30
+Administrators and limits: channel lineup, tuner settings, per-profile Live TV | 14 46 48 52
+Live TV on a television without a web guide | 47
+@PHO
+Photo libraries and viewing with neighbours, on every device | 2 3 4 5
+Keep a photo or video on this device | 1
+Share links | 6
+@BOK
+Read books and comics: reader, chapters, notes, page position, resume | 1 5 6 7
+Books and podcasts libraries, book ratings | 2 3 4
