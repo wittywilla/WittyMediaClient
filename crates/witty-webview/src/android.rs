@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use jni::errors::Result as Jni;
-use jni::objects::{JClass, JObject, JString, JValue};
-use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use jni::objects::{JClass, JObject, JValue};
+use jni::{Env, JavaVM, jni_sig, jni_str};
 use raw_window_handle::RawWindowHandle;
 
 use crate::runtime::{Backend, Event, Files, Open, Runtime, Surface, Waker};
