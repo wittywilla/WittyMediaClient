@@ -65,7 +65,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 
 <!-- capabilities -->
 
-279 capabilities merge the 1091 rows: 9 done, 136 partly, 134 not yet.
+279 capabilities merge the 1091 rows: 9 done, 137 partly, 133 not yet.
 
 **Connect**
 
@@ -204,8 +204,8 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 
 | Capability | What a person can do | Rows it merges | State |
 |---|---|---|---|
-| C-099 | Search the whole server as you type, with results grouped by kind | SRC-005, SRC-008, SRC-009, SRC-010, SRC-011, SRC-012, SRC-014, SRC-015 | Partly (0 of 8 rows proven) |
-| C-100 | Search states: guidance when empty, nothing found, failed | SRC-001 | Not yet (0 of 1 rows proven) |
+| C-099 | Search the whole server as you type, with results grouped by kind | SRC-005, SRC-008, SRC-009, SRC-010, SRC-011, SRC-012, SRC-014, SRC-015 | Partly (4 of 8 rows proven) |
+| C-100 | Search states: guidance when empty, nothing found, failed | SRC-001 | Partly (0 of 1 rows proven) |
 | C-101 | Search filters | SRC-006 | Not yet (0 of 1 rows proven) |
 | C-102 | Find within a library: songs, videos, artists, authors, by words | SRC-003, SRC-013 | Not yet (0 of 2 rows proven) |
 | C-103 | Find a channel by number or name; search upcoming programmes | SRC-002, SRC-016 | Not yet (0 of 2 rows proven) |
@@ -872,21 +872,21 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 
 | ID | Feature | Options and variants | Today on | Old app | Where | Rust client |
 |---|---|---|---|---|---|---|
-| SRC-001 | Empty-state guidance and result messages: "Find anything on this server", "No results", "The search didn't work" with the reason, and a legal notice on results | Messages only | all | Apple app | apple/App/ShellParts.swift | Not yet |
+| SRC-001 | Empty-state guidance and result messages: "Find anything on this server", "No results", "The search didn't work" with the reason, and a legal notice on results | Messages only | all | Apple app | apple/App/ShellParts.swift | Partly: guidance, "Nothing found for …" and the server's reason with Try again (tests: nothing_found_says_for_what, a_search_that_fails_says_why_and_can_be_tried_again, recent_searches_are_chosen_and_forgotten); missing: a legal notice on results |
 | SRC-002 | Find a channel by number or name | Typed number or name; subchannels by dot or dash; number not in current set offers all channels | Apple TV, iPhone, iPad (channel picker) | Apple kit | WittyKit/ChannelSets.swift | Not yet |
 | SRC-003 | Find a song, video, artist, author in a library | "Find a song…", "Find a video or an artist…", "Find an artist…", "Find an author…", "Nobody by that name here" empty result | all | Apple app | App/MusicPages.swift | Not yet |
 | SRC-004 | Find lyrics online and "Other versions" lyrics | "Search for lyrics", "Find"; "Nothing found. Try fewer words." ; "Other versions" tab; "Lyrics saved" | iPhone, iPad, Mac, Vision Pro | Apple app | App/MusicPanels.swift, App/LyricsModel.swift | Not yet |
-| SRC-005 | Search covers movies, shows, episodes, music, books and games | Search across all libraries | all | Apple app | apple/App/ShellParts.swift | Not yet |
+| SRC-005 | Search covers movies, shows, episodes, music, books and games | Search across all libraries | all | Apple app | apple/App/ShellParts.swift | Done: every library at once, under a heading for each kind (test: typing_finds_titles_and_groups_them_in_order) |
 | SRC-006 | Search filters | Words (text search) combined with the library filters (Category, Type, Year, etc.) | all | Android app | WebLibrary.kt | Not yet |
 | SRC-007 | Search for other versions of lyrics online | Lists found words; timed or words-only, and how different | all | Apple kit | WittyKit/SoundLook.swift, WittyKit/WittyClient.swift | Not yet |
-| SRC-008 | Search on Apple TV: field "Titles, shows and songs" that searches as you type | Keyboard on Apple TV; Try again button on error | Apple TV | Apple app | apple/App/ShellParts.swift | Not yet |
-| SRC-009 | Search page | Search box; server-drawn search page; Search by voice button where the server page offers it; Search tab (phone bottom bar, TV bar, and menu) | all | Android app | App.kt, SduiParts.kt, PhoneShell.kt, TvTabs.kt | Partly: a Search entry and a controller's Search button ask for the server's search page (test: a_controllers_buttons_step_tabs_search_and_seek); missing: typing in the search box of a server page, voice search |
-| SRC-010 | Search results grouped by library type on Apple TV | Groups by media type (from the library list); poster grid | Apple TV | Apple app | apple/App/ShellParts.swift, apple/App/TvStores.swift | Not yet |
-| SRC-011 | Search results split into "Shows" grid and "Everything else" grid | Poster grid; a heading only when there are shows | iPhone, iPad, Vision Pro, Mac | Apple app | apple/App/ShellParts.swift | Not yet |
-| SRC-012 | Search screen with a text box (searches on Return/Search press, as the website's) | Phone/tablet/Vision Pro: prompt "Search your libraries…", clear button, keyboard search submit, no autocapitalisation | iPhone, iPad, Vision Pro, Mac | Apple app | apple/App/ShellParts.swift | Not yet |
+| SRC-008 | Search on Apple TV: field "Titles, shows and songs" that searches as you type | Keyboard on Apple TV; Try again button on error | Apple TV | Apple app | apple/App/ShellParts.swift | Done: searches as you type, with a keyboard the app draws, the same on every television, and Try again (tests: a_television_is_typed_on_with_the_arrows_alone, a_search_that_fails_says_why_and_can_be_tried_again). Not run on a television yet |
+| SRC-009 | Search page | Search box; server-drawn search page; Search by voice button where the server page offers it; Search tab (phone bottom bar, TV bar, and menu) | all | Android app | App.kt, SduiParts.kt, PhoneShell.kt, TvTabs.kt | Partly: a screen of the app's own, from the Search entry of every menu (test: the_menus_search_opens_the_search_and_back_leaves_it); missing: Search by voice |
+| SRC-010 | Search results grouped by library type on Apple TV | Groups by media type (from the library list); poster grid | Apple TV | Apple app | apple/App/ShellParts.swift, apple/App/TvStores.swift | Done: by what the library holds, as a poster grid, on every device (test: typing_finds_titles_and_groups_them_in_order) |
+| SRC-011 | Search results split into "Shows" grid and "Everything else" grid | Poster grid; a heading only when there are shows | iPhone, iPad, Vision Pro, Mac | Apple app | apple/App/ShellParts.swift | Partly: Shows, Everything else and nine more headings over poster grids, the same on every device (test: typing_finds_titles_and_groups_them_in_order); missing: leaving the heading out when there are no shows, as each kind has its own |
+| SRC-012 | Search screen with a text box (searches on Return/Search press, as the website's) | Phone/tablet/Vision Pro: prompt "Search your libraries…", clear button, keyboard search submit, no autocapitalisation | iPhone, iPad, Vision Pro, Mac | Apple app | apple/App/ShellParts.swift | Partly: the field, a prompt, a clear button, and Return, which searches without waiting (tests: nothing_found_says_for_what, return_searches_without_waiting); missing: turning off the system keyboard's capitals. Not run on a phone yet |
 | SRC-013 | Search songs and music videos by words | Matching words on Songs tab and music videos | all | Apple kit | WittyKit/MusicPagesLook.swift, WittyKit/MusicVideos.swift | Not yet |
-| SRC-014 | Search tab | Server's Search tab in the bottom tabs | Desktop (server page) | Desktop app | shared/data/strings.en.json (searchTab) | Partly: the server's Search tab is drawn in the menu (test: a_controllers_buttons_step_tabs_search_and_seek); missing: a search box that takes typing |
-| SRC-015 | Search the library | Results grouped as Films, Shows, Discs, Videos, Music, Audiobooks, Podcasts, Books, Games, Photos, Radio; anything else under Everything else | all | Apple kit | WittyKit/Browse.swift, WittyKit/WittyClient.swift | Not yet |
+| SRC-014 | Search tab | Server's Search tab in the bottom tabs | Desktop (server page) | Desktop app | shared/data/strings.en.json (searchTab) | Done: the server's Search entry, in the bottom tabs and every other menu, opens it (test: the_menus_search_opens_the_search_and_back_leaves_it) |
+| SRC-015 | Search the library | Results grouped as Films, Shows, Discs, Videos, Music, Audiobooks, Podcasts, Books, Games, Photos, Radio; anything else under Everything else | all | Apple kit | WittyKit/Browse.swift, WittyKit/WittyClient.swift | Partly: all of these headings but one, in a fixed order (tests: typing_finds_titles_and_groups_them_in_order, a_title_goes_where_its_library_says_and_else_by_what_it_is); missing: a heading for Discs, which are among Films |
 | SRC-016 | Search upcoming programmes | Finds programmes coming up that match words | all | Apple kit | WittyKit/WittyClient.swift, WittyKit/GuideRules.swift | Not yet |
 
 ### Playback (video)

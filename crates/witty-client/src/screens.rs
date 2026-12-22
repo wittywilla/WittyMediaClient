@@ -15,6 +15,7 @@ mod video;
 pub(crate) use video::marks;
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod reaching;
+pub mod search;
 pub mod television;
 
 pub const CONNECT: &str = "connect";

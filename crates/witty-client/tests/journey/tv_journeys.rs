@@ -169,8 +169,9 @@ fn a_controllers_buttons_step_tabs_search_and_seek() {
     // Paging is the window's.
     assert!(!press(&mut sam, Button::RightTrigger));
     assert!(press(&mut sam, Button::Search));
-    // The made-up server has no search page to give.
-    sam.waits_for("asked for the search page", |sam| sam.saw("POST /api/v2/screens/search"));
+    // Search is the app's own, with a keyboard on the screen, as a controller can't type.
+    sam.until("the search", |scene| words(scene).contains(&"Search your libraries"));
+    assert!(words(&sam.scene).contains(&"Keyboard"));
     sam.back();
     sam.until("Home", |scene| on(scene, "home", "/"));
     // In the player the same buttons are the player's.

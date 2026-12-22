@@ -30,9 +30,11 @@ mod connect;
 mod ops;
 mod photos;
 mod queue;
+mod search;
 mod views;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;

@@ -212,6 +212,12 @@ pub trait App {
         false
     }
 
+    /// The field that takes what is typed on a keyboard while no field has focus, such as a search's: `words` is what
+    /// was typed, and empty for Backspace. `None` leaves the keys what they are, so that Space presses what has focus.
+    fn types_into(&self, _focused: Option<NodeId>, _words: &str) -> Option<NodeId> {
+        None
+    }
+
     /// Someone clicked or tapped a node at this place, in points of the window. `true` when the app took the press for
     /// what is there, so the node's action isn't done.
     fn pointed(&mut self, _id: NodeId, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
