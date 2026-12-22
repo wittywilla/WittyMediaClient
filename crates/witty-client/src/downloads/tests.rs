@@ -52,7 +52,6 @@ fn spec(item: &str, quality: &str) -> Spec {
         quality: quality.into(),
         label: "Original".into(),
         bytes: None,
-        expires_days: None,
         position_ms: 0,
     }
 }
@@ -179,24 +178,51 @@ fn cancelling_lets_go_of_what_came_and_deleting_lets_go_of_what_is_kept() {
 }
 
 #[test]
-fn a_server_with_no_call_for_it_gives_the_title_as_it_is_and_nothing_smaller() {
+fn a_copy_the_server_is_making_waits_and_asks_again_only_when_told() {
     let setup = setup();
-    setup.mock.no_offline(true);
-    let offer = setup.api.offer("101").unwrap();
-    assert_eq!(offer.options.len(), 1);
-    assert_eq!(offer.options[0].quality, "original");
-    // The generated call for an item gave its words.
-    assert_eq!(offer.title, "Film 1");
-    assert_eq!(offer.position_ms, 5_000);
+    setup.mock.making(1);
+    setup.downloads.add(spec("101", "original")).unwrap();
+    let id = id_for(&setup, "101");
+    until("the wait", || state_of(&setup, &id) == Some(State::Preparing));
+    let row = setup.downloads.snapshot().rows[0].clone();
+    assert!(row.line.contains("making it"), "{}", row.line);
+    assert!(row.line.contains("40%"), "{}", row.line);
+    assert_eq!(row.progress, Some(0.4));
+    // In the line: its place is said.
+    setup.mock.making(2);
+    setup.downloads.offline_changed();
+    until("the second wait", || setup.downloads.snapshot().rows[0].line.contains("2 in line"));
+    // Nothing asks by itself: one call each time it was told.
+    let asks =
+        |setup: &Setup| setup.mock.seen().iter().filter(|seen| seen.starts_with("POST /api/v2/offline/items/")).count();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(asks(&setup), 2);
+    // Ready, and told so.
+    setup.mock.making(0);
+    setup.downloads.offline_changed();
+    done(&setup, "101");
+    assert_eq!(std::fs::read(file_of(&setup, &id)).unwrap(), film());
+    assert_eq!(asks(&setup), 3);
+}
+
+#[test]
+fn a_copy_is_named_for_what_the_server_said_it_is() {
+    let setup = setup();
     setup.downloads.add(spec("101", "original")).unwrap();
     done(&setup, "101");
-    assert_eq!(std::fs::read(file_of(&setup, &id_for(&setup, "101"))).unwrap(), film());
-    // The playback it used was ended.
-    assert!(setup.mock.seen().iter().any(|seen| seen.starts_with("DELETE /api/v2/playbacks/")));
-    setup.downloads.add(spec("102", "low")).unwrap();
-    let id = id_for(&setup, "102");
-    until("the refusal", || matches!(state_of(&setup, &id), Some(State::Failed(_))));
-    assert_eq!(setup.downloads.snapshot().rows[0].buttons, [Button::Resume, Button::Cancel]);
+    let path = file_of(&setup, &id_for(&setup, "101"));
+    assert_eq!(path.extension().unwrap(), "mp4");
+    let seen = setup.mock.seen();
+    assert!(seen.iter().any(|seen| seen.starts_with("GET /api/v2/offline/items/101/copies/original")), "{seen:?}");
+}
+
+#[test]
+fn a_licence_end_is_read_from_a_time_with_a_zone() {
+    use super::remote::epoch_secs;
+    assert_eq!(epoch_secs("1970-01-01T00:00:00Z"), Some(0));
+    assert_eq!(epoch_secs("2030-01-01T00:00:00Z"), Some(1_893_456_000));
+    assert_eq!(epoch_secs("2030-01-01T02:00:00.250+02:00"), Some(1_893_456_000));
+    assert_eq!(epoch_secs("nonsense"), None);
 }
 
 #[test]

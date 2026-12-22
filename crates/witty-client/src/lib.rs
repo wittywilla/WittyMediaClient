@@ -13,6 +13,7 @@ mod customise;
 mod device;
 mod discover;
 mod downloads;
+mod engine;
 mod events;
 mod frame;
 mod habits;
@@ -30,6 +31,7 @@ mod servers;
 mod settings;
 mod settings_screens;
 mod tracks;
+mod video;
 mod visualizer;
 mod work;
 

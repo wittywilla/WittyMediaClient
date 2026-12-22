@@ -22,10 +22,10 @@ witty-visualizer = { path = "crates/witty-visualizer" }
 witty-credits = { path = "crates/witty-credits" }
 
 # From the other repositories, at one commit each.
-witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "6c277c9" }
-witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "6c277c9" }
-witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "6c277c9" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "4976973d182400e93b6826134b216344a1e031c6" }
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
+witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
+witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "20c2420c4df551aace3744d06ae4cd73cc562bd7" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.
