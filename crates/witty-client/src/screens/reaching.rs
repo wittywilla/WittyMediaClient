@@ -9,7 +9,7 @@ use witty_shell::Viewport;
 
 use super::{CANCEL, CHANGE_SERVER, Entry, Field, Form, RETRY, base, column, entry, numbered};
 use crate::connect::Stage;
-use crate::connect::pad::{self, DIGITS};
+use crate::connect::pad::{self, LENGTH};
 
 pub const CONTINUE: &str = "reach/continue";
 pub const TRUST: &str = "trust/yes";
@@ -25,6 +25,10 @@ pub const PAD_CLEAR: &str = "pad/clear";
 pub const APPROVE_CODE: &str = "approve-code";
 pub const APPROVE_FIND: &str = "approve/find";
 pub const APPROVE_YES: &str = "approve/yes";
+/// Makes a code to type on another device.
+pub const APPROVE_MAKE: &str = "approve/make";
+/// The PIN the other device shows.
+pub const APPROVE_PIN: &str = "approve-pin";
 pub const APPROVE_NO: &str = "approve/no";
 
 /// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
@@ -37,7 +41,7 @@ pub struct Brand<'a> {
 
 fn pad_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, PAD, 10)
+    numbered(&NAMES, PAD, pad::KEYS.len())
 }
 
 /// The server's mark above its name, in the middle of the column.
@@ -281,21 +285,23 @@ pub struct Enter<'a> {
     pub whereto: &'a str,
 }
 
-/// Boxes for the digits and a number pad under them, for a remote with no keyboard.
+/// Boxes for the code and a pad of its letters and digits under them, for a remote with no keyboard.
 pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Enter<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Enter", 26.0);
     let size = form.size;
     form.y = start(viewport, size, 0.04);
     mark(&mut form, theme, &view.brand);
     heading(&mut form, theme, "Enter the code");
-    let intro =
-        format!("Type the {DIGITS} digits the server or the other device shows. It is tried at {}.", view.whereto);
+    let intro = format!(
+        "On a device that's signed in, open Settings, Sign in another device, and make a code. It is tried at {}.",
+        view.whereto
+    );
     paragraph(&mut form, theme, "intro", &intro);
     // The boxes are one field, so that a keyboard, a paste and a screen reader's typing all reach them.
-    let across = (form.width / DIGITS as f32).min(size * 3.2);
+    let across = (form.width / LENGTH as f32).min(size * 3.2);
     let gap = across * 0.14;
     let box_w = across - gap;
-    let row_w = across * DIGITS as f32 - gap;
+    let row_w = across * LENGTH as f32 - gap;
     let left = form.x + (form.width - row_w) / 2.0;
     let field = Rect::new(left - gap, form.y - gap, row_w + gap * 2.0, box_w * 1.3 + gap * 2.0);
     let node = form.scene.push(
@@ -314,44 +320,50 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.scene.push(&format!("box/{at}"), rect, None, paint);
         if let Some(digit) = digit {
             let letter = Rect::new(rect.x, rect.y + box_w * 0.25, rect.w, box_w * 0.8);
-            let style = TextStyle::new(size * 1.9, theme.text).bold().centered();
+            let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
             form.scene.push(&format!("box/{at}/digit"), letter, None, Paint::Text { text: digit.to_string(), style });
         }
     }
     form.order = 1;
     form.y += box_w * 1.3 + size * 1.0;
     problem(&mut form, theme, view.problem);
-    // The pad: 1 to 9 in three rows, then Erase, 0 and Clear.
-    let key = (form.width / 3.0).min(size * 6.0);
-    let key_h = size * 3.0;
-    let pad_left = form.x + (form.width - key * 3.0) / 2.0;
-    let rows: [[Option<usize>; 3]; 4] =
-        [[Some(1), Some(2), Some(3)], [Some(4), Some(5), Some(6)], [Some(7), Some(8), Some(9)], [None, Some(0), None]];
-    for (row, keys) in rows.iter().enumerate() {
-        let y = form.y + row as f32 * (key_h + size * 0.4);
-        for (column, digit) in keys.iter().enumerate() {
-            let rect = Rect::new(pad_left + column as f32 * key + size * 0.2, y, key - size * 0.4, key_h);
-            let (name, label): (&'static str, String) = match (digit, row, column) {
-                (Some(digit), ..) => (pad_names()[*digit], pad::KEYS[*digit].to_owned()),
-                (None, _, 0) => (PAD_ERASE, "Erase".to_owned()),
-                (None, ..) => (PAD_CLEAR, "Clear".to_owned()),
-            };
-            let works = !view.busy;
-            let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: None };
-            form.order += 1;
-            let node = form.scene.push(name, rect, None, paint);
-            node.focus = Some(Focus { order: form.order, group: None });
-            node.action = works.then_some(Action::App(name));
-            node.access = Some(Access::new(Role::Button, label.as_str()));
-            let words = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
-            let style =
-                TextStyle::new(if digit.is_some() { size * 1.3 } else { size * 0.9 }, theme.text).bold().centered();
-            form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
-        }
+    // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
+    let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
+    let key = (form.width / across as f32).min(size * 4.0);
+    let (key_h, gap) = (size * 2.6, size * 0.3);
+    let pad_left = form.x + (form.width - key * across as f32) / 2.0;
+    let half = key * across as f32 / 2.0;
+    let rows = pad::KEYS.len().div_ceil(across);
+    let top = form.y;
+    let mut keys: Vec<(&'static str, String, Rect)> = pad::KEYS
+        .chars()
+        .enumerate()
+        .map(|(at, letter)| {
+            let (column, row) = ((at % across) as f32, (at / across) as f32);
+            let rect = Rect::new(pad_left + column * key + gap / 2.0, top + row * (key_h + gap), key - gap, key_h);
+            (pad_names()[at], letter.to_string(), rect)
+        })
+        .collect();
+    let last = top + rows as f32 * (key_h + gap);
+    for (at, (name, words)) in [(PAD_ERASE, "Erase"), (PAD_CLEAR, "Clear")].into_iter().enumerate() {
+        let rect = Rect::new(pad_left + at as f32 * half + gap / 2.0, last, half - gap, key_h);
+        keys.push((name, words.to_owned(), rect));
     }
-    form.y += 4.0 * (key_h + size * 0.4) + size * 0.4;
+    for (name, label, rect) in keys {
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.7, border: None };
+        form.order += 1;
+        let node = form.scene.push(name, rect, None, paint);
+        node.focus = Some(Focus { order: form.order, group: None });
+        node.action = (!view.busy).then_some(Action::App(name));
+        node.access = Some(Access::new(Role::Button, label.as_str()));
+        let words = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
+        let style =
+            TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
+    }
+    form.y = last + key_h + size;
     buttons(&mut form, theme, &[(SCAN, "Scan a QR code instead", false, !view.busy), (CANCEL, "Cancel", false, true)]);
-    form.scene.default_focus = Some(NodeId::of(pad_names()[5]));
+    form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
     form.scene
 }
 
@@ -360,7 +372,10 @@ pub enum Approving<'a> {
     /// The code to find is typed or scanned.
     Code { value: &'a str },
     /// A device that shows that code: to approve or refuse.
-    Found { device: &'a str, platform: &'a str, address: &'a str },
+    /// `pin` is what was typed of the PIN it shows, when approving takes that.
+    Found { device: &'a str, platform: &'a str, address: &'a str, pin: Option<&'a str> },
+    /// A code was made, to type on the other device.
+    Made { code: &'a str },
     /// It was done.
     Done { approved: bool, device: &'a str },
 }
@@ -380,6 +395,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             let buttons = [
                 (APPROVE_FIND, words, true, !view.busy),
                 (SCAN, "Scan its QR code", false, !view.busy),
+                (APPROVE_MAKE, "Make a code to type on it", false, !view.busy),
                 (CANCEL, "Cancel", false, true),
             ];
             let page = Entry {
@@ -392,7 +408,40 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             };
             entry(viewport, theme, text, &page)
         }
-        Approving::Found { device, platform, address } => {
+        Approving::Made { code } => {
+            let mut form = form(viewport, theme, text, "Made", 28.0);
+            let size = form.size;
+            heading(&mut form, theme, "Type this on the other device");
+            let how = "On its sign-in screen, choose to enter a code. It works once, for ten minutes, and signs it in as you.";
+            paragraph(&mut form, theme, "how", how);
+            let style = TextStyle::new(size * 2.4, theme.text).bold().centered();
+            form.line("made-code", code, style, Role::Text);
+            if let Some(node) = form.scene.nodes.last_mut() {
+                node.access = Some(Access::new(Role::Text, super::spelled(code)));
+            }
+            form.y += size * 1.2;
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Found { device, platform, address, pin: Some(pin) } => {
+            let fields = [Field { key: APPROVE_PIN, label: "The PIN it shows now", value: pin, secret: false }];
+            let words = if view.busy { "Working…" } else { "Sign it in" };
+            let title = format!("Sign in {device}?");
+            let intro = format!(
+                "{platform}, asking from {address}. Only approve a device you are looking at right now. Approving signs it in as you."
+            );
+            let page = Entry {
+                scene: "Approve",
+                title: &title,
+                intro: Some(&intro),
+                fields: &fields,
+                problem: view.problem,
+                buttons: &[(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)],
+            };
+            entry(viewport, theme, text, &page)
+        }
+        Approving::Found { device, platform, address, pin: None } => {
             let mut form = form(viewport, theme, text, "Approve", 28.0);
             let size = form.size;
             heading(&mut form, theme, &format!("Sign in {device}?"));

@@ -164,6 +164,7 @@ pub enum Press {
     Sound(Option<String>),
     // Who signs in how.
     AdultsManage(bool),
+    PairingPin(bool),
     SignInScreen(SignInScreen),
     ProfilesAway(bool),
     SetPin,
@@ -1032,6 +1033,7 @@ impl View {
             Item::Heading("Who looks after the kids' accounts".into()),
             Item::Text("Adults without limits may look after them too, or only administrators do.".into(), Tone::Quiet),
             on_off("Adults without limits look after kids", settings.adults_manage_kids, Press::AdultsManage),
+            on_off("Approving a device takes the PIN it shows", settings.pairing_pin, Press::PairingPin),
             Item::Heading("The sign-in screen".into()),
             Item::Chips(vec![
                 Chip::new("Pictures to pick from", Press::SignInScreen(SignInScreen::Profiles))
@@ -1107,6 +1109,9 @@ impl View {
             Press::StepOn(forward) => return Effect::Habits(Habits { forward, ..cx.habits.clone() }),
             Press::Subtitles(subtitles) => return Effect::Habits(Habits { subtitles, ..cx.habits.clone() }),
             Press::Sound(audio) => return Effect::Habits(Habits { audio, ..cx.habits.clone() }),
+            Press::PairingPin(on) => {
+                return self.household_change(SettingsChange { pairing_pin: Some(on), ..SettingsChange::default() });
+            }
             Press::AdultsManage(on) => {
                 return self
                     .household_change(SettingsChange { adults_manage_kids: Some(on), ..SettingsChange::default() });

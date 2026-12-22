@@ -5,7 +5,7 @@
 use super::settings_journeys::open_settings;
 use super::*;
 use witty_client::{Camera, CameraEvent, CameraSink, Frame};
-use witty_mock_server::{Challenge, DEVICE_CODE, REDEEM_CODE};
+use witty_mock_server::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 
 const PRINT: &str = "AAAA-BBBB-CCCC-DDDD";
 
@@ -211,13 +211,13 @@ fn a_typed_code_signs_in_and_a_wrong_one_says_so() {
     mock_only!();
     let mut tv = Person::new();
     tv.at_the_code();
-    tv.type_in("Code", "111111");
-    tv.until("the problem", |scene| said(scene, "isn't a code the server knows"));
-    assert_eq!(tv.server().redeemed(), ["111111"]);
+    tv.type_in("Code", "ABCDEFGHJK");
+    tv.until("the problem", |scene| said(scene, "That code doesn't work"));
+    assert_eq!(tv.server().redeemed(), ["ABCDEFGHJK"]);
     // The boxes are empty again, for another try.
     tv.type_in("Code", REDEEM_CODE);
     tv.until("Home", home);
-    assert_eq!(tv.server().redeemed(), ["111111", REDEEM_CODE]);
+    assert_eq!(tv.server().redeemed(), ["ABCDEFGHJK", REDEEM_CODE]);
     assert!(!tv.saw("POST /api/v2/sessions"));
 }
 
@@ -226,12 +226,12 @@ fn a_code_can_be_typed_on_the_number_pad_with_erase() {
     mock_only!();
     let mut tv = Person::new();
     tv.at_the_code();
-    for digit in "48279".chars() {
+    for digit in "K7MP2QRSZZ"[..9].chars() {
         tv.taps(&digit.to_string());
     }
     tv.press("Erase");
     tv.press("Erase");
-    for digit in "916".chars() {
+    for digit in "S4T".chars() {
         tv.taps(&digit.to_string());
     }
     tv.until("Home", home);
@@ -239,13 +239,13 @@ fn a_code_can_be_typed_on_the_number_pad_with_erase() {
 }
 
 #[test]
-fn a_code_that_ran_out_or_was_used_says_which() {
+fn a_code_that_ran_out_says_to_ask_for_another() {
     mock_only!();
     let mut tv = Person::new();
-    tv.server().redeem_fails(Some((410, "expired")));
+    tv.server().redeem_fails(Some((404, "not_found")));
     tv.at_the_code();
     tv.type_in("Code", REDEEM_CODE);
-    tv.until("run out", |scene| said(scene, "has run out"));
+    tv.until("run out", |scene| said(scene, "ask for a new one"));
     tv.server().redeem_fails(Some((429, "too_many_tries")));
     tv.type_in("Code", REDEEM_CODE);
     tv.until("too many", |scene| said(scene, "Too many wrong codes"));
@@ -262,6 +262,7 @@ fn a_signed_in_device_approves_the_code_of_another() {
     sam.press("Find the device");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
     assert!(said(&sam.scene, "192.168.1.40"), "{:?}", words(&sam.scene));
+    sam.type_in("The PIN it shows now", DEVICE_PIN);
     sam.press("Sign it in");
     sam.until("approved", |scene| words(scene).contains(&"Done"));
     assert_eq!(sam.server().answered(), [(DEVICE_CODE.to_owned(), true)]);
@@ -277,6 +278,7 @@ fn a_device_can_be_refused_and_the_password_may_be_asked_for_first() {
     sam.press("Find the device");
     sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
     sam.server().approving_needs_password(true);
+    sam.type_in("The PIN it shows now", DEVICE_PIN);
     sam.press("Sign it in");
     sam.until("the password asked for", |scene| said(scene, "Give your password again"));
     assert!(sam.server().answered().is_empty());
@@ -438,4 +440,51 @@ fn tiny_png() -> Vec<u8> {
     let pixel = image::RgbaImage::from_pixel(1, 1, image::Rgba([200, 40, 40, 255]));
     pixel.write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
+}
+
+#[test]
+fn a_device_shows_the_pin_beside_its_code_and_the_next_one_when_it_changes() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.server().pairing_waits(true);
+    let address = tv.address();
+    tv.at_the_form();
+    tv.type_in("Server address", &address);
+    tv.press("Use a code instead");
+    tv.until("the code and its PIN", |scene| words(scene).contains(&"PIN 135246"));
+    tv.until("the next PIN", |scene| words(scene).contains(&"PIN 975310"));
+    tv.server().pairing_waits(false);
+    tv.until("Home", home);
+}
+
+#[test]
+fn approving_takes_the_pin_and_a_wrong_one_says_so() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.type_in("The code it shows", DEVICE_CODE);
+    sam.press("Find the device");
+    sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
+    sam.press("Sign it in");
+    assert!(said(&sam.scene, "Type the PIN"), "{:?}", words(&sam.scene));
+    sam.type_in("The PIN it shows now", "111111");
+    sam.press("Sign it in");
+    sam.until("the wrong PIN", |scene| said(scene, "isn't the PIN"));
+    assert!(sam.server().answered().is_empty());
+    sam.type_in("The PIN it shows now", DEVICE_PIN);
+    sam.press("Sign it in");
+    sam.until("approved", |scene| words(scene).contains(&"Done"));
+}
+
+#[test]
+fn a_signed_in_device_makes_a_code_to_type_on_another() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.press("Make a code to type on it");
+    sam.until("the code", |scene| words(scene).contains(&MADE_CODE));
+    sam.press("Done");
+    sam.until("Home", home);
 }

@@ -46,7 +46,7 @@ impl Default for Kept {
             two_factor: AtomicBool::new(false),
             settings: Mutex::new(json!({
                 "serverName": "Test server", "nameColouring": "auto", "nameSpans": [],
-                "nameMark": {"kind": "letter"}, "adultsManageKids": true, "signInScreen": "profiles",
+                "nameMark": {"kind": "letter"}, "adultsManageKids": true, "pairingPin": true, "signInScreen": "profiles",
                 "profilesAway": false, "parentsPinSet": false, "ratingCountry": "US", "saveMetadata": false,
                 "saveWittyinfo": false, "noPoster": "frame", "offlineCacheGb": 0, "tmdbKeySet": false, "tvdbKeySet": false, "tvdbPinSet": false,
                 "guideKeySet": false})),

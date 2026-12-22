@@ -690,6 +690,7 @@ mod tests {
             name_colouring: colouring.into(),
             name_spans: spans,
             name_mark: NameMark { kind: NameMarkKind::Initials, text: None },
+            pairing_pin: true,
             adults_manage_kids: false,
             sign_in_screen: witty_client_api::types::SignInScreen::Profiles,
             profiles_away: false,
