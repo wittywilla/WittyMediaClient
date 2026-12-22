@@ -17,6 +17,9 @@ const INDEX: &str = "index.json";
 pub enum State {
     /// Waiting for its turn, or for a server to ask.
     Queued,
+    /// The server is making the copy, or has it waiting for its turn: it says so when it is ready (the `offline`
+    /// event), and nothing asks before.
+    Preparing,
     /// Coming now. Kept as `Queued` between starts.
     Downloading,
     Paused,
@@ -52,6 +55,16 @@ pub struct Download {
     /// Where this device last got to, and whether the server hasn't been told.
     pub position_ms: i64,
     pub unsynced: bool,
+    /// How far the server is with making the copy, while it is: 0 to 1, and its place in the queue (1 for next).
+    #[serde(default)]
+    pub preparing: Option<Preparing>,
+}
+
+/// What the server said of a copy it is making.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Preparing {
+    pub progress: Option<f64>,
+    pub position: Option<i32>,
 }
 
 impl Download {
@@ -130,12 +143,6 @@ fn write(data: &Path, index: &Index) -> std::io::Result<()> {
     file.write_all(&serde_json::to_vec(index)?)?;
     file.sync_all()?;
     std::fs::rename(part, folder.join(INDEX))
-}
-
-/// A file extension the server named, if it is only letters and digits and short enough to be one.
-pub fn extension(named: &str) -> Option<String> {
-    let named = named.trim_start_matches('.').to_ascii_lowercase();
-    (!named.is_empty() && named.len() <= 5 && named.bytes().all(|byte| byte.is_ascii_alphanumeric())).then_some(named)
 }
 
 /// The extension a kind of file has, for a server that only says what it is.
@@ -244,6 +251,7 @@ mod tests {
             expires_at: None,
             position_ms: 0,
             unsynced: false,
+            preparing: None,
         }
     }
 
@@ -281,12 +289,7 @@ mod tests {
     }
 
     #[test]
-    fn only_plain_extensions_are_taken_from_a_server() {
-        assert_eq!(extension("MP4").as_deref(), Some("mp4"));
-        assert_eq!(extension(".mkv").as_deref(), Some("mkv"));
-        for bad in ["", "../x", "mp4/../..", "toolongname", "a b"] {
-            assert_eq!(extension(bad), None, "{bad}");
-        }
+    fn a_file_is_named_for_the_kind_the_server_says_and_for_nothing_else() {
         assert_eq!(extension_of_type("video/mp4; codecs=x"), Some("mp4"));
         assert_eq!(extension_of_type("application/x-nothing"), None);
     }

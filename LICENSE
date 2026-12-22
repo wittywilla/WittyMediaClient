@@ -672,3 +672,24 @@ may consider it more useful to permit linking proprietary applications with
 the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
+
+                    ADDITIONAL PERMISSION UNDER GNU GPL VERSION 3 SECTION 7
+
+  As an additional permission under section 7 of the GNU General Public
+License, version 3, the copyright holders of WittyMediaClient give you
+permission to convey this program, or a work based on it, through an
+application store or similar distribution service whose terms of service or
+usage rules place restrictions on recipients beyond those of this License,
+such as limits on the number of devices, use rules, or technical measures the
+store applies to its own packages.  This permission holds only if you also make the
+Corresponding Source available as this License requires, and only for
+restrictions that come from the store's own terms, not ones you add.
+
+  This permission covers only the parts of the program whose copyright the
+WittyMediaClient copyright holders hold.  Libraries distributed with the
+program under their own licences (FFmpeg, for example, under the GNU LGPL)
+keep their own terms.
+
+  If you modify this program, you may extend this permission to your version,
+but you are not obliged to.  If you do not wish to, delete this section from
+your version.

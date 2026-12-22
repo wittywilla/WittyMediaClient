@@ -109,8 +109,8 @@ witty-mock-server a made-up server for tests, with made-up titles
 boundary was agreed with the SDUI SDK session in both directions.
 
 **Text measuring** lives in our `witty-text` for now. WittyModule has a copy, `witty-screens-text`, so the editor breaks lines
-where the app does. We move to it once it uses the same parley as the rest of the app (two would cost size and memory on
-low-end devices) and can lay out lines for painting, so measuring and drawing can't disagree.
+where the app does. We move to it once it uses the same parley as the rest of the app and can lay out lines for painting, so measuring and
+drawing can't disagree.
 
 **A module's own views** hold no sign-in. A view asks the app over a message port (JSON-RPC, `view-bridge.json` in
 WittyModule), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
@@ -149,10 +149,18 @@ Memory is the app's own, without the GPU driver's share, which we can't control 
 | Start to first picture on the screen | 0.7 s | 2.0 s | 1.2 s | A log line at the first frame |
 | A key press to focus having moved | 50 ms | 80 ms | 80 ms | The shell times each input to its frame |
 | Decoded pictures kept | 64 MB | 32 MB | 32 MB | A hard limit in the cache |
-| Download size, one processor | 45 MB | 25 MB | 25 MB | The package itself |
+| Download size, one processor | 45 MB | 25 MB | 25 MB | The package itself: reported, never failing |
 
-These are targets, not results. CI will measure all of them on fixed runners, print the change from the last build and
-fail when one is broken. Real reference devices are checked by hand before a release.
+These are targets, not results. CI measures them on fixed runners and prints the change from the last build. **Features
+come first** (the owner, 2026-12-18): no feature is dropped, shrunk, stubbed or put off to meet a number here. Idle
+(frames, CPU and memory with nothing happening) fails a build. The busy numbers are alarms: when a feature needs more, its
+pull request raises the number with a one-line reason and keeps the feature. Size is measured and reported only, and
+builds are made for speed, never for size. Real reference devices are checked by hand before a release.
+
+**Rust is a new chapter** (the owner, 2026-12-18). The client talks only to the 0.10.0 Rust server and keeps nothing of
+the old apps: no reading their settings, downloads or caches, no migrations, no aliases or old field names, and no
+fallbacks for a server missing a call (a call the server hasn't built yet shows its problem's words like any other).
+Each feature is built the most efficient Rust way; the old apps' formats and shapes are not targets.
 
 ### How they're met
 
@@ -178,10 +186,11 @@ casting) through our own player API. Until it replaces them, the table below des
 set by the coordinator:
 
 1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
-   `--enable-nonfree`), and the build checks it. **Nothing ships to a store** until the owner settles the app-store licence
-   exception.
-2. **Only what is used.** The build enables only the decoders and demuxers the app needs, and CI prints a size line per
-   platform so growth is seen.
+   `--enable-nonfree`), and the build checks it. Where FFmpeg is linked statically (iOS and tvOS), each release also ships
+   what the LGPL asks for relinking: the app's object files, or a documented way to rebuild it against another FFmpeg.
+2. **Everything the licence allows.** Every decoder, demuxer, parser and filter that the build's licence allows is enabled,
+   so the app plays whatever it's given. Desktop builds may add GPL parts; store builds stay LGPL and permissive. CI
+   prints a size line per platform, as a report only.
 3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
    (`AVSampleBufferDisplayLayer` on Apple, the system's on Android) and the route picker (`AVRoutePickerView` and the
    others) are calls of `Player`, so every app gets them.
@@ -335,6 +344,36 @@ engine says it has loaded and knows its tracks. When someone never chose, the se
 made-up server and a player that says it has two sounds and two subtitles; the libmpv test sets speed and volume, and
 lists two sounds when this libmpv can make them from a test graph.
 
+### Video controls
+
+Everything the viewer sees and presses over a film that is not the picture itself. Written against `crates/witty-client/src/engine.rs` (the `Engine` trait: a `Snapshot` to read, a few commands, and `Features` saying what an engine can do beyond playing), so that moving to the shared engine is one new implementation and no change here. Today's `Today` wraps the `Player` of each system and says it can do none of the extras. The logic is in `crates/witty-client/src/video/` and looks at no clock and draws nothing (it is given the film's place and the instant): `quality` (the ladder and the guard), `segments` (skipping), `filters` (content filters), `viewing` (what is kept), `pages` (the sheet's pages as lines), `shortcuts` (the one table of keys), `info`. `app/viewing.rs` puts it to the engine and the server; `screens/video.rs` draws what is over the picture.
+
+**The settings sheet** keeps its Audio, Subtitles and Speed tabs and has a **More** tab beside them. More is a list of pages (Quality, Picture, Subtitle look, Scenes, Skipping, Content filters, 3D when the title is, How this is playing, Viewing settings, Keys), each with "‹ More" first. A line is a radio, a switch, a link, or words only, and says so to a screen reader. *Why a tab and not a menu:* the tabs, the list, the focus order and the reading are already one thing that keys, remote, touch and screen reader all reach; a second kind of menu would be a second thing to keep the same on every system.
+
+**What is kept, and for whom.** `viewing.json`, beside the sign-in. Picture (fit, zoom, shape), the look of subtitles, quality and 3D are the device's, and a title may have its own (More says "Everything" or "This title" at the head of those pages, and has "Put this title's choices back"; the most kept titles is 200). Skipping, filters and the two switches under Viewing settings are the device's only. *Why not the profile's:* the server has no place for them in this API; a profile's filter choices are not in `Settings`, so filters are **off until the viewer turns them on**, and the choice stays on the device.
+
+**Quality.** Auto, Original, 1080p, 720p, 480p, 360p, 240p (`h720-b4000` and the like in `PlaybackRequest.quality`; Auto is left out). The server doesn't list sizes, so the ladder is fixed here. Choosing one asks the server for the playback again at the place the film has got to (`Done::Replayed`), opens it there, and ends the old playing; the film goes on until the answer comes, and a refusal is said and changes nothing. The **guard** goes down one size after two stalls inside a minute, tries one size up after five good minutes, and gives up going up when a stall comes within 90 seconds of it. It reads `Snapshot.stalls` and is armed only when the engine says `Features.buffered`, because only then does the engine wake the app on its own: polling for it would cost the idle budget. It can be turned off under Viewing settings, and the lowered size is said in "How this is playing".
+
+**Skipping.** Each part a title marks (`Playback.segments`) is a Skip button over the picture while it plays, and the viewer chooses per kind: as the title says (its `action`), a button, by itself, or off. By itself skips at once when the film is playing and within three seconds of the start of the part, once per part, and says "Skipped the intro. Undo" for eight seconds (said to a screen reader too). The next time a part begins or ends, or the undo goes, is the app's due time, so a film that is playing with nothing marked near costs nothing. The button is a stop for focus and, with the controls away, is the default one, so Enter or OK on a remote takes it.
+
+**Content filters** (`Playback.filters`): off until turned on; then everything marked at or above the chosen strength is acted on as the title says (mute, skip, or only a note), or the viewer forces one for all; kinds can be turned off by name. A mute turns the sound off for the stretch and back at its end (separately from the viewer's own M), a skip goes to its end, and the screen and the screen reader say what was done. A severity that wasn't said counts as strong.
+
+**Scenes** (`Playback.chapters`): ticks on the seek bar, the part marked for skipping shaded, the scene's name read with the seek bar's place, and More, Scenes as a list that goes to the scene pressed. *Not done:* pictures of the scenes, which the server gives (`PlaybackChapter.picture`) and a grid would show.
+
+**What plays next** is offered from where the server says (`NextUp.showAtMs`, the start of the credits) and counted down only in the last seconds, as before. The queue's own controls are the queue's.
+
+**How this is playing** (More, or I): how the server sends it (direct, rewrapped, converted) and why (`Playback.method`, `reasons`, `route`), the quality asked and the one in use, the shape and 3D, the place, and from the engine what it says it is doing. The engine's numbers (frames dropped, the codecs, the buffer) come with the shared engine; until then the lines it has no value for are left out.
+
+**Keys** are one table (`shortcuts.rs`): the keys read it and the Keys page lists it, so they can't differ, and each line of the page can be pressed too. Space or K, J and L, 0 to 9, M, C, A, [ and ], `\`, S, comma and full stop, N and P, Z, X, V, W, F, I and ? or H; Up and Down are volume and Left and Right the steps, as the shell gives them.
+
+**The corner.** Mini (or W) keeps the film playing in a card over the foot of the page: the picture, and Play or Pause, Open and Stop. With "Back keeps a film playing in the corner" on (off by default, so Back still stops a film) Back does the same. *Not the module-view corner of the frame:* that one is the frame's, for a module's own view; this one is the film, so it is in the bar's place and draws no frame buttons.
+
+**The remote** is a card of the keys of a disc's menu (Top, Menu, Return, the four arrows, OK, Angle); while it is up the arrow keys go to the disc. It is offered only where the engine says `Features.disc_menu`.
+
+**What an engine that can't do it does.** Picture, subtitle look and the engine's 3D ways are kept and put to the engine when it says it can (`Features.picture`, `subtitle_look`, `three_d`); the sheet says "This player can't do this yet. Your choice is kept, and applies when it can" and the lines still work. 3D as **One eye, made by the server** needs nothing of the engine: it asks the server again with `flatten3d`.
+
+**Owed by the shared engine (`wmp-media`):** `Snapshot` with `stalls` and `buffered`, `Features`, `changed()` (so a quiet engine wakes the app and the app need not poll), `set_picture` (fit, zoom, shape), `set_subtitle_look`, `set_three_d` (side by side, over-under, red and cyan), `disc_key`, and per-playing stats. Tested: the logic by unit tests on given instants (nothing looks at a clock), the screens' scenes for reachability and names, and one journey (`the_video_controls_…`) on the made-up server, which serves a title with scenes, parts to skip, filters, 3D and credits for it. Not tried on a device, with a real engine, or with a screen reader.
+
 ### The visualizer
 
 The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `449fadc` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
@@ -437,8 +476,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 `witty_page::Chrome` holds WittyScreens' `Frame` and what it shows. The app asks for it, and doesn't place any piece of it.
 
 - **The menu** is `POST /api/v2/menu` (`renderMenu`, with the same request as a page), answered as WittyScreens' `Menu`. A
-  server that answers 501 has none yet: the app logs that once and draws every page over the whole screen. It's asked for
-  again after sign-in, on every `me`, `server`, `libraries` and `resync` event, and when the window changes shape.
+  menu that fails is logged and asked for again after sign-in, on every `me`, `server`, `libraries` and `resync` event, and when the window changes shape.
 - **The server's name** is `GET /api/v2/server`: `nameParts` (a colour each: `fg`, `accent`, `token`, `static`, `gradient`;
   an unknown kind is drawn as `fg`) and `mark`, put into `ServerName`. A `server` event asks for it again. What the
   contract has that `ServerName` hasn't is under [Asked of WittyScreens](#asked-of-wittyscreens). The Settings fields
@@ -476,7 +514,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 - **Tested** with the made-up server's four looks (a bar along the top, a sidebar, a rail, a rail that opens a drawer) on a
   desktop, a phone and a television: focus walks from the page into the menu and back for top, side, rail, bottom and
   television menus; Back on a television goes to the menu first; a library in the menu opens its page; the name's colours
-  reach the painted scene; the right-to-left mirror; a 501 leaves the page the whole screen; a change of look redraws.
+  reach the painted scene; the right-to-left mirror; a change of look redraws.
   **Not tried on a real server or on any device's screen reader.**
 
 ### The app's own settings
@@ -525,17 +563,9 @@ app closing, a crash) goes on from where it was with a `Range` request. A server
 started again from nothing, a `416` for a file that is whole counts as done, and a file whose length changed on the server
 starts over. A cut connection is asked again three times (2, 5 and 10 seconds), then says why and offers Resume.
 
-**What the server is asked.** The pinned `witty-client-api` has no call for keeping a title on a device, and its
-`POST /items/{id}/download` is the administrators' "keep a podcast episode on the server". What it has is used:
-`get_item` (the title's words and where this account got to), `start_playback` (the file as it is, when its method is
-direct), `stop_playback` and `save_progress`. For sizes and licences the client writes the four calls below by hand
-(`downloads/remote.rs`, the same way as the module settings), and the made-up server answers them. **For core to
-add:**
+**What the server is asked.** The generated calls only (`witty-client-api` at WittyMediaServer 20c2420c4; nothing is written by hand any more, and the "as it is" fallback for a server without them is gone, as nothing older is supported): `get_offline_sizes` (the sizes: `quality`, `label`, `bytes`, `ready`), `keep_offline` with the size (an `OfflineCopy`: `ready` with the file's address, or `making` with its progress, or `queued` with its place in line), `get_offline_file_path` (the file, read in pieces with `Range`, with the account's own `Authorization` sent only to the server's own address), and `renew_offline` (a new end, or `revoked`, which deletes the copy). Whether downloads are on for the profile is `getLimits` as before.
 
-- `GET /api/v2/offline/items/{id}`: `{title, kind, runtimeMs, hasVideo, positionMs, expiresDays?, options: [{quality, label, bytes?}]}`. 403 `feature-off` for a profile with downloads off. A 404 or 501 means the server has none, and the client offers the title as it is (one size, from the generated calls).
-- `POST /api/v2/offline/items/{id}` with `{quality}`: `{url, bytes?, contentType?, extension?, expiresAt?}`. `url` is a file address for one reading in pieces (`Range`, a length, a stream token like playback's), on the signed-in server. It's asked for again at each resume, as a token ends. A server must be able to make the smaller sizes: a download can't be an HLS stream.
-- `POST /api/v2/offline/renew` with `{items: [item ids]}`: `{items: {id: {expiresAt?, revoked}}}`. `revoked` means the account may no longer keep it (a new limit, or the title is gone): the client deletes the copy.
-- Whether downloads are on for the profile is `getLimits` (the generated call, with the account id from `getMe`): `off` lists `downloads` when they are not. The same helper answers `keptOnDevice` for the sign-out check.
+**A copy the server is still making** waits in the list as "The server is making it · 40%", or "Waiting for the server to make it · 2 in line" (or "· next"), with nothing running on the device. It is not polled: the app asks again when the server says `offline` on its event stream, and once at each sign-in. When it is ready, the copy goes on as any other, and its file is named for what the server said it is (`Content-Type`), not guessed.
 
 **Licences, kids, and who sees what.** A copy has the end the server gave (`expiresAt`, or `expiresDays` from when it was
 asked for) and says "Expires in N days"; after it, the copy stays listed as Expired, can only be deleted, and isn't
@@ -566,8 +596,7 @@ way and resume asking for the rest with a `Range`; cancel and delete leaving onl
 calls offering the title as it is, and refusing a smaller size in words; ends of licences, a taking back, downloads turned
 off, account separation, forgetting a server, room (`There isn't room for it`), no thread with no server or when done; and,
 through the app, asking from a title's page, the sizes, the list, playing a copy with the server gone, the place sent when
-it comes back, the menu entry, and every control named and reachable. **Not tried:** a real server (it has none of the calls
-above), a real player (the tests' plays nothing), a device's own storage folders and free-space calls (`statvfs`,
+it comes back, the menu entry, and every control named and reachable. **Not tried:** a real server (only the made-up one answers the calls), a real player (the tests' plays nothing), a device's own storage folders and free-space calls (`statvfs`,
 `GetDiskFreeSpaceExW` compile on Linux and Windows in CI, **not yet on Apple or Android targets**), and downloads running
 while the app is in the background (there is no background service: a transfer goes on while the app is running, and on a
 phone the system may stop it, and it goes on from where it was at the next start). Not built: pictures in the list, a
@@ -622,7 +651,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   | Alert | Alert (polite live) | none | SDUI `alert`, errors |
 
   `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
-  says (revision 6c277c9) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  says (revision 3c0665c) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
   warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
   when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
   switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
@@ -736,9 +765,10 @@ No logic lives there. A shim passes a call on, and is too thin to need its own t
 **Will stores take it?** Apps that draw their own UI are accepted by both big stores, many games and well-known apps among
 them. What reviewers check is that system behaviour is kept: the back gesture, text entry, accessibility, the safe area.
 
-**The licence needs a decision.** The client is GPL-3.0. The App Store's terms are widely read as incompatible with the GPL
-unless the copyright holder allows it. The owner can add an additional permission for app stores, which is
-[a decision below](#decisions-for-the-owner). FFmpeg and libmpv are built in their LGPL form, as separate libraries.
+**The licence: decided (2026-12-18).** The client is GPL-3.0, and app stores' terms are widely read as incompatible
+with the GPL unless the copyright holder allows it. The owner has allowed it: `LICENSE` ends with an additional permission
+under GPL-3.0 section 7 to convey the app through app stores whose terms add restrictions, as long as the Corresponding
+Source stays available. It covers only our own code; FFmpeg keeps its LGPL terms (see the playback conditions above).
 
 ## Testing and CI
 
@@ -844,10 +874,10 @@ screen. If the server just doesn't answer, it stays kept. Signing out deletes th
 
 1. **The toolkit: our own thin shell** on winit, Vello, Parley and AccessKit. *Recommended.* The alternative is Slint,
    which has ready-made widgets, but we found no Apple TV support and it would lay pages out a second time.
-2. **Two playback engines** behind one interface. *Recommended.* The alternative, libmpv alone, is simpler but loses Dolby
-   Vision and AirPlay.
-3. **An App Store permission added to the GPL** for this client. *Recommended*, and needed before an App Store release.
-   Anyone who has contributed code has to agree.
+2. **Playback engine: decided (2026-12-18).** One engine everywhere: WittyMediaPlayer's `wmp-media`, shared with the
+   player module, in place of the two-engine plan. See "Playback" above for the conditions.
+3. **App-store permission: decided (2026-12-18).** Added to `LICENSE` as a GPL-3.0 section 7 additional permission, by
+   the owner as copyright holder.
 4. **Apple minimum: iOS and tvOS 16.** Android stays at 6. Older Apple devices would keep the browser.
 5. **A Windows code-signing certificate.** A purchase. Without it, Windows warns people about the installer.
 6. **Apple Vision Pro:** left out of 0.10.0-alpha, as it wasn't in the list. The stack compiles for similar targets, so it
@@ -893,7 +923,7 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
 | The frame | The main menu and the regions around a page are drawn by WittyScreens' `Frame` from the server's `renderMenu` and the server's coloured name: see [The frame](#the-frame). Tested against the made-up server; the iPhone and Apple TV simulators were run against it. **Not tried on a real server, an Android device or a real Apple TV.** The server's own picture for the badge and a gradient's angle aren't drawn: asked of WittyScreens |
 | Settings (account, server name, network, this device) | Password, two-step sign-in with QR and recovery codes, the server name and badge editor with a live preview, port and restart with reconnect, and device-only preferences: see [The app's own settings](#the-apps-own-settings). Tested against the made-up server (journeys in `tests/journey/settings_journeys.rs`). **Not tried on a real server or any device; the real server's `/me/confirm` and `/network` behaviour is unchecked** |
-| Downloads and offline | A title is kept on the device at a size the server offers, with a queue, progress, pause, resume, cancel, delete, room used and free, expiry and taking back, and plays through the ordinary player with no server; where it was left is sent when the server is back; with no server the app starts on the list: see [Downloads and offline](#downloads-and-offline). Tested against the made-up server. **The server has none of the calls it needs yet, and nothing was tried on a real server or a device's storage** |
+| Downloads and offline | A title is kept on the device at a size the server offers, with a queue, progress, pause, resume, cancel, delete, room used and free, expiry and taking back, and plays through the ordinary player with no server; where it was left is sent when the server is back; with no server the app starts on the list: see [Downloads and offline](#downloads-and-offline). Tested against the made-up server. **Nothing was tried on a real server or a device's storage** |
 | Not started | The server's theme, arranging the main menu, pages that open as a layer, the app's own screens for routes such as settings |
 | Screen readers | The tree is built from real pages and the sign-in screen and tested in memory: roles, names, values, levels, places in rows, focus, and a polite announcer for new screens and for `Ask::announce`. **Not tried with any screen reader on any device**, and tvOS has no adapter. Row titles are headings and cards list items, from WittyScreens 7a24d53 |
 | System settings | Text size, reduce motion, increase contrast and bold text are read on every system's own API (see [What the system's settings change](#what-the-systems-settings-change)) and reach WittyScreens' window, so pages and the frame follow them; the app's own screens follow the text size only. **None has been changed on a real system and watched**; Windows, Linux and FreeBSD only compile; nothing animates, so reduce motion has nothing to stop |

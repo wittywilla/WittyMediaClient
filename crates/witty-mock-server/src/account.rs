@@ -48,7 +48,7 @@ impl Default for Kept {
                 "serverName": "Test server", "nameColouring": "auto", "nameSpans": [],
                 "nameMark": {"kind": "letter"}, "adultsManageKids": true, "signInScreen": "profiles",
                 "profilesAway": false, "parentsPinSet": false, "ratingCountry": "US", "saveMetadata": false,
-                "saveWittyinfo": false, "tmdbKeySet": false, "tvdbKeySet": false, "tvdbPinSet": false,
+                "saveWittyinfo": false, "noPoster": "frame", "offlineCacheGb": 0, "tmdbKeySet": false, "tvdbKeySet": false, "tvdbPinSet": false,
                 "guideKeySet": false})),
             name: Mutex::new(None),
             port: Mutex::new((0, 0)),

@@ -1,114 +1,108 @@
-//! What the app asks of the server to keep a title on this device.
+//! What the app asks of the server to keep a title on this device: the generated offline calls (`getOfflineSizes`,
+//! `keepOffline`, `getOfflineFile`, `renewOffline`), and `get_item` for a title's words and place.
 //!
-//! **Missing from `witty-client-api`:** the server has no call for saving a title to a device yet, so the four below
-//! are written by hand against the contract proposed in docs/RUST-REBUILD.md ("Downloads and offline"), and the
-//! made-up server answers them. A server that answers 404 or 501 to the first two is asked for the title as it is
-//! with the generated playback call instead, which is the only size it can offer. What *is* generated is used:
-//! `get_item` for a title's words and place, `start_playback` for the file as it is, and `save_progress` for sending
-//! back where this device got to.
+//! A copy that is not made yet answers `making` or `queued`; the app doesn't poll for it. It asks again when the live
+//! stream says `offline`, and once at each sign-in (see `Downloads::offline_changed`).
 
 use std::collections::BTreeMap;
 
-use bytes::Bytes;
-use serde::Deserialize;
-use ureq::http::Request;
-use witty_client_api::types::{LimitFeature, PlaybackMethod};
+use witty_client_api::types::{KeepOffline, LimitFeature, OfflineState, RenewOffline};
 
-use crate::api::{Api, Failed};
+use crate::api::Api;
 
 /// The sizes a title can be kept at, and what the server says about keeping it.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Offer {
-    #[serde(default)]
     pub title: String,
-    /// `film`, `episode`, `music`...
-    #[serde(default)]
+    /// `film`, `episode`, `track`...
     pub kind: String,
-    #[serde(rename = "runtimeMs", default)]
     pub runtime_ms: Option<i64>,
     /// Whether it has a picture. A song hasn't.
-    #[serde(rename = "hasVideo", default = "yes")]
     pub has_video: bool,
     /// Where this account got to, so that the copy starts there.
-    #[serde(rename = "positionMs", default)]
     pub position_ms: i64,
     pub options: Vec<Choice>,
-    /// How long a copy lasts before it has to be asked for again, when the server has such a rule.
-    #[serde(rename = "expiresDays", default)]
-    pub expires_days: Option<u32>,
-}
-
-fn yes() -> bool {
-    true
 }
 
 /// One size.
-#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
     pub quality: String,
     pub label: String,
-    #[serde(default)]
     pub bytes: Option<u64>,
 }
 
 /// The file to fetch.
-#[derive(Deserialize, Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
-    /// An address of the server's, as the playback call gives them: whole, or only a path.
+    /// An address of the server's, whole.
     pub url: String,
-    #[serde(default)]
     pub bytes: Option<u64>,
-    #[serde(rename = "contentType", default)]
-    pub content_type: Option<String>,
-    #[serde(default)]
-    pub extension: Option<String>,
     /// When the server's licence for the copy ends, in seconds since 1970.
-    #[serde(rename = "expiresAt", default)]
     pub expires_at: Option<u64>,
-    /// The playback to end once the file is here, when the file is the playback's own.
-    #[serde(skip)]
-    pub stop: Option<String>,
+    /// The sign-in, for the one address that is the server's own.
+    pub auth: Option<String>,
+}
+
+/// What the server answered to asking for a copy.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Prepared {
+    Ready(Source),
+    /// Being made (`progress` 0 to 1), or waiting for its turn (`position`, 1 for next).
+    Making {
+        progress: Option<f64>,
+        position: Option<i32>,
+        queued: bool,
+    },
 }
 
 /// What the server says of copies that were kept.
-#[derive(Deserialize, Default)]
+#[derive(Default)]
 pub struct Renewal {
-    #[serde(default)]
     pub items: BTreeMap<String, Renewed>,
 }
 
-#[derive(Deserialize)]
 pub struct Renewed {
-    #[serde(rename = "expiresAt", default)]
     pub expires_at: Option<u64>,
     /// The server no longer lets this account keep it: a new limit, or the title was taken away.
-    #[serde(default)]
     pub revoked: bool,
 }
 
-/// Whether a failure is the server saying it has no such call.
-fn missing(failed: &Failed) -> bool {
-    matches!(failed.status, 404 | 501)
-}
-
-fn unreadable(error: &serde_json::Error) -> String {
-    log::warn!("An answer about downloads that can't be read: {error}");
-    "The server's answer can't be read. The server or this app may need an update.".to_owned()
+/// Seconds since 1970 of an RFC 3339 time such as `2030-01-01T00:00:00Z`, `...+02:00` or with a fraction of a second.
+pub fn epoch_secs(text: &str) -> Option<u64> {
+    let (date, time) = text.split_once(['T', 't', ' '])?;
+    let mut date = date.split('-');
+    let (year, month, day): (i64, i64, i64) =
+        (date.next()?.parse().ok()?, date.next()?.parse().ok()?, date.next()?.parse().ok()?);
+    let at = time.find(['Z', 'z', '+', '-']).unwrap_or(time.len());
+    let (clock, zone) = time.split_at(at);
+    let mut clock = clock.split(':');
+    let hours: i64 = clock.next()?.parse().ok()?;
+    let minutes: i64 = clock.next().unwrap_or("0").parse().ok()?;
+    let seconds: i64 = clock.next().unwrap_or("0").split('.').next()?.parse().ok()?;
+    let offset = match zone.as_bytes().first() {
+        Some(sign @ (b'+' | b'-')) => {
+            let (h, m) = zone[1..].split_once(':').unwrap_or((&zone[1..], "0"));
+            let shift = h.parse::<i64>().ok()? * 3600 + m.parse::<i64>().ok()? * 60;
+            if *sign == b'+' { shift } else { -shift }
+        }
+        _ => 0,
+    };
+    // Days from the civil date (the proleptic Gregorian calendar).
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_year = year - era * 400;
+    let of_month = (month + 9) % 12;
+    let of_day = (153 * of_month + 2) / 5 + day - 1;
+    let of_era = of_year * 365 + of_year / 4 - of_year / 100 + of_day;
+    let days = era * 146_097 + of_era - 719_468;
+    u64::try_from(days * 86_400 + hours * 3600 + minutes * 60 + seconds - offset).ok()
 }
 
 impl Api {
-    /// The sizes a title can be kept at. A server without the call offers the title as it is.
+    /// The sizes a title can be kept at.
     pub fn offer(&self, item: &str) -> Result<Offer, String> {
-        let path = format!("/api/v2/offline/items/{}", encode(item));
-        match self.exchange_raw(Request::get(path), Bytes::new()) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| unreadable(&error)),
-            Err(failed) if missing(&failed) => self.offer_as_it_is(item),
-            Err(failed) => Err(failed.words),
-        }
-    }
-
-    /// What can be said of a title with the generated calls only: its words, and the one size there is.
-    fn offer_as_it_is(&self, item: &str) -> Result<Offer, String> {
+        let sizes = self.call(async |client| client.get_offline_sizes(item).await)?;
         let found = self.call(async |client| client.get_item(item).await).ok();
         let kind = found.as_ref().map_or("", |found| found.kind.as_str());
         Ok(Offer {
@@ -120,42 +114,39 @@ impl Api {
                 .as_ref()
                 .and_then(|found| found.progress.as_ref())
                 .map_or(0, |progress| progress.position_ms),
-            options: vec![Choice { quality: "original".into(), label: "As it is".into(), bytes: None }],
-            expires_days: None,
+            options: sizes
+                .sizes
+                .into_iter()
+                .map(|size| Choice {
+                    quality: size.quality,
+                    label: size.label,
+                    bytes: u64::try_from(size.bytes).ok().filter(|bytes| *bytes > 0),
+                })
+                .collect(),
         })
     }
 
-    /// Where to fetch a title at a size from. The address works for a while, so it is asked for again at each resume.
-    pub fn source(&self, item: &str, quality: &str) -> Result<Source, String> {
-        let path = format!("/api/v2/offline/items/{}", encode(item));
-        let body = Bytes::from(serde_json::json!({"quality": quality}).to_string());
-        let request = Request::post(path).header("Content-Type", "application/json");
-        let mut source = match self.exchange_raw(request, body) {
-            Ok(bytes) => serde_json::from_slice::<Source>(&bytes).map_err(|error| unreadable(&error))?,
-            Err(failed) if missing(&failed) && quality == "original" => return self.source_as_it_is(item),
-            Err(failed) => return Err(failed.words),
-        };
-        source.url = self.same_server(&source.url)?;
-        Ok(source)
-    }
-
-    /// The file as it is, from the generated playback: only possible when the server doesn't have to convert it.
-    fn source_as_it_is(&self, item: &str) -> Result<Source, String> {
-        let body = Self::playing(false);
-        let playback = self.call(async |client| client.start_playback(item, &body).await)?;
-        if playback.method != PlaybackMethod::Direct {
-            let stop = playback.id.clone();
-            let _ = self.stop(&stop);
-            return Err("This title would have to be converted to be saved. The server can't do that yet.".into());
+    /// Asks for a copy at a size: where to fetch it from if it is ready, and how far it is if it isn't.
+    pub fn source(&self, item: &str, quality: &str) -> Result<Prepared, String> {
+        let body = KeepOffline { quality: quality.to_owned() };
+        let copy = self.call(async |client| client.keep_offline(item, &body).await)?;
+        match copy.state {
+            OfflineState::Ready => {
+                let url =
+                    copy.url.ok_or_else(|| "The server said the copy is ready, but not where it is.".to_owned())?;
+                Ok(Prepared::Ready(Source {
+                    url: self.same_server(&url)?,
+                    bytes: copy.bytes.and_then(|bytes| u64::try_from(bytes).ok()),
+                    expires_at: copy.licence_ends_at.as_deref().and_then(epoch_secs),
+                    auth: self.token().map(|token| format!("Bearer {}", token.expose())),
+                }))
+            }
+            OfflineState::Making | OfflineState::Queued | OfflineState::Unknown => Ok(Prepared::Making {
+                progress: copy.progress,
+                position: copy.position,
+                queued: copy.state != OfflineState::Making,
+            }),
         }
-        Ok(Source {
-            url: self.same_server(playback.url.expose())?,
-            bytes: None,
-            content_type: Some(playback.mime_type),
-            extension: None,
-            expires_at: None,
-            stop: Some(playback.id),
-        })
     }
 
     /// An address that is the signed-in server's, whole. A page of one server can't send the sign-in to another.
@@ -172,34 +163,23 @@ impl Api {
 
     /// Asks the server whether the copies still stand, and until when.
     pub fn renew(&self, items: &[String]) -> Result<Renewal, String> {
-        let request = Request::post("/api/v2/offline/renew").header("Content-Type", "application/json");
-        let body = Bytes::from(serde_json::json!({"items": items}).to_string());
-        match self.exchange_raw(request, body) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| unreadable(&error)),
-            // A server that doesn't set rules has nothing to renew.
-            Err(failed) if missing(&failed) => Ok(Renewal::default()),
-            Err(failed) => Err(failed.words),
-        }
+        let body = RenewOffline { items: items.to_vec() };
+        let answer = self.call(async |client| client.renew_offline(&body).await)?;
+        Ok(Renewal {
+            items: answer
+                .items
+                .into_iter()
+                .map(|one| {
+                    let expires_at = one.licence_ends_at.as_deref().and_then(epoch_secs);
+                    (one.item_id, Renewed { expires_at, revoked: one.revoked })
+                })
+                .collect(),
+        })
     }
 
-    /// Whether this profile may keep downloads: its limits do not turn the feature off. Not saying is yes.
+    /// Whether this profile may keep downloads: its limits do not turn the feature off.
     pub fn downloads_allowed(&self) -> Result<bool, String> {
-        match self.limits() {
-            Ok(limits) => Ok(!limits.off.is_some_and(|off| off.contains(&LimitFeature::Downloads))),
-            Err(failed) if missing(&failed) => Ok(true),
-            Err(failed) => Err(failed.words),
-        }
+        let limits = self.limits().map_err(|failed| failed.words)?;
+        Ok(!limits.off.is_some_and(|off| off.contains(&LimitFeature::Downloads)))
     }
-}
-
-/// A word safe to put in an address.
-fn encode(word: &str) -> String {
-    let mut out = String::with_capacity(word.len());
-    for byte in word.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(byte as char),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
 }

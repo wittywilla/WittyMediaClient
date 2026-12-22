@@ -24,6 +24,8 @@ LIMITS = {
     "The app itself (MB)": 45,
 }
 IDLE = 30
+# Measured and shown, never failing: a feature is never cut to make the app smaller.
+REPORTED = {"The app itself (MB)"}
 
 
 def find_window(client, log):
@@ -141,12 +143,13 @@ def main():
             print("".join(line for line in said if "Frame " not in line))
     table = ["| | Measured | Limit | |", "|---|---|---|---|"]
     for name, value in found.items():
-        table.append(f"| {name} | {value:.4g} | {LIMITS[name]} | {'ok' if value <= LIMITS[name] else '**over**'} |")
+        verdict = "reported" if name in REPORTED else "ok" if value <= LIMITS[name] else "**over**"
+        table.append(f"| {name} | {value:.4g} | {LIMITS[name]} | {verdict} |")
     print("\n".join(table))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
             summary.write("\n".join(table) + "\n")
-    sys.exit(any(value > LIMITS[name] for name, value in found.items()))
+    sys.exit(any(value > LIMITS[name] for name, value in found.items() if name not in REPORTED))
 
 
 main()

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -62,14 +62,14 @@ struct State {
     kept: account::Kept,
     /// Whether the recovery code has been used.
     recovery_used: AtomicBool,
-    /// Once set, arranging pages answers 501, as a server that can't yet does.
-    cannot_arrange: AtomicBool,
+    /// Once set, keeping an arrangement fails, as a busy server's does.
+    arranging_fails: AtomicBool,
     /// The look the menu and the pages are made for.
     look: Mutex<String>,
-    /// Once set, the menu answers 501, and pages have no frame, as a server that can't yet does.
-    no_menu: AtomicBool,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
+    /// A module's view Home ends with, as `<module>.<name>` in a `NativeView` section.
+    view_in_page: Mutex<Option<String>>,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
     dock_side: AtomicBool,
     /// Once set, the sign-in screen lists no profiles.
@@ -78,8 +78,10 @@ struct State {
     kids_pin: AtomicBool,
     /// Once set, the limits don't say the kids profile is kept on its device, though it is.
     limits_stale: AtomicBool,
-    /// Once set, the server has no calls for keeping titles on a device: they answer 501, as an older server does.
-    no_offline: AtomicBool,
+    /// 0: copies are ready when asked for; 1: the server is making them; 2: they wait in a line.
+    making: AtomicU8,
+    /// Films come with what a title can mark: scenes, parts to skip, what to filter, and where the credits begin.
+    marked: AtomicBool,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
@@ -379,6 +381,11 @@ impl Mock {
         self.state.dock.store(on, Ordering::Relaxed);
     }
 
+    /// Has Home end with a module's view in the page (a `NativeView` of library 1), or not.
+    pub fn view_in_page(&self, view: Option<&str>) {
+        *self.state.view_in_page.lock().unwrap() = view.map(str::to_owned);
+    }
+
     /// Has the look put the dock at the side, as a column at the end edge, or at the foot again. Say `send("me")` for apps
     /// to ask for the menu again.
     pub fn dock_at_side(&self, side: bool) {
@@ -435,14 +442,9 @@ impl Mock {
         self.state.send_with("queue", &version.to_string());
     }
 
-    /// Makes the menu answer 501, and pages come without a frame, or stop doing so.
-    pub fn no_menu(&self, none: bool) {
-        self.state.no_menu.store(none, Ordering::Relaxed);
-    }
-
-    /// Makes arranging pages answer 501, or stop doing so.
-    pub fn cannot_arrange(&self, cannot: bool) {
-        self.state.cannot_arrange.store(cannot, Ordering::Relaxed);
+    /// Makes keeping an arrangement fail, or stop failing.
+    pub fn arranging_fails(&self, fails: bool) {
+        self.state.arranging_fails.store(fails, Ordering::Relaxed);
     }
 
     /// How an account arranged a page, or `None` for everyone's with an empty name, when it has.
@@ -492,9 +494,17 @@ impl Mock {
         self.state.menu_downloads.store(on, Ordering::Relaxed);
     }
 
-    /// Makes the calls for keeping titles on a device answer 501, or stop doing so.
-    pub fn no_offline(&self, none: bool) {
-        self.state.no_offline.store(none, Ordering::Relaxed);
+    /// Makes a copy asked for to be "making" (1), "queued" (2) or ready at once (0). Say `send("offline")` for apps to
+    /// ask again, as the server does when it has made one.
+    pub fn making(&self, how: u8) {
+        self.state.making.store(how, Ordering::Relaxed);
+    }
+
+    /// Makes every film come with scenes, parts to skip (an intro to press, a recap that skips itself, credits to
+    /// press), stretches to filter (a mute and a skip), 3D, and a place for what plays next to be offered from. All of
+    /// it made up, in a film of twenty seconds.
+    pub fn marked(&self, on: bool) {
+        self.state.marked.store(on, Ordering::Relaxed);
     }
 
     /// Turns downloads off for every profile, or on again.
@@ -712,7 +722,7 @@ fn folder(path: &str) -> Result<Value, (u16, &'static str)> {
 
 /// How to play a title, as the server answers: a made-up item whose id starts with "song" is music with no picture in
 /// it, and what plays after it is the queue's next entry, or the next episode.
-fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Value {
+fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: &Value) -> Value {
     let made = queue::title(item);
     let (kind, has_video, runtime) =
         made.as_ref().map_or(("film", true, 20_000), |made| (made.playing(), made.has_video, made.runtime_ms));
@@ -729,7 +739,44 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str) -> Valu
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
     }
+    if state.marked.load(Ordering::Relaxed) && has_video {
+        marked(&mut answer, asked);
+    }
     answer
+}
+
+/// What a made-up title marks, in its twenty seconds, and how it answers what was asked of it.
+fn marked(answer: &mut Value, asked: &Value) {
+    answer["chapters"] = json!([
+        {"startMs": 0, "endMs": 6_000, "title": "Opening"},
+        {"startMs": 6_000, "endMs": 13_000, "title": "The long road"},
+        {"startMs": 13_000, "endMs": 20_000, "title": "Ending"}]);
+    answer["segments"] = json!([
+        {"kind": "intro", "action": "button", "source": "made-up", "startMs": 1_000, "endMs": 4_000},
+        {"kind": "recap", "action": "auto", "source": "made-up", "startMs": 9_000, "endMs": 12_000},
+        {"kind": "credits", "action": "button", "source": "made-up", "startMs": 15_000, "endMs": 20_000}]);
+    answer["filters"] = json!([
+        {"category": "language", "severity": 3, "startMs": 10_000, "endMs": 11_000, "action": "mute", "label": "Rude word"},
+        {"category": "fright", "severity": 2, "startMs": 16_000, "endMs": 17_000, "action": "skip", "label": "Jump scare"}]);
+    answer["stereo3d"] = json!("sbs");
+    answer["aspectRatio"] = json!("2.39:1");
+    answer["method"] = json!("transcode");
+    answer["reasons"] = json!([{"code": "container", "detail": "This device can't play the file's wrapper"}]);
+    answer["route"] = json!("made-up route");
+    // What plays next may be offered from where the credits begin.
+    if answer.get("next").is_some() {
+        answer["next"]["showAtMs"] = json!(15_000);
+    }
+    // Asking for a size, or for one eye of the 3D picture, is answered in the way it was asked.
+    if let Some(quality) = asked.get("quality").and_then(Value::as_str) {
+        answer["route"] = json!(format!("made-up route at {quality}"));
+    }
+    if asked.get("flatten3d").and_then(Value::as_bool) == Some(true) {
+        answer["stereo3d"] = Value::Null;
+    }
+    if let Some(at) = asked.get("positionMs").and_then(Value::as_i64) {
+        answer["positionMs"] = json!(at);
+    }
 }
 
 fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
@@ -858,9 +905,6 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
-            if state.no_menu.load(Ordering::Relaxed) {
-                return refuse(request, 501, "The menu isn't built yet.");
-            }
             let look = state.look.lock().unwrap().clone();
             match menu(asked["formFactor"].as_str().unwrap_or("desktop"), &look) {
                 Some(menu)
@@ -909,11 +953,16 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             // A page is drawn in the frame when it says which look it was made for.
             let framed = |mut page: Value| {
                 let look = state.look.lock().unwrap().clone();
-                if !state.no_menu.load(Ordering::Relaxed) {
-                    page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
-                    if state.dock_side.load(Ordering::Relaxed) {
-                        dock_to_side(&mut page["layout"]["shell"]);
-                    }
+                page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
+                if state.dock_side.load(Ordering::Relaxed) {
+                    dock_to_side(&mut page["layout"]["shell"]);
+                }
+                if screen == "home"
+                    && let Some(view) = state.view_in_page.lock().unwrap().clone()
+                    && let Some(children) = page["root"]["children"].as_array_mut()
+                {
+                    children.push(json!({"type": "NativeView", "id": "own-view",
+                        "props": {"view": view, "library": "1"}}));
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {
@@ -958,8 +1007,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 "for=everyone" => true,
                 _ => return refuse(request, 422, "Say for=me or for=everyone."),
             };
-            if state.cannot_arrange.load(Ordering::Relaxed) {
-                return refuse(request, 501, "Arranging pages isn't built yet.");
+            if state.arranging_fails.load(Ordering::Relaxed) {
+                return refuse(request, 503, "The server is busy. Try again in a moment.");
             }
             if for_everyone && !account(me).is_some_and(|(_, admin)| admin) {
                 return refuse(request, 403, "Only an administrator can arrange a page for everyone.");
@@ -1122,7 +1171,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             // Going to another entry answers with the way to play it, as playing any title does.
             if let Some(item) = answer.body.as_object_mut().and_then(|body| body.remove("play")) {
-                answer.body["playback"] = playback(state, (session, me), item.as_str().unwrap_or_default());
+                answer.body["playback"] =
+                    playback(state, (session, me), item.as_str().unwrap_or_default(), &Value::Null);
             }
             say(request, answer.status, &answer.body)
         }
@@ -1145,7 +1195,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/playback") => {
             let item = &path["/api/v2/items/".len()..path.len() - "/playback".len()];
-            say(request, 200, &playback(state, (token.unwrap_or(TOKEN), me), item))
+            let asked = body(&mut request, state);
+            say(request, 200, &playback(state, (token.unwrap_or(TOKEN), me), item, &asked))
         }
         _ if path.starts_with("/api/v2/items/") && path.ends_with("/progress") => {
             // What a device says it got to, kept for tests to look at.
@@ -1240,13 +1291,10 @@ fn send_film(request: Request, film: &[u8], throttle_ms: u64) {
     let _ = request.respond(response);
 }
 
-/// The calls for keeping titles on a device, and what a profile may do.
+/// The calls for keeping titles on a device, and what a profile may do: `getOfflineSizes`, `keepOffline`,
+/// `getOfflineFile` and `renewOffline`.
 fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State) {
-    let off = state.downloads_off.load(Ordering::Relaxed);
-    if state.no_offline.load(Ordering::Relaxed) {
-        return refuse(request, 501, "Keeping titles on a device isn't built yet.");
-    }
-    if off {
+    if state.downloads_off.load(Ordering::Relaxed) {
         let problem = json!({"title": "Downloads are off", "status": 403, "code": "feature-off",
             "detail": "Downloads are turned off for this profile."});
         return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
@@ -1254,51 +1302,80 @@ fn offline(mut request: Request, path: &str, film: Option<&[u8]>, state: &State)
     let length = film.map_or(0, <[u8]>::len) as u64;
     let secs = state.licence_secs.load(Ordering::Relaxed);
     let ends = (secs > 0).then(|| {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs()) + secs
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs());
+        rfc3339(now + secs)
     });
     if path == "/api/v2/offline/renew" {
         let asked = body(&mut request, state);
         let taken = state.taken_back.lock().unwrap().clone();
-        let items: serde_json::Map<String, Value> = asked["items"]
+        let items: Vec<Value> = asked["items"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
-            .map(|id| (id.to_owned(), json!({"expiresAt": ends, "revoked": taken.iter().any(|taken| taken == id)})))
+            .map(|id| {
+                let revoked = taken.iter().any(|taken| taken == id);
+                json!({"itemId": id, "licenceEndsAt": if revoked { None } else { ends.clone() }, "revoked": revoked})
+            })
             .collect();
         return say(request, 200, &json!({"items": items}));
     }
-    let Some(id) = path.strip_prefix("/api/v2/offline/items/") else {
+    let Some(rest) = path.strip_prefix("/api/v2/offline/items/") else {
         return refuse(request, 404, "Not found.");
     };
-    let song = id.starts_with("song");
+    // A copy's own file: `{item}/copies/{quality}`.
+    if let Some((_, quality)) = rest.split_once("/copies/") {
+        let Some(film) = film else { return refuse(request, 404, "There's no film on this test server.") };
+        let film = if quality == "low" { &film[..film.len() / 2] } else { film };
+        let range = request.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.to_string());
+        state.ranges.lock().unwrap().push(range.unwrap_or_default());
+        return send_film(request, film, state.throttle_ms.load(Ordering::Relaxed));
+    }
+    let id = rest;
     match *request.method() {
         Method::Get => {
-            let name = if song { "Song 1".to_owned() } else { title(id).unwrap_or_else(|| "Film".to_owned()) };
-            let size =
-                |label: &str, quality: &str, bytes: u64| json!({"quality": quality, "label": label, "bytes": bytes});
+            let size = |label: &str, quality: &str, bytes: u64| json!({"quality": quality, "label": label, "bytes": bytes, "ready": true});
             say(
                 request,
                 200,
-                &json!({"title": name, "kind": if song { "music" } else { "film" }, "runtimeMs": 20_000,
-                    "hasVideo": !song, "positionMs": 5_000, "expiresDays": (secs > 0).then(|| secs.div_ceil(86_400)),
-                    "options": [size("Original", "original", length), size("Smaller", "low", length / 2)]}),
+                &json!({"sizes": [size("Original", "original", length), size("Smaller", "low", length / 2)]}),
             );
         }
         Method::Post => {
             let asked = body(&mut request, state);
-            let low = asked["quality"] == "low";
-            let bytes = if low { length / 2 } else { length };
-            let q = if low { "&q=low" } else { "" };
-            say(
-                request,
-                200,
-                &json!({"url": format!("/api/media/film.mp4?st={STREAM}{q}"), "bytes": bytes, "contentType": "video/mp4",
-                    "extension": "mp4", "expiresAt": ends}),
-            );
+            let quality = asked["quality"].as_str().unwrap_or("original").to_owned();
+            match state.making.load(Ordering::Relaxed) {
+                1 => say(request, 200, &json!({"state": "making", "progress": 0.4})),
+                2 => say(request, 200, &json!({"state": "queued", "position": 2})),
+                _ => {
+                    let bytes = if quality == "low" { length / 2 } else { length };
+                    say(
+                        request,
+                        200,
+                        &json!({"state": "ready", "url": format!("/api/v2/offline/items/{id}/copies/{quality}"),
+                            "bytes": bytes, "licenceEndsAt": ends}),
+                    );
+                }
+            }
         }
         _ => refuse(request, 405, "Not that."),
     }
+}
+
+/// `2030-01-01T00:00:00Z` for seconds since 1970.
+fn rfc3339(secs: u64) -> String {
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // The civil date from the day number.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z - era * 146_097;
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_part = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month_part + 2) / 5 + 1;
+    let month = if month_part < 10 { month_part + 3 } else { month_part - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
 /// A picture unlike the next one: two colours made from the address, in stripes.

@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::{RawWindowHandle, Viewport, Waker};
 use witty_webview::{
-    Backend, Bounds, Device, Display, Effect, Event, Open, Params, Person, Problem, Reply, Tokens, Wants, WebHost,
+    Backend, Bounds, Device, Display, Effect, Event, Host, Open, Params, Person, Problem, Reply, Tokens, Wants, WebHost,
 };
 
 use crate::api::{Api, Operation, ReaderOpen, ViewInfo};
@@ -183,7 +183,7 @@ struct Fetched {
 
 /// The views of the app.
 pub struct Views {
-    host: WebHost,
+    host: Box<dyn Host>,
     live: HashMap<String, Live>,
     arrived: Receiver<Fetched>,
     tell: Sender<Fetched>,
@@ -219,12 +219,17 @@ impl Views {
         let (tell, arrived) = channel();
         let wake = waker.clone();
         Self {
-            host: WebHost::new(Arc::new(move || wake.wake())),
+            host: Box::new(WebHost::new(Arc::new(move || wake.wake()))),
             live: HashMap::new(),
             arrived,
             tell,
             waker: waker.clone(),
         }
+    }
+
+    /// Something else shows the views: a test's stand-in.
+    pub fn set_host(&mut self, host: Box<dyn Host>) {
+        self.host = host;
     }
 
     /// The app's window is there.

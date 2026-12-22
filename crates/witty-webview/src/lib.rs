@@ -33,10 +33,97 @@ pub use native::WebHost;
 #[cfg(target_os = "tvos")]
 pub use none::WebHost;
 
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+
 pub use raw_window_handle::RawWindowHandle;
 pub use runtime::{Backend, Display, Event, Open, Waker};
 pub use session::{Control, Device, Effect, Params, Person, Reply, Theme, Tokens, Wants, is_binary_type};
 pub use wire::Problem;
+
+/// What the app asks of whatever shows views. [`WebHost`] is the one that does; a test stands in for it, so that
+/// opening, placing and closing views can be checked where there is no window.
+pub trait Host {
+    fn attach(&mut self, window: RawWindowHandle);
+    fn available(&self) -> bool;
+    fn open(&mut self, key: &str, open: Open, backend: Arc<dyn Backend>) -> Result<(), String>;
+    fn open_page(
+        &mut self,
+        key: &str,
+        server: &str,
+        path: &str,
+        bearer: &str,
+        background: (u8, u8, u8, u8),
+        save_to: Option<PathBuf>,
+    ) -> Result<(), String>;
+    fn place(&mut self, key: &str, at: Option<Bounds>);
+    fn focus(&mut self, key: &str, into: bool);
+    fn pump(&mut self, now: Instant) -> Vec<(String, Event)>;
+    fn due(&self, now: Instant) -> Option<Instant>;
+    fn ask_back(&mut self, key: &str, now: Instant);
+    fn restyle(&mut self, theme: &Theme);
+    fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>);
+    fn close(&mut self, key: &str);
+}
+
+impl Host for WebHost {
+    fn attach(&mut self, window: RawWindowHandle) {
+        WebHost::attach(self, window);
+    }
+
+    fn available(&self) -> bool {
+        WebHost::available(self)
+    }
+
+    fn open(&mut self, key: &str, open: Open, backend: Arc<dyn Backend>) -> Result<(), String> {
+        WebHost::open(self, key, open, backend)
+    }
+
+    fn open_page(
+        &mut self,
+        key: &str,
+        server: &str,
+        path: &str,
+        bearer: &str,
+        background: (u8, u8, u8, u8),
+        save_to: Option<PathBuf>,
+    ) -> Result<(), String> {
+        WebHost::open_page(self, key, server, path, bearer, background, save_to)
+    }
+
+    fn place(&mut self, key: &str, at: Option<Bounds>) {
+        WebHost::place(self, key, at);
+    }
+
+    fn focus(&mut self, key: &str, into: bool) {
+        WebHost::focus(self, key, into);
+    }
+
+    fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {
+        WebHost::pump(self, now)
+    }
+
+    fn due(&self, now: Instant) -> Option<Instant> {
+        WebHost::due(self, now)
+    }
+
+    fn ask_back(&mut self, key: &str, now: Instant) {
+        WebHost::ask_back(self, key, now);
+    }
+
+    fn restyle(&mut self, theme: &Theme) {
+        WebHost::restyle(self, theme);
+    }
+
+    fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>) {
+        WebHost::answer(self, key, id, answer);
+    }
+
+    fn close(&mut self, key: &str) {
+        WebHost::close(self, key);
+    }
+}
 
 /// Where a view goes in the window: points from its top left corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
