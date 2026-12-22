@@ -477,10 +477,15 @@ impl Shell {
         is_field(self.scene.as_ref()?.node(id)?).then_some(id)
     }
 
+    /// The field that takes these words: the one that has focus, or the one the app names.
+    fn takes(&self, words: &str) -> Option<NodeId> {
+        self.field().or_else(|| self.app.types_into(self.focused, words))
+    }
+
     fn typed(&mut self, words: &str, event_loop: &dyn ActiveEventLoop) {
         for part in words.split_inclusive(['\n', '\r']) {
             let line = part.trim_end_matches(['\n', '\r']);
-            if let (Some(field), false) = (self.field(), line.is_empty() || line.chars().any(char::is_control)) {
+            if let (Some(field), false) = (self.takes(line), line.is_empty() || line.chars().any(char::is_control)) {
                 self.wants_keyboard = true;
                 self.tell(Event::Type(field, line.to_owned()), event_loop);
             }
@@ -509,7 +514,7 @@ impl Shell {
         }
         let Key::Named(named) = key else {
             match typed {
-                Some(words) if self.field().is_some() => self.typed(words, event_loop),
+                Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
                 Some(" ") if !own => self.confirm(event_loop),
                 Some("c" | "C") if !own && !self.modifiers.alt_key() => {
                     self.tell(Event::Customise, event_loop);
@@ -539,8 +544,8 @@ impl Shell {
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
             }
-            NamedKey::Backspace if self.field().is_some() => {
-                if let Some(field) = self.field() {
+            NamedKey::Backspace if self.takes("").is_some() => {
+                if let Some(field) = self.takes("") {
                     self.tell(Event::Erase(field), event_loop);
                 }
             }
