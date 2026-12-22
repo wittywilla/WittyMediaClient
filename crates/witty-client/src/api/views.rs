@@ -64,8 +64,6 @@ pub struct Operation {
     /// With its parameters in braces, such as `/rooms/{id}`.
     pub path: String,
     #[serde(default)]
-    pub bytes_body: bool,
-    #[serde(default)]
     pub socket: bool,
 }
 

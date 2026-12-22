@@ -31,13 +31,13 @@ impl Client {
     fn ask_photo(&mut self, item: &str, scope: Scope) {
         let Some(api) = self.api.clone() else { return };
         let item = item.to_owned();
-        self.work.start(move || Done::Photo(item.clone(), api.photo(&item, scope)));
+        self.work.start(move || Done::Photo(item.clone(), api.photo(&item, scope).map(Box::new)));
     }
 
     /// The server said what a photo is, and what is beside it.
-    pub(super) fn photo_arrived(&mut self, item: &str, result: Result<Shown, String>) {
+    pub(super) fn photo_arrived(&mut self, item: &str, result: Result<Box<Shown>, String>) {
         if let Screen::Photo(photo) = &mut self.screen {
-            photo.arrived(item, result, Instant::now());
+            photo.arrived(item, result.map(|shown| *shown), Instant::now());
         }
     }
 

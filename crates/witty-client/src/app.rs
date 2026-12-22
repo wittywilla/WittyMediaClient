@@ -152,7 +152,7 @@ enum Done {
     /// What a title can be kept as, asked for by its number.
     Offer(String, Result<Offer, String>),
     /// A photo, and the two beside it.
-    Photo(String, Result<crate::photo::Shown, String>),
+    Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
     Saved,

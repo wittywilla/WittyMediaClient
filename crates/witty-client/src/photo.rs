@@ -341,7 +341,7 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
         order += 1;
         let measured = text.measure(words, &TextStyle::new(size, WHITE).bold(), 10_000.0).width;
         let rect = Rect::new(x, insets.top + size * 0.6, measured + size * 2.0, height_of);
-        pill(&mut scene, &format!("photo/{key}"), words, rect, order, *action, size);
+        pill(&mut scene, &format!("photo/{key}"), words, rect, order, action, size);
         x += rect.w + size * 0.5;
     }
     if !title.is_empty() {

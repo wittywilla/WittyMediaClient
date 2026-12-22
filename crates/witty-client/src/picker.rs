@@ -10,14 +10,17 @@ pub type Picked = Option<(&'static str, Vec<u8>)>;
 pub type Done = Box<dyn FnOnce(Picked) + Send>;
 
 /// The most a picture may be, so that a wrong pick can't fill the server.
+#[cfg(any(not(target_os = "tvos"), test))]
 pub const LARGEST: usize = 8 * 1024 * 1024;
 
 /// The types the server takes, by the name of the type.
-pub fn kind_of_type(mime: &str) -> Option<&'static str> {
+#[cfg(any(target_os = "android", test))]
+fn kind_of_type(mime: &str) -> Option<&'static str> {
     ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"].into_iter().find(|kind| *kind == mime)
 }
 
 /// The picture, if it is of a type the server takes and not too big.
+#[cfg(any(not(target_os = "tvos"), test))]
 pub fn usable(kind: Option<&'static str>, data: Vec<u8>) -> Picked {
     if data.len() > LARGEST {
         log::warn!("A chosen picture is too big.");
