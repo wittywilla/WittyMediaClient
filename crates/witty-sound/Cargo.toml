@@ -1,0 +1,25 @@
+[package]
+name = "witty-sound"
+description = "How music, books and podcasts sound: one title into the next, levels, the equalizer, karaoke's parts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+biquad = "0.6"
+ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "software-resampling", "filter"] }
+freeverb = "0.1"
+log.workspace = true
+url = "2"
+witty-player.workspace = true
+wmp-media.workspace = true
+
+# As in wmp-media: FFmpeg is linked into the app where an app can't carry its own shared libraries.
+[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+ffmpeg-next = { version = "9.1", default-features = false, features = ["static"] }
+
+[lints]
+workspace = true
