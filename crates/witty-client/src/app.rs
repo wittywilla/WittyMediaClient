@@ -1386,6 +1386,13 @@ impl Client {
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });
+            // An album's page also lists its booklet and extras.
+            let result = result.map(|mut document| {
+                if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
+                    api.add_album_extras(item, &mut document);
+                }
+                document
+            });
             Done::Page { id, started, result: result.map(Box::new), kept: from_here }
         });
     }
