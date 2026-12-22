@@ -27,6 +27,7 @@ pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
+pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
 pub mod search;
@@ -3529,6 +3530,8 @@ pub struct Bar<'a> {
     pub picture: Option<&'a str>,
     /// Whether it has buttons for the volume, where there is room.
     pub volume: bool,
+    /// How far it is, from 0 to 1, for the line along its top.
+    pub done: Option<f32>,
 }
 
 /// How much of the foot of the window the bar takes, with its margin.
@@ -3540,6 +3543,9 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
 /// reached.
 pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>, lift: f32) -> Vec<NodeId> {
+    if let BarKind::Now { paused, steps } = bar.kind {
+        return music::bar(scene, viewport, theme, bar, (paused, steps), lift);
+    }
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
