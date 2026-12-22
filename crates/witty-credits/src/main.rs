@@ -54,12 +54,17 @@ fn about(root: &Path, target: &str, source: &mut Source) -> Result<(), String> {
     std::fs::create_dir_all(&folder).map_err(|why| why.to_string())?;
     let path = folder.join(format!("about-{target}.toml"));
     std::fs::write(&path, format!("targets = [\"{target}\"]\n{config}")).map_err(|why| why.to_string())?;
-    let out = run(Command::new("cargo")
+    // Into a file, as cargo-about refuses to write to a redirected output under PowerShell.
+    let made = folder.join(format!("about-{target}.json"));
+    run(Command::new("cargo")
         .current_dir(root)
         .args(["about", "generate", "--format", "json", "--fail", "--locked", "--config"])
         .arg(&path)
+        .arg("--output-file")
+        .arg(&made)
         .arg("--manifest-path")
         .arg(manifest(root)))?;
+    let out = std::fs::read(&made).map_err(|why| format!("{}: {why}", made.display()))?;
     let _ = std::fs::remove_dir_all(&folder);
     let found: Value = serde_json::from_slice(&out).map_err(|why| format!("cargo about said something else: {why}"))?;
     let licenses = found["licenses"].as_array().ok_or("cargo about gave no licenses")?;
