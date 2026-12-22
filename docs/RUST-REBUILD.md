@@ -553,6 +553,21 @@ Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Ever
   are other ones on each system. A guide's narrow, mono and serif letters are WittyScreens' own. A preview is set in the
   typefaces that are worn, not in those of the theme it shows; and the app starts in its own until the server has answered.
 
+### Search
+
+Search is a screen of the app's own, the same on every device: the server's `search` page isn't asked for. It opens from the menu's Search entry, any `/search` address (`/search?q=tin%20moon` searches at once) and a controller's Search button.
+
+- **A place in the trail.** It is an `Entry` like a page, with no page of the server's. Its words, results and scrolling are kept by the entry's number (`app/searching.rs`), so opening a title and coming back finds it as it was left, without asking again. It covers the menu, as Settings does, and has a Back button of its own.
+- **Three files.** `search.rs` is the model, with no drawing and no asking: when words are searched for, which answer counts, the groups and what is said. `screens/search.rs` draws it and says where the arrows go. `app/searching.rs` asks on the worker and puts answers back.
+- **As you type.** `searchItems` is asked 300 ms after the last key, or at once on Return. Every change of the words has a new number; an answer to another number is ignored, and a job whose number is old when its turn comes isn't sent. What was found stays on the screen until the next answer. A hundred titles come at a time, and "More results" fetches the rest.
+- **Groups.** An item says it is a track, not whether it is a song or an audiobook, so the group comes from the kind of library it is in (`listLibraries`, asked once and again when a title is in a library not seen before), then from its own kind. An extra is always a video. Discs are Films, and anime is Shows.
+- **Recent searches** show while nothing is typed. A search is kept when a title is opened from it, not with every pause in typing.
+- **What there is to type with.** On a television, or once a controller's own button is pressed, a keyboard is drawn on the screen, beside the results where the window is wide and over them where it isn't. Typing on a real keyboard goes straight in from anywhere on the screen, and puts that keyboard away; a button brings it back. For this the shell asks `App::types_into` where typing goes when no field has focus; Space still presses a title that has focus.
+- **Focus** goes by where things are, not by the reading order, as the keyboard and the results are grids side by side.
+- **Spoken:** the field's value, each on-screen key's result, the number of results (`Ask::announce`), headings, and each title's place in its list. A failure is an alert.
+- **From the right.** The screen is laid out from the left and turned round. The app has no language yet that is read from the right, so this is only tested on the drawing.
+- **Not tried:** a real server, a real television, phone or controller, the system's keyboard over the field, and any screen reader. The field has no cursor to move: typing goes at its end, as in the app's other fields.
+
 ### Downloads and offline
 
 **What today's apps had.** Nothing offline. Their "downloads" were the server's web pages handing a file to the system's
