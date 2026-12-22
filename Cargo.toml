@@ -20,6 +20,7 @@ witty-player = { path = "crates/witty-player" }
 witty-mock-server = { path = "crates/witty-mock-server" }
 witty-visualizer = { path = "crates/witty-visualizer" }
 witty-credits = { path = "crates/witty-credits" }
+witty-webview = { path = "crates/witty-webview" }
 
 # From the other repositories, at one commit each.
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }

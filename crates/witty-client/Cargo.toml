@@ -27,6 +27,7 @@ witty-player.workspace = true
 witty-visualizer.workspace = true
 witty-shell.workspace = true
 witty-credits.workspace = true
+witty-webview.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -49,8 +50,18 @@ keyring = "4"
 
 # keyring's own store for an iPhone, which keyring itself doesn't reach.
 [target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-photos-ui = "0.3"
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
 keyring-core = "1.1"
 apple-native-keyring-store = { version = "1", features = ["protected"] }
+
+# A page of the server that is a game or a player opens in the person's own browser from a button.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+open = "5"
+rfd = "0.18"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -60,7 +71,9 @@ libc = "0.2"
 crash-handler = "0.8"
 minidumper = "0.11"
 
+# The system's photo picker, for a picture a module's view asks for.
 [target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22", default-features = false }
 tracing-android = "0.2"
 
 [build-dependencies]

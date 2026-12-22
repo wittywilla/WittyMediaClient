@@ -5,7 +5,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use witty_player::Player;
+use witty_player::{Player, State};
+use witty_shell::Waker;
 
 /// Makes a player, for what is heard beside the main one.
 pub type Maker = Box<dyn Fn() -> Result<Box<dyn Player>, String>>;
@@ -32,15 +33,26 @@ fn made(maker: Option<&Maker>, muted: bool) -> Option<Box<dyn Player>> {
 
 impl Sounds {
     /// Another song, or none.
-    pub fn music(&mut self, url: Option<&str>, maker: Option<&Maker>, muted: bool) {
+    pub fn music(&mut self, url: Option<&str>, maker: Option<&Maker>, muted: bool, waker: &Waker) {
         if let Some(mut old) = self.music.take() {
             old.stop();
         }
         let Some(url) = url else { return };
         let Some(mut player) = made(maker, muted) else { return };
+        // It says when it ends, so nobody has to look.
+        let waker = waker.clone();
+        player.wake_with(Box::new(move || waker.wake()));
         match player.open(url, 0.0) {
             Ok(()) => self.music = Some(player),
             Err(error) => log::warn!("The disc's song doesn't play: {error}"),
+        }
+    }
+
+    /// A song the disc repeats goes on from its start when it's over.
+    pub fn starts_over(&mut self, repeats: bool) {
+        if let Some(player) = self.music.as_mut().filter(|player| repeats && player.status().state == State::Ended) {
+            player.seek(0.0);
+            player.play();
         }
     }
 

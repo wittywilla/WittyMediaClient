@@ -2,7 +2,8 @@
 
 use super::wire::Start;
 
-const PREFIX: &str = "/play/disc/";
+/// Where the pages of discs are.
+pub const PREFIX: &str = "/play/disc/";
 const MENUS: [&str; 6] = ["root", "title", "audio", "subpicture", "angle", "chapter"];
 
 /// A track asked for by the disc's own number, or by language.

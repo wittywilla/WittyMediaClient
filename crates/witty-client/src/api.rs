@@ -19,13 +19,17 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::Personal;
 
+pub use views::{Operation, ReaderOpen, ViewInfo};
+
 use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
 mod connect;
 mod ops;
+mod photos;
 mod queue;
+mod views;
 
 pub use connect::{Answered, Logo, Redeemed};
 
@@ -97,6 +101,8 @@ pub struct Window {
     pub form: FormFactor,
     pub size: (f32, f32),
     pub scale: f32,
+    /// Whether the window can show a module's own view in a web view.
+    pub views: bool,
 }
 
 impl Api {
@@ -147,6 +153,11 @@ impl Api {
 
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    /// The account's id, once it's known.
+    pub fn account(&self) -> Option<&str> {
+        self.account.as_deref()
     }
 
     pub fn token(&self) -> Option<&Secret> {
@@ -345,7 +356,11 @@ impl Api {
             scale_percent: (window.scale * 100.0).round() as i32,
             locale: "en-GB".into(),
             // The visualizer is drawn with the GPU, or as plain bars without one, so every window can show it.
-            capabilities: Some(vec!["visualizer".into()]),
+            capabilities: Some(if window.views {
+                vec!["visualizer".into(), "moduleViews".into()]
+            } else {
+                vec!["visualizer".into()]
+            }),
             native_views: None,
             params,
         }
@@ -428,11 +443,20 @@ impl Api {
             request = request.header("Content-Type", "application/json");
         }
         let body = body.map(|body| Bytes::from(body.to_string())).unwrap_or_default();
-        self.exchange_by(Some(limit), request, body)
+        self.exchange_by(Some(limit), request, body).map(|(bytes, _)| bytes)
     }
 
     /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
     pub(crate) fn exchange_raw(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
+        self.exchange_by(None, request, body).map(|(bytes, _)| bytes)
+    }
+
+    /// [`Api::exchange_raw`], with the type of what came back (empty when the server named none).
+    pub(crate) fn exchange_typed(
+        &self,
+        request: ureq::http::request::Builder,
+        body: Bytes,
+    ) -> Result<(Bytes, String), Failed> {
         self.exchange_by(None, request, body)
     }
 
@@ -441,8 +465,8 @@ impl Api {
         limit: Option<Duration>,
         mut request: ureq::http::request::Builder,
         body: Bytes,
-    ) -> Result<Bytes, Failed> {
-        request = request.header("Accept", "application/json");
+    ) -> Result<(Bytes, String), Failed> {
+        request = request.header("Accept", "application/json, */*;q=0.1");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
@@ -463,7 +487,13 @@ impl Api {
             failed
         })?;
         if answer.status().is_success() {
-            return Ok(answer.into_body());
+            let kind = answer
+                .headers()
+                .get("content-type")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            return Ok((answer.into_body(), kind));
         }
         match serde_json::from_slice::<Problem>(answer.body()) {
             Ok(problem) => Err(self.failed(Error::Problem(Box::new(problem)))),

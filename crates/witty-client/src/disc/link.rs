@@ -14,6 +14,8 @@ use crate::api::{Api, Failed, OUT_OF_TIME, encode};
 pub const OPENING: Duration = Duration::from_secs(60);
 /// The module holds a poll of a disc's programs until something changes, for less than this.
 const POLLING: Duration = Duration::from_secs(45);
+/// The module's code for a session that has ended.
+const ENDED: &str = "DISC410";
 const USUAL: Duration = Duration::from_secs(30);
 
 pub const WRONG: &str = "This isn't a disc that can be played.";
@@ -121,8 +123,14 @@ impl Link {
         self.get(&format!("{}/subs?ttn={ttn}&stream={stream}&from={from}&to={to}", self.at(sid)), USUAL)
     }
 
-    pub fn poll(&self, sid: &str, since: i64) -> Result<Poll, String> {
-        self.get(&format!("{}/bdj?since={since}", self.at(sid)), POLLING)
+    /// `Err(Some(..))`: the session is over on the server, in the module's words, so asking again is no use.
+    pub fn poll(&self, sid: &str, since: i64) -> Result<Poll, Option<String>> {
+        let path = format!("{}/bdj?since={since}", self.at(sid));
+        let answer = self.api.within(POLLING, "GET", &path, None).map_err(|failed| {
+            log::warn!("No word of the disc's programs: {}", failed.words);
+            (failed.code == ENDED).then_some(failed.words)
+        })?;
+        serde_json::from_slice(&answer).map_err(|error| Some(unreadable(error)))
     }
 
     /// A picture of the menu, at the size it is seen: `overlay`, `highlight` or `effect`.

@@ -21,6 +21,10 @@ pub enum Heard {
     SignedOut,
     /// Another screen of this sign-in changed the play queue, and the version it made.
     Queue(Option<i64>),
+    /// A module was installed, removed, updated, or turned on or off.
+    Module(String),
+    /// A module's settings changed.
+    ModuleSettings(String),
     /// A copy kept for offline was made or changed: the downloads waiting for it ask again.
     Offline,
 }
@@ -88,6 +92,8 @@ fn meaning(data: &str) -> Option<Heard> {
         EventKind::Resync | EventKind::Libraries | EventKind::Me | EventKind::Server => Some(Heard::Changed),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),
         EventKind::Offline => Some(Heard::Offline),
+        EventKind::Module => event.id.map(Heard::Module),
+        EventKind::ModuleSettings => event.id.map(Heard::ModuleSettings),
         kind => {
             log::debug!("Nothing yet for the {} event", kind.as_str());
             None
@@ -139,6 +145,13 @@ fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_modules_events_name_the_module() {
+        let heard = |kind: &str| meaning(&format!(r#"{{"kind":"{kind}","id":"madeup"}}"#));
+        assert_eq!(heard("module"), Some(Heard::Module("madeup".into())));
+        assert_eq!(heard("moduleSettings"), Some(Heard::ModuleSettings("madeup".into())));
+    }
 
     #[test]
     fn lines_make_events() {

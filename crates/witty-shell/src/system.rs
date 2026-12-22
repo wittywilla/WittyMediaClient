@@ -180,11 +180,11 @@ mod platform {
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         // On an iPad the sheet is a popover, which needs somewhere to come from.
-        if let Some(popover) = sheet.popoverPresentationController() {
-            if let Some(view) = root.view() {
-                popover.setSourceView(Some(&view));
-                popover.setSourceRect(view.bounds());
-            }
+        if let Some(popover) = sheet.popoverPresentationController()
+            && let Some(view) = root.view()
+        {
+            popover.setSourceView(Some(&view));
+            popover.setSourceRect(view.bounds());
         }
         root.presentViewController_animated_completion(&sheet, true, None);
         Ok(())

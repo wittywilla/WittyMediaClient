@@ -28,6 +28,14 @@ pub struct Kept {
     closed: AtomicUsize,
     polls: Mutex<VecDeque<Value>>,
     subtitles: Mutex<Value>,
+    /// Every title is a disc that a module plays at this route.
+    route: Mutex<Option<String>>,
+}
+
+impl Kept {
+    pub fn route(&self) -> Option<String> {
+        self.route.lock().unwrap().clone()
+    }
 }
 
 /// What an action is called among the answers.
@@ -117,6 +125,9 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
             let until = Instant::now() + HELD;
             loop {
                 if let Some(poll) = kept.polls.lock().unwrap().pop_front() {
+                    if let Some(words) = poll["over"].as_str() {
+                        return problem(request, 404, "DISC410", words);
+                    }
                     return say(request, 200, &poll);
                 }
                 if Instant::now() >= until {
@@ -136,6 +147,11 @@ impl Mock {
         self.state.disc.answers.lock().unwrap().insert(to.to_owned(), answer);
     }
 
+    /// Every title is a disc from now on: playing it is answered with this route instead of a film.
+    pub fn titles_are_discs_at(&self, route: &str) {
+        *self.state.disc.route.lock().unwrap() = Some(route.to_owned());
+    }
+
     /// The module refuses to open the disc, in these words.
     pub fn disc_refuses(&self, status: u16, code: &str, words: &str) {
         *self.state.disc.refusal.lock().unwrap() = Some((status, code.to_owned(), words.to_owned()));
@@ -144,6 +160,11 @@ impl Mock {
     /// The disc's own programs did something.
     pub fn disc_did(&self, poll: Value) {
         self.state.disc.polls.lock().unwrap().push_back(poll);
+    }
+
+    /// The session ended on the server, which it says in these words when it's asked about the disc's programs.
+    pub fn disc_is_over(&self, words: &str) {
+        self.disc_did(json!({"over": words}));
     }
 
     /// The subtitles of every stretch of every film on the disc.

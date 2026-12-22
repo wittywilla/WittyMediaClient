@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 mod account;
 mod connect;
 mod disc;
+pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
@@ -74,6 +75,8 @@ struct State {
     look: Mutex<String>,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
+    /// A module's view that is all of Home, as `<module>.<name>` in a `NativeView` section.
+    view_in_page: Mutex<Option<String>>,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
     dock_side: AtomicBool,
     /// Once set, the sign-in screen lists no profiles.
@@ -400,6 +403,11 @@ impl Mock {
     /// Gives every page a dock of two buttons, or takes it away again.
     pub fn dock(&self, on: bool) {
         self.state.dock.store(on, Ordering::Relaxed);
+    }
+
+    /// Has Home be a module's view (a `NativeView` of library 1), or not.
+    pub fn view_in_page(&self, view: Option<&str>) {
+        *self.state.view_in_page.lock().unwrap() = view.map(str::to_owned);
     }
 
     /// Has the look put the dock at the side, as a column at the end edge, or at the foot again. Say `send("me")` for apps
@@ -827,6 +835,9 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
     if state.marked.load(Ordering::Relaxed) && has_video {
         marked(&mut answer, asked);
     }
+    if let Some(route) = state.disc.route() {
+        (answer["route"], answer["url"], answer["mimeType"]) = (json!(route), json!(""), json!(""));
+    }
     answer
 }
 
@@ -963,6 +974,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if disc::handles(path) => disc::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if views::handles(path) => views::answer(request, path, state),
         _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {
             let mut json = account_json(me);
@@ -1043,6 +1055,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
                 if state.dock_side.load(Ordering::Relaxed) {
                     dock_to_side(&mut page["layout"]["shell"]);
+                }
+                if screen == "home"
+                    && let Some(view) = state.view_in_page.lock().unwrap().clone()
+                    && page["root"]["children"].is_array()
+                {
+                    page["root"]["children"] = json!([{"type": "NativeView", "id": "own-view",
+                        "props": {"view": view, "library": "1"}}]);
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {

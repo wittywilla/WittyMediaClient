@@ -21,6 +21,8 @@ pub struct Presentation {
     /// A button of the disc held the picture, or let it go on.
     pub pause: Option<bool>,
     pub bdj: Option<Bdj>,
+    /// The song beside the picture: its stream is [`Answer::music`], and this says whether it starts over at its end.
+    pub music: Option<Media>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
