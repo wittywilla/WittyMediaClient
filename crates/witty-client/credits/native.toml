@@ -47,6 +47,19 @@ source = "https://gitlab.freedesktop.org/fontconfig/fontconfig"
 note = "Finds the fonts installed on Linux and FreeBSD. It is loaded from the system when the app starts, not linked, and is not part of this app's files."
 targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
 
+[[native]]
+name = "libudev"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/systemd/systemd"
+note = "Finds game controllers on Linux. It is linked to the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu"]
+
+[[linked]]
+crate = "libudev-sys"
+native = "libudev"
+
 [[linked]]
 crate = "yeslogic-fontconfig-sys"
 native = "Fontconfig"
