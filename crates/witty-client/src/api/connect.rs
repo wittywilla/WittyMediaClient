@@ -20,6 +20,9 @@ use crate::device;
 /// How long a server has to say what it is before it counts as not answering.
 const PROBE: Duration = Duration::from_secs(6);
 
+/// The largest logo a server may send, in bytes.
+const LARGEST_LOGO: u64 = 256 * 1024;
+
 /// What came of typing a code a server gave.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Redeemed {

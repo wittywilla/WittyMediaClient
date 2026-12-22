@@ -338,8 +338,8 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             let doing = from_away.map_or_else(|| view.steps.doing(), str::to_owned);
             let row = Rect::new(form.x, form.y, form.width, size * 1.4);
             let style = TextStyle::new(size, theme.text_secondary).centered();
-            form.scene.push("doing", row, None, Paint::Text { text: doing.clone(), style }).access =
-                Some(Access::new(Role::Status, doing));
+            form.scene.push("doing", row, None, Paint::Text { text: doing, style }).access =
+                Some(Access::new(Role::Status, doing.clone()));
             form.y += size * 2.0;
             steps(&mut form, theme, &view.steps);
             // The time and the note under it have their room from the start, so that nothing moves when they change.

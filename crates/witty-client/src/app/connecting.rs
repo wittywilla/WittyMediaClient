@@ -1628,6 +1628,7 @@ impl Client {
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::trust(viewport, theme, text, &view))
             }
             Screen::Enter(entering) => {
+                let aside = self.connect.aside(comfort.reduce_motion);
                 let boxes = entering.pad.boxes();
                 let spoken = entering.pad.spoken();
                 let view = reaching::Enter {
@@ -1635,7 +1636,7 @@ impl Client {
                     fingerprint: self.connect.fingerprint(&self.book, server.as_deref()),
                     boxes: &boxes,
                     spoken: &spoken,
-                    aside: self.connect.aside(comfort.reduce_motion),
+                    aside,
                     caret: self.connect.caret(comfort.reduce_motion),
                     problem: entering.problem.as_deref(),
                     busy: entering.busy,

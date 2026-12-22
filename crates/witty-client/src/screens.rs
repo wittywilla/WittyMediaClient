@@ -1673,7 +1673,7 @@ pub(crate) fn list_panel(
     scrolled: Option<f32>,
     close: &'static str,
 ) {
-    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled };
+    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false };
     list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
 }
 

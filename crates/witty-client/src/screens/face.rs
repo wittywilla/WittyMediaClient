@@ -137,8 +137,8 @@ impl At<'_> {
             let words = format!("Fingerprint {print}");
             let rect = Rect::new(name.x, name.bottom(), name.w, size * 1.1);
             let style = TextStyle::new(size * 0.8, theme.text_secondary);
-            form.scene.push("server/print", rect, None, Paint::Text { text: words.clone(), style }).access =
-                Some(Access::new(Role::Text, words));
+            form.scene.push("server/print", rect, None, Paint::Text { text: words, style }).access =
+                Some(Access::new(Role::Text, words.clone()));
         }
         form.y += side + size * 1.2;
     }
