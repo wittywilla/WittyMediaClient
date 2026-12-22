@@ -31,11 +31,14 @@ use crate::router::Target;
 
 mod connect;
 mod ops;
+mod pages;
 mod photos;
 mod queue;
 mod search;
 mod remote;
 mod views;
+
+pub use pages::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use search::Kinds;
@@ -409,6 +412,9 @@ impl Api {
     pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
+        if !target.query.is_empty() {
+            return self.screen_with(&target.page, &body, &target.query);
+        }
         self.call(async |client| client.render_screen(&target.page, &body).await)
     }
 
@@ -420,9 +426,18 @@ impl Api {
 
     /// The theme in force for this person on this kind of device, as its `theme.json`, where `look` is the look the menu
     /// was drawn with.
-    pub fn theme(&self, look: &str, form: FormFactor) -> Result<(String, String), String> {
+    /// `dark`: this device wants a dark one, or a light one, whatever is chosen.
+    pub fn theme(&self, look: &str, form: FormFactor, dark: Option<bool>) -> Result<(String, String), String> {
         let list = self.call(async |client| client.list_looks().await)?;
         let id = crate::looks::theme(&list, look, form).ok_or("The server named no theme.")?;
+        // One that an administrator requires is worn as it is.
+        let id = match dark.filter(|_| list.required_theme.is_none()) {
+            Some(dark) => {
+                let themes = self.call(async |client| client.list_themes().await)?.themes;
+                crate::looks::by_light(&themes, &id, dark)
+            }
+            None => id,
+        };
         let path = self.call(async |client| client.get_theme_tokens_path(&id))?;
         let json = String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())?;
         Ok((id, json))

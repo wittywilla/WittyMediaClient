@@ -308,6 +308,11 @@ impl Shell {
         if let Some(title) = ask.title {
             self.set_title(title);
         }
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let (Some(dark), Some(window)) = (ask.dark, &self.window) {
+            use winit::window::Theme;
+            window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+        }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
         }
@@ -972,6 +977,7 @@ impl ApplicationHandler for Shell {
                 }
                 self.draw();
             }
+            WindowEvent::ThemeChanged(_) => self.comfort(event_loop),
             WindowEvent::Focused(focused) => {
                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 self.pads.focus(focused, &self.requests.waker);

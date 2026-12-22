@@ -1,8 +1,9 @@
 //! What the settings screens ask of the server, and what comes back. [`crate::api::Api::run`] carries them out.
 
+use bytes::Bytes;
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, LookChoice, Network, RecoveryCodes, Settings, SettingsChange, TwoFactor, TwoFactorSetup,
+    Account, LookChoice, Network, PersonalFor, RecoveryCodes, Settings, SettingsChange, ThemeMade, TwoFactor, TwoFactorSetup,
 };
 
 use crate::looks::{Appearance, Sample, Scope, Trial};
@@ -31,6 +32,13 @@ pub enum Op {
     Sample(Trial),
     /// Puts the look back to what the server has.
     ResetLook(Scope),
+    MakeTheme(ThemeMade),
+    /// A theme file, for one person or for everyone.
+    AddTheme(PersonalFor, Bytes),
+    DeleteTheme(String),
+    /// The server's logo, by what kind of picture it is.
+    SetLogo(&'static str, Bytes),
+    RemoveLogo,
 }
 
 /// What the server answered.

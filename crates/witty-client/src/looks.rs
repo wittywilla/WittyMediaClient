@@ -102,6 +102,17 @@ impl Appearance {
     }
 }
 
+/// The theme to wear on a device that is dark or light: the chosen one when it is that, else the plainest one that is.
+pub fn by_light(themes: &[ThemeSummary], chosen: &str, dark: bool) -> String {
+    let wanted = if dark { "dark" } else { "light" };
+    let fits = |theme: &&ThemeSummary| theme.scheme == wanted;
+    let named = |id: &str| themes.iter().filter(fits).find(|theme| theme.id == id);
+    named(chosen)
+        .or_else(|| named(if dark { "witty" } else { "light" }))
+        .or_else(|| themes.iter().filter(fits).find(|theme| theme.builtin))
+        .map_or_else(|| chosen.to_owned(), |theme| theme.id.clone())
+}
+
 /// The colour a theme is told by: its accent.
 pub fn accent(theme: &ThemeSummary) -> Option<&str> {
     theme.design.get("colors")?.get("accent")?.as_str()

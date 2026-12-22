@@ -259,6 +259,20 @@ impl Client {
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
+            Effect::Choose(wanted) => {
+                let accept = wanted.accept();
+                if !crate::picker::takes(&accept) {
+                    return ask.announce("This device can only choose pictures. Do this from a computer.");
+                }
+                let (sender, waker) = (self.work.sender(), self.waker.clone());
+                let chosen = move |chosen: Result<Option<Vec<u8>>, String>| {
+                    if let Some(chosen) = chosen.transpose() {
+                        _ = sender.send(Done::Paged(Box::new(super::paging::Arrived::Picked(wanted, chosen))));
+                        waker.wake();
+                    }
+                };
+                crate::picker::file(&accept, Some(wanted.most()), Box::new(chosen));
+            }
             Effect::Next => {}
         }
         ask.refresh();
@@ -332,6 +346,9 @@ impl Client {
     pub(super) fn settled(&mut self, settled: Settled, ask: &mut Ask) {
         // A name that was kept is on every screen at once: the frame is asked for again.
         if matches!(&settled, Settled::Op(Op::SaveSettings(_), Ok(_))) {
+            self.frame_stale = true;
+        }
+        if matches!(&settled, Settled::Op(Op::SetLogo(..) | Op::RemoveLogo, Ok(_))) {
             self.frame_stale = true;
         }
         // Another look is another menu, theme and set of pages.
@@ -423,7 +440,7 @@ impl Client {
 }
 
 /// The colours the name sits on, for the check of what can be read: the frame's own background and surface.
-fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
+pub(super) fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
     let rgb = |colour: witty_screens::scene::Colour| {
         let [r, g, b, _] = colour.parts();
         [r, g, b]

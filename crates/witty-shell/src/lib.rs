@@ -131,6 +131,7 @@ pub struct Ask {
     pub(crate) focus: Option<NodeId>,
     pub(crate) announce: Option<String>,
     pub(crate) fullscreen: Option<bool>,
+    pub(crate) dark: Option<bool>,
     pub(crate) title: Option<String>,
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
@@ -157,6 +158,11 @@ impl Ask {
     /// happened by itself. Said politely, so it waits for what the screen reader is saying.
     pub fn announce(&mut self, words: impl Into<String>) {
         self.announce = Some(words.into());
+    }
+
+    /// Draws the window's own title bar dark or light, to go with what is in it.
+    pub fn dark_window(&mut self, dark: bool) {
+        self.dark = Some(dark);
     }
 
     /// Makes the window fill the screen it is on, without a border, or puts it back. Does nothing on a phone or TV,

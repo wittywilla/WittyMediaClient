@@ -1846,18 +1846,49 @@ pub const RESET: &str = "customise/reset";
 pub const DONE: &str = "customise/done";
 pub const FOR_ME: &str = "customise/me";
 pub const FOR_EVERYONE: &str = "customise/everyone";
+pub const REDO: &str = "customise/redo";
+pub const GROUPED: &str = "customise/grouped";
+pub const SCROLLS: &str = "customise/scrolls";
+/// The arrangements this device keeps: the field for a name or a shared one, and what is done with it.
+pub const MINE: &str = "customise/mine";
+pub const MINE_KEEP: &str = "customise/mine/keep";
+pub const MINE_IMPORT: &str = "customise/mine/import";
+/// Puts this page, the others and the menu back.
+pub const RESET_ALL: &str = "customise/reset-all";
+/// A kept arrangement's buttons: these and its place in the list.
+pub const MINE_KINDS: [&str; 3] = ["mine/use/", "mine/share/", "mine/delete/"];
+
+pub fn mine_name(kind: usize, at: usize) -> Option<&'static str> {
+    static NAMES: [OnceLock<Vec<&'static str>>; 3] = [const { OnceLock::new() }; 3];
+    numbered(&NAMES[kind], MINE_KINDS[kind], crate::customise::MOST_MINE).get(at).copied()
+}
+
 /// The buttons of a section's lines are named by what they do and the section's place in the list.
-pub const ROW_KINDS: [&str; 7] =
-    ["row/up/", "row/down/", "row/hide/", "row/pin/", "row/small/", "row/medium/", "row/large/"];
+pub const ROW_KINDS: [&str; 10] = [
+    "row/up/",
+    "row/down/",
+    "row/hide/",
+    "row/pin/",
+    "row/small/",
+    "row/medium/",
+    "row/large/",
+    "row/carry/",
+    "row/tab/",
+    "row/top/",
+];
 pub const UP: usize = 0;
 pub const DOWN: usize = 1;
 pub const HIDE: usize = 2;
 pub const PIN: usize = 3;
 /// The three card sizes follow, in the order of [`Size::ALL`].
 pub const SIZES: usize = 4;
+/// Picks the section up, or puts it down.
+pub const CARRY: usize = 7;
+pub const TAB: usize = 8;
+pub const TOP: usize = 9;
 
 fn row_names(kind: usize) -> &'static [&'static str] {
-    static NAMES: [OnceLock<Vec<&'static str>>; 7] = [const { OnceLock::new() }; 7];
+    static NAMES: [OnceLock<Vec<&'static str>>; 10] = [const { OnceLock::new() }; 10];
     numbered(&NAMES[kind], ROW_KINDS[kind], MOST_ROWS)
 }
 
@@ -2033,6 +2064,37 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         y += chip_h + size * 0.8;
     }
 
+    if view.allow.group || view.allow.overflow {
+        let mut turns = Vec::new();
+        if view.allow.group {
+            turns.push((GROUPED, "Under headings", view.now.grouped));
+        }
+        if view.allow.overflow {
+            turns.push((SCROLLS, "Scroll instead of More", view.now.scrolls));
+        }
+        for (rect, (key, words, on)) in across(x, y, width, chip_h, gap, turns.len()).zip(turns) {
+            let focus = next_focus("customise/turns");
+            let shown = if on { format!("✓ {words}") } else { words.to_owned() };
+            let paint = Chip {
+                key,
+                words: &shown,
+                spoken: words.into(),
+                rect,
+                works: working,
+                chosen: Some(on),
+                group: None,
+                focus,
+                scroller: None,
+                plain,
+            };
+            chip(&mut scene, theme, size, paint);
+            if let Some(access) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(key)) {
+                access.access = Some(Access::new(Role::Switch, words).checked(on).disabled(!working));
+            }
+        }
+        y += chip_h + size * 0.8;
+    }
+
     // What there is to say, and the buttons that end it, at the foot.
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
     let mut foot = bar_y;
@@ -2047,6 +2109,7 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     let scope_words = if view.scope == PersonalFor::Everyone { "for everyone" } else { "for me" };
     let bar = [
         (UNDO, "Undo", "Undo the last change".to_owned(), view.can_undo() && working, false),
+        (REDO, "Redo", "Do the change again".to_owned(), view.can_redo() && working, false),
         (RESET, "Reset", format!("Reset this page {scope_words} to how it was"), working, false),
         (DONE, "Done", "Done".to_owned(), working, true),
     ];
@@ -2067,15 +2130,20 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     let rows = &view.now.rows[..view.now.rows.len().min(MOST_ROWS)];
     let title_h = size * 1.4;
     let height_of = |row: &Line| {
-        let lines = usize::from(!row.locked && (view.allow.reorder || view.allow.hide || view.allow.pin))
-            + usize::from(!row.locked && row.size.is_some());
+        let off = matches!(row.top, Some((_, false)));
+        let lines = usize::from(!row.locked && !off && (view.allow.reorder || view.allow.hide || view.allow.pin))
+            + usize::from(!row.locked && row.size.is_some())
+            + usize::from(!row.tabs.is_empty())
+            + usize::from(row.top.is_some());
         pad * 2.0 + title_h + lines as f32 * (chip_h + gap)
     };
     // Presets, when the page has any and lets sections move or hide, are the first card of the list.
     let presets = if view.can_preset() { &view.presets()[..view.presets().len().min(MOST_PRESETS)] } else { &[] };
     let presets_h =
         if presets.is_empty() { 0.0 } else { pad * 2.0 + title_h + presets.len() as f32 * (chip_h + gap) + between };
-    let content: f32 = presets_h + rows.iter().map(|row| height_of(row) + between).sum::<f32>().max(list.h.min(chip_h));
+    let mine_h = pad * 2.0 + title_h + size * 3.0 + (chip_h + gap) * (view.mine.len() as f32 + 2.0) + between;
+    let rows_h = rows.iter().map(|row| height_of(row) + between).sum::<f32>().max(list.h.min(chip_h));
+    let content: f32 = presets_h + rows_h + mine_h;
     let most = (content - list.h).max(0.0);
     scene.scrollers.push(Scroller {
         id: NodeId::of("customise/list"),
@@ -2128,8 +2196,11 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     }
     for (at, row) in rows.iter().enumerate() {
         let card = Rect::new(0.0, top, list.w, height_of(row));
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+        let carried = view.carrying() == Some(at);
+        let edge = if carried { (3.0, theme.accent) } else { (1.0, theme.border) };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some(edge) };
         scene.push(&format!("customise/row/{at}"), card, scroller, paint);
+        let off = matches!(row.top, Some((_, false)));
 
         let mut notes = Vec::new();
         for (on, word) in [
@@ -2137,6 +2208,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
             (row.hidden, "hidden"),
             (row.pinned, "pinned"),
             (row.empty, "nothing in it now"),
+            (carried, "picked up"),
+            (off, "not in the menu"),
         ] {
             if on {
                 notes.push(word);
@@ -2157,10 +2230,16 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         }
         let mut line = top + pad + title_h + gap;
         let mut stops = 0;
-        if !row.locked && (view.allow.reorder || view.allow.hide || view.allow.pin) {
+        if !row.locked && !off && (view.allow.reorder || view.allow.hide || view.allow.pin) {
             let mut buttons: Vec<(usize, &str, String, bool)> = Vec::new();
             let title = &row.title;
             if view.allow.reorder {
+                let (words, spoken) = if carried {
+                    ("Put down", format!("Put {title} down here"))
+                } else {
+                    ("Move", format!("Pick {title} up and move it with the arrows"))
+                };
+                buttons.push((CARRY, words, spoken, true));
                 buttons.push((UP, "Up", format!("Move {title} up"), view.can_step(at, true)));
                 buttons.push((DOWN, "Down", format!("Move {title} down"), view.can_step(at, false)));
             }
@@ -2234,37 +2313,94 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
                 first = first.or(Some(key));
             }
         }
+        let mut wide = |kind: usize, words: String, spoken: String, on: Option<bool>| {
+            let Some(key) = row_name(kind, at) else { return };
+            stops += 1;
+            let paint = Chip {
+                key,
+                words: &words,
+                spoken,
+                rect: Rect::new(pad, top + card.h - pad - gap - chip_h, list.w - pad * 2.0, chip_h),
+                works: working,
+                chosen: on,
+                group: None,
+                focus: Focus { order: 1_000 + at as u32 * 10 + stops, group: Some(format!("customise/row/{at}/c")) },
+                scroller,
+                plain: (theme.background, theme.text),
+            };
+            chip(&mut scene, theme, size, paint);
+        };
+        if !row.tabs.is_empty() {
+            let tab = row.tab.as_ref().and_then(|tab| row.tabs.iter().find(|(id, _)| id == tab));
+            let words = format!("Opens on: {}", tab.map_or("As the page says", |(_, label)| label.as_str()));
+            let spoken = format!("{}. {words}. Press for the next tab", row.title);
+            wide(TAB, words, spoken, None);
+        }
+        if let Some((_, on)) = &row.top {
+            let words = if *on { "✓ In the top menu" } else { "Put it in the top menu" };
+            wide(TOP, words.into(), format!("{} in the top menu", row.title), Some(*on));
+        }
         top += card.h + between;
     }
+
+    // The arrangements this device keeps, and putting everything back.
+    let card = Rect::new(0.0, top, list.w, mine_h - between);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
+    scene.push("customise/mine/card", card, scroller, paint);
+    let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
+    let paint = Paint::Text { text: "My arrangements".into(), style: TextStyle::new(size, theme.text).bold() };
+    scene.push("customise/mine/title", inner, scroller, paint).access =
+        Some(Access::new(Role::Heading, "My arrangements"));
+    let mut line = top + pad + title_h + gap;
+    let mut order = 90_000;
+    let mut focus = |group: String| {
+        order += 1;
+        Focus { order, group: Some(group) }
+    };
+    let field = Typed {
+        key: MINE,
+        label: "A name for this arrangement, or the words of a shared one",
+        shown: if view.typed.is_empty() { "Name, or paste a shared one" } else { &view.typed },
+        spoken: view.typed.clone(),
+        rect: Rect::new(pad, line, list.w - pad * 2.0, size * 2.7),
+        focus: focus("customise/mine/field".into()),
+        scroller,
+    };
+    typed(&mut scene, theme, size, field);
+    line += size * 2.7 + gap;
+    let plain = (theme.background, theme.text);
+    let mut line_of = |scene: &mut Scene, y: f32, buttons: Vec<(&'static str, String, String)>, group: String| {
+        for (rect, (key, words, spoken)) in
+            across(pad, y, list.w - pad * 2.0, chip_h, gap, buttons.len()).zip(buttons)
+        {
+            let focus = focus(group.clone());
+            let paint =
+                Chip { key, words: &words, spoken, rect, works: working, chosen: None, group: None, focus, scroller, plain };
+            chip(scene, theme, size, paint);
+        }
+    };
+    let ends = vec![
+        (MINE_KEEP, "Keep it".to_owned(), "Keep this arrangement on this device".to_owned()),
+        (MINE_IMPORT, "Import".to_owned(), "Use the shared arrangement that is pasted".to_owned()),
+    ];
+    line_of(&mut scene, line, ends, "customise/mine/ends".into());
+    line += chip_h + gap;
+    for (at, mine) in view.mine.iter().enumerate() {
+        let name = &mine.name;
+        let names = [0, 1, 2].map(|kind| mine_name(kind, at));
+        let [Some(apply), Some(share), Some(delete)] = names else { continue };
+        let buttons = vec![
+            (apply, name.clone(), format!("Use the arrangement {name}")),
+            (share, "Share".to_owned(), format!("Copy {name} to share it")),
+            (delete, "Delete".to_owned(), format!("Delete the arrangement {name}")),
+        ];
+        line_of(&mut scene, line, buttons, format!("customise/mine/{at}"));
+        line += chip_h + gap;
+    }
+    let words = if view.sure { "Press again to put everything back" } else { "Reset everything: every page and the menu" };
+    line_of(&mut scene, line, vec![(RESET_ALL, words.to_owned(), words.to_owned())], "customise/mine/all".into());
     scene.default_focus = Some(NodeId::of(first.unwrap_or(DONE)));
     scene
-}
-
-/// The page's overflow on a phone: the one thing in it is arranging the page.
-pub fn overflow(scene: &mut Scene, viewport: &Viewport, theme: &Theme) {
-    let size = base(viewport);
-    let (width, height) = (size * 8.0, size * 2.6);
-    let rect = Rect::new(
-        viewport.size.0 - viewport.insets.right - size - width,
-        viewport.size.1 - viewport.insets.bottom - size - height,
-        width,
-        height,
-    );
-    let focus = Focus { order: u32::MAX, group: None };
-    let plain = (theme.card, theme.text);
-    let button = Chip {
-        key: CUSTOMISE,
-        words: "Customise",
-        spoken: "Customise this page".into(),
-        rect,
-        works: true,
-        chosen: None,
-        group: None,
-        focus,
-        scroller: None,
-        plain,
-    };
-    chip(scene, theme, size, button);
 }
 
 /// Draws one of the app's own screens the way the system asks, with the same rules `witty-screens` uses for the

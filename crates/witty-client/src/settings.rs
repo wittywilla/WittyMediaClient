@@ -6,6 +6,8 @@
 //! [`View::press`] what pressing something does, so both are tested without a window. `settings_screens` draws the
 //! items, and the app carries out what a press asks for.
 
+pub mod making;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -51,6 +53,8 @@ pub enum Page {
     Device,
     /// The look and the theme.
     Look,
+    /// Making a theme.
+    MakeTheme,
     /// The first time somebody uses the app: which look, and then which theme.
     FirstLook,
     FirstTheme,
@@ -72,6 +76,7 @@ impl Page {
             Self::Network => "Network",
             Self::Device => "This device",
             Self::Look => "Look and theme",
+            Self::MakeTheme => "Make a theme",
             Self::FirstLook => "Choose a layout",
             Self::FirstTheme => "Choose colours",
             Self::Playing => "While watching",
@@ -95,6 +100,9 @@ pub enum Field {
     MarkText,
     Port,
     Pin,
+    ThemeName,
+    ThemeAccent,
+    ThemeTint,
 }
 
 impl Field {
@@ -112,7 +120,8 @@ impl Field {
             Self::TwoCode => 8,
             Self::ConfirmCode => 32,
             Self::ServerName => brand::MOST_LETTERS,
-            Self::Hex => 7,
+            Self::ThemeName => 40,
+            Self::Hex | Self::ThemeAccent | Self::ThemeTint => 7,
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
@@ -124,7 +133,7 @@ impl Field {
         match self {
             Self::TwoCode | Self::Port | Self::Pin => letter.is_ascii_digit(),
             Self::ConfirmCode => letter.is_ascii_alphanumeric() || letter == '-',
-            Self::Hex => letter.is_ascii_hexdigit() || letter == '#',
+            Self::Hex | Self::ThemeAccent | Self::ThemeTint => letter.is_ascii_hexdigit() || letter == '#',
             Self::MarkText | Self::ServerName => !letter.is_control(),
             _ => !letter.is_control(),
         }
@@ -182,6 +191,8 @@ pub enum Press {
     WearLook,
     /// Goes back to the look and theme that are worn.
     LeaveLook,
+    /// A button about themes of one's own, or the logo.
+    Making(making::Do),
     // The first time.
     FirstLook(String),
     FirstTheme(String),
@@ -389,6 +400,8 @@ pub enum Effect {
     /// Something on the help and diagnostics pages, which the app carries out.
     Diagnostics(crate::diagnostics::Do),
     /// The screen of other devices, which the app opens over the settings.
+    /// Has a file chosen.
+    Choose(making::Wanted),
     Remote(crate::remote::pages::Do),
     /// Return in a field with nothing to send: on to the next.
     Next,
@@ -482,6 +495,7 @@ pub struct View {
     pub first: Option<First>,
     /// The colours of the surfaces the name sits on, with their names, for the check of what can be read.
     surfaces_of: Vec<(&'static str, [u8; 3])>,
+    making: making::Making,
     pub note: Option<Note>,
     busy: u32,
     /// How far the list is scrolled, as the last scene had it.
@@ -509,6 +523,7 @@ impl View {
             trying: None,
             first: None,
             surfaces_of: Vec::new(),
+            making: making::Making::default(),
             note: None,
             busy: 1,
             scrolled: None,
@@ -681,6 +696,7 @@ impl View {
             Page::Look => self.look_page(cx),
             Page::FirstLook => self.first_look_page(cx),
             Page::FirstTheme => self.first_theme_page(),
+            Page::MakeTheme => self.making_page(),
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::About => about_page(cx),
@@ -925,6 +941,11 @@ impl View {
             mark(NameMarkKind::Text, "Your own"),
             // The upload route comes from the server later: until then the option says so and can't be pressed.
             mark(NameMarkKind::Image, "Picture").works(false).spoken("Picture, needs a newer server"),
+        ]));
+        items.push(Item::Text("Or a picture: PNG, JPEG, WebP or SVG, at most 2 MB.".into(), Tone::Quiet));
+        items.push(Item::Chips(vec![
+            Chip::new("Choose a logo…", Press::Making(making::Do::ChooseLogo)).works(self.busy == 0),
+            Chip::new("Take the logo away", Press::Making(making::Do::RemoveLogo)).works(self.busy == 0),
         ]));
         items.push(Item::Text("Picture: needs a newer server".into(), Tone::Quiet));
         if draft.mark.kind == NameMarkKind::Text {
@@ -1250,6 +1271,7 @@ impl View {
             }
         });
         items.push(Item::Chips(std::iter::once(own).chain(themes).collect()));
+        items.extend(self.theme_extras(cx));
         if let Some(trying) = trying {
             items.push(Item::Heading("How it looks".into()));
             if let Some((_, scene)) = &trying.drawn {
@@ -1384,6 +1406,7 @@ impl View {
                 return self.run(Op::ChooseLook(trying.trial.choice.clone()));
             }
             Press::LeaveLook => self.trying = None,
+            Press::Making(what) => return self.make(what, cx),
             Press::FirstLook(look) => {
                 if let Some(first) = &mut self.first {
                     first.pick_look(look);
@@ -1597,6 +1620,8 @@ impl View {
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
             Field::Pin => self.press(Press::SetPin, cx),
+            Field::ThemeTint => self.press(Press::Making(making::Do::Keep), cx),
+            Field::ThemeName | Field::ThemeAccent => Effect::Next,
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
         }
     }
@@ -1743,6 +1768,10 @@ impl View {
                     (trying.sample, trying.drawn) = (Some(sample), None);
                 }
             }
+            (
+                op @ (Op::MakeTheme(_) | Op::AddTheme(..) | Op::DeleteTheme(_) | Op::SetLogo(..) | Op::RemoveLogo),
+                Answer::Done,
+            ) => return self.made(&op),
             // What is chosen now is the server's to say.
             (Op::ChooseLook(_) | Op::ResetLook(_), Answer::Done) => {
                 self.trying = None;

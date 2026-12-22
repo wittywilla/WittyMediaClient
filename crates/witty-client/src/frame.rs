@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use witty_client_api::types::{NameColour, NameColourKind, NameMarkKind, NamePart as Part, ServerInfo};
 use witty_screens::{NameColour as Colour, NamePart, ServerName};
 
-/// The server's name in the parts the frame draws. WittyScreens draws a gradient left to right, whatever its angle, and
-/// has no picture for the badge: it gets the name's first letter then.
+/// The server's name in the parts the frame draws. WittyScreens draws a gradient letter by letter from
+/// left to right: one that runs the other way is given turned round. It has no picture for the badge: it gets the name's first letter then.
 pub fn server_name(info: &ServerInfo) -> ServerName {
     let colour = |colour: &NameColour| Colour {
         // What the frame doesn't know, it draws in the text colour.
@@ -18,7 +18,7 @@ pub fn server_name(info: &ServerInfo) -> ServerName {
         .to_owned(),
         token: colour.token.clone().unwrap_or_default(),
         hex: colour.hex.clone().unwrap_or_default(),
-        stops: colour.stops.clone().unwrap_or_default(),
+        stops: crate::brand::directed(colour.stops.clone().unwrap_or_default(), colour.angle),
     };
     let part = |part: &Part| NamePart {
         text: part.text.clone(),

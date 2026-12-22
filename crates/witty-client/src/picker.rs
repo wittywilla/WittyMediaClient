@@ -29,6 +29,53 @@ pub fn usable(kind: Option<&'static str>, data: Vec<u8>) -> Picked {
     Some((kind?, data)).filter(|(_, data)| !data.is_empty())
 }
 
+/// Takes the file someone chose, nothing when they chose none, or why it can't be used.
+pub type File = Box<dyn FnOnce(Result<Option<Vec<u8>>, String>) + Send>;
+
+/// Whether a file of these kinds can be chosen here: any on a computer, elsewhere only pictures.
+pub fn takes(accept: &[String]) -> bool {
+    let picture = |kind: &String| {
+        let kind = kind.to_ascii_lowercase();
+        kind.starts_with("image/") || [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].contains(&kind.as_str())
+    };
+    cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))
+        || (!cfg!(target_os = "tvos") && accept.iter().any(picture))
+}
+
+/// Has any file chosen, of these kinds (`.zip`, `image/png`) and at most this big.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub fn file(accept: &[String], most: Option<u64>, done: File) {
+    let mut dialog = rfd::FileDialog::new().set_title("Choose a file");
+    let kinds: Vec<&str> = accept
+        .iter()
+        .map(|kind| kind.rsplit(['.', '/']).next().unwrap_or_default().trim_end_matches("+xml"))
+        .filter(|kind| !kind.is_empty() && *kind != "*")
+        .collect();
+    // A kind that isn't said by its ending could be any file.
+    if !kinds.is_empty() && accept.iter().all(|kind| kind.starts_with('.') || kind.starts_with("image/")) {
+        dialog = dialog.add_filter("Files", &kinds);
+    }
+    let Some(path) = dialog.pick_file() else { return done(Ok(None)) };
+    let big = std::fs::metadata(&path).is_ok_and(|about| most.is_some_and(|most| about.len() > most));
+    if big {
+        return done(Err(format!("That file is too big. It can be at most {} MB.", most.unwrap_or_default() / 1024 / 1024)));
+    }
+    std::thread::spawn(move || {
+        done(std::fs::read(&path).map(Some).map_err(|error| format!("That file can't be read: {error}")));
+    });
+}
+
+/// The system's picture picker, for a page that takes pictures.
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+pub fn file(_accept: &[String], most: Option<u64>, done: File) {
+    pick(Box::new(move |picked| match picked {
+        Some((_, data)) if most.is_some_and(|most| data.len() as u64 > most) => {
+            done(Err("That picture is too big.".into()));
+        }
+        picked => done(Ok(picked.map(|(_, data)| data))),
+    }));
+}
+
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 pub fn pick(done: Done) {
     done(dialog());
