@@ -71,7 +71,7 @@ fn start(viewport: &Viewport, size: f32, fraction: f32) -> f32 {
     (viewport.size.1 * fraction).max(viewport.insets.top + size)
 }
 
-fn form<'a>(
+pub(super) fn form<'a>(
     viewport: &Viewport,
     theme: &Theme,
     text: &'a mut dyn TextMeasure,
@@ -85,13 +85,13 @@ fn form<'a>(
     form
 }
 
-fn heading(form: &mut Form<'_>, theme: &Theme, words: &str) {
+pub(super) fn heading(form: &mut Form<'_>, theme: &Theme, words: &str) {
     let size = form.size;
     form.line("title", words, TextStyle::new(size * 1.6, theme.text).bold().centered().lines(3), Role::Heading);
     form.y += size * 0.9;
 }
 
-fn paragraph(form: &mut Form<'_>, theme: &Theme, key: &str, words: &str) {
+pub(super) fn paragraph(form: &mut Form<'_>, theme: &Theme, key: &str, words: &str) {
     let size = form.size;
     form.line(key, words, TextStyle::new(size, theme.text_secondary).centered().lines(8), Role::Text);
     form.y += size * 0.9;
@@ -105,7 +105,7 @@ fn problem(form: &mut Form<'_>, theme: &Theme, words: Option<&str>) {
     }
 }
 
-fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
+pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
     for &(key, words, main, works) in list {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         form.button(key, words, colours, works);

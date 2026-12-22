@@ -159,8 +159,7 @@ impl Client {
             }
             Effect::Restart { port } => self.restart(port),
             Effect::Prefs(prefs) => {
-                prefs.store(&mut self.here, self.folder.as_deref());
-                self.prefs = prefs;
+                self.keep_prefs(prefs, ask);
                 ask.announce("Saved on this device.");
             }
             Effect::Habits(habits) => {
@@ -180,6 +179,17 @@ impl Client {
             Effect::Next => {}
         }
         ask.refresh();
+    }
+
+    /// Keeps what this device was told about the app. A computer that becomes a television fills its screen.
+    pub(super) fn keep_prefs(&mut self, prefs: crate::prefs::Prefs, ask: &mut Ask) {
+        let before = self.tv_mode();
+        prefs.store(&mut self.here, self.folder.as_deref());
+        self.prefs = prefs;
+        let now = self.tv_mode();
+        if now != before {
+            ask.fullscreen(now);
+        }
     }
 
     /// Tells the server to start again, and waits for it, here or at the port it was given.

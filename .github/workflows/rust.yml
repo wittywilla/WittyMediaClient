@@ -99,6 +99,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Rust, on our own machine
+        if: runner.environment == 'self-hosted'
+        run: echo "/home/witty/.cargo/bin" >> ""
       - name: Tools
         run: |
           cargo install --locked cargo-about@0.9.3 --features cli

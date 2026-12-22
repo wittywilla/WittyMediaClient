@@ -3220,3 +3220,5 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
 fn kept_viewing(sam: &Person) -> String {
     std::fs::read_to_string(sam.folder.join("viewing.json")).unwrap_or_default()
 }
+#[path = "journey/tv_journeys.rs"]
+mod tv_journeys;
