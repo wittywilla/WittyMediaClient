@@ -244,6 +244,9 @@ fn picture(item: &str, kind: &str, width: u32) -> Value {
         "aspect": if kind == "poster" { "2/3" } else { "16/9" }, "kind": kind})
 }
 
+/// A title with a long synopsis, whose page says it is changing: it is asked for again every second.
+pub const CHANGING: &str = "190";
+
 /// A title's page: a header with its synopsis and a Play button, and a row of more titles.
 fn detail(home: &Value, item: &str) -> Option<Value> {
     let name = title(item)?;
@@ -259,7 +262,8 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
     let header = json!({"type": "DetailHeader", "id": "header", "focus": {"order": 1, "default": true}, "props": {
         "layout": "backdrop", "title": name, "itemId": item, "kind": "movie",
         "tagline": "Made up for tests.",
-        "overview": format!("A small crew sets out to find {} and learns what was at home all along.", name.to_lowercase()),
+        "overview": format!("A small crew sets out to find {} and learns what was at home all along. ", name.to_lowercase())
+            .repeat(if item == CHANGING { 16 } else { 1 }).trim_end(),
         "facts": [{"id": "year", "value": "1993"}, {"id": "runtime", "value": "1 hr 45 min"},
             {"id": "contentRating", "value": "PG"}, {"id": "genres", "value": "Adventure, Family"}],
         "images": {"backdrop": picture(item, "backdrop", 960), "poster": picture(item, "poster", 320)},
@@ -267,7 +271,11 @@ fn detail(home: &Value, item: &str) -> Option<Value> {
             "action": {"type": "play", "item": item, "params": {"resume": true}}},
             {"id": "download", "label": "Download", "icon": "download",
             "action": {"type": "native", "to": "download", "params": {"item": item}}}]}});
-    Some(json!({"version": home["version"], "layout": home["layout"], "meta": home["meta"],
+    let mut meta = home["meta"].clone();
+    if item == CHANGING {
+        meta["refreshSec"] = json!(1);
+    }
+    Some(json!({"version": home["version"], "layout": home["layout"], "meta": meta,
         "page": {"id": "detail", "kind": "detail", "title": name, "icon": "info", "route": format!("/item/{item}"),
             "params": {"item": item}},
         "root": {"type": "Page", "id": "page", "props": {"title": name}, "children": [header, more]}}))

@@ -804,6 +804,49 @@ fn live_events_ask_again_for_the_page_on_screen_and_the_others_when_they_come_ba
 }
 
 #[test]
+fn a_page_that_is_changing_is_asked_for_again_while_it_is_on_screen() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    assert!(sam.app.alarm().is_none_or(|due| due > Instant::now() + Duration::from_secs(1)), "Home isn't changing");
+    let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
+    go(&mut sam, &format!("/item/{}", witty_mock_server::CHANGING));
+    sam.waits_for("asked twice more", |sam| asked(sam) >= 3);
+    // Nobody looks at it under another page, so it's left alone until they come back to it.
+    go(&mut sam, "/item/104");
+    sam.until("the other title", |scene| on(scene, "detail", "/item/104"));
+    let before = asked(&sam);
+    std::thread::sleep(Duration::from_millis(1300));
+    sam.app.wake(&mut Ask::default());
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(asked(&sam), before);
+    sam.back();
+    sam.waits_for("asked again", |sam| asked(sam) > before);
+}
+
+#[test]
+fn a_long_overview_opens_and_stays_open_when_the_page_comes_again() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    go(&mut sam, &format!("/item/{}", witty_mock_server::CHANGING));
+    sam.until("a cut overview", |scene| words(scene).contains(&"Read more"));
+    sam.press("Read more");
+    sam.until("all of it", |scene| words(scene).contains(&"Show less"));
+    let asked = |sam: &Person| sam.asked_about("detail", "item", witty_mock_server::CHANGING);
+    let before = asked(&sam);
+    sam.waits_for("the page twice more", |sam| asked(sam) >= before + 2);
+    sam.look();
+    assert!(words(&sam.scene).contains(&"Show less"), "{:?}", words(&sam.scene));
+    sam.press("Show less");
+    sam.until("its first lines", |scene| words(scene).contains(&"Read more"));
+    // A short one has no button.
+    go(&mut sam, "/item/104");
+    sam.until("the other title", |scene| on(scene, "detail", "/item/104"));
+    assert!(!words(&sam.scene).contains(&"Read more"));
+}
+
+#[test]
 fn a_page_that_fails_says_why_and_can_be_tried_again() {
     let mut sam = Person::new();
     sam.signs_in();
