@@ -46,6 +46,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>WittyMediaClient connects to the media server on your own network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>WittyMediaClient uses the microphone only while you search by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>What you say is turned into the words to search for.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>WittyMediaClient uses the camera only to read the QR code that connects you to your server or signs in another device.</string>
 	<key>NSBonjourServices</key>

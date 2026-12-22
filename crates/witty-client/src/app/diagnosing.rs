@@ -58,7 +58,11 @@ impl Client {
         };
         if !matches!(
             self.screen,
-            Screen::Connect { .. } | Screen::Page | Screen::Diagnostics(_) | Screen::Preferences(_)
+            Screen::Connect { .. }
+                | Screen::Page
+                | Screen::Failed
+                | Screen::Diagnostics(_)
+                | Screen::Preferences(_)
         ) {
             return true;
         }
@@ -122,6 +126,11 @@ impl Client {
             can_folder: outside.can_show_folder(),
             crashes: &found,
             has_folder: self.folder.is_some(),
+            hands: match self.viewport.as_ref().map(form_for) {
+                Some(FormFactor::Tv) => pages::Hands::Remote,
+                Some(FormFactor::Phone | FormFactor::Tablet) => pages::Hands::Touch,
+                _ => pages::Hands::Keys,
+            },
         };
         let report =
             view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
@@ -195,13 +204,7 @@ impl Client {
             }
             Do::Copy(what) => Some(self.diag_copy(&what)),
             Do::Share(what) => Some(self.diag_share(&what)),
-            Do::OpenFolder => Some(match &self.folder {
-                Some(folder) => match outside::get().show_folder(&logfile::folder_of(folder)) {
-                    Ok(()) => ("Opened the logs folder.".to_owned(), false),
-                    Err(why) => (format!("The logs folder couldn't be opened: {why}"), true),
-                },
-                None => ("This device has nowhere to keep logs.".to_owned(), true),
-            }),
+            Do::OpenFolder => Some(self.diag_open_folder()),
             Do::SendReports(on) => {
                 self.diag.choices.send_reports = Some(on);
                 self.diag.choices.save(self.folder.as_deref());
@@ -258,7 +261,17 @@ impl Client {
         }
     }
 
-    fn diag_copy(&self, what: &What) -> (String, bool) {
+    pub(super) fn diag_open_folder(&self) -> (String, bool) {
+        match &self.folder {
+            Some(folder) => match outside::get().show_folder(&logfile::folder_of(folder)) {
+                Ok(()) => ("Opened the logs folder.".to_owned(), false),
+                Err(why) => (format!("The logs folder couldn't be opened: {why}"), true),
+            },
+            None => ("This device has nowhere to keep logs.".to_owned(), true),
+        }
+    }
+
+    pub(super) fn diag_copy(&self, what: &What) -> (String, bool) {
         let Some(text) = self.diag_text(what) else { return ("There is nothing to copy yet.".into(), true) };
         match outside::get().copy(&text) {
             Ok(()) => ("Copied.".into(), false),

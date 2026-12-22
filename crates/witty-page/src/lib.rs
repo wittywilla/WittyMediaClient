@@ -120,12 +120,27 @@ pub fn parse(json: &[u8]) -> Result<Document, String> {
     if version["version"] != witty_screens::VERSION {
         return Err(format!("the page is version {}, not {}", version["version"], witty_screens::VERSION));
     }
-    serde_json::from_value(version).map_err(|error| error.to_string())
+    let mut document: Document = serde_json::from_value(version).map_err(|error| error.to_string())?;
+    photos(&mut document.root);
+    Ok(document)
 }
 
 /// Reads some of a section's items, as [`Page::wanted`] asks for.
 pub fn parse_items(json: &[u8]) -> Result<SectionItems, String> {
-    serde_json::from_slice(json).map_err(|error| error.to_string())
+    let mut items: SectionItems = serde_json::from_slice(json).map_err(|error| error.to_string())?;
+    items.items.iter_mut().for_each(photos);
+    Ok(items)
+}
+
+/// The card of a photo opens the photo itself, not a page about it.
+fn photos(node: &mut Node) {
+    if node.props.get("kind").and_then(serde_json::Value::as_str) == Some("photo")
+        && let Some(action) = &mut node.action
+        && let Some(item) = action.to.strip_prefix("/item/")
+    {
+        action.to = format!("/photo/{item}");
+    }
+    node.children.iter_mut().for_each(photos);
 }
 
 /// Puts a section's next items in a document.
@@ -133,6 +148,11 @@ fn add(document: &mut Document, mut items: SectionItems) {
     let Some(section) = controls::find_mut(&mut document.root, &items.section) else { return };
     if items.replace {
         section.children.clear();
+    }
+    // Nothing came at all: the section says so and offers to try again, at the address it keeps.
+    if items.state == "error" && section.children.is_empty() {
+        section.state = "error".into();
+        return;
     }
     if items.state == "empty" && section.children.is_empty() {
         document.root.children.retain(|section| section.id != items.section);
@@ -155,6 +175,15 @@ fn add(document: &mut Document, mut items: SectionItems) {
     number(&mut document.root, &mut order);
 }
 
+/// The section that waits for the items at `url` and has none yet.
+fn waiting_for<'n>(node: &'n Node, url: &str) -> Option<&'n Node> {
+    let more = node.props.get("more").and_then(|more| more.get("url")).and_then(serde_json::Value::as_str);
+    if more == Some(url) && node.children.is_empty() {
+        return Some(node);
+    }
+    node.children.iter().find_map(|child| waiting_for(child, url))
+}
+
 /// Numbers what takes focus in the order it's read, which is where Tab goes. Items that came later have no number yet.
 fn number(node: &mut Node, order: &mut u32) {
     if let Some(focus) = &mut node.focus {
@@ -170,6 +199,14 @@ impl Page {
     /// Where the items are that the page needs soon, for what was last drawn.
     pub fn wanted(&self) -> impl Iterator<Item = &str> {
         self.sheet.borrow_dependent().scene.wanted.iter().map(|wanted| wanted.url)
+    }
+
+    /// What to fill in when the items at `url` couldn't be had: a section with nothing to show says so. `None` when
+    /// no section is empty for it, as when it was the rest of a row.
+    pub fn lost(&self, url: &str) -> Option<SectionItems> {
+        let section = waiting_for(&self.now().root, url)?.id.clone();
+        let items = serde_json::json!({ "version": witty_screens::VERSION, "section": section, "state": "error" });
+        serde_json::from_value(items).ok()
     }
 
     /// Takes items that came.
@@ -584,9 +621,11 @@ impl Page {
                 Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 140])), radius: 0.0, border: None },
             );
             scrim.action = Some(Action::App(OPTIONS));
+            scrim.access = Some(Access::new(Role::Button, "Close the options"));
             let sheet = Rect::new(0.0, height - dock.scene.height, width, dock.scene.height);
             let backing = scene.push("page/options/sheet", sheet, None, Paint::None);
             backing.action = Some(Action::App(OPTIONS_SHEET));
+            backing.access = Some(Access::hidden());
             put(scene);
             let first = scene.nodes.iter().find(|node| node.focus.is_some() && node.rect.y >= sheet.y);
             scene.default_focus = first.map(|node| node.id).or(scene.default_focus);
@@ -1228,6 +1267,16 @@ fn refine(access: &mut Access, entry: &screens::Access, node: &Node) {
         }
         _ => {}
     }
+    // What a row says besides its name, such as how a task stands, is told after it.
+    if entry.part.is_empty() && access.value.is_none() && matches!(access.role, Role::Button | Role::Link | Role::ListItem)
+    {
+        let more = ["subtitle", "trailing"].map(|key| p.text(key));
+        let more: Vec<&str> =
+            more.into_iter().filter(|words| !words.is_empty() && !access.label.contains(*words)).collect();
+        if !more.is_empty() {
+            access.value = Some(more.join(", "));
+        }
+    }
 }
 
 /// The words of the option a control has chosen.
@@ -1321,6 +1370,18 @@ pub fn still(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_photos_card_opens_the_photo() {
+        let card = |kind: &str| {
+            let items = serde_json::json!({"section": "all", "items": [{"component": "Card", "id": "a",
+                "props": {"kind": kind}, "action": {"kind": "navigate", "to": "/item/12"}}]});
+            let items = parse_items(items.to_string().as_bytes()).unwrap();
+            items.items[0].action.as_ref().unwrap().to.clone()
+        };
+        assert_eq!(card("photo"), "/photo/12");
+        assert_eq!(card("movie"), "/item/12");
+    }
 
     #[test]
     fn a_native_view_is_a_slot_the_app_can_read_back() {

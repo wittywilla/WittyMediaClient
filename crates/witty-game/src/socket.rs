@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use mio::{Events, Interest, Poll, Token};
 use rustls::pki_types::ServerName;
+use tungstenite::client::IntoClientRequest;
 use tungstenite::handshake::HandshakeError;
+use tungstenite::http::HeaderValue;
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
@@ -24,6 +26,8 @@ pub struct Address {
     pub url: String,
     pub host: String,
     pub at: Vec<SocketAddr>,
+    /// A header the way there wants, such as the secret of the connection from away.
+    pub header: Option<(&'static str, String)>,
 }
 
 enum Pipe {
@@ -113,7 +117,12 @@ impl Socket {
         let pipe = if address.url.starts_with("wss://") { secure(&address.host, stream)? } else { Pipe::Plain(stream) };
         let config =
             WebSocketConfig::default().max_message_size(Some(LARGEST)).max_frame_size(Some(LARGEST)).write_buffer_size(0);
-        let mut made = tungstenite::client::client_with_config(address.url.as_str(), pipe, Some(config));
+        let mut request = address.url.as_str().into_client_request().map_err(unreachable)?;
+        if let Some((name, value)) = &address.header {
+            let value = HeaderValue::from_str(value).map_err(unreachable)?;
+            request.headers_mut().insert(*name, value);
+        }
+        let mut made = tungstenite::client::client_with_config(request, pipe, Some(config));
         let mut events = Events::with_capacity(8);
         loop {
             match made {
@@ -170,7 +179,7 @@ impl Line for Socket {
 
     fn send(&mut self, out: Out) -> Result<(), Loss> {
         match out {
-            Out::Input(data) | Out::Timing(data) => self.write(Message::binary(data)),
+            Out::Input(data) | Out::Reliable(data) | Out::Timing(data) => self.write(Message::binary(data)),
             Out::Words(words) => self.write(Message::text(words)),
             Out::Keyframe => self.write(Message::binary(crate::input::KEYFRAME.to_vec())),
         }

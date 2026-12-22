@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use url::Url;
 
+use crate::modroutes::Routes;
+
 pub const SCHEME: &str = "wittymedia";
 
 /// What to open.
@@ -16,6 +18,8 @@ pub enum Link {
     Play(String),
     /// A pairing link, as a scanned code has it.
     Pair(String),
+    /// An invite to a server that is reached from away. It is only put where an address is typed: the person joins.
+    Invite(String),
     /// A film or a song on this device.
     File(PathBuf),
 }
@@ -37,11 +41,26 @@ pub fn read(text: &str) -> Option<Link> {
     }
     let url = Url::parse(text).ok()?;
     match url.scheme() {
+        SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
         SCHEME => ours(&url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
+        "http" | "https" => party(&url),
         _ => None,
     }
+}
+
+/// `<server>/party`, a party's `<server>/party/<code>`, and an invitation's secret after `#`.
+fn party(url: &Url) -> Option<Link> {
+    let path = url.path().trim_end_matches('/');
+    let place = &path[path.rfind("/party")?..];
+    let code = place.strip_prefix("/party")?;
+    let code = if code.is_empty() { "" } else { code.strip_prefix('/')? };
+    if !code.chars().all(|letter| letter.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let fragment = url.fragment().map(|fragment| format!("#{fragment}")).unwrap_or_default();
+    Some(Link::Route(format!("{place}{fragment}")))
 }
 
 /// A film or music on this device, by its ending.
@@ -63,20 +82,27 @@ fn ours(url: &Url) -> Option<Link> {
             let route = percent(rest)?;
             // A place of the server's, and never an address of another.
             let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
-            // Those the app draws itself, beside the server's pages.
-            const OWN: [&str; 11] = [
-                "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
-                "/pair",
-            ];
-            let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
-            (plain && known).then_some(Link::Route(route))
+            plain.then_some(Link::Route(route))
         }
         _ => None,
     }
 }
 
+/// Whether a route a link names is one this app opens: asked when it is followed, by which time the server has listed
+/// the modules' routes.
+pub fn known(route: &str, modules: &Routes) -> bool {
+    // Those the app draws itself, beside the server's pages.
+    const OWN: [&str; 11] = [
+        "/watch/", "/play/", "/read/", "/game/", "/settings", "/you", "/downloads", "/remote", "/now-playing", "/pair",
+        "/party",
+    ];
+    modules.find(route).is_some()
+        || crate::router::resolve(modules, route).is_some()
+        || OWN.iter().any(|own| route.starts_with(own))
+}
+
 /// Without its percent signs. `None` when that isn't text.
-fn percent(text: &str) -> Option<String> {
+pub(crate) fn percent(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {
@@ -93,6 +119,13 @@ fn percent(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read(text: &str) -> Option<Link> {
+        super::read(text).filter(|link| match link {
+            Link::Route(route) => known(route, &Routes::default()),
+            _ => true,
+        })
+    }
 
     #[test]
     fn links_choose_a_screen_and_nothing_else() {
@@ -117,6 +150,8 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(file("/films/one two.mkv".into()), Some(Link::File("/films/one two.mkv".into())));
         assert_eq!(read("file:///films/one%20two.mkv"), None);
+        let party = read("https://home.example/party/ABC234#invite=s3");
+        assert_eq!(party, Some(Link::Route("/party/ABC234#invite=s3".into())));
         assert!(matches!(read("wms://pair?c=123456"), Some(Link::Pair(_))));
     }
 }

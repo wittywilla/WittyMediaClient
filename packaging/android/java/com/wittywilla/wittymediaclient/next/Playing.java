@@ -156,6 +156,31 @@ public final class Playing extends Service {
         }
     }
 
+    /** Bit 1: saving power. Bit 2: the data is counted or saved. Bit 4: short of memory. */
+    static int conditions(Activity activity) {
+        Context app = activity.getApplicationContext();
+        int said = 0;
+        android.os.PowerManager power = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE);
+        if (power != null && power.isPowerSaveMode()) {
+            said |= 1;
+        }
+        android.net.ConnectivityManager net =
+                (android.net.ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (net != null && (net.isActiveNetworkMetered() || (Build.VERSION.SDK_INT >= 24
+                && net.getRestrictBackgroundStatus() == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED))) {
+            said |= 2;
+        }
+        android.app.ActivityManager memory = (android.app.ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
+        if (memory != null) {
+            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+            memory.getMemoryInfo(info);
+            if (info.lowMemory) {
+                said |= 4;
+            }
+        }
+        return said;
+    }
+
     static void flag(Activity activity, String what, boolean on) {
         activity.runOnUiThread(() -> {
             if (what.equals("awake")) {

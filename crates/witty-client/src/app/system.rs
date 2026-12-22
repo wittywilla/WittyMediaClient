@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::*;
-use crate::remote::pages::Handed;
 use crate::system::links::{self, Link};
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Heard, Inbox, Now, Shelf, System};
@@ -88,12 +87,10 @@ fn place(named: &str) -> Option<String> {
     let place = match named {
         "/you" | "/profiles" => "native:profiles",
         "/pair" | "native:pair" => "native:approve",
-        "native:guide" => "/tv/guide",
         "native:collections" => "/collections",
         _ => {
             let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
             let at = match screen {
-                "livePlayer" => "/tv/watch/",
                 "reader" => "/read/",
                 "game" => "/game/",
                 _ => return None,
@@ -117,6 +114,11 @@ enum Line {
 }
 
 impl Client {
+    /// Whether the system puts the app away when it is left, as a phone does.
+    pub(super) fn hides(&self) -> bool {
+        self.own.system.has().hides
+    }
+
     fn own_lines(&self) -> Vec<(Row, Line)> {
         let has = self.own.system.has();
         let switch = |label: &str, chosen: bool| Row {
@@ -222,7 +224,7 @@ impl Client {
         if self.api.is_some()
             && let Some(link) = self.own.waiting.take()
         {
-            self.follow(link);
+            self.follow(link, ask);
             ask.refresh();
         }
         self.notice_sleep();
@@ -277,7 +279,7 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
-            Heard::Guide => self.go("/tv/guide"),
+            Heard::Guide => self.go("native:guide"),
             Heard::Words(by) => self.size_words(by, ask),
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
@@ -285,7 +287,7 @@ impl Client {
             Heard::Open(text) => {
                 ask.front();
                 match links::read(&text) {
-                    Some(link) => self.follow(link),
+                    Some(link) => self.follow(link, ask),
                     None if text.is_empty() => {}
                     None => log::info!("The app was opened with something it doesn't open"),
                 }
@@ -294,16 +296,18 @@ impl Client {
     }
 
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
-    fn follow(&mut self, link: Link) {
+    fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {
                     self.scanned(link);
                 }
             }
+            Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_file(&path),
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }
     }
@@ -311,7 +315,7 @@ impl Client {
     /// Files the shell gave the app: the first that plays does.
     pub(super) fn open_files(&mut self, paths: Vec<PathBuf>, ask: &mut Ask) {
         match paths.into_iter().find_map(links::file) {
-            Some(link) => self.follow(link),
+            Some(link) => self.follow(link, ask),
             None => {
                 let words = "That isn't a film or music this app plays.".to_owned();
                 ask.announce(words.clone());
@@ -347,6 +351,8 @@ impl Client {
             has_video: !music,
             next: None,
             segments: Vec::new(),
+            max_speed_percent: None,
+            volume_milli_db: None,
             filters: None,
             aspect_ratio: None,
             stereo3d: None,
@@ -402,7 +408,9 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
-        self.own.system.awake(going || disc, film && going || disc);
+        // The screen mustn't go dark under a game, nor on a phone or a tablet under a page that a module draws.
+        let game = matches!(self.screen, Screen::Game) || self.own.system.has().hides && self.modules.any();
+        self.own.system.awake(going || disc || game, film && going || disc || game);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         let turns = film && on_player && self.viewing.turn;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
@@ -491,12 +499,6 @@ impl Client {
             self.play(item.to_owned(), !start, None);
         } else if let Some(item) = item("native:share/") {
             self.share(item.to_owned());
-        } else if let Some(item) = item("native:playOn/") {
-            let (item, Some(api)) = (item.to_owned(), self.api.clone()) else { return true };
-            self.work.start(move || {
-                let title = api.title(&item).unwrap_or_default();
-                Done::Playing(playing::Got::PlayOn(Handed { item, title, kind: "video" }))
-            });
         } else if matches!(path, "/now-playing" | "native:nowPlaying") {
             if self.film.is_some() {
                 self.screen = Screen::Player;
@@ -575,6 +577,7 @@ impl Client {
         }
         self.own.shelf_due = Some(now + SHELF_EVERY);
         let Some(folder) = self.folder.clone() else { return };
+        self.own.system.shelf_pictures(&folder.join("shelf"));
         self.work.start(move || Done::Playing(playing::Got::Shelf(api.shelf(&folder))));
     }
 

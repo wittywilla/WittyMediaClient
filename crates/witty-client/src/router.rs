@@ -1,5 +1,9 @@
 //! Which page a route in the app is, and what to tell the server about it: WittyScreens' "Routes" table. Routes that
-//! open a screen the app draws itself aren't here, so they find no page.
+//! open a screen the app draws itself aren't here, so they find no page. The modules' routes aren't here either: the
+//! server lists them ([`crate::modroutes`]).
+
+use crate::livetv;
+use crate::modroutes::{Role, Routes};
 
 /// A page to ask the server for.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,15 +53,26 @@ const ROUTES: &[Row] = &[
     ("/year", "year", &[]),
     ("/activity", "activity", &[]),
     ("/notifications", "notifications", &[]),
-    ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name")]),
+    // The legal words are a page of the server's, drawn like any other.
+    ("/legal", "you/legal", &[]),
+    ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name"), ("of", "?of"), ("tab", "?tab")]),
 ];
 
-/// The page a route shows, or `None` for a route this app can't open as a page.
-pub fn resolve(route: &str) -> Option<Target> {
+/// The page a route shows, or `None` for a route this app can't open as a page. The app's own routes first, then the
+/// modules' as the server lists them.
+pub fn resolve(modules: &Routes, route: &str) -> Option<Target> {
     let (path, query) = route.split_once('?').unwrap_or((route, ""));
     let path: Vec<&str> = path.split('/').collect();
     let query: Vec<(&str, &str)> = query.split('&').filter_map(|pair| pair.split_once('=')).collect();
-    ROUTES.iter().chain(crate::livetv::routes::ROUTES).find_map(|(pattern, page, params)| {
+    // What the address says beside the parameters is the page's own to read.
+    let rest = |own: &dyn Fn(&str) -> bool| -> Vec<(String, String)> {
+        query
+            .iter()
+            .filter(|(name, value)| !value.is_empty() && !own(name))
+            .map(|(name, value)| (decode(name), decode(value)))
+            .collect()
+    };
+    let own = ROUTES.iter().find_map(|(pattern, page, params)| {
         let pattern: Vec<&str> = pattern.split('/').collect();
         if pattern.len() != path.len() {
             return None;
@@ -77,11 +92,7 @@ pub fn resolve(route: &str) -> Option<Target> {
             Some(name) => from(name)?,
             None => (*page).to_owned(),
         };
-        let query = query
-            .iter()
-            .filter(|(name, value)| !value.is_empty() && !params.iter().any(|(own, _)| own == name))
-            .map(|(name, value)| (decode(name), decode(value)))
-            .collect();
+        let query = rest(&|name| params.iter().any(|(own, _)| *own == name));
         let params = params
             .iter()
             .filter_map(|(name, value)| {
@@ -90,6 +101,12 @@ pub fn resolve(route: &str) -> Option<Target> {
             })
             .collect();
         Some(Target { page, params, query })
+    });
+    own.or_else(|| {
+        // Live TV's player is a screen of the app's own.
+        let found = modules.find(route).filter(|found| !(found.module == livetv::MODULE && found.is(Role::Player)))?;
+        let query = rest(&|name| found.route.params.contains_key(name));
+        Some(Target { page: found.route.page.clone(), params: found.params, query })
     })
 }
 
@@ -109,7 +126,7 @@ pub fn with_query(route: &str, changes: &[(String, String)]) -> String {
 }
 
 /// Reads `%20` and the like. What can't be read is left as it came.
-fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -136,6 +153,11 @@ fn decode(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modroutes::sample;
+
+    fn resolve(route: &str) -> Option<Target> {
+        super::resolve(&sample(), route)
+    }
 
     #[test]
     fn a_route_is_a_page_and_what_it_is_about() {
@@ -156,6 +178,12 @@ mod tests {
         let console = resolve("/page/wittyplay-console?item=made-up&name=Made+Up").unwrap();
         assert_eq!(console.page, "wittyplay-console");
         assert_eq!(console.params, [("item", "made-up".to_owned()), ("name", "Made Up".to_owned())]);
+        // The books of one author, in the library they were looked at in.
+        let author = resolve("/page/wittyebook-author?item=made-up&name=Nobody&of=3").unwrap();
+        assert_eq!(author.params[2], ("of", "3".to_owned()));
+        let show = resolve("/sample/show/12?name=Made%20Up").unwrap();
+        assert_eq!(show.page, "sample-show");
+        assert_eq!(show.params, [("item", "12".to_owned()), ("name", "Made Up".to_owned())]);
         // A parameter that isn't there is left out.
         assert_eq!(resolve("/search").unwrap().params, []);
     }
@@ -169,7 +197,7 @@ mod tests {
 
     #[test]
     fn screens_the_app_draws_have_no_page() {
-        for route in ["/tv/watch/lib-4", "/settings", "/watch/9", "/game/7", "/nowhere", "/item/", "/item/1/2"] {
+        for route in ["/sample/live/tune/lib-4", "/settings", "/watch/9", "/game/7", "/nowhere", "/item/", "/item/1/2"] {
             assert_eq!(resolve(route), None, "{route}");
         }
     }

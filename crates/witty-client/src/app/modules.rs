@@ -40,7 +40,7 @@ impl Client {
 
     /// Whether a window of this kind can hold a web view: a television can't, and a window the system won't put one
     /// in can't either.
-    fn can_show_views(&self) -> bool {
+    pub(super) fn can_show_views(&self) -> bool {
         self.viewport.as_ref().is_some_and(|viewport| !viewport.tv) && self.modules.available()
     }
 
@@ -49,15 +49,19 @@ impl Client {
         self.screen = Screen::Message(modview::NOT_HERE.into());
     }
 
-    /// A route that opens a module's view, a book in its reader, or a page of the server in a web view.
+    /// A route that opens a module's view, or a page of the server in a web view.
     pub(super) fn module_route(&mut self, to: &str) -> bool {
         if let Some(path) = to.strip_prefix("/web/") {
             self.open_web(path);
             return true;
         }
+        if let Some((item, name)) = crate::games::pc::route(to) {
+            self.play_pc(item, name);
+            return true;
+        }
         let Some(want) = modview::route(to) else { return false };
-        // Where this device can't show the module's view, the app plays the game itself.
-        if want.game && !self.can_show_views() {
+        // The app plays the game itself where this device can't show the module's view, or the person chose so.
+        if want.game && (self.prefs.own_games == Some(true) || !self.can_show_views()) {
             self.play_game(&want);
             return true;
         }
@@ -65,13 +69,12 @@ impl Client {
         true
     }
 
-    fn open_module(&mut self, want: Want) {
+    pub(super) fn open_module(&mut self, want: Want) {
         if !self.can_show_views() {
             return self.not_here();
         }
         let Some(context) = self.module_context() else { return };
         let title = match &want {
-            Want { book: Some(_), .. } => "Reading".to_owned(),
             Want { game: true, .. } => "Game".to_owned(),
             Want { view, .. } => view.clone(),
         };
@@ -186,7 +189,7 @@ impl Client {
                     {
                         want.view = view;
                         want.params = params;
-                        (want.book, want.game) = (None, false);
+                        want.game = false;
                         self.open_module(want);
                     }
                 }
@@ -286,7 +289,7 @@ impl Client {
     /// The module the view on screen belongs to, for a view that opens another of its module.
     fn module_want(&self) -> Option<Want> {
         let mut want = self.module_open.clone()?;
-        // A book's reader and a game's player are the server's to name: the module is the one that opened.
+        // A game's player is the server's to name: the module is the one that opened.
         if want.module.is_empty() {
             want.module = self.modules.module_of(modview::PAGE)?.to_owned();
         }

@@ -5,8 +5,12 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use witty_client_api::types::{DiscKind, ItemSourceKind};
+use witty_scene::Range;
+
 use super::rules::{controls, place_now, plays};
 use super::wire::{Command, Device, Status, Track};
+use crate::party::pages::Offered;
 use crate::screens::{clock, speed_words};
 use crate::settings::{Act, Chip, Item, Note, Press, SPEEDS, Tone};
 
@@ -22,10 +26,40 @@ pub enum Do {
     /// Play here what plays on that device.
     Take(String),
     Send(String, Command),
+    /// A bar of the remote of the device with this id: how loud it is, or how far the title is.
+    Slide(String, Bar, Range),
     /// Show the titles of the device's queue, or put them away.
     Queue,
     /// Whether other devices may play on this one.
     Allow(bool),
+    /// Whether the player's Play on… button stands with the controls.
+    PlaceButton(bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    Place,
+    Volume,
+}
+
+impl Bar {
+    /// What sets it to a number of its range.
+    pub fn to(self, to: f64) -> Command {
+        match self {
+            Self::Place => Command { position_sec: Some(to), ..Command::new("seek") },
+            Self::Volume => Command { level: Some((to / 100.0).clamp(0.0, 1.0)), ..Command::new("volume") },
+        }
+    }
+
+    /// What moves it one step, on or back. The title goes on meanwhile, so that is told from where it is there.
+    pub fn step(self, range: Range, on: bool) -> Command {
+        let step = range.step.unwrap_or(1.0);
+        let by = if on { step } else { -step };
+        match self {
+            Self::Place => Command { by_sec: Some(by), ..Command::new("seek") },
+            Self::Volume => self.to((range.now + by).clamp(range.min, range.max)),
+        }
+    }
 }
 
 /// What plays here, to play on another device.
@@ -35,6 +69,24 @@ pub struct Handed {
     pub title: String,
     /// The remote's word for its kind: `video` or `audio`.
     pub kind: &'static str,
+    /// For a title that doesn't play here: what is sent, and where in that to begin.
+    pub send: Option<(Vec<String>, usize)>,
+}
+
+impl Handed {
+    /// A title from its page, with what comes after it.
+    pub fn of(offered: Offered) -> Self {
+        let kind = match offered.disc {
+            Some((DiscKind::Dvd, Some(ItemSourceKind::DiscFolder))) => "dvd-folder",
+            Some((DiscKind::Dvd, _)) => "dvd-iso",
+            Some((_, Some(ItemSourceKind::DiscFolder))) => "bluray-folder",
+            Some(_) => "bluray-iso",
+            None if offered.music => "audio",
+            None => "video",
+        };
+        let send = Some(super::rules::part_of(&offered.items, offered.index));
+        Self { item: offered.item, title: offered.name, kind, send }
+    }
 }
 
 /// The screen as it is now.
@@ -49,6 +101,12 @@ pub struct View {
     pub note: Option<Note>,
     /// What the entries of a queue are called, as far as is known.
     pub titles: BTreeMap<String, String>,
+    /// The picture of what the open device plays, once the server said which: the title's id and the address.
+    pub picture: Option<(String, Option<String>)>,
+    /// The bar that is held, and the number it would be let go at.
+    pub held: Option<(Bar, f64)>,
+    /// It has a touch screen in hand, so there is a surface to swipe on.
+    pub touch: bool,
     pub scrolled: Option<f32>,
     pub fresh: bool,
     /// What is on the screen to press: devices come and go, and a press is about what was seen.
@@ -71,6 +129,8 @@ impl View {
 pub struct Cx<'a> {
     /// Whether the profile may play on other devices. `None` until the server said, or with no server.
     pub allowed: Option<bool>,
+    /// The server has it turned off for everyone.
+    pub off: bool,
     pub signed_in: bool,
     /// The others. `None` until the server said which there are.
     pub devices: Option<&'a [Device]>,
@@ -80,6 +140,10 @@ pub struct Cx<'a> {
     pub now: i64,
     /// Whether other devices may play here.
     pub target: bool,
+    /// The player's Play on… button stands with the controls.
+    pub low: bool,
+    /// The system puts the app away when it is left.
+    pub hides: bool,
 }
 
 fn chip(words: impl Into<String>, what: Do) -> Chip {
@@ -124,10 +188,17 @@ pub fn items(view: &View, cx: &Cx<'_>) -> Vec<Item> {
 fn list(view: &View, cx: &Cx<'_>) -> Vec<Item> {
     let mut out = Vec::new();
     if let Some(handed) = view.handed.as_ref().filter(|handed| !handed.title.is_empty()) {
-        out.push(quiet(format!("{} goes on there from the same place, and stops here.", handed.title)));
+        out.push(quiet(match handed.send {
+            Some(_) => format!("Choose where to play {}.", handed.title),
+            None => format!("{} goes on there from the same place, and stops here.", handed.title),
+        }));
     }
     match cx.devices {
         _ if !cx.signed_in => out.push(quiet("Sign in to a server to see its other devices.")),
+        _ if cx.off => {
+            out.push(quiet("Playing on other devices is turned off on this server."));
+            out.push(quiet("An administrator can turn it on in the server's settings."));
+        }
         _ if cx.allowed == Some(false) => out.push(quiet("This profile can't play on other devices here.")),
         None => out.push(match cx.failed {
             Some(words) => Item::Text(words.to_owned(), Tone::Bad),
@@ -174,6 +245,15 @@ fn list(view: &View, cx: &Cx<'_>) -> Vec<Item> {
         works: true,
     });
     out.push(quiet("It shows in their lists while the app is open."));
+    if cx.hides {
+        out.push(quiet("With the app in the background, this device can be reached only while something is playing."));
+    }
+    out.push(Item::Switch {
+        label: "Keep the player's Play on… button with the controls".into(),
+        on: cx.low,
+        press: Press::Remote(Do::PlaceButton(!cx.low)),
+        works: true,
+    });
     out
 }
 
@@ -187,10 +267,23 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
     let state = &device.state;
     let ask = |command: Command| Do::Send(device.id.clone(), command);
     let plain = |words: &str, kind: &str| chip(words, ask(Command::new(kind)));
-    let mut out = vec![Item::Text(doing(device), Tone::Plain)];
+    let held = |bar: Bar| view.held.filter(|(held, _)| *held == bar).map(|(_, to)| to);
+    let mut out = Vec::new();
+    if let (Some((_, Some(url))), false) = (&view.picture, device.hidden || state.status == Status::Idle) {
+        out.push(Item::Picture(url.clone()));
+    }
+    out.push(Item::Text(doing(device), Tone::Plain));
     let length = state.duration_sec.unwrap_or(0.0);
     if can.seek {
-        out.push(quiet(format!("{} of {}", clock(place_now(device, now)), clock(length))));
+        let place = held(Bar::Place).unwrap_or_else(|| place_now(device, now));
+        let value = format!("{} of {}", clock(place), clock(length));
+        if length > 0.0 {
+            let range = Range { step: Some(10.0), ..Range::new(0.0, length, place.clamp(0.0, length)) };
+            let press = Press::Remote(Do::Slide(device.id.clone(), Bar::Place, range));
+            out.push(Item::Slider { label: "Position".into(), value, range, press });
+        } else {
+            out.push(quiet(clock(place)));
+        }
     }
     if can.play {
         let playing = matches!(state.status, Status::Playing | Status::Buffering);
@@ -211,9 +304,12 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
     }
     if can.volume {
         let level = state.volume.unwrap_or(0.0);
-        let muted = state.muted.unwrap_or(false);
-        out.push(Item::Heading("Volume".into()));
-        out.push(quiet(if muted { "Sound is off".to_owned() } else { format!("{}%", (level * 100.0).round()) }));
+        let level = held(Bar::Volume).map_or(level, |to| to / 100.0);
+        let muted = state.muted.unwrap_or(false) && held(Bar::Volume).is_none();
+        let value = if muted { "Sound is off".to_owned() } else { format!("{}%", (level * 100.0).round()) };
+        let range = Range { step: Some(10.0), ..Range::percent((level * 100.0).round()) };
+        let press = Press::Remote(Do::Slide(device.id.clone(), Bar::Volume, range));
+        out.push(Item::Slider { label: "Volume".into(), value, range, press });
         let to = |words: &str, to: f64| {
             chip(words, ask(Command { level: Some(to.clamp(0.0, 1.0)), ..Command::new("volume") }))
         };
@@ -292,6 +388,9 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
             chip(words, ask(Command { key: Some(key.to_owned()), ..Command::new("navigate") }))
         };
         out.push(Item::Heading("Keys".into()));
+        if view.touch {
+            out.push(Item::Pad);
+        }
         out.push(Item::Chips(vec![
             key("Up", "up"),
             key("Down", "down"),
@@ -301,6 +400,7 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
             key("Back", "back"),
             key("Home", "home"),
             key("Menu", "menu"),
+            key("Play or pause", "playpause"),
         ]));
     }
     // The longest part comes last, so that nothing is pushed off the end of the page.
@@ -358,7 +458,7 @@ mod tests {
     }
 
     fn cx(devices: &[Device]) -> Cx<'_> {
-        Cx { allowed: Some(true), signed_in: true, devices: Some(devices), failed: None, now: 0, target: true }
+        Cx { allowed: Some(true), signed_in: true, devices: Some(devices), failed: None, now: 0, target: true, off: false, low: false, hides: false }
     }
 
     fn words(items: &[Item]) -> Vec<String> {
@@ -389,10 +489,10 @@ mod tests {
         let page = items(&view, &cx(&den));
         assert!(asks(&page, &Do::Take("a".into())) && !asks(&page, &Do::Give("a".into())), "{:?}", words(&page));
         assert!(has(&page, "Playing Harbour"));
-        view.handed = Some(Handed { item: "3".into(), title: "Dunes".into(), kind: "video" });
+        view.handed = Some(Handed { item: "3".into(), title: "Dunes".into(), kind: "video", send: None });
         let page = items(&view, &cx(&den));
         assert!(asks(&page, &Do::Give("a".into())) && !asks(&page, &Do::Take("a".into())));
-        view.handed = Some(Handed { item: "3".into(), title: "Tide".into(), kind: "audio" });
+        view.handed = Some(Handed { item: "3".into(), title: "Tide".into(), kind: "audio", send: None });
         assert!(!asks(&items(&view, &cx(&den)), &Do::Give("a".into())));
         // One that is away has nothing to press.
         let away = [device(|den| den["online"] = false.into())];

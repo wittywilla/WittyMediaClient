@@ -22,6 +22,8 @@ mod apple;
 mod multicast;
 #[cfg(not(target_vendor = "apple"))]
 pub use multicast::announcement;
+#[cfg(not(target_vendor = "apple"))]
+mod question;
 
 /// The multicast group and port of mDNS. Apple systems don't ask it themselves: the system does.
 pub const GROUP: SocketAddr = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), 5353));

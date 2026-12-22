@@ -5,6 +5,7 @@
 //! There is one trait, [`System`], and one of it for each kind of system; what a system hasn't got is `false` from
 //! [`Has`], so a screen offers only what works. Nothing outside this folder asks which system it runs on.
 
+pub mod conditions;
 pub mod files;
 pub mod links;
 pub mod prefs;
@@ -15,10 +16,14 @@ pub mod android;
 mod apple;
 #[cfg(target_os = "tvos")]
 mod apple_now;
+#[cfg(target_os = "tvos")]
+mod apple_shelf;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod computer;
 #[cfg(target_os = "macos")]
 mod menubar;
+#[cfg(any(target_os = "tvos", test))]
+mod shelf_file;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -133,6 +138,9 @@ pub trait System {
 
     /// The titles for the system's home screen: carry on watching, and what is new. Empty rows clear them.
     fn shelf(&mut self, _rows: &[Shelf]) {}
+
+    /// Where the pictures named in the rows are, for a system that has to copy them.
+    fn shelf_pictures(&mut self, _folder: &std::path::Path) {}
 }
 
 /// A row of titles for a television's home screen.
@@ -188,6 +196,7 @@ impl Inbox {
 /// This system's.
 pub fn open(waker: &Waker) -> Box<dyn System> {
     Inbox::shared().wakes(waker);
+    crate::notes::system::listen();
     witty_shell::on_open(|link| Inbox::shared().put(Heard::Open(link)));
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     return Box::new(computer::Computer::new());

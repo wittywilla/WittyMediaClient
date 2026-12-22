@@ -8,11 +8,24 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use witty_client::Client;
+use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
-use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Action, Insets, Role, Scene};
-use witty_shell::{App, Ask, Event, NamedKey, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, NamedKey, Viewport, Waker};
+
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
 
 struct Told {
     status: Status,
@@ -40,17 +53,13 @@ impl Default for Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, _: &str, start: f64) -> Result<(), String> {
         let mut told = self.0.lock().unwrap();
         told.opened.push(start);
         told.status = Status { position: start, duration: Some(3600.0), state: State::Playing };
         Ok(())
     }
-
-    fn place(&mut self, _: f64, _: f64, _: f64, _: f64, _: f64) {}
 
     fn play(&mut self) {
         self.0.lock().unwrap().status.state = State::Playing;
@@ -158,7 +167,7 @@ impl Person {
         let mut app = Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.clone()));
         app.find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules { quiet: true, ..Default::default() });
         let mut text = Text::default();
-        let scene = app.scene(&VIEW, None, &mut text);
+        let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, player, woken, text, scene, folder, pressed: Vec::new(), commands: 0 }
     }
 
@@ -177,7 +186,7 @@ impl Person {
         let mut ask = Ask::default();
         let out = work(&mut self.app, &mut ask);
         self.pressed.extend(ask.pressing());
-        self.scene = self.app.scene(&VIEW, Some(&self.scene), &mut self.text);
+        self.scene = read(&mut self.app, &VIEW, Some(&self.scene), &mut self.text);
         out
     }
 

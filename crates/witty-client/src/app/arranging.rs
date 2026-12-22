@@ -6,6 +6,16 @@ use crate::screens::{
     CARRY, GROUPED, MINE, MINE_IMPORT, MINE_KEEP, REDO, RESET_ALL, SCROLLS, TAB, TOP,
 };
 
+/// A section being dragged by its "Move" button.
+#[derive(Clone, Copy)]
+pub(super) struct Drag {
+    at: usize,
+    /// How tall its card is, and where the drag stood when it last moved.
+    card: f32,
+    from: Option<f32>,
+    moved: bool,
+}
+
 impl Client {
     /// Starts arranging the page on screen. `false` when it can't be arranged.
     pub(super) fn customise(&mut self) -> bool {
@@ -45,6 +55,45 @@ impl Client {
         if let Err(problem) = save_mine(&folder, &view.mine) {
             view.note = Some(problem);
         }
+    }
+
+    /// The "Move" button of a section can also be dragged: the section goes a place for each card's height moved.
+    pub(super) fn arrange_grabs(&self, scene: &Scene, id: NodeId) -> bool {
+        let Screen::Customise(view) = &self.screen else { return false };
+        let Some(at) = (0..view.now.rows.len()).find(|at| {
+            screens::row_name(CARRY, *at).is_some_and(|name| NodeId::of(name) == id)
+        }) else {
+            return false;
+        };
+        let card = scene.node(NodeId::of(&format!("customise/row/{at}"))).map_or(96.0, |card| card.rect.h);
+        self.dragging.set(Some(Drag { at, card, from: None, moved: false }));
+        true
+    }
+
+    /// Where the finger or the mouse is now. Let go without having moved, it was a press.
+    pub(super) fn arrange_dragged(&mut self, id: NodeId, y: f32, done: bool, ask: &mut Ask) -> bool {
+        let (Screen::Customise(view), Some(mut drag)) = (&mut self.screen, self.dragging.get()) else { return false };
+        let from = *drag.from.get_or_insert(y);
+        let far = y - from;
+        if far.abs() >= drag.card * 0.6 && (view.carrying() == Some(drag.at) || view.pick_up(drag.at)) {
+            let to = view.step(drag.at, far < 0.0);
+            if to != drag.at {
+                (drag.at, drag.from, drag.moved) = (to, Some(y), true);
+                let title = &view.now.rows[to].title;
+                ask.announce(format!("{title} is now number {} of {}", to + 1, view.now.rows.len()));
+            }
+        }
+        self.dragging.set((!done).then_some(drag));
+        if done && drag.moved {
+            view.put_down(true);
+            ask.announce("Put down");
+        } else if done && let Some(name) = screens::row_name(CARRY, drag.at) {
+            // The id is the button that was pressed.
+            debug_assert_eq!(NodeId::of(name), id);
+            self.arranging(name, ask);
+        }
+        ask.refresh();
+        true
     }
 
     /// Typing in the field for a name, and the arrows while a section is carried.

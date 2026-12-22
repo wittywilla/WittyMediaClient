@@ -265,7 +265,8 @@ pub fn downloads(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     for (at, row) in rows.iter().enumerate() {
         let height = height_of(at);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push(&format!("downloads/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint);
+        scene.push(&format!("downloads/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint).access =
+            Some(Access::new(Role::Group, row.title.clone()));
         let mut line = top + pad;
         let said = format!("{}, {}", row.title, row.line);
         let paint = Paint::Text { text: row.title.clone(), style: title_style };

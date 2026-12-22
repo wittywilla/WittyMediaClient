@@ -3,7 +3,7 @@
 //! What a control is and does is `witty_page`'s; this carries out what it answers.
 
 use serde_json::{Map, Value};
-use witty_client_api::types::{SavedView, SavedViewChange, SavedViewInput, UpdatePhase, UpdateStatus};
+use witty_client_api::types::{EpisodeLayout, SavedView, SavedViewChange, SavedViewInput, UpdatePhase, UpdateStatus};
 use witty_page::{Deed, Outcome};
 use witty_screens::PropsExt;
 
@@ -69,6 +69,7 @@ impl Client {
     pub(super) fn say(&mut self, words: impl Into<String>, bad: bool, ask: &mut Ask) {
         let words = words.into();
         ask.announce(words.clone());
+        self.spoken.toast = Some(words.clone());
         self.toast = Some((words, bad, Instant::now() + TOAST));
     }
 
@@ -274,12 +275,13 @@ impl Client {
         let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
         let action = format!("{screen}/{}", params.text("name"));
         let (sender, waker) = (self.work.sender(), self.waker.clone());
+        let taken = accept.clone();
         let chosen = move |chosen: Result<Option<Vec<u8>>, String>| {
             // Sending takes as long as the file is big, so it has a thread of its own.
             std::thread::spawn(move || {
                 let sent = match chosen {
                     Ok(None) => return,
-                    Ok(Some(data)) => api.upload(&action, data),
+                    Ok(Some(data)) => api.upload(&action, &taken, data),
                     Err(problem) => Err(problem),
                 };
                 _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), sent))));
@@ -383,7 +385,7 @@ impl Client {
         let Some(sections) = sections else { return self.page_again() };
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let Some(top) = self.trail.iter().rev().find(|entry| entry.page.is_some()) else { return };
-        let Some(target) = router::resolve(&top.route) else { return };
+        let Some(target) = router::resolve(&self.routes, &top.route) else { return };
         let id = top.id;
         let window = Window {
             form: form_for(&viewport),
@@ -577,6 +579,7 @@ impl Client {
             button: self.theme.accent,
             high_contrast: viewport.comfort.high_contrast,
             reduce_motion: viewport.comfort.reduce_motion,
+            solid: viewport.comfort.reduce_transparency,
         };
         let artwork = &mut self.artwork;
         let ready = |name: &str| {
@@ -586,6 +589,8 @@ impl Client {
         if let Some((name, picture)) = self.finish.dress(scene, &plain, ready) {
             self.artwork.arrived(name, picture);
         }
+        scene.washes = crate::frame::washes();
+        self.backdrop(scene, viewport);
     }
 
     // The page's own menu.
@@ -605,6 +610,7 @@ impl Client {
     pub(super) fn open_page_menu(&mut self, ask: &mut Ask) {
         let admin = self.api.as_ref().is_some_and(Api::admin);
         let library = self.library_now();
+        let show = self.show_now().filter(|_| admin);
         let expands = self.menu.as_ref().and_then(|menu| menu.shell.as_ref()).is_some_and(menu_expands);
         let pinned = self.prefs.menu_open == Some(true);
         let Some(page) = self.page_mut() else { return };
@@ -617,6 +623,9 @@ impl Client {
         }
         let action = witty_screens::Action::navigate("native:arrange-menu");
         entries.push(("Arrange the menu".into(), Deed { action, ..Deed::default() }));
+        if let Some(show) = &show {
+            entries.push(entry("How episodes are listed", "app.episodes", show));
+        }
         if let Some(library) = &library {
             entries.push(entry("My saved views", "app.views", ""));
             entries.push(entry("Save this view", "app.view.save", ""));
@@ -684,6 +693,30 @@ impl Client {
                     let done = api.update_server().map(|()| "The server is updating".to_owned());
                     Done::Paged(Box::new(Arrived::Changed(done)))
                 });
+            }
+            "app.episodes" => {
+                let entries = vec![
+                    entry("Cards, for everyone", "app.episodes.cards", item),
+                    entry("A list, for everyone", "app.episodes.list", item),
+                    entry("As the server usually does", "app.episodes.usual", item),
+                    entry("Every show as cards", "app.episodes.all.cards", ""),
+                    entry("Every show as a list", "app.episodes.all.list", ""),
+                ];
+                self.open_menu("How episodes are listed".into(), entries, ask);
+            }
+            "app.episodes.all.cards" | "app.episodes.all.list" => {
+                let Some(api) = self.api.clone() else { return };
+                let layout = if op.ends_with("list") { EpisodeLayout::List } else { EpisodeLayout::Cards };
+                self.work.start(move || Done::Paged(Box::new(Arrived::Shown(api.list_all_episodes(layout)))));
+            }
+            "app.episodes.cards" | "app.episodes.list" | "app.episodes.usual" => {
+                let Some(api) = self.api.clone() else { return };
+                let (show, layout) = (item.to_owned(), match op {
+                    "app.episodes.cards" => Some(EpisodeLayout::Cards),
+                    "app.episodes.list" => Some(EpisodeLayout::List),
+                    _ => None,
+                });
+                self.work.start(move || Done::Paged(Box::new(Arrived::Shown(api.list_episodes(&show, layout)))));
             }
             "app.views" => {
                 let Some(api) = self.api.clone() else { return };
@@ -766,13 +799,24 @@ impl Client {
 
     /// What the page on the screen is filtered and sorted by.
     fn query_now(&self) -> Vec<(String, String)> {
-        self.route_now().and_then(router::resolve).map(|target| target.query).unwrap_or_default()
+        self.route_now().and_then(|route| router::resolve(&self.routes, route)).map(|target| target.query).unwrap_or_default()
     }
 
     /// The library the page on the screen is of.
     fn library_now(&self) -> Option<String> {
         let library = self.route_now()?.strip_prefix("/library/")?.split(['?', '/']).next()?;
         (!library.is_empty()).then(|| library.to_owned())
+    }
+
+    /// The show the page is of.
+    fn show_now(&self) -> Option<String> {
+        // A show has a section of its episodes, whichever way its page was opened.
+        fn lists(node: &witty_screens::Node) -> bool {
+            node.id == "episodes" || node.children.iter().any(lists)
+        }
+        let document = self.page()?.document();
+        let of = |name: &str| document.page.params.get(name).filter(|id| !id.is_empty()).cloned();
+        of("show").or_else(|| of("item").filter(|_| lists(&document.root)))
     }
 
     fn list_views(&mut self, ask: &mut Ask) {

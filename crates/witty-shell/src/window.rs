@@ -29,6 +29,8 @@ const SLOP: f64 = 10.0;
 const NOTCH: f32 = 60.0;
 /// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
 const SWIPE: f32 = 48.0;
+/// How near the left edge a swipe has to start to mean Back, in points.
+const EDGE: f64 = 28.0;
 /// The height of a TV, in points.
 const TV: (f64, f64) = (1920.0, 1080.0);
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
@@ -112,9 +114,11 @@ pub fn run(
         key_pads: crate::key_pads::KeyPads::default(),
         #[cfg(target_os = "android")]
         pads_told: None,
+        #[cfg(any(target_os = "android", target_os = "macos"))]
+        senses_motion: false,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
         power_read: None,
@@ -144,6 +148,7 @@ pub fn run(
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
+        second: None,
         drag: None,
         bare: false,
         small: None,
@@ -203,9 +208,11 @@ struct Shell {
     /// How many controllers there were when the system was last asked about them, and when that was.
     #[cfg(target_os = "android")]
     pads_told: Option<(usize, Instant)>,
+    #[cfg(any(target_os = "android", target_os = "macos"))]
+    senses_motion: bool,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
@@ -247,6 +254,8 @@ struct Shell {
     modifiers: ModifiersState,
     pointer: PhysicalPosition<f64>,
     press: Option<Press>,
+    /// Where a second finger is, while two are down.
+    second: Option<PhysicalPosition<f64>>,
     /// The files being dragged over the window.
     drag: Option<Drag>,
     /// The pointer and the system's bars are hidden, for a picture alone.
@@ -372,6 +381,8 @@ impl Shell {
         if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
             use winit::window::Theme;
             window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            #[cfg(target_os = "macos")]
+            tint_title_bar(window.as_ref(), _colours[0]);
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
@@ -434,15 +445,35 @@ impl Shell {
         for rumble in ask.rumble {
             self.pads.rumble(rumble);
         }
+        #[cfg(target_os = "macos")]
+        if let Some(sense) = ask.sense {
+            self.apple_pads.sense(sense);
+            self.senses_motion = sense.motion;
+        }
         #[cfg(target_os = "android")]
         for rumble in ask.rumble {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             self.key_pads.each(|device, held| {
                 if let Some(device) = device.filter(|_| held.id == rumble.pad) {
-                    let strength = rumble.strong.max(rumble.weak);
-                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                    let (app, id) = (event_loop.android_app(), device.into_raw());
+                    crate::android_pads::shake(app, id, rumble.strong, rumble.weak, rumble.ms);
                 }
             });
+        }
+        #[cfg(target_os = "android")]
+        if let Some(sense) = ask.sense {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            if let Some(share) = sense.light {
+                self.key_pads.each(|device, _| {
+                    if let Some(device) = device {
+                        crate::android_pads::light(event_loop.android_app(), device.into_raw(), share);
+                    }
+                });
+            }
+            if self.senses_motion && !sense.motion {
+                crate::android_pads::rest(event_loop.android_app());
+            }
+            self.senses_motion = sense.motion;
         }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
@@ -637,6 +668,12 @@ impl Shell {
     /// Turns the system's text input on while a text field has focus.
     fn type_here(&self) {
         let typing = self.wants_keyboard && self.field().is_some();
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if typing
+            && let (Some(window), Some(field)) = (&self.window, self.field())
+        {
+            crate::capitals::set(window.as_ref(), self.app.plain_typing(field));
+        }
         if let Some(window) = &self.window {
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(typing);
@@ -814,6 +851,14 @@ impl Shell {
         };
         // Shortcuts are the app's, whatever has focus.
         if command {
+            if matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("v"))
+                && self.field().is_some()
+                && let Some(words) = crate::system::pasted()
+            {
+                // A field is one line, so what is pasted is too, and it doesn't press Return.
+                let line: String = words.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+                return self.typed(line.trim(), event_loop);
+            }
             return tell(self, plain);
         }
         let Key::Named(named) = key else {
@@ -920,7 +965,15 @@ impl Shell {
         let plays = self.app.plays();
         self.pads.whole(plays);
         if plays {
-            let held = self.pads.held();
+            #[cfg_attr(not(target_os = "macos"), expect(unused_mut, reason = "only a Mac adds to them"))]
+            let mut held = self.pads.held();
+            // The same controllers in the same order, as the two readers both find them.
+            #[cfg(target_os = "macos")]
+            if self.senses_motion {
+                for (pad, other) in held.iter_mut().zip(self.apple_pads.read()) {
+                    pad.motion = other.motion;
+                }
+            }
             if self.play(Input::Pads(held), event_loop) {
                 self.pads.take();
                 return;
@@ -1102,6 +1155,24 @@ impl Shell {
         }
     }
 
+    /// Two fingers are down, and one of them moved: `first` is the one that was down before.
+    fn pinch(&mut self, first: bool, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
+        let Some(second) = self.second else { return };
+        let (one, other) = (self.pointer, second);
+        let (new_one, new_other) = if first { (position, other) } else { (one, position) };
+        let apart = |a: PhysicalPosition<f64>, b: PhysicalPosition<f64>| (a.x - b.x).hypot(a.y - b.y).max(1.0);
+        let middle = PhysicalPosition::new((new_one.x + new_other.x) / 2.0, (new_one.y + new_other.y) / 2.0);
+        let (x, y) = self.points(middle);
+        let (old_x, old_y) =
+            self.points(PhysicalPosition::new((one.x + other.x) / 2.0, (one.y + other.y) / 2.0));
+        self.pointer = new_one;
+        self.second = Some(new_other);
+        let mut ask = Ask::default();
+        self.app.pinched((apart(new_one, new_other) / apart(one, other)) as f32, x, y, &mut ask);
+        self.app.dragged(x - old_x, y - old_y, &mut ask);
+        self.after(ask, event_loop);
+    }
+
     fn released(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
         let Some(press) = self.press.take() else { return };
         if let (true, Some(id)) = (press.grabbed, press.on) {
@@ -1111,6 +1182,18 @@ impl Shell {
             // A swipe: far enough along the screen, and more along than up or down.
             let (along, across) = press.loose;
             if press.touch && along.abs() > SWIPE && along.abs() > across.abs() * 2.0 {
+                if along < 0.0
+                    && let Some(on) = press.on
+                    && self.tell(Event::Swiped(on), event_loop)
+                {
+                    return;
+                }
+                // In from the left edge is one step back, as a phone's own swipe is.
+                let from_edge = press.start.x / self.scale() < EDGE;
+                if along > 0.0 && from_edge && self.app.goes_back() {
+                    self.tell(Event::Back, event_loop);
+                    return;
+                }
                 self.tell(if along < 0.0 { Event::Right } else { Event::Left }, event_loop);
             }
             return;
@@ -1498,6 +1581,28 @@ impl ApplicationHandler for Shell {
             {
                 self.pointer = position;
             }
+            WindowEvent::PointerButton { state, position, primary: false, button: ButtonSource::Touch { .. }, .. } => {
+                match state {
+                    // A third finger changes nothing. Two are no tap, and nothing is held with them.
+                    ElementState::Pressed if self.second.is_none() && self.press.is_some() => {
+                        self.second = Some(position);
+                        self.press = None;
+                    }
+                    ElementState::Pressed => {}
+                    ElementState::Released => self.second = None,
+                }
+            }
+            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. }
+                if self.second.is_some() =>
+            {
+                self.pinch(primary, position, event_loop);
+            }
+            WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => {
+                let (x, y) = self.points(self.pointer);
+                let mut ask = Ask::default();
+                self.app.pinched((1.0 + delta).max(0.1) as f32, x, y, &mut ask);
+                self.after(ask, event_loop);
+            }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
@@ -1514,12 +1619,16 @@ impl ApplicationHandler for Shell {
                         let (x, y) = self.points(position);
                         let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
                         if let Some(id) = on {
+                            self.app.pointing(x, y);
                             self.context_of(id, event_loop);
                         }
                     }
                     return;
                 }
                 self.pointer = position;
+                if touch {
+                    self.second = None;
+                }
                 self.used(Hand::Pointer);
                 match state {
                     ElementState::Pressed => {
@@ -1532,7 +1641,7 @@ impl ApplicationHandler for Shell {
                             grabbed,
                             start: position,
                             last: position,
-                            touch,
+                            touch: touch || self.app.pans(),
                             scrolling: false,
                             loose: (0.0, 0.0),
                             on,
@@ -1556,6 +1665,7 @@ impl ApplicationHandler for Shell {
                     let at = position.unwrap_or(self.pointer);
                     self.game_finger(finger(id), at, Phase::Up, event_loop);
                 }
+                self.second = None;
                 if self.press.take().is_some() {
                     self.redraw();
                 }
@@ -1568,7 +1678,17 @@ impl ApplicationHandler for Shell {
                     MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),
                     _ => return,
                 };
-                self.scroll(self.pointer, -dx, -dy);
+                let mut ask = Ask::default();
+                if Modifiers::of(self.modifiers).ctrl {
+                    let (x, y) = self.points(self.pointer);
+                    if self.app.pinched((dy / NOTCH * 0.15).exp(), x, y, &mut ask) {
+                        return self.after(ask, event_loop);
+                    }
+                }
+                if !self.scroll(self.pointer, -dx, -dy) {
+                    self.app.wheeled(-dx, -dy, &mut ask);
+                    self.after(ask, event_loop);
+                }
             }
             WindowEvent::DragEntered { id, .. } => self.drag = Drag::entered(id, event_loop),
             WindowEvent::DataTransferReceived { id, serial, value } => {
@@ -1594,8 +1714,12 @@ impl ApplicationHandler for Shell {
             self.after(ask, event_loop);
         }
         // A finger held on something: when the app takes it, lifting the finger doesn't press it as well.
+        let (x, y) = self.points(self.press.as_ref().map_or(self.pointer, |press| press.start));
         if let Some(id) = self.press.as_mut().and_then(|press| press.held(Instant::now()))
-            && self.context_of(id, event_loop)
+            && {
+                self.app.pointing(x, y);
+                self.context_of(id, event_loop)
+            }
         {
             self.press = None;
             self.redraw();
@@ -1637,15 +1761,42 @@ impl ApplicationHandler for Shell {
         {
             crate::android_pads::listen(self.app.plays());
             let moved = crate::android_pads::moved();
-            if !moved.is_empty() {
+            let motion = self.senses_motion && self.app.plays();
+            if !moved.is_empty() || motion {
                 for (device, axes) in moved {
                     self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
                 }
                 self.tell_pads(event_loop);
+                if motion {
+                    use winit::platform::android::ActiveEventLoopExtAndroid;
+                    self.key_pads.each(|device, held| {
+                        if let Some(device) = device {
+                            held.motion = crate::android_pads::motion(event_loop.android_app(), device.into_raw());
+                        }
+                    });
+                }
                 let held = self.key_pads.all();
                 self.play(Input::Pads(held), event_loop);
             }
         }
+        // While movement is read, the sensors are asked as often as the module takes it.
+        #[cfg(target_os = "android")]
+        let held = if self.senses_motion && self.app.plays() {
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            held
+        };
+        // While movement is read, a Mac's controllers are asked as often as the module takes it.
+        #[cfg(target_os = "macos")]
+        let held = if self.senses_motion && self.app.plays() {
+            self.controllers(event_loop);
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            self.apple_pads.rest();
+            held
+        };
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());
@@ -1703,4 +1854,19 @@ mod tests {
         moving.scrolling = true;
         assert_eq!((moving.holds_until(), moving.held(start + HOLD)), (None, None));
     }
+}
+
+/// The Mac's title bar takes the page's background: it is made see-through over a window of that colour, and its words
+/// follow the light or dark that the window already has. Linux has no way to colour a title bar it draws itself.
+#[cfg(target_os = "macos")]
+fn tint_title_bar(window: &dyn winit::window::Window, ground: witty_scene::Rgba) {
+    use raw_window_handle::RawWindowHandle;
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: winit gives the window's own view, which lives as long as the window, and this is the main thread.
+    let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let Some(window) = view.window() else { return };
+    let [r, g, b, _] = ground.0.map(|part| f64::from(part) / 255.0);
+    window.setTitlebarAppearsTransparent(true);
+    window.setBackgroundColor(Some(&objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)));
 }

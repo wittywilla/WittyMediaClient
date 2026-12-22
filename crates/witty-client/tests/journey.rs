@@ -17,6 +17,19 @@ use witty_scene::{
 use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
 /// accounts. Without it every journey runs against the made-up server.
 struct Real {
@@ -244,7 +257,7 @@ impl Person {
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;
-        let scene = app.scene(&VIEW, None, &mut text);
+        let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, player, woken, text, scene, view: VIEW, folder }
     }
 
@@ -274,7 +287,7 @@ impl Person {
     /// Closes the app and opens it again, with the same folder.
     fn restart(&mut self) {
         (self.app, self.woken, self.player) = Self::open(&self.folder);
-        self.scene = self.app.scene(&self.view, None, &mut self.text);
+        self.scene = read(&mut self.app, &self.view, None, &mut self.text);
     }
 
     /// How many times Home was asked for.
@@ -313,7 +326,7 @@ impl Person {
     }
 
     fn look(&mut self) {
-        let scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        let scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
         self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
     }
 
@@ -904,7 +917,7 @@ fn places_this_app_has_no_page_for_do_nothing() {
     let mut sam = Person::new();
     sam.signs_in();
     let before = sam.mock.is_some().then(|| sam.asked("POST /api/v2/screens"));
-    for route in ["/tv/watch/lib-4", "/nowhere", "https://example.com/"] {
+    for route in ["/sample/nowhere", "/nowhere", "https://example.com/"] {
         go(&mut sam, route);
     }
     sam.look();
@@ -1002,7 +1015,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable(&sam.scene);
     assert_eq!(chosen_of(&sam.scene, "English · 5.1"), Some(Checked::Yes));
@@ -1580,7 +1593,7 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
     let mut ask = Ask::default();
     assert!(tv.app.event(Event::Back, &mut ask));
     let to = ask.focusing().expect("Back asks for focus in the menu");
-    tv.scene = tv.app.scene(&tv.view, Some(&tv.scene), &mut tv.text);
+    tv.scene = read(&mut tv.app, &tv.view, Some(&tv.scene), &mut tv.text);
     assert!(tv.in_frame(to));
     // Still on the same page.
     assert_eq!(tv.scene.id, page);
@@ -3344,13 +3357,11 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
 #[test]
 fn a_module_view_says_so_on_a_television() {
     let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
-    for to in ["/views/madeup/shelf?library=1", "/read/900"] {
-        sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
-        sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
-        // Back leaves the message, to the page it came from.
-        sam.app.act(Action::Back, &mut Ask::default());
-        sam.until("Home", |scene| on(scene, "home", "/"));
-    }
+    sam.app.act(Action::Navigate("/views/madeup/shelf?library=1".into()), &mut Ask::default());
+    sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+    // Back leaves the message, to the page it came from.
+    sam.app.act(Action::Back, &mut Ask::default());
+    sam.until("Home", |scene| on(scene, "home", "/"));
 }
 
 #[test]
@@ -3591,7 +3602,7 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     std::thread::sleep(Duration::from_millis(1300));
     sam.app.wake(&mut ask);
     assert!(player.told().iter().all(|told| told != "mute true"), "{:?}", player.told());
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     sam.press("More");
     sam.press("Content filters");
     sam.press("Filter what the title marks");
@@ -3609,7 +3620,7 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     assert!(kept_viewing(&sam).contains(r#""on":true"#), "{}", kept_viewing(&sam));
 
     // The scenes are a list that goes to them.
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     sam.press("More");
     sam.press("Scenes");
     for scene in ["Opening", "The long road", "Ending"] {

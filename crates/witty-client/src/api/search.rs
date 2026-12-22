@@ -19,13 +19,21 @@ impl Api {
     /// The titles these words find, a page at a time. `known` is what the libraries hold, as far as that was asked
     /// before; it comes back when a title of a library that isn't in it was found.
     pub fn search(&self, words: &str, cursor: Option<String>, known: &Kinds) -> Result<(Found, Option<Kinds>), String> {
-        let query = SearchItemsQuery { q: words.to_owned(), library: None, kind: None, limit: Some(PAGE), cursor };
+        let query = SearchItemsQuery { q: words.to_owned(), library: None, kind: None, module: None, module_kind: None, limit: Some(PAGE), cursor };
         let page = self.call(async |client| client.search_items(&query).await)?;
         let new = page.items.iter().any(|item| !known.contains_key(&item.library_id));
         let learnt = new.then(|| self.kinds(&page.items));
         let kinds = learnt.as_ref().unwrap_or(known);
         let hits = page.items.iter().map(|item| self.hit(item, kinds.get(&item.library_id).copied())).collect();
         Ok((Found { hits, total: usize::try_from(page.total).unwrap_or(0), next: page.next_cursor }, learnt))
+    }
+
+    /// The server's short legal notice of this kind, as every client shows it.
+    pub fn legal_notice(&self, kind: &str) -> Result<String, String> {
+        let bytes = self.fetch("/api/v2/legal/notices")?;
+        let all: serde_json::Value = serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+        let words = all["notices"][kind]["text"].as_str().filter(|words| !words.is_empty());
+        words.map(str::to_owned).ok_or_else(|| "The server has no such notice.".to_owned())
     }
 
     /// What each library holds. Titles are grouped by their own kind when that can't be had, and a library the server
@@ -50,7 +58,7 @@ impl Api {
             };
             first.as_deref().or(second.as_deref())
         });
-        let query = GetPictureQuery { w: Some(PICTURE.0), h: Some(PICTURE.1) };
+        let query = GetPictureQuery { w: Some(PICTURE.0), h: Some(PICTURE.1), strict: None };
         let picture = picture.and_then(|id| self.call(async |client| client.get_picture_path(id, &query)).ok());
         Hit { id: item.id.clone(), title: item.title.clone(), line: line(item.kind, item.year), group, picture }
     }

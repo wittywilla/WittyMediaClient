@@ -1,9 +1,14 @@
 //! WittyMediaClient: one app for every device. See docs/RUST-REBUILD.md.
 
+mod activity;
+mod colour;
+mod design;
+mod features;
 mod address;
 mod api;
 mod app;
 mod artwork;
+mod away;
 mod brand;
 mod built;
 mod command;
@@ -22,17 +27,21 @@ mod events;
 mod finish;
 mod first;
 mod frame;
+mod gallery;
 mod games;
 mod habits;
 mod here;
 mod keep;
+mod keys_page;
 mod languages;
 mod livetv;
 mod looks;
 mod modform;
+mod modroutes;
 mod modview;
 mod music;
 mod ops;
+mod party;
 mod notes;
 mod people;
 mod photo;
@@ -40,7 +49,9 @@ mod picker;
 mod prefs;
 mod queue;
 mod range;
+mod readers;
 mod remote;
+mod roll;
 mod router;
 mod screens;
 mod search;
@@ -48,10 +59,12 @@ mod servers;
 mod system;
 mod settings;
 mod settings_home;
+mod settings_icons;
 mod style;
 mod settings_screens;
 mod tracks;
 mod typefaces;
+mod words;
 mod vault;
 mod watching;
 mod wipe;
@@ -117,10 +130,15 @@ pub fn selftest_play(clip: &std::path::Path) -> Result<String, String> {
 
 /// The whole program, from its arguments to its exit code. `--selftest-play <clip>` plays a clip in silence, with no
 /// window, and says whether pictures came and the clock ran: release checks run it on a clean machine to prove the
-/// bundled FFmpeg is all the app needs.
+/// bundled FFmpeg is all the app needs. `--version` says the version and opens nothing: packages are checked with it.
 pub fn main() -> i32 {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|first| first == "--selftest-play") {
+    let first = args.next();
+    if first.as_ref().is_some_and(|first| first == "--version") {
+        println!("WittyMediaClient {}", built::VERSION);
+        return 0;
+    }
+    if first.is_some_and(|first| first == "--selftest-play") {
         let Some(clip) = args.next() else {
             eprintln!("--selftest-play needs a clip to play");
             return 2;
@@ -189,6 +207,9 @@ pub fn start() -> Result<(), String> {
         }
         client.set_player_maker(engine);
         client.set_sound(witty_sound::Sound::new());
+        if let Some(camera) = connect::camera::of_system() {
+            client.set_camera(camera);
+        }
         Box::new(client)
     });
     diagnostics::flush();
@@ -205,6 +226,9 @@ fn android_main(android: witty_shell::AndroidApp) {
         let mut client = Client::new(&waker, engine(), folder);
         client.set_player_maker(engine);
         client.set_sound(witty_sound::Sound::new());
+        if let Some(camera) = connect::camera::of_system() {
+            client.set_camera(camera);
+        }
         Box::new(client)
     }) {
         log::error!("{error}");
@@ -288,6 +312,21 @@ mod views_java {
         .resolve::<LogErrorAndDefault>();
     }
 
+    /// What the speech service heard (`Main.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Main_spoken<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        kind: jlong,
+        words: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            witty_shell::speech::heard(i32::try_from(kind).unwrap_or(3), words.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
     /// What the chooser of a picture says (`PickImage.java`).
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_PickImage_picked<'local>(
@@ -298,6 +337,47 @@ mod views_java {
     ) {
         env.with_env(|env| -> jni::errors::Result<()> {
             crate::picker::picked(&kind.try_to_string(env)?, env.convert_byte_array(&data)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// What the camera that reads a QR code says (`QrCamera.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_QrCamera_said<'local>(
+        _: EnvUnowned<'local>,
+        _: JClass<'local>,
+        what: jni::sys::jint,
+    ) {
+        crate::connect::camera::android::said(what);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_QrCamera_frame<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        width: jni::sys::jint,
+        height: jni::sys::jint,
+        luma: JByteArray<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::connect::camera::android::frame(width, height, env.convert_byte_array(&luma)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// What the chooser of a theme's file says.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_PickImage_brought<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        name: JString<'local>,
+        data: JByteArray<'local>,
+        large: jni::sys::jboolean,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::picker::brought(name.try_to_string(env)?, env.convert_byte_array(&data)?, large);
             Ok(())
         })
         .resolve::<LogErrorAndDefault>();

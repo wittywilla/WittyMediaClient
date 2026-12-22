@@ -1,9 +1,11 @@
 //! Playing on other devices, in the app: doing what a remote asks of what plays here, saying what that is, and the
 //! screen of the other devices. The rules, the threads and what the screen holds are in `crate::remote`.
 
+use witty_scene::Range;
+
 use super::*;
 use crate::remote::channel::Channel;
-use crate::remote::pages::{self, Cx, Handed, View};
+use crate::remote::pages::{self, Bar, Cx, Handed, View};
 use crate::remote::rules::{self, CANT, END, LATE, NO_TRACK, NOTHING, START, Seen};
 use crate::remote::watch::Watch;
 use crate::remote::wire::{Command, Device, Info, Sent, State as Said, Status as Doing, Track as Listed, VERSION};
@@ -25,6 +27,8 @@ const NEAR: f64 = 3.0;
 /// The most tracks of a kind, and the longest name of one, that the server takes.
 const MOST_TRACKS: usize = 64;
 const LONGEST: usize = 80;
+/// How far a finger goes before that is a direction, in points.
+const SWIPE: f32 = 24.0;
 
 /// The screen of other devices, and the screen it is over, which Back goes to.
 pub(super) struct Over {
@@ -32,16 +36,33 @@ pub(super) struct Over {
     under: Screen,
 }
 
+impl Over {
+    /// A bar of the page, by its number.
+    fn bar(&self, at: usize) -> Option<(String, Bar, Range)> {
+        let bars = self.view.drawn.iter().filter_map(|act| match act {
+            Act::Press(Press::Remote(Asked::Slide(id, bar, range))) => Some((id.clone(), *bar, *range)),
+            _ => None,
+        });
+        bars.into_iter().nth(at)
+    }
+}
+
 /// What came back from the server.
 pub(super) enum Arrived {
     Info(Result<Info, String>),
     Did(What, Result<Sent, String>),
     Titles(Vec<(String, String)>),
+    /// The picture of a title, by its id.
+    Picture(String, Option<String>),
 }
 
 /// What was asked of another device.
 pub(super) enum What {
     Sent,
+    /// To play a title from its page.
+    Began {
+        name: String,
+    },
     /// To play this title, which plays here.
     Gave {
         item: String,
@@ -78,6 +99,15 @@ struct Lists {
     subtitles: Vec<Choice>,
 }
 
+/// What is held on the screen of devices.
+#[derive(Clone, Copy)]
+enum Grip {
+    /// A bar, by its number on the page, and where it begins and how long it is.
+    Bar(usize, f32, f32),
+    /// The surface for a finger, and where that came down once that is known.
+    Pad(Option<(f32, f32)>),
+}
+
 #[derive(Default)]
 pub(super) struct Remote {
     info: Option<Info>,
@@ -91,6 +121,10 @@ pub(super) struct Remote {
     opening: Option<Opening>,
     watch: Option<Watch>,
     devices: Option<Vec<Device>>,
+    /// What has focus on the screen of devices.
+    pub(super) focus: Option<NodeId>,
+    /// What a finger or the mouse holds on the screen of devices.
+    grip: std::cell::Cell<Option<Grip>>,
     failed: Option<String>,
     /// How far the server's clock is ahead of this one's, in milliseconds.
     ahead: i64,
@@ -99,12 +133,22 @@ pub(super) struct Remote {
 }
 
 impl Remote {
-    /// The person did something here, which a remote may show.
+    /// The person did something here, which a remote may show. While nothing plays there is nothing to show, and what
+    /// starts to play is seen when it does.
     pub(super) fn stir(&mut self) {
-        if self.channel.is_some() {
+        if self.told.as_ref().is_some_and(|(told, _)| told.status != Doing::Idle) {
             self.lists.of = Default::default();
             self.look_by(SOON);
         }
+    }
+
+    pub(super) fn is_away(&self) -> bool {
+        self.away
+    }
+
+    /// Whether this profile may play on other devices, for the buttons that offer it.
+    pub(super) fn offered(&self) -> bool {
+        self.info.is_some_and(|info| info.enabled && info.can_control)
     }
 
     fn look_by(&mut self, within: Duration) {
@@ -149,6 +193,26 @@ fn chosen(choices: &[Choice]) -> Option<String> {
 /// This device's clock, in milliseconds.
 fn now_ms() -> i64 {
     i64::try_from(now()).unwrap_or(i64::MAX)
+}
+
+/// Takes away what was over a screen. What that screen was for may have come to its end meanwhile.
+pub(super) fn uncovered(app: &mut Client, under: Screen) {
+    match under {
+        // What it was opened over may have come to its end.
+        Screen::Player if app.film.is_none() => app.settle(),
+        Screen::Disc => match &mut app.disc {
+            Some(deck) => {
+                deck.corner = false;
+                app.screen = Screen::Disc;
+            }
+            None => app.settle(),
+        },
+        Screen::Player => {
+            app.screen = Screen::Player;
+            app.show_if_music();
+        }
+        under => app.screen = under,
+    }
 }
 
 impl Client {
@@ -207,7 +271,7 @@ impl Client {
     }
 
     /// What plays here, by its number in the library.
-    fn playing_item(&self) -> Option<&str> {
+    pub(super) fn playing_item(&self) -> Option<&str> {
         match (&self.disc, &self.film) {
             (Some(deck), _) => Some(deck.item()),
             (None, Some(film)) => Some(&film.item),
@@ -216,7 +280,7 @@ impl Client {
     }
 
     /// The queue it plays in here, and where in it. One title is no queue.
-    fn playing_queue(&self) -> Option<(Vec<String>, usize)> {
+    pub(super) fn playing_queue(&self) -> Option<(Vec<String>, usize)> {
         let (queue, item) = (self.queue.as_ref()?, self.playing_item()?);
         let at = queue::current_index(queue).filter(|_| queue::is_playing(queue, item) && queue.items.len() > 1)?;
         let all: Vec<String> = queue.items.iter().map(|entry| entry.item_id.clone()).collect();
@@ -291,7 +355,10 @@ impl Client {
         }
         self.remote_opened(now);
         self.remote_watch(ask);
-        if self.remote.channel.is_none() && self.remote.wanted.is_none() {
+        // An app where nothing plays has nothing to look at, and sleeps until something wakes it.
+        let idle = self.playing_item().is_none()
+            && self.remote.told.as_ref().is_none_or(|(told, _)| told.status == Doing::Idle);
+        if self.remote.wanted.is_none() && (idle || self.remote.channel.is_none()) {
             self.remote.look_at = None;
         } else if self.remote.look_at.is_some_and(|at| at <= now) {
             self.remote.look_at = None;
@@ -664,11 +731,11 @@ impl Client {
         let item = self.playing_item()?.to_owned();
         Some(match (&self.disc, &self.film) {
             (None, Some(film)) => {
-                Handed { item, title: film.title.clone(), kind: if film.audio_only { "audio" } else { "video" } }
+                Handed { item, title: film.title.clone(), kind: if film.audio_only { "audio" } else { "video" }, send: None }
             }
             _ => {
                 let title = self.disc.as_ref().map(|deck| deck.heading().to_owned()).unwrap_or_default();
-                Handed { item, title, kind: "video" }
+                Handed { item, title, kind: "video", send: None }
             }
         })
     }
@@ -708,22 +775,7 @@ impl Client {
             return;
         }
         let Screen::Remote(over) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
-        match over.under {
-            // What it was opened over may have come to its end.
-            Screen::Player if self.film.is_none() => self.settle(),
-            Screen::Disc => match &mut self.disc {
-                Some(deck) => {
-                    deck.corner = false;
-                    self.screen = Screen::Disc;
-                }
-                None => self.settle(),
-            },
-            Screen::Player => {
-                self.screen = Screen::Player;
-                self.show_if_music();
-            }
-            under => self.screen = under,
-        }
+        uncovered(self, over.under);
     }
 
     /// The others, from the server's stream, while the screen shows them.
@@ -765,14 +817,31 @@ impl Client {
         let others = self.others_here();
         let cx = Cx {
             allowed: self.remote.info.map(|info| info.enabled && info.can_control),
+            off: self.remote.info.is_some_and(|info| !info.enabled),
             signed_in: self.api.is_some(),
             devices: others.as_deref(),
             failed: self.remote.failed.as_deref(),
             now: now_ms() + self.remote.ahead,
             target: self.remote_target(),
+            low: self.prefs.play_on_bar == Some(true),
+            hides: self.hides(),
         };
+        let touch = !viewport.tv && cfg!(any(target_os = "android", target_os = "ios"));
         let Screen::Remote(over) = &mut self.screen else { unreachable!("only asked for while it is open") };
         let view = &mut over.view;
+        view.touch = touch;
+        let playing = view.open.as_ref().and_then(|id| others.as_ref()?.iter().find(|device| device.id == *id));
+        let playing = playing.filter(|device| !device.hidden).and_then(|device| device.state.item_id.clone());
+        if view.picture.as_ref().map(|(item, _)| item) != playing.as_ref() {
+            view.picture = playing.clone().map(|item| (item, None));
+            if let (Some(item), Some(api)) = (playing, self.api.clone()) {
+                let turn = self.remote.turn;
+                self.work.start(move || {
+                    let url = api.poster_of(&item);
+                    Done::Remote(turn, Box::new(Arrived::Picture(item, url)))
+                });
+            }
+        }
         let (items, title) = (pages::items(view, &cx), pages::title(view, &cx));
         view.drawn = crate::settings::acts_of(&items);
         let moves = |device: &Device| device.state.status == Doing::Playing && device.state.position_sec.is_some();
@@ -802,9 +871,22 @@ impl Client {
 
     /// A button of the screen of devices. `true` when it was one.
     pub(super) fn remote_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        if name == screens::PLAY_ON {
+            let now = self.handed();
+            self.open_remote(now);
+            ask.refresh();
+            return true;
+        }
         let Screen::Remote(over) = &self.screen else { return false };
         if name == settings_screens::BACK {
             return self.back();
+        }
+        if let Some((bar, along)) = settings_screens::slid(name) {
+            if let Some((id, bar, range)) = over.bar(bar) {
+                self.remote_slide(id, bar.to(range.min + (range.max - range.min) * along));
+                ask.refresh();
+            }
+            return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
         if let Some(Act::Press(Press::Remote(what))) = over.view.drawn.get(at).cloned() {
@@ -812,6 +894,93 @@ impl Client {
             ask.refresh();
         }
         true
+    }
+
+    /// Left, right or a number for the bar that has focus, or that a screen reader names. `false` when none has.
+    pub(super) fn remote_bar(&mut self, event: &Event) -> bool {
+        let Screen::Remote(over) = &self.screen else { return false };
+        let id = if let Event::SetValue(id, _) = event { Some(*id) } else { self.remote.focus };
+        let bar = over.view.drawn.iter().enumerate().find_map(|(at, act)| match act {
+            Act::Press(Press::Remote(Asked::Slide(device, bar, range)))
+                if settings_screens::act_name(at).map(NodeId::of) == id =>
+            {
+                Some((device.clone(), *bar, *range))
+            }
+            _ => None,
+        });
+        let Some((device, bar, range)) = bar else { return false };
+        let command = match event {
+            Event::Left => bar.step(range, false),
+            Event::Right => bar.step(range, true),
+            Event::SetValue(_, to) => bar.to(to.clamp(range.min, range.max)),
+            _ => return false,
+        };
+        self.remote_slide(device, command);
+        true
+    }
+
+    /// Whether a press on this holds on to it: a bar, to move along it, or the surface for a finger.
+    pub(super) fn remote_grabs(&self, scene: &Scene, id: NodeId) -> bool {
+        let Screen::Remote(over) = &self.screen else { return false };
+        let grip = if id == NodeId::of(settings_screens::PAD) {
+            Some(Grip::Pad(None))
+        } else {
+            settings_screens::bar_of(scene, id)
+                .filter(|(bar, _)| over.bar(*bar).is_some())
+                .map(|(bar, rect)| Grip::Bar(bar, rect.x, rect.w))
+        };
+        self.remote.grip.set(grip);
+        grip.is_some()
+    }
+
+    /// What is held is here now. It is sent once it is let go: until then the number beside the bar moves with it.
+    /// `false` when nothing of this screen is held.
+    pub(super) fn remote_grabbed(&mut self, x: f32, y: f32, done: bool, ask: &mut Ask) -> bool {
+        let Some(grip) = self.remote.grip.get() else { return false };
+        if done {
+            self.remote.grip.set(None);
+        }
+        let Screen::Remote(over) = &mut self.screen else { return true };
+        match grip {
+            Grip::Bar(at, left, width) => {
+                let Some((id, bar, range)) = over.bar(at) else { return true };
+                let along = f64::from(((x - left) / width.max(1.0)).clamp(0.0, 1.0));
+                let to = range.min + (range.max - range.min) * along;
+                over.view.held = (!done).then_some((bar, to));
+                if done {
+                    self.remote_slide(id, bar.to(to));
+                }
+                ask.refresh();
+            }
+            Grip::Pad(from) => {
+                let (from_x, from_y) = from.unwrap_or((x, y));
+                if !done {
+                    self.remote.grip.set(Some(Grip::Pad(Some((from_x, from_y)))));
+                    return true;
+                }
+                let (dx, dy) = (x - from_x, y - from_y);
+                let key = match (dx.abs().max(dy.abs()) < SWIPE, dx.abs() > dy.abs()) {
+                    (true, _) => "select",
+                    (false, true) if dx > 0.0 => "right",
+                    (false, true) => "left",
+                    (false, false) if dy > 0.0 => "down",
+                    (false, false) => "up",
+                };
+                if let Some(id) = over.view.open.clone() {
+                    self.remote_do(Asked::Send(id, Command { key: Some(key.into()), ..Command::new("navigate") }));
+                }
+            }
+        }
+        true
+    }
+
+    /// The loudness is shown at once, so that the next step goes on from it.
+    fn remote_slide(&mut self, id: String, command: Command) {
+        let device = self.remote.devices.iter_mut().flatten().find(|device| device.id == id);
+        if let (Some(device), Some(level)) = (device, command.level) {
+            (device.state.volume, device.state.muted) = (Some(level), Some(false));
+        }
+        self.remote_do(Asked::Send(id, command));
     }
 
     pub(super) fn remote_do(&mut self, what: Asked) {
@@ -823,14 +992,33 @@ impl Client {
                 self.prefs.store(&mut self.here, self.folder.as_deref());
                 self.remote_keep();
             }
+            Asked::PlaceButton(low) => {
+                self.prefs.play_on_bar = low.then_some(true);
+                self.prefs.store(&mut self.here, self.folder.as_deref());
+            }
             Asked::Open(id) => {
                 if let Screen::Remote(over) = &mut self.screen {
                     over.view.go(Some(id));
                 }
             }
             Asked::Queue => self.remote_queue(),
+            // The bar itself: it is moved with the arrows, or pressed where it is to be.
+            Asked::Slide(..) => {}
             Asked::Send(id, command) => {
                 self.remote_ask_of(What::Sent, move |api| api.send_remote(&id, &command));
+            }
+            Asked::Give(id) if self.remote_sending().is_some() => {
+                let Some((device, (items, start))) = device(&id).zip(self.remote_sending()) else { return };
+                let Some(item) = items.get(start).cloned() else { return };
+                let many = items.len() > 1;
+                // No place is sent: the other device begins where this profile left off, as it would by itself.
+                let command = Command {
+                    item_id: (!many).then(|| item.clone()),
+                    queue: if many { items } else { Vec::new() },
+                    queue_index: many.then_some(start),
+                    ..Command::new("play")
+                };
+                self.remote_ask_of(What::Began { name: device.name }, move |api| api.send_remote(&id, &command));
             }
             Asked::Give(id) => {
                 let Some((device, now)) = device(&id).zip(self.handed()) else {
@@ -876,6 +1064,12 @@ impl Client {
                 self.remote_ask_of(took, move |api| api.send_remote(&id, &Command::new("stop")));
             }
         }
+    }
+
+    /// What the open list sends to the device that is chosen, when that isn't what plays here.
+    fn remote_sending(&self) -> Option<(Vec<String>, usize)> {
+        let Screen::Remote(over) = &self.screen else { return None };
+        over.view.handed.as_ref()?.send.clone()
     }
 
     fn remote_ask_of(&mut self, what: What, ask: impl FnOnce(&Api) -> Result<Sent, String> + Send + 'static) {
@@ -937,6 +1131,13 @@ impl Client {
             }
             // A server without it, or one that is away for a moment: what was known goes on.
             Arrived::Info(Err(problem)) => log::info!("No playing on other devices: {problem}"),
+            Arrived::Picture(item, url) => {
+                if let Screen::Remote(over) = &mut self.screen
+                    && over.view.picture.as_ref().is_some_and(|(wanted, _)| *wanted == item)
+                {
+                    over.view.picture = Some((item, url));
+                }
+            }
             Arrived::Titles(titles) => {
                 if let Screen::Remote(over) = &mut self.screen {
                     over.view.titles.extend(titles);
@@ -949,6 +1150,10 @@ impl Client {
                 let said = match (what, result) {
                     (_, Err(problem)) => Some((problem, true)),
                     (What::Sent, Ok(_)) => None,
+                    (What::Began { name }, Ok(_)) => {
+                        self.leave_remote();
+                        Some((format!("Playing on {name}"), false))
+                    }
                     (What::Gave { item, name }, Ok(_)) => {
                         // Only once it plays there: a device that refuses leaves it playing here.
                         self.leave_remote();

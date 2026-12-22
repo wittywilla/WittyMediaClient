@@ -61,6 +61,15 @@ pub fn parse(text: &str) -> Option<Link> {
     }
 }
 
+/// What a QR code says. Unlike what is typed, it is a link or the letters of a code and nothing else: a code from a
+/// box of cereal has letters too, and isn't one.
+pub fn parse_code(text: &str) -> Option<Link> {
+    let link = parse(text)?;
+    let text = text.trim();
+    let bare = text.chars().all(|char| char.is_ascii_uppercase() || char.is_ascii_digit() || char == '-');
+    (text.contains("://") || bare && link.code.len() == super::pad::LENGTH).then_some(link)
+}
+
 /// The link in the QR code of a device that waits to be let in: the server's own page for approving, so any phone's camera
 /// opens it, and this app's reads it too. The PIN isn't in it: whoever approves reads that off the screen they look at.
 pub fn link(server: &str, code: &str) -> String {

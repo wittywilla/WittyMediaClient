@@ -15,12 +15,12 @@ const BASE: &str = "/api/v2/remote-control";
 /// What the server's clock says, always.
 const CLOCK: i64 = 1_700_000_000_000;
 
-type Stream = Sender<Option<String>>;
+pub(crate) type Stream = Sender<Option<String>>;
 
 #[derive(Default)]
 pub struct Kept {
     /// Set when the server has remote control off, or this profile may not use it.
-    off: Mutex<Option<Value>>,
+    off: Mutex<Option<(bool, bool)>>,
     /// What each device made known of itself, in order.
     announced: Mutex<Vec<Value>>,
     forgotten: Mutex<Vec<String>>,
@@ -39,12 +39,12 @@ pub fn handles(path: &str) -> bool {
     path.starts_with(BASE)
 }
 
-fn event(name: &str, data: &Value) -> String {
+pub(crate) fn event(name: &str, data: &Value) -> String {
     format!("event: {name}\ndata: {data}\n\n")
 }
 
 /// Answers with a stream that starts with one event, and gives what more is written to it by.
-fn stream(request: Request, first: String) -> Stream {
+pub(crate) fn stream(request: Request, first: String) -> Stream {
     let (send, events) = channel::<Option<String>>();
     let _ = send.send(Some(first));
     std::thread::spawn(move || {
@@ -72,14 +72,24 @@ fn stream(request: Request, first: String) -> Stream {
     send
 }
 
+/// What the server says of remote control, in full.
+fn told(enabled: bool, can_control: bool) -> Value {
+    let limits = json!({"devicesPerAccount": 16, "watchersPerAccount": 8, "commandQueue": 8, "stateBytes": 65536,
+        "commandBytes": 65536, "stateEveryMs": 200, "commandEveryMs": 100, "heartbeatSec": 25, "idleSec": 90,
+        "reconnectSec": 30, "ackTimeoutMs": 10000, "queueItems": 500});
+    json!({"enabled": enabled, "canControl": can_control, "v": 1, "minV": 1, "controlOthers": false, "kinds": [],
+        "features": [], "mediaKinds": [], "navigateKeys": [], "limits": limits})
+}
+
 pub fn answer(mut request: Request, path: &str, state: &State) {
     let kept = &state.remote;
     let rest: Vec<&str> = path.strip_prefix(BASE).unwrap_or_default().split('/').skip(1).collect();
     let post = *request.method() == Method::Post;
     match rest.as_slice() {
         [] => {
-            let info = kept.off.lock().unwrap().clone();
-            say(request, 200, &info.unwrap_or_else(|| json!({"enabled": true, "canControl": true})));
+            let info = *kept.off.lock().unwrap();
+            let (enabled, can_control) = info.unwrap_or((true, true));
+            say(request, 200, &told(enabled, can_control));
         }
         ["events"] => {
             let others = kept.others.lock().unwrap().clone();
@@ -89,8 +99,11 @@ pub fn answer(mut request: Request, path: &str, state: &State) {
         ["devices"] if post => {
             let device = body(&mut request, state);
             let mut announced = kept.announced.lock().unwrap();
-            announced.push(device);
-            say(request, 200, &json!({"v": 1, "deviceId": format!("me-{}", announced.len()), "heartbeatSec": 25}));
+            announced.push(device.clone());
+            let known = json!({"v": 1, "minV": 1, "deviceId": format!("me-{}", announced.len()), "name": device["name"],
+                "kind": device["kind"], "capabilities": device["capabilities"], "heartbeatSec": 25,
+                "openWithinSec": 30, "serverTimeMs": CLOCK});
+            say(request, 200, &known);
         }
         ["devices", id] if *request.method() == Method::Delete => {
             kept.forgotten.lock().unwrap().push((*id).to_owned());
@@ -132,7 +145,7 @@ pub fn answer(mut request: Request, path: &str, state: &State) {
 impl Mock {
     /// What the server says of remote control from now on: whether it's on, and whether this profile may use it.
     pub fn remote_allows(&self, enabled: bool, can_control: bool) {
-        *self.state.remote.off.lock().unwrap() = Some(json!({"enabled": enabled, "canControl": can_control}));
+        *self.state.remote.off.lock().unwrap() = Some((enabled, can_control));
         self.send("server");
     }
 

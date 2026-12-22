@@ -19,12 +19,14 @@ pub(crate) use video::marks;
 pub use playing::{
     FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
-pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod codes;
 pub mod games;
 pub mod music;
 pub mod reaching;
 pub mod search;
 pub mod television;
+pub mod trouble;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
@@ -82,6 +84,8 @@ pub const MOST_SERVERS: usize = 40;
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
+/// `legalConnect` in shared/data/strings.en.json, the same on every client.
+const LEGAL: &str = "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it.";
 /// The buttons of the queue: back an entry, on an entry, and the pill that opens the Up next tab.
 pub const PREVIOUS: &str = "previous";
 pub const NEXT: &str = "next";
@@ -227,8 +231,15 @@ struct Entry<'a> {
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
     let mut form = entry_top(viewport, theme, text, page);
+    entry_buttons(&mut form, theme, page.buttons);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The buttons under such a page's fields.
+fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
     // Two ways to sign in with a code that take the other end of it stand side by side.
-    let mut buttons = page.buttons.iter().peekable();
+    let mut buttons = list.iter().peekable();
     while let Some(&(key, words, main, works)) = buttons.next() {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         match buttons.next_if(|_| key == reaching::ENTER_CODE) {
@@ -238,8 +249,6 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
             None => form.button(key, words, colours, works),
         }
     }
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
 }
 
 /// The title, the fields and the problem of such a page. What goes under them is for the caller.
@@ -252,6 +261,7 @@ fn entry_top<'a>(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
@@ -341,35 +351,30 @@ pub fn connect(
     ];
     // Servers used before, and those found on the network, are chosen from a list.
     buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
+    // For a server that is somewhere else: a television has no way to type an invite.
+    buttons.push((AWAY_CODE, "Show a code for a server away from here", false, !busy));
     buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
     // In the footer, as on every sign-in screen: what the app is built from.
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
-        Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
-    entry(viewport, theme, text, &page)
-}
-
-/// The second step for an account that signs in with a code from an authenticator app.
-pub fn code(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    value: &str,
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
-    let fields = [Field { key: CODE, label: "Code", value, secrecy: Secrecy::Open }];
-    let words = if busy { "Checking…" } else { "Sign in" };
-    let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
-    let page = Entry {
-        scene: "Code",
-        title: "Two-factor sign-in",
-        intro: Some("Enter the six digits from your authenticator app, or a recovery code"),
-        fields: &fields,
-        problem,
-        buttons: &buttons,
-    };
-    entry(viewport, theme, text, &page)
+        Entry { scene: "Connect", title: "Connect to your server", intro: Some(INVITES), fields, problem, buttons: &buttons };
+    let mut form = entry_top(viewport, theme, text, &page);
+    let foot = form.y;
+    // In a wide window what is pressed stands beside what is typed.
+    let both = codes::is_wide(viewport).then(|| {
+        let title = form.scene.nodes.iter().find(|node| node.id == NodeId::of("title"));
+        let top = title.map_or(form.y, |title| title.rect.y);
+        codes::beside(&mut form, top)
+    });
+    entry_buttons(&mut form, theme, page.buttons);
+    if let Some((x, width)) = both {
+        (form.x, form.width, form.y) = (x, width, form.y.max(foot));
+    }
+    let size = form.size;
+    form.y += size * 0.6;
+    form.line("legal", LEGAL, TextStyle::new(size * 0.8, theme.text_secondary).centered().lines(8), Role::Text);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
 }
 
 /// One of the profiles to pick from.
@@ -412,6 +417,7 @@ pub fn who(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
     form.y += size * 0.8;
@@ -451,6 +457,7 @@ pub fn who(
             (false, true) => format!("{}, asks for a password", profile.name),
             (false, false) => format!("{}, no password", profile.name),
         };
+        let label = if profile.last && !profile.current { format!("{label}, last used") } else { label };
         let label = match (profile.kind, profile.signs_in_as) {
             (None, None) => label,
             (kind, handle) => {
@@ -578,6 +585,7 @@ pub fn pair(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 40.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
     let beside = width >= size * 30.0;
     form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);
@@ -604,7 +612,8 @@ pub fn pair(
         form.y += size;
         form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
         if let Some(node) = form.scene.nodes.last_mut() {
-            node.access = Some(Access::new(Role::Text, format!("PIN {}", spelled(pin))));
+            // Said again each time it changes.
+            node.access = Some(Access::new(Role::Status, format!("PIN {}", spelled(pin))));
         }
         let words = "The PIN changes every 30 seconds.";
         form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
@@ -704,6 +713,9 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 }
 
 /// A few words over the page for a moment, for what a command said: it isn't focused, and a screen reader hears it.
+/// Closes the notice at the foot of the screen.
+pub const CLOSE_TOAST: &str = "toast/close";
+
 pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
@@ -711,10 +723,62 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let rect = Rect::new(x, viewport.size.1 - height - size * 2.0, width, height);
     let line = if bad { theme.danger } else { theme.accent };
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
-    scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let role = if bad { Role::Alert } else { Role::Status };
+    scene.push("toast", rect, None, card).access = Some(Access::new(role, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
-    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 2.0, rect.h - size * 1.6);
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
+    let side = size * 2.6;
+    let corner = Rect::new(rect.right() - side - size * 0.5, rect.y + (rect.h - side) / 2.0, side, side);
+    let clear = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: side / 2.0, border: None };
+    let node = scene.push(CLOSE_TOAST, corner, None, clear);
+    node.focus = Some(Focus { order: u32::MAX, group: None });
+    node.action = Some(Action::App(CLOSE_TOAST));
+    node.access = Some(Access::new(Role::Button, "Close this notice"));
+    let cross = Rect::new(corner.x + side * 0.3, corner.y + side * 0.3, side * 0.4, side * 0.4);
+    scene.push("toast/cross", cross, None, Paint::Icon { name: "close".into(), color: theme.text_secondary });
     scene.push("toast/words", inside, None, Paint::Text { text: words.into(), style });
+}
+
+const INVITES: &str = "Type its address, or paste an invite link.";
+/// Shows a code that signs this device in with a server that isn't on this network.
+pub const AWAY_CODE: &str = "connect/away-code";
+
+/// An invitation at the top of whatever is on the screen, with its two buttons, `keys`: Join and Decline.
+pub fn invitation(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    words: &str,
+    keys: (&'static str, &'static str),
+) {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let rect = Rect::new(x, viewport.insets.top + size, width, size * 7.2);
+    let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, theme.accent)) };
+    scene.push("party/invitation", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let style = TextStyle::new(size, theme.text).lines(2).centered();
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.6, rect.w - size * 2.0, size * 2.8);
+    scene.push("party/invitation/words", inside, None, Paint::Text { text: words.into(), style });
+    let wide = size * 8.0;
+    let left = rect.x + (rect.w - wide * 2.0 - size) / 2.0;
+    let buttons = [
+        (keys.0, "Join", "Join the watch party", theme.accent, theme.on_accent),
+        (keys.1, "Decline", "Decline the invitation", theme.background, theme.text),
+    ];
+    for (at, (key, label, spoken, fill, color)) in buttons.into_iter().enumerate() {
+        let button = Pill {
+            off: false,
+            key,
+            words: label,
+            spoken,
+            rect: Rect::new(left + at as f32 * (wide + size), rect.y + size * 3.8, wide, size * 2.8),
+            action: Action::App(key),
+            fill,
+            color,
+            focus: Some(Focus { order: at as u32, group: Some("party/invitation".to_owned()) }),
+        };
+        pill(scene, size, button);
+    }
 }
 
 /// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is
@@ -911,7 +975,22 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         SubtitleColor::Cyan => Rgba([110, 230, 255, 255]),
         SubtitleColor::Green => Rgba([120, 235, 120, 255]),
     };
-    let points = size * scale;
+    // The system's caption style stands where nothing else was chosen here.
+    let comfort = &viewport.comfort;
+    let color = match comfort.caption_color {
+        Some([r, g, b]) if captions.look.color == SubtitleColor::default() => Rgba([r, g, b, 255]),
+        _ => color,
+    };
+    let edged = match comfort.caption_edge {
+        Some(edge) if captions.look.style == SubtitleStyle::default() => match edge {
+            0 => SubtitleStyle::Plain,
+            1 => SubtitleStyle::Outline,
+            2 => SubtitleStyle::Shadow,
+            _ => SubtitleStyle::Box,
+        },
+        _ => captions.look.style,
+    };
+    let points = size * scale * comfort.caption_scale;
     let high = points * 1.35 * lines as f32;
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
     let x = (width - wide) / 2.0;
@@ -919,7 +998,7 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
-    match captions.look.style {
+    match edged {
         SubtitleStyle::Plain => {}
         SubtitleStyle::Box => {
             let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 0.4, border: None };
@@ -1082,6 +1161,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
     }
+    // What the player is doing, for those who can't see it: heard when it changes.
+    let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
+    scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if let Some(ended) = &playing.view.over {
         playing::over(&mut scene, viewport, theme, size, playing.title, ended);
         return scene;
@@ -1141,7 +1223,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         off: false,
         key: SETTINGS,
         words: "Settings",
-        spoken: "Audio, subtitles and speed",
+        spoken: "Settings: audio, subtitles and speed",
         rect: Rect::new(edge, top, settings_w, tall),
         action: Action::App(SETTINGS),
         fill: glass,
@@ -1172,7 +1254,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             off: false,
             key: MINI,
             words: "Mini",
-            spoken: "Keep playing in the corner",
+            spoken: "Mini: keep playing in the corner",
             rect: Rect::new(edge, top, wide, tall),
             action: Action::App(MINI),
             fill: glass,
@@ -1180,6 +1262,47 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             focus: focus(9, Some("player/top")),
         };
         pill(&mut scene, size, mini);
+    }
+    // These two are in the settings' list as well, so a narrow window goes without them here.
+    let free = left + size * 5.0 + gap;
+    if let Some(members) = playing.view.party {
+        let words = if members == 0 { "Party".to_owned() } else { format!("Party · {members}") };
+        let wide = size * if members == 0 { 5.5 } else { 7.5 };
+        if edge - gap - wide > free {
+            edge -= gap + wide;
+            let people = if members == 1 { "1 person is".to_owned() } else { format!("{members} people are") };
+            let spoken = if members == 0 { "Watch party".to_owned() } else { format!("Watch party, {people} in it") };
+            let party = Pill {
+                off: false,
+                key: video::PARTY_OPEN,
+                words: &words,
+                spoken: &spoken,
+                rect: Rect::new(edge, top, wide, tall),
+                action: Action::App(video::PARTY_OPEN),
+                fill: if members == 0 { glass } else { theme.accent },
+                color: if members == 0 { WHITE } else { theme.on_accent },
+                focus: focus(10, Some("player/top")),
+            };
+            pill(&mut scene, size, party);
+        }
+    }
+    if playing.view.elsewhere && !playing.view.elsewhere_low {
+        let wide = size * 6.0;
+        if edge - gap - wide > free {
+            edge -= gap + wide;
+            let other = Pill {
+                off: false,
+                key: video::PLAY_ON,
+                words: "Play on…",
+                spoken: "Play on another device",
+                rect: Rect::new(edge, top, wide, tall),
+                action: Action::App(video::PLAY_ON),
+                fill: glass,
+                color: WHITE,
+                focus: focus(11, Some("player/top")),
+            };
+            pill(&mut scene, size, other);
+        }
     }
     if playing.view.can_remote {
         let wide = size * 6.5;
@@ -1310,6 +1433,21 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             edge -= gap;
         }
     }
+    let wide = size * 7.5;
+    if playing.view.elsewhere && playing.view.elsewhere_low && edge - wide > at {
+        edge -= wide;
+        buttons.push(Pill {
+            off: false,
+            key: video::PLAY_ON,
+            words: "Play on…",
+            spoken: "Play on another device",
+            rect: Rect::new(edge, skip_row, wide, tall),
+            action: Action::App(video::PLAY_ON),
+            fill: glass,
+            color: WHITE,
+            focus: focus(10, Some(if two_rows { "player/skip" } else { "player/row" })),
+        });
+    }
     for button in buttons {
         pill(&mut scene, unit.min(size), button);
     }
@@ -1423,9 +1561,11 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let high = size * 9.6;
     let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * 8.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
-    let spoken = match (card.subtitle, card.seconds) {
-        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Plays in {secs} seconds", card.title),
-        (None, Some(secs)) => format!("Up next: {}. Plays in {secs} seconds", card.title),
+    // Told in steps of five, so that a screen reader isn't told every second.
+    let said = card.seconds.map(|seconds| seconds.div_ceil(5) * 5);
+    let spoken = match (card.subtitle, said) {
+        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Next episode in {secs} seconds", card.title),
+        (None, Some(secs)) => format!("Up next: {}. Next episode in {secs} seconds", card.title),
         (Some(sub), None) => format!("Up next: {}, {sub}", card.title),
         (None, None) => format!("Up next: {}", card.title),
     };
@@ -1512,7 +1652,10 @@ pub(crate) fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32,
     let part = track.w / SEEK_PARTS as f32;
     for (at, name) in seek_names().iter().enumerate() {
         let rect = Rect::new(track.x + part * at as f32, hit.y, part, hit.h);
-        scene.push(name, rect, None, Paint::None).action = Some(Action::App(name));
+        // For a pointer only: a screen reader has the bar as one slider.
+        let node = scene.push(name, rect, None, Paint::None);
+        node.action = Some(Action::App(name));
+        node.access = Some(Access::hidden());
     }
 }
 
@@ -2264,7 +2407,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     if !presets.is_empty() {
         let card = Rect::new(0.0, 0.0, list.w, presets_h - between);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push("customise/presets", card, scroller, paint);
+        scene.push("customise/presets", card, scroller, paint).access =
+            Some(Access::new(Role::Group, "Presets"));
         let inner = Rect::new(pad, pad, list.w - pad * 2.0, title_h);
         let paint = Paint::Text { text: "Start from a preset".into(), style: TextStyle::new(size, theme.text).bold() };
         scene.push("customise/presets/title", inner, scroller, paint).access =
@@ -2301,7 +2445,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         let carried = view.carrying() == Some(at);
         let edge = if carried { (3.0, theme.accent) } else { (1.0, theme.border) };
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some(edge) };
-        scene.push(&format!("customise/row/{at}"), card, scroller, paint);
+        scene.push(&format!("customise/row/{at}"), card, scroller, paint).access =
+            Some(Access::new(Role::Group, row.title.clone()));
         let off = matches!(row.top, Some((_, false)));
 
         let mut notes = Vec::new();
@@ -2448,7 +2593,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     // The arrangements this device keeps, and putting everything back.
     let card = Rect::new(0.0, top, list.w, mine_h - between);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-    scene.push("customise/mine/card", card, scroller, paint);
+    scene.push("customise/mine/card", card, scroller, paint).access =
+        Some(Access::new(Role::Group, "My arrangements"));
     let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
     let paint = Paint::Text { text: "My arrangements".into(), style: TextStyle::new(size, theme.text).bold() };
     scene.push("customise/mine/title", inner, scroller, paint).access =
@@ -2525,6 +2671,11 @@ pub fn own(
 pub fn comfortable(comfort: &Comfort, theme: &Theme) -> Theme {
     let mut theme = theme.clone();
     if comfort.high_contrast {
+        // Black or white behind, the opposite in front.
+        let dark = u32::from(theme.background.0[0]) + u32::from(theme.background.0[1]) + u32::from(theme.background.0[2]) < 384;
+        let (ground, ink) = (Rgba([0, 0, 0, 255]), Rgba([255; 4]));
+        let (ground, ink) = if dark { (ground, ink) } else { (ink, ground) };
+        (theme.background, theme.card, theme.text) = (ground, ground, ink);
         theme.text_secondary = theme.text;
         theme.border = theme.text;
     }
@@ -2748,7 +2899,9 @@ pub fn module_settings(
         }
         let height = height_of(at, row);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint);
+        let held = if row.label.is_empty() { "Setting" } else { row.label.as_str() };
+        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint).access =
+            Some(Access::new(Role::Group, held));
         let mut line = top + pad;
         if row.kind != "info" {
             let may = form.may(row);

@@ -165,6 +165,10 @@ pub struct Finish {
     glassy: Much,
     glossy: Much,
     bevelled: Much,
+    /// A soft light of the accent at the top of the window.
+    glowing: Much,
+    /// The lines of an old screen over everything.
+    textured: Much,
 }
 
 /// What a finish is laid over: the colours of the theme that boxes are filled with.
@@ -173,6 +177,8 @@ pub struct Plain {
     pub button: Rgba,
     pub high_contrast: bool,
     pub reduce_motion: bool,
+    /// Nothing see-through or shining: only the ground's first layer is drawn.
+    pub solid: bool,
 }
 
 impl Finish {
@@ -217,20 +223,37 @@ impl Finish {
         self.glassy = Much::of(effects, "glass");
         self.glossy = Much::of(effects, "gloss");
         self.bevelled = Much::of(effects, "bevel");
+        self.glowing = Much::of(effects, "glow");
+        self.textured = Much::of(effects, "texture");
     }
 
     /// The name the picture behind a window of this shape has among the pictures.
-    fn name(&self, (width, height): (u32, u32), layers: usize) -> String {
-        format!("{BEHIND}{:x}/{layers}/{width}x{height}", self.mark)
+    fn name(&self, (width, height): (u32, u32), layers: usize, light: Option<Layer>) -> String {
+        let light = match light {
+            Some(Layer::Light { colour, .. }) => colour.map(|part| format!("{:02x}", (part * 255.0) as u8)).concat(),
+            _ => String::new(),
+        };
+        format!("{BEHIND}{:x}/{layers}/{width}x{height}{light}", self.mark)
     }
 
-    fn draw(&self, layers: usize, (width, height): (u32, u32)) -> Option<Arc<Pixmap>> {
+    /// The look's glow: the website's `radial-gradient(70% 60% at 50% 0%, accent, transparent 70%)`.
+    fn light(&self, Rgba([r, g, b, _]): Rgba) -> Option<Layer> {
+        let strength = match self.glowing {
+            Much::None => return None,
+            Much::Subtle => 0.16,
+            Much::Full => 0.25,
+        };
+        let part = |part: u8| f32::from(part) / 255.0;
+        Some(Layer::Light { x: 0.5, y: 0.0, w: 0.7, h: 0.6, colour: [part(r), part(g), part(b), strength], fade: 0.7 })
+    }
+
+    fn draw(&self, layers: usize, light: Option<Layer>, (width, height): (u32, u32)) -> Option<Arc<Pixmap>> {
         let size = (width as f32, height as f32);
         let mut out = Vec::with_capacity(width as usize * height as usize * 4);
         for y in 0..height {
             for x in 0..width {
                 let mut now = [0.0, 0.0, 0.0, 0.0f32];
-                for layer in &self.layers[..layers] {
+                for layer in self.layers[..layers].iter().chain(&light) {
                     let [r, g, b, a] = layer.at(x as f32 + 0.5, y as f32 + 0.5, size);
                     let all = a + now[3] * (1.0 - a);
                     if all > 0.0 {
@@ -257,17 +280,21 @@ impl Finish {
         if plain.high_contrast || scene.background.0[3] < 255 {
             return None;
         }
-        self.shine(scene, plain);
-        let layers = if plain.reduce_motion { 1 } else { self.layers.len() }.min(self.layers.len());
+        if !plain.solid {
+            self.shine(scene, plain);
+        }
+        let layers = if plain.reduce_motion || plain.solid { 1 } else { self.layers.len() }.min(self.layers.len());
         let (width, height) = scene.size;
-        if layers == 0 || width < 1.0 || height < 1.0 {
+        let light = self.light(plain.button);
+        if (layers == 0 && light.is_none()) || width < 1.0 || height < 1.0 {
+            self.lines(scene, plain);
             return None;
         }
         // In steps, so that a window being made larger doesn't have it drawn again for every point.
         let side = |side: f32| ((side * SIDE / width.max(height) / 32.0).ceil() as u32).max(1) * 32;
         let size = (side(width), side(height));
-        let name = self.name(size, layers);
-        let made = if ready(&name) { None } else { self.draw(layers, size) };
+        let name = self.name(size, layers, light.clone());
+        let made = if ready(&name) { None } else { self.draw(layers, light, size) };
         let paint = Paint::Image { url: name.clone(), fill: true, radius: 0.0, placeholder: scene.background };
         scene.nodes.insert(0, Node {
             id: NodeId::of(BEHIND),
@@ -279,7 +306,32 @@ impl Finish {
             action: None,
             access: None,
         });
+        self.lines(scene, plain);
         made.map(|picture| (name, picture))
+    }
+
+    /// The faint lines of the retro look, over everything and in nobody's way. Not with reduced motion.
+    fn lines(&self, scene: &mut Scene, plain: &Plain) {
+        if self.textured != Much::Full || plain.reduce_motion {
+            return;
+        }
+        let (width, height) = scene.size;
+        let mut y = 0.0;
+        while y < height {
+            let paint = Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 31])), radius: 0.0, border: None };
+            let rect = Rect::new(0.0, y, width, 1.0);
+            scene.nodes.push(Node {
+                id: NodeId::of("finish/line"),
+                rect,
+                scroller: None,
+                paint,
+                when: When::Always,
+                focus: None,
+                action: None,
+                access: None,
+            });
+            y += 3.0;
+        }
     }
 
     /// Panels become glass and buttons shine, where a box has the theme's plain colour for them.
@@ -346,11 +398,11 @@ mod tests {
     const BLUE: Rgba = Rgba([0, 0, 255, 255]);
 
     fn plain(high_contrast: bool, reduce_motion: bool) -> Plain {
-        Plain { panels: [PANEL, PANEL], button: BLUE, high_contrast, reduce_motion }
+        Plain { panels: [PANEL, PANEL], button: BLUE, high_contrast, reduce_motion, solid: false }
     }
 
     fn scene() -> Scene {
-        let mut scene = Scene::new("Test", (200.0, 100.0), &witty_scene::Theme::DARK);
+        let mut scene = Scene::new("Test", (200.0, 100.0), &witty_scene::Theme::default());
         for (name, fill) in [("panel", PANEL), ("button", BLUE)] {
             let paint = Paint::Box { fill: Fill::Solid(fill), radius: 8.0, border: None };
             scene.push(name, Rect::new(0.0, 0.0, 80.0, 40.0), None, paint);

@@ -12,6 +12,7 @@ use witty_shell::{Ask, Key, Viewport};
 
 use super::leaving::Then;
 use super::{Client, Done, Screen};
+use crate::modroutes::Routes;
 use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
@@ -36,11 +37,11 @@ pub enum Restarted {
 }
 
 /// The places the main menu goes to, as a route and its name, for the page that chooses where the app opens.
-pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
+pub fn destinations(menu: Option<&Menu>, modules: &Routes) -> Vec<(String, String)> {
     let Some(menu) = menu else { return Vec::new() };
     menu.items
         .iter()
-        .filter(|entry| entry.kind != "native" && router::resolve(&entry.route).is_some())
+        .filter(|entry| entry.kind != "native" && router::resolve(modules, &entry.route).is_some())
         .map(|entry| (entry.route.clone(), entry.label.clone()))
         .collect()
 }
@@ -74,7 +75,8 @@ impl Client {
         if !matches!(self.screen, Screen::Page | Screen::Preferences(_)) {
             return;
         }
-        let (view, op) = View::open(api.admin());
+        let (mut view, op) = View::open(api.admin());
+        (view.doing, view.features) = self.what_it_does();
         self.screen = Screen::Preferences(Box::new(view));
         self.effect(Effect::Run(op), &mut Ask::default());
     }
@@ -135,7 +137,7 @@ impl Client {
             return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -202,7 +204,7 @@ impl Client {
     /// Typed into a line of the settings, or the last letter of it taken away. `false` when it isn't a line.
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -266,8 +268,10 @@ impl Client {
                 ask.announce("Saved on this device.");
             }
             Effect::Wipe => self.ask_to_leave(Then::Wipe, ask),
+            Effect::Tasks(what) => self.doing_do(what, ask),
             Effect::Notes(what) => self.notes_do(&what),
             Effect::SignOut => self.ask_to_leave(Then::Out, ask),
+            Effect::Left(then) => self.let_go_by_pin(then, ask),
             Effect::Leave => self.settle(),
             Effect::ChooseServer => self.ask_to_leave(Then::Other, ask),
             Effect::SignedOutEverywhere => self.sign_out(),
@@ -288,6 +292,8 @@ impl Client {
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
+            Effect::Party(what) => self.party_do(what),
+            Effect::Away(what) => self.away_do(what),
             Effect::SwitchProfile => {
                 self.settle();
                 self.switch_profile();
@@ -298,7 +304,7 @@ impl Client {
     }
 
     /// Opens a page of the server from the settings, which are there again on the way back.
-    fn visit(&mut self, route: &str) {
+    pub(super) fn visit(&mut self, route: &str) {
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();
@@ -377,9 +383,21 @@ impl Client {
                     waker.wake();
                 }
             })),
+            File::Colour(_, now) => crate::colour::pick(
+                now,
+                Box::new(move |[red, green, blue]| {
+                    let colour = format!("#{red:02x}{green:02x}{blue:02x}");
+                    if tell.send(Done::Chosen(file, Ok((colour, "", Vec::new())))).is_ok() {
+                        waker.wake();
+                    }
+                }),
+            ),
             File::Theme(_) => {
-                let Some(path) = crate::picker::theme() else { return };
-                self.work.start(move || Done::Chosen(file, crate::picker::read_theme(&path)));
+                crate::picker::theme(Box::new(move |brought| {
+                    if tell.send(Done::Chosen(file, brought)).is_ok() {
+                        waker.wake();
+                    }
+                }));
             }
         }
     }
@@ -399,6 +417,12 @@ impl Client {
         // Choosing it says more than how the app was started.
         if prefs.tv != self.prefs.tv {
             self.television.forced = None;
+        }
+        if prefs.letters != self.prefs.letters {
+            (self.letters_new, self.frame_new) = (true, true);
+        }
+        if prefs.language != self.prefs.language {
+            crate::words::speak(prefs.language.as_deref());
         }
         prefs.store(&mut self.here, self.folder.as_deref());
         self.prefs = prefs;
@@ -515,7 +539,7 @@ impl Client {
         if let Some(first) = &mut view.first {
             first.draw(|sample| draw_sample(sample, (viewport, self.letters), &self.server, text));
         }
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -610,7 +634,7 @@ mod tests {
 
     #[test]
     fn the_settings_name_a_place_of_the_menu_only_when_the_app_can_open_it() {
-        assert!(destinations(None).is_empty());
+        assert!(destinations(None, &Default::default()).is_empty());
     }
 
     use witty_paint::Text;

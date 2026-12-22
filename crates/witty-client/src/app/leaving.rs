@@ -30,7 +30,7 @@ fn stays(answer: &Result<Left, String>) -> Option<String> {
     match answer {
         Ok(Left::Done) => None,
         Ok(Left::PinNeeded) => {
-            Some("Leaving this profile takes the parents' PIN. Switch to another profile instead.".into())
+            Some("Leaving this profile takes the parents' PIN.".into())
         }
         Err(problem) => Some(format!("The server has to say that this profile may leave. {problem}")),
     }
@@ -58,10 +58,31 @@ impl Client {
     pub(super) fn left_settings(&mut self, answer: Result<Left, String>, then: Then, ask: &mut Ask) {
         let Some(words) = stays(&answer) else { return self.leave_now(then, ask) };
         if let Screen::Preferences(view) = &mut self.screen {
-            view.told(&words, true);
+            if matches!(answer, Ok(Left::PinNeeded)) {
+                view.ask_pin(then);
+            } else {
+                view.told(&words, true);
+            }
             ask.announce(words);
         } else {
             self.say(words, true, ask);
+        }
+        ask.refresh();
+    }
+
+    /// The server ended the sign-in, for the parents' PIN: it isn't told again.
+    pub(super) fn let_go_by_pin(&mut self, then: Then, ask: &mut Ask) {
+        if then == Then::Wipe {
+            self.wipe(ask);
+        } else {
+            self.leave(false, None);
+            if then != Then::Out {
+                self.address.clear();
+                self.name.clear();
+            }
+            if then == Then::List {
+                self.choose_server();
+            }
         }
         ask.refresh();
     }

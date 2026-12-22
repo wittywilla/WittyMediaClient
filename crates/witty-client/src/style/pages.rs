@@ -144,7 +144,11 @@ impl Room {
             Item::Text(now.clone().unwrap_or_else(|| "The theme's own".into()), Tone::Plain),
             Item::Chips(swatches.collect()),
             self.line(Line::Hex, "Or a colour code, such as #3a7bd5"),
-            Item::Chips(vec![chip("Use this code", Do::UseHex)]),
+            Item::Chips(
+                std::iter::once(chip("Use this code", Do::UseHex))
+                    .chain(crate::colour::THERE.then(|| chip("More colours…", Do::AskSystem)))
+                    .collect(),
+            ),
         ]
     }
 
