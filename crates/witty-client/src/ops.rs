@@ -5,6 +5,7 @@ use witty_client_api::types::{
     Account, LookChoice, Network, RecoveryCodes, Settings, SettingsChange, TwoFactor, TwoFactorSetup,
 };
 
+use crate::people;
 use crate::looks::{Appearance, Sample, Scope, Trial};
 
 /// One thing asked of the server. Kept whole, so one that the server wants a confirmed password for can be tried again
@@ -31,6 +32,8 @@ pub enum Op {
     Sample(Trial),
     /// Puts the look back to what the server has.
     ResetLook(Scope),
+    /// Something the pages about people ask.
+    People(people::Ask),
 }
 
 /// What the server answered.
@@ -44,6 +47,7 @@ pub enum Answer {
     Network(Network),
     Looks(Box<Appearance>),
     Sample(Box<Sample>),
+    People(people::Told),
     Done,
 }
 

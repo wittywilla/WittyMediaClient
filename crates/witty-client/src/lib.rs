@@ -30,6 +30,7 @@ mod looks;
 mod modform;
 mod modview;
 mod ops;
+mod people;
 mod photo;
 mod picker;
 mod prefs;

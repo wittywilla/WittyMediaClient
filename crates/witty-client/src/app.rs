@@ -3252,7 +3252,16 @@ impl App for Client {
                     .iter()
                     .map(|profile| screens::Who {
                         name: profile.display_name.as_deref().unwrap_or(&profile.name),
-                        colour: screens::picture_colour(profile.picture.as_ref().map(|picture| &picture.colour)),
+                        avatar: crate::people::avatar::Avatar::new(
+                            profile.display_name.as_deref().unwrap_or(&profile.name),
+                            profile.picture.as_ref(),
+                        ),
+                        signs_in_as: profile.display_name.as_ref().filter(|shown| **shown != profile.name).map(|_| &*profile.name),
+                        kind: match profile.role {
+                            witty_client_api::types::Role::Kids => Some("Kids"),
+                            witty_client_api::types::Role::Guest => Some("Guest"),
+                            _ => None,
+                        },
                         password: profile.needs_password,
                         current: signed_in_as == Some(profile.name.as_str()),
                         last: last == Some(profile.name.as_str()),

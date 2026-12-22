@@ -23,6 +23,8 @@ use crate::habits::{Habits, Subtitles};
 use crate::looks::{self, Appearance, Sample, Scope, Trial};
 use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
+use crate::people::avatar::Avatar;
+use crate::people::{self, Room, Turn};
 use crate::prefs::{Prefs, TEXT_SIZES};
 
 /// How fast a film may play, and how far the buttons step.
@@ -58,6 +60,8 @@ pub enum Page {
     Playing,
     /// Who signs in how, for an administrator.
     Household,
+    /// The profiles, their limits, and the devices signed in.
+    People(people::Page),
     About,
 }
 
@@ -76,6 +80,7 @@ impl Page {
             Self::FirstTheme => "Choose colours",
             Self::Playing => "While watching",
             Self::Household => "Signing in and kids",
+            Self::People(page) => page.title(),
             Self::About => "About and licences",
         }
     }
@@ -95,6 +100,8 @@ pub enum Field {
     MarkText,
     Port,
     Pin,
+    /// A line of a page about people.
+    People(people::Line),
 }
 
 impl Field {
@@ -103,7 +110,7 @@ impl Field {
         matches!(
             self,
             Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::Pin
-        )
+        ) || matches!(self, Self::People(line) if line.secret())
     }
 
     fn most(self) -> usize {
@@ -116,6 +123,7 @@ impl Field {
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
+            Self::People(line) => line.most(),
         }
     }
 
@@ -209,6 +217,8 @@ pub enum Press {
     Diagnostics(crate::diagnostics::Do),
     /// A button of the screen of other devices.
     Remote(crate::remote::pages::Do),
+    /// A button of a page about people.
+    People(people::Do),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,6 +249,8 @@ pub struct Chip {
     pub works: bool,
     /// A colour shown in the button, as `#rrggbb`.
     pub swatch: Option<String>,
+    /// A shape shown in the button, as an outline on a grid of 24.
+    pub shape: Option<&'static str>,
     /// The one most likely wanted.
     pub main: bool,
     pub danger: bool,
@@ -255,6 +267,7 @@ impl Chip {
             radio: false,
             works: true,
             swatch: None,
+            shape: None,
             main: false,
             danger: false,
         }
@@ -281,7 +294,12 @@ impl Chip {
         self
     }
 
-    fn swatch(mut self, hex: &str) -> Self {
+    pub(crate) fn shape(mut self, outline: &'static str) -> Self {
+        self.shape = Some(outline);
+        self
+    }
+
+    pub(crate) fn swatch(mut self, hex: &str) -> Self {
         self.swatch = Some(hex.to_owned());
         self
     }
@@ -312,6 +330,15 @@ pub enum Item {
         press: Press,
     },
     Chips(Vec<Chip>),
+    /// A whole-width button for somebody: their picture, what they're called, and what they are.
+    Person {
+        avatar: Avatar,
+        label: String,
+        value: String,
+        press: Press,
+    },
+    /// Somebody's picture, large, and whose it is.
+    Avatar(Avatar, String),
     /// Something that is on or off: pressing it turns it the other way.
     Switch {
         label: String,
@@ -465,6 +492,7 @@ pub struct View {
     trail: Vec<Page>,
     admin: bool,
     account: Option<Account>,
+    people: Room,
     two: Two,
     texts: BTreeMap<Field, String>,
     confirming: Option<Confirming>,
@@ -497,6 +525,7 @@ impl View {
             trail: Vec::new(),
             admin,
             account: None,
+            people: Room::new(admin),
             two: Two::Loading,
             texts: BTreeMap::new(),
             confirming: None,
@@ -591,6 +620,7 @@ impl View {
                 self.trying = None;
                 Some(Op::Looks)
             }
+            Page::People(page) => self.people.enter(page).map(Op::People),
             _ => None,
         };
         match op {
@@ -610,6 +640,7 @@ impl View {
         let Some(page) = self.trail.pop() else { return false };
         // A password, a code and what was shown once aren't kept.
         self.texts.clear();
+        self.people.forget_typed();
         self.confirming = None;
         if matches!(self.two, Two::Setup(_) | Two::Saved(_)) {
             self.two = Two::Loading;
@@ -625,6 +656,7 @@ impl View {
         match field {
             Field::ServerName => self.naming.draft.as_ref().map(|draft| draft.name.clone()).unwrap_or_default(),
             Field::MarkText => self.naming.draft.as_ref().map(|draft| draft.mark.text.clone()).unwrap_or_default(),
+            Field::People(line) => self.people.text(line),
             _ => self.texts.get(&field).cloned().unwrap_or_default(),
         }
     }
@@ -659,6 +691,7 @@ impl View {
                     draft.mark.text = text;
                 }
             }
+            Field::People(line) => self.people.store(line, text),
             _ => {
                 self.texts.insert(field, text);
             }
@@ -683,6 +716,7 @@ impl View {
             Page::FirstTheme => self.first_theme_page(),
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
+            Page::People(page) => self.people.items(page, self.busy == 0),
             Page::About => about_page(cx),
         }
     }
@@ -716,6 +750,19 @@ impl View {
                 press: Press::Remote(crate::remote::pages::Do::Show),
             },
         ];
+        if let Some(account) = &self.account {
+            let mine = Item::Person {
+                avatar: Avatar::of(account),
+                label: people::avatar::called(account).to_owned(),
+                value: "Your profile and devices".into(),
+                press: Press::People(people::Do::Person(account.id.clone())),
+            };
+            items.insert(2, mine);
+        }
+        if self.people.looks_after() {
+            items.push(Item::Heading("Everyone here".into()));
+            items.push(row("Profiles", String::new(), Page::People(people::Page::List)));
+        }
         if self.admin {
             items.push(Item::Heading("This server".into()));
             items.push(row("Server name and badge", cx.server_name.to_owned(), Page::Name));
@@ -1324,6 +1371,10 @@ impl View {
             Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
+            Press::People(what) => {
+                let turn = self.people.press(what);
+                return self.turn(turn);
+            }
             Press::SignOut => return Effect::SignOut,
             Press::ChooseServer => return Effect::ChooseServer,
             Press::ApproveDevice => return Effect::ApproveDevice,
@@ -1520,6 +1571,20 @@ impl View {
         self.run(Op::Sample(trial))
     }
 
+    /// Does what came of something on a page about people.
+    fn turn(&mut self, turn: Turn) -> Effect {
+        match turn {
+            Turn::None => Effect::None,
+            Turn::Ask(ask) => self.run(Op::People(ask)),
+            Turn::Go(page) => self.go(Page::People(page)),
+            Turn::Back(words) => {
+                self.back();
+                self.say(&words, false)
+            }
+            Turn::Say(words, bad) => self.say(&words, bad),
+        }
+    }
+
     fn run(&mut self, op: Op) -> Effect {
         self.busy += 1;
         Effect::Run(op)
@@ -1597,6 +1662,13 @@ impl View {
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
             Field::Pin => self.press(Press::SetPin, cx),
+            Field::People(line) => {
+                let Page::People(page) = self.page else { return Effect::Next };
+                match self.people.enter_line(page, line) {
+                    Some(turn) => self.turn(turn),
+                    None => Effect::Next,
+                }
+            }
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
         }
     }
@@ -1682,6 +1754,10 @@ impl View {
             }
             Err(Refused::Words(words)) => {
                 // What was being waited for isn't any more.
+                if let Op::People(ask) = &op {
+                    let turn = self.people.refused(ask, &words);
+                    return self.turn(turn);
+                }
                 if matches!(op, Op::TwoFactor) {
                     self.two = Two::Status(TwoFactor { on: false, recovery_left: 0, available: false });
                 }
@@ -1689,7 +1765,14 @@ impl View {
             }
         };
         match (op, answer) {
-            (Op::Me, Answer::Me(account)) => self.account = Some(account),
+            (Op::Me, Answer::Me(account)) => {
+                self.people.me = Some(account.clone());
+                self.account = Some(account);
+            }
+            (Op::People(ask), Answer::People(told)) => {
+                let turn = self.people.told(ask, told);
+                return self.turn(turn);
+            }
             (Op::TwoFactor, Answer::TwoFactor(state)) => {
                 if let Some(account) = &mut self.account {
                     account.two_factor = state.on;
@@ -1772,7 +1855,7 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {
         match item {
-            Item::Row { press, .. } | Item::Switch { press, .. } => out.push(Act::Press(press.clone())),
+            Item::Row { press, .. } | Item::Switch { press, .. } | Item::Person { press, .. } => out.push(Act::Press(press.clone())),
             Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
             Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),

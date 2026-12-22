@@ -1,0 +1,126 @@
+use serde_json::json;
+use witty_client_api::types::{Account, Role};
+
+use super::limits::Day;
+use super::*;
+
+fn account(id: &str, role: &str) -> Account {
+    serde_json::from_value(json!({
+        "id": id, "name": id, "role": role, "hasPassword": true, "twoFactor": false, "createdAt": "2030-01-01T00:00:00Z",
+    }))
+    .unwrap()
+}
+
+/// An administrator's pages, with a child's open.
+fn room() -> Room {
+    let mut room = Room::new(true);
+    room.me = Some(account("ada", "admin"));
+    assert!(matches!(room.enter(Page::List), Some(Ask::List)));
+    room.told(Ask::List, Told::People(vec![account("ada", "admin"), account("mia", "kids")]));
+    assert!(matches!(room.press(Do::Person("mia".into())), Turn::Go(Page::One)));
+    assert!(matches!(room.enter(Page::One), Some(Ask::Limits(id)) if id == "mia"));
+    room
+}
+
+fn limits(json: serde_json::Value) -> Told {
+    Told::Limits(Box::new(serde_json::from_value(json).unwrap()))
+}
+
+#[test]
+fn limits_that_were_not_read_cannot_be_opened_changed_or_saved() {
+    let mut room = room();
+    for page in [Page::Sees, Page::Does, Page::Time] {
+        assert!(matches!(room.press(Do::Open(page)), Turn::Say(_, true)));
+    }
+    assert!(matches!(room.press(Do::SaveLimits), Turn::Say(_, true)));
+    room.refused(&Ask::Limits("mia".into()), "No answer.");
+    assert!(matches!(room.press(Do::May(LimitFeature::Games, true)), Turn::Say(_, true)));
+    assert!(matches!(room.press(Do::Age(None, None)), Turn::Say(_, true)));
+    assert!(matches!(room.press(Do::SaveLimits), Turn::Say(_, true)));
+}
+
+#[test]
+fn limits_of_somebody_else_never_land_on_the_open_page() {
+    let mut room = room();
+    room.told(Ask::Limits("tom".into()), limits(json!({})));
+    assert!(matches!(room.press(Do::SaveLimits), Turn::Say(_, true)));
+}
+
+#[test]
+fn what_a_newer_server_limits_is_not_saved_over() {
+    let mut room = room();
+    room.told(Ask::Limits("mia".into()), limits(json!({"off": ["timeTravel"]})));
+    assert!(matches!(room.press(Do::May(LimitFeature::Games, false)), Turn::Say(_, true)));
+    assert!(matches!(room.press(Do::SaveLimits), Turn::Say(_, true)));
+}
+
+#[test]
+fn changed_limits_are_sent_whole() {
+    let mut room = room();
+    room.told(Ask::Limits("mia".into()), limits(json!({"ages": {"age": 7, "unrated": false}, "libraryIds": ["1"]})));
+    assert!(matches!(room.press(Do::Allowance(Day::School, 60)), Turn::None));
+    let Turn::Ask(Ask::SetLimits(id, sent)) = room.press(Do::SaveLimits) else { panic!("it is saved") };
+    assert_eq!(id, "mia");
+    let want = json!({
+        "ages": {"age": 7, "unrated": false}, "libraryIds": ["1"], "time": {"schoolDayMinutes": 60},
+    });
+    assert_eq!(serde_json::to_value(sent).unwrap(), want);
+}
+
+#[test]
+fn a_new_kids_profile_always_has_an_age_limit() {
+    let mut room = room();
+    room.enter(Page::New);
+    room.store(Line::Name, " Leo ".into());
+    let Turn::Ask(Ask::Create(new, limits)) = room.press(Do::Create) else { panic!("it is added") };
+    assert_eq!((new.name.as_str(), new.role, new.password.is_none()), ("Leo", Role::Kids, true));
+    let ages = limits.expect("a Kids profile has limits").ages.expect("and an age");
+    assert_eq!((ages.age, ages.unrated), (KIDS_AGE, false));
+}
+
+#[test]
+fn an_adult_needs_a_password() {
+    let mut room = room();
+    room.enter(Page::New);
+    room.press(Do::Role(Role::Adult));
+    room.store(Line::Name, "Sam".into());
+    assert!(matches!(room.press(Do::Create), Turn::Say(_, true)));
+    room.store(Line::Password, "correct horse".into());
+    assert!(matches!(room.press(Do::Create), Turn::Say(_, true)), "it was typed once");
+    room.store(Line::Again, "correct horse".into());
+    let Turn::Ask(ask) = room.press(Do::Create) else { panic!("it is added") };
+    assert!(!format!("{ask:?}").contains("horse"), "a password is never in what a log could hold");
+    assert!(matches!(ask, Ask::Create(_, None)));
+}
+
+#[test]
+fn ones_own_limits_and_an_administrators_are_not_asked_for() {
+    let mut room = room();
+    room.press(Do::Person("ada".into()));
+    assert!(room.enter(Page::One).is_none());
+}
+
+#[test]
+fn signing_out_the_others_leaves_this_device() {
+    let mut room = room();
+    room.enter(Page::Devices);
+    let one = |id: &str, current: bool| -> Session {
+        serde_json::from_value(json!({
+            "id": id, "device": id, "createdAt": "2030-01-01T00:00:00Z", "lastSeenAt": "2030-01-01T00:00:00Z",
+            "current": current,
+        }))
+        .unwrap()
+    };
+    room.told(Ask::Sessions, Told::Sessions(vec![one("a", false), one("b", true), one("c", false)]));
+    let Turn::Ask(Ask::SignOut(ids)) = room.press(Do::SignOutOthers) else { panic!("they are signed out") };
+    assert_eq!(ids, ["a", "c"]);
+}
+
+#[test]
+fn a_deleted_profile_is_gone_from_the_list() {
+    let mut room = room();
+    let Turn::Ask(ask) = room.press(Do::Delete) else { panic!("it is asked") };
+    assert!(matches!(room.told(ask, Told::Done), Turn::Back(_)));
+    assert_eq!(room.people.here().map(Vec::len), Some(1));
+    assert_eq!(room.items(Page::One, true).len(), 1);
+}
