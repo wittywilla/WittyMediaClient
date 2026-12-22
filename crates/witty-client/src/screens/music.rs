@@ -182,6 +182,10 @@ pub struct Listening<'a> {
     pub cover: Option<&'a str>,
     /// The look this device shows the cover in.
     pub art: ArtLook,
+    /// The language reads right to left: the record comes out on the other side.
+    pub rtl: bool,
+    /// How far round a record is, from 0 to 1.
+    pub turn: f32,
     pub behind: Behind,
     pub middle: Middle<'a>,
     pub loading: bool,
@@ -270,6 +274,7 @@ pub(super) fn bar(
         high,
     );
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let drawn_from = scene.nodes.len();
     scene.push("bar", rect, None, paint).access = Some(Access::new(Role::Region, "Now playing"));
     if let Some(done) = bar.done {
         let track = Rect::new(rect.x + size, rect.y, (rect.w - size * 2.0).max(0.0), 3.0);
@@ -322,12 +327,13 @@ pub(super) fn bar(
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
     };
-    let style = TextStyle::new(size, theme.text).bold();
+    let align = |style: TextStyle| if bar.rtl { TextStyle { align: Align::Right, ..style } } else { style };
+    let style = align(TextStyle::new(size, theme.text).bold());
     let title = Paint::Text { text: bar.title.to_owned(), style };
     scene.push("bar/title", Rect::new(text_x, y, text_w, size * 1.4), None, title).access =
         Some(Access::new(Role::Text, spoken));
     if let Some(subtitle) = bar.subtitle {
-        let style = TextStyle::new(size * 0.85, theme.text_secondary);
+        let style = align(TextStyle::new(size * 0.85, theme.text_secondary));
         let sub = Paint::Text { text: subtitle.to_owned(), style };
         scene.push("bar/sub", Rect::new(text_x, y + size * 1.5, text_w, size * 1.2), None, sub);
     }
@@ -350,6 +356,7 @@ pub(super) fn bar(
         round(scene, button, shape);
         ids.push(NodeId::of(key));
     };
+    let moving_from = scene.nodes.len();
     let mut x = moving_x;
     if steps.is_some() {
         put(scene, BAR_PREVIOUS, PREVIOUS_SHAPE, "Previous", x, false, false);
@@ -361,8 +368,18 @@ pub(super) fn bar(
     if let Some(steps) = steps {
         put(scene, BAR_NEXT, NEXT_SHAPE, "Next", x, false, !steps.next);
     }
+    let moving_to = scene.nodes.len();
     for (at, (key, shape, spoken)) in right.into_iter().enumerate() {
         put(scene, key, shape, spoken, right_x + at as f32 * (tall + gap), false, false);
+    }
+    if bar.rtl {
+        // Every part goes to the other side; previous, play and next keep their own order, as they do everywhere.
+        let across = |x: f32, wide: f32| rect.x + rect.right() - x - wide;
+        let moved = across(moving_x, moving_w) - moving_x;
+        for (at, node) in scene.nodes.iter_mut().enumerate().skip(drawn_from) {
+            let to = &mut node.rect;
+            to.x = if (moving_from..moving_to).contains(&at) { to.x + moved } else { across(to.x, to.w) };
+        }
     }
     ids
 }
@@ -523,11 +540,13 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     };
     // Whatever stands out of the sleeve is centred with it.
     let x = match now.behind {
-        Behind::Cover => room.x + (room.w - side * wide) / 2.0,
+        Behind::Cover => room.x + (room.w - side * wide) / 2.0 + if now.rtl { side * (wide - 1.0) } else { 0.0 },
+        _ if now.rtl => room.right() - side,
         _ => room.x,
     };
     let rect = Rect::new(x, y, side, side);
-    sleeve::draw(scene, theme, rect, now.cover, &format!("Cover of {}", now.title), now.art);
+    let said = format!("Cover of {}", now.title);
+    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn));
 }
 
 /// The buttons under the others that are a shape instead of words.

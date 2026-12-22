@@ -276,6 +276,16 @@ pub(super) enum Arrived {
     Loudness(u64, Option<witty_sound::Loudness>),
 }
 
+/// How often a turning record is drawn anew, and how long it takes to go round: 33 turns a minute.
+const FRAME: f64 = 1.0 / 30.0;
+const ONE_TURN: f64 = 60.0 / 33.0;
+
+/// How far round the record is at this place in the song, so that it stops where the song stops. It stays at the top
+/// where less motion is asked for.
+fn hear_turn(viewport: &Viewport, position: f64) -> f32 {
+    if viewport.comfort.reduce_motion { 0.0 } else { (position / ONE_TURN).fract() as f32 }
+}
+
 impl State {
     pub(super) fn new(here: &Here) -> Self {
         let mut kept: Kept = here
@@ -1202,6 +1212,15 @@ impl Client {
         }
     }
 
+    /// Whether a record is on the screen and turning.
+    fn hear_turning(&self) -> bool {
+        let state = &self.listening;
+        state.face == Face::Cover
+            && state.panels.is_empty()
+            && screens::sleeve::turns(self.prefs.art.unwrap_or_default())
+            && self.viewport.as_ref().is_some_and(|viewport| !viewport.comfort.reduce_motion)
+    }
+
     /// How long nothing changes that has to be looked at.
     fn hear_next_look(
         &self,
@@ -1244,6 +1263,9 @@ impl Client {
                 }
                 Face::Cover => {}
             }
+        }
+        if playing && on_player && self.hear_turning() {
+            return Duration::from_secs_f64(wait.clamp(0.0, FRAME));
         }
         Duration::from_secs_f64(wait.max(0.05))
     }
@@ -2352,6 +2374,8 @@ impl Client {
             line: film.subtitle.as_deref(),
             cover: cover.as_deref(),
             art: self.prefs.art.unwrap_or_default(),
+            rtl: super::space(viewport, 0).right_to_left,
+            turn: hear_turn(viewport, position),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),

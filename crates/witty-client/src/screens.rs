@@ -3636,6 +3636,8 @@ pub struct Bar<'a> {
     pub picture: Option<&'a str>,
     /// Whether it has buttons for the volume, where there is room.
     pub volume: bool,
+    /// The language reads right to left: the parts change sides.
+    pub rtl: bool,
     /// How far it is, from 0 to 1, for the line along its top.
     pub done: Option<f32>,
 }
