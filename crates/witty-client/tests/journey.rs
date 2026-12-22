@@ -3333,6 +3333,18 @@ fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
 }
 
 #[test]
+fn a_game_is_a_code_for_another_device_on_a_television() {
+    let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
+    tv.app.act(Action::Navigate("/game/7?resume=1".into()), &mut Ask::default());
+    tv.until("the code", |scene| drawn(scene, "Scan the code with your phone"));
+    let code = tv.scene.nodes.iter().find_map(|node| match &node.paint {
+        Paint::Code { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert!(code.is_some_and(|code| code.ends_with("/game/7?resume=1")));
+}
+
+#[test]
 fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
     sam.app.act(Action::Navigate("/views/madeup/shelf".into()), &mut Ask::default());
@@ -3764,6 +3776,37 @@ fn a_dialog_view_opens_over_the_page_with_what_the_route_gives_it_and_close_goes
     web.0.lock().unwrap().events.push(("page".into(), witty_webview::Event::Back(false)));
     sam.frames_until("the page", |sam| sam.scene.id == id);
     assert!(web.0.lock().unwrap().closed.contains(&"page".to_owned()));
+}
+
+#[test]
+fn a_game_opens_in_the_view_that_plays_games_and_leaving_it_goes_back() {
+    mock_only!();
+    let web = Web::default();
+    let host = web.clone();
+    let mut sam =
+        Person::framed_after(DESKTOP, "classic", move |sam| sam.app.set_web_host(Box::new(host))).expect("a frame");
+    let id = sam.scene.id;
+    go(&mut sam, "/game/7?slot=3");
+    let placed = |web: &Web| web.0.lock().unwrap().placed.get("page").copied().flatten();
+    sam.frames_until("the game", |_| placed(&web).is_some());
+    {
+        let web = web.0.lock().unwrap();
+        // The server's list says which module plays games, and the view is told which game and from where.
+        assert_eq!(web.opened[0].1, "madeup.player");
+        assert_eq!((&web.params[0]["item"], &web.params[0]["slot"]), (&7.into(), &3.into()));
+    }
+    // The game may open another view of its module.
+    let effect = witty_webview::Effect::Navigate {
+        view: Some("shelf".into()),
+        page: None,
+        params: witty_webview::Params::new(),
+    };
+    web.0.lock().unwrap().events.push(("page".into(), witty_webview::Event::Do(effect)));
+    sam.frames_until("the shelf", |_| web.0.lock().unwrap().opened.len() == 2);
+    assert_eq!(web.0.lock().unwrap().opened[1].1, "madeup.shelf");
+    sam.frames_until("the shelf in place", |_| placed(&web).is_some());
+    web.0.lock().unwrap().events.push(("page".into(), witty_webview::Event::Back(false)));
+    sam.frames_until("the page it came from", |sam| sam.scene.id == id);
 }
 
 fn said_close(scene: &Scene) -> bool {

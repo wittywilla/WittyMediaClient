@@ -49,8 +49,12 @@ pub struct ViewEntry {
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ViewPlayer {
     pub view: String,
+    /// The kinds of item it plays, such as `track` or `game`.
+    #[serde(default)]
+    pub media_kinds: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -183,6 +187,14 @@ impl Api {
             keeps_playing: of.players.iter().any(|player| player.view == view),
             operations: of.operations.clone(),
         })
+    }
+
+    /// The module and view that play a kind of item, from the list: the first that says it does.
+    pub fn player_of(&self, kind: &str) -> Result<Option<(String, String)>, String> {
+        Ok(self.list_views()?.into_iter().find_map(|of| {
+            let player = of.players.iter().find(|player| player.media_kinds.iter().any(|plays| plays == kind))?;
+            Some((of.module.clone(), player.view.clone()))
+        }))
     }
 
     /// A file of a module's view, with this person's sign-in.

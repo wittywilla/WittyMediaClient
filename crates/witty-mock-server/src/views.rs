@@ -42,7 +42,7 @@ fn list() -> Value {
             {"name": "options", "title": "Options", "display": "dialog", "features": []},
             {"name": "reader", "title": "Reader", "display": "page", "features": []}
         ],
-        "players": [{"view": "player", "mediaKinds": ["track"]}],
+        "players": [{"view": "player", "mediaKinds": ["track", "game"]}],
         "readers": [{"view": "reader", "formats": ["epub"]}],
         "operations": [
             {"id": "listShelves", "method": "GET", "path": "/shelves", "bytesBody": false, "socket": false},

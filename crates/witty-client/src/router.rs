@@ -48,7 +48,7 @@ const ROUTES: &[Row] = &[
     ("/year", "year", &[]),
     ("/activity", "activity", &[]),
     ("/notifications", "notifications", &[]),
-    ("/page/{id}", "{id}", &[]),
+    ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name")]),
 ];
 
 /// The page a route shows, or `None` for a route this app can't open as a page.
@@ -131,13 +131,17 @@ mod tests {
             target.params,
             [("album", "Made Up".to_owned()), ("artist", "Nobody".to_owned()), ("library", "3".to_owned())]
         );
+        // A page of a module's is about something too: one console, or one saved moment of a game.
+        let console = resolve("/page/wittyplay-console?item=made-up&name=Made+Up").unwrap();
+        assert_eq!(console.page, "wittyplay-console");
+        assert_eq!(console.params, [("item", "made-up".to_owned()), ("name", "Made Up".to_owned())]);
         // A parameter that isn't there is left out.
         assert_eq!(resolve("/search").unwrap().params, []);
     }
 
     #[test]
     fn screens_the_app_draws_have_no_page() {
-        for route in ["/tv/watch/lib-4", "/settings", "/watch/9", "/nowhere", "/item/", "/item/1/2"] {
+        for route in ["/tv/watch/lib-4", "/settings", "/watch/9", "/game/7", "/nowhere", "/item/", "/item/1/2"] {
             assert_eq!(resolve(route), None, "{route}");
         }
     }
