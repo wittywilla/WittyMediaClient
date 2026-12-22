@@ -405,13 +405,16 @@ impl Client {
             self.party_offer(item, true);
             return true;
         }
-        let place = to.split('?').next().unwrap_or(to);
-        if !matches!(place, "/party" | "native:party") {
+        let place = to.split(['?', '#']).next().unwrap_or(to);
+        let code = pages::code_of(place);
+        if !matches!(place, "/party" | "native:party") && !(place.starts_with("/party/") && code.is_some()) {
             return false;
         }
         self.open_party();
         if let Some(secret) = pages::secret_of(to) {
-            self.party_join(Join { invite: Some(secret.into()), window: WINDOW.into(), ..Join::default() });
+            self.party_join(Join { invite: Some(secret), window: WINDOW.into(), ..Join::default() });
+        } else if code.is_some() {
+            self.party_join(Join { code, window: WINDOW.into(), ..Join::default() });
         }
         true
     }
@@ -649,8 +652,8 @@ impl Client {
             Asked::Start => self.party_start(),
             Asked::Join => {
                 let Some(view) = self.party_view() else { return };
-                let invite = view.secret().map(str::to_owned);
-                let code = Some(view.code.clone()).filter(|_| invite.is_none());
+                let invite = view.secret();
+                let code = view.party_code().filter(|_| invite.is_none());
                 self.party_join(Join { code, invite, room_id: None, window: WINDOW.into() });
             }
             Asked::Enter(id) => {
@@ -886,7 +889,8 @@ impl Client {
             }
             Arrived::Offered(Err(problem), _) => self.party_say(problem, true, ask),
             Arrived::Link(Ok(secret)) => {
-                let link = self.api.as_ref().map(|api| pages::link_of(api.server(), &secret));
+                let code = self.party.seat.as_ref().map(|seat| seat.room.code.as_str());
+                let link = self.api.as_ref().zip(code).map(|(api, code)| pages::link_of(api.server(), code, &secret));
                 if let Some(view) = self.party_view() {
                     view.link = link;
                 }
