@@ -1400,6 +1400,7 @@ impl Client {
             drawn::SLEEP => self.hear_open(Panel::Sleep),
             drawn::SPEED => self.hear_open(Panel::Speed),
             drawn::SOUND => self.hear_open(Panel::Sound),
+            screens::HUSH => drop(self.player_command(Command::Mute, ask)),
             drawn::BACKDROP => self.hear_open(Panel::Backdrop),
             drawn::CHAPTERS => self.hear_open(Panel::Chapters),
             drawn::MORE => self.hear_open(Panel::More),
@@ -2212,7 +2213,7 @@ impl Client {
         }
     }
 
-    fn hear_chips(&self) -> Vec<Chip> {
+    fn hear_chips(&self, viewport: &Viewport) -> Vec<Chip> {
         let state = &self.listening;
         let spoken = state.spoken();
         let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
@@ -2263,6 +2264,11 @@ impl Client {
         let words = if (speed - 1.0).abs() < 0.01 { "Speed".to_owned() } else { screens::speed_words(speed) };
         chips.push(chip(drawn::SPEED, &words, None));
         chips.push(chip(drawn::SOUND, "Sound", None));
+        // On a TV and on a small window the system owns how loud it is.
+        if !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0 {
+            let hushed = self.film.as_ref().is_some_and(|film| film.hushed);
+            chips.push(chip(screens::HUSH, "Mute", Some(hushed)));
+        }
         chips.push(chip(drawn::BACKDROP, "Background", None));
         chips.push(chip(drawn::MORE, "More", None));
         chips
@@ -2291,7 +2297,7 @@ impl Client {
         let (heading, lines) = panel.map(|panel| self.hear_lines(panel)).unwrap_or_default();
         let (items, does): (Vec<Item>, Vec<Do>) = lines.into_iter().unzip();
         self.listening.lines = does;
-        let chips = self.hear_chips();
+        let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
         let state = &self.listening;
         let Some(film) = &self.film else {
@@ -2345,6 +2351,7 @@ impl Client {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),
             cover: cover.as_deref(),
+            art: self.prefs.art.unwrap_or_default(),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),
