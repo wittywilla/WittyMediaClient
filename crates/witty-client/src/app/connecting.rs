@@ -267,6 +267,8 @@ struct Lost {
     asking: bool,
     tried: bool,
     down: bool,
+    /// Why, when it was last asked.
+    trouble: Option<Trouble>,
     backoff: Backoff,
     due: Option<Instant>,
 }
@@ -339,6 +341,11 @@ impl State {
     /// Whether a server of the list didn't answer when it was last asked.
     pub(super) fn is_down(&self, server: &str) -> bool {
         self.lost.get(server).is_some_and(|lost| lost.down)
+    }
+
+    /// Why the server didn't answer when it was last asked.
+    pub(super) fn fault(&self, server: &str) -> Option<&Trouble> {
+        self.lost.get(server).and_then(|lost| lost.trouble.as_ref())
     }
 
     /// The words of the way back over the list of servers, while there is one.
@@ -684,6 +691,7 @@ impl Client {
                     lost.asking = false;
                     lost.tried = true;
                     lost.down = trouble.is_some();
+                    lost.trouble = trouble;
                     lost.due = if lost.down { Some(lost.backoff.next(Instant::now())) } else { None };
                     if !lost.down {
                         lost.backoff.reset();
