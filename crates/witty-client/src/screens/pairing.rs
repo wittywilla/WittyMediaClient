@@ -1,6 +1,8 @@
 //! The code this device shows, for somebody signed in on another one to let it in: the code, a QR code of it, the PIN that
 //! changes and when it does, how long it all still works, and what to do when it doesn't any more.
 
+use std::time::{Duration, Instant};
+
 use witty_scene::{Access, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
@@ -12,6 +14,27 @@ pub const AGAIN: &str = "pair/again";
 /// Goes to the name and the password.
 pub const PASSWORD: &str = "pair/password";
 
+/// How long the code still works.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Left {
+    /// Rounded up.
+    Minutes(u32),
+    UnderAMinute,
+    Over,
+}
+
+/// The time between `now` and the moment the code `expires`.
+pub fn left(expires: Instant, now: Instant) -> Left {
+    let time = expires.saturating_duration_since(now);
+    if time.is_zero() {
+        Left::Over
+    } else if time <= Duration::from_secs(60) {
+        Left::UnderAMinute
+    } else {
+        Left::Minutes(u32::try_from(time.as_millis().div_ceil(60_000)).unwrap_or(u32::MAX))
+    }
+}
+
 pub struct Pair<'a> {
     pub code: &'a str,
     /// The PIN to show beside it, and the seconds until the next one.
@@ -21,8 +44,7 @@ pub struct Pair<'a> {
     /// Where the server is, and the fingerprint it was trusted with.
     pub server: &'a str,
     pub fingerprint: Option<&'a str>,
-    /// How many minutes the code still works.
-    pub minutes: u64,
+    pub left: Left,
     /// The server doesn't answer just now, in words.
     pub lost: Option<&'a str>,
     /// The code is over: the title and what to do.
@@ -41,7 +63,8 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     form.y = (viewport.size.1 * if beside { 0.12 } else { 0.05 }).max(viewport.insets.top + size);
     let title = view.ended.map_or("Sign in with your phone", |(title, _)| title);
     let role = if view.ended.is_some() { Role::Alert } else { Role::Heading };
-    form.line("title", title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), role);
+    let colour = if view.left == Left::Over { theme.danger } else { theme.text };
+    form.line("title", title, TextStyle::new(size * 1.7, colour).bold().lines(3), role);
     form.y += size;
     let how = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
     let words = view.ended.map_or(how, |(_, words)| words);
@@ -83,12 +106,13 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
     let quiet = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
     form.line("code", view.code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
     spoken(form, spelled(view.code));
-    let left = if view.minutes == 1 {
-        "The code works for less than a minute more.".to_owned()
-    } else {
-        format!("The code works for {} more minutes.", view.minutes)
+    let time = match view.left {
+        Left::Minutes(1) => "This code works for 1 more minute".to_owned(),
+        Left::Minutes(minutes) => format!("This code works for {minutes} more minutes"),
+        Left::UnderAMinute => "This code works for less than a minute".to_owned(),
+        Left::Over => "This code has run out".to_owned(),
     };
-    form.line("code-note", &left, quiet, Role::Text);
+    form.line("code-note", &time, quiet, Role::Text);
     if let Some((pin, seconds)) = view.pin {
         form.y += size;
         form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
@@ -118,4 +142,22 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
     };
     form.line("server", &server, quiet, Role::Text);
     form.y += size * 1.5;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_time_left_is_in_minutes_rounded_up_until_the_last_one() {
+        let now = Instant::now();
+        let after = |millis| left(now + Duration::from_millis(millis), now);
+        assert_eq!(after(600_000), Left::Minutes(10));
+        assert_eq!(after(180_001), Left::Minutes(4));
+        assert_eq!(after(60_001), Left::Minutes(2));
+        assert_eq!(after(60_000), Left::UnderAMinute);
+        assert_eq!(after(1), Left::UnderAMinute);
+        assert_eq!(after(0), Left::Over);
+        assert_eq!(left(now, now + Duration::from_secs(5)), Left::Over);
+    }
 }
