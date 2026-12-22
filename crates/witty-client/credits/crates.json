@@ -1025,14 +1025,7 @@
       "texts": [
         "Apache-2.0-ae7d8dc8"
       ],
-      "source": "https://github.com/crossbeam-rs/crossbeam",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/crossbeam-rs/crossbeam"
     },
     {
       "name": "crossbeam-utils",
@@ -1041,14 +1034,7 @@
       "texts": [
         "Apache-2.0-ae7d8dc8"
       ],
-      "source": "https://github.com/crossbeam-rs/crossbeam",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/crossbeam-rs/crossbeam"
     },
     {
       "name": "crypto-common",
@@ -1151,14 +1137,7 @@
       "texts": [
         "Apache-2.0-0ca0bf61"
       ],
-      "source": "https://github.com/jhpratt/deranged",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/jhpratt/deranged"
     },
     {
       "name": "digest",
@@ -2595,14 +2574,7 @@
       "texts": [
         "Apache-2.0-a0173a70"
       ],
-      "source": "https://github.com/jhpratt/num-conv",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/jhpratt/num-conv"
     },
     {
       "name": "num-derive",
@@ -3401,14 +3373,7 @@
       "texts": [
         "Apache-2.0-f33c51fe"
       ],
-      "source": "https://github.com/jhpratt/powerfmt",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/jhpratt/powerfmt"
     },
     {
       "name": "presser",
@@ -4001,15 +3966,7 @@
       "texts": [
         "MIT-7cfd8ccc"
       ],
-      "source": "https://github.com/hawkw/sharded-slab",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "aarch64-linux-android",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/hawkw/sharded-slab"
     },
     {
       "name": "signal-hook-registry",
@@ -4214,14 +4171,7 @@
       "texts": [
         "Apache-2.0-ae7d8dc8"
       ],
-      "source": "https://gitlab.com/chris-morgan/symlink",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://gitlab.com/chris-morgan/symlink"
     },
     {
       "name": "symphonia",
@@ -4434,15 +4384,7 @@
       "texts": [
         "Apache-2.0-ae7d8dc8"
       ],
-      "source": "https://github.com/Amanieu/thread_local-rs",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "aarch64-linux-android",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/Amanieu/thread_local-rs"
     },
     {
       "name": "time",
@@ -4451,14 +4393,7 @@
       "texts": [
         "Apache-2.0-a0173a70"
       ],
-      "source": "https://github.com/time-rs/time",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/time-rs/time"
     },
     {
       "name": "time-core",
@@ -4467,14 +4402,7 @@
       "texts": [
         "Apache-2.0-a0173a70"
       ],
-      "source": "https://github.com/time-rs/time",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/time-rs/time"
     },
     {
       "name": "tiny-skia",
@@ -4607,14 +4535,7 @@
       "texts": [
         "MIT-51c8464f"
       ],
-      "source": "https://github.com/tokio-rs/tracing",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/tokio-rs/tracing"
     },
     {
       "name": "tracing-attributes",
@@ -4647,15 +4568,7 @@
       "texts": [
         "MIT-51c8464f"
       ],
-      "source": "https://github.com/tokio-rs/tracing",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "aarch64-linux-android",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/tokio-rs/tracing"
     },
     {
       "name": "tracing-subscriber",
@@ -4664,15 +4577,7 @@
       "texts": [
         "MIT-51c8464f"
       ],
-      "source": "https://github.com/tokio-rs/tracing",
-      "targets": [
-        "aarch64-apple-darwin",
-        "aarch64-apple-ios",
-        "aarch64-linux-android",
-        "x86_64-pc-windows-msvc",
-        "x86_64-unknown-freebsd",
-        "x86_64-unknown-linux-gnu"
-      ]
+      "source": "https://github.com/tokio-rs/tracing"
     },
     {
       "name": "tree_magic_mini",
