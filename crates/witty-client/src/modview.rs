@@ -21,7 +21,6 @@ use witty_webview::{
 };
 
 use crate::api::{Api, Operation, ViewInfo};
-use crate::picker;
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
@@ -226,18 +225,12 @@ enum News {
     Gone(String),
 }
 
-/// What a view that asked for a picture is told: its name, the call's number and the answer.
-type Chosen = (String, u64, Result<Reply, Problem>);
-
 /// The views of the app.
 pub struct Views {
     host: Box<dyn Host>,
     live: HashMap<String, Live>,
     arrived: Receiver<Fetched>,
     tell: Sender<Fetched>,
-    /// Answers to views that waited for the person to choose a picture.
-    chosen: Receiver<Chosen>,
-    choose: Sender<Chosen>,
     news: Receiver<News>,
     tell_news: Sender<News>,
     waker: Waker,
@@ -268,7 +261,6 @@ impl Backend for Server {
 impl Views {
     pub fn new(waker: &Waker) -> Self {
         let (tell, arrived) = channel();
-        let (choose, chosen) = channel();
         let (tell_news, news) = channel();
         let wake = waker.clone();
         Self {
@@ -276,8 +268,6 @@ impl Views {
             live: HashMap::new(),
             arrived,
             tell,
-            chosen,
-            choose,
             news,
             tell_news,
             waker: waker.clone(),
@@ -469,11 +459,6 @@ impl Views {
             }
             self.opened(fetched, &mut outcomes);
         }
-        while let Ok((key, id, answer)) = self.chosen.try_recv() {
-            if self.live.contains_key(&key) {
-                self.host.answer(&key, id, answer);
-            }
-        }
         while let Ok(news) = self.news.try_recv() {
             match news {
                 News::Settings(key, values) => self.host.settings_changed(&key, values),
@@ -560,9 +545,8 @@ impl Views {
             Event::Control(_) => {}
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
-                if let Some(answer) = self.wanted(&key, id, wants, context) {
-                    self.host.answer(&key, id, answer);
-                }
+                let answer = wanted(wants, context);
+                self.host.answer(&key, id, answer);
             }
         }
     }
@@ -576,49 +560,24 @@ impl Views {
             Effect::Resize(height) => Outcome::Resize { key, height },
         });
     }
+}
 
-    /// What the app answers a view that asks it something. A file goes to the person's downloads, a logo is chosen
-    /// with the system's own picker ([`crate::picker`]), and a device for casting isn't offered yet: nothing chosen.
-    /// `None`: the answer comes later, through [`Views::pump`].
-    fn wanted(&mut self, key: &str, id: u64, wants: Wants, context: &Context) -> Option<Result<Reply, Problem>> {
-        match wants {
-            Wants::Cast { .. } => Some(Ok(Reply::Json(serde_json::json!({"cancelled": true})))),
-            Wants::PickImage { .. } => {
-                self.pick_image(key.to_owned(), id, context.api.clone());
-                None
+/// What the app answers a view that asks it something. A file goes to the person's downloads. A device for
+/// casting isn't offered: nothing chosen. A logo isn't either: the server has no route that keeps a view's own
+/// picture, so the view hears that nothing was chosen (the bridge's `null`).
+fn wanted(wants: Wants, context: &Context) -> Result<Reply, Problem> {
+    match wants {
+        Wants::Cast { .. } => Ok(Reply::Json(serde_json::json!({"cancelled": true}))),
+        Wants::PickImage { .. } => Ok(Reply::Json(Value::Null)),
+        Wants::Save { name, data, .. } => {
+            let saved = save_folder(context.folder.as_deref())
+                .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
+                .and_then(|folder| save_file(&folder, &name, &data));
+            if let Err(error) = &saved {
+                log::warn!("A file a view made couldn't be saved: {error}");
             }
-            Wants::Save { name, data, .. } => {
-                let saved = save_folder(context.folder.as_deref())
-                    .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
-                    .and_then(|folder| save_file(&folder, &name, &data));
-                if let Err(error) = &saved {
-                    log::warn!("A file a view made couldn't be saved: {error}");
-                }
-                Some(Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()}))))
-            }
+            Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()})))
         }
-    }
-
-    /// Has the person choose a picture, sends it to the server as a logo and answers the view with its reference, or
-    /// with nothing when nothing was chosen, as the contract allows. The upload is on a thread of its own.
-    fn pick_image(&mut self, key: String, id: u64, api: Api) {
-        let (tell, waker) = (self.choose.clone(), self.waker.clone());
-        picker::pick(Box::new(move |picked| {
-            let answer = move || {
-                let answer = match picked {
-                    Some((kind, data)) => api.upload_logo(kind, data).map(|reference| {
-                        Reply::Json(reference.map_or(Value::Null, |reference| serde_json::json!({"ref": reference})))
-                    }),
-                    None => Ok(Reply::Json(Value::Null)),
-                };
-                if tell.send((key, id, answer)).is_ok() {
-                    waker.wake();
-                }
-            };
-            if let Err(error) = std::thread::Builder::new().name("witty-view-logo".into()).spawn(answer) {
-                log::warn!("A chosen picture couldn't be sent: {error}");
-            }
-        }));
     }
 }
 

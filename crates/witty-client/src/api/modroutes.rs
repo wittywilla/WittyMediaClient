@@ -1,11 +1,13 @@
-//! `GET /module-routes` (listModuleRoutes), by hand until the pinned contract has it.
+//! `GET /module-routes` (listModuleRoutes). The generated call only names the address: the answer is read here, by its
+//! `ETag`.
 
 use std::time::Duration;
 
 use bytes::Bytes;
 use ureq::http::Request;
+use witty_client_api::types::ListModuleRoutesQuery;
 
-use super::{Api, FormFactor, Http, Transport, device, encode};
+use super::{Api, FormFactor, Http, Transport, device};
 use crate::modroutes::Routes;
 
 /// What the server said of the routes.
@@ -23,12 +25,10 @@ pub enum ModuleRoutes {
 impl Api {
     pub fn module_routes(&self, form: FormFactor, etag: &str) -> ModuleRoutes {
         let platform = device::platform(form == FormFactor::Tv);
-        let form = serde_json::to_value(form).ok().and_then(|form| form.as_str().map(str::to_owned));
-        let path = format!(
-            "/api/v2/module-routes?platform={}&formFactor={}",
-            encode(platform),
-            encode(&form.unwrap_or_default())
-        );
+        let query = ListModuleRoutesQuery { platform: Some(platform.to_owned()), form_factor: Some(form) };
+        let Ok(path) = self.call(async |client| client.list_module_routes_path(&query)) else {
+            return ModuleRoutes::Unknown;
+        };
         let mut request = Request::get(path).header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));

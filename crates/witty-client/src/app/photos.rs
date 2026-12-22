@@ -7,7 +7,8 @@ use super::*;
 use crate::photo::{self, Look, Order, Photo, Scope, Shown, Way};
 use crate::readers::sheet::{self, Line};
 
-/// A route that opens a photo: `/photo/<item>` or `/photo/<item>?in=album` (in the library when it doesn't say).
+/// A route that opens a photo: `/photo/<item>`, with `?in=album:<id>` or `?in=collection:<id>` when it is looked at
+/// from one (in the library when it doesn't say).
 pub(super) fn route(to: &str) -> Option<(String, Scope)> {
     let rest = to.strip_prefix("/photo/")?;
     let (item, query) = rest.split_once('?').unwrap_or((rest, ""));
@@ -54,6 +55,7 @@ impl Client {
     pub(super) fn photo_back(&mut self) -> bool {
         let Screen::Photo(photo) = &mut self.screen else { return false };
         if std::mem::take(&mut photo.options) {
+            photo.deleting = false;
             return true;
         }
         let last = photo.item.parse().ok();
@@ -94,9 +96,16 @@ impl Client {
 
     /// The choices of the slideshow.
     pub(super) fn photo_part(&mut self, part: &str) -> bool {
+        match part {
+            "turn" => return self.photo_turn(),
+            "gone" => return self.photo_delete(),
+            _ => {}
+        }
         let Screen::Photo(photo) = &mut self.screen else { return false };
         match part.split_once('/').unwrap_or((part, "")) {
-            ("close", _) => photo.options = false,
+            ("close", _) => (photo.options, photo.deleting) = (false, false),
+            ("delete", _) => photo.deleting = true,
+            ("keep", _) => photo.deleting = false,
             ("pace", seconds) => {
                 if let Some(seconds) = seconds.parse().ok().filter(|seconds| photo::PACES.contains(seconds)) {
                     photo.pace = Duration::from_secs(seconds);
@@ -119,6 +128,62 @@ impl Client {
             _ => return false,
         }
         true
+    }
+
+    /// Turns the photo a quarter clockwise. Only an administrator is offered it.
+    fn photo_turn(&mut self) -> bool {
+        let Some(api) = self.api.clone().filter(Api::admin) else { return true };
+        let Screen::Photo(photo) = &mut self.screen else { return false };
+        photo.options = false;
+        let id = photo.item.clone();
+        self.work.start(move || {
+            let turned = api.rotate_photo(&id, 90).map(drop);
+            Done::PhotoTurned(id, turned)
+        });
+        true
+    }
+
+    /// Deletes the photo's file: only from the question, and only for an administrator.
+    fn photo_delete(&mut self) -> bool {
+        let Some(api) = self.api.clone().filter(Api::admin) else { return true };
+        let Screen::Photo(photo) = &mut self.screen else { return false };
+        if !std::mem::take(&mut photo.deleting) {
+            return true;
+        }
+        photo.options = false;
+        photo.slideshow = None;
+        let id = photo.item.clone();
+        self.work.start(move || {
+            let gone = api.delete_photo_file(&id);
+            Done::PhotoGone(id, gone)
+        });
+        true
+    }
+
+    /// The server turned a photo, or wouldn't. Its pictures are asked for again.
+    pub(super) fn photo_turned(&mut self, item: &str, result: Result<(), String>, ask: &mut Ask) {
+        if result.is_ok() {
+            self.artwork.forget();
+            if let Screen::Photo(photo) = &self.screen
+                && photo.item == item
+            {
+                let scope = photo.scope;
+                self.ask_photo(item, scope);
+            }
+        }
+        self.photo_said(item, result.map(|()| "Turned.".to_owned()), ask);
+    }
+
+    /// The server deleted a photo's file, or wouldn't. A deleted photo is left, and the timeline is read again.
+    pub(super) fn photo_gone(&mut self, item: &str, result: Result<(), String>, ask: &mut Ask) {
+        if result.is_ok() && matches!(&self.screen, Screen::Photo(photo) if photo.item == item) {
+            if let Some(under) = &mut self.gallery_under {
+                (under.roll, under.asked) = (None, None);
+            }
+            drop(self.back());
+            self.gallery_tend();
+        }
+        self.photo_said(item, result.map(|()| "The photo is deleted.".to_owned()), ask);
     }
 
     /// Something that was asked about a photo went well, or it didn't.
@@ -333,13 +398,14 @@ impl Client {
         let (width, height) = photo.pixels(viewport);
         let url = photo.shown.as_ref().and_then(|shown| self.api.as_ref()?.photo_url(&shown.item, width, height));
         let mut scene = photo::scene(viewport, text, photo, &Look { theme: &self.theme, url: url.as_deref() });
+        let admin = self.api.as_ref().is_some_and(Api::admin);
         if photo.options {
             for node in &mut scene.nodes {
                 node.focus = None;
             }
             scene.id = NodeId::of("Photo/options");
             let order = |words: &str, part: &str, order| (words.to_owned(), format!("order/{part}"), photo.order == order);
-            let lines = [
+            let mut lines = vec![
                 Line::Chips {
                     label: "Each photo stays".into(),
                     options: photo::PACES
@@ -357,6 +423,20 @@ impl Client {
                 Line::row(if photo.slideshow.is_some() { "Stop the slideshow" } else { "Start the slideshow" }, "start"),
                 Line::row("Share a link", "share/photo"),
             ];
+            // Changing the file is an administrator's.
+            if admin && photo.shown.is_some() {
+                if !photo.is_video() {
+                    lines.push(Line::row("Turn right", "turn"));
+                }
+                lines.push(Line::row("Delete photo", "delete"));
+            }
+            if admin && photo.deleting {
+                lines = vec![
+                    Line::Words("Delete this photo's file from the server? This can't be undone.".into()),
+                    Line::row("Keep it", "keep"),
+                    Line::row("Delete it", "gone"),
+                ];
+            }
             let size = crate::readers::letters(viewport);
             sheet::draw(&mut scene, viewport, before, text, &self.theme, size, "Options", &lines);
         }
@@ -375,7 +455,9 @@ mod tests {
     #[test]
     fn a_route_names_the_photo_and_where_it_is_looked_at_from() {
         assert_eq!(route("/photo/12"), Some(("12".into(), Scope::Library)));
-        assert_eq!(route("/photo/12?in=album"), Some(("12".into(), Scope::Album)));
+        assert_eq!(route("/photo/12?in=album"), Some(("12".into(), Scope::Album(None))));
+        assert_eq!(route("/photo/12?in=album:7"), Some(("12".into(), Scope::Album(Some(7)))));
+        assert_eq!(route("/photo/12?in=collection:3"), Some(("12".into(), Scope::Collection(3))));
         assert_eq!(route("/photo/12?in=library"), Some(("12".into(), Scope::Library)));
         for bad in ["/photo/", "/photo/1/2", "/photo/1?in=nowhere", "/photos/1", "/library/1"] {
             assert_eq!(route(bad), None, "{bad}");

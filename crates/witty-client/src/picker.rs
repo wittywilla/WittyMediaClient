@@ -1,5 +1,5 @@
-//! The picture a person chooses for a module's view (the bridge's `pickImage`): the system's file dialog on a
-//! computer, the photo picker on iOS, and on Android the system's chooser, in a small activity of its own.
+//! A picture or a file a person chooses: the system's file dialog on a computer, the photo picker on iOS, and on
+//! Android the system's chooser, in a small activity of its own.
 //!
 //! The choice may come later and on another thread: [`pick`] takes what to do with it.
 

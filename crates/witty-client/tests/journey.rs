@@ -2093,11 +2093,9 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
     assert!(words(&kim.scene).contains(&"Tint: #336699"));
     assert!(!words(&kim.scene).iter().any(|said| said.contains("Keep recordings in")), "{:?}", words(&kim.scene));
     assert!(!kim.server().seen().iter().any(|seen| seen.contains("/fs")));
-    // What an administrator sets for the server can be seen but not changed.
-    kim.type_in("Guide key", "sneaky");
-    kim.look();
-    kim.press("Guide key");
-    assert_eq!(kim.asked("PUT /api/v2/modules"), 0);
+    // The server's settings aren't asked for, or shown, for someone who isn't an administrator.
+    assert!(!words(&kim.scene).iter().any(|said| said.contains("Guide key")), "{:?}", words(&kim.scene));
+    assert!(!kim.server().seen().iter().any(|seen| seen.contains("scope=server")));
     assert_eq!(kim.server().setting("", "apiKey"), None);
 
     let mut sam = Person::new();

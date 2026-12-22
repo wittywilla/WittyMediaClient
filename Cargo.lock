@@ -11047,7 +11047,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "bytes",
  "http",
@@ -11300,7 +11300,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -11375,7 +11375,7 @@ dependencies = [
 [[package]]
 name = "wms-config"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "clap",
  "rpassword",
@@ -11387,7 +11387,7 @@ dependencies = [
 [[package]]
 name = "wms-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -11415,7 +11415,7 @@ dependencies = [
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "rusqlite",
  "sha2 0.11.3",
@@ -11427,7 +11427,7 @@ dependencies = [
 [[package]]
 name = "wms-instance"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -11446,7 +11446,7 @@ dependencies = [
 [[package]]
 name = "wms-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "rustix",
  "serde",
@@ -11459,7 +11459,7 @@ dependencies = [
 [[package]]
 name = "wms-net"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -11477,7 +11477,7 @@ dependencies = [
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -11498,7 +11498,7 @@ dependencies = [
 [[package]]
 name = "wms-settings"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "jiff",
  "serde_json",
@@ -11508,7 +11508,7 @@ dependencies = [
 [[package]]
 name = "wms-update"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -11534,7 +11534,7 @@ dependencies = [
 [[package]]
 name = "wms-words"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=42fbb3e17a0c961648f9b12a74a5085d5fffd2f3#42fbb3e17a0c961648f9b12a74a5085d5fffd2f3"
 dependencies = [
  "flate2",
  "icu_decimal",

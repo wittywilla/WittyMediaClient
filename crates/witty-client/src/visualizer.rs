@@ -20,8 +20,6 @@ use crate::api::Api;
 pub const MODULE: &str = "wittyvisualizer";
 /// The device-scope row (in `device.json`) that says the note about flashing was read.
 pub const NOTICE: &str = "flashingNoticeRead";
-/// The module's settings page.
-const PAGE: &str = "main";
 /// Where the server serves a file the module's `witty.json` declares: `GET /api/v2/modules/{module}/files/{path}`.
 fn files(path: &str) -> String {
     format!("/api/v2/modules/{MODULE}/files/{path}")
@@ -39,12 +37,12 @@ const BAR_COLOUR: Rgba = Rgba([110, 168, 254, 255]);
 /// Why the pattern moves, said when it does: the reason the file couldn't be followed comes after it.
 const NO_SOUND: &str = "The sound of this one can't be read here, so the picture follows a pattern";
 
-/// The person's visualizer settings: the module's settings page (`main`), the values the server has kept for this
-/// account, through `Settings::from_loose`. If the page can't be had, the core's defaults: being on the music screen is
+/// The person's visualizer settings: the module's own settings of this account (scope person), through
+/// `Settings::from_loose`. If they can't be had, the core's defaults: being on the music screen is
 /// asking for the visualizer, so it is on.
 fn settings(api: &Api) -> Settings {
-    let mut settings = match api.module_settings(MODULE, PAGE) {
-        Ok(loaded) => Loose::deserialize(serde_json::Value::Object(loaded.values))
+    let mut settings = match api.own_settings(MODULE) {
+        Ok(values) => Loose::deserialize(serde_json::Value::Object(values))
             .map(|values| Settings::from_loose(&values))
             .unwrap_or_default(),
         Err(why) => {
@@ -235,7 +233,7 @@ pub fn keep(api: &Api, before: &Settings, after: &Settings) -> Result<(), String
     let (before, after) = (rows(before), rows(after));
     for (key, value) in after.as_object().into_iter().flatten() {
         if before.get(key) != Some(value) {
-            api.keep_setting(MODULE, PAGE, "profile", key, value)?;
+            api.keep_setting(MODULE, "profile", key, value)?;
         }
     }
     Ok(())
