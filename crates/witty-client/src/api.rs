@@ -31,11 +31,13 @@ use crate::router::Target;
 
 pub(crate) mod away;
 mod connect;
+pub(crate) mod games;
 pub mod music;
 mod livetv;
 mod notes;
 mod ops;
 mod party;
+mod drawn;
 pub mod pages;
 mod people;
 mod style;
@@ -46,6 +48,8 @@ mod search;
 mod remote;
 mod views;
 mod television;
+
+pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use livetv::Set;
@@ -423,7 +427,7 @@ impl Api {
             } else {
                 vec!["visualizer".into()]
             }),
-            native_views: None,
+            native_views: Some(vec![crate::app::covers::VIEW.into()]),
             params,
         }
     }
@@ -434,6 +438,13 @@ impl Api {
         let body = Self::asking(window, params);
         if let Some(page) = self.screen_about(target, &body) {
             return page;
+        }
+        // A server that has no place for a page's filters yet shows it without them.
+        if !target.query.is_empty() {
+            match self.screen_with(&target.page, &body, &target.query) {
+                Err(refused) if matches!(refused.status, 400 | 422) => log::warn!("No filters: {}", refused.words),
+                page => return page,
+            }
         }
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }

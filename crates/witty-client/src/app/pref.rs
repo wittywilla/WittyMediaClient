@@ -566,7 +566,7 @@ impl Client {
 }
 
 /// The colours the name sits on, for the check of what can be read: the frame's own background and surface.
-fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
+pub(super) fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
     let rgb = |colour: witty_screens::scene::Colour| {
         let [r, g, b, _] = colour.parts();
         [r, g, b]
