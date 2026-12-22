@@ -76,26 +76,104 @@ impl Face {
             style.weight = if bold { 800 } else { 600 };
             style
         };
+        // Word by word, each in its part's colour: a name that is cut ends after a whole word, never inside one.
+        let parts: Vec<(&str, Option<Rgba>, bool)> = self
+            .runs
+            .iter()
+            .flat_map(|(words, colour, bold)| pieces(words).into_iter().map(move |piece| (piece, *colour, *bold)))
+            .collect();
+        let Some(&(first, first_colour, first_bold)) = parts.first() else { return };
         let widths = |text: &mut dyn TextMeasure, size: f32| -> Vec<f32> {
-            self.runs.iter().map(|(words, colour, bold)| wide(text, words, &style(size, *colour, *bold))).collect()
+            parts.iter().map(|(words, colour, bold)| wide(text, words, &style(size, *colour, *bold))).collect()
         };
         let whole: f32 = widths(text, size).iter().sum();
         let size = size * (at.w / whole.max(1.0)).clamp(SMALLEST, 1.0);
         let widths = widths(text, size);
         let whole: f32 = widths.iter().sum();
-        let mut x = at.x + if middle { ((at.w - whole) / 2.0).max(0.0) } else { 0.0 };
-        for (number, ((words, colour, bold), w)) in self.runs.iter().zip(widths).enumerate() {
-            let room = at.x + at.w - x;
-            if room < size * 0.5 {
-                break;
+        let dots = wide(text, DOTS, &style(size, None, false));
+        // Half a pixel either way is rounding, not a name too long.
+        let shown = if whole <= at.w + 0.5 {
+            parts.len()
+        } else {
+            let words: Vec<&str> = parts.iter().map(|part| part.0).collect();
+            whole_words(&words, &widths, at.w, dots)
+        };
+        if shown == 0 {
+            // Not even a letter and the ellipsis fit: the painter cuts the first word, and ends it with its own.
+            let paint = Paint::Text { text: first.to_owned(), style: style(size, first_colour, first_bold) };
+            scene.push(&format!("{key}/run/0"), at, scroller, paint);
+            return;
+        }
+        let cut = shown < parts.len();
+        let drawn: f32 = widths[..shown].iter().sum::<f32>() + if cut { dots } else { 0.0 };
+        let mut x = at.x + if middle { ((at.w - drawn) / 2.0).max(0.0) } else { 0.0 };
+        for (number, ((words, colour, bold), w)) in parts.iter().zip(&widths).take(shown).enumerate() {
+            // The space between two words is the room it was measured to take: there is nothing to draw in it.
+            if !words.trim().is_empty() {
+                // A little over what was measured, or rounding cuts the last letter.
+                let rect = Rect::new(x, at.y, w + 2.0, at.h);
+                let paint = Paint::Text { text: (*words).to_owned(), style: style(size, *colour, *bold) };
+                scene.push(&format!("{key}/run/{number}"), rect, scroller, paint);
             }
-            // A little over what was measured, or rounding cuts the last letter.
-            let rect = Rect::new(x, at.y, w.min(room) + 2.0, at.h);
-            let paint = Paint::Text { text: words.clone(), style: style(size, *colour, *bold) };
-            scene.push(&format!("{key}/run/{number}"), rect, scroller, paint);
             x += w;
         }
+        if cut {
+            // The ellipsis is in the colour of the word it follows.
+            let colour = parts[shown - 1].1;
+            let paint = Paint::Text { text: DOTS.to_owned(), style: style(size, colour, false) };
+            scene.push(&format!("{key}/run/dots"), Rect::new(x, at.y, dots + 2.0, at.h), scroller, paint);
+        }
     }
+}
+
+/// What ends a name that was cut.
+const DOTS: &str = "…";
+
+/// Some words in the order they are read: each word, and the spaces between two of them, on its own.
+fn pieces(words: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut space = None;
+    for (at, letter) in words.char_indices() {
+        let is = letter.is_whitespace();
+        if space.is_some_and(|was| was != is) {
+            out.push(&words[start..at]);
+            start = at;
+        }
+        space = Some(is);
+    }
+    if start < words.len() {
+        out.push(&words[start..]);
+    }
+    out
+}
+
+/// How many of a name's pieces are drawn before the ellipsis, when the name is wider than its room. It ends after a
+/// whole word, without the space that follows it. A first word that is too long by itself (the pieces of a gradient are
+/// its letters) ends after the letters that fit; 0 when none does.
+fn whole_words(pieces: &[&str], widths: &[f32], room: f32, dots: f32) -> usize {
+    // Past the end is where a word ends too.
+    let space = |at: usize| pieces.get(at).is_none_or(|piece| piece.trim().is_empty());
+    let mut end = 0.0;
+    let mut fit = 0;
+    for w in widths {
+        if end + w + dots > room + 0.5 {
+            break;
+        }
+        end += w;
+        fit += 1;
+    }
+    let mut shown = fit;
+    while shown > 0 && !space(shown) && !space(shown - 1) {
+        shown -= 1;
+    }
+    if shown == 0 {
+        shown = fit;
+    }
+    while shown > 0 && space(shown - 1) {
+        shown -= 1;
+    }
+    shown
 }
 
 /// How wide some words are, with the room a space takes when they begin or end with one.
@@ -164,6 +242,56 @@ mod tests {
         // Another name given on this device is that name, with the server's mark.
         let called = Face::new("Upstairs".into(), Some(&look()), None, &theme);
         assert_eq!((called.runs.len(), called.runs[0].0.as_str(), called.mark.as_str()), (1, "Upstairs", "MD"));
+    }
+
+    /// Every letter is ten wide, a space too.
+    struct Even;
+
+    impl TextMeasure for Even {
+        fn measure(&mut self, text: &str, _: &TextStyle, _: f32) -> witty_scene::TextSize {
+            witty_scene::TextSize { width: text.chars().count() as f32 * 10.0, height: 20.0, lines: 1 }
+        }
+    }
+
+    fn drawn(face: &Face, room: f32) -> Vec<(String, f32, Rgba)> {
+        let ink = Rgba([1, 2, 3, 255]);
+        let mut scene = Scene::new("name", (400.0, 100.0), &Theme::default());
+        face.draw_name(&mut scene, &mut Even, "name", Rect::new(0.0, 0.0, room, 30.0), None, (20.0, ink, false));
+        let said = |node: &witty_scene::Node| match &node.paint {
+            Paint::Text { text, style } => Some((text.clone(), node.rect.x, style.color)),
+            _ => None,
+        };
+        scene.nodes.iter().filter_map(said).collect()
+    }
+
+    #[test]
+    fn a_name_keeps_its_space_and_its_colours_whole_or_cut() {
+        let theme = witty_screens::scene::Theme::default();
+        let face = Face::new("Moon Den".into(), Some(&look()), None, &theme);
+        let (red, ink) = (Rgba([255, 0, 0, 255]), Rgba([1, 2, 3, 255]));
+        // Whole: the second word begins a space after the first, each in its colour.
+        assert_eq!(drawn(&face, 200.0), [("Moon".to_owned(), 0.0, red), ("Den".to_owned(), 50.0, ink)]);
+        // Too long even when smaller (eight letters of ten in 50): it ends after a whole word, in that word's colour,
+        // and the space before the ellipsis is gone. At three quarters of its size a letter is still ten here.
+        assert_eq!(drawn(&face, 50.0), [("Moon".to_owned(), 0.0, red), ("…".to_owned(), 40.0, red)]);
+    }
+
+    #[test]
+    fn a_name_too_long_ends_after_a_whole_word() {
+        assert_eq!(pieces("Lantern House"), ["Lantern", " ", "House"]);
+        assert_eq!(pieces("Moon "), ["Moon", " "]);
+        assert!(pieces("").is_empty());
+        let name = ["Lantern", " ", "House"];
+        let widths = [70.0, 10.0, 50.0];
+        assert_eq!(whole_words(&name, &widths, 139.0, 10.0), 1, "the first word, then the ellipsis");
+        assert_eq!(whole_words(&name, &widths, 140.0, 10.0), 3);
+        assert_eq!(whole_words(&name, &widths, 60.0, 10.0), 0, "the painter cuts a first word that is too long");
+        // A gradient's pieces are its letters: it still ends after a word, or after the letters that fit of the first.
+        let letters = ["A", "b", " ", "C", "d"];
+        let tens = [10.0; 5];
+        assert_eq!(whole_words(&letters, &tens, 45.0, 10.0), 2);
+        assert_eq!(whole_words(&letters, &tens, 25.0, 10.0), 1);
+        assert_eq!(whole_words(&letters, &tens, 5.0, 10.0), 0);
     }
 
     #[test]
