@@ -142,6 +142,7 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
             "Small window over the others",
             "Remote on the screen",
             "Play on another device",
+            "Watch party",
             "Streaming",
             "Controls",
             "How this is playing",
