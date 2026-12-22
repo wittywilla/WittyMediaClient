@@ -199,6 +199,7 @@ impl Engine for Silent {
             width: 1,
             height: 1,
             pixels: Pixels::Rgba(&[0, 0, 0, 255]),
+            matrix: witty_paint::Matrix::Bt709,
             hdr: None,
             full_range: false,
             serial: 1,
