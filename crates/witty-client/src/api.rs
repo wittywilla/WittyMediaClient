@@ -32,9 +32,11 @@ use crate::router::Target;
 mod connect;
 mod notes;
 mod ops;
+pub mod pages;
 mod people;
 mod style;
 mod photos;
+mod playing;
 mod queue;
 mod search;
 mod remote;
@@ -421,10 +423,10 @@ impl Api {
     }
 
     /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
-    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
+    fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
-        self.call(async |client| client.render_screen(&target.page, &body).await)
+        self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
     /// The main menu, for this window.
@@ -626,8 +628,7 @@ impl Api {
         if let Some(at) = at_ms {
             body.position_ms = Some(at.max(0));
         }
-        body.quality = want.quality.code().map(str::to_owned);
-        body.flatten3d = want.flatten.then_some(true);
+        self.wanting(&mut body, want);
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }

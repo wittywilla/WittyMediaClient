@@ -7,10 +7,15 @@
 
 pub mod filters;
 pub mod info;
+pub mod limit;
+pub mod mend;
+pub mod pace;
 pub mod pages;
 pub mod quality;
 pub mod segments;
 pub mod shortcuts;
+pub mod sidecar;
+pub mod sleep;
 pub mod viewing;
 
 use std::time::{Duration, Instant};
@@ -50,6 +55,8 @@ pub struct Scene {
     pub start: f64,
     pub end: f64,
     pub title: Option<String>,
+    /// The number of its picture on the server, when there is one.
+    pub picture: Option<String>,
 }
 
 impl Scene {
@@ -76,6 +83,9 @@ pub struct Served {
     pub next_at: Option<f64>,
     /// Whether this is a copy on this device.
     pub local: bool,
+    /// The sound and the subtitles the server chose, by its numbers.
+    pub audio: Option<i32>,
+    pub subtitles: Option<i32>,
 }
 
 impl Served {
@@ -88,6 +98,7 @@ impl Served {
                 start: chapter.start_ms as f64 / 1000.0,
                 end: chapter.end_ms as f64 / 1000.0,
                 title: chapter.title.clone(),
+                picture: chapter.picture.clone(),
             })
             .collect();
         scenes.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -105,6 +116,8 @@ impl Served {
             scenes,
             next_at: playback.next.as_ref().and_then(|next| next.show_at_ms).map(|at| at as f64 / 1000.0),
             local: false,
+            audio: playback.audio_track,
+            subtitles: playback.subtitle_track,
         }
     }
 
@@ -135,8 +148,66 @@ pub struct Session {
     pub corner: bool,
     /// What the engine was last asked to look like.
     pub sent: Option<Picture>,
+    /// Subtitles the client reads itself: whose they are, and the lines once they came.
+    pub beside: Option<Beside>,
+    /// The subtitles inside the film as they showed, each with the place it came at, to show them later than that.
+    pub heard: std::collections::VecDeque<(f64, Vec<String>)>,
+    /// What is looked for in the subtitles.
+    pub find: String,
+    /// What the server says of its work on this title, and whether it keeps up.
+    pub work: Option<witty_client_api::types::PlaybackWork>,
+    /// Why it stopped, while it is being started again or waits for the person.
+    pub trouble: Option<Trouble>,
+    /// Waiting for data now, and since when.
+    pub waiting: Option<Instant>,
+    /// It came to its end, and stays on the screen with what to watch next.
+    pub over: Option<Over>,
+    /// Where the knob of the seek bar is held, in seconds.
+    pub held: Option<f64>,
+    /// The film was playing when the scenes were opened, so it goes on when one is chosen or they are closed.
+    pub paused_for_scenes: bool,
+    /// How long the controls stay when nobody uses them.
+    pub stay: Duration,
+    /// The last place it was seen playing at, which a player that failed no longer knows.
+    pub place: f64,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
+}
+
+/// Subtitles beside the film.
+#[derive(Clone, Debug)]
+pub struct Beside {
+    /// The server's number of the track.
+    pub track: i32,
+    /// `None` until they came.
+    pub lines: Option<std::sync::Arc<sidecar::Lines>>,
+}
+
+/// A title that stopped by itself.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trouble {
+    pub cause: mend::Cause,
+    /// What the player or the server said, for the log's reader.
+    pub detail: Option<String>,
+    /// It is being started again by itself; otherwise the person is asked.
+    pub trying: bool,
+}
+
+/// A title that ended with nothing after it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Over {
+    /// Why these are offered: "Because you watched…", or nothing.
+    pub because: String,
+    /// The number, title and picture of each.
+    pub next: Vec<Offered>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Offered {
+    pub item: String,
+    pub title: String,
+    pub line: Option<String>,
+    pub picture: Option<String>,
 }
 
 /// What a playing is asked for from the server, and so what a change of means asking again.
@@ -144,7 +215,17 @@ pub struct Session {
 pub struct Request {
     pub quality: Quality,
     pub flatten: bool,
+    /// The server's numbers of the sound and the subtitles, when they were chosen and only it can switch to them.
+    pub audio: Option<i32>,
+    pub subtitles: Option<i32>,
+    pub streaming: viewing::Streaming,
+    /// Whether to time the connection first.
+    pub measure: bool,
 }
+
+/// How long the controls stay when nobody uses them, unless something else was chosen.
+#[cfg(test)]
+const CONTROLS_STAY: Duration = Duration::from_secs(4);
 
 /// How long what the filters say stays on the screen.
 const NOTE_STAYS: Duration = Duration::from_secs(4);
@@ -167,18 +248,39 @@ impl Session {
             remote: false,
             corner: false,
             sent: None,
-            asked: Self::request(mine),
+            beside: None,
+            heard: std::collections::VecDeque::new(),
+            find: String::new(),
+            work: None,
+            trouble: None,
+            waiting: None,
+            over: None,
+            held: None,
+            paused_for_scenes: false,
+            stay: kept.stay(),
+            place: playback.position_ms as f64 / 1000.0,
+            asked: Self::request(mine, kept),
         }
     }
 
     /// What asking for a title this way means.
-    pub const fn request(picture: Picture) -> Request {
-        Request { quality: picture.quality, flatten: matches!(picture.three_d, ThreeD::Flat) }
+    pub const fn request(picture: Picture, kept: &Kept) -> Request {
+        Request {
+            quality: picture.quality,
+            flatten: matches!(picture.three_d, ThreeD::Flat),
+            audio: None,
+            subtitles: None,
+            streaming: kept.streaming,
+            measure: kept.measure,
+        }
     }
 
     /// Whether choices made now need the playback asked for again, and what to ask for.
-    pub fn replay(&self, picture: Picture) -> Option<Request> {
-        let wanted = Self::request(picture);
+    pub fn replay(&self, picture: Picture, kept: &Kept) -> Option<Request> {
+        let wanted =
+            Request { audio: self.asked.audio, subtitles: self.asked.subtitles, ..Self::request(picture, kept) };
+        // Timing the connection is for the next title.
+        let wanted = Request { measure: self.asked.measure, ..wanted };
         (wanted != self.asked).then_some(wanted)
     }
 
@@ -188,6 +290,30 @@ impl Session {
             self.sent = Some(picture);
             picture
         })
+    }
+
+    /// The subtitles' words to show at a place: those that come beside the film, or those inside it, `delay`
+    /// milliseconds later. Those inside can't be had before their time.
+    pub fn said(&mut self, inside: Vec<String>, position: f64, delay: i32) -> Vec<String> {
+        if let Some(beside) = &self.beside {
+            return beside.lines.as_ref().map(|lines| lines.at(position, i64::from(delay))).unwrap_or_default();
+        }
+        if delay <= 0 {
+            self.heard.clear();
+            return inside;
+        }
+        // Someone went back, or far on.
+        if self.heard.back().is_some_and(|(at, _)| position < *at || position > at + 60.0) {
+            self.heard.clear();
+        }
+        if self.heard.back().is_none_or(|(_, words)| *words != inside) {
+            self.heard.push_back((position, inside));
+        }
+        let then = position - f64::from(delay) / 1000.0;
+        while self.heard.get(1).is_some_and(|(at, _)| *at <= then) {
+            self.heard.pop_front();
+        }
+        self.heard.front().filter(|(at, _)| *at <= then).map(|(_, words)| words.clone()).unwrap_or_default()
     }
 
     /// Looks at the film's place, and says what to do about it. `playing` is whether it is going.
@@ -232,9 +358,9 @@ impl Session {
     }
 
     /// This is the playing a replay asked for: what it was asked at is what the guard is at now.
-    pub fn resume_at(&mut self, quality: Quality, at: f64) {
-        self.guard = Guard::lowered(self.guard.chosen(), quality, at);
-        self.asked.quality = quality;
+    pub fn resume_at(&mut self, want: Request, at: f64) {
+        self.guard = Guard::lowered(self.guard.chosen(), want.quality, at);
+        self.asked = want;
     }
 
     /// The stretches the title marks, as parts of the way, for the seek bar.
@@ -283,6 +409,8 @@ impl Session {
                 scenes: Vec::new(),
                 next_at: None,
                 local: false,
+                audio: None,
+                subtitles: None,
             },
             skipper: Skipper::default(),
             filterer: Filterer::new(Vec::new()),
@@ -295,7 +423,18 @@ impl Session {
             remote: false,
             corner: false,
             sent: None,
-            asked: Request { quality: Quality::Auto, flatten: false },
+            beside: None,
+            heard: std::collections::VecDeque::new(),
+            find: String::new(),
+            work: None,
+            trouble: None,
+            waiting: None,
+            over: None,
+            held: None,
+            paused_for_scenes: false,
+            stay: CONTROLS_STAY,
+            place: 0.0,
+            asked: Self::request(Picture::default(), &Kept::default()),
         }
     }
 }
