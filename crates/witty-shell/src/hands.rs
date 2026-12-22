@@ -3,7 +3,7 @@
 
 /// One thing the hands did.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Hand {
+pub enum Input {
     /// A key, by where it is on a keyboard, in the web's names: `KeyA`, `ArrowUp`, `ShiftLeft`.
     Key { code: String, down: bool },
     /// A remote's button that only says it was pressed, in the same names. How long it was held isn't known.

@@ -12,8 +12,13 @@ use witty_shell::{Comfort, Viewport};
 use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
 
+pub mod livetv;
+pub mod playing;
 mod video;
 pub(crate) use video::marks;
+pub use playing::{
+    FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
+};
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod games;
 pub mod reaching;
@@ -187,8 +192,15 @@ impl Form<'_> {
     }
 }
 
+/// The size of the text of a television's pages, 1080 points high.
+const TV_TEXT: f32 = 29.0;
+
 /// Sizes grow with the window, so a TV across the room is as easy to read as a phone in the hand.
 pub(crate) fn base(viewport: &Viewport) -> f32 {
+    // Across a room it is the body text every television page has, and nothing to press is under 66 points high.
+    if viewport.tv {
+        return TV_TEXT * viewport.comfort.text_scale;
+    }
     (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
 }
 
@@ -775,6 +787,8 @@ pub enum Look {
     Link,
     /// Words only.
     Text,
+    /// A field to type in, which `detail` is what was typed.
+    Field,
 }
 
 /// One line of a list in the sheet.
@@ -787,6 +801,8 @@ pub struct Row {
     pub look: Look,
     /// What it is set to, at the other end of the line.
     pub detail: Option<String>,
+    /// The address of a picture at its head.
+    pub picture: Option<String>,
 }
 
 /// Where an entry of the queue stands: played already, the one that plays, or still to come.
@@ -1063,11 +1079,28 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
     }
+    if let Some(ended) = &playing.view.over {
+        playing::over(&mut scene, viewport, theme, size, playing.title, ended);
+        return scene;
+    }
+    if let Some(stopped) = &playing.view.stopped {
+        playing::stopped(&mut scene, viewport, theme, size, stopped);
+        return scene;
+    }
+    if playing.view.waiting {
+        playing::waiting(&mut scene, viewport, size);
+    }
     if let Some(card) = &playing.next {
         next_card(&mut scene, viewport, theme, size, card);
     }
     video::over(&mut scene, viewport, theme, size, &playing.view, playing.controls);
+    let pad = |scene: &mut Scene| {
+        if let Some(pad) = &playing.view.pad {
+            playing::remote(scene, viewport, theme, size, pad, playing.paused);
+        }
+    };
     if !playing.controls {
+        pad(&mut scene);
         return scene;
     }
 
@@ -1113,7 +1146,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         focus: focus(3, Some("player/top")),
     };
     pill(&mut scene, size, settings);
-    if playing.steps.is_some() {
+    if playing.steps.is_some() && !playing.view.no_queue {
         let wide = size * 6.5;
         edge -= gap + wide;
         let up = Pill {
@@ -1152,7 +1185,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             off: false,
             key: REMOTE_OPEN,
             words: "Remote",
-            spoken: "Disc menu remote",
+            spoken: "Remote on the screen",
             rect: Rect::new(edge, top, wide, tall),
             action: Action::App(REMOTE_OPEN),
             fill: glass,
@@ -1251,6 +1284,29 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         color: WHITE,
         focus: focus(8, Some(if two_rows { "player/skip" } else { "player/row" })),
     });
+    // Sound and the whole screen at the right, where the row leaves room. The settings have both, too.
+    let mut edge = right;
+    let hush = if playing.view.hushed { ("Sound on", "Turn the sound on") } else { ("Mute", "Turn the sound off") };
+    let full = if playing.view.full { ("Window", "Leave the full screen") } else { ("Full screen", "Full screen") };
+    let ends = [(playing::FULL, full, 7.5, 12, playing.view.can_full), (playing::HUSH, hush, 6.5, 11, true)];
+    for (key, (words, spoken), wide, order, there) in ends {
+        let wide = size * wide;
+        if there && edge - wide > at {
+            edge -= wide;
+            buttons.push(Pill {
+                off: false,
+                key,
+                words,
+                spoken,
+                rect: Rect::new(edge, skip_row, wide, tall),
+                action: Action::App(key),
+                fill: glass,
+                color: WHITE,
+                focus: focus(order, Some(if two_rows { "player/skip" } else { "player/row" })),
+            });
+            edge -= gap;
+        }
+    }
     for button in buttons {
         pill(&mut scene, unit.min(size), button);
     }
@@ -1267,6 +1323,16 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     scene.push("time", Rect::new(left, line, half, size * 1.3), None, paint).access =
         Some(Access::new(Role::Text, elapsed));
     let track = Rect::new(left, main_y - size * 1.6, right - left, 6.0);
+    if playing.view.no_bar {
+        pad(&mut scene);
+        return scene;
+    }
+    // The scene it is in, between the times.
+    if let Some(name) = playing.view.scene.filter(|_| playing.duration.is_some()) {
+        let style = TextStyle::new(size * 0.85, WHITE.with_opacity(0.8)).centered();
+        let rect = Rect::new(left + size * 6.0, line, (right - left - size * 12.0).max(0.0), size * 1.3);
+        scene.push("scene-name", rect, None, Paint::Text { text: name.to_owned(), style });
+    }
     if let Some(duration) = playing.duration.filter(|duration| *duration > 0.0) {
         let left_over = format!("−{}", clock(duration - playing.position));
         let mut style = TextStyle::new(size, WHITE);
@@ -1279,12 +1345,18 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             said = format!("{said}, {scene_name}");
         }
         let range = Range::new(0.0, duration, playing.position.clamp(0.0, duration));
+        // What is loaded already, under what has been played.
+        if let Some(to) = playing.view.buffered {
+            let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 3.0, border: None };
+            scene.push("loaded", Rect { w: track.w * to.clamp(0.0, 1.0), ..track }, None, paint);
+        }
         seek_bar(&mut scene, theme, track, (playing.position / duration).clamp(0.0, 1.0) as f32, (said, range), size);
         video::marks(&mut scene, theme, track, &playing.view);
     } else {
         let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 3.0, border: None };
         scene.push("track", track, None, paint);
     }
+    pad(&mut scene);
     scene
 }
 
@@ -1616,6 +1688,16 @@ fn list_sheet(
             }
             continue;
         }
+        if row.look == Look::Field {
+            let written = row.detail.as_deref().unwrap_or_default();
+            let shown = if written.is_empty() { row.label.as_str() } else { written };
+            let focus = Focus { order, group: None };
+            order += 1;
+            let field =
+                Typed { key: playing::FIND, label: &row.label, shown, spoken: written.to_owned(), rect, focus, scroller };
+            typed(scene, theme, size, field);
+            continue;
+        }
         let (fill, color) = match (row.chosen && row.look != Look::Link, row.works) {
             (true, _) => (theme.accent, theme.on_accent),
             (false, true) => (theme.background, theme.text),
@@ -1629,15 +1711,25 @@ fn list_sheet(
         let access = match row.look {
             Look::Radio => Access::new(Role::Radio, row.label.as_str()).checked(row.chosen).inside(group),
             Look::Switch => Access::new(Role::Switch, row.label.as_str()).checked(row.chosen),
-            Look::Link | Look::Text => match &row.detail {
+            Look::Link | Look::Text | Look::Field => match &row.detail {
                 Some(detail) => Access::new(Role::Button, row.label.as_str()).value(detail.as_str()),
                 None => Access::new(Role::Button, row.label.as_str()),
             },
         };
         node.access = Some(access.disabled(!row.works).at(at + 1, rows.len()));
         let style = TextStyle::new(size, color).bold();
+        let before = if let Some(url) = &row.picture {
+            let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
+            let wide = (row_h - size * 0.4) * 16.0 / 9.0;
+            let at_head = Rect::new(rect.x + size * 0.2, rect.y + size * 0.2, wide, row_h - size * 0.4);
+            scene.push(&format!("{}/picture", names[at]), at_head, scroller, paint);
+            wide
+        } else {
+            0.0
+        };
         let label_w = if row.detail.is_some() { rect.w * 0.55 - size } else { rect.w - size * 2.0 };
-        let inside = Rect::new(rect.x + size, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
+        let label_w = if before > 0.0 { rect.w * 0.8 - size - before } else { label_w };
+        let inside = Rect::new(rect.x + size + before, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
         if let Some(detail) = &row.detail {
             let mut style = TextStyle::new(size * 0.9, color);

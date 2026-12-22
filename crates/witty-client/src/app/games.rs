@@ -74,12 +74,12 @@ impl Client {
         matches!(self.screen, Screen::Game) && self.game.as_ref().is_some_and(|game| game.takes_hands())
     }
 
-    pub(super) fn game_hand(&mut self, hand: witty_shell::Hand, ask: &mut Ask) -> bool {
+    pub(super) fn game_hand(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {
         let Some(game) = self.game.as_mut().filter(|_| matches!(self.screen, Screen::Game)) else { return false };
         // The drawn pad lights up under a finger, and the menu may have opened.
         let look = |game: &Game| (game.pressed(), game.menu.is_some());
         let before = look(game);
-        let used = game.hand(hand);
+        let used = game.input(input);
         if look(game) != before {
             ask.refresh();
         }

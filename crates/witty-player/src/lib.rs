@@ -7,8 +7,10 @@
 
 pub mod remote;
 
+mod live;
 mod player;
 
+pub use live::{LiveStart, LiveWindow};
 pub use player::{Cue, Player, Stats};
 pub use wmp_media::{Hdr, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
 
@@ -78,7 +80,7 @@ pub struct Snapshot {
 }
 
 /// The slowest and the fastest the controls offer.
-pub const SPEEDS: (f64, f64) = (0.5, 2.0);
+pub const SPEEDS: (f64, f64) = (0.25, 4.0);
 
 /// A speed held within [`SPEEDS`], and normal for what isn't a number.
 pub fn within(speed: f64) -> f64 {

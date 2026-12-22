@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use witty_game::{Loss, Pad, Picture, Start, Stats, Stream, Told, Way};
 use witty_scene::Rect;
-use witty_shell::{Hand, Held, MOUSE, Phase, Rumble, Sense, Waker};
+use witty_shell::{Held, Input, MOUSE, Phase, Rumble, Sense, Waker};
 
 use super::keys::{self, Hot, Hotkeys};
 use super::link::{Begun, Friend, Line, Link, Showing, Step};
@@ -718,18 +718,18 @@ impl Game {
     }
 
     /// Something was pressed, moved or let go. `true` when it is the game's.
-    pub fn hand(&mut self, hand: Hand) -> bool {
+    pub fn input(&mut self, input: Input) -> bool {
         if self.editing.is_some() {
-            return match hand {
-                Hand::Finger { id, x, y, phase } => self.edit_finger(id, x, y, phase),
+            return match input {
+                Input::Finger { id, x, y, phase } => self.edit_finger(id, x, y, phase),
                 _ => false,
             };
         }
         if !self.playing() {
             return false;
         }
-        match hand {
-            Hand::Key { code, down: true } => {
+        match input {
+            Input::Key { code, down: true } => {
                 if self.keyboard.has_key(&code) {
                     self.keys_down.insert(code);
                     self.send();
@@ -740,7 +740,7 @@ impl Game {
                 self.shortcut(hot, true);
                 true
             }
-            Hand::Key { code, down: false } => {
+            Input::Key { code, down: false } => {
                 if let Some(hot) = self.hot_down.remove(&code) {
                     if hot.held() {
                         self.shortcut(hot, false);
@@ -753,7 +753,7 @@ impl Game {
                 }
                 was
             }
-            Hand::Tap { code } => {
+            Input::Tap { code } => {
                 // With a controller in hand its presses come twice; the controller's own are the ones that count.
                 if !self.pads.is_empty() {
                     return true;
@@ -766,8 +766,8 @@ impl Game {
                 self.send();
                 true
             }
-            Hand::Finger { id, x, y, phase } => self.finger(id, x, y, phase),
-            Hand::Power(full, charging) => {
+            Input::Finger { id, x, y, phase } => self.finger(id, x, y, phase),
+            Input::Power(full, charging) => {
                 self.power = Some((full, charging));
                 if full <= LOW && !charging && !self.power_said {
                     self.power_said = true;
@@ -775,7 +775,7 @@ impl Game {
                 }
                 true
             }
-            Hand::Pads(held) => {
+            Input::Pads(held) => {
                 self.take_pads(held);
                 true
             }

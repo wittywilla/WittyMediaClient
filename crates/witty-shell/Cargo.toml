@@ -13,6 +13,7 @@ witty-scene.workspace = true
 witty-paint.workspace = true
 accesskit.workspace = true
 log.workspace = true
+percent-encoding = "2"
 pollster = "0.4"
 raw-window-handle = "0.6"
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
@@ -35,7 +36,9 @@ starship-battery = "0.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "0.27.3"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder"] }
+objc2 = "0.6"
+objc2-foundation = "0.3"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 accesskit_ios = "0.3"
@@ -57,7 +60,7 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
 objc2-core-haptics = { version = "0.3", default-features = false, features = ["std", "CHHapticEngine", "CHHapticEvent", "CHHapticParameter", "CHHapticPattern", "CHHapticPatternPlayer"] }
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIDevice", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UIOpenURLContext", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UITraitCollection", "UIInterface", "UIDevice", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
 
 [dev-dependencies]
 witty-mock-server.workspace = true
