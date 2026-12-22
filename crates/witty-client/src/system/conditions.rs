@@ -40,7 +40,7 @@ struct Here;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 impl Conditions for Here {
     fn read(&self) -> State {
-        let bus = zbus::blocking::Connection::system().ok();
+        let bus = pollster::block_on(zbus::Connection::system()).ok();
         State {
             saving_power: bus.as_ref().and_then(saving_power),
             metered: bus.as_ref().and_then(metered),
@@ -51,10 +51,10 @@ impl Conditions for Here {
 
 /// The power profile, as the desktop's own switch sets it.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn saving_power(bus: &zbus::blocking::Connection) -> Option<bool> {
+fn saving_power(bus: &zbus::Connection) -> Option<bool> {
     let ask = |name: &'static str, path: &'static str| {
-        let proxy = zbus::blocking::Proxy::new(bus, name, path, name).ok()?;
-        proxy.get_property::<String>("ActiveProfile").ok()
+        let proxy = pollster::block_on(zbus::Proxy::new(bus, name, path, name)).ok()?;
+        pollster::block_on(proxy.get_property::<String>("ActiveProfile")).ok()
     };
     let profile = ask("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles")
         .or_else(|| ask("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"))?;
@@ -63,16 +63,16 @@ fn saving_power(bus: &zbus::blocking::Connection) -> Option<bool> {
 
 /// What NetworkManager says of the connection in use.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn metered(bus: &zbus::blocking::Connection) -> Option<bool> {
-    let proxy = zbus::blocking::Proxy::new(
+fn metered(bus: &zbus::Connection) -> Option<bool> {
+    let proxy = pollster::block_on(zbus::Proxy::new(
         bus,
         "org.freedesktop.NetworkManager",
         "/org/freedesktop/NetworkManager",
         "org.freedesktop.NetworkManager",
-    )
+    ))
     .ok()?;
     // 1 and 3 are yes and probably yes, 2 and 4 no and probably not, 0 unknown.
-    match proxy.get_property::<u32>("Metered").ok()? {
+    match pollster::block_on(proxy.get_property::<u32>("Metered")).ok()? {
         1 | 3 => Some(true),
         2 | 4 => Some(false),
         _ => None,

@@ -210,7 +210,7 @@ impl Api {
                 ItemKind::Artist => {
                     known.about = item.overview.clone().filter(|words| !words.trim().is_empty());
                     known.artist = Some(named);
-                    let small = GetPictureQuery { w: Some(600), h: Some(600) };
+                    let small = GetPictureQuery { w: Some(600), h: Some(600), strict: None };
                     let face = item.pictures.as_ref().and_then(|pictures| pictures.poster.clone());
                     known.photo =
                         face.and_then(|id| self.call(async |client| client.get_picture_path(&id, &small)).ok());
@@ -238,6 +238,8 @@ impl Api {
             .filter(|fastest| *fastest >= 1.0);
         if known.spoken && watched && let Some(book) = own.parent_id.clone() {
             let query = ListItemsQuery {
+                module: None,
+                module_kind: None,
                 library: None,
                 kind: None,
                 parent: Some(book),

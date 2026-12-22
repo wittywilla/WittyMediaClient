@@ -21,7 +21,7 @@ def rows(text):
         if match:
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
             word = cells[-1].split()[0].strip("*:,.") if cells[-1] else ""
-            state = "done" if word in ("Done", "Yes") else "partly" if word == "Partly" else "none" if word == "Not" else "other"
+            state = "done" if word in ("Done", "Yes") else "built" if word == "Built" else "partly" if word == "Partly" else "none" if word == "Not" else "other"
             found[match.group(1)] = (section, state)
     return found
 
@@ -52,17 +52,17 @@ def main():
     problems += [f"{row} is in no capability" for row in known if row not in seen]
     if problems:
         sys.exit("\n".join(problems))
-    sections, totals = {}, {"done": 0, "partly": 0, "none": 0}
+    sections, totals = {}, {"done": 0, "built": 0, "partly": 0, "none": 0}
     for number, (prefix, name, ids) in enumerate(caps, 1):
         states = [known[row][1] for row in ids]
         counted = [state for state in states if state != "other"] or ["none"]
-        state = "done" if all(s == "done" for s in counted) else "none" if all(s == "none" for s in counted) else "partly"
+        state = "done" if all(s == "done" for s in counted) else "none" if all(s == "none" for s in counted) else "built" if all(s in ("done", "built") for s in counted) else "partly"
         totals[state] += 1
-        words = {"done": "Done", "partly": "Partly", "none": "Not yet"}[state]
+        words = {"done": "Done", "built": "Built, untested", "partly": "Partly", "none": "Not yet"}[state]
         share = f"{sum(s == 'done' for s in states)} of {len(states)} rows proven"
         section = known[ids[0]][0]
         sections.setdefault(section, []).append(f"| C-{number:03} | {name} | {', '.join(ids)} | {words} ({share}) |")
-    out = [START, "", f"{len(caps)} capabilities merge the {len(known)} rows: {totals['done']} done, {totals['partly']} partly, {totals['none']} not yet.", ""]
+    out = [START, "", f"{len(caps)} capabilities merge the {len(known)} rows: {totals['done']} done, {totals['built']} built untested, {totals['partly']} partly, {totals['none']} not yet.", ""]
     for section, lines in sections.items():
         out += [f"**{section}**", "", "| Capability | What a person can do | Rows it merges | State |", "|---|---|---|---|", *lines, ""]
     out.append(END)
