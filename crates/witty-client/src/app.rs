@@ -26,7 +26,7 @@ use crate::visualizer::{self, Show};
 mod credits;
 mod pref;
 
-use crate::address;
+use crate::address::{self, host_of};
 use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::command::{Answer, Pending, Step, Tone};
@@ -63,6 +63,8 @@ mod connecting;
 pub mod covers;
 mod diagnosing;
 mod disc;
+mod doing;
+mod dressing;
 mod games;
 mod keeping;
 mod arranging;
@@ -82,6 +84,7 @@ mod system;
 pub mod television;
 mod noting;
 mod leaving;
+mod tabs;
 mod timing;
 mod viewing;
 
@@ -115,6 +118,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// What the server is doing.
+    Tasks(doing::Arrived),
     /// The modules' routes, and whose account asked for them.
     ModuleRoutes(Option<String>, crate::api::ModuleRoutes),
     /// Something live TV asked for.
@@ -635,6 +640,9 @@ pub struct Client {
     typefaces: Typefaces,
     letters: u64,
     letters_new: bool,
+    doing: doing::Doing,
+    /// The pages of the places of the menu that aren't open.
+    waiting: tabs::Waiting,
     screen: Screen,
     /// The places Back goes through, the oldest first. The last is where this is.
     trail: Vec<Entry>,
@@ -847,7 +855,13 @@ impl Client {
             muted: std::env::var_os("WITTY_MUTE").is_some(),
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
             viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
-            prefs: Prefs::load(&here),
+            prefs: {
+                let prefs = Prefs::load(&here);
+                crate::words::speak(prefs.language.as_deref());
+                prefs
+            },
+            doing: Default::default(),
+            waiting: Default::default(),
             listening: listening::State::new(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
@@ -1184,6 +1198,7 @@ impl Client {
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.end_searches();
         self.trail.clear();
+        self.waiting.clear();
         self.arrived.clear();
         self.items.clear();
         self.opening = None;
@@ -1199,7 +1214,10 @@ impl Client {
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             let (server, token) = (api.server().to_owned(), token.expose().to_owned());
-            keep::save(folder, &Kept { server, name, token, grown_up: api.grown_up() });
+            let put = keep::save(folder, &Kept { server, name, token, grown_up: api.grown_up() });
+            if let Some(words) = put.words() {
+                self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
+            }
         }
         self.used_before = true;
         self.notes.look();
@@ -1220,6 +1238,7 @@ impl Client {
         self.frame_stale = true;
         (self.newcomer_checked, self.welcome) = (false, None);
         self.trail.clear();
+        self.waiting.clear();
         // The modules' routes as they were, until the server says.
         self.routes = match (&self.folder, self.api.as_ref().and_then(|api| Some((api.server(), api.account()?)))) {
             (Some(folder), Some((server, account))) => crate::modroutes::load(folder, server, account),
@@ -1241,7 +1260,7 @@ impl Client {
     /// kept for a server this one took the place of goes.
     fn remember_server(&mut self, api: &Api) {
         let (id, name) = api.identity().cloned().unwrap_or_default();
-        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, last_seen: 0 }, now());
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, ..Saved::default() }, now());
         if let Some(folder) = &self.folder {
             self.book.save(folder);
             for old in gone.entries {
@@ -1462,6 +1481,7 @@ impl Client {
             || self.keeping_route(to)
             || self.connect_route(to)
             || self.diagnostics_route(to)
+            || self.doing_route(to)
             || self.remote_route(to)
             || self.party_route(to)
             || self.away_route(to)
@@ -1489,7 +1509,7 @@ impl Client {
         if self.opening.take().is_some() {
             self.trail.pop();
         }
-        if self.trail.last().is_some_and(|top| top.route == to) {
+        if self.trail.last().is_some_and(|top| top.route == to) || self.to_tab(to) {
             return;
         }
         self.push(to);
@@ -2828,8 +2848,7 @@ impl Client {
             }
             Done::SignedIn(Ok((api, step))) => {
                 self.code.clear();
-                let problem = (step == SignIn::CodeWrong)
-                    .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+                let problem = self.connect.tried(step == SignIn::CodeWrong);
                 self.screen = Screen::Code { api, problem, busy: false };
             }
             Done::Profiles(Ok((api, true, profiles)), switching, kept) if !profiles.is_empty() => {
@@ -3042,6 +3061,7 @@ impl Client {
             }
             Done::Pref(settled) => return self.settled(settled, ask),
             Done::Newcomer(result) => self.newcomer(result),
+            Done::Tasks(arrived) => return self.doing_arrived(arrived, ask),
             Done::Notes(whose, came) => self.notes_came(&whose, came),
             Done::Chosen(file, chosen) => return self.chosen_file(file, chosen, ask),
             Done::Restarted(done) => return self.restarted(done, ask),
@@ -3204,12 +3224,12 @@ impl App for Client {
         self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
-    fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id) || self.covers_hold(id)
+    fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
+        self.remote_grabs(scene, id) || self.holds(id) || self.covers_hold(id)
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        if !self.covers_pulled(id, x, done, ask) {
+        if !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
     }
@@ -3237,6 +3257,7 @@ impl App for Client {
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
         let mut scene = self.dressed(scene, &viewport, before, text);
+        self.stand_behind(&mut scene, &viewport);
         self.draw_covers(&mut scene, &viewport);
         self.polish(&mut scene, &viewport);
         scene
@@ -3423,7 +3444,10 @@ impl App for Client {
         self.viewport = Some(*viewport);
         self.browse();
         if std::mem::take(&mut self.letters_new) {
-            text.wear(&self.typefaces);
+            match self.prefs.letters {
+                Some(set) => text.wear(&crate::typefaces::chosen(set)),
+                None => text.wear(&self.typefaces),
+            }
             self.letters += 1;
         }
         let shown = self.page_theme.clone();
@@ -3565,9 +3589,7 @@ impl App for Client {
                 });
                 screens::reaching::fits(viewport, before, scene)
             }
-            Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
-            }),
+            Screen::Code { .. } => self.code_scene(viewport, before, text),
             Screen::Servers(choosing) => {
                 let undo = self.connect.undo_words();
                 // Where the list was scrolled to is only in the scene on the screen, and found servers come and go.
@@ -3581,7 +3603,7 @@ impl App for Client {
                 let logos: Vec<Option<String>> =
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
-                    name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
+                    name: saved.shown(),
                     line: away::line_of(
                         &self.here,
                         &saved.url,
@@ -3723,6 +3745,7 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                let foot = here.insets.bottom;
                 if let Some(chrome) = &mut self.chrome {
                     chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
                     chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
@@ -3791,6 +3814,8 @@ impl App for Client {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
                 self.live_on_page(&mut scene, viewport, lift);
+                self.page_foot(&mut scene, viewport, before, foot, text);
+                self.doing_button(&mut scene, viewport, foot);
                 self.modules_corner(corner_at);
                 // What is open over the page is over the frame, too.
                 if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
@@ -3961,6 +3986,10 @@ impl App for Client {
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
         self.remote.stir();
+        if matches!(&action, Action::App(name) if *name == screens::CLOSE_TOAST) {
+            self.toast = None;
+            return ask.refresh();
+        }
         // A button of an entry of the queue.
         if let Action::App(name) = &action
             && let Some((button, at)) = screens::entry_button(name)
@@ -4001,6 +4030,9 @@ impl App for Client {
                 }
             }
             Action::Command { op, item, section, params, confirm } => {
+                if self.section_retry(&op, &params) {
+                    return ask.refresh();
+                }
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
@@ -4129,8 +4161,7 @@ impl App for Client {
             Action::App(name) if name.starts_with(REMOVE_OLD) => {
                 let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
                 if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
-                    let old = self.book.remove_unreached(now(), days);
-                    self.remove_servers(old);
+                    self.ask_to_remove_old(days);
                 }
             }
             Action::App(name) if name.starts_with(REMOVE) => {
@@ -4257,6 +4288,7 @@ impl App for Client {
             }
             Event::Context(node) if self.server_context(node) => {}
             Event::Remove(node) if self.server_delete(node, ask) => {}
+            Event::Swiped(node) if self.server_swiped(node, ask) => {}
             _ if matches!(self.screen, Screen::Gallery(_)) && self.gallery_event(&event) => {}
             _ if matches!(self.screen, Screen::Reader(_)) && self.reader_event(&event, ask) => {}
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
@@ -4430,6 +4462,8 @@ impl App for Client {
         self.live_wake(ask);
         self.playing_wake(ask);
         self.system_wake(ask);
+        self.doing_wake();
+        self.tabs_wake();
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -4494,6 +4528,7 @@ impl App for Client {
             .chain(self.away_alarm())
             .chain(self.playing_alarm())
             .chain(self.system_alarm())
+            .chain(self.doing_alarm())
             .chain(self.clock_due)
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
@@ -4524,11 +4559,6 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
-}
-
-/// An address as a person reads it: without the scheme.
-fn host_of(url: &str) -> String {
-    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
 }
 
 #[cfg(test)]
