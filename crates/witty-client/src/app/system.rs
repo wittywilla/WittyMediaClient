@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::*;
-use crate::remote::pages::Handed;
 use crate::system::links::{self, Link};
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Heard, Inbox, Now, Shelf, System};
@@ -219,7 +218,7 @@ impl Client {
         if self.api.is_some()
             && let Some(link) = self.own.waiting.take()
         {
-            self.follow(link);
+            self.follow(link, ask);
             ask.refresh();
         }
         self.notice_sleep();
@@ -279,7 +278,7 @@ impl Client {
             Heard::Open(text) => {
                 ask.front();
                 match links::read(&text) {
-                    Some(link) => self.follow(link),
+                    Some(link) => self.follow(link, ask),
                     None if text.is_empty() => {}
                     None => log::info!("The app was opened with something it doesn't open"),
                 }
@@ -288,7 +287,7 @@ impl Client {
     }
 
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
-    fn follow(&mut self, link: Link) {
+    fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {
@@ -458,12 +457,6 @@ impl Client {
             self.play(item.to_owned(), !start, None);
         } else if let Some(item) = item("native:share/") {
             self.share(item.to_owned());
-        } else if let Some(item) = item("native:playOn/") {
-            let (item, Some(api)) = (item.to_owned(), self.api.clone()) else { return true };
-            self.work.start(move || {
-                let title = api.title(&item).unwrap_or_default();
-                Done::Playing(playing::Got::PlayOn(Handed { item, title, kind: "video" }))
-            });
         } else if matches!(path, "/now-playing" | "native:nowPlaying") {
             if self.film.is_some() {
                 self.screen = Screen::Player;
