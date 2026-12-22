@@ -65,11 +65,17 @@ fn all(
         person("Kit", Some("Kids"), false, false),
         person("Gus", Some("Guest"), false, false),
     ];
-    let who = WhoPage { problem: None, busy: false, switching: false, sign_out: false };
-    let card =
-        |name: &str, line: &str, stale| Card { name: name.into(), line: line.into(), stale, lost: false, logo: None };
-    let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", true)];
-    let found = [card("Attic", "On this network", false)];
+    let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false };
+    let card = |name: &str, line: &str, found| Card {
+        face: screens::face::Face::new(name.to_owned(), None, None, names),
+        line: line.into(),
+        tags: Vec::new(),
+        found,
+        asked: None,
+        lost: false,
+    };
+    let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
+    let found = [card("Attic", "On this network", true)];
     let servers = Servers {
         saved: &saved,
         found: &found,
@@ -79,6 +85,7 @@ fn all(
         scrolled: None,
         undo: None,
         search: Search::Looked,
+        chosen: None,
     };
     let playing = Playing {
         status: "",
@@ -89,8 +96,6 @@ fn all(
         back: 10.0,
         forward: 30.0,
         sheet: None,
-        visualizer: None,
-        notice: false,
         title: "Film 1",
         subtitle: Some("1991"),
         music: false,
@@ -115,6 +120,8 @@ fn all(
                     Some("That name or password isn't right."),
                     false,
                     true,
+                    None,
+                    false,
                 )
             }),
         ),
