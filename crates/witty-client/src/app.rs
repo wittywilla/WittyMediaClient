@@ -62,7 +62,9 @@ mod diagnosing;
 mod disc;
 mod keeping;
 mod modules;
+mod gallery;
 mod photos;
+mod readers;
 mod searching;
 mod remote;
 pub mod television;
@@ -167,6 +169,12 @@ enum Done {
     Restarted(pref::Restarted),
     /// What a title can be kept as, asked for by its number.
     Offer(String, Result<Offer, String>),
+    /// What a job for a photo library brought.
+    Gallery(String, Box<gallery::Brought>),
+    /// What was asked about a photo went well, or it didn't.
+    PhotoSaid(String, Result<String, String>),
+    /// What a job for the book that is open brought.
+    Reader(String, Box<crate::readers::Arrived>),
     /// A photo, and the two beside it.
     Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something about playing on other devices came back, for the sign-in of this number.
@@ -272,6 +280,10 @@ enum Screen {
     Preferences(Box<Preferences>),
     /// A module's own view, or a page of the server's, in the system's web view under a bar.
     Module(Box<modules::Opened>),
+    /// A photo library: its timeline, albums, folders and places.
+    Gallery(Box<crate::gallery::Gallery>),
+    /// A book or a comic, in the app's own reader.
+    Reader(Box<crate::readers::Reader>),
     /// A photo, full screen: its neighbours are a swipe away.
     Photo(Box<crate::photo::Photo>),
     /// The servers used before and those found on the network, to choose one from.
@@ -602,6 +614,10 @@ pub struct Client {
     /// The web views of modules' own views, and what the one on screen was opened as.
     modules: crate::modview::Views,
     module_open: Option<crate::modview::Want>,
+    /// The photo library a photo was opened from, to go back to.
+    gallery_under: Option<Box<crate::gallery::Gallery>>,
+    /// Where the pointer was when something was last asked about.
+    pointing: (f32, f32),
     /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
     slot_failed: HashSet<String>,
     /// A part of the page on screen that a television doesn't offer was asked for: its title, and the page it is on.
@@ -755,6 +771,8 @@ impl Client {
             tv: false,
             modules: crate::modview::Views::new(waker),
             module_open: None,
+            gallery_under: None,
+            pointing: (0.0, 0.0),
             slot_failed: HashSet::new(),
             tv_part: None,
             slot_routes: std::collections::HashMap::new(),
@@ -1277,6 +1295,8 @@ impl Client {
             || self.diagnostics_route(to)
             || self.remote_route(to)
             || self.photo_route(to)
+            || self.reader_route(to)
+            || self.gallery_route(to)
             || self.module_route(to)
             || self.search_route(to)
             || self.menu_route(to)
@@ -1680,6 +1700,15 @@ impl Client {
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
+        if matches!(self.screen, Screen::Reader(_)) {
+            return self.reader_back();
+        }
+        if matches!(self.screen, Screen::Gallery(_)) {
+            return self.gallery_back();
+        }
+        if self.photo_back() {
+            return true;
+        }
         if self.tv_part.take().is_some() {
             return true;
         }
@@ -1764,6 +1793,8 @@ impl Client {
             | Screen::Downloads(_)
             | Screen::Sizes(_)
             | Screen::Photo(_)
+            | Screen::Reader(_)
+            | Screen::Gallery(_)
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_) => {}
@@ -1959,7 +1990,7 @@ impl Client {
 
     /// A picture is seen, or soon will be: asks for it when it isn't here.
     fn fetch_picture(&mut self, url: &str, width: u32, height: u32) {
-        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
+        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) || self.reader_picture(url, width, height) {
             return;
         }
         let Some(api) = self.api.clone() else { return };
@@ -2920,6 +2951,9 @@ impl Client {
             }
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Offer(item, result) => self.offer_arrived(&item, result),
+            Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
+            Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
+            Done::Reader(item, arrived) => self.reader_arrived(&item, *arrived, ask),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
@@ -2976,11 +3010,14 @@ impl App for Client {
     }
 
     fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
+        if self.reader_bare() {
+            return true;
+        }
         matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.search_pointed(id, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn types_into(&self, focused: Option<NodeId>, words: &str) -> Option<NodeId> {
@@ -2999,7 +3036,7 @@ impl App for Client {
             return screens::search::next(scene, from, direction);
         }
         // These cover the page they were opened from: the order of their own stops says where focus goes.
-        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_)) {
+        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_)) {
             return None;
         }
         let page = self.page()?;
@@ -3027,6 +3064,12 @@ impl App for Client {
     }
 
     fn scrolled(&mut self, scene: &Scene) -> bool {
+        if matches!(self.screen, Screen::Reader(_)) {
+            return self.reader_scrolled(scene);
+        }
+        if matches!(self.screen, Screen::Gallery(_)) {
+            return self.gallery_scrolled(scene);
+        }
         let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
         matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
     }
@@ -3036,11 +3079,35 @@ impl App for Client {
     }
 
     fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.photo_drag(dx, dy);
+        let used = self.photo_drag(dx, dy) || self.reader_drag(dx, dy);
         if used {
             ask.refresh();
         }
         used
+    }
+
+    fn pinched(&mut self, by: f32, x: f32, y: f32, ask: &mut Ask) -> bool {
+        let used = self.reader_pinched(by, (x, y)) || self.photo_pinched(by, (x, y));
+        if used {
+            ask.refresh();
+        }
+        used
+    }
+
+    fn wheeled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
+        let used = self.reader_wheeled(dx, dy, ask);
+        if used {
+            ask.refresh();
+        }
+        used
+    }
+
+    fn pans(&self) -> bool {
+        self.reader_pans()
+    }
+
+    fn pointing(&mut self, x: f32, y: f32) {
+        self.pointing = (x, y);
     }
 
     fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
@@ -3323,7 +3390,9 @@ impl App for Client {
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
             Screen::Credits(_) => self.credits_scene(viewport, before, text),
             Screen::Module(_) => self.modules_scene(viewport, text),
-            Screen::Photo(_) => self.photo_scene(viewport, text),
+            Screen::Photo(_) => self.photo_scene(viewport, before, text),
+            Screen::Gallery(_) => self.gallery_scene(viewport, before, text),
+            Screen::Reader(_) => self.reader_scene(viewport, before, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
                 self.connect_scene(viewport, before, text)
             }
@@ -3574,6 +3643,9 @@ impl App for Client {
             }
             Action::Back => drop(self.back()),
             // A control the page changes itself: the page took it before it got here.
+            Action::Control { node, part } if node == crate::readers::NODE => {
+                _ = self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
+            }
             Action::Control { .. } => {}
             Action::Frame(stop) => {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
@@ -3801,6 +3873,8 @@ impl App for Client {
             }
             Event::Context(node) if self.server_context(node) => {}
             Event::Remove(node) if self.server_delete(node, ask) => {}
+            _ if matches!(self.screen, Screen::Gallery(_)) && self.gallery_event(&event) => {}
+            _ if matches!(self.screen, Screen::Reader(_)) && self.reader_event(&event, ask) => {}
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
@@ -3854,6 +3928,8 @@ impl App for Client {
             | Screen::Sizes(_)
             | Screen::Credits(_)
             | Screen::Photo(_)
+            | Screen::Reader(_)
+            | Screen::Gallery(_)
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_) => true,
@@ -3878,6 +3954,7 @@ impl App for Client {
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();
         }
+        self.reader_wake(Instant::now());
         if self.photo_wake(Instant::now()) {
             ask.refresh();
         }
@@ -3998,6 +4075,7 @@ impl App for Client {
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
+            .chain(self.reader_alarm())
             .chain(self.search_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))

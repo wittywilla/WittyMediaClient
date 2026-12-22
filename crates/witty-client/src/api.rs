@@ -33,11 +33,13 @@ mod connect;
 mod ops;
 mod photos;
 mod queue;
+mod reading;
 mod search;
 mod remote;
 mod views;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use reading::{Closed, level};
 pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.

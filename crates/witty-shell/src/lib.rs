@@ -272,6 +272,25 @@ pub trait App {
         false
     }
 
+    /// Two fingers moved apart or together around this place, in points of the window: `by` is how many times as far
+    /// apart they are as at the last call. A trackpad's pinch comes here too, and the wheel with Control held.
+    fn pinched(&mut self, _by: f32, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// The wheel turned over what scrolls nowhere, by this much in points (down and right are more than 0).
+    fn wheeled(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Where a finger is held, or a mouse's right button was pressed: [`Event::Context`] follows for what is there.
+    fn pointing(&mut self, _x: f32, _y: f32) {}
+
+    /// Whether a mouse that is held down and moved drags what is on the screen as a finger does.
+    fn pans(&self) -> bool {
+        false
+    }
+
     /// Where the views the app puts in the window are, on every frame that has any, and once more with none when the
     /// last of them has gone. Called only when something is there or was, so a screen without them costs nothing.
     fn placed(&mut self, _views: &[Placed]) {}

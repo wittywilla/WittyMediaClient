@@ -29,7 +29,7 @@ pub(crate) fn handles(path: &str) -> bool {
         || path == "/api/v2/logos"
         || path.starts_with("/api/v2/items/photo-")
         || path.starts_with(BASE)
-        || (path.starts_with("/api/v2/items/") && (path.ends_with("/reader") || path.ends_with("/reader/bridge")))
+        || (path.starts_with("/api/v2/items/") && path.contains("/reader"))
 }
 
 /// `GET /api/v2/views`, as the contract's `ViewList`.
@@ -103,9 +103,23 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
         if item == BOOK {
             let params = json!({"item": item, "format": "epub", "start": {"at": 0}, "key": "made-up-key",
                 "book": {"title": "A Made-up Book"}});
-            return say(request, 200, &json!({"module": MODULE, "view": "reader", "params": params}));
+            // What the contract's `getReader` answers, with which view reads it for the app's web views.
+            return say(request, 200, &json!({"module": MODULE, "view": "reader", "params": params, "format": "epub",
+                "title": "A Made-up Book", "spine": ["one.xhtml", "two.xhtml"], "words": [120, 80], "language": "en",
+                "toc": [{"title": "One", "href": "one.xhtml"}, {"title": "  A lamp", "href": "one.xhtml#lamp"},
+                    {"title": "Two", "href": "two.xhtml"}]}));
         }
         return refuse(request, 404, "No reader reads this.");
+    }
+    if path.ends_with("/reader/chapter") {
+        let name = if request.url().contains("two.xhtml") { "Two" } else { "One" };
+        let words = "<p>The lamp was lit and the sea was quiet by the made-up shore.</p>".repeat(12);
+        let page = format!("<style>p {{ text-indent: 1.2em }}</style><h1>{name}</h1>{words}<p id=\"lamp\">A lamp.</p>");
+        return reply(request, 200, "text/html; charset=utf-8", page.into_bytes());
+    }
+    if path.ends_with("/reader/search") {
+        let hit = json!({"chapter": 1, "snippet": "The lamp was lit", "quote": "lamp", "prefix": "The "});
+        return say(request, 200, &json!({"hits": [hit]}));
     }
     if path.ends_with("/reader/bridge") {
         let sent = body(&mut request, state);
