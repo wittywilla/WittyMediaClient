@@ -87,6 +87,17 @@ public final class Views {
     /** The person pressed Back, or Escape, and the page didn't see it. */
     public static native void back(long id);
 
+    /** Back, and a controller's B. */
+    private static boolean isBack(KeyEvent event) {
+        return event.getKeyCode() == KeyEvent.KEYCODE_BACK || event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B;
+    }
+
+    /** A controller's A is the remote's OK to a page. */
+    private static KeyEvent chosen(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BUTTON_A) return event;
+        return new KeyEvent(event.getAction(), KeyEvent.KEYCODE_DPAD_CENTER);
+    }
+
     public static void open(final Activity activity, final String key, final long id, final String url, final int background) {
         activity.runOnUiThread(new Runnable() {
             @Override
@@ -95,11 +106,11 @@ public final class Views {
                 WebView web = new WebView(activity) {
                     @Override
                     public boolean dispatchKeyEvent(KeyEvent event) {
-                        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+                        if (isBack(event)) {
                             if (event.getAction() == KeyEvent.ACTION_UP) back(id);
                             return true;
                         }
-                        return super.dispatchKeyEvent(event);
+                        return super.dispatchKeyEvent(chosen(event));
                     }
                 };
                 WebSettings settings = web.getSettings();
@@ -250,7 +261,8 @@ public final class Views {
      * leave the server, and a file it offers for saving goes to the system's download manager.
      */
     public static void openPage(final Activity activity, final String key, final long id, final String url,
-                                final String bearer, final String origin, final int background) {
+                                final String bearer, final String origin, final int background,
+                                final String script) {
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -258,11 +270,15 @@ public final class Views {
                 WebView web = new WebView(activity) {
                     @Override
                     public boolean dispatchKeyEvent(KeyEvent event) {
-                        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                            if (event.getAction() == KeyEvent.ACTION_UP) back(id);
+                        // Back leaves a page of the server only at its first screen.
+                        if (isBack(event)) {
+                            if (event.getAction() == KeyEvent.ACTION_UP) {
+                                if (canGoBack()) goBack();
+                                else back(id);
+                            }
                             return true;
                         }
-                        return super.dispatchKeyEvent(event);
+                        return super.dispatchKeyEvent(chosen(event));
                     }
                 };
                 WebSettings settings = web.getSettings();
@@ -277,8 +293,20 @@ public final class Views {
                 web.setVisibility(View.GONE);
                 web.setFocusable(true);
                 web.setFocusableInTouchMode(true);
+                // What the page says of focus and going back, which Rust believes only with the script's own number.
+                web.addJavascriptInterface(new Object() {
+                    @JavascriptInterface
+                    public void postMessage(String message) {
+                        heard(id, message);
+                    }
+                }, "ipc");
                 web.setWebChromeClient(new WebChromeClient());
                 web.setWebViewClient(new WebViewClient() {
+                    @Override
+                    public void onPageFinished(WebView view, String address) {
+                        view.evaluateJavascript(script, null);
+                    }
+
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                         String address = request.getUrl().toString();

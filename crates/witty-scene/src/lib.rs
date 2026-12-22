@@ -567,6 +567,8 @@ pub struct Scene {
     pub default_focus: Option<NodeId>,
     /// Where focus goes now, whatever has it: something opened over the screen, or a page was opened from the menu.
     pub claim: Option<NodeId>,
+    /// How arrows choose between places: the theme's `nav.weights`.
+    pub weights: spatial::Weights,
 }
 
 impl Scene {
@@ -584,6 +586,7 @@ impl Scene {
             scrollers: Vec::new(),
             default_focus: None,
             claim: None,
+            weights: spatial::WEIGHTS,
         }
     }
 

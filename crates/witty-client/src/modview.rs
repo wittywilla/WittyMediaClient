@@ -193,6 +193,11 @@ pub enum Outcome {
         text: String,
         tone: String,
     },
+    /// Focus reached an edge of the view, and goes on into the app.
+    Edge {
+        key: String,
+        way: String,
+    },
     /// Its page said it wants to be this tall, which only matters inside a page.
     Resize {
         key: String,
@@ -425,6 +430,11 @@ impl Views {
         self.host.focus(key, into);
     }
 
+    /// An arrow or OK for the view that has focus.
+    pub fn nav(&mut self, key: &str, way: &str) {
+        self.host.nav(key, way);
+    }
+
     /// Where a view goes, in points from the window's top left corner; none hides it.
     pub fn place(&mut self, key: &str, at: Option<Bounds>) {
         self.host.place(key, at);
@@ -558,6 +568,7 @@ impl Views {
                 }
             }
             Event::Control(_) => {}
+            Event::Edge(way) => outcomes.push(Outcome::Edge { key, way }),
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
                 if let Some(answer) = self.wanted(&key, id, wants, context) {

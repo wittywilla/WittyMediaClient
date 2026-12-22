@@ -218,6 +218,7 @@ pub enum Press {
     Contrast(Option<bool>),
     Bolder(Option<bool>),
     TvMode(Option<bool>),
+    SwapConfirm(bool),
     // The look.
     LookFor(PersonalFor),
     LookOn(Option<FormFactor>),
@@ -1214,6 +1215,12 @@ impl View {
             items.push(Item::Text(words.into(), Tone::Quiet));
             items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
         }
+        items.push(Item::Heading("Game controller".into()));
+        let words = "For a controller whose A and B are the other way round from what you expect.";
+        items.push(Item::Text(words.into(), Tone::Quiet));
+        let swapped = prefs.swapped == Some(true);
+        let press = Press::SwapConfirm(!swapped);
+        items.push(Item::Switch { label: "Swap confirm and back".into(), on: swapped, press, works: true });
         items.push(Item::Heading("What is kept here".into()));
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
@@ -1557,6 +1564,7 @@ impl View {
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
+            Press::SwapConfirm(on) => return Effect::Prefs(Prefs { swapped: on.then_some(true), ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
             Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
             Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),

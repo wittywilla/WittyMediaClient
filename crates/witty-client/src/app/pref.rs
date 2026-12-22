@@ -403,6 +403,7 @@ impl Client {
             self.television.forced = None;
         }
         prefs.store(&mut self.here, self.folder.as_deref());
+        witty_shell::swap_confirm(prefs.swapped == Some(true));
         self.prefs = prefs;
         let now = self.tv_mode();
         if now != before {

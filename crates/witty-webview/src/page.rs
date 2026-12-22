@@ -20,6 +20,27 @@ fn escape(text: &str) -> String {
 /// What the page tells the app besides the bridge's own messages.
 pub const READY: &str = "ready";
 pub const BACK: &str = "back";
+/// Focus reached the side of the view and goes on into the app.
+pub const EDGE: &str = "edge";
+
+/// What goes in a page of the server itself: how it tells the app that the person went back, past its first screen, or
+/// that focus goes on past its edge, and moving about it with arrows. `nonce` starts what it says.
+pub fn page_script(nonce: &str) -> String {
+    format!(
+        "(function(){{if(window.__wittyTell)return;\
+window.__wittyTell=function(w,d){{window.ipc.postMessage('{nonce}'+(w==='edge'?':'+d:''))}};\
+addEventListener('keydown',function(e){{\
+if(e.defaultPrevented||!(e.key==='Escape'||e.key==='GoBack'||e.key==='BrowserBack'))return;e.preventDefault();\
+var moved=false;function m(){{moved=true}}addEventListener('popstate',m,{{once:true}});addEventListener('pagehide',m,{{once:true}});\
+if(history.length>1)history.back();setTimeout(function(){{if(!moved)window.__wittyTell('back')}},250)}})}})();{nav}",
+        nav = crate::serve::NAV,
+    )
+}
+
+/// Focus reached the edge of a page of the server: what that message says after the nonce.
+pub fn edge_of<'a>(nonce: &str, message: &'a str) -> Option<&'a str> {
+    message.strip_prefix(nonce)?.strip_prefix(':')
+}
 
 /// Splits a message from the page into what it carries, when it starts with the nonce.
 pub fn message_of<'a>(nonce: &str, message: &'a str) -> Option<&'a str> {
@@ -106,12 +127,16 @@ const SHELL: &str = r#"<!doctype html>
   };
   frame.addEventListener('load', () => { offer(); timer = setInterval(offer, 200); });
   addEventListener('message', (e) => {
-    if (e.source === frame.contentWindow && e.data && e.data.witty === 'back') tell(JSON.stringify({ shell: 'back' }));
+    if (e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.witty === 'back') tell(JSON.stringify({ shell: 'back' }));
+    else if (e.data.witty === 'edge') tell(JSON.stringify({ shell: 'edge', way: e.data.way }));
   });
   addEventListener('keydown', (e) => {
     if (e.key === 'Escape' || e.key === 'GoBack' || e.key === 'BrowserBack') { e.preventDefault(); tell(JSON.stringify({ shell: 'back' })); }
   });
   window.__witty = { post: toView, focus: () => frame.focus() };
+  // A controller's presses, which reach the app and not the frame.
+  window.__wittyNav = (way) => frame.contentWindow.postMessage({ witty: 'nav', way }, '*');
   tell(JSON.stringify({ shell: 'ready' }));
 })();
 </script></body></html>

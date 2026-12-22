@@ -402,7 +402,9 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
-        self.own.system.awake(going || disc, film && going || disc);
+        let live = matches!(self.screen, Screen::Live)
+            && self.live.watch.as_ref().is_some_and(|watch| watch.status.state == State::Playing);
+        self.own.system.awake(going || disc || live, film && going || disc || live);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         let turns = film && on_player && self.viewing.turn;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());

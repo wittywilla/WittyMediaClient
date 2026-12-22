@@ -165,6 +165,28 @@ pub struct Finish {
     glassy: Much,
     glossy: Much,
     bevelled: Much,
+    /// How arrows choose, where the theme says (`nav.weights`).
+    pub nav: witty_scene::spatial::Weights,
+}
+
+/// `nav.weights` of a theme's file: what it doesn't say stays as the app has it.
+fn weights(json: &str) -> witty_scene::spatial::Weights {
+    let mut weights = witty_scene::spatial::WEIGHTS;
+    let theme: Value = serde_json::from_str(json).unwrap_or_default();
+    let said = &theme["nav"]["weights"];
+    let parts = [
+        ("offLine", &mut weights.off_line),
+        ("offCentre", &mut weights.off_centre),
+        ("leavesLine", &mut weights.leaves_line),
+    ];
+    for (name, part) in parts {
+        for (way, value) in ["up", "down", "left", "right"].into_iter().zip(part) {
+            if let Some(said) = said[name][way].as_f64().filter(|said| said.is_finite() && *said >= 0.0) {
+                *value = said as f32;
+            }
+        }
+    }
+    weights
 }
 
 /// What a finish is laid over: the colours of the theme that boxes are filled with.
@@ -207,7 +229,9 @@ impl Finish {
             [_, upper, lower, _, edge] => rgba(upper).zip(rgba(lower)).zip(rgba(edge)).map(|((a, b), c)| [a, b, c]),
             _ => None,
         };
-        Self { layers, mark, glass, gloss, ..Self::default() }
+        Self {
+            nav: weights(json),
+            layers, mark, glass, gloss, ..Self::default() }
     }
 
     /// How far the look goes, by its name.

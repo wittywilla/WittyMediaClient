@@ -134,6 +134,8 @@ pub fn run(
         focused: None,
         rows: HashMap::new(),
         ok: None,
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        arrow: None,
         hand: Hand::Pointer,
         typed_here: false,
         tv,
@@ -233,6 +235,9 @@ struct Shell {
     rows: HashMap<(NodeId, String), NodeId>,
     /// OK is held down on this, and when that asks what can be done with it.
     ok: Option<(NodeId, Instant)>,
+    /// The last arrow of a controller, and when: the same again at once is one held down.
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    arrow: Option<(NamedKey, Instant)>,
     /// What the person used last.
     hand: Hand,
     /// Something was typed on a keyboard since the field got focus.
@@ -823,7 +828,9 @@ impl Shell {
             match typed {
                 Some(words) if self.takes(words).is_some() => self.typed(words, event_loop),
                 Some(" ") if !own => self.confirm(event_loop),
-                Some("c" | "C") if !own && !self.modifiers.alt_key() => {
+                Some("c" | "C")
+                    if !own && !self.modifiers.alt_key() && !self.focused.is_some_and(|id| self.app.long_list(id)) =>
+                {
                     self.tell(Event::Customise, event_loop);
                 }
                 _ if self.field().is_none() => tell(self, plain),
@@ -834,7 +841,18 @@ impl Shell {
         match named {
             NamedKey::ArrowUp => self.go(Direction::Up, Some(Event::Up), event_loop),
             NamedKey::ArrowDown => self.go(Direction::Down, Some(Event::Down), event_loop),
-            NamedKey::ArrowLeft => self.go(Direction::Left, Some(Event::Left), event_loop),
+            NamedKey::ArrowLeft => {
+                let before = self.focused;
+                if held && let Some(from) = before.filter(|id| self.next(Direction::Left).is_none_or(|to| to == *id)) {
+                    let mut ask = Ask::default();
+                    let taken = self.app.held_left(from, &mut ask);
+                    self.after(ask, event_loop);
+                    if taken {
+                        return;
+                    }
+                }
+                self.go(Direction::Left, Some(Event::Left), event_loop);
+            }
             NamedKey::ArrowRight => self.go(Direction::Right, Some(Event::Right), event_loop),
             NamedKey::Tab if self.modifiers.shift_key() => self.go(Direction::Previous, None, event_loop),
             NamedKey::Tab => self.go(Direction::Next, None, event_loop),
@@ -932,7 +950,15 @@ impl Shell {
         for press in self.pads.take() {
             self.used(Hand::Pad(self.pads.kind()));
             match press {
-                crate::pads::Press::Key(key) => self.key(&Key::Named(key), None, false, event_loop),
+                crate::pads::Press::Key(key) => {
+                    // The same arrow again this soon is one that is held down.
+                    let now = Instant::now();
+                    let again = self.arrow.replace((key, now)).is_some_and(|(before, at)| {
+                        before == key && now.duration_since(at) < Duration::from_millis(450)
+                    });
+                    let held = again && !matches!(key, NamedKey::Enter | NamedKey::Escape);
+                    self.key(&Key::Named(key), None, held, event_loop);
+                }
                 crate::pads::Press::LetGo => self.let_go(event_loop),
                 crate::pads::Press::Button(button) => self.button(button, event_loop),
             }
@@ -1480,10 +1506,12 @@ impl ApplicationHandler for Shell {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::KeyboardInput { device_id, ref event, .. }
                 if self.game_key(device_id, event, event_loop) => {}
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+            WindowEvent::KeyboardInput { device_id: _device, event, is_synthetic: false, .. }
+                if event.state == ElementState::Pressed =>
+            {
                 self.asked = Some(Instant::now());
                 #[cfg(target_os = "android")]
-                if let Some(press) = crate::keys::pad_button(&event.logical_key) {
+                if let Some(press) = pad_press(event_loop, _device, &event.logical_key) {
                     self.used(Hand::Pad(crate::Pad::Letters));
                     return match press {
                         crate::keys::PadPress::Key(key) => self.key(&Key::Named(key), None, event.repeat, event_loop),
@@ -1496,10 +1524,12 @@ impl ApplicationHandler for Shell {
                 }
                 self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
             }
-            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+            WindowEvent::KeyboardInput { device_id, event, is_synthetic: false, .. } => {
+                #[cfg(not(target_os = "android"))]
+                let _ = device_id;
                 #[cfg(target_os = "android")]
                 let ok = matches!(
-                    crate::keys::pad_button(&event.logical_key),
+                    pad_press(event_loop, device_id, &event.logical_key),
                     Some(crate::keys::PadPress::Key(NamedKey::Enter))
                 );
                 #[cfg(not(target_os = "android"))]
@@ -1728,6 +1758,24 @@ fn moved_by(source: &PointerSource) -> u64 {
         PointerSource::Touch { finger_id, .. } => finger(*finger_id),
         _ => MOUSE,
     }
+}
+
+/// What a controller's button is, with A and B the other way round where that controller's maker or the person wants it.
+#[cfg(target_os = "android")]
+fn pad_press(
+    event_loop: &dyn ActiveEventLoop,
+    device: Option<winit::event::DeviceId>,
+    key: &Key,
+) -> Option<crate::keys::PadPress> {
+    use crate::keys::PadPress;
+    use winit::platform::android::ActiveEventLoopExtAndroid;
+    let press = crate::keys::pad_button(key)?;
+    let PadPress::Key(named @ (NamedKey::Enter | NamedKey::GoBack)) = press else { return Some(press) };
+    let maker = device.and_then(|device| crate::android_pads::maker(event_loop.android_app(), device.into_raw()));
+    if (maker == Some(crate::RIGHT_CONFIRMS)) == crate::confirm_swapped() {
+        return Some(press);
+    }
+    Some(PadPress::Key(if named == NamedKey::Enter { NamedKey::GoBack } else { NamedKey::Enter }))
 }
 
 /// Which finger went down or up. `None` for the mouse's other buttons.
