@@ -37,6 +37,10 @@ case "$(uname -s)" in
     ;;
   MINGW*|MSYS*|CYGWIN*)
     cp "$FF"/bin/av*.dll "$FF"/bin/sw*.dll "$DIR/"
+    # The MinGW runtime libraries they need, when the build has any (scripts/ffmpeg.sh).
+    for lib in "$FF"/runtime/*.dll; do
+      if [ -f "$lib" ]; then cp "$lib" "$DIR/"; fi
+    done
     ;;
   *) echo "No bundling for $(uname -s)." >&2; exit 1 ;;
 esac

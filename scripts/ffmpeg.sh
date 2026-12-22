@@ -51,6 +51,20 @@ case "$(uname -s)" in
         dlltool -m i386:x86-64 -d "$T/$base.def" -l "$P/lib/$base.lib" -D "$name.dll"
       fi
     done
+    # The MinGW runtime libraries FFmpeg's DLLs import (libwinpthread, for its clocks), which no Windows has: kept in
+    # runtime/ for scripts/bundle-ffmpeg.sh. Windows' own aren't in /mingw64/bin, so they never match.
+    rm -rf "$P/runtime"
+    mkdir -p "$P/runtime"
+    runtime() { # <dll>
+      local dll
+      for dll in $(objdump -p "$1" | sed -n 's/^[[:space:]]*DLL Name: //p'); do
+        if [ -e "$P/runtime/$dll" ] || [ -e "$P/bin/$dll" ] || [ ! -f "/mingw64/bin/$dll" ]; then continue; fi
+        cp "/mingw64/bin/$dll" "$P/runtime/"
+        runtime "$P/runtime/$dll"
+      done
+    }
+    for dll in "$P"/bin/av*.dll "$P"/bin/sw*.dll; do runtime "$dll"; done
+    echo "MinGW runtime libraries that go with it: $(ls "$P/runtime" | paste -sd' ' -)" >&2
     ;;
   *) bash "$SRC/scripts/setup-toolchain-unix.sh" >&2 ;;
 esac
