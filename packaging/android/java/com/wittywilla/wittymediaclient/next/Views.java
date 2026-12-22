@@ -3,7 +3,9 @@ package com.wittywilla.wittymediaclient.next;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.view.KeyEvent;
 import android.view.View;
@@ -340,6 +342,12 @@ public final class Views {
                     @Override
                     public void onDownloadStart(String address, String agent, String disposition, String type, long length) {
                         if (!(address.equals(origin) || address.startsWith(origin + "/"))) return;
+                        // Before Android 10 writing to Downloads is asked for; without it nothing is saved.
+                        String storage = "android.permission.WRITE_EXTERNAL_STORAGE";
+                        if (Build.VERSION.SDK_INT < 29 && activity.checkSelfPermission(storage) != PackageManager.PERMISSION_GRANTED) {
+                            activity.requestPermissions(new String[] {storage}, 4);
+                            return;
+                        }
                         String name = android.webkit.URLUtil.guessFileName(address, disposition, type);
                         DownloadManager.Request request = new DownloadManager.Request(Uri.parse(address));
                         request.addRequestHeader("Authorization", "Bearer " + bearer);

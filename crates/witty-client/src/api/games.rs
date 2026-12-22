@@ -47,4 +47,10 @@ impl Api {
         let words = word("error").or_else(|| word("detail")).or_else(|| word("title")).unwrap_or_default().to_owned();
         Err(Refused { status, words, body: said })
     }
+
+    /// Sends a file whole to the games module.
+    pub(crate) fn games_put_file(&self, path: &str, file: Vec<u8>) -> Result<(), String> {
+        let request = Request::builder().method("PUT").uri(path).header("Content-Type", "application/octet-stream");
+        self.exchange_raw(request, Bytes::from(file)).map(drop).map_err(|failed| failed.words)
+    }
 }
