@@ -570,8 +570,11 @@ impl Client {
             return false;
         }
         match event {
-            Event::Left => drop(self.player_command(Command::VolumeDown, ask)),
-            Event::Right => drop(self.player_command(Command::VolumeUp, ask)),
+            Event::Left | Event::Right => {
+                let step = if *event == Event::Left { -0.1 } else { 0.1 };
+                let now = self.player.as_ref().map_or(1.0, |player| player.volume());
+                self.set_volume(now + step, ask);
+            }
             Event::SetValue(_, to) => self.set_volume(*to / 100.0, ask),
             _ => return false,
         }
