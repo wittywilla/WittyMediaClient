@@ -106,13 +106,13 @@ mod ios {
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
-    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, extern_class, msg_send};
     use objc2_foundation::{NSArray, NSData, NSError, NSItemProvider, NSObject, NSObjectProtocol, NSString};
     use objc2_photos_ui::{
         PHPickerConfiguration, PHPickerConfigurationAssetRepresentationMode, PHPickerFilter, PHPickerResult,
-        PHPickerViewController, PHPickerViewControllerDelegate,
+        PHPickerViewControllerDelegate,
     };
-    use objc2_ui_kit::UIApplication;
+    use objc2_ui_kit::{UIApplication, UIResponder, UIViewController};
 
     use super::{Done, usable};
 
@@ -124,6 +124,25 @@ mod ios {
         ("com.compuserve.gif", "image/gif"),
         ("org.webmproject.webp", "image/webp"),
     ];
+
+    extern_class!(
+        /// The picker's own screen, which objc2-photos-ui only has for a Mac.
+        #[unsafe(super(UIViewController, UIResponder, NSObject))]
+        #[thread_kind = MainThreadOnly]
+        struct PHPickerViewController;
+    );
+
+    impl PHPickerViewController {
+        fn new(mtm: MainThreadMarker, configuration: &PHPickerConfiguration) -> Retained<Self> {
+            // SAFETY: the class's own initialiser, which takes a configuration and never gives null.
+            unsafe { msg_send![Self::alloc(mtm), initWithConfiguration: configuration] }
+        }
+
+        fn set_delegate(&self, delegate: &ProtocolObject<dyn PHPickerViewControllerDelegate>) {
+            // SAFETY: the class's own property, kept weakly: `DELEGATE` keeps it.
+            unsafe { msg_send![self, setDelegate: delegate] }
+        }
+    }
 
     define_class!(
         // SAFETY: NSObject asks nothing of a subclass, and this one has no `Drop`.
@@ -142,7 +161,7 @@ mod ios {
                 let Some(done) = self.ivars().borrow_mut().take() else { return };
                 match results.firstObject() {
                     // SAFETY: a result's provider is there for as long as the result is.
-                    Some(result) => load(&unsafe { result.itemProvider() }, done),
+                    Some(result) => load(&*unsafe { result.itemProvider() }, done),
                     None => done(None),
                 }
             }
@@ -193,15 +212,15 @@ mod ios {
             front = over;
         }
         let delegate = Delegate::new(mtm, done);
-        // SAFETY: a configuration of images, one at a time, and a picker made with it, all on the main thread.
-        let picker = unsafe {
+        // SAFETY: a configuration of images, one at a time, on the main thread.
+        let configuration = unsafe {
             let configuration = PHPickerConfiguration::new();
             configuration.setFilter(Some(&PHPickerFilter::imagesFilter()));
             configuration.setPreferredAssetRepresentationMode(PHPickerConfigurationAssetRepresentationMode::Compatible);
-            PHPickerViewController::initWithConfiguration(PHPickerViewController::alloc(mtm), &configuration)
+            configuration
         };
-        // SAFETY: the delegate outlives the picker's use of it: it is kept until another picker replaces it.
-        unsafe { picker.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
+        let picker = PHPickerViewController::new(mtm, &configuration);
+        picker.set_delegate(ProtocolObject::from_ref(&*delegate));
         DELEGATE.with(|kept| kept.replace(Some(delegate)));
         front.presentViewController_animated_completion(&picker, true, None);
     }
