@@ -29,7 +29,7 @@ impl Client {
     /// Tells a server that a sign-in this device had is over, so that nobody can use it and the device goes from the
     /// server's own list. Only a server that proves it is the one the sign-in is for is given it. One that can't be
     /// reached isn't told: the sign-in is gone from here either way.
-    pub(super) fn tell_forgotten(&self, kept: Kept) {
+    pub(in crate::app) fn tell_forgotten(&self, kept: Kept) {
         let trusted = self.connect.trusted.clone();
         self.work.start(move || {
             let (api, outcome) = verify(kept.server.clone(), &trusted);
