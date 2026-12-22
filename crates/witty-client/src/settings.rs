@@ -25,7 +25,7 @@ use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
-use crate::prefs::{Letters, Prefs, TEXT_SIZES};
+use crate::prefs::{ArtLook, Letters, Prefs, TEXT_SIZES};
 use crate::app::leaving::Then;
 use crate::settings_home;
 use crate::{notes, style, watching};
@@ -245,6 +245,7 @@ pub enum Press {
     SwapConfirm(bool),
     Letters(Option<Letters>),
     Language(Option<String>),
+    AlbumArt(ArtLook),
     // The look.
     LookFor(PersonalFor),
     LookOn(Option<FormFactor>),
@@ -1317,6 +1318,16 @@ impl View {
                     }))
                     .collect(),
             ),
+            Item::Heading("Album art".into()),
+            Item::Text("How a song’s cover is shown while it plays.".into(), Tone::Quiet),
+            Item::Chips(
+                ArtLook::ALL
+                    .into_iter()
+                    .map(|look| {
+                        Chip::new(look.name(), Press::AlbumArt(look)).chosen(prefs.art.unwrap_or_default() == look)
+                    })
+                    .collect(),
+            ),
             Item::Heading("Language of the app".into()),
             Item::Text("What the server sends comes in the server's language.".into(), Tone::Quiet),
             Item::Chips(
@@ -1724,6 +1735,7 @@ impl View {
             Press::SwapConfirm(on) => return Effect::Prefs(Prefs { swapped: on.then_some(true), ..cx.prefs.clone() }),
             Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
             Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
+            Press::AlbumArt(look) => return Effect::Prefs(Prefs { art: Some(look), ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
             Press::Solid(on) => return Effect::Prefs(Prefs { solid: on, ..cx.prefs.clone() }),
             Press::Captioned(on) => return Effect::Prefs(Prefs { captions: on, ..cx.prefs.clone() }),
