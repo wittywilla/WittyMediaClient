@@ -4,7 +4,7 @@
 # Checks that a Linux package's launcher entry is one Plasma Bigscreen's home screen will list, and that
 # the app it starts can open as a TV app. Bigscreen needs no key or category of its own: its
 # applicationlistmodel.cpp lists every application that isn't hidden, isn't run in a terminal and has
-# something to run (docs/PORTING.md, Plasma Bigscreen). The TV interface comes from the app, which reads
+# something to run (Plasma Bigscreen). The TV interface comes from the app, which reads
 # the session's PLASMA_PLATFORM and takes --tv and --no-tv (desktop/tv.js), so the entry carries no flag:
 # the same entry has to open the desktop layout on a desk.
 #
