@@ -106,8 +106,9 @@ impl Api {
 
     /// What this account may do. An answer that can't be read is none, so nothing is allowed by it.
     pub(super) fn mine(&self) -> Result<Mine, Failed> {
-        let limits = self.attempt_within(LIMIT, async |client| client.get_my_limits().await)?;
-        serde_json::to_vec(&limits).ok().and_then(|answer| Mine::read(&answer)).ok_or_else(|| said(UNREAD))
+        // Read as it was sent: the pinned `MyFeatures` has no `tunerChannels` or `libraryChannels` yet.
+        let answer = self.within(LIMIT, "GET", "/api/v2/me/limits", None)?;
+        Mine::read(&answer).ok_or_else(|| said(UNREAD))
     }
 
     /// How an account's own time stands.

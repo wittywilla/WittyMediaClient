@@ -747,6 +747,21 @@ fn account_json(name: &str) -> Value {
         "createdAt": "2026-01-01T00:00:00Z"})
 }
 
+/// What the account asking may do: a grown-up everything, a child or a guest less.
+fn my_limits(state: &State, me: &str) -> Value {
+    let limited = matches!(me, KIDS | GUEST);
+    let downloads = !limited && !state.downloads_off.load(Ordering::Relaxed);
+    let sharing = !limited && !state.sharing_off.load(Ordering::Relaxed);
+    let kept = me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
+    let features = json!({"games": !state.games_off.load(Ordering::Relaxed), "recordings": !limited,
+        "downloads": downloads, "sharing": sharing, "comments": true, "writeComments": !limited,
+        "watchParties": !limited, "remoteControl": !limited, "away": !limited, "editProfile": !limited,
+        "editLayout": !limited, "liveTv": true, "libraryChannels": true, "tunerChannels": !limited});
+    json!({"limited": limited, "role": account_json(me)["role"], "features": features,
+        "screenTime": {"allowed": true, "usedSeconds": 0, "extraSeconds": 0},
+        "parentsPinSet": state.kids_pin.load(Ordering::Relaxed), "pinToLeave": kept})
+}
+
 fn signed_in_as(name: &str) -> Value {
     json!({"token": account(name).map_or(TOKEN, |(token, _)| token), "account": account_json(name)})
 }
@@ -1147,6 +1162,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             reply(request, 204, "", Vec::new());
         }
+        "/api/v2/me/limits" if matches!(request.method(), Method::Get) => say(request, 200, &my_limits(state, me)),
         // What an account is limited to: whether it is kept on its device, which the kids profile is once a parents'
         // PIN is set (a test can make that answer out of date), and whether downloads are off for it.
         _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
