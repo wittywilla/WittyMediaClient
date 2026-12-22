@@ -22,6 +22,8 @@ pub(crate) const CLEAR: &str = "app/clear";
 pub(crate) const SLIDE_BACK: &str = "app/slide-back";
 pub(crate) const SLIDE_HOLD: &str = "app/slide-hold";
 pub(crate) const SLIDE_ON: &str = "app/slide-on";
+/// Before the number of the slide a dot shows.
+pub(crate) const SLIDE_TO: &str = "app/slide-to/";
 
 /// Something the app does for the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -563,6 +565,10 @@ impl Page {
     /// Left (`false`) or right was pressed on a slider. `None` when there is none there.
     pub fn step(&mut self, on: bool) -> Option<Vec<Outcome>> {
         let at = self.hand.at?;
+        let way = if on { Direction::Right } else { Direction::Left };
+        if let Some(hero) = self.hero_edge(at, way) {
+            return Some(self.turn_slide(&hero, on != self.space.right_to_left));
+        }
         let node = if self.is_asking() { self.gauge_at(at)? } else { self.slider_at(at)? };
         let on = on != self.space.right_to_left;
         self.slide_by(&node, if on { 1.0 } else { -1.0 })
@@ -841,6 +847,10 @@ impl Page {
             ("SearchBox", _) => self.search_now(&found.id),
             ("Form", "submit") => self.submit(&found),
             (_, SLIDE_BACK | SLIDE_ON) => self.turn_slide(&found.id, part == SLIDE_ON),
+            (_, dot) if dot.starts_with(SLIDE_TO) => {
+                let to = dot[SLIDE_TO.len()..].parse().unwrap_or(0);
+                self.show_slide(&found.id, to)
+            }
             (_, SLIDE_HOLD) => {
                 let held = &mut self.hand.held;
                 let on = held.contains(&found.id);
@@ -1454,11 +1464,33 @@ impl Page {
         }
     }
 
+    /// The hero whose slides left or right turns from here: focus is on a button of it, the last one that way.
+    pub fn hero_edge(&self, from: NodeId, direction: Direction) -> Option<String> {
+        if self.is_asking() || !matches!(direction, Direction::Left | Direction::Right) {
+            return None;
+        }
+        let (node, part) = self.stop_at(from)?;
+        self.heroes().iter().find(|(id, ..)| *id == node)?;
+        let stops = &self.sheet.borrow_dependent().scene.stops;
+        let here = stops.iter().find(|stop| stop.node == node && stop.part == part)?.rect;
+        let further = stops.iter().filter(|stop| stop.node == node && stop.part != part).any(|stop| {
+            let level = stop.rect.y < here.y + here.h && here.y < stop.rect.y + stop.rect.h;
+            let beyond = if direction == Direction::Right { stop.rect.x > here.x } else { stop.rect.x < here.x };
+            level && beyond
+        });
+        (!further).then_some(node)
+    }
+
     fn turn_slide(&mut self, id: &str, on: bool) -> Vec<Outcome> {
         let Some((_, count, _)) = self.heroes().into_iter().find(|(each, ..)| each == id) else { return Vec::new() };
-        let slide = self.view.slides.entry(id.to_owned()).or_default();
-        *slide = if on { (*slide + 1) % count } else { (*slide + count - 1) % count };
-        let at = *slide;
+        let now = self.view.slides.get(id).copied().unwrap_or(0);
+        self.show_slide(id, if on { now + 1 } else { now + count - 1 })
+    }
+
+    fn show_slide(&mut self, id: &str, to: usize) -> Vec<Outcome> {
+        let Some((_, count, _)) = self.heroes().into_iter().find(|(each, ..)| each == id) else { return Vec::new() };
+        let at = to % count;
+        self.view.slides.insert(id.to_owned(), at);
         self.hand.slide = None;
         let title = find(&self.now().root, id).and_then(|hero| hero.children.get(at)).map_or("", |slide| slide.props.text("title"));
         vec![Outcome::Say(format!("{title}, {} of {count}", at + 1))]

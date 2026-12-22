@@ -453,7 +453,12 @@ impl Client {
 
     /// Whether left and right are the page's own at a node: a slider's.
     pub(super) fn page_keeps(&self, from: NodeId, direction: Direction) -> bool {
-        self.covers_keep(from, direction) || self.page().is_some_and(|page| page.keeps(from, direction))
+        // Past a hero's last button, left and right turn its slides, unless the menu lies that way.
+        let menu = self.chrome.as_ref().and_then(|chrome| chrome.edge()) == Some(direction);
+        self.covers_keep(from, direction)
+            || self.page().is_some_and(|page| {
+                page.keeps(from, direction) || !menu && page.hero_edge(from, direction).is_some()
+            })
     }
 
     /// Back closes what is open over the page first.
