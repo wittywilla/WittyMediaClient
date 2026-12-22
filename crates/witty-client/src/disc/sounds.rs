@@ -106,12 +106,6 @@ impl Sounds {
             player.stop();
         }
     }
-
-    pub fn mute(&mut self, muted: bool) {
-        for player in [&mut self.music, &mut self.effect].into_iter().flatten() {
-            player.mute(muted);
-        }
-    }
 }
 
 impl Drop for Sounds {
