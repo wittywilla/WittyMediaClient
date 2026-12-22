@@ -6,6 +6,7 @@
 //! server's HLS by its playlist), and the little the client reads back, in the client's own words ([`Snapshot`]).
 
 pub mod remote;
+pub mod way;
 
 mod live;
 mod player;

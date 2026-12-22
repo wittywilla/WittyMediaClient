@@ -14,7 +14,7 @@ use witty_client_api::types::{
     Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange,
     SignInScreen, TwoFactor, TwoFactorSetup,
 };
-use witty_scene::Scene;
+use witty_scene::{Range, Scene};
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
@@ -25,7 +25,7 @@ use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
-use crate::prefs::{Prefs, TEXT_SIZES};
+use crate::prefs::{Letters, Prefs, TEXT_SIZES};
 use crate::settings_home;
 use crate::{notes, style, watching};
 
@@ -72,6 +72,10 @@ pub enum Page {
     Notes,
     /// Signing out on every device.
     Everywhere,
+    /// What the server is doing.
+    Activity,
+    /// The parts the pages are built from, for whoever draws the app.
+    Gallery,
     About,
 }
 
@@ -79,6 +83,8 @@ impl Page {
     pub fn title(self) -> &'static str {
         match self {
             Self::Home => "Settings",
+            Self::Activity => "Activity",
+            Self::Gallery => "App screens",
             Self::Password => "Password",
             Self::TwoFactor => "Two-step sign-in",
             Self::Confirm => "Your password again",
@@ -114,6 +120,14 @@ pub enum Field {
     MarkText,
     Port,
     Pin,
+    /// A watch party's code, or the link of an invitation to one.
+    PartyCode,
+    /// What a watch party is called.
+    PartyName,
+    /// The password again, a code of two-step sign-in, and a television's code, on the private connection's screen.
+    AwayPassword,
+    AwaySecond,
+    AwayCode,
     /// A line of a page about people.
     People(people::Line),
     Style(style::Line),
@@ -124,7 +138,12 @@ impl Field {
     pub fn secret(self) -> bool {
         matches!(
             self,
-            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::Pin
+            Self::CurrentPassword
+                | Self::NewPassword
+                | Self::RepeatPassword
+                | Self::ConfirmPassword
+                | Self::Pin
+                | Self::AwayPassword
         ) || matches!(self, Self::People(line) if line.secret())
     }
 
@@ -138,6 +157,11 @@ impl Field {
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
+            Self::PartyCode => crate::party::pages::LONGEST_LINK,
+            Self::PartyName => crate::party::pages::LONGEST_NAME,
+            Self::AwayPassword => MOST_PASSWORD,
+            Self::AwaySecond => 32,
+            Self::AwayCode => crate::away::pages::CODE + 1,
             Self::People(line) => line.most(),
             Self::Style(line) => line.most(),
         }
@@ -200,6 +224,8 @@ pub enum Press {
     Contrast(Option<bool>),
     Bolder(Option<bool>),
     TvMode(Option<bool>),
+    Letters(Option<Letters>),
+    Language(Option<String>),
     // The look.
     LookFor(PersonalFor),
     LookOn(Option<FormFactor>),
@@ -228,6 +254,10 @@ pub enum Press {
     ProfilesAway(bool),
     SetPin,
     RemovePin,
+    /// Something about the server's tasks.
+    Tasks(crate::activity::Do),
+    /// Another state for the parts of the gallery.
+    Gallery(usize),
     // The session.
     SignOut,
     SignOutEverywhere,
@@ -242,6 +272,8 @@ pub enum Press {
     Diagnostics(crate::diagnostics::Do),
     /// A button of the screen of other devices.
     Remote(crate::remote::pages::Do),
+    Party(crate::party::pages::Do),
+    Away(crate::away::pages::Do),
     /// A button of a page about people.
     People(people::Do),
     Style(style::Do),
@@ -364,6 +396,8 @@ pub enum Item {
         value: String,
         press: Press,
     },
+    /// A line of a list whose lines stand together on one card.
+    Tile(Tile),
     Chips(Vec<Chip>),
     /// A whole-width button for somebody: their picture, what they're called, and what they are.
     Person {
@@ -381,12 +415,25 @@ pub enum Item {
         press: Press,
         works: bool,
     },
+    /// Something set along a bar: with the arrows a step at a time, or by a press where it is to be.
+    Slider {
+        label: String,
+        value: String,
+        range: Range,
+        press: Press,
+    },
+    /// A picture of the server's, as tall as a few lines.
+    Picture(String),
+    /// A surface to move a finger over: a swipe is a direction, a tap is OK. The buttons beside it do the same.
+    Pad,
     Letters(Vec<Letter>),
     Field {
         field: Field,
         label: String,
         value: String,
     },
+    /// How far something is, in percent, and what. `None`: it isn't known.
+    Progress(Option<i32>, String),
     /// A QR code for a camera.
     Code(String),
     /// Words to copy, one to a line, in a fixed-width face.
@@ -397,6 +444,25 @@ pub enum Item {
     Sample(Arc<Scene>, String),
     /// Choices with a picture each, side by side.
     Cards(Vec<Card>),
+}
+
+/// A line of a grouped list.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tile {
+    /// A shape as `Paint::Icon` names it, and the colour behind it as `#rrggbb`.
+    pub icon: String,
+    pub tint: String,
+    pub label: String,
+    /// What it holds now, on the right.
+    pub value: String,
+    /// More about it, under its name.
+    pub detail: String,
+    /// It is about the device in somebody's hands.
+    pub here: bool,
+    /// It takes something away: drawn in red.
+    pub danger: bool,
+    /// What pressing it does. `None`: it only tells.
+    pub press: Option<Press>,
 }
 
 /// A choice with a picture: a screen made small, once it's there.
@@ -465,6 +531,10 @@ pub enum Effect {
     Diagnostics(crate::diagnostics::Do),
     /// The screen of other devices, which the app opens over the settings.
     Remote(crate::remote::pages::Do),
+    /// Something about the server's tasks.
+    Tasks(crate::activity::Do),
+    Party(crate::party::pages::Do),
+    Away(crate::away::pages::Do),
     /// Who's watching?
     SwitchProfile,
     /// Return in a field with nothing to send: on to the next.
@@ -577,6 +647,11 @@ pub struct View {
     /// How far the list is scrolled, as the last scene had it.
     pub scrolled: Option<f32>,
     pub fresh: bool,
+    /// What the server is doing, as the app last heard.
+    pub doing: Arc<crate::activity::Kept>,
+    /// What the server has of what not every server has.
+    pub features: crate::features::Features,
+    gallery: usize,
 }
 
 impl View {
@@ -606,6 +681,9 @@ impl View {
             busy: 1,
             scrolled: None,
             fresh: true,
+            doing: Arc::default(),
+            features: Default::default(),
+            gallery: 0,
         };
         (view, Op::Me)
     }
@@ -661,6 +739,11 @@ impl View {
     }
 
     /// Goes to a page, and says what it needs from the server.
+    /// Opens a page from elsewhere in the app.
+    pub fn show(&mut self, page: Page) {
+        _ = self.go(page);
+    }
+
     fn go(&mut self, page: Page) -> Effect {
         if !self.may(page) {
             return Effect::None;
@@ -804,6 +887,8 @@ impl View {
                 notes::items(cx.shows, choices, self.busy == 0)
             }
             Page::Everywhere => self.everywhere_page(),
+            Page::Activity => self.doing.items(),
+            Page::Gallery => crate::design::items(self.gallery),
             Page::About => about_page(cx),
         }
     }
@@ -818,6 +903,7 @@ impl View {
             account: self.account.as_ref(),
             admin: self.admin,
             looks_after: self.people.looks_after(),
+            features: &self.features,
         };
         settings_home::items(&home, cx)
     }
@@ -1178,6 +1264,26 @@ impl View {
             tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
             Item::Heading("Bold text".into()),
             tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
+            Item::Heading("Letters".into()),
+            Item::Chips(
+                std::iter::once(Chip::new("As the theme has them", Press::Letters(None)).chosen(prefs.letters.is_none()))
+                    .chain(Letters::ALL.into_iter().map(|set| {
+                        Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))
+                    }))
+                    .collect(),
+            ),
+            Item::Heading("Language of the app".into()),
+            Item::Text("What the server sends comes in the server's language.".into(), Tone::Quiet),
+            Item::Chips(
+                std::iter::once(
+                    Chip::new("As the system sets it", Press::Language(None)).chosen(prefs.language.is_none()),
+                )
+                .chain(crate::words::languages().map(|(tag, name)| {
+                    Chip::new(name, Press::Language(Some(tag.into())))
+                        .chosen(prefs.language.as_deref() == Some(tag))
+                }))
+                .collect(),
+            ),
         ];
         if crate::app::television::CHOOSES {
             items.push(Item::Heading("TV mode".into()));
@@ -1457,8 +1563,12 @@ impl View {
                 return self.go(page);
             }
             Press::Credits => return Effect::Credits,
+            Press::Tasks(what) => return Effect::Tasks(what),
+            Press::Gallery(state) => self.gallery = state,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
+            Press::Party(what) => return Effect::Party(what),
+            Press::Away(what) => return Effect::Away(what),
             Press::People(what) => {
                 let turn = self.people.press(what);
                 return self.turn(turn);
@@ -1526,6 +1636,8 @@ impl View {
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
+            Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
+            Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
             Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
             Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),
@@ -1803,6 +1915,11 @@ impl View {
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
             Field::Pin => self.press(Press::SetPin, cx),
+            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
+            // These lines are on the party's own screen, which hears of them itself.
+            Field::PartyCode | Field::PartyName | Field::AwayPassword | Field::AwaySecond | Field::AwayCode => {
+                Effect::Next
+            }
             Field::People(line) => {
                 let Page::People(page) = self.page else { return Effect::Next };
                 match self.people.enter_line(page, line) {
@@ -1815,7 +1932,6 @@ impl View {
                 let turn = self.style.enter_line(page, line);
                 self.styled(turn)
             }
-            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
         }
     }
 
@@ -2011,8 +2127,12 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {
         match item {
-            Item::Row { press, .. } | Item::Switch { press, .. } | Item::Person { press, .. } => out.push(Act::Press(press.clone())),
+            Item::Row { press, .. }
+            | Item::Switch { press, .. }
+            | Item::Person { press, .. }
+            | Item::Slider { press, .. } => out.push(Act::Press(press.clone())),
             Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
+            Item::Tile(tile) => out.extend(tile.press.clone().map(Act::Press)),
             Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
             Item::Field { field, .. } => out.push(Act::Field(*field)),

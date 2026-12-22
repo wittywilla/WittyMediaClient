@@ -20,7 +20,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
-pub use views::{Operation, ReaderOpen, ViewInfo};
+pub use views::{Operation, ViewInfo};
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -29,12 +29,14 @@ use crate::device;
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
+pub(crate) mod away;
 mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
 mod notes;
 mod ops;
+mod party;
 mod drawn;
 pub mod pages;
 mod people;
@@ -42,7 +44,10 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod reading;
 mod search;
+mod tasks;
+mod sharing;
 mod remote;
 mod views;
 mod television;
@@ -50,6 +55,8 @@ mod television;
 pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use reading::{Closed, level};
+pub use sharing::{Share, What};
 pub use livetv::Set;
 pub use search::Kinds;
 
@@ -147,6 +154,7 @@ impl Api {
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .user_agent(crate::built::USER_AGENT)
+                .middleware(witty_player::way::ByWay)
         };
         let agent = |config| Agent::with_parts(config, DefaultConnector::default(), AtHome::default());
         let stream = agent(config().timeout_per_read(Some(SILENCE)).build());
@@ -431,18 +439,16 @@ impl Api {
 
     /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
     fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
-        let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
-        let body = Self::asking(window, params);
-        if let Some(page) = self.screen_about(target, &body) {
-            return page;
-        }
-        // A server that has no place for a page's filters yet shows it without them.
-        if !target.query.is_empty() {
-            match self.screen_with(&target.page, &body, &target.query) {
-                Err(refused) if matches!(refused.status, 400 | 422) => log::warn!("No filters: {}", refused.words),
-                page => return page,
+        let mut about = params(&target.params);
+        // The page's tab, filters and search.
+        for (name, value) in &target.query {
+            let query = about.query.get_or_insert_default();
+            if query.len() < 40 {
+                query.insert(name.clone(), value.chars().take(300).collect::<String>().into());
             }
         }
+        let params = Some(about).filter(|found| *found != ScreenParams::default());
+        let body = Self::asking(window, params);
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
@@ -646,6 +652,10 @@ impl Api {
             body.position_ms = Some(at.max(0));
         }
         self.wanting(&mut body, want);
+        // From away it starts small. Whoever chose a quality gets that one.
+        if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
+            body.max_bitrate_kbps = witty_player::way::most(self.server());
+        }
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }
@@ -680,7 +690,7 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
-        let query = GetPictureQuery { w: Some(160), h: Some(160) };
+        let query = GetPictureQuery { w: Some(160), h: Some(160), strict: None };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
 
@@ -723,7 +733,7 @@ impl Api {
 
     /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
     pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
-        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()) };
+        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()), hidden: None, discs: None };
         self.call(async |client| client.list_folder(&query).await)
     }
 
@@ -733,6 +743,7 @@ impl Api {
         let refused = |failed: Failed| Refused {
             words: match failed.status {
                 501 => "This server can't run that yet. It may need an update.".to_owned(),
+                410 => "The file is no longer waiting on the server. Choose it again.".to_owned(),
                 _ => failed.words,
             },
             status: failed.status,
@@ -829,7 +840,8 @@ fn says(problem: &Problem) -> String {
     }
 }
 
-/// What a page is about, as the contract names it. A route's parameter the contract has no name for is left out.
+/// What a page is about, as the contract names it. What it has no name of its own for goes in `query`, which takes up
+/// to 40 texts of 300 characters.
 fn params(from: &[(&'static str, String)]) -> ScreenParams {
     let mut out = ScreenParams::default();
     for (name, value) in from {
@@ -843,8 +855,12 @@ fn params(from: &[(&'static str, String)]) -> ScreenParams {
             "artist" => &mut out.artist,
             "name" => &mut out.name,
             "q" => &mut out.q,
+            "tab" => &mut out.tab,
             other => {
-                log::warn!("The server has no place for the page's {other}");
+                let query = out.query.get_or_insert_default();
+                if query.len() < 40 {
+                    query.insert(other.to_owned(), value.chars().take(300).collect::<String>().into());
+                }
                 continue;
             }
         };

@@ -106,6 +106,8 @@ pub enum Pick {
     PadHome,
     /// The other devices, to play this on one of them.
     Elsewhere,
+    /// Watching together with others.
+    Party,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -518,6 +520,7 @@ pub fn delay_words(delay: i32) -> String {
 
 /// What the way to other devices is called, in the film's settings and a disc's.
 pub const ELSEWHERE: &str = "Play on another device";
+pub const PARTY: &str = "Watch party";
 
 fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     let mine = ctx.kept.of(ctx.item);
@@ -566,6 +569,7 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     });
     out.push(Line::does("Remote on the screen", None, Pick::Do(shortcuts::Command::Remote)));
     out.push(Line::does(ELSEWHERE, None, Pick::Elsewhere));
+    out.push(Line::does(PARTY, None, Pick::Party));
     out.push(Line::link(Page::Streaming.label(), Some(ctx.kept.streaming.words().to_owned()), Page::Streaming));
     out.push(Line::link(Page::Controls.label(), None, Page::Controls));
     out.push(Line::link(Page::Info.label(), None, Page::Info));

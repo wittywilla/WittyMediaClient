@@ -95,6 +95,9 @@ pub enum Event {
     Context(NodeId),
     /// Delete or Backspace, with focus on this, which isn't a field. What the app doesn't take comes as [`Event::Key`].
     Remove(NodeId),
+    /// A finger swiped along this, from right to left, where nothing scrolled that way. What the app doesn't take comes as
+    /// [`Event::Right`].
+    Swiped(NodeId),
     /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
     /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
     Left,
@@ -388,6 +391,25 @@ pub trait App {
     /// it (a picture that pans); what it doesn't take adds up to a swipe, which comes as [`Event::Left`] or
     /// [`Event::Right`] when the finger lifts.
     fn dragged(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Two fingers moved apart or together around this place, in points of the window: `by` is how many times as far
+    /// apart they are as at the last call. A trackpad's pinch comes here too, and the wheel with Control held.
+    fn pinched(&mut self, _by: f32, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// The wheel turned over what scrolls nowhere, by this much in points (down and right are more than 0).
+    fn wheeled(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Where a finger is held, or a mouse's right button was pressed: [`Event::Context`] follows for what is there.
+    fn pointing(&mut self, _x: f32, _y: f32) {}
+
+    /// Whether a mouse that is held down and moved drags what is on the screen as a finger does.
+    fn pans(&self) -> bool {
         false
     }
 

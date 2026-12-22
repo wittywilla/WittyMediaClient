@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use witty_shell::Waker;
 
-use super::{Found, List, Rules, make, text};
+use super::{Found, GROUP, List, Rules, make, question::{self, EVERYONE, QUESTION}, text};
 
 const SERVICE: &str = "_wittymedia._tcp.local";
 /// How often the question is asked again while the screen is open.
@@ -159,6 +159,8 @@ pub(super) fn listen(
 ) {
     let mut packet = [0_u8; 4096];
     let mut asked = None::<Instant>;
+    // Everyone is only asked where the real group is: a test has its own.
+    let everyone = group == GROUP && socket.set_broadcast(true).is_ok();
     while !stop.load(Ordering::Relaxed) {
         let now = Instant::now();
         let mut changed = false;
@@ -167,13 +169,17 @@ pub(super) fn listen(
             if let Err(error) = socket.send_to(&question(), group) {
                 log::debug!("The question for servers wasn't sent: {error}");
             }
+            if everyone && let Err(error) = socket.send_to(QUESTION, EVERYONE) {
+                log::debug!("The question to everyone wasn't sent: {error}");
+            }
         }
         // Waits for an answer, and for no longer than until the question is due again.
         let wait = ASK_EVERY.saturating_sub(now.duration_since(asked.unwrap_or(now))).max(Duration::from_millis(50));
         let _ = socket.set_read_timeout(Some(wait));
-        if let Ok((length, _)) = socket.recv_from(&mut packet) {
+        if let Ok((length, from)) = socket.recv_from(&mut packet) {
             if let Ok(mut list) = found.lock() {
-                for server in parse(&packet[..length], rules) {
+                let answered = question::parse(&packet[..length], from, rules);
+                for server in parse(&packet[..length], rules).into_iter().chain(answered) {
                     changed |= list.heard(server, Instant::now());
                 }
             }

@@ -16,6 +16,8 @@ pub enum Link {
     Play(String),
     /// A pairing link, as a scanned code has it.
     Pair(String),
+    /// An invite to a server that is reached from away. It is only put where an address is typed: the person joins.
+    Invite(String),
     /// A film or a song on this device.
     File(PathBuf),
 }
@@ -37,6 +39,7 @@ pub fn read(text: &str) -> Option<Link> {
     }
     let url = Url::parse(text).ok()?;
     match url.scheme() {
+        SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
         SCHEME => ours(&url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
@@ -64,9 +67,9 @@ fn ours(url: &Url) -> Option<Link> {
             // A place of the server's, and never an address of another.
             let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
             // Those the app draws itself, beside the server's pages.
-            const OWN: [&str; 11] = [
+            const OWN: [&str; 12] = [
                 "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
-                "/pair",
+                "/pair", "/party",
             ];
             let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
             (plain && known).then_some(Link::Route(route))

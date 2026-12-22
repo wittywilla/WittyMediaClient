@@ -74,7 +74,8 @@ impl Client {
         if !matches!(self.screen, Screen::Page | Screen::Preferences(_)) {
             return;
         }
-        let (view, op) = View::open(api.admin());
+        let (mut view, op) = View::open(api.admin());
+        (view.doing, view.features) = self.what_it_does();
         self.screen = Screen::Preferences(Box::new(view));
         self.effect(Effect::Run(op), &mut Ask::default());
     }
@@ -266,6 +267,7 @@ impl Client {
                 ask.announce("Saved on this device.");
             }
             Effect::Wipe => self.ask_to_leave(Then::Wipe, ask),
+            Effect::Tasks(what) => self.doing_do(what, ask),
             Effect::Notes(what) => self.notes_do(&what),
             Effect::SignOut => self.ask_to_leave(Then::Out, ask),
             Effect::Leave => self.settle(),
@@ -288,6 +290,8 @@ impl Client {
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
+            Effect::Party(what) => self.party_do(what),
+            Effect::Away(what) => self.away_do(what),
             Effect::SwitchProfile => {
                 self.settle();
                 self.switch_profile();
@@ -377,9 +381,21 @@ impl Client {
                     waker.wake();
                 }
             })),
+            File::Colour(_, now) => crate::colour::pick(
+                now,
+                Box::new(move |[red, green, blue]| {
+                    let colour = format!("#{red:02x}{green:02x}{blue:02x}");
+                    if tell.send(Done::Chosen(file, Ok((colour, "", Vec::new())))).is_ok() {
+                        waker.wake();
+                    }
+                }),
+            ),
             File::Theme(_) => {
-                let Some(path) = crate::picker::theme() else { return };
-                self.work.start(move || Done::Chosen(file, crate::picker::read_theme(&path)));
+                crate::picker::theme(Box::new(move |brought| {
+                    if tell.send(Done::Chosen(file, brought)).is_ok() {
+                        waker.wake();
+                    }
+                }));
             }
         }
     }
@@ -399,6 +415,12 @@ impl Client {
         // Choosing it says more than how the app was started.
         if prefs.tv != self.prefs.tv {
             self.television.forced = None;
+        }
+        if prefs.letters != self.prefs.letters {
+            (self.letters_new, self.frame_new) = (true, true);
+        }
+        if prefs.language != self.prefs.language {
+            crate::words::speak(prefs.language.as_deref());
         }
         prefs.store(&mut self.here, self.folder.as_deref());
         self.prefs = prefs;

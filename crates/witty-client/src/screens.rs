@@ -19,7 +19,8 @@ pub(crate) use video::marks;
 pub use playing::{
     FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
-pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod codes;
 pub mod games;
 pub mod music;
 pub mod reaching;
@@ -82,6 +83,8 @@ pub const MOST_SERVERS: usize = 40;
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
+/// `legalConnect` in shared/data/strings.en.json, the same on every client.
+const LEGAL: &str = "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it.";
 /// The buttons of the queue: back an entry, on an entry, and the pill that opens the Up next tab.
 pub const PREVIOUS: &str = "previous";
 pub const NEXT: &str = "next";
@@ -227,8 +230,15 @@ struct Entry<'a> {
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
     let mut form = entry_top(viewport, theme, text, page);
+    entry_buttons(&mut form, theme, page.buttons);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The buttons under such a page's fields.
+fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
     // Two ways to sign in with a code that take the other end of it stand side by side.
-    let mut buttons = page.buttons.iter().peekable();
+    let mut buttons = list.iter().peekable();
     while let Some(&(key, words, main, works)) = buttons.next() {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         match buttons.next_if(|_| key == reaching::ENTER_CODE) {
@@ -238,8 +248,6 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
             None => form.button(key, words, colours, works),
         }
     }
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
 }
 
 /// The title, the fields and the problem of such a page. What goes under them is for the caller.
@@ -341,35 +349,29 @@ pub fn connect(
     ];
     // Servers used before, and those found on the network, are chosen from a list.
     buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
+    // For a server that is somewhere else: a television has no way to type an invite.
+    buttons.push((AWAY_CODE, "Show a code for a server away from here", false, !busy));
     buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
     // In the footer, as on every sign-in screen: what the app is built from.
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
-        Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
-    entry(viewport, theme, text, &page)
-}
-
-/// The second step for an account that signs in with a code from an authenticator app.
-pub fn code(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    value: &str,
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
-    let fields = [Field { key: CODE, label: "Code", value, secrecy: Secrecy::Open }];
-    let words = if busy { "Checking…" } else { "Sign in" };
-    let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
-    let page = Entry {
-        scene: "Code",
-        title: "Two-factor sign-in",
-        intro: Some("Enter the six digits from your authenticator app, or a recovery code"),
-        fields: &fields,
-        problem,
-        buttons: &buttons,
-    };
-    entry(viewport, theme, text, &page)
+        Entry { scene: "Connect", title: "Connect to your server", intro: Some(INVITES), fields, problem, buttons: &buttons };
+    let mut form = entry_top(viewport, theme, text, &page);
+    let foot = form.y;
+    // In a wide window what is pressed stands beside what is typed.
+    let both = codes::is_wide(viewport).then(|| {
+        let top = form.scene.nodes.first().map_or(form.y, |title| title.rect.y);
+        codes::beside(&mut form, top)
+    });
+    entry_buttons(&mut form, theme, page.buttons);
+    if let Some((x, width)) = both {
+        (form.x, form.width, form.y) = (x, width, form.y.max(foot));
+    }
+    let size = form.size;
+    form.y += size * 0.6;
+    form.line("legal", LEGAL, TextStyle::new(size * 0.8, theme.text_secondary).centered().lines(8), Role::Text);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
 }
 
 /// One of the profiles to pick from.
@@ -704,6 +706,9 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 }
 
 /// A few words over the page for a moment, for what a command said: it isn't focused, and a screen reader hears it.
+/// Closes the notice at the foot of the screen.
+pub const CLOSE_TOAST: &str = "toast/close";
+
 pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
@@ -713,8 +718,59 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
     scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
-    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 2.0, rect.h - size * 1.6);
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
+    let side = size * 2.6;
+    let corner = Rect::new(rect.right() - side - size * 0.5, rect.y + (rect.h - side) / 2.0, side, side);
+    let clear = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: side / 2.0, border: None };
+    let node = scene.push(CLOSE_TOAST, corner, None, clear);
+    node.focus = Some(Focus { order: u32::MAX, group: None });
+    node.action = Some(Action::App(CLOSE_TOAST));
+    node.access = Some(Access::new(Role::Button, "Close this notice"));
+    let cross = Rect::new(corner.x + side * 0.3, corner.y + side * 0.3, side * 0.4, side * 0.4);
+    scene.push("toast/cross", cross, None, Paint::Icon { name: "close".into(), color: theme.text_secondary });
     scene.push("toast/words", inside, None, Paint::Text { text: words.into(), style });
+}
+
+const INVITES: &str = "Type its address, or paste an invite link.";
+/// Shows a code that signs this device in with a server that isn't on this network.
+pub const AWAY_CODE: &str = "connect/away-code";
+
+/// An invitation at the top of whatever is on the screen, with its two buttons, `keys`: Join and Decline.
+pub fn invitation(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    words: &str,
+    keys: (&'static str, &'static str),
+) {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 34.0);
+    let rect = Rect::new(x, viewport.insets.top + size, width, size * 7.2);
+    let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, theme.accent)) };
+    scene.push("party/invitation", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let style = TextStyle::new(size, theme.text).lines(2).centered();
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.6, rect.w - size * 2.0, size * 2.8);
+    scene.push("party/invitation/words", inside, None, Paint::Text { text: words.into(), style });
+    let wide = size * 8.0;
+    let left = rect.x + (rect.w - wide * 2.0 - size) / 2.0;
+    let buttons = [
+        (keys.0, "Join", "Join the watch party", theme.accent, theme.on_accent),
+        (keys.1, "Decline", "Decline the invitation", theme.background, theme.text),
+    ];
+    for (at, (key, label, spoken, fill, color)) in buttons.into_iter().enumerate() {
+        let button = Pill {
+            off: false,
+            key,
+            words: label,
+            spoken,
+            rect: Rect::new(left + at as f32 * (wide + size), rect.y + size * 3.8, wide, size * 2.8),
+            action: Action::App(key),
+            fill,
+            color,
+            focus: Some(Focus { order: at as u32, group: Some("party/invitation".to_owned()) }),
+        };
+        pill(scene, size, button);
+    }
 }
 
 /// Names for actions that come in numbers. An action's name has to live for as long as the program does, so each is
@@ -1180,6 +1236,47 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             focus: focus(9, Some("player/top")),
         };
         pill(&mut scene, size, mini);
+    }
+    // These two are in the settings' list as well, so a narrow window goes without them here.
+    let free = left + size * 5.0 + gap;
+    if let Some(members) = playing.view.party {
+        let words = if members == 0 { "Party".to_owned() } else { format!("Party · {members}") };
+        let wide = size * if members == 0 { 5.5 } else { 7.5 };
+        if edge - gap - wide > free {
+            edge -= gap + wide;
+            let people = if members == 1 { "1 person is".to_owned() } else { format!("{members} people are") };
+            let spoken = if members == 0 { "Watch party".to_owned() } else { format!("Watch party, {people} in it") };
+            let party = Pill {
+                off: false,
+                key: video::PARTY_OPEN,
+                words: &words,
+                spoken: &spoken,
+                rect: Rect::new(edge, top, wide, tall),
+                action: Action::App(video::PARTY_OPEN),
+                fill: if members == 0 { glass } else { theme.accent },
+                color: if members == 0 { WHITE } else { theme.on_accent },
+                focus: focus(10, Some("player/top")),
+            };
+            pill(&mut scene, size, party);
+        }
+    }
+    if playing.view.elsewhere {
+        let wide = size * 6.0;
+        if edge - gap - wide > free {
+            edge -= gap + wide;
+            let other = Pill {
+                off: false,
+                key: video::PLAY_ON,
+                words: "Play on…",
+                spoken: "Play on another device",
+                rect: Rect::new(edge, top, wide, tall),
+                action: Action::App(video::PLAY_ON),
+                fill: glass,
+                color: WHITE,
+                focus: focus(11, Some("player/top")),
+            };
+            pill(&mut scene, size, other);
+        }
     }
     if playing.view.can_remote {
         let wide = size * 6.5;

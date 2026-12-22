@@ -24,6 +24,7 @@ witty-scene.workspace = true
 witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
+witty-away.workspace = true
 witty-player.workspace = true
 witty-sound.workspace = true
 tempfile = "3"
@@ -32,7 +33,8 @@ witty-shell.workspace = true
 witty-game.workspace = true
 witty-credits.workspace = true
 witty-webview.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+rspolib = "0.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
@@ -43,6 +45,8 @@ sys-locale = "0.3"
 # the system's secret store.
 rqrr = { version = "0.11", default-features = false }
 ed25519-dalek = "3"
+# Seals the sign-in in a file where the system keeps no secrets.
+ring = "0.17"
 base64 = "0.23"
 getrandom = "0.4"
 # The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
@@ -50,6 +54,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+# The readers: a book's chapters are HTML, and a PDF's pages are drawn here.
+scraper = { version = "0.29", default-features = false }
+hayro = "0.10"
 # The server's times on the clock where the person is.
 jiff = "1"
 # A theme's typefaces come as WOFF and WOFF2.
@@ -62,9 +69,10 @@ keyring = "4"
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSDictionary", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "NSURL", "NSValue", "block2"] }
+objc2-uniform-type-identifiers = "0.3"
 objc2-photos-ui = "0.3"
-objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIColor", "UIColorPickerViewController", "UIDocumentPickerViewController", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2", "objc2-uniform-type-identifiers"] }
 keyring-core = "1.1"
 souvlaki = { version = "0.9", default-features = false }
 apple-native-keyring-store = { version = "1", features = ["protected"] }
@@ -100,13 +108,22 @@ objc2-media-player = "0.3"
 [target.'cfg(any(windows, target_os = "linux", target_os = "freebsd"))'.dependencies]
 notify-rust = "4"
 
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSDictionary", "NSError", "NSString", "NSValue"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSColor", "NSColorPanel", "NSColorSpace", "NSPanel", "NSResponder", "NSWindow"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+# The camera that reads a QR code.
+dispatch2 = "0.3"
+objc2-av-foundation = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

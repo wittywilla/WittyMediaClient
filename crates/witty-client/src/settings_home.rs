@@ -7,25 +7,27 @@ use witty_screens::{MenuRow, settings_menu};
 
 use crate::diagnostics;
 use crate::people::{self, avatar::Avatar};
-use crate::settings::{Chip, Context, Item, Page, Press, Tone};
+use crate::settings::{Chip, Context, Item, Page, Press, Tile, Tone};
+use crate::settings_icons;
 
 /// What the page knows besides [`Context`].
 pub struct Home<'a> {
     pub account: Option<&'a Account>,
     pub admin: bool,
     pub looks_after: bool,
+    pub features: &'a crate::features::Features,
 }
 
 /// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
 fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
     let adult = home.admin || home.account.is_some_and(|account| matches!(account.role, Role::Adult | Role::Admin));
     let has = |start: &str| cx.destinations.iter().any(|(route, _)| route.starts_with(start));
-    row.when.iter().all(|when| match when.as_str() {
+    home.features.has_row(&row.id) && row.when.iter().all(|when| match when.as_str() {
         "admin" => home.admin,
         "adult" | "twoStep" => adult,
         "tv" => cx.form == FormFactor::Tv,
         "notTv" => cx.form != FormFactor::Tv,
-        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" => true,
+        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
         "moduleSettings" => adult,
         "games" => home.admin || has("/games"),
         // What a profile may not do isn't told to the app: the server's page says so when it is opened.
@@ -50,6 +52,8 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "remoteControl" => {
             ("Playing on other devices", String::new(), Press::Remote(crate::remote::pages::Do::Show))
         }
+        "watchParty" => ("Watch party", String::new(), Press::Party(crate::party::pages::Do::Show)),
+        "away" => ("Away from home", String::new(), Press::Away(crate::away::pages::Do::Show)),
         // The layout and its colours are on one page.
         "look" => ("Look and theme", String::new(), Press::Open(Page::Look)),
         "playingHere" => {
@@ -58,6 +62,7 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "servers" => ("Servers on this device", cx.server_name.into(), Press::Servers),
         "network" => ("Network", String::new(), Press::Open(Page::Network)),
         "nameAndLogo" => ("Server name and badge", cx.server_name.into(), Press::Open(Page::Name)),
+        "activity" => ("Activity", String::new(), Press::Open(Page::Activity)),
         "licences" => ("About and licences", cx.version.into(), Press::Open(Page::About)),
         "appLog" => {
             let press = Press::Diagnostics(diagnostics::Do::Show(diagnostics::Page::Home));
@@ -69,7 +74,16 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
 
 /// The rows this app has beside the menu's, at the start of a group.
 fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
-    let row = |label: &str, value: String, press: Press| Item::Row { label: label.into(), value, press };
+    let row = |(icon, tint): (&str, &str), label: &str, value: String, press: Press| {
+        Item::Tile(Tile {
+            icon: settings_icons::named(icon),
+            tint: tint.into(),
+            label: label.into(),
+            value,
+            press: Some(press),
+            ..Tile::default()
+        })
+    };
     match group {
         "account" => {
             let mut items = vec![Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)];
@@ -84,13 +98,31 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             items
         }
         "yours" => vec![
-            row("New for you", if cx.unread > 0 { cx.unread.to_string() } else { String::new() }, Press::Route("/notifications".into())),
-            row("Notifications", String::new(), Press::Open(Page::Notes)),
+            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { cx.unread.to_string() } else { String::new() }, Press::Route("/notifications".into())),
+            row(("Bell", "#99690a"), "Notifications", String::new(), Press::Open(Page::Notes)),
         ],
-        "device" => vec![row("This device", crate::settings::device_summary(cx), Press::Open(Page::Device))],
-        "server" if home.admin => vec![row("Signing in and kids", String::new(), Press::Open(Page::Household))],
+        "device" => vec![row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device))],
+        // In builds that aren't finished.
+        "help" if crate::built::VERSION.contains('-') => {
+            vec![row(("Palette", "#5d6474"), "App screens", String::new(), Press::Open(Page::Gallery))]
+        }
+        "server" if home.admin => vec![row(("Users", "#b8500d"), "Signing in and kids", String::new(), Press::Open(Page::Household))],
         _ => Vec::new(),
     }
+}
+
+/// A row of the menu, with its shape and colour.
+fn tile(row: &MenuRow, label: &str, value: String, press: Press) -> Item {
+    let danger = row.tint == "danger";
+    Item::Tile(Tile {
+        icon: settings_icons::named(&row.icon.web),
+        tint: if danger { String::new() } else { row.tint.clone() },
+        label: label.into(),
+        value,
+        danger,
+        press: Some(press),
+        ..Tile::default()
+    })
 }
 
 pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
@@ -103,10 +135,10 @@ pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
                 continue;
             }
             if let Some((label, value, press)) = own(row, home, cx) {
-                rows.push(Item::Row { label: label.into(), value, press });
+                rows.push(tile(row, label, value, press));
             } else if !row.path.is_empty() {
                 let press = Press::Route(row.path.clone());
-                rows.push(Item::Row { label: row.title.clone(), value: String::new(), press });
+                rows.push(tile(row, &row.title, String::new(), press));
             }
         }
         if !rows.is_empty() {
@@ -153,11 +185,11 @@ mod tests {
             fingerprint: None,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids" };
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default() };
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {
-                Item::Row { label, .. } => Some(label),
+                Item::Tile(tile) => Some(tile.label),
                 _ => None,
             })
             .collect()

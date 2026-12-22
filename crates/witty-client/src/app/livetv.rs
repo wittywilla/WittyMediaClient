@@ -44,7 +44,8 @@ const LATER: &str = "live/guide/later";
 pub(super) enum Arrived {
     Allowed(Allowed),
     Tuned(u64, Result<Box<Tuned>, Refusal>),
-    Channels(Result<Guide, String>),
+    /// The channels, and when the server named another set than the one remembered here: that one, and its own.
+    Channels(Option<(String, String)>, Result<Guide, String>),
     /// Every channel, to find the one with a number that the chosen set doesn't have.
     Number(String, Result<Guide, String>),
     Sets(Vec<crate::api::Set>),
@@ -166,6 +167,9 @@ impl Client {
         }
         self.live_release();
         let settled = self.here.get(HERE, "tvSettled").and_then(serde_json::Value::as_i64);
+        // From away it starts at 720 lines, whatever this device settled on at home.
+        let away = self.api.as_ref().is_some_and(|api| witty_player::way::most(api.server()).is_some());
+        let settled = if away { Some(settled.unwrap_or(720).min(720)) } else { settled };
         let wish = self.here.get(HERE, "tvHeight").and_then(serde_json::Value::as_i64);
         let mut watch = Watch::new(key, when, place, wish.map_or(Wish::Auto, Wish::Height), settled);
         watch.controls_until = None;
@@ -361,7 +365,11 @@ impl Client {
         match arrived {
             Arrived::Allowed(allowed) => self.live_ruled(allowed),
             Arrived::Tuned(serial, result) => self.live_tuned(serial, result),
-            Arrived::Channels(result) => {
+            Arrived::Channels(chosen, result) => {
+                // Not over a set picked here while the answer was on its way.
+                if let Some((_, chosen)) = chosen.filter(|(before, _)| *before == self.live_set()) {
+                    self.here.set(self.folder.as_deref(), HERE, "tvSet", chosen.into());
+                }
                 self.live.listing = false;
                 self.live.listed = Some(Instant::now());
                 match result {
@@ -488,8 +496,12 @@ impl Client {
         self.live.listing = true;
         let (set, from) = (self.live_set(), seconds() as i64);
         let sets = self.live.sets.is_empty();
+        let ask = !std::mem::replace(&mut self.live.set_asked, true);
         self.work.start(move || {
-            Done::Live(Box::new(Arrived::Channels(api.tv_channels(&set, from - 1800, from + AHEAD))))
+            let chosen = ask.then(|| api.tv_guide_set()).flatten().map(|chosen| (set.clone(), chosen));
+            let set = chosen.as_ref().map_or(&set, |(_, chosen)| chosen);
+            let guide = api.tv_channels(set, from - 1800, from + AHEAD);
+            Done::Live(Box::new(Arrived::Channels(chosen, guide)))
         });
         if sets && let Some(api) = self.api.clone() {
             self.work.start(move || Done::Live(Box::new(Arrived::Sets(api.tv_sets().unwrap_or_default()))));
@@ -692,6 +704,8 @@ impl Client {
     fn live_panel(&mut self, panel: Panel, ask: &mut Ask) {
         if panel == Panel::Channels {
             self.live.picking = false;
+            // The set may have been chosen elsewhere since.
+            (self.live.set_asked, self.live.listed) = (false, None);
             self.live_list();
         }
         let Some(watch) = &mut self.live.watch else { return };

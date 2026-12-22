@@ -2,8 +2,7 @@
 //!
 //! A module's view is a static web app that runs in the system's web view, in a sandboxed frame, and talks to the app
 //! over the view bridge ([`witty_webview`]). Which view opens is the page's to say: a `NativeView` of the page names
-//! `<module>.<name>`, a route does (`/views/<module>/<name>`), and a book opens in the reader that reads its format
-//! (`/read/<item>`). Apple TV has no web view: it says so, and says where the page can be opened.
+//! `<module>.<name>`, or a route does (`/views/<module>/<name>`). Books open in the app's own reader. Apple TV has no web view: it says so, and says where the page can be opened.
 //!
 //! This holds no `Client` state. The client owns one [`Views`], tells it what to open and where it goes on each
 //! scene, and does what its [`Outcome`]s say.
@@ -21,7 +20,7 @@ use witty_webview::{
     Backend, Bounds, Device, Display, Effect, Event, Host, Open, Params, Person, Problem, Reply, Tokens, Wants,
 };
 
-use crate::api::{Api, Operation, ReaderOpen, ViewInfo};
+use crate::api::{Api, Operation, ViewInfo};
 use crate::picker;
 
 /// The view that fills the page below the bar.
@@ -46,8 +45,6 @@ pub struct Want {
     pub module: String,
     pub view: String,
     pub params: Params,
-    /// A book to open in the reader that reads its format: `module` and `view` come from the server.
-    pub book: Option<String>,
     /// A game to play, in the view of the module that plays games: `module` and `view` come from the server's list.
     pub game: bool,
 }
@@ -66,24 +63,13 @@ impl Want {
             module: module.into(),
             view: view.into(),
             params,
-            book: None,
             game: false,
         })
     }
 
-    pub fn book(item: &str) -> Self {
-        Self {
-            module: String::new(),
-            view: String::new(),
-            params: Params::new(),
-            book: Some(item.to_owned()),
-            game: false,
-        }
-    }
-
     /// `params` has the game (`item`), and how to start it: `resume`, `slot`, `safe`, `emulator`, `join` or `invite`.
     pub fn game(params: Params) -> Self {
-        Self { module: String::new(), view: String::new(), params, book: None, game: true }
+        Self { module: String::new(), view: String::new(), params, game: true }
     }
 
     pub fn id(&self) -> String {
@@ -98,12 +84,9 @@ pub const GAME: &str = "/game/";
 const MOST_PARAMS: usize = 16 * 1024;
 
 /// What a route that opens a view says: `/views/<module>/<name>`, with `?key=value` or `?params=<a JSON object>`, or
-/// `/read/<item>`, or `/game/<item>` with how to start the game. The web app has the same addresses, so a page of the server opens a view in both.
+/// `/game/<item>` with how to start the game. The web app has the same addresses, so a page of the server opens a view in both.
 pub fn route(to: &str) -> Option<Want> {
     let (path, query) = to.split_once('?').unwrap_or((to, ""));
-    if let Some(item) = path.strip_prefix("/read/") {
-        return (!item.is_empty() && !item.contains('/')).then(|| Want::book(&decode(item)));
-    }
     if let Some(item) = path.strip_prefix(GAME) {
         let mut params = Params::new();
         for (key, value) in query.split('&').filter_map(|pair| pair.split_once('=')) {
@@ -141,7 +124,7 @@ pub fn param(value: &str) -> Value {
     }
 }
 
-fn decode(text: &str) -> String {
+pub(crate) fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -232,7 +215,7 @@ struct Fetched {
     key: String,
     context: Context,
     want: Want,
-    got: Result<(ViewInfo, Option<ReaderOpen>), String>,
+    got: Result<ViewInfo, String>,
 }
 
 /// What the server said after its modules or their settings changed, for one open view.
@@ -265,8 +248,6 @@ struct Server {
     api: Api,
     module: String,
     view: String,
-    /// The book a reader is open on: its calls are about it and no other.
-    item: Option<String>,
     /// The module's routes this person may call from a view.
     operations: Vec<Operation>,
 }
@@ -280,7 +261,7 @@ impl Backend for Server {
     }
 
     fn ask(&self, open: &Open, method: &str, params: &Map<String, Value>) -> Result<Reply, Problem> {
-        self.api.view_ask(&open.module, &open.view, &self.operations, method, params, self.item.as_deref())
+        self.api.view_ask(&open.module, &open.view, &self.operations, method, params)
     }
 }
 
@@ -508,7 +489,7 @@ impl Views {
 
     fn opened(&mut self, fetched: Fetched, outcomes: &mut Vec<Outcome>) {
         let Fetched { key, context, want, got } = fetched;
-        let (info, book) = match got {
+        let info = match got {
             Ok(got) => got,
             Err(words) => {
                 self.live.remove(&key);
@@ -516,15 +497,9 @@ impl Views {
                 return;
             }
         };
-        let (module, view, mut params, item) = match &book {
-            Some(book) => {
-                let item = book.params.get("item").and_then(Value::as_str).map(str::to_owned);
-                (book.module.clone(), book.view.clone(), book.params.clone(), item)
-            }
-            None => (want.module.clone(), want.view.clone(), want.params.clone(), None),
-        };
+        let (module, view, mut params) = (want.module.clone(), want.view.clone(), want.params.clone());
         let id = format!("{module}.{view}");
-        if book.is_none() && info.reader {
+        if info.reader {
             // A page may not give a reader what only the host knows of a book.
             params.remove("item");
         }
@@ -539,11 +514,11 @@ impl Views {
             params,
             theme: context.theme.clone(),
             server: witty_webview::serve::server_origin(context.api.server()).unwrap_or_default(),
-            reader: info.reader || book.is_some(),
+            reader: info.reader,
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
         };
         let backend =
-            Arc::new(Server { api: context.api.clone(), module, view, item, operations: info.operations.clone() });
+            Arc::new(Server { api: context.api.clone(), module, view, operations: info.operations.clone() });
         match self.host.open(&key, open, backend) {
             Ok(()) => {
                 if let Some(live) = self.live.get_mut(&key) {
@@ -659,19 +634,12 @@ pub fn platform() -> &'static str {
     }
 }
 
-/// Asks which view it is, and for a book which view reads it.
-fn fetch(api: &Api, want: &mut Want) -> Result<(ViewInfo, Option<ReaderOpen>), String> {
+/// Asks which view it is.
+fn fetch(api: &Api, want: &mut Want) -> Result<ViewInfo, String> {
     if want.game {
         (want.module, want.view) = api.player_of("game")?.ok_or("Nothing on this server plays games.")?;
     }
-    match &want.book {
-        Some(item) => {
-            let book = api.book_reader(item)?;
-            let info = api.module_view(&book.module, &book.view)?;
-            Ok((info, Some(book)))
-        }
-        None => Ok((api.module_view(&want.module, &want.view)?, None)),
-    }
+    api.module_view(&want.module, &want.view)
 }
 
 /// The tokens of the app's look, as the bridge gives them.
@@ -966,14 +934,13 @@ mod tests {
     }
 
     #[test]
-    fn a_book_opens_in_the_reader_the_server_names() {
+    fn a_game_opens_where_the_server_plays_games() {
         let game = route("/game/7?resume=1&invite=a%2Db").unwrap();
         assert!(game.game && game.module.is_empty());
         assert_eq!(Value::Object(game.params), serde_json::json!({"item": 7, "resume": 1, "invite": "a-b"}));
         assert_eq!((route("/game/"), route("/game/7/file")), (None, None));
-        let want = route("/read/104").unwrap();
-        assert_eq!(want.book.as_deref(), Some("104"));
-        assert_eq!(route("/read/a%20b").unwrap().book.as_deref(), Some("a b"));
+        // A book is the app's own to read, never a view.
+        assert_eq!(route("/read/104"), None);
     }
 
     #[test]

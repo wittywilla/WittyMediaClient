@@ -1,6 +1,6 @@
 name: smoke
-# End-to-end smoke tests of the apps against a real server: scripts/smoke/README.md says what each
-# covers. The server is built from WittyMediaServer's branch of the same name as this pull request's
+# End-to-end smoke tests of the apps against a real server: scripts/smoke/ holds the runners, and
+# each job says what it covers. The server is built from WittyMediaServer's branch of the same name as this pull request's
 # branch when there is one (a change made in both repositories is tested together), else from the
 # release branch this one targets.
 on:
