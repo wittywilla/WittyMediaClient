@@ -11268,6 +11268,7 @@ dependencies = [
  "witty-page",
  "witty-scene",
  "witty-screens",
+ "witty-screens-assets",
  "witty-text",
 ]
 
