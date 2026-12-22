@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::engine::{Engine, Kind, State, Status};
 use witty_client_api::Secret;
 use witty_client_api::types::{
     FolderListing, FormFactor, NextUp, Pairing, PersonalFor, Playback, Profile, Queue, QueueAdvance, QueueDirection,
@@ -10,8 +11,7 @@ use witty_client_api::types::{
 };
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
 use witty_paint::{Handles, Typefaces, Views};
-use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
-use witty_player::{Kind, Player, State, Status};
+use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
 use witty_screens::scene::Theme as PageTheme;
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
@@ -35,7 +35,6 @@ use crate::customise::{Customise, Density, Size};
 use crate::discover::{self, Browser, Rules};
 use crate::downloads::screen as dscreen;
 use crate::downloads::{self, Downloads, Offer, Spec, Who};
-use crate::engine::Engine as _;
 use crate::events::{Events, Heard};
 use crate::frame;
 use crate::habits::{self, Habits, Subtitles};
@@ -408,6 +407,8 @@ struct Film {
     controls_until: Option<Instant>,
     saved: Instant,
     next_tick: Instant,
+    /// The subtitles' words on the picture now.
+    captions: Vec<String>,
     title: String,
     subtitle: Option<String>,
     picture: Option<String>,
@@ -486,10 +487,6 @@ fn typed(password: &str) -> Option<&str> {
 /// The profile last signed in as on this server, if it was this one.
 fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> {
     last.as_ref().filter(|last| last.server == server).map(|last| last.name.as_str())
-}
-
-fn fill(player: &mut dyn Player, viewport: &Viewport) {
-    player.place(0.0, 0.0, viewport.size.0.into(), viewport.size.1.into(), viewport.scale.into());
 }
 
 fn space(viewport: &Viewport, letters: u64) -> Space {
@@ -574,7 +571,7 @@ pub struct Client {
     api: Option<Api>,
     artwork: Artwork,
     work: Work<Done>,
-    player: Option<Box<dyn Player>>,
+    player: Option<Box<dyn Engine>>,
     /// Why there's no player, to say when someone wants to play.
     no_player: String,
     muted: bool,
@@ -689,7 +686,7 @@ struct Offline {
 
 impl Client {
     /// `folder` is the app's own data folder, where the sign-in is kept between starts.
-    pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>, folder: Option<PathBuf>) -> Self {
+    pub fn new(waker: &Waker, player: Result<Box<dyn Engine>, String>, folder: Option<PathBuf>) -> Self {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
@@ -780,7 +777,7 @@ impl Client {
             replaying: None,
         };
         if let Some(player) = &mut client.player {
-            // An engine that draws into memory wakes the window for each new picture.
+            // The engine wakes the window for each new picture, and when what it says has changed.
             let waker = waker.clone();
             player.wake_with(Box::new(move || waker.wake()));
         }
@@ -1789,9 +1786,6 @@ impl Client {
             Some(player) => {
                 player.mute(self.muted);
                 player.set_speed(self.habits.speed);
-                if let Some(viewport) = &self.viewport {
-                    fill(player.as_mut(), viewport);
-                }
                 player.open(playback.url.expose(), playback.position_ms as f64 / 1000.0)
             }
             None => Err(self.no_player.clone()),
@@ -1827,6 +1821,7 @@ impl Client {
                     controls_until: Some(now + CONTROLS_STAY),
                     saved: now,
                     next_tick: now + TICK,
+                    captions: Vec::new(),
                     title: named.title,
                     subtitle: named.subtitle,
                     picture: named.picture,
@@ -2231,7 +2226,7 @@ impl Client {
     /// Puts what this device likes to the film: the language of its sound and subtitles. Speed went in as it opened.
     fn habits_apply(&mut self) {
         let (Some(film), Some(player)) = (&self.film, &mut self.player) else { return };
-        let list = |kind: Kind, served: &[Track], player: &dyn Player| tracks::choices(served, &player.tracks(kind));
+        let list = |kind: Kind, served: &[Track], player: &dyn Engine| tracks::choices(served, &player.tracks(kind));
         if let Some(language) = &self.habits.audio {
             let audio = list(Kind::Audio, &film.audio, player.as_ref());
             if let Some(choice) = tracks::speaking(&audio, language).filter(|choice| !choice.chosen) {
@@ -2258,10 +2253,9 @@ impl Client {
 
     fn play_pause(&mut self) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
-        let mut engine = crate::engine::Today(player.as_mut());
         match film.status.state {
-            State::Paused => engine.play(),
-            _ => engine.pause(),
+            State::Paused => player.play(),
+            _ => player.pause(),
         }
         film.show_controls();
         film.next_tick = Instant::now() + Duration::from_millis(100);
@@ -2314,7 +2308,7 @@ impl Client {
     }
 
     /// The lines of the sheet's list.
-    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, features: crate::engine::Features) -> Vec<Row> {
+    fn rows(film: &Film, sheet: &Sheet, kept: &video::viewing::Kept, player: Option<&dyn Engine>) -> Vec<Row> {
         let row = |choice: &Choice| Row {
             label: choice.label.clone(),
             chosen: choice.chosen,
@@ -2323,7 +2317,7 @@ impl Client {
         };
         match sheet.tab {
             Tab::Queue => Vec::new(),
-            Tab::More => viewing::more_rows(film, kept, features),
+            Tab::More => viewing::more_rows(film, kept, player),
             Tab::Audio => sheet.audio.iter().map(row).collect(),
             Tab::Subtitles => {
                 let off = Row {
@@ -2864,9 +2858,6 @@ impl App for Client {
 
     fn attach(&mut self, window: RawWindowHandle) {
         self.modules.attach(window);
-        if let Some(player) = &mut self.player {
-            player.attach(window);
-        }
     }
 
     fn pictures(&mut self) -> &mut Pictures {
@@ -2874,17 +2865,11 @@ impl App for Client {
     }
 
     fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
-        let playing = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
-        let video = self.player.as_mut().filter(|_| playing).and_then(|player| player.frame()).map(|frame| Video {
-            width: frame.width,
-            height: frame.height,
-            pixels: Pixels::Rgba(frame.pixels),
-            hdr: None,
-            full_range: false,
-            serial: frame.serial,
-        });
+        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
+        let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
 
@@ -3306,17 +3291,10 @@ impl App for Client {
                 // Its page came on screen: the view plays there again.
                 Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
                 self.bar_nodes = match &bar {
-                    Some(_) if corner => match (&self.film, &mut self.player) {
-                        (Some(film), Some(player)) => {
-                            let (rect, nodes) =
+                    Some(_) if corner => match (&self.film, &self.player) {
+                        (Some(film), Some(_)) => {
+                            let (_, nodes) =
                                 screens::mini(&mut scene, viewport, &self.theme, &viewing::corner_card(film), lift);
-                            player.place(
-                                rect.x.into(),
-                                rect.y.into(),
-                                rect.w.into(),
-                                rect.h.into(),
-                                viewport.scale.into(),
-                            );
                             nodes
                         }
                         _ => Vec::new(),
@@ -3352,9 +3330,6 @@ impl App for Client {
             }
             Screen::Disc => self.disc_scene(viewport, before),
             Screen::Player => {
-                if let Some(player) = &mut self.player {
-                    fill(player.as_mut(), viewport);
-                }
                 let notice_read = self.notice_read();
                 let queue = self.queue.as_ref();
                 let Some(film) = &mut self.film else {
@@ -3370,15 +3345,11 @@ impl App for Client {
                 {
                     sheet.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                let features = self
-                    .player
-                    .as_mut()
-                    .map(|player| crate::engine::Today(player.as_mut()).features())
-                    .unwrap_or_default();
+                let features = self.player.as_ref().map(|player| player.features()).unwrap_or_default();
                 let rows = film
                     .sheet
                     .as_ref()
-                    .map(|sheet| Self::rows(film, sheet, &self.viewing, features))
+                    .map(|sheet| Self::rows(film, sheet, &self.viewing, self.player.as_deref()))
                     .unwrap_or_default();
                 let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 // The queue's buttons are there while the title is the queue's current entry.
@@ -3446,6 +3417,7 @@ impl App for Client {
                     subtitle: film.subtitle.as_deref().filter(|sub| !sub.is_empty()),
                     music: film.audio_only,
                     view,
+                    captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
                     steps: queue.map(queue::steps),
                     next: match (film.up, &film.next) {
                         (Up::Counting(until), Some(next)) => Some(screens::NextCard {
@@ -3674,7 +3646,7 @@ impl App for Client {
                 if playing && !sheet && self.film.as_ref().is_some_and(|film| film.view.remote) =>
             {
                 if let (Some(key), Some(player)) = (viewing::disc_key_of(&event), &mut self.player) {
-                    crate::engine::Today(player.as_mut()).disc_key(key);
+                    player.disc_key(key);
                 }
             }
             Event::Left if playing && !sheet => self.step(-self.habits.back),
@@ -3837,9 +3809,24 @@ impl App for Client {
                 (false, false) => {}
             }
         }
-        // Only when mpv says there's a new picture: a film that's paused, or isn't there, draws nothing.
-        if self.player.as_ref().is_some_and(|player| player.waiting()) {
+        // Only when the engine says there's a new picture: a film that's paused, or isn't there, draws nothing. The
+        // subtitles are looked at with each picture, and the scene is made again when their words change.
+        if let Some(player) = self.player.as_ref().filter(|player| player.waiting()) {
             ask.redraw();
+            if let Some(film) = &mut self.film {
+                let words: Vec<String> = player
+                    .cues()
+                    .into_iter()
+                    .filter_map(|cue| match cue {
+                        crate::engine::Cue::Words(words) => Some(words),
+                        crate::engine::Cue::Picture { .. } => None,
+                    })
+                    .collect();
+                if words != film.captions {
+                    film.captions = words;
+                    ask.refresh();
+                }
+            }
         }
         if let Some(film) = &self.film {
             let (before, shown, card) = (film.next_tick, film.visible(), film.card());
@@ -3911,6 +3898,7 @@ mod tests {
             controls_until: None,
             saved: now,
             next_tick: now,
+            captions: Vec::new(),
             title: String::new(),
             subtitle: None,
             picture: None,

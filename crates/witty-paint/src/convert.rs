@@ -11,7 +11,7 @@ use wgpu::{
     TextureViewDimension, VertexState,
 };
 
-use crate::video::{Hdr, Pixels, Transfer, Video};
+use crate::video::{Eyes, Hdr, Pixels, Transfer, Video};
 
 /// The film's texture, which this draws into and the scene then draws like a picture.
 pub const FILM: TextureFormat = TextureFormat::Rgba8Unorm;
@@ -34,7 +34,7 @@ impl Layout {
 
     /// Whether the frame can go into the film's texture as it is.
     pub fn needs_conversion(video: &Video) -> bool {
-        Self::of(video) != Self::Rgba || video.hdr.is_some()
+        Self::of(video) != Self::Rgba || video.hdr.is_some() || video.placement.anaglyph.is_some()
     }
 
     /// The textures' formats and their sizes in texels for a frame of this size: Y (or the picture), then chroma.
@@ -209,7 +209,12 @@ impl Converter {
                 *out = matrix[row][column];
             }
         }
-        block[16..].copy_from_slice(&[layout, hdr, peak, 0.0]);
+        let eyes = match video.placement.anaglyph {
+            None => 0.0,
+            Some(Eyes::SideBySide) => 1.0,
+            Some(Eyes::OverUnder) => 2.0,
+        };
+        block[16..].copy_from_slice(&[layout, hdr, peak, eyes]);
         queue.write_buffer(&self.uniforms, 0, &block.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
         let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
             label: Some("video"),

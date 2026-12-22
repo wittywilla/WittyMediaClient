@@ -3,7 +3,7 @@
 
 use super::quality::Quality;
 use super::{Method, Served};
-use crate::engine::{Features, Snapshot};
+use crate::engine::{Features, Snapshot, Stats};
 use crate::screens::clock;
 
 /// Everything the page says something of.
@@ -14,10 +14,11 @@ pub struct Facts<'a> {
     pub asking: Quality,
     pub snapshot: &'a Snapshot,
     pub features: Features,
+    pub stats: Option<&'a Stats>,
 }
 
 pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
-    let Facts { served, chosen, asking, snapshot, features } = facts;
+    let Facts { served, chosen, asking, snapshot, features, stats } = facts;
     let mut out: Vec<(String, String)> = Vec::new();
     let mut line = |label: &str, value: String| out.push((label.to_owned(), value));
     if served.local {
@@ -67,6 +68,23 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
         line("Loaded ahead", ahead);
         line("Stops to wait for data", snapshot.stalls.to_string());
     }
+    if let Some(stats) = stats {
+        if stats.width > 0 {
+            let codec = if stats.video_codec.is_empty() { String::new() } else { format!(", {}", stats.video_codec) };
+            line("Picture", format!("{} × {}{codec}", stats.width, stats.height));
+        }
+        if !stats.audio_codec.is_empty() {
+            line("Sound", stats.audio_codec.clone());
+        }
+        let decoding = match (stats.hardware, stats.hardware_note.is_empty()) {
+            (true, _) => "By the graphics hardware".to_owned(),
+            (false, true) => "By the processor".to_owned(),
+            (false, false) => format!("By the processor: {}", stats.hardware_note),
+        };
+        line("Decoded", decoding);
+        line("Pictures shown", stats.shown.to_string());
+        line("Pictures dropped", stats.dropped.to_string());
+    }
     out
 }
 
@@ -104,6 +122,7 @@ mod tests {
             asking: Quality::P480,
             snapshot: &snapshot,
             features: Features { buffered: true, ..Features::default() },
+            stats: None,
         };
         let lines = lines(&facts);
         let text = |label: &str| lines.iter().find(|(name, _)| name == label).map(|(_, value)| value.as_str());
@@ -117,6 +136,23 @@ mod tests {
         // An engine that can't say how much is loaded isn't asked.
         let plain = Facts { features: Features::default(), ..facts };
         assert!(!super::lines(&plain).iter().any(|(name, _)| name == "Loaded ahead"));
+        // The engine's own numbers, when it has them.
+        let stats = Stats {
+            shown: 1200,
+            dropped: 3,
+            width: 1920,
+            height: 1080,
+            video_codec: "hevc".into(),
+            audio_codec: "aac".into(),
+            ..Stats::default()
+        };
+        let numbers = Facts { stats: Some(&stats), ..facts };
+        let lines = super::lines(&numbers);
+        let text = |label: &str| lines.iter().find(|(name, _)| name == label).map(|(_, value)| value.as_str());
+        assert_eq!(text("Picture"), Some("1920 × 1080, hevc"));
+        assert_eq!(text("Sound"), Some("aac"));
+        assert_eq!(text("Decoded"), Some("By the processor"));
+        assert_eq!(text("Pictures dropped"), Some("3"));
     }
 
     #[test]
@@ -130,6 +166,7 @@ mod tests {
             asking: Quality::Auto,
             snapshot: &snapshot,
             features: Features::default(),
+            stats: None,
         };
         let lines = lines(&facts);
         assert_eq!(lines[0], ("From".to_owned(), "A copy kept on this device".to_owned()));

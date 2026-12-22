@@ -1,6 +1,8 @@
 #!/bin/bash
 # Builds WittyMediaClient.apk, with no Gradle: build.sh [arm64-v8a|armeabi-v7a|x86_64 ...]
 # It's signed with Android's debug key. The store's key comes later; see docs/RUST-REBUILD.md.
+# FFmpeg is built for each kind of device by scripts/ffmpeg.sh (LGPL only, with MediaCodec), kept in
+# $WITTY_FFMPEG (default ~/.witty-ffmpeg), and its libraries go in the package beside the app's.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
@@ -22,11 +24,14 @@ for abi in "${@:-arm64-v8a}"; do
 	esac
 	name=${target//-/_}
 	linker=CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER
-	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" \
-		RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
-		cargo build --release --target "$target" --lib -p witty-client
-	mkdir -p "$out/apk/lib/$abi"
-	cp "$target_dir/$target/release/libwitty_client.so" "$out/apk/lib/$abi/"
+	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
+	# The library, and (for the emulator's check) the program that plays a clip with no window.
+	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" FFMPEG_DIR="$ffmpeg" \
+		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
+		cargo build --release --target "$target" --lib --bin witty-client -p witty-client
+	mkdir -p "$out/apk/lib/$abi" "$out/$abi"
+	cp "$target_dir/$target/release/libwitty_client.so" "$ffmpeg"/lib/lib*.so "$out/apk/lib/$abi/"
+	cp "$target_dir/$target/release/witty-client" "$ffmpeg"/lib/lib*.so "$out/$abi/"
 done
 
 # The classes the library calls into (the module views' web views), as the one dex the app has.

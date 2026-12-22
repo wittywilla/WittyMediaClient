@@ -5,11 +5,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use witty_player::{Player, State};
+use witty_player::State;
 use witty_shell::Waker;
 
+use crate::engine::Engine;
+
 /// Makes a player, for what is heard beside the main one.
-pub type Maker = Box<dyn Fn() -> Result<Box<dyn Player>, String>>;
+pub type Maker = Box<dyn Fn() -> Result<Box<dyn Engine>, String>>;
 
 /// The folder the sounds of a disc are kept in while it's open.
 const FOLDER: &str = "disc-sounds";
@@ -18,14 +20,14 @@ const DRIVE: i64 = -1;
 
 #[derive(Default)]
 pub struct Sounds {
-    music: Option<Box<dyn Player>>,
-    effect: Option<Box<dyn Player>>,
+    music: Option<Box<dyn Engine>>,
+    effect: Option<Box<dyn Engine>>,
     /// The sounds that came, by number. `None` while one is being fetched, or when it can't be had.
     files: HashMap<i64, Option<PathBuf>>,
     folder: Option<PathBuf>,
 }
 
-fn made(maker: Option<&Maker>, muted: bool) -> Option<Box<dyn Player>> {
+fn made(maker: Option<&Maker>, muted: bool) -> Option<Box<dyn Engine>> {
     let mut player = maker?().map_err(|error| log::warn!("A disc's sound isn't heard: {error}")).ok()?;
     player.mute(muted);
     Some(player)

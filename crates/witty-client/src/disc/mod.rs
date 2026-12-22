@@ -25,7 +25,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use witty_paint::Pixmap;
-use witty_player::{Player, State, Status};
+use witty_player::{State, Status};
 use witty_scene::{Access, Action, Align, Direction, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Theme};
 use witty_shell::{Event, Viewport, Waker};
 
@@ -42,7 +42,7 @@ use wire::{Act, Answer, Kind, Open, Poll, Start, Stream, SubEvent};
 
 use crate::api::Api;
 use crate::artwork::{Artwork, decode};
-use crate::engine::{Fit, ThreeD};
+use crate::engine::{Engine, Fit, ThreeD};
 use crate::screens::{self, CHOOSE, Look, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
 use crate::work::Work;
 
@@ -71,7 +71,7 @@ const AHEAD: usize = 4;
 
 /// What the app lends the deck while it works.
 pub struct Hands<'a> {
-    pub player: Option<&'a mut (dyn Player + 'static)>,
+    pub player: Option<&'a mut (dyn Engine + 'static)>,
     /// Why there's no player.
     pub no_player: &'a str,
     pub maker: Option<&'a Maker>,
@@ -300,7 +300,7 @@ impl Deck {
     }
 
     /// Tells the module that the viewer left, and lets go of the picture. `wait`: the app closes, so there's no later.
-    pub fn leave(&mut self, player: Option<&mut (dyn Player + 'static)>, wait: bool) {
+    pub fn leave(&mut self, player: Option<&mut (dyn Engine + 'static)>, wait: bool) {
         self.leaving = true;
         if let Some(player) = player {
             player.stop();
@@ -953,7 +953,7 @@ impl Deck {
     }
 
     fn settings(&self, hands: &mut Hands<'_>) -> Vec<(Row, Option<prefs::Pick>)> {
-        let shows = hands.player.as_mut().is_some_and(|player| stage::shows_3d(*player));
+        let shows = hands.player.as_ref().is_some_and(|player| stage::shows_3d(*player));
         let mut lines = prefs::lines(hands.discs, &self.key, shows);
         let notes = self.show.info.as_ref().map(|info| info.notes.clone()).unwrap_or_default();
         for note in notes.into_iter().take(3) {
@@ -1216,7 +1216,7 @@ impl Deck {
     }
 
     /// Draws the picture in its place: the clip, and over it the menu's pictures or what the disc's programs drew.
-    fn draw_picture(&self, scene: &mut Scene, picture: Rect, hands: &mut Hands<'_>, now: Instant) -> Vec<Layer> {
+    fn draw_picture(&self, scene: &mut Scene, picture: Rect, now: Instant) -> Vec<Layer> {
         let scale = self.viewport.map_or(1.0, |viewport| viewport.scale);
         if self.show.has_clip() && self.held.is_none() {
             let place = match &self.show.on.bdj {
@@ -1224,9 +1224,6 @@ impl Deck {
                 None => picture,
             };
             scene.push("disc/video", place, None, Paint::Video);
-            if let Some(player) = &mut hands.player {
-                stage::place(*player, place, scale);
-            }
         }
         let (now_shown, ahead) = self.layers(picture, scale, now);
         draw::layers(scene, &now_shown);
@@ -1455,7 +1452,7 @@ impl Deck {
             return (scene, Vec::new());
         }
         let picture = self.picture(&choices);
-        let ahead = self.draw_picture(&mut scene, picture, hands, now);
+        let ahead = self.draw_picture(&mut scene, picture, now);
         if let Stage::Failed(words) = &self.stage {
             let presses = [
                 Press::new(draw::AGAIN, "Try again", "Try again").main(),
@@ -1646,7 +1643,7 @@ impl Deck {
         let line = self.line();
         let (space, mut ids) = draw::mini(scene, viewport, theme, (self.heading(), &line), &presses, lift);
         let picture = plan::picture_rect((space.w, space.h), self.aspect(), false).translated(space.x, space.y);
-        self.draw_picture(scene, picture, hands, now);
+        self.draw_picture(scene, picture, now);
         let choices = self.choices(hands);
         self.draw_subtitles(scene, picture, picture.bottom(), &choices);
         // The picture is over its ground, which has the press that opens the player.

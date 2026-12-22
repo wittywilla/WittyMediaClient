@@ -8,11 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use witty_client::Client;
+use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
-use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Access, Action, Insets, NodeId, Role, Scene};
-use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, Viewport, Waker};
 
 /// A film that is not one byte over and over.
 fn film() -> Vec<u8> {
@@ -35,9 +35,7 @@ impl Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         let mut held = self.0.lock().unwrap();
         held.done.push(format!("open {url} at {start}"));
@@ -45,7 +43,6 @@ impl Player for Silent {
         Ok(())
     }
 
-    fn place(&mut self, _: f64, _: f64, _: f64, _: f64, _: f64) {}
     fn play(&mut self) {}
     fn pause(&mut self) {}
     fn seek(&mut self, seconds: f64) {

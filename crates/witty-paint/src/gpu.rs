@@ -29,6 +29,8 @@ pub struct Gpu {
     context: Option<vello_hybrid::Scene>,
     uploaded: HashMap<String, Uploaded>,
     video: Option<Film>,
+    /// The subtitles that are pictures on the screen now, by their keys: each one is sent once, and let go when it goes.
+    overlays: HashMap<u64, Uploaded>,
     /// Made when the first film that needs it plays: SDR RGBA never does.
     converter: Option<Converter>,
     /// The app's textures by slot: bound again each frame, as the app may have made a new one.
@@ -46,6 +48,8 @@ struct Film {
     serial: u64,
     /// What the frames are turned into colour from, when they aren't plain RGBA.
     source: Option<Source>,
+    /// The two eyes it mixes, if any: a change converts the frame again, even when it is paused.
+    anaglyph: Option<crate::Eyes>,
 }
 
 /// A picture the GPU has.
@@ -68,6 +72,7 @@ impl Gpu {
             context: None,
             uploaded: HashMap::new(),
             video: None,
+            overlays: HashMap::new(),
             converter: None,
             slots: HashMap::new(),
             bindings: TextureBindings::new(),
@@ -94,6 +99,7 @@ impl Gpu {
         let more = self.upload(scene, pictures, device, queue);
         self.bind_views(views);
         self.upload_video(video, device, queue, encoder);
+        self.upload_overlays(video.map_or(&[][..], |video| video.subtitles), device, queue);
         let (width, height) = pixels(scene.size, scale);
         let context = match &mut self.context {
             Some(context) if (context.width(), context.height()) == (width, height) => {
@@ -109,6 +115,7 @@ impl Gpu {
             uploaded: &self.uploaded,
             video: film,
             views: &self.slots,
+            overlays: &self.overlays,
         };
         paint(&mut canvas, scene, scale, marks, text, pictures, video, views);
 
@@ -164,6 +171,7 @@ impl Gpu {
         let same = |film: &Film| {
             (film.width, film.height) == (video.width, video.height)
                 && film.source.as_ref().map(Source::layout) == convert.then_some(layout)
+                && film.anaglyph == video.placement.anaglyph
         };
         if self.video.as_ref().is_none_or(|film| !same(film)) {
             if let Some(film) = self.video.take() {
@@ -177,7 +185,15 @@ impl Gpu {
                 let converter = self.converter.get_or_insert_with(|| Converter::new(device));
                 converter.source(device, layout, video.width, video.height)
             });
-            self.video = Some(Film { id, texture, width: video.width, height: video.height, serial: 0, source });
+            self.video = Some(Film {
+                id,
+                texture,
+                width: video.width,
+                height: video.height,
+                serial: 0,
+                source,
+                anaglyph: video.placement.anaglyph,
+            });
         }
         // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
         // with the serial. A frame is only written when the serial moves.
@@ -193,6 +209,36 @@ impl Gpu {
                 _ => {}
             }
             film.serial = video.serial;
+        }
+    }
+
+    /// Sends the picture subtitles on the screen now that the GPU doesn't have yet, and lets go of the rest.
+    fn upload_overlays(&mut self, overlays: &[crate::Overlay], device: &Device, queue: &Queue) {
+        let bindings = &mut self.bindings;
+        self.overlays.retain(|key, picture| {
+            let keep = overlays.iter().any(|overlay| overlay.key == *key);
+            if !keep {
+                bindings.remove(picture.id);
+            }
+            keep
+        });
+        let limit = device.limits().max_texture_dimension_2d;
+        for overlay in overlays {
+            if self.overlays.contains_key(&overlay.key)
+                || !overlay.is_whole()
+                || overlay.width.max(overlay.height) > limit
+            {
+                continue;
+            }
+            let (Ok(width), Ok(height)) = (u16::try_from(overlay.width), u16::try_from(overlay.height)) else {
+                continue;
+            };
+            let texture = create(device, overlay.width, overlay.height, false);
+            write(queue, &texture, overlay.width, overlay.height, &overlay.premultiplied());
+            self.next += 1;
+            let id = TextureId(self.next);
+            self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
+            self.overlays.insert(overlay.key, Uploaded { id, width, height });
         }
     }
 

@@ -30,6 +30,7 @@ allow = [
     "BSL-1.0",
     "OFL-1.1",
     "CDLA-Permissive-2.0",
+    "WTFPL",
     "LGPL-2.1-only",
     "LGPL-2.1-or-later",
     "LGPL-3.0-only",
@@ -52,4 +53,7 @@ unknown-git = "deny"
 allow-git = [
     "https://github.com/wittywilla/WittyModule",
     "https://github.com/wittywilla/WittyMediaServer",
+    "https://github.com/wittywilla/WittyMediaPlayer",
+    # Sound: cpal's own repository, at one commit, until a release has its OSS output (FreeBSD).
+    "https://github.com/RustAudio/cpal",
 ]

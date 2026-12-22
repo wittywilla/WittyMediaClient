@@ -34,7 +34,7 @@ and Kotlin apps. For the owner, and for the sessions building the client, the se
 |---|---|
 | UI toolkit | **No widget framework.** A thin shell of our own on `winit` (windows and input), `vello_hybrid` on `wgpu` (drawing with the GPU), `vello_cpu` (drawing without one), `parley` (text) and AccessKit (screen readers) |
 | Who lays pages out | The SDUI SDK's `witty-screens` crate makes a *scene*: positioned boxes, text, pictures, focus and accessibility. The app paints it. The app's own screens make the same kind of scene |
-| Playback | **Two engines behind one interface.** The system's player on Apple and Android where it can play the file; libmpv (LGPL build) on Windows, Linux and FreeBSD, and everywhere else for what the system can't play. Our own controls and subtitles over both, so both look the same |
+| Playback | **One engine everywhere:** WittyMediaPlayer's `wmp-media` (FFmpeg, LGPL build, bundled). The client draws the picture, its controls and the subtitles, so every platform looks the same. See [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18) |
 | Networking | `witty-client-api`, generated from the server's OpenAPI, over HTTPS or peer to peer |
 | Platform code | Rust wherever the system can be called from Rust. Small pieces of Kotlin and Swift only where the system demands a class or an extension written in them |
 | The old apps | Each is deleted in the change that replaces it |
@@ -89,7 +89,7 @@ witty-client      the app: screens, navigation, sign-in, the queue, settings
   │    └─ witty-paint    scene → pixels, on the GPU or in memory
   ├─ witty-page      page → scene, and a row's items as they're needed
   │    └─ witty-screens  lays pages out (SDUI SDK, from the WittyModule repository)
-  ├─ witty-player    one interface, two engines, subtitles, audio focus
+  ├─ witty-player    the one engine (wmp-media), fed from the server
   └─ witty-client-api  typed calls (from the WittyMediaServer repository)
 witty-text        fonts, and measuring and shaping words
 witty-scene       what a screen is: the types all of the above share
@@ -177,99 +177,114 @@ Each feature is built the most efficient Rust way; the old apps' formats and sha
 
 ## Video and audio
 
-### Decision: one engine, WittyMediaPlayer (2026-12-18)
+### One engine: WittyMediaPlayer's `wmp-media` (2026-12-18)
 
-`wmp-media` (WittyMediaPlayer) becomes the one engine on every platform, and replaces libmpv, AVPlayer and Media3 in later
-steps. Two engines per platform meant two sets of bugs, two ways to draw, and a different picture and sound from one device
-to the next; one engine we own can be the same everywhere, and can take what the system players give (picture in picture,
-casting) through our own player API. Until it replaces them, the table below describes what runs today. Conditions on it,
-set by the coordinator:
+`wmp-media` (WittyMediaPlayer, pinned by commit in `Cargo.toml`) is the one engine on every platform. libmpv, AVPlayer
+and Android's MediaPlayer are gone, with all of their code. Two engines per platform meant two sets of bugs, two ways to
+draw, and a different picture and sound from one device to the next; one engine we own is the same everywhere. Conditions
+on it, set by the coordinator:
 
-1. **LGPL only.** The FFmpeg that ships on any app-store platform is built LGPL-only (no `--enable-gpl`, no
-   `--enable-nonfree`), and the build checks it. Where FFmpeg is linked statically (iOS and tvOS), each release also ships
-   what the LGPL asks for relinking: the app's object files, or a documented way to rebuild it against another FFmpeg.
-2. **Everything the licence allows.** Every decoder, demuxer, parser and filter that the build's licence allows is enabled,
-   so the app plays whatever it's given. Desktop builds may add GPL parts; store builds stay LGPL and permissive. CI
-   prints a size line per platform, as a report only.
-3. **Picture in picture and casting are in the player API**, not in each app: picture in picture
-   (`AVSampleBufferDisplayLayer` on Apple, the system's on Android) and the route picker (`AVRoutePickerView` and the
-   others) are calls of `Player`, so every app gets them.
+1. **LGPL only.** The FFmpeg that ships is built LGPL-only (no `--enable-gpl`, no `--enable-nonfree`), by WittyMediaPlayer's
+   own scripts (`scripts/ffmpeg-components.sh` there), as shared libraries that sit beside the app and can be replaced.
+   Where FFmpeg is linked statically (iOS and tvOS), each release also ships what the LGPL asks for relinking.
+2. **Everything the licence allows.** Every decoder, demuxer, parser and filter that the build's licence allows is enabled.
+   CI prints a size line per platform, as a report only.
+3. **Picture in picture and casting are in the player API**, not in each app, when they come.
 
-### Why two engines (today's, until that lands)
+**What plays where (2026-12-19).** Every platform has the engine: there is no build without a player any more (the
+`engine` feature and `--no-default-features` are gone).
 
-| | System player (AVPlayer, Media3) | libmpv |
-|---|---|---|
-| Hardware decoding | The device's best path | VideoToolbox, MediaCodec, D3D11VA, VA-API, NVDEC; software when there's none |
-| HDR10, HLG, Dolby Vision | Yes, where the device can | HDR10 and HLG to an HDR screen on Windows and Wayland, tone-mapped elsewhere. Dolby Vision is converted, not passed on |
-| Surround to a receiver | The system's way | Passthrough for AC-3, E-AC-3, DTS, DTS-HD and TrueHD |
-| Picture in picture, AirPlay, system controls | Built in | We'd build each |
-| Formats | Few containers | Nearly everything |
-| Battery | Best | Good |
+| Platform | FFmpeg | Hardware decoding | Sound | Proven in CI by |
+|---|---|---|---|---|
+| Windows (x86-64), macOS | `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit), bundled beside the app by `scripts/bundle-ffmpeg.sh`, on Windows with the MinGW thread library it needs | D3D11VA; VideoToolbox | WASAPI; Core Audio | `clean`: `--selftest-play` with only the system's own libraries |
+| Linux | The same, with its own libva, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API, with the system's drivers | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
+| iPhone, iPad, Apple TV | WittyMediaPlayer's `setup-toolchain-cross.sh`, static, store profile (LGPL only) | VideoToolbox | Core Audio (tvOS too) | `apple`: device and simulator builds; the simulators play a clip, and so does the app linked again from its relink kit |
+| Android (64- and 32-bit ARM, x86-64) | The same, shared libraries in the APK, store profile, built with the NDK | MediaCodec (NDK, buffer output) | AAudio | `android`: the x86-64 build plays a clip in an emulator |
+| FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |
+| Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
-Using only the system's player would make the server convert much more, and there's none worth using on Linux or FreeBSD.
-Using only libmpv would lose Dolby Vision, AirPlay and simple picture in picture, where people notice most. So:
+*State on 2026-12-22:* every row's job has passed but the Apple ones. The app builds and links for iPhone and Apple TV with
+this engine; linking it again from its relink kit failed there. The cause was cargo's coloured output: the code that ends
+the colour was stuck to the last library's name (`-lm`), so the linker looked for a library called that. `relink-kit.sh`
+now asks cargo for no colour and takes any codes out. Nothing has played on an iPhone, iPad, Apple TV or their simulators
+with this engine in CI yet.
 
-| Platform | First choice | When that can't play it |
-|---|---|---|
-| iPhone, iPad, Apple TV | AVPlayer | libmpv; then the server converts |
-| macOS | AVPlayer | libmpv |
-| Android, Android TV | Media3 | libmpv; then the server converts |
-| Windows, Linux, FreeBSD, Bigscreen | libmpv | The server converts |
+The oldest iPhone and Apple TV system the app is for is 16.0, as its FFmpeg's. A build for one of them sets
+`IPHONEOS_DEPLOYMENT_TARGET=16.0` or `TVOS_DEPLOYMENT_TARGET=16.0` (only its own; CI's `apple` job and `relink-kit.sh`
+do). They were in `.cargo/config.toml`, which set both for every build, and the C compiler then refused to build for
+macOS ("conflicting deployment targets"): the macOS jobs failed on it.
 
-**One interface, `Player`:** open, play, pause, seek, speed, tracks, volume, position, buffered, events. The app tells
-the server what both engines together can play, so more files are sent as they are and a small server does less work.
+**How it is split.**
 
-**What was considered instead.** GStreamer is capable, but large and awkward to package for phones and TVs. FFmpeg alone
-means writing clocks, sync, HDR and audio output ourselves, which is years of work that mpv has done.
+- `witty-player` is the client's side of the engine, and small: `remote` reads what the server sends (a file by HTTP
+  `Range` requests, `Ranged`; the server's HLS by its playlist, `Hls`, with `m3u8-rs`), and `Player` wraps
+  `wmp_media::Player` and says what plays in the client's words (`Status`, `Snapshot`, `Track`, `Chapter`).
+- `witty-client`'s `engine::Engine` is the one trait the app plays through, and `engine::Wmp` is the engine's. Tests give
+  the app engines of their own that play nothing.
 
-### The same look over both
+**Decisions, with their reasons.**
 
-The controls are our own scene, drawn over the video. Subtitles are too: text tracks (SRT, WebVTT, ASS with its full
-styling) go through libass, and picture tracks (PGS, VobSub, DVB) are placed as pictures. The engines' own subtitles are
-off. The one exception is picture in picture and AirPlay, where only the system can draw them.
+1. **The network stays out of the engine.** WittyMediaPlayer is built with no network code (`--disable-network`, only the
+   `file` protocol). The client feeds it bytes instead (`MediaSource::Stream`), so the player keeps its guarantee and the
+   client keeps one HTTP stack (ureq and rustls, as its API calls). A file is read by one open response, with short gaps
+   forward read through and anything else asked for again from there.
+   A connection that breaks is asked for again from where it stopped, three times with a longer wait each time (a part
+   of HLS likewise); an answer that asking again won't change (a 404) is not. The engine takes any read that failed
+   for the end of the film, so a source that gives up keeps why (`remote::Trouble`), and `Player` says Failed, not
+   Ended, when the engine ends after that: a server that went away mid-film must not start what comes next.
+2. **HLS is read by the client.** The server converts into fragmented-MP4 HLS (a VOD playlist written ahead, or one that
+   grows). `Hls` hands the engine the init segment and then the segments in turn as one stream, holding one segment at a
+   time; seeking back into what was read fetches that piece again. A far seek opens a new stream from the segment the
+   time falls in, and the engine's time is offset by where that stream starts. A ladder plays its best rung; a growing
+   playlist is read again every half segment until the next segment is listed. Nothing else in the app knows HLS exists.
+3. **Opening never waits on the network.** `Player::open` asks the server what the address is (file or playlist) on a
+   thread of its own, then hands the engine its source; until then the state is Loading, and a stop or another open in
+   the meantime drops the answer.
+4. **The engine and the sound device exist only while something plays.** An open sound device plays silence all the
+   time, which an app with nothing playing mustn't cost: the engine is made on `open` and let go on `stop`, on a thread
+   of its own so the window never waits. Idle and paused cost nothing: no timer runs, the window is woken by the engine's
+   waker (state changes, at most four a second while playing) and its frame event (a new picture).
+5. **The client draws the picture and the subtitles.** Each frame comes as YUV planes or RGBA (`VideoFrame`) and is drawn
+   by `witty-paint` where the scene has its video, so how it sits is the client's: `witty_paint::Placement` (the part of
+   the frame shown, its shape, contain, cover or stretch, zoom), made from what the viewer chose (fit, zoom, shape, one eye
+   of a side-by-side or over-under 3D picture, or both eyes in red and cyan). Subtitle words come from the engine's cues
+   and are drawn by the player screen with the viewer's look (size, colour, outline, shadow or box), the same on every
+   platform; the scene is made again only when the words change. Picture subtitles (PGS, DVD, DVB, XSUB) come from the
+   engine as RGBA with a place in the frame, and go to the painter with the frame (`Video::subtitles`, `Overlay`): they
+   are placed with the same transform as the picture (so a zoom, a crop or one eye moves them too), cut to it, sent to
+   the GPU once per cue and let go when the cue ends. So the device says it draws them, and the server burns none in.
+6. **What the device says it plays is the engine's list,** the same everywhere (`device::plays`): the build's containers,
+   H.264, HEVC, AV1 and VP9 to 10 bits with HDR10 and HLG (tone-mapped by the client's shader), VP8, MPEG-2, MPEG-4, VC-1,
+   and every sound codec it decodes, mixed down to what the device plays.
+7. **Not yet:** disc menus (the server sends titles, not menus), surround passthrough, and hardware decoding on FreeBSD.
+   Anamorphic video (a DVD, many broadcasts) is shown in its own shape: `VideoFrame::sar` goes into `Placement::shape`.
+8. **Red and cyan** are mixed where the frame is turned into colour: `Placement::anaglyph` makes the shader (and the
+   CPU's `Video::to_rgba`, its reference) put the left eye's red with the right eye's green and blue into the left eye's
+   half, which the placement then shows. Plain SDR RGBA frames go through the converter too while it is on. The file
+   doesn't say how its pair is stored: a frame narrower than about square is taken as over-under, any other as side by
+   side. An eye of a squeezed (half) pair is shown in the frame's shape, one of a full pair in its half's.
+9. **iPhone, iPad and Apple TV link FFmpeg statically**, so each build makes a relink kit (`packaging/ios/relink-kit.sh`):
+   the app as a static library without FFmpeg (WittyMediaPlayer's `ffmpeg-sys-next` links FFmpeg `static:-bundle`
+   there), a three-line `main` and the link command. CI links the kit again with the same FFmpeg and plays a clip with
+   the result, so the kit is known to work. Dynamic frameworks would also do, but a static app is what was asked for and
+   the kit is the LGPL's own way for it.
+10. **Android's hardware decoding** is MediaCodec through FFmpeg's own `*_mediacodec` decoders, on the NDK's AMediaCodec
+   (no Java VM hookup), with the pictures in ordinary memory; the engine falls back to software in the middle of a
+   stream as on the others.
 
-### How the video gets under the UI
-
-The video has a surface of its own below ours, and our window is transparent where the video shows.
-
-| System | Below our surface |
-|---|---|
-| Apple | An `AVPlayerLayer` under our Metal layer |
-| Android | A `SurfaceView` under ours |
-| Windows | A DirectComposition visual |
-| Linux, FreeBSD | A Wayland subsurface. On X11, a child window, with our controls in a second one |
-
-If a system's layering fails, the video is copied into a texture and drawn like a picture. It works everywhere and costs
-more, so it's the fallback.
-
-### libmpv: how it's loaded and drawn
-
-Windows, Linux and FreeBSD play with libmpv, in `witty-player`. Four decisions, with their reasons:
-
-1. **It's loaded when something plays, and let go when it stops, not linked** (`libloading`: `libmpv.so.2`, `libmpv-2.dll`, `libmpv.2.dylib`). Building
-   needs nothing installed. An app that isn't playing doesn't carry it: loaded at start, it took Home from 53 to 98 MB on
-   the low-end PC run. A system without libmpv still runs the app, and when someone plays something it says plainly
-   that video needs libmpv. We declare by hand the few C functions we use (`witty-player/src/mpv/api.rs`), so there's
-   no binding crate. mpv itself is only started when something is opened and is gone when it stops, so a window with no
-   video costs nothing.
-2. **The picture comes through mpv's render API with the software target (`sw`).** mpv draws each frame into our own
-   buffer at the size the window will show it, and the window draws that where the scene has its `Paint::Video` node,
-   under the controls. One way for Windows, X11, Wayland and FreeBSD, so the controls are always over the video, and a PC
-   with no usable GPU works the same. Hardware decoding stays on (`hwdec=auto-copy`, copied back to memory). A GPU path
-   (OpenGL interop, with no copy through memory) can come later; the layering table above stays the plan for the
-   systems with their own player.
-3. **Same interface as the other engines.** `Player` gained three methods with defaults that do nothing, so AVPlayer
-   and MediaPlayer are unchanged: `wake_with` (the window's waker, which mpv's update callback calls), `waiting` (a new
-   picture is there) and `frame` (the newest picture as RGBA, size and a serial). `witty_player::new()` is libmpv
-   everywhere except Apple and Android.
-4. **Drawing.** `witty-paint` draws the frame as a picture fill at the Video node's rect, with the GPU and in memory.
-   On the GPU the film is one texture that each frame is written into, and it's made again only when the size changes.
-   The window draws again only when mpv says there's a new frame, so idle and paused cost nothing. Drawing in memory
-   still copies each frame into a picture, which is the price of having no GPU.
+**Clean-machine check.** `witty-client --selftest-play <clip>` plays a clip with no window and no sound, and fails unless
+pictures came and the clock ran. CI's `clean` job builds the release app, bundles FFmpeg, and runs it: on Linux in a bare
+Ubuntu 22.04 container with no FFmpeg, mpv or VLC (only the system's sound library, and no web view), on macOS after checking `otool -L` loads
+nothing from Homebrew, and on Windows after checking `llvm-objdump` lists only Windows' own DLLs and the bundled ones. The
+clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. A
+Linux program needs a C library at least as new as the one it was built with, so Linux releases are built inside Ubuntu
+22.04 (`scripts/linux-baseline.sh`, docker or podman, nothing installed on the machine) and the check plays it in a bare
+Ubuntu 22.04: it runs there and on everything newer. The other systems' jobs play the same clip where CI has a machine
+for them (table above).
 
 ### HDR and YUV frames
 
-`witty_paint::Video` is what an app hands over for the `Paint::Video` node (the libmpv path stays 8-bit RGBA and SDR):
+`witty_paint::Video` is what an app hands over for the `Paint::Video` node, as the engine makes it:
 
 ```rust
 pub struct Video<'a> {
@@ -278,6 +293,7 @@ pub struct Video<'a> {
     pub hdr: Option<Hdr>,        // None = SDR
     pub full_range: bool,        // YUV only: all codes rather than 16-235 (64-940 in 10 bits)
     pub serial: u64,             // changes when the picture does; the GPU takes bytes only then
+    pub placement: Placement,    // the part shown, its shape, contain/cover/stretch, zoom
 }
 pub enum Pixels<'a> {
     Rgba(&'a [u8]),              // 8-bit, tight rows, opaque
@@ -308,17 +324,15 @@ Decisions, with reasons:
    on made-up pixels with known values; a GPU test (skipped without a GPU) compares the shader with the CPU on six
    frame kinds.
 
-Tests never make a sound: the player's test opens a generated test pattern with `ao=null`. It plays it, and needs libmpv:
-CI's Linux jobs install `libmpv2`, and where it can't be loaded the test says so and passes.
+Tests never make a sound: the engine's tests (`witty-player`) play the made-up clips on `wmp-media`'s null sink, from a
+file, from a small HTTP server by ranges, and as HLS, and check pictures, tracks, chapters, seeking and failures.
 
 ### The player's controls, tracks and what's kept
 
 `Player` also does what the controls need, each method with a default that does nothing, so an engine says only what it
 can: `step` (go on or back by seconds), `tracks` and `select` (sound and subtitles, as the engine numbers them), `speed`
 and `set_speed` (0.5 to 2, held in range by the engine), `volume` and `set_volume` (0 to 1, apart from `mute`) and
-`chapters`. Each engine keeps it small: libmpv reads `track-list`, `chapter-list` and sets `aid`, `sid`, `speed`,
-`volume`; AVPlayer uses the asset's media selection groups and `defaultRate`; Android's MediaPlayer uses `getTrackInfo`,
-`selectTrack` and `PlaybackParams`.
+`chapters`. The engine's tracks are `wmp-media`'s stream indexes; choosing one switches its decoder in place.
 
 **The server names the tracks, the engine switches them.** The playback answer lists the sound and subtitle tracks, with
 language, channels and forced. The app shows those, in words ("English · 5.1"), and matches each to the engine's track
@@ -341,8 +355,8 @@ place is next due to be kept (every 10 s) or when it will end, and nothing is re
 **What's kept.** `playing.json`, beside the sign-in and in the same folder: the language of the sound, the language of
 subtitles or off, the speed, and the two steps. Speed goes to the engine as the film opens; the languages once the
 engine says it has loaded and knows its tracks. When someone never chose, the server's choice stands. Tested with the
-made-up server and a player that says it has two sounds and two subtitles; the libmpv test sets speed and volume, and
-lists two sounds when this libmpv can make them from a test graph.
+made-up server and a player that says it has two sounds and two subtitles; the engine's own tests set speed, volume and
+tracks on a real clip.
 
 ### Video controls
 
@@ -379,7 +393,7 @@ Everything the viewer sees and presses over a film that is not the picture itsel
 A DVD or Blu-ray is played by its module on the server; `crates/witty-client/src/disc` is the player for it. The route is `/play/disc/<module>/<item>`, and its query says how to start (`mode`, `menu`, `ttn`, `chapter`, `episode`, `t`, `resume`, `fx`, `angle`, `audio`, `subtitle`).
 
 - **What decides is pure.** `show.rs` takes the module's answers, the player's state, the time and the viewer's keys, and gives orders back (open this stream, seek, send this action, play that sound). `plan.rs`, `subs.rs`, `stall.rs`, `remote.rs`, `route.rs` and `prefs.rs` hold the other rules. `mod.rs` (`Deck`) carries the orders out, and `draw.rs` draws plain values.
-- **`stage.rs` is the only file that touches the engine**: it opens the stream, places the picture and passes the 3D choice on.
+- **`stage.rs` is the only file that touches the engine**: it opens the stream and passes the 3D choice on. The picture goes where the scene has its video.
 - **Sessions.** Opening waits 60 seconds. A disc that opens after the viewer left is closed as soon as it has; leaving, signing out, playing something else and closing the app close it too.
 - **Menus.** The module's overlay and highlight pictures are layers of the scene over the picture, asked for in the pixels they are seen in. Each button is a node named "Menu option N of M", and the arrows follow the disc's links. An arrow that leads nowhere goes to the controls. The highlights next to the lit one are fetched ahead.
 - **A disc's own programs** (Blu-ray Java) are polled on a thread of their own, only while they are on screen. The arrows and Enter go to them while focus is on the picture; Tab, a tap or the remote reaches the controls.
@@ -397,7 +411,7 @@ The module ships effects as data (`effects.json`, WGSL files, `transitions.json`
 - **Slots.** `Paint::View` is the one new scene paint: the app fills a `Views` map by slot name on every frame (`App::views`, asked only when the scene has a view node). The shell passes the GPU's device and queue (`Handles`) when it has them. A texture is only drawn on the GPU path.
 - **No GPU, or a weak machine (VIS-022).** The same listening feeds `skyline::rects`: up to 64 bars as plain rectangles, one colour, drawn by our own painting as `View::Bars`. On the memory path this is all there is; effects need a GPU. The `"visualizer"` capability is sent in both cases, so the server offers it.
 - **Idle is nothing.** `Session::set_playing(false)` turns the tap off, drops the clock and leaves no alarm: `tick` returns `None`, `next_frame_in` is `None`, and the client drops the whole show when the player screen goes. Paused music stops drawing instead of using the core's 5 fps quiet mode, which would only keep a still picture alive.
-- **The sound: decoded again beside the player, by its position (`Follower`).** No engine hands over what it plays: libmpv has no call for decoded sound (its audio filters only pass metadata out), AVPlayer's `MTAudioProcessingTap` and Android's `Visualizer` would be two more, different ways to get the same numbers, and the second needs the RECORD_AUDIO permission, which a music app shouldn't have to ask for. So one pure-Rust way serves every engine alike: a thread opens the playback address by `Range` requests (`RangeSource`), decodes it with Symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, in MP4, MKV and Ogg), and writes into the core's `SampleTap` only as far as 0.25 s past the player's position. The client says the player's position on every frame; a jump forward or back moves the decoder (`seek`), a pause or a tap nobody wants stops it (it parks; nothing is decoded), and the tap's delay is that 0.25 s, so what the core reads is what is being heard. Not followed, and said so (`Hearing::Pattern(reason)`, the core's moving pattern): HLS or any stream the server makes on the fly (there is no file to read in pieces, and no length), a server that doesn't do ranges, Opus (Symphonia 0.5 has no Opus decoder; the day it has, it is one more feature flag), anything not sound. Accepted by the owner as the one way for every engine, because three native taps (libav by `libloading`, `MTAudioProcessingTap`, Android `Visualizer`) would each be a second, different way to the same numbers, and Android's needs RECORD_AUDIO. The cost is a second read of the file and a little decoding while the visualizer shows, for audio only. The libav-by-`libloading` route was not taken: hand-declared libav structs differ between ffmpeg majors, and the copies that libmpv's builds carry are static and export nothing.
+- **The sound: decoded again beside the player, by its position (`Follower`).** Chosen when three engines played and none handed over what it played. Now that `wmp-media` is the one engine, its own tap of what is heard (`AudioOutput::tap`) can replace this; that is the next step for the visualizer. Until then one pure-Rust way serves: a thread opens the playback address by `Range` requests (`RangeSource`), decodes it with Symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, in MP4, MKV and Ogg), and writes into the core's `SampleTap` only as far as 0.25 s past the player's position. The client says the player's position on every frame; a jump forward or back moves the decoder (`seek`), a pause or a tap nobody wants stops it (it parks; nothing is decoded), and the tap's delay is that 0.25 s, so what the core reads is what is being heard. Not followed, and said so (`Hearing::Pattern(reason)`, the core's moving pattern): HLS or any stream the server makes on the fly (there is no file to read in pieces, and no length), a server that doesn't do ranges, Opus (Symphonia 0.5 has no Opus decoder; the day it has, it is one more feature flag), anything not sound. Accepted by the owner as the one way for every engine, because three native taps (libav by `libloading`, `MTAudioProcessingTap`, Android `Visualizer`) would each be a second, different way to the same numbers, and Android's needs RECORD_AUDIO. The cost is a second read of the file and a little decoding while the visualizer shows, for audio only. The libav-by-`libloading` route was not taken: hand-declared libav structs differ between ffmpeg majors, and the copies that libmpv's builds carry are static and export nothing.
 - **Where the files come from.** `GET /api/v2/modules/wittyvisualizer/files/<path>` (the id, `wittyvisualizer`, is the one in the module's own `witty.json`; id and route are one constant each in `visualizer.rs`). `?v=<version>` is left off: the client doesn't read installed modules' versions yet (the module list isn't asked for), and the server answers without the long cache until it does.
 - **Music is told by the playback answer's `hasVideo`** (and `kind`, kept). The generated `Playback` doesn't have them yet, so `api.rs` reads them out of the answer itself (`PlaybackExtra`): the one place to delete when the types do.
 - **Settings.** `visualizer::load` reads the module's settings page (`GET /api/v2/modules/wittyvisualizer/settings/main`, through the forms code's `Api::module_settings`) with the files and turns its values into the core's `Settings` with `Settings::from_loose`; if the page can't be had, the core's defaults, with the visualizer on. They are read once, when the files are fetched.
@@ -411,7 +425,7 @@ The module ships effects as data (`effects.json`, WGSL files, `transitions.json`
 |---|---|
 | **Live TV** | HLS in either engine. Time shift moves in the playlist's window; "go to live" is its end. Changing channel keeps the last picture until the next one is ready |
 | **Discs and their menus** | The server plays the disc and sends the picture, highlights and buttons. The app draws the highlights as a scene and sends key presses back |
-| **Music** | The system's player, or libmpv, with gapless playback. The visualizer is drawn with the GPU, or as plain bars where there is none (see "The visualizer") |
+| **Music** | The one engine (`wmp-media`). The visualizer is drawn with the GPU, or as plain bars where there is none (see "The visualizer") |
 | **Karaoke, audiobooks, podcasts, radio** | The same player, with stems, speed and chapters |
 | **Books, comics, photos** | Drawn by us. Photos are decoded at screen size; comics keep three pages in memory |
 | **Game streaming** | WebRTC in Rust, with the video handed to the system's decoder and shown at once, without the player's buffering |
@@ -601,7 +615,7 @@ add or play any, and gets them back if the server turns them on. Forgetting a se
 deletes everything kept from it. **Not done:** screen-time rules and age limits that change while the device is away
 can't be applied before the next sign-in; the next `renew` is what removes a title a profile may no longer have.
 
-**Playing a copy.** `file://` address through the same `Player::open` as a stream (mpv, AVPlayer and Android's player all take it), from where this device left it (the server's place at the time it was kept, then its own),
+**Playing a copy.** `file://` address through the same `Engine::open` as a stream (the engine opens it as a file), from where this device left it (the server's place at the time it was kept, then its own),
 and from the start when it was left past 92%. Where it gets to is kept in the index at once and sent with `save_progress`
 when the server is there: at once if signed in, else at the next sign-in (the list says "Place not sent yet" until then).
 Its own place wins over the server's: this device is the one that was playing. Back from a copy returns to the list. The
@@ -872,7 +886,7 @@ No app is kept beside its replacement. Each step ends with a deletion.
 | **C0** | Workspace, painter, shell, mock server, CI | Home draws on desktop, Android, iOS and tvOS | |
 | **C1** | Sign-in and pairing, identity, secure storage, finding servers | The connection cases pass; a code signs a TV in | `shared/connect` |
 | **C2** | `witty-screens` and `witty-client-api` in, navigation, libraries, search, settings | The conformance suite passes | The stand-ins in `witty-scene` and `witty-client` |
-| **C3** | The player: both engines, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
+| **C3** | The player: the engine, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
 | **C4** | Desktop complete: discs, books, photos, module views, packages | At least what the desktop app does today | `desktop/` |
 | **C5** | Android complete: media session, TV launcher, text entry | At least what the Android app does today | `android/`, but for the shim |
 | **C6** | iPhone, iPad, Apple TV complete: Top Shelf, picture in picture, AirPlay | At least what the Apple apps do today | `apple/` |
@@ -932,7 +946,7 @@ Updated 2026-12-18, ahead of the weekly usage reset on Dec 23.
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
   3. The remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current. Settings, downloads, servers and the queue are built (see What's built); the badge's picture waits for the server's upload route.
 - **Plans kept in the repo:** [the parity audit](plans/client-parity-audit.md), [the play queue's contract and next steps](plans/client-queue-contract.md) and [the re-pin notes](plans/client-repin-notes.md).
-- **Decided:** WittyMediaPlayer's `wmp-media` is the one engine on every platform later: see [Decision: one engine](#decision-one-engine-wittymediaplayer-2026-12-18).
+- **Done:** WittyMediaPlayer's `wmp-media` is the one engine: see [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18). It is on every platform: "What plays where" there says what CI plays.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 
 ## What's built
@@ -949,13 +963,13 @@ Checked on 2026-12-15, against `witty-mock-server`, with a silent test pattern.
 | Android phone emulator | Sign-in by typing, Home upright and on its side, clear of the bars and the camera |
 | Android TV emulator | Sign-in, Home to its last row, a film, Back, leaving the app |
 | macOS | Signs in and gets Home. **Its window and video haven't been looked at** |
-| Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Video goes through libmpv: written, with its test, but **not yet run against a real libmpv or looked at on a screen**. CI's Linux jobs are the first to run it |
+| Windows, Linux, FreeBSD | CI builds them, or checks that they compile. Video goes through `wmp-media` with FFmpeg bundled; its tests play made-up clips from a file, by ranges and as HLS. **Not yet looked at on a screen** |
 | Pages | `witty-screens` lays out every page. Rows fetch their items when near. A module's own views and QR codes of addresses aren't drawn yet |
 | Moving between pages | A button or card that opens a route is looked up in WittyScreens' routes table (`router.rs`) and asked for with `render_screen`: the page's name in the path and what it's about in the body's `params` (`item`, `show`, `library`, `collection`, `person`, `album`, `artist`, `name`, `q`). A route's parameter the contract has no name for is logged as a warning and left out. Routes for screens the app draws itself, commands and addresses are logged and do nothing. Back (Escape, Backspace, the system's Back, the Apple TV remote's Menu) returns to the page before with its scroll and focus as left: eight pages stay in memory as their document and view; older ones are only a route and are asked for again when reached. While a page is on its way the old one stays; a page that fails shows the server's words with Retry and Back. Playing works from every page. Tested against the made-up server (an item page and a library page, from Home's cards and See all), and every page it makes is walked to its end and back by remote at TV, desktop and phone sizes. **Not tried on a real server or any device yet** |
 | Server API | v2, through `witty-client-api`. Only tried on the made-up server: the real one doesn't answer pages or playback yet |
 | Live events | `GET /api/v2/events` on a thread of its own, started at sign-in and stopped at sign-out. It blocks on the socket, with a read timeout of 46 s (the server sends a line every 30 s), and reconnects from the last event after a pause of 1 s doubling to 30 s. `resync`, `libraries`, `me` and `server` mark every kept page out of date: the one on screen is asked for again now, the others when they're shown, each keeping its scroll and focus as a page that is replaced does. `accounts` and `tasks` are logged at debug. A 401 goes to the sign-in screen. Tested against the made-up server, which pushes events, drops the stream and revokes the sign-in |
 | Staying signed in | Kept between starts and checked with `me`: see [Staying signed in](#staying-signed-in). Tested with a folder of its own. There's no Sign out button, as Home is the server's page and has no place for one: `Client::sign_out` is what a later screen will call. Android's folder and the other systems' folders are written from the docs of each, and **haven't been run** |
-| Player controls | Play and pause, steps back and on, a seek bar with time and time left, and a sheet for sound, subtitles and speed, kept per device: see [The player's controls, tracks and what's kept](#the-players-controls-tracks-and-whats-kept). Tested on the made-up server with a player that makes no sound. libmpv's own test (speed, volume, tracks) **has only been written, not run, as no libmpv was on the machine**. AVPlayer's and Android's track switching compile but **haven't been tried on a device**. Android's MediaPlayer lists and chooses sounds, and doesn't draw subtitle tracks. Chapters are read, and not shown yet. No volume control on the screen |
+| Player controls | Play and pause, steps back and on, a seek bar with time and time left, and a sheet for sound, subtitles and speed, kept per device: see [The player's controls, tracks and what's kept](#the-players-controls-tracks-and-whats-kept). Tested on the made-up server with a player that makes no sound. The engine's tests set speed, volume and tracks on a real clip and read its chapters. Subtitle words are drawn by the client. No volume control on the screen |
 | Two-factor sign-in | An account that wants a code answers the password with 401 `code_needed`. The app then shows a second step, "Enter the six digits from your authenticator app, or a recovery code", and sends the credentials again with `code`. 403 `code_wrong` says the code was wrong or had already been used, and the same step is shown empty to try again; Cancel goes back to the form with the address and name kept. The password stays in memory only until the sign-in completes or is left. The kept sign-in works afterwards, with no code. The client doesn't use `ProfileSwitch`, so there's nothing to do there. Tested against the made-up server (Robin, code `123456`, recovery code `made-up-recovery`, which works once). **Not tried on a real server** |
 | Customising a page | `getPagePersonal`, `savePagePersonal` and `resetPagePersonal`, with witty-screens' `Personal`. Opened by C on a keyboard, a long press of Menu or Options on a remote (tvOS: a long-press recogniser on Menu, which swallows the Back that its release would make; Android: the Menu key held), a page's own Customise action (a `command` with op `customise`, or `native:customise`), or, on phones, a "Customise" button on the page. The page has to say it's editable. In it every section can move up and down, hide or show, pin to the top (after the others pinned, and a pinned section never passes an unpinned one), and, where the section has cards, be Small, Medium or Large; the page's density is Compact, Comfortable or Spacious; Undo steps back through changes; Reset puts the page back for the scope; Done keeps it; Back leaves without keeping. Administrators choose "For me" or "For everyone", others aren't offered it (the server refuses it too). Nothing is sent until Done, and what's sent is what the server kept, changed (so the first tab, the view and the rest aren't lost) with only changed card sizes added. Saving or resetting asks for the page again, as the `me` or `server` event also does. A server that answers 501 gets "This server can't do that yet." in the screen, which stays usable. Drawn with the app's own pieces (`screens::customise`), the same everywhere; every button can be reached by keys, remote, touch or mouse and has a name for screen readers; focus follows a section that moves. Tested against the made-up server, which keeps each account's arrangement and everyone's, validates it with witty-screens, and applies it to Home. **The main menu's own arrangement isn't built. Not tried on a real server or any device, and the long press on Apple TV and Android remotes is not tried at all** |
 | The frame | The main menu and the regions around a page are drawn by WittyScreens' `Frame` from the server's `renderMenu` and the server's coloured name: see [The frame](#the-frame). Tested against the made-up server; the iPhone and Apple TV simulators were run against it. **Not tried on a real server, an Android device or a real Apple TV.** The server's own picture for the badge and a gradient's angle aren't drawn: asked of WittyScreens |
@@ -996,7 +1010,6 @@ The owner's coloured server name stays, on every screen that shows it.
 - **iOS and tvOS 27 close an app that doesn't use scenes**, and winit doesn't. `witty-shell/src/scenes.rs` does it.
 - **Each picture is its own GPU texture.** Vello's shared atlas took 64 MB at a time, and panics when full.
 - **Android skips our drawing over a video** unless a view is there, so an empty one covers it.
-- **Android's MediaPlayer is a first engine.** At the end of a film it can say it's back at the start. Media3 replaces it.
 - **NativeActivity handles on-screen keyboards badly.** Only key presses were tried. The system's own field is needed.
 - **winit doesn't say what Android's bars and camera cover.** `witty-shell/src/activity.rs` asks the system.
 - **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.
@@ -1093,12 +1106,12 @@ To look at the pages the tests draw:
 $env:WITTY_SNAPSHOTS = "$env:TEMP"; cargo test -p witty-paint
 ```
 
-**Only on a Mac:** building or running for iPhone, iPad, Apple TV and macOS, and AVPlayer. Everything else can be done on
+**Only on a Mac:** building or running for iPhone, iPad, Apple TV and macOS. Everything else can be done on
 Windows, with Linux and FreeBSD in virtual machines.
 
 **Where builds go:** on the Mac, set `CARGO_TARGET_DIR` to a folder on the WittyDev disk. The packaging scripts follow it.
 
-**Next step:** look at libmpv's video on a Windows or Linux screen, then the parity list ([PARITY.md](PARITY.md)). On Windows, start with
+**Next step:** look at the engine's video on a Windows or Linux screen, then the parity list ([PARITY.md](PARITY.md)). On Windows, start with
 `cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
 

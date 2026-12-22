@@ -7,14 +7,14 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
-use witty_paint::Text;
-use witty_player::{Kind, Player, State, Status, Track};
+use witty_paint::{Pixels, Placement, Text, Video};
 use witty_scene::{
     Access, Action, Checked, Direction, Family, Fill, Insets, NodeId, Paint, Rgba, Role, Scene, TextMeasure, TextStyle,
 };
-use witty_shell::{App, Ask, Event, Key, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
@@ -115,9 +115,7 @@ impl Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         self.note(format!("open {url}"), State::Playing);
         let mut held = self.0.lock().unwrap();
@@ -125,8 +123,6 @@ impl Player for Silent {
         (held.audio, held.subtitles) = (10, None);
         Ok(())
     }
-
-    fn place(&mut self, _: f64, _: f64, _: f64, _: f64, _: f64) {}
 
     fn play(&mut self) {
         self.note("play".into(), State::Playing);
@@ -185,8 +181,17 @@ impl Player for Silent {
         self.note("stop".into(), State::Loading);
     }
 
-    fn frame(&mut self) -> Option<witty_player::Frame<'_>> {
-        Some(witty_player::Frame { width: 1, height: 1, pixels: &[0, 0, 0, 255], serial: 1 })
+    fn frame(&mut self) -> Option<Video<'_>> {
+        Some(Video {
+            width: 1,
+            height: 1,
+            pixels: Pixels::Rgba(&[0, 0, 0, 255]),
+            hdr: None,
+            full_range: false,
+            serial: 1,
+            placement: Placement::default(),
+            subtitles: &[],
+        })
     }
 
     fn status(&self) -> Status {

@@ -9,7 +9,8 @@ use wgpu::{
 };
 use witty_page::{Space, parse, still};
 use witty_paint::{
-    Gpu, Hdr, Marks, Pictures, Pixels, Pixmap, Planes, Primaries, Text, Transfer, Video, View, Views, render,
+    Fit, Gpu, Hdr, Marks, Overlay, Pictures, Pixels, Pixmap, Placement, Planes, Primaries, Text, Transfer, Video, View,
+    Views, render,
 };
 use witty_scene::{Paint, Rect, Scene, Theme as Colours};
 use witty_screens::scene::Theme;
@@ -138,6 +139,130 @@ fn the_gpu_draws_what_memory_draws() {
     assert!(apart < CLOSE, "they are {apart:.2} apart");
 }
 
+/// A frame sits in its place as it is asked: all of it with bars, one eye of a side by side picture, filled, zoomed.
+#[test]
+fn the_film_sits_as_it_is_asked() {
+    // Left half red, right half blue: a side by side picture of 200 by 100.
+    let (width, height) = (200usize, 100usize);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|at| if at % width < width / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })
+        .collect();
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    // A square place: a wide picture has bars above and below.
+    scene.push("video", Rect::new(0.0, 0.0, 400.0, 400.0), None, Paint::Video);
+    let mut text = Text::default();
+    let draw = |placement: Placement, text: &mut Text| {
+        let video = Video {
+            width: width as u32,
+            height: height as u32,
+            pixels: Pixels::Rgba(&pixels),
+            hdr: None,
+            full_range: false,
+            serial: 1,
+            placement,
+            subtitles: &[],
+        };
+        render(&scene, 1.0, Marks::default(), text, &Pictures::default(), Some(video), &Views::default())
+    };
+    let at = |memory: &Pixmap, x: usize, y: usize| {
+        let pixel = memory.data()[y * usize::from(memory.width()) + x];
+        (pixel.r, pixel.b, pixel.a)
+    };
+    // All of it: 400 by 200 in the middle, nothing above.
+    let whole = draw(Placement::default(), &mut text);
+    assert_eq!(at(&whole, 200, 50).2, 0);
+    assert_eq!(at(&whole, 50, 200), (255, 0, 255));
+    assert_eq!(at(&whole, 350, 200), (0, 255, 255));
+    // One eye, in the shape of the whole frame: red only, the same size.
+    let eye = Placement { source: [0.0, 0.0, 0.5, 1.0], shape: Some(2.0), ..Placement::default() };
+    let eye = draw(eye, &mut text);
+    assert_eq!(at(&eye, 350, 200), (255, 0, 255));
+    assert_eq!(at(&eye, 200, 50).2, 0);
+    // Filling the place: no bars.
+    let fill = draw(Placement { fit: Fit::Cover, ..Placement::default() }, &mut text);
+    assert_eq!(at(&fill, 200, 10).2, 255);
+    // Zoomed twice: the middle of the picture fills the width, cut to the place.
+    let zoom = draw(Placement { zoom: 2.0, ..Placement::default() }, &mut text);
+    assert_eq!(at(&zoom, 10, 200), (255, 0, 255));
+    assert_eq!(at(&zoom, 200, 5).2, 255);
+    // Beside the place, nothing: the picture is cut to it.
+    let wider = 400 + 20;
+    assert_eq!(at(&zoom, wider, 200).2, 0);
+}
+
+/// Was: nothing before: subtitles that are pictures were burned in by the server. They sit on the frame where they say,
+/// and move with it as it is placed.
+#[test]
+fn a_picture_subtitle_sits_on_the_frame() {
+    let (width, height) = (200usize, 100usize);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|at| if at % width < width / 2 { [255, 0, 0, 255] } else { [0, 0, 255, 255] })
+        .collect();
+    let green = [0, 255, 0, 255].repeat(8);
+    let subtitle = Overlay { width: 4, height: 2, rgba: green.into(), rect: [0.25, 0.5, 0.5, 0.25], key: 7 };
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    scene.push("video", Rect::new(0.0, 0.0, 400.0, 400.0), None, Paint::Video);
+    let mut text = Text::default();
+    let draw = |placement: Placement, text: &mut Text| {
+        let subtitles = [subtitle.clone()];
+        let video = Video {
+            width: width as u32,
+            height: height as u32,
+            pixels: Pixels::Rgba(&pixels),
+            hdr: None,
+            full_range: false,
+            serial: 1,
+            placement,
+            subtitles: &subtitles,
+        };
+        render(&scene, 1.0, Marks::default(), text, &Pictures::default(), Some(video), &Views::default())
+    };
+    let at = |memory: &Pixmap, x: usize, y: usize| {
+        let pixel = memory.data()[y * usize::from(memory.width()) + x];
+        (pixel.r, pixel.g, pixel.b)
+    };
+    // The whole frame is 400 by 200, from y 100: the subtitle is x 100 to 300, y 200 to 250.
+    let whole = draw(Placement::default(), &mut text);
+    assert_eq!(at(&whole, 200, 225), (0, 255, 0));
+    assert_eq!(at(&whole, 200, 275), (0, 0, 255));
+    assert_eq!(at(&whole, 50, 225), (255, 0, 0));
+    // One eye of the pair, twice as wide: the subtitle starts at x 200 and is cut where the picture ends.
+    let eye = draw(Placement { source: [0.0, 0.0, 0.5, 1.0], shape: Some(2.0), ..Placement::default() }, &mut text);
+    assert_eq!(at(&eye, 300, 225), (0, 255, 0));
+    assert_eq!(at(&eye, 150, 225), (255, 0, 0));
+}
+
+/// Was: "Both eyes, red and cyan" was refused. Without a GPU the eyes are mixed in memory, red from the left.
+#[test]
+fn red_and_cyan_mix_the_eyes() {
+    let (width, height) = (200usize, 100usize);
+    let pixels: Vec<u8> = (0..width * height)
+        .flat_map(|at| if at % width < width / 2 { [250, 20, 30, 255] } else { [40, 200, 210, 255] })
+        .collect();
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    scene.push("video", Rect::new(0.0, 0.0, 400.0, 400.0), None, Paint::Video);
+    let placement = Placement {
+        source: [0.0, 0.0, 0.5, 1.0],
+        shape: Some(2.0),
+        anaglyph: Some(witty_paint::Eyes::SideBySide),
+        ..Placement::default()
+    };
+    let video = Video {
+        width: width as u32,
+        height: height as u32,
+        pixels: Pixels::Rgba(&pixels),
+        hdr: None,
+        full_range: false,
+        serial: 1,
+        placement,
+        subtitles: &[],
+    };
+    let mut text = Text::default();
+    let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
+    let pixel = memory.data()[200 * usize::from(memory.width()) + 200];
+    assert_eq!((pixel.r, pixel.g, pixel.b), (250, 200, 210));
+}
+
 /// A frame from a film goes where the scene has its video, the same with the GPU as without, and again when it changes.
 #[test]
 fn the_film_is_drawn_where_the_scene_says() {
@@ -158,6 +283,8 @@ fn the_film_is_drawn_where_the_scene_says() {
         hdr: None,
         full_range: false,
         serial: 1,
+        placement: Placement::default(),
+        subtitles: &[],
     };
     let memory = render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
     let at = |x: usize, y: usize| memory.data()[y * usize::from(memory.width()) + x];
@@ -215,7 +342,16 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
         ("rgba pq", Pixels::Rgba(&rgba), pq, false),
     ];
     for (name, pixels, hdr, full_range) in cases {
-        let video = Video { width: width as u32, height: height as u32, pixels, hdr, full_range, serial: 1 };
+        let video = Video {
+            width: width as u32,
+            height: height as u32,
+            pixels,
+            hdr,
+            full_range,
+            serial: 1,
+            placement: Placement::default(),
+            subtitles: &[],
+        };
         let memory =
             render(&scene, 1.0, Marks::default(), &mut text, &Pictures::default(), Some(video), &Views::default());
         // Not a flat colour, or the comparison says nothing.
@@ -236,6 +372,71 @@ fn planes_and_hdr_look_the_same_on_the_gpu_and_in_memory() {
         // Out of just the film's pixels, not the whole window, and a code or two for the GPU's rounding.
         let apart = apart as f64 / (width * height * 4) as f64;
         assert!(apart < 1.5, "{name}: they are {apart:.2} apart");
+    }
+}
+
+/// Red and cyan are mixed by the GPU's shader, and in memory by the CPU: the same picture from either, for both ways a
+/// pair is stored and every way a frame's pixels are.
+#[test]
+fn red_and_cyan_look_the_same_on_the_gpu_and_in_memory() {
+    use witty_paint::Eyes;
+    let (width, height) = (64_usize, 48_usize);
+    let mut scene = Scene::new("Film", SIZE, &Colours::default());
+    let place = Rect::new(100.0, 100.0, width as f32, height as f32);
+    scene.push("video", place, None, Paint::Video);
+    let mut text = Text::default();
+    // Brightness that climbs across the whole frame and colour that changes down it, so no two parts are alike and the
+    // eyes differ whichever way they are stored.
+    let luma8: Vec<u8> = (0..width * height).map(|at| (40 + (at % width) * 2 + at / width) as u8).collect();
+    let chroma8: Vec<u8> = (0..width * height / 4)
+        .flat_map(|at| [(90 + (at / (width / 2)) * 3) as u8, (170 - at % (width / 2)) as u8])
+        .collect();
+    let ten =
+        |codes: &[u8]| -> Vec<u8> { codes.iter().flat_map(|&c| ((u16::from(c) * 4) << 6).to_le_bytes()).collect() };
+    let (luma10, chroma10) = (ten(&luma8), ten(&chroma8));
+    let nv12 = Planes { y: &luma8, y_stride: width, uv: &chroma8, uv_stride: width };
+    let p010 = Planes { y: &luma10, y_stride: width * 2, uv: &chroma10, uv_stride: width * 2 };
+    let rgba: Vec<u8> = (0..width * height)
+        .flat_map(|at| [(at % width * 4) as u8, (at / width * 5) as u8, (250 - at % width * 3) as u8, 255])
+        .collect();
+    let pq = Some(Hdr { transfer: Transfer::Pq, primaries: Primaries::Bt2020, peak_nits: None });
+    let frames =
+        [("rgba", Pixels::Rgba(&rgba), None), ("nv12", Pixels::Nv12(nv12), None), ("p010 pq", Pixels::P010(p010), pq)];
+    let pairs = [(Eyes::SideBySide, [0.0, 0.0, 0.5, 1.0]), (Eyes::OverUnder, [0.0, 0.0, 1.0, 0.5])];
+    for (name, pixels, hdr) in frames {
+        for (eyes, source) in pairs {
+            let video = |anaglyph| Video {
+                width: width as u32,
+                height: height as u32,
+                pixels,
+                hdr,
+                full_range: false,
+                serial: 1,
+                // The eye as large as it is stored, so each of its pixels is one on the screen.
+                placement: Placement { source, anaglyph, ..Placement::default() },
+                subtitles: &[],
+            };
+            let mut memory = |anaglyph| {
+                let (marks, none) = (Marks::default(), Pictures::default());
+                render(&scene, 1.0, marks, &mut text, &none, Some(video(anaglyph)), &Views::default())
+            };
+            let (left, mixed) = (memory(None), memory(Some(eyes)));
+            let apart = |one: &Pixmap, other: &Pixmap| {
+                let (one, other) = (one.data_as_u8_slice(), other.data_as_u8_slice());
+                let sum: u64 = one.iter().zip(other).map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
+                sum as f64 / (width * height * 4) as f64
+            };
+            assert!(apart(&left, &mixed) > 5.0, "{name}, {eyes:?}: the mixed picture is just the left eye");
+            let Some(gpu) = with_gpu(&scene, &mut text, &mut Pictures::default(), Some(video(Some(eyes))), &|_, _| {
+                Views::default()
+            }) else {
+                assert!(std::env::var_os("WITTY_NEEDS_GPU").is_none(), "no GPU here");
+                eprintln!("No GPU here, so there's nothing to compare");
+                return;
+            };
+            let apart = apart(&mixed, &gpu);
+            assert!(apart < 1.5, "{name}, {eyes:?}: they are {apart:.2} apart");
+        }
     }
 }
 

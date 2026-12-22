@@ -19,7 +19,7 @@ use witty_scene::{Fill, NodeId, Paint, Rect, Rgba, Scene, When};
 
 pub use gpu::{Gpu, Handles};
 pub use vello_cpu::Pixmap;
-pub use video::{Hdr, Pixels, Planes, Primaries, Transfer, Video};
+pub use video::{Eyes, Fit, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 pub use wgpu::TextureView;
 pub use witty_text::{Face, Text, Typefaces};
 
@@ -218,11 +218,44 @@ fn paint(
             Paint::None => {}
             Paint::Video => {
                 // Under the scene's controls, which come later. Without a picture, what's behind shows.
+                // Placed as it asks, and cut to its place.
                 if let Some(video) = &video {
                     let (w, h) = (video.width as f32, video.height as f32);
-                    let place = Affine::translate((f64::from(rect.x), f64::from(rect.y)))
-                        * Affine::scale_non_uniform(f64::from(rect.w / w), f64::from(rect.h / h));
-                    canvas.video(video, &rounded(rect, 0.0), place);
+                    let [part_x, part_y, part_w, part_h] = video.placement.source.map(|part| part.clamp(0.0, 1.0));
+                    let [x, y, out_w, out_h] =
+                        video.placement.place([rect.x, rect.y, rect.w, rect.h], video.width, video.height);
+                    let shown = Rect::new(x, y, out_w, out_h).intersect(&rect);
+                    if part_w > 0.0 && part_h > 0.0 && !shown.is_empty() {
+                        let place = Affine::translate((f64::from(x), f64::from(y)))
+                            * Affine::scale_non_uniform(
+                                f64::from(out_w / (w * part_w)),
+                                f64::from(out_h / (h * part_h)),
+                            )
+                            * Affine::translate((f64::from(-part_x * w), f64::from(-part_y * h)));
+                        let path = rounded(shown, 0.0);
+                        canvas.video(video, &path, place);
+                        // Picture subtitles sit on the whole frame, so they move with it: the same placing, then
+                        // where each says it goes in the frame.
+                        for overlay in video.subtitles.iter().filter(|overlay| overlay.is_whole()) {
+                            let [ox, oy, ow, oh] = overlay.rect;
+                            let at = place
+                                * Affine::translate((f64::from(ox * w), f64::from(oy * h)))
+                                * Affine::scale_non_uniform(
+                                    f64::from(ow * w / overlay.width as f32),
+                                    f64::from(oh * h / overlay.height as f32),
+                                );
+                            let rect = at.transform_rect_bbox(vello_cpu::kurbo::Rect::new(
+                                0.0,
+                                0.0,
+                                f64::from(overlay.width),
+                                f64::from(overlay.height),
+                            ));
+                            let inside = kurbo(shown).intersect(rect);
+                            if inside.area() > 0.0 {
+                                canvas.overlay(overlay, &inside.to_path(TOLERANCE), at);
+                            }
+                        }
+                    }
                 }
             }
             Paint::View { slot } => match views.get(slot) {

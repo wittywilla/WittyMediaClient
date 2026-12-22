@@ -112,7 +112,7 @@ fn only_a_change_of_quality_or_one_eye_means_asking_the_server_again() {
 }
 
 fn ctx<'a>(session: &'a Session, kept: &'a Kept, snapshot: &'a Snapshot, features: Features) -> Ctx<'a> {
-    Ctx { kept, item: "1", session, snapshot, features }
+    Ctx { kept, item: "1", session, snapshot, features, stats: None }
 }
 
 #[test]
@@ -178,7 +178,14 @@ fn the_menu_leaves_out_what_the_title_does_not_have() {
     let kept = Kept::default();
     let session = Session::open(&plain, &kept, "9", false);
     let snapshot = Snapshot::default();
-    let ctx = Ctx { kept: &kept, item: "9", session: &session, snapshot: &snapshot, features: Features::default() };
+    let ctx = Ctx {
+        kept: &kept,
+        item: "9",
+        session: &session,
+        snapshot: &snapshot,
+        features: Features::default(),
+        stats: None,
+    };
     let labels: Vec<_> = pages::lines(Page::Menu, &ctx).into_iter().map(|line| line.label).collect();
     assert!(!labels.iter().any(|label| label == "Scenes" || label == "3D"));
     assert!(labels.iter().any(|label| label == "Skipping"));

@@ -5,7 +5,7 @@
 use witty_shell::Key;
 
 use super::*;
-use crate::engine::{self, DiscKey, Engine, Features, Snapshot, Today};
+use crate::engine::{self, DiscKey, Features, Snapshot};
 use crate::screens::Look;
 use crate::video::pages::{self, Body, Ctx, Page as More, Pick as Chosen};
 use crate::video::quality::Move;
@@ -20,21 +20,28 @@ pub(super) struct Replay {
     corner: bool,
 }
 
-/// What the engine says now, as far as this client reads it.
-pub(super) fn snapshot_of(film: &Film) -> Snapshot {
+/// What the engine says now: the place as this client last read it, with what is loaded and how often it waited.
+pub(super) fn snapshot_of(film: &Film, player: Option<&dyn Engine>) -> Snapshot {
+    let engine = player.map(Engine::snapshot).unwrap_or_default();
     Snapshot {
         position: film.status.position,
         duration: film.status.duration.or(film.duration),
         state: film.status.state,
         speed: film.speed,
-        ..Snapshot::default()
+        ..engine
     }
 }
 
 /// The lines of the More tab's page.
-pub(super) fn more_rows(film: &Film, kept: &seen::Kept, features: Features) -> Vec<Row> {
-    let snapshot = snapshot_of(film);
-    let ctx = Ctx { kept, item: &film.item, session: &film.view, snapshot: &snapshot, features };
+pub(super) fn more_rows(film: &Film, kept: &seen::Kept, player: Option<&dyn Engine>) -> Vec<Row> {
+    let features = player.map(Engine::features).unwrap_or_default();
+    // Only the page that shows them asks the engine.
+    let (snapshot, stats) = if film.view.page == pages::Page::Info {
+        (snapshot_of(film, player), player.and_then(Engine::stats))
+    } else {
+        (snapshot_of(film, None), None)
+    };
+    let ctx = Ctx { kept, item: &film.item, session: &film.view, snapshot: &snapshot, features, stats: stats.as_ref() };
     pages::lines(film.view.page, &ctx)
         .into_iter()
         .map(|line| {
@@ -52,16 +59,23 @@ pub(super) fn more_rows(film: &Film, kept: &seen::Kept, features: Features) -> V
 impl Client {
     /// What the engine can do beyond playing.
     pub(super) fn engine_features(&mut self) -> Features {
-        self.player.as_mut().map(|player| Today(player.as_mut()).features()).unwrap_or_default()
+        self.player.as_ref().map(|player| player.features()).unwrap_or_default()
     }
 
     /// A line of the More tab was pressed.
     pub(super) fn choose_more(&mut self, at: usize, ask: &mut Ask) {
         let features = self.engine_features();
         let Some(film) = &mut self.film else { return };
-        let snapshot = snapshot_of(film);
+        let snapshot = snapshot_of(film, None);
         let picked = {
-            let ctx = Ctx { kept: &self.viewing, item: &film.item, session: &film.view, snapshot: &snapshot, features };
+            let ctx = Ctx {
+                kept: &self.viewing,
+                item: &film.item,
+                session: &film.view,
+                snapshot: &snapshot,
+                features,
+                stats: None,
+            };
             pages::lines(film.view.page, &ctx).into_iter().nth(at)
         };
         let Some(pages::Line { label, pick: Some(pick), .. }) = picked else { return };
@@ -156,7 +170,7 @@ impl Client {
         }
         let mine = self.viewing.of(&film.item);
         if let Some(sent) = film.view.picture_to_send(mine) {
-            let mut engine = Today(player.as_mut());
+            let engine = player.as_mut();
             engine.set_picture(engine::Picture { fit: sent.fit, zoom: sent.zoom, aspect: sent.aspect });
             engine.set_subtitle_look(sent.look);
             engine.set_three_d(sent.three_d);
@@ -232,7 +246,7 @@ impl Client {
             }
         }
         film.view_at = wait.map(|wait| now + wait);
-        let mut engine = Today(player.as_mut());
+        let engine = player.as_mut();
         if let Some(to) = looked.jump {
             engine.seek(to);
             film.status.position = to;
@@ -279,7 +293,7 @@ impl Client {
             _ => {
                 let Some(key) = screens::remote_key(name) else { return false };
                 if let Some(player) = &mut self.player {
-                    Today(player.as_mut()).disc_key(key);
+                    player.disc_key(key);
                 }
             }
         }
@@ -347,7 +361,7 @@ impl Client {
             }
             Command::VolumeUp | Command::VolumeDown => {
                 let Some(player) = &mut self.player else { return true };
-                let mut engine = Today(player.as_mut());
+                let engine = player.as_mut();
                 let step = if command == Command::VolumeUp { 0.1 } else { -0.1 };
                 let volume = (engine.volume() + step).clamp(0.0, 1.0);
                 engine.set_volume(volume);
@@ -358,7 +372,7 @@ impl Client {
                 film.hushed = !film.hushed;
                 let off = film.hushed;
                 if let Some(player) = &mut self.player {
-                    Today(player.as_mut()).mute(self.muted || off || film.view.muted);
+                    player.mute(self.muted || off || film.view.muted);
                 }
                 ask.announce(if off { "Sound off" } else { "Sound on" });
             }
@@ -440,7 +454,7 @@ impl Client {
 
     fn set_speed(&mut self, speed: f64, ask: &mut Ask) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
-        Today(player.as_mut()).set_speed(speed);
+        player.set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);
         ask.announce(screens::speed_words(speed));
         self.keep_habits();
@@ -463,7 +477,7 @@ impl Client {
             ask.announce(if kind == Kind::Audio { "No other sound" } else { "No subtitles" });
             return;
         }
-        let mut engine = Today(player.as_mut());
+        let engine = player.as_mut();
         match (next, kind) {
             (Some(choice), _) => {
                 engine.select(kind, choice.id);

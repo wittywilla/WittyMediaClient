@@ -3,17 +3,17 @@
 
 use std::time::Instant;
 
-use witty_player::Player;
 use witty_scene::{NodeId, Scene};
 use witty_shell::{Ask, Button, Event, Key, NamedKey, Viewport};
 
 use super::{Client, Screen};
 use crate::disc::{self, Deck, Found, Hands};
+use crate::engine::Engine;
 use crate::{screens, video};
 
 impl Client {
     /// What makes a player beside the main one, for the sounds of a disc: its menus' songs and clicks.
-    pub fn set_player_maker(&mut self, maker: impl Fn() -> Result<Box<dyn Player>, String> + 'static) {
+    pub fn set_player_maker(&mut self, maker: impl Fn() -> Result<Box<dyn Engine>, String> + 'static) {
         self.maker = Some(Box::new(maker));
     }
 

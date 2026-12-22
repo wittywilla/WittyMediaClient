@@ -8,17 +8,16 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use witty_client::Client;
+use witty_client::engine::{Engine, State, Status};
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
-use witty_player::{Player, State, Status};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Role, Scene};
-use witty_shell::{App, Ask, Event, Key, NamedKey, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, Key, NamedKey, Viewport, Waker};
 
 #[derive(Default)]
 struct Told {
     status: Status,
     done: Vec<String>,
-    place: Rect,
 }
 
 /// Plays nothing, and says it does. A test moves its clock.
@@ -46,17 +45,11 @@ impl Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         self.note(format!("open {url} at {start}"), State::Playing);
         self.0.lock().unwrap().status = Status { position: start, duration: Some(3600.0), state: State::Playing };
         Ok(())
-    }
-
-    fn place(&mut self, x: f64, y: f64, w: f64, h: f64, _: f64) {
-        self.0.lock().unwrap().place = Rect::new(x as f32, y as f32, w as f32, h as f32);
     }
 
     fn play(&mut self) {
@@ -119,6 +112,11 @@ fn view(size: (f32, f32)) -> Viewport {
 }
 
 impl Person {
+    /// Where the scene has the disc's picture.
+    fn picture(&self) -> Rect {
+        self.scene.nodes.iter().find(|node| node.paint == Paint::Video).expect("the disc's picture").rect
+    }
+
     /// Signed in, on Home, in a window of this size.
     fn at(size: (f32, f32)) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
@@ -694,7 +692,7 @@ fn a_disc_plays_on_in_the_corner_of_every_page_and_comes_back_as_it_was() {
     sam.until("the film", |sam| sam.shows("Pause"));
     sam.event(Event::Back);
     assert!(sam.shows("Playing in the corner") && sam.shows("Your libraries"));
-    let place = sam.player.0.lock().unwrap().place;
+    let place = sam.picture();
     assert!(place.w < 500.0 && place.x > 600.0, "{place:?}");
     assert!(sam.scene.nodes.iter().any(|node| node.paint == Paint::Video));
     sam.goes("/library/1");
@@ -819,7 +817,7 @@ fn a_discs_programs_draw_take_the_keys_and_pointer_and_hold_and_move_the_film() 
     sam.until("the programs", |sam| sam.shows("Disc's own programs"));
     sam.mock.disc_did(json!({"change": 3, "frame": true, "sounds": [4], "pause": true, "seek": 42.0}));
     sam.until("their picture", |sam| sam.pictures().iter().any(|url| url.ends_with("/bdj/frame?c=3")));
-    let place = sam.player.0.lock().unwrap().place;
+    let place = sam.picture();
     assert_eq!((place.x, place.y, place.w, place.h), (640.0, 360.0, 640.0, 360.0), "where they put the film");
     assert!(sam.player.told().iter().any(|done| done == "pause") && sam.player.told().iter().any(|d| d == "seek 42"));
     sam.until("a sound", |sam| sam.beside.told().iter().any(|done| done.ends_with("4.wav at 0")));
