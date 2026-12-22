@@ -159,13 +159,13 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let row = height - inset.bottom - u * 0.75 - u * 1.5;
     let film = !playing.music;
 
-    let mut middle_part = Vec::new();
     let steps = playing.steps;
+    let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
+    let (on_words, on_spoken) = (format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward));
+    let mut middle_part = Vec::new();
     if steps.is_some() {
         middle_part.push(Control::chip(PREVIOUS, Some(PREV), None, "Previous", u));
     }
-    let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
-    let (on_words, on_spoken) = (format!("+{}", playing.forward), format!("Forward {} seconds", playing.forward));
     middle_part.push(Control::chip(REWIND, None, Some(&back_words), &back_spoken, u));
     let (mark, word) = if playing.paused { (PLAY, "Play") } else { (PAUSE, "Pause") };
     let mut play = Control::icon(PLAY_PAUSE, mark, word, u);
