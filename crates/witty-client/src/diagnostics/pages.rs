@@ -77,7 +77,7 @@ fn home(cx: &Cx<'_>) -> Vec<Item> {
     let mut items = vec![Item::Text(
         format!(
             "WittyMediaClient {} on {} {}.",
-            env!("CARGO_PKG_VERSION"),
+            crate::built::SHOWN,
             std::env::consts::OS,
             std::env::consts::ARCH
         ),

@@ -242,8 +242,8 @@ fn sender() {
 /// `POST /api/v2/logs/client` (reportClientErrors): the status, and how long the server asked to wait when it said so.
 fn deliver(api: &Api, batch: &[Event]) -> Result<(u16, Option<Duration>), String> {
     let body = json!({
-        "app": concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")),
-        "version": env!("CARGO_PKG_VERSION"),
+        "app": crate::built::USER_AGENT,
+        "version": crate::built::VERSION,
         "device": crate::device::name(),
         "events": batch.iter().map(Event::json).collect::<Vec<_>>(),
     });

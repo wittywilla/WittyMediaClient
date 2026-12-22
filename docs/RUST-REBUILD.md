@@ -19,6 +19,7 @@ and Kotlin apps. For the owner, and for the sessions building the client, the se
 - [What each system provides](#what-each-system-provides)
 - [The platform code that's left](#the-platform-code-thats-left)
 - [Packaging, signing and stores](#packaging-signing-and-stores)
+- [Versions and channels](#versions-and-channels)
 - [Testing and CI](#testing-and-ci)
 - [How leading apps do it](#how-leading-apps-do-it)
 - [Changes to the UI, and why](#changes-to-the-ui-and-why)
@@ -835,6 +836,65 @@ them. What reviewers check is that system behaviour is kept: the back gesture, t
 with the GPL unless the copyright holder allows it. The owner has allowed it: `LICENSE` ends with an additional permission
 under GPL-3.0 section 7 to convey the app through app stores whose terms add restrictions, as long as the Corresponding
 Source stays available. It covers only our own code; FFmpeg keeps its LGPL terms (see the playback conditions above).
+
+## Versions and channels
+
+Five channels: nightly, testing, alpha, beta and stable. `crates/witty-client/src/version.rs` has every rule below, with
+their tests.
+
+| Channel | Version | Shown as | Is offered |
+|---|---|---|---|
+| Stable | `0.10.0` | `0.10.0` | Stable |
+| Beta | `0.10.0-beta`, `-beta.1` to `-beta.39` | The same | Beta, stable |
+| Alpha | `0.10.0-alpha`, `-alpha.1` to `-alpha.39` | The same | Alpha, beta, stable |
+| Testing | `2026.12.22-testing.1` | `Testing 2026.12.22.1 (in-progress build)` | Testing only |
+| Nightly | `2026.12.22-nightly.2` | `Nightly 2026.12.22.2 (in-progress build)` | Nightly only |
+
+A dated version is the UTC date and that channel's build of the day, 1 to 99, with no leading zeros (5 January is
+`2027.1.5-testing.1`). It is never a release, and is **never compared** with a numbered one, nor nightly with testing:
+moving between those is installing another app, not an update. It also carries the release line it works towards (`0.10`),
+which is separate and never shown as its version; diagnostics say "Working towards: 0.10".
+
+**Building one.** Cargo.toml's `version` stays as it is. Set `WITTY_VERSION` (and, when it isn't Cargo's major.minor,
+`WITTY_RELEASE_LINE`) when building; unset or empty means Cargo's version. A value that isn't a version fails the build.
+
+```sh
+WITTY_VERSION=2026.12.22-testing.1 packaging/android/build.sh
+```
+
+`build.rs` gives the app its version, and writes the numbers below to `witty-version.env` beside what it built
+(`target/<triple>/<profile>/`). The packaging scripts read that file, so a package can't disagree with its app. Requests
+(the user agent) and error reports send the version itself; About, Settings and diagnostics show the words.
+
+**The stores' numbers.** *d* is the days since 1 January 2026 (22 December 2026 is 355), *n* the build of the day, and *s*
+the stage: an alpha's number (0 without one), 40 plus a beta's, or 99 for stable.
+
+| | Dated build | Release `M.m.p` |
+|---|---|---|
+| Android `versionCode` | *d* × 100 + *n* | (*M* × 10000 + *m* × 100 + *p*) × 100 + *s* |
+| Apple `CFBundleShortVersionString` | `year.month.day` | `M.m.p` |
+| Apple `CFBundleVersion` | (*d* ÷ 100 + 1)`.`(*d* mod 100)`.`*n* | ((*M* + 1) × 100 + *m*)`.`*p*`.`*s* |
+| Windows MSI `ProductVersion` | (year − 2000)`.`month`.`(day × 100 + *n*) | `M.m.`(*p* × 100 + *s*) |
+
+| Version | `versionCode` | Apple short, build | MSI |
+|---|---|---|---|
+| `2026.12.22-testing.1` | 35501 | `2026.12.22`, `4.55.1` | `26.12.2201` |
+| `2027.1.5-nightly.2` | 36902 | `2027.1.5`, `4.69.2` | `27.1.502` |
+| `0.10.0-alpha` | 100000 | `0.10.0`, `110.0.0` | `0.10.0` |
+| `1.2.3` | 1020399 | `1.2.3`, `202.3.99` | `1.2.399` |
+
+- **Within one package the numbers only rise.** Releases and dated builds don't share a scale, so **each channel that is
+  installed over itself needs its own package** (application ID, bundle ID, MSI upgrade code): a dated build installed
+  over the release's package, or the other way round, would be refused as older or never be replaced.
+- **Limits.** Dated builds last until the end of 2255 (the MSI's major number stops at 255); Android's and Apple's numbers
+  have room beyond it. Releases go to `98.99.99`. At most 99 builds a day in each channel.
+- **The app today** uses `versionCode` (*M* × 10000 + *m* × 100 + *p*) × 100, so these releases carry on from it.
+
+**Not built:** an updater. Nothing in the app fetches a list of versions (the server's "check for updates" setting is about
+the server): there is only the decision, `version::offer`, from what is installed, the channel followed and the versions on
+offer. Also not built: the channels' separate package IDs, names and icons; anything that picks a day's build number; and
+the Windows, macOS and Linux packages, so nothing reads `MSI_PRODUCT_VERSION` yet. Apple shows its short version, a date
+with no "in-progress" words, in the system's own lists.
 
 ## Testing and CI
 

@@ -120,7 +120,7 @@ impl Api {
                 // A redirect could take the sign-in somewhere else.
                 .max_redirects(0)
                 .http_status_as_error(false)
-                .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
+                .user_agent(crate::built::USER_AGENT)
         };
         let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
         let stream = config().timeout_per_read(Some(SILENCE)).build().into();

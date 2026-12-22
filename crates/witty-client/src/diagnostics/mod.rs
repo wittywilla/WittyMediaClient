@@ -137,11 +137,16 @@ pub enum Do {
 
 /// The facts about this app and device that go at the top of every report.
 pub fn facts() -> Vec<String> {
-    vec![
-        format!("App: WittyMediaClient {}", env!("CARGO_PKG_VERSION")),
+    let mut facts = vec![
+        format!("App: WittyMediaClient {}", crate::built::SHOWN),
         format!("System: {} {}", std::env::consts::OS, std::env::consts::ARCH),
         format!("Device: {}", crate::device::name()),
-    ]
+    ];
+    // An in-progress build's version doesn't say which release it is on the way to.
+    if crate::built::SHOWN != crate::built::VERSION {
+        facts.insert(1, format!("Working towards: {}", crate::built::RELEASE_LINE));
+    }
+    facts
 }
 
 /// The words someone gives to a person who is helping: the facts, and the last lines of the log, secrets out.
