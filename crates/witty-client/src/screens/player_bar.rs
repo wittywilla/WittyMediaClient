@@ -25,6 +25,8 @@ const DEVICES: &str = "M2 5h14v2H4v8h8v2H2zM15 9h7v11h-7zM17 11v7h3v-7z";
 const MINI_ICON: &str = "M3 5h18v14H3zM5 7v10h14V7zM12 12h6v4h-6z";
 const LIST: &str = "M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM16 14v7l5-3.5z";
 
+const NEXT_EPISODE: &str = "player/next-episode";
+
 /// The unit (the web's rem) this layout takes, where it fits: phones and small windows have their own.
 fn unit(viewport: &Viewport, size: f32) -> Option<f32> {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
@@ -215,6 +217,10 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
         top.push(Control::chip(video::PLAY_ON, Some(DEVICES), Some("Play on…"), "Play on another device", u));
     }
     top.push(Control::chip(MINI, Some(MINI_ICON), Some("Mini"), "Mini: keep playing in the corner", u));
+    // The queue has one after this: the last on the top line, and a key of its own beside the transport's Next.
+    if !playing.music && playing.steps.is_some_and(|steps| steps.next) {
+        top.push(Control::chip(NEXT_EPISODE, Some(SKIP_ON), Some("Next episode"), "Next episode", u));
+    }
     let top_start = right - row_width(&top, u * 0.5);
     back.draw(scene, theme, u, left, middle, "player/top");
     // Back returns through the frame, not through a key of the app's.
@@ -225,7 +231,13 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     for (at, mut control) in top.into_iter().enumerate() {
         control.order = 2 + at as u32;
         let wide = control.wide;
+        let key = control.key;
         control.draw(scene, theme, u, x, middle, "player/top");
+        if key == NEXT_EPISODE
+            && let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(NEXT_EPISODE))
+        {
+            node.action = Some(Action::App(NEXT));
+        }
         x += wide + u * 0.5;
     }
     let area = Rect::new(back_end + u * 0.5, middle - u * 1.3, (top_start - back_end - u).max(0.0), u * 2.6);
