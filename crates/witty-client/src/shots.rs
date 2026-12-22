@@ -72,7 +72,7 @@ fn all(
         tags: Vec::new(),
         found,
         asked: None,
-        lost: false,
+        reach: screens::Reach::Unknown,
     };
     let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
     let found = [card("Attic", "On this network", true)];
@@ -97,6 +97,9 @@ fn all(
         back: 10.0,
         forward: 30.0,
         sheet: None,
+        options: None,
+        heard: None,
+        read: None,
         title: "Film 1",
         subtitle: Some("1991"),
         music: false,

@@ -4,6 +4,7 @@
 //! app already does when one is pressed stays as it is: the sheet is opened as before, and only its drawing changes.
 
 use super::*;
+use crate::tracks::{COMMENTARY, SDH};
 use crate::video::quality::Quality;
 
 /// The scrolling list of each, by name.
@@ -29,8 +30,10 @@ pub struct Tile {
     pub title: String,
     /// The speakers, or what else is said first of it.
     pub sub: Option<String>,
-    /// Forced, commentary, what kind of subtitles.
+    /// Forced, what the file calls it, what kind of subtitles.
     pub detail: Option<String>,
+    /// "SDH" and "Commentary", drawn as small marks.
+    pub marks: Vec<&'static str>,
     pub chosen: bool,
     pub works: bool,
 }
@@ -60,8 +63,9 @@ fn rung(code: &str) -> Option<(u32, u32)> {
     Some((height.parse().ok()?, kbps.parse().ok()?))
 }
 
-/// The menu's lines, from the rows of More's Quality page. `source_kbps` is the file's own data rate, when known.
-pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>) -> Vec<QualityChoice> {
+/// The menu's lines, from the rows of More's Quality page. `source_kbps` is the file's own data rate, when known, and
+/// `ladder` the title's own sizes, whose data rates are said in place of the fixed ones.
+pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>, ladder: &[(u32, u32)]) -> Vec<QualityChoice> {
     let mut list = Vec::new();
     for (at, row) in rows.iter().enumerate() {
         let Some(key) = choose_name(at) else { break };
@@ -69,7 +73,10 @@ pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>) -> Vec<QualityCho
         else {
             continue;
         };
-        let (label, note) = match quality.code().and_then(rung) {
+        let own = quality.code().and_then(rung).map(|(height, fixed)| {
+            (height, ladder.iter().find(|one| one.0 == height).map_or(fixed, |one| one.1))
+        });
+        let (label, note) = match own {
             Some((height, kbps)) => (format!("{height}p"), format!("about {} · {}", rate_words(kbps), hour_words(kbps))),
             None if *quality == Quality::Auto => ("Auto".into(), "Adjusts to your connection and settings".into()),
             None => (
@@ -106,12 +113,17 @@ pub fn tiles(rows: &[Row]) -> Vec<Tile> {
         .filter(|(_, row)| row.look == Look::Radio)
         .filter_map(|(at, row)| {
             let key = choose_name(at)?;
-            let mut parts = row.label.split(" · ");
+            let mut marks = Vec::new();
+            let mut parts = row.label.split(" · ").filter(|part| {
+                let mark = [SDH, COMMENTARY].into_iter().find(|word| part.eq_ignore_ascii_case(word));
+                marks.extend(mark);
+                mark.is_none()
+            });
             let title = parts.next().unwrap_or_default().to_owned();
             let sub = parts.next().map(str::to_owned);
             let rest = parts.collect::<Vec<_>>().join(" · ");
             let detail = (!rest.is_empty()).then_some(rest).or_else(|| row.detail.clone());
-            Some(Tile { key, title, sub, detail, chosen: row.chosen, works: row.works })
+            Some(Tile { key, title, sub, detail, marks, chosen: row.chosen, works: row.works })
         })
         .collect()
 }
@@ -320,13 +332,17 @@ pub fn tile_picker(
         let node = scene.push(key, rect, scroller, paint);
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = one.works.then_some(Action::App(key));
-        let said: Vec<&str> =
-            [Some(one.title.as_str()), one.sub.as_deref(), one.detail.as_deref()].into_iter().flatten().collect();
+        let said: Vec<&str> = [Some(one.title.as_str()), one.sub.as_deref(), one.detail.as_deref()]
+            .into_iter()
+            .flatten()
+            .chain(one.marks.iter().copied())
+            .collect();
         let access = Access::new(Role::Radio, said.join(", ")).checked(one.chosen).disabled(!one.works);
         node.access = Some(access.inside(group).at(at + 1, list_of.len()));
         // The words stand together in the middle of the tile.
         let (edge, wide) = (rect.x + size * 0.5, rect.w - size);
-        let under = [&one.sub, &one.detail].into_iter().flatten().count() as f32;
+        let marked = if one.marks.is_empty() { 0.0 } else { 1.3 };
+        let under = [&one.sub, &one.detail].into_iter().flatten().count() as f32 + marked;
         let mut y = rect.y + ((rect.h - size * 2.8 - under * size * 1.3) / 2.0).max(size * 0.3);
         let style = TextStyle::new(size * 1.2, color).bold().centered().lines(2);
         words(scene, &format!("{key}/label"), Rect::new(edge, y, wide, size * 2.8), scroller, &one.title, style);
@@ -336,6 +352,20 @@ pub fn tile_picker(
             let style = TextStyle::new(size * 0.85, color).centered();
             words(scene, &format!("{key}/{part}"), Rect::new(edge, y, wide, size * 1.3), scroller, text, style);
             y += size * 1.3;
+        }
+        // The marks stand side by side under the words, each in its own outline.
+        let widths: Vec<f32> = one.marks.iter().map(|word| size * (1.2 + word.len() as f32 * 0.45)).collect();
+        let space = size * 0.3;
+        let all = widths.iter().sum::<f32>() + space * widths.len().saturating_sub(1) as f32;
+        let mut x = rect.x + (rect.w - all) / 2.0;
+        for (word, mark_w) in one.marks.iter().zip(widths) {
+            let around = Rect::new(x, y + size * 0.2, mark_w, size * 1.3);
+            let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.3, border: Some((1.0, color)) };
+            scene.push(&format!("{key}/{word}"), around, scroller, paint);
+            let inside = Rect::new(x, around.y + size * 0.15, mark_w, size);
+            let style = TextStyle::new(size * 0.7, color).bold().centered();
+            words(scene, &format!("{key}/{word}/word"), inside, scroller, word, style);
+            x += mark_w + space;
         }
         if one.chosen {
             let inside = Rect::new(rect.right() - size * 1.8, rect.y + size * 0.4, size * 1.4, size * 1.4);
@@ -381,7 +411,8 @@ mod tests {
         let made = tiles(&[row]);
         assert_eq!(made[0].title, "English");
         assert_eq!(made[0].sub.as_deref(), Some("5.1"));
-        assert_eq!(made[0].detail.as_deref(), Some("Commentary"));
+        assert_eq!(made[0].detail, None);
+        assert_eq!(made[0].marks, ["Commentary"]);
     }
 
     #[test]

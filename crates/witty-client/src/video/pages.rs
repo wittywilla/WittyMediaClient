@@ -247,7 +247,10 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
         Page::Menu => menu(ctx, &mut out),
         Page::Quality => {
             out.push(scope_line(ctx));
-            out.extend(Quality::ALL.iter().map(|quality| {
+            // The title's own sizes, and the chosen one whether it is among them or not.
+            let ladder = &ctx.session.served.ladder;
+            let listed = Quality::ALL.iter().filter(|one| one.offered(ladder) || **one == mine.quality);
+            out.extend(listed.map(|quality| {
                 Line::radio(quality.words(), mine.quality == *quality, Pick::Change(Change::Quality(*quality)))
             }));
             if ctx.session.guard.asking() != mine.quality {

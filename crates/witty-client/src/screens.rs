@@ -901,6 +901,11 @@ pub struct Playing<'a> {
     pub back: f64,
     pub forward: f64,
     pub sheet: Option<Sheet<'a>>,
+    /// The phone's Options sheet is open, and how far its list is scrolled.
+    pub options: Option<Option<f32>>,
+    /// The sound and the subtitles chosen now, for the Options sheet. `None`: not known.
+    pub heard: Option<String>,
+    pub read: Option<String>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Sound alone: the title is drawn in the middle, where a film has its picture.
@@ -1053,9 +1058,9 @@ fn menu(
     match sheet.tab {
         // The quality page is known by its sizes.
         Tab::More => {
-            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps);
+            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps, &playing.view.ladder);
             let Some(chip) = player_bar::quality_chip(viewport, playing) else { return false };
-            if list.iter().filter(|choice| !choice.more).count() < 3 {
+            if list.iter().filter(|choice| !choice.more).count() < 2 {
                 return false;
             }
             player_menus::quality_menu(scene, viewport, theme, size, chip, &list);
@@ -1099,6 +1104,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         settings(&mut scene, viewport, theme, size, sheet);
         return scene;
     }
+    // A film on a phone or a small tablet has the simple bar and its Options sheet.
+    let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
+    if simple && let Some(scrolled) = playing.options {
+        let rows = player_sheet::rows(playing);
+        player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
+        return scene;
+    }
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
     if !playing.music {
@@ -1137,6 +1149,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // A video on a wide window has its own layout; music and narrow windows have what follows.
     if !playing.music && player_bar::fits(viewport) {
         player_bar::draw(&mut scene, viewport, theme, size, playing);
+        pad(&mut scene);
+        return scene;
+    }
+    if simple {
+        player_sheet::simple_bar(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }
@@ -3262,7 +3279,7 @@ pub enum Tag {
 impl Tag {
     pub fn words(self) -> &'static str {
         match self {
-            Self::InUse => "In use",
+            Self::InUse => "This server",
             Self::LastUsed => "Last used",
             Self::Private => "Private connection",
             Self::Stale => "Not reached lately",
@@ -3317,6 +3334,9 @@ pub enum Search {
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 
+/// What to do about a server on the list that doesn't answer.
+const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
+
 /// What to do when no server is found.
 const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
 
@@ -3368,7 +3388,14 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let mut used: Vec<Item<'_>> = Vec::new();
     if !page.saved.is_empty() {
         used.push(Item::Heading("Used before"));
-        for (at, card) in page.saved.iter().enumerate().take(MOST_SERVERS) {
+        if page.saved.iter().any(|card| card.reach == Reach::Offline) {
+            let height = text.measure(IS_OFFLINE, &note_style(size, theme), width).height;
+            used.push(Item::Note(IS_OFFLINE, Role::Text, height));
+        }
+        // The one signed in to comes first, and the others stay newest first. Each keeps its own place's key.
+        let mut listed: Vec<(usize, &Card)> = page.saved.iter().enumerate().take(MOST_SERVERS).collect();
+        listed.sort_by_key(|(_, card)| !card.tags.contains(&Tag::InUse));
+        for (at, card) in listed {
             used.push(Item::Card(saved_names()[at], card, Some(remove_names()[at])));
         }
     }
@@ -3389,7 +3416,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
             }
         }
     } else {
-        heard.push(Item::Heading("Found on your network"));
+        heard.push(Item::Heading("Found on this network"));
         for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
             heard.push(Item::Card(found_names()[at], card, None));
         }

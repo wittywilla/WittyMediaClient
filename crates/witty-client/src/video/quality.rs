@@ -51,6 +51,16 @@ impl Quality {
         }
     }
 
+    /// The most lines of a size; nothing for Auto and Original.
+    pub fn height(self) -> Option<u32> {
+        self.code()?.strip_prefix('h')?.split_once("-b")?.0.parse().ok()
+    }
+
+    /// Whether to offer it for a title with this ladder. All are offered when the server says none.
+    pub fn offered(self, ladder: &[(u32, u32)]) -> bool {
+        ladder.is_empty() || self.height().is_none_or(|lines| ladder.iter().any(|rung| rung.0 == lines))
+    }
+
     /// The next size down, or `None` at the bottom. Auto and Original go down from the top of the ladder.
     pub const fn lower(self) -> Option<Self> {
         match self {
