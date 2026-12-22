@@ -1,5 +1,8 @@
 //! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
 //! the song, the buttons, and one panel at a time for everything there is to choose.
+//!
+//! The record in its sleeve (screens/sleeve.rs) is not hooked in: there is no setting for art looks yet. With one, the
+//! hook in `cover` is, in place of its own picture: `sleeve::draw(scene, theme, rect, now.cover, label, &said, on)`.
 
 use std::cell::RefCell;
 
@@ -210,6 +213,154 @@ fn blend(from: Rgba, to: Rgba, part: f32) -> Rgba {
     Rgba([mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2]), mix(a[3], b[3])])
 }
 
+/// The shapes of the buttons, as filled outlines on a grid of 24.
+const PLAY_SHAPE: &str = "M7 4l13 8l-13 8z";
+const PAUSE_SHAPE: &str = "M6 4h4v16H6zM14 4h4v16h-4z";
+const PREVIOUS_SHAPE: &str = "M5 5h3v14H5zM20 5v14L9 12z";
+const NEXT_SHAPE: &str = "M16 5h3v14h-3zM4 5l11 7L4 19z";
+const SHUFFLE_SHAPE: &str = "M3 6h4l8 10h2v-3l5 4l-5 4v-3h-3L6 8H3zM3 16h3l2.5-3l1.5 2l-3 3H3zM12.5 9L15 6h2V3l5 4l-5 4V8h-1l-2 3z";
+const REPEAT_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2z";
+const REPEAT_ONE_SHAPE: &str = "M6 6h11V3l5 4l-5 4V8H8v4H6zM18 18H7v3l-5-4l5-4v3h9v-4h2zM11 9.5h2.5v5H12V11h-1z";
+const QUEUE_SHAPE: &str = "M3 5h14v2H3zM3 10h14v2H3zM3 15h9v2H3zM15 14l7 4l-7 4z";
+const LYRICS_SHAPE: &str = "M3 5h10v2H3zM3 10h10v2H3zM3 15h8v2H3zM17 5h5v3h-3v9a3 3 0 1 1-2-2.8z";
+const VOLUME_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 8.5l1.4-1.4a7 7 0 0 1 0 9.8L15 15.5a5 5 0 0 0 0-7z";
+const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
+const LOUDER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h2.5V8.5h2V11H22v2h-2.5v2.5h-2V13H15z";
+const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
+const STOP_SHAPE: &str = "M6 6h12v12H6z";
+
+/// A round button with a shape in it. The words it is given are what a screen reader says.
+fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
+    let Pill { off, key, spoken, rect, action, fill, color, focus, .. } = button;
+    let (fill, color) = if off { (fill.with_opacity(0.45), color.with_opacity(0.45)) } else { (fill, color) };
+    let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+    let node = scene.push(key, rect, None, paint);
+    node.focus = focus;
+    node.action = (!off).then_some(action);
+    node.access = Some(Access::new(Role::Button, spoken).disabled(off));
+    let side = rect.h * 0.5;
+    let inside = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0, side, side);
+    scene.push(&format!("{key}/icon"), inside, None, Paint::Icon { name: format!("outline:{shape}"), color });
+}
+
+/// The bar over the foot of a page for what plays here: the cover and the names, moving it in the middle, the rest at
+/// the right, and how far it is along its top. A narrow window has the buttons in a row of their own.
+pub(super) fn bar(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    bar: &Bar<'_>,
+    (paused, steps): (bool, Option<Steps>),
+    lift: f32,
+) -> Vec<NodeId> {
+    let size = base(viewport);
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let high = size * 8.2;
+    let rect = Rect::new(
+        inset.left + size,
+        height - inset.bottom - lift - high - size * 0.6,
+        width - inset.left - inset.right - size * 2.0,
+        high,
+    );
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    scene.push("bar", rect, None, paint).access = Some(Access::new(Role::Region, "Now playing"));
+    if let Some(done) = bar.done {
+        let track = Rect::new(rect.x + size, rect.y, (rect.w - size * 2.0).max(0.0), 3.0);
+        let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 1.5, border: None };
+        scene.push("bar/track", track, None, line(theme.border)).access = Some(
+            Access::new(Role::Progress, "Position").range(Range {
+                now: f64::from(done),
+                min: 0.0,
+                max: 1.0,
+                step: None,
+            }),
+        );
+        let played = Rect { w: track.w * done.clamp(0.0, 1.0), ..track };
+        if played.w > 1.0 {
+            scene.push("bar/done", played, None, line(theme.accent));
+        }
+    }
+
+    let one_row = rect.w > size * 38.0;
+    let pad = size * 0.8;
+    let (tall, big, gap) = (size * 2.6, size * 3.2, size * 0.4);
+    let mut right: Vec<(&'static str, &str, &str)> =
+        vec![(BAR_OPEN, OPEN_SHAPE, "Back to the player"), (BAR_STOP, STOP_SHAPE, "Stop")];
+    if bar.volume && one_row {
+        right.push((BAR_QUIETER, QUIETER_SHAPE, "Volume down"));
+        right.push((BAR_LOUDER, LOUDER_SHAPE, "Volume up"));
+    }
+    let right_w = right.len() as f32 * (tall + gap) - gap;
+    let right_x = rect.right() - pad - right_w;
+    let moving_w = if steps.is_some() { tall * 2.0 + big + gap * 2.0 } else { big };
+    let middle = rect.x + (rect.w - moving_w) / 2.0;
+    let moving_x = middle.min(right_x - moving_w - gap).max(rect.x + pad);
+    // The middle of the row the buttons stand in.
+    let level = if one_row { rect.y + rect.h / 2.0 } else { rect.bottom() - pad - big / 2.0 };
+
+    let side = if one_row { size * 5.0 } else { size * 3.2 };
+    let picture = Rect::new(rect.x + pad, if one_row { level - side / 2.0 } else { rect.y + pad }, side, side);
+    let paint = match bar.picture {
+        Some(url) => {
+            Paint::Image { url: url.to_owned(), fill: true, radius: size * 0.5, placeholder: theme.border }
+        }
+        None => Paint::Box { fill: Fill::Solid(theme.border), radius: size * 0.5, border: None },
+    };
+    scene.push("bar/picture", picture, None, paint);
+    let text_x = picture.right() + pad;
+    let text_end = if one_row { moving_x - pad } else { rect.right() - pad };
+    let text_w = (text_end - text_x).max(0.0);
+    let y = picture.y + (side - size * 2.7) / 2.0;
+    let spoken = match bar.subtitle {
+        Some(subtitle) => format!("{}, {subtitle}", bar.title),
+        None => bar.title.to_owned(),
+    };
+    let style = TextStyle::new(size, theme.text).bold();
+    let title = Paint::Text { text: bar.title.to_owned(), style };
+    scene.push("bar/title", Rect::new(text_x, y, text_w, size * 1.4), None, title).access =
+        Some(Access::new(Role::Text, spoken));
+    if let Some(subtitle) = bar.subtitle {
+        let style = TextStyle::new(size * 0.85, theme.text_secondary);
+        let sub = Paint::Text { text: subtitle.to_owned(), style };
+        scene.push("bar/sub", Rect::new(text_x, y + size * 1.5, text_w, size * 1.2), None, sub);
+    }
+
+    let mut ids = Vec::new();
+    let mut put = |scene: &mut Scene, key: &'static str, shape: &str, spoken: &str, x: f32, main: bool, off: bool| {
+        let high = if main { big } else { tall };
+        let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+        let button = Pill {
+            off,
+            key,
+            words: "",
+            spoken,
+            rect: Rect::new(x, level - high / 2.0, high, high),
+            action: Action::App(key),
+            fill,
+            color,
+            focus: Some(Focus { order: 100_000 + ids.len() as u32, group: Some("bar".to_owned()) }),
+        };
+        round(scene, button, shape);
+        ids.push(NodeId::of(key));
+    };
+    let mut x = moving_x;
+    if steps.is_some() {
+        put(scene, BAR_PREVIOUS, PREVIOUS_SHAPE, "Previous", x, false, false);
+        x += tall + gap;
+    }
+    let (shape, play) = if paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
+    put(scene, BAR_PLAY_PAUSE, shape, play, x, true, false);
+    x += big + gap;
+    if let Some(steps) = steps {
+        put(scene, BAR_NEXT, NEXT_SHAPE, "Next", x, false, !steps.next);
+    }
+    for (at, (key, shape, spoken)) in right.into_iter().enumerate() {
+        put(scene, key, shape, spoken, right_x + at as f32 * (tall + gap), false, false);
+    }
+    ids
+}
+
 fn words_wide(words: &str) -> f32 {
     words.chars().count() as f32 * 0.6 + 2.0
 }
@@ -259,7 +410,7 @@ pub fn scene(
         height - inset.top - inset.bottom - size * 2.0,
     );
     top(&mut scene, theme, size, free, now);
-    let foot = controls(&mut scene, viewport, theme, text, size, free, now);
+    let foot = controls(&mut scene, theme, text, size, free, now);
     let room = Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0));
     match &now.middle {
         Middle::Cover => cover(&mut scene, theme, size, room, now),
@@ -361,10 +512,19 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
         Some(Access::new(Role::Image, format!("Cover of {}", now.title)));
 }
 
+/// The buttons under the others that are a shape instead of words.
+fn chip_shape(name: &str) -> Option<&'static str> {
+    match name {
+        QUEUE => Some(QUEUE_SHAPE),
+        FACE_LYRICS => Some(LYRICS_SHAPE),
+        SOUND => Some(VOLUME_SHAPE),
+        _ => None,
+    }
+}
+
 /// The title, the bar and the buttons, along the foot. Says where they begin.
 fn controls(
     scene: &mut Scene,
-    viewport: &Viewport,
     theme: &Theme,
     text: &mut dyn TextMeasure,
     size: f32,
@@ -382,7 +542,10 @@ fn controls(
     let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
     let mut used = 0.0;
     for (at, chip) in now.chips.iter().enumerate() {
-        let wide = (text.measure(&chip.words, &style, widest).width + size * 1.8).min(widest);
+        let wide = match chip_shape(chip.name) {
+            Some(_) => tall,
+            None => (text.measure(&chip.words, &style, widest).width + size * 1.8).min(widest),
+        };
         if used > 0.0 && used + wide > widest {
             rows.push(Vec::new());
             used = 0.0;
@@ -411,7 +574,10 @@ fn controls(
                 color: if on { theme.on_accent } else { WHITE },
                 focus: Some(Focus { order: 40 + *at as u32, group: Some(format!("hear/chips/{line}")) }),
             };
-            pill(scene, small, button);
+            match chip_shape(chip.name) {
+                Some(shape) => round(scene, button, shape),
+                None => pill(scene, small, button),
+            }
             if let Some(access) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of(chip.name)) {
                 access.access = access.access.take().map(|access| access.selected(on));
             }
@@ -420,61 +586,62 @@ fn controls(
         y += tall + gap;
     }
 
-    // The buttons that move it.
-    let mut buttons: Vec<(&'static str, String, String, bool, bool)> = Vec::new();
-    let wide_window = viewport.size.0 > size * 40.0;
+    // The buttons that move it: a shape, or the seconds that it jumps.
+    let mut buttons: Vec<(&'static str, Result<&str, &str>, &str, bool, bool)> = Vec::new();
+    let play = if now.paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
     if let Some(on) = now.shuffle.filter(|_| !now.spoken) {
         let spoken = if on { "Shuffle is on" } else { "Shuffle is off" };
-        buttons.push((SHUFFLE, "Shuffle".into(), spoken.into(), on, false));
+        buttons.push((SHUFFLE, Ok(SHUFFLE_SHAPE), spoken, on, false));
     }
     if let Some(steps) = now.steps {
-        let words = if wide_window { "Previous" } else { "Prev" };
-        buttons.push((PREVIOUS, words.into(), "Previous".into(), false, false));
+        buttons.push((PREVIOUS, Ok(PREVIOUS_SHAPE), "Previous", false, false));
         if now.spoken {
-            buttons.push((REWIND, "−15".into(), "Back 15 seconds".into(), false, false));
+            buttons.push((REWIND, Err("−15"), "Back 15 seconds", false, false));
         }
-        let play = if now.paused { "Play" } else { "Pause" };
-        buttons.push((PLAY_PAUSE, play.into(), play.into(), true, false));
+        buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         if now.spoken {
-            buttons.push((FORWARD, "+30".into(), "Forward 30 seconds".into(), false, false));
+            buttons.push((FORWARD, Err("+30"), "Forward 30 seconds", false, false));
         }
-        buttons.push((NEXT, "Next".into(), "Next".into(), false, !steps.next));
+        buttons.push((NEXT, Ok(NEXT_SHAPE), "Next", false, !steps.next));
     } else {
         let (back, on) = if now.spoken { ("−15", "Back 15 seconds") } else { ("−10", "Back") };
-        buttons.push((REWIND, back.into(), on.into(), false, false));
-        let play = if now.paused { "Play" } else { "Pause" };
-        buttons.push((PLAY_PAUSE, play.into(), play.into(), true, false));
+        buttons.push((REWIND, Err(back), on, false, false));
+        buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         let on = if now.spoken { "Forward 30 seconds" } else { "Forward" };
-        buttons.push((FORWARD, "+30".into(), on.into(), false, false));
+        buttons.push((FORWARD, Err("+30"), on, false, false));
     }
     if let Some(repeat) = now.repeat.filter(|_| !now.spoken) {
-        let (words, spoken) = match repeat {
-            "all" => ("Repeat all", "Repeat: all"),
-            "one" => ("Repeat 1", "Repeat: this song"),
-            _ => ("Repeat", "Repeat: off"),
+        let (shape, spoken) = match repeat {
+            "all" => (REPEAT_SHAPE, "Repeat: all"),
+            "one" => (REPEAT_ONE_SHAPE, "Repeat: this song"),
+            _ => (REPEAT_SHAPE, "Repeat: off"),
         };
-        buttons.push((REPEAT, words.into(), spoken.into(), repeat != "off", false));
+        buttons.push((REPEAT, Ok(shape), spoken, repeat != "off", false));
     }
-    let needed: f32 = buttons.iter().map(|button| words_wide(&button.1)).sum::<f32>() + buttons.len() as f32 * 0.5;
-    let words = size.min(widest / needed);
-    let big = size * 3.2;
+    // Round, the one that plays the largest, and all of them smaller where the window is narrow.
+    let many = buttons.len() as f32;
+    let unit = size.min(widest / ((many - 1.0) * 3.2 + 4.4 + (many - 1.0) * 0.6));
+    let (small_one, big, apart) = (unit * 3.2, unit * 4.4, unit * 0.6);
     let row = chips_top - gap * 1.6 - big;
-    let mut x = left + (widest - (needed - 0.5) * words) / 2.0;
-    for (at, (key, shown, spoken, on, off)) in buttons.iter().enumerate() {
-        let wide = words_wide(shown) * words;
+    let mut x = left + (widest - (many - 1.0) * (small_one + apart) - big) / 2.0;
+    for (at, (key, shown, spoken, on, off)) in buttons.into_iter().enumerate() {
+        let wide = if key == PLAY_PAUSE { big } else { small_one };
         let button = Pill {
-            off: *off,
+            off,
             key,
-            words: shown,
+            words: shown.err().unwrap_or_default(),
             spoken,
-            rect: Rect::new(x, row, wide, big),
+            rect: Rect::new(x, row + (big - wide) / 2.0, wide, wide),
             action: Action::App(key),
-            fill: if *on { theme.accent } else { black(150) },
-            color: if *on { theme.on_accent } else { WHITE },
+            fill: if on { theme.accent } else { black(150) },
+            color: if on { theme.on_accent } else { WHITE },
             focus: Some(Focus { order: 20 + at as u32, group: Some("hear/buttons".into()) }),
         };
-        pill(scene, words, button);
-        x += wide + words * 0.5;
+        match shown {
+            Ok(shape) => round(scene, button, shape),
+            Err(_) => pill(scene, unit, button),
+        }
+        x += wide + apart;
     }
 
     // The bar, with how far it is and how long it all is.
