@@ -65,5 +65,6 @@ pub fn dressed(base: &Theme, page: &PageTheme, own: &Map<String, Value>, theme: 
         on_accent: rgba(tones.accent_text),
         danger: base.danger,
         focus: rgba(tones.highlight),
+        button: base.button,
     }
 }
