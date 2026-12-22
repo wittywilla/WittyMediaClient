@@ -221,6 +221,11 @@ pub trait App {
     /// phone or TV, where the system ends an app without asking.
     fn closing(&mut self, _geometry: &Geometry) {}
 
+    /// Whether a computer is used as a television: its screen is then laid out as one. A TV always is.
+    fn television(&self) -> bool {
+        false
+    }
+
     /// The window is there, and video can be put under it. Called again if the system makes a new one.
     fn attach(&mut self, _window: RawWindowHandle) {}
 }

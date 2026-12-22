@@ -25,6 +25,8 @@ pub struct Prefs {
     pub motion: Option<bool>,
     pub contrast: Option<bool>,
     pub bold: Option<bool>,
+    /// Whether a computer is laid out as a television.
+    pub tv: Option<bool>,
 }
 
 impl Prefs {
@@ -36,6 +38,7 @@ impl Prefs {
             motion: get("reduceMotion").and_then(Value::as_bool),
             contrast: get("highContrast").and_then(Value::as_bool),
             bold: get("boldText").and_then(Value::as_bool),
+            tv: get("tvMode").and_then(Value::as_bool),
         }
     }
 
@@ -47,6 +50,7 @@ impl Prefs {
             ("reduceMotion", self.motion.map_or(Value::Null, Value::from)),
             ("highContrast", self.contrast.map_or(Value::Null, Value::from)),
             ("boldText", self.bold.map_or(Value::Null, Value::from)),
+            ("tvMode", self.tv.map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {

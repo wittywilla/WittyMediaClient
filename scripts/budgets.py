@@ -89,7 +89,11 @@ def measure(folder, keys, log, server_log):
     server = subprocess.Popen([f"{folder}/witty-mock-server", "127.0.0.1:9899"], stdout=server_log, stderr=server_log)
     client = None
     try:
-        wait_for(server_log, "http://")
+        # The device has met the server before: a new one would first ask whether to trust it.
+        trusted = wait_for(server_log, r"trusted: (.+)\n")[1]
+        data = tempfile.mkdtemp(prefix="witty-budgets-")
+        with open(os.path.join(data, "trusted.json"), "w") as file:
+            file.write(trusted)
         client = subprocess.Popen(
             [f"{folder}/witty-client"],
             stdout=log,
@@ -101,7 +105,7 @@ def measure(folder, keys, log, server_log):
                 "WITTY_PASSWORD": "made-up-password",
                 "WITTY_MUTE": "1",
                 # A folder of its own, so a run never reads or keeps a real sign-in.
-                "WITTY_DATA": tempfile.mkdtemp(prefix="witty-budgets-"),
+                "WITTY_DATA": data,
                 "RUST_LOG": "warn,witty_shell=debug,witty_client=info",
             },
         )
