@@ -24,7 +24,7 @@ impl Client {
         if self.api.is_none() {
             return true;
         }
-        self.gallery_under = None;
+        (self.gallery_under, self.sharing) = (None, None);
         self.screen = Screen::Photo(Box::new(Photo::open(&item, scope)));
         self.ask_photo(&item, scope);
         true
@@ -199,7 +199,15 @@ impl Client {
     /// The keys of the viewer. Left and Right go to the neighbours, or pan when the picture is zoomed in.
     pub(super) fn photo_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         let size = self.viewport.as_ref().map_or((1.0, 1.0), |viewport| viewport.size);
+        let shared = self.sharing.is_some();
         let Screen::Photo(photo) = &mut self.screen else { return false };
+        // A panel is open: the keys are its own.
+        if shared || photo.options {
+            return matches!(
+                event,
+                Event::Left | Event::Right | Event::Up | Event::Down | Event::PlayPause | Event::Key { key: Key::Char(_), .. }
+            );
+        }
         let step = size.0.min(size.1) * photo::PAN_STEP;
         let now = Instant::now();
         match event {
@@ -347,10 +355,12 @@ impl Client {
                     ],
                 },
                 Line::row(if photo.slideshow.is_some() { "Stop the slideshow" } else { "Start the slideshow" }, "start"),
+                Line::row("Share a link", "share/photo"),
             ];
             let size = crate::readers::letters(viewport);
-            sheet::draw(&mut scene, viewport, before, text, &self.theme, size, "Slideshow", &lines);
+            sheet::draw(&mut scene, viewport, before, text, &self.theme, size, "Options", &lines);
         }
+        self.share_panel(&mut scene, viewport, before, text);
         if let Some((words, bad, _)) = &self.toast {
             screens::toast(&mut scene, viewport, &self.theme, words, *bad);
         }

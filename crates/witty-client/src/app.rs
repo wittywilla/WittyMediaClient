@@ -68,6 +68,7 @@ mod photos;
 mod readers;
 mod playing;
 mod searching;
+mod sharing;
 mod remote;
 mod system;
 pub mod television;
@@ -190,6 +191,8 @@ enum Done {
     Gallery(String, Box<gallery::Brought>),
     /// What was asked about a photo went well, or it didn't.
     PhotoSaid(String, Result<String, String>),
+    /// What the server said about share links.
+    Shared(sharing::Told),
     /// What a job for the book that is open brought.
     Reader(String, Box<crate::readers::Arrived>),
     /// A photo, and the two beside it.
@@ -639,6 +642,8 @@ pub struct Client {
     module_open: Option<crate::modview::Want>,
     /// The photo library a photo was opened from, to go back to.
     gallery_under: Option<Box<crate::gallery::Gallery>>,
+    /// The panel of share links, over a photo or a photo library.
+    sharing: Option<sharing::Sharing>,
     /// The photo whose video clip plays: the player goes back to it.
     photo_under: Option<Box<crate::photo::Photo>>,
     /// Where the pointer was when something was last asked about.
@@ -816,6 +821,7 @@ impl Client {
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
+            sharing: None,
             photo_under: None,
             pointing: (0.0, 0.0),
             slot_failed: HashSet::new(),
@@ -1779,6 +1785,9 @@ impl Client {
         }
         if matches!(self.screen, Screen::Reader(_)) {
             return self.reader_back();
+        }
+        if self.share_back() {
+            return true;
         }
         if matches!(self.screen, Screen::Gallery(_)) {
             return self.gallery_back();
@@ -3067,6 +3076,7 @@ impl Client {
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
             Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
+            Done::Shared(told) => self.share_said(told, ask),
             Done::Reader(item, arrived) => self.reader_arrived(&item, *arrived, ask),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
@@ -3872,7 +3882,7 @@ impl App for Client {
             Action::Back => drop(self.back()),
             // A control the page changes itself: the page took it before it got here.
             Action::Control { node, part } if node == crate::readers::NODE => {
-                _ = self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
+                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
             }
             Action::Control { .. } => {}
             Action::Frame(stop) => {

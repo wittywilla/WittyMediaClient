@@ -41,12 +41,14 @@ mod playing;
 mod queue;
 mod reading;
 mod search;
+mod sharing;
 mod remote;
 mod views;
 mod television;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use reading::{Closed, level};
+pub use sharing::{Share, What};
 pub use livetv::Set;
 pub use search::Kinds;
 

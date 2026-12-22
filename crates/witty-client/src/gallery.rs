@@ -160,6 +160,7 @@ pub fn scene(
     let mut buttons: Vec<(String, String, bool)> = vec![("Back".into(), "back".into(), false)];
     if let Some(chosen) = &gallery.chosen {
         buttons.push((format!("Add {} to an album", chosen.len()), "add-to".into(), false));
+        buttons.push(("Share a link".into(), "share-these".into(), false));
         if gallery.here().is_some_and(may) {
             buttons.push(("Take out of this album".into(), "take-out".into(), false));
         }
@@ -175,6 +176,9 @@ pub fn scene(
         }
         if gallery.tab == Tab::Albums && gallery.open.is_none() {
             buttons.push(("New album".into(), "album-new".into(), false));
+        }
+        if gallery.here().is_some() {
+            buttons.push(("Share a link".into(), "share-these".into(), false));
         }
         if gallery.here().is_some_and(may) {
             buttons.push(("Edit album".into(), "album-edit".into(), false));

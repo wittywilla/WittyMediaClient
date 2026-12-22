@@ -2,6 +2,7 @@
 //! its buttons do.
 
 use super::*;
+use crate::api::What;
 use crate::gallery::{self, Gallery, NAME, Panel, Tab};
 use crate::modview::{self, param, route as view_route};
 use crate::photo::{Photo, Scope};
@@ -45,6 +46,7 @@ impl Client {
 
     fn gallery_open(&mut self, library: &str, album: Option<i64>) {
         let Some(api) = self.api.clone() else { return };
+        self.sharing = None;
         self.screen = Screen::Gallery(Box::new(Gallery::open(library, album)));
         let id = library.to_owned();
         self.work.start(move || Done::Gallery(id.clone(), Box::new(Brought::Name(api.library_name(&id)))));
@@ -287,6 +289,23 @@ impl Client {
                     });
                 }
             }
+            "share-these" => {
+                let name = if gallery.title.is_empty() { "Photos".to_owned() } else { gallery.title.clone() };
+                let what = match (&gallery.chosen, &gallery.open) {
+                    (Some(chosen), _) if chosen.is_empty() => {
+                        ask.announce("Choose some photos first.");
+                        self.toast = Some(("Choose some photos first.".into(), true, Instant::now() + TOAST));
+                        return true;
+                    }
+                    (Some(chosen), _) => What::Chosen { photos: chosen.iter().copied().collect(), name },
+                    (None, Some(Filter::Album(album))) => {
+                        What::Album { library: gallery.library.clone(), album: *album, name }
+                    }
+                    _ => return true,
+                };
+                self.share_open(what);
+                return true;
+            }
             "album-new" => {
                 gallery.fill = gallery.panel == Some(Panel::AddTo);
                 let library_id = gallery.library.parse().unwrap_or_default();
@@ -349,6 +368,7 @@ impl Client {
         let own = |album: &Album| me.as_ref().is_some_and(|(id, admin)| may(album, id, *admin));
         let tile = |id: i64, side: i32| api.as_ref()?.tile_url(id, side);
         let mut scene = gallery::scene(gallery, viewport, before, text, &theme, &own, &tile);
+        self.share_panel(&mut scene, viewport, before, text);
         if let Some((words, bad, _)) = &toast {
             screens::toast(&mut scene, viewport, &theme, words, *bad);
         }
