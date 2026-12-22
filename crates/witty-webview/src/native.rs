@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::{Duration, Instant};
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+use std::time::Duration;
+use std::time::Instant;
 
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle};
 use wry::dpi::{LogicalPosition, LogicalSize};
@@ -69,16 +71,14 @@ impl Drop for Shown {
     }
 }
 
+/// A web view that was built, the window of its own it is in where it has one, and word that the person closed that.
+type Built = (Rc<WebView>, Option<Toplevel>, Option<Receiver<()>>);
+
 /// Builds the web view as a child of the app's window. A Wayland window can't hold a child window of another toolkit
 /// (a client doesn't place its own surfaces there), so the view gets a window of its own, made as large as the screen
 /// allows and shown while the app would show the view: the page it belongs to stays behind it. Closing that window is
 /// going back. X11, Windows and Apple systems hold the view in place, in the app's window.
-fn build_web(
-    builder: WebViewBuilder,
-    parent: &Parent,
-    title: &str,
-    wake: &Waker,
-) -> Result<(Rc<WebView>, Option<Toplevel>, Option<Receiver<()>>), String> {
+fn build_web(builder: WebViewBuilder, parent: &Parent, title: &str, wake: &Waker) -> Result<Built, String> {
     let failed = |error: wry::Error| format!("The system's web view can't open: {error}");
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     if matches!(parent.0, RawWindowHandle::Wayland(_)) {
