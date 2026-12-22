@@ -35,6 +35,9 @@ fi
 for f in "$SRC/scripts/setup-toolchain.sh" "$SRC/scripts/setup-toolchain-unix.sh"; do
   sed -i.bak 's|https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/|https://downloads.xiph.org/releases/opus/|' "$f"
 done
+# Windows: make's line for each installed header makes FFmpeg 9.1's install command longer than Windows takes, which
+# V=1 leaves out.
+sed -i.bak 's|-s install >>|-s V=1 install >>|' "$SRC/scripts/setup-toolchain.sh"
 if [ -n "${2:-}" ]; then
   WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
