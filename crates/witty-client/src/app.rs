@@ -61,6 +61,7 @@ mod connecting;
 pub mod covers;
 mod diagnosing;
 mod disc;
+mod games;
 mod keeping;
 mod arranging;
 mod listening;
@@ -291,6 +292,8 @@ enum Screen {
     Player,
     /// A disc, full screen. It is in `Client::disc`, which plays on in the corner when this is left.
     Disc,
+    /// A game the app plays itself. It is in `Client::game`.
+    Game,
     /// A channel, full screen. It is in `Client::live`, which may play on in the corner or in the guide.
     Live,
     /// Arranging the page that's under it.
@@ -724,6 +727,8 @@ pub struct Client {
     fullscreen: bool,
     /// The disc that plays, on its own screen or in the corner of a page.
     disc: Option<Box<crate::disc::Deck>>,
+    /// The game that is played on the app's own screen.
+    game: Option<Box<crate::games::play::Game>>,
     /// Live TV: the channel that is on, the lists and the reminders.
     live: crate::livetv::watch::Tv,
     /// The disc's sound was turned off from another device.
@@ -864,6 +869,7 @@ impl Client {
             bar_nodes: Vec::new(),
             fullscreen: false,
             disc: None,
+            game: None,
             live: crate::livetv::watch::Tv::new(),
             disc_hushed: false,
             disc_advancing: false,
@@ -1106,6 +1112,7 @@ impl Client {
     fn reset_session(&mut self) {
         self.events = None;
         self.end_disc(false);
+        self.end_game();
         self.live_stop();
         self.live = crate::livetv::watch::Tv::new();
         if let (Some(_), Some(player)) = (&self.film, &mut self.player) {
@@ -1792,6 +1799,10 @@ impl Client {
         }
         if matches!(self.screen, Screen::Disc) {
             self.disc_back();
+            return true;
+        }
+        if matches!(self.screen, Screen::Game) {
+            self.game_back();
             return true;
         }
         if matches!(self.screen, Screen::Live) {
@@ -3010,6 +3021,9 @@ impl App for Client {
     }
 
     fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
+        if matches!(self.screen, Screen::Game) {
+            return (&mut self.artwork.pictures, self.game.as_deref().and_then(Self::game_video));
+        }
         // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
@@ -3086,9 +3100,18 @@ impl App for Client {
 
     fn closing(&mut self, geometry: &witty_shell::Geometry) {
         self.end_disc(true);
+        self.end_game();
         self.live_closing();
         self.save();
         self.own.closing(geometry, self.folder.as_deref());
+    }
+
+    fn plays(&self) -> bool {
+        self.game_plays()
+    }
+
+    fn played(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {
+        self.game_hand(input, ask)
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
@@ -3105,7 +3128,7 @@ impl App for Client {
             return screens::search::next(scene, from, direction);
         }
         // These cover the page they were opened from: the order of their own stops says where focus goes.
-        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_) | Screen::Live) {
+        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_) | Screen::Live | Screen::Game) {
             return None;
         }
         if let Some(to) = self.live_next(scene, from, direction) {
@@ -3577,6 +3600,7 @@ impl App for Client {
                 }
                 scene
             }
+            Screen::Game => self.game_scene(viewport, before, text),
             Screen::Live => self.live_scene(viewport, before),
             Screen::Disc => {
                 let mut scene = self.disc_scene(viewport, before);
@@ -3778,6 +3802,7 @@ impl App for Client {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
             Action::App(name) if self.disc_act(name, ask) => {}
+            Action::App(name) if self.game_act(name, ask) => {}
             Action::App(name) if self.live_act(name, ask) => {}
             Action::App(name)
                 if self.credits_pressed(name, ask)
@@ -3944,6 +3969,12 @@ impl App for Client {
         if !over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) || self.tv_event(&event, ask) {
             return true;
         }
+        if self.game_event(&event, ask) {
+            return true;
+        }
+        if self.tv_event(&event, ask) {
+            return true;
+        }
         if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
@@ -4055,6 +4086,7 @@ impl App for Client {
         match self.screen {
             Screen::Player
             | Screen::Disc
+            | Screen::Game
             | Screen::Live
             | Screen::Message(_)
             | Screen::Ask(_)
@@ -4152,6 +4184,7 @@ impl App for Client {
         }
         self.claim();
         self.disc_wake(ask);
+        self.game_wake(ask);
         self.keeping_wake(ask);
         self.modules_wake(ask);
         self.connect_wake(ask);
@@ -4231,6 +4264,7 @@ impl App for Client {
             .chain(self.clock_due)
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
+            .chain(self.game.as_ref().and_then(|game| game.alarm()))
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
             .chain(self.live_alarm())
