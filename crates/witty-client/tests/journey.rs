@@ -676,6 +676,7 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     // Somebody who leaves it to the server isn't asked again on this device either.
     let mut robin = Person::new();
     robin.server().newcomer(true);
+    robin.server().look("classic");
     robin.signs_in_as(NAME);
     robin.until("the looks", |scene| words(scene).contains(&"Choose a layout"));
     robin.press("Follow the server");
@@ -702,7 +703,7 @@ fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
     sam.press("Look and theme");
     sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
     sam.press("Forest, dark");
-    sam.until("the preview", |scene| words(scene).contains(&"Use this"));
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
     sam.press("Use this");
     sam.until("the theme", |scene| scene.background == Rgba([0x0c, 0x1a, 0x12, 0xff]));
     // Its own letters are the made-up server's serif ones, sent as WOFF2.
