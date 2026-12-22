@@ -56,6 +56,11 @@ impl Client {
             return true;
         }
         let Some(want) = modview::route(to) else { return false };
+        // A game is played on the server's own page where this device can't show the view.
+        if want.game && !self.can_show_views() {
+            self.open_web(to);
+            return true;
+        }
         self.open_module(want);
         true
     }
@@ -65,7 +70,11 @@ impl Client {
             return self.not_here();
         }
         let Some(context) = self.module_context() else { return };
-        let title = if want.book.is_some() { "Reading".to_owned() } else { want.view.clone() };
+        let title = match &want {
+            Want { book: Some(_), .. } => "Reading".to_owned(),
+            Want { game: true, .. } => "Game".to_owned(),
+            Want { view, .. } => view.clone(),
+        };
         self.screen =
             Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false, dialog: false }));
         self.module_open = Some(want.clone());
@@ -177,7 +186,7 @@ impl Client {
                     {
                         want.view = view;
                         want.params = params;
-                        want.book = None;
+                        (want.book, want.game) = (None, false);
                         self.open_module(want);
                     }
                 }
@@ -276,7 +285,12 @@ impl Client {
 
     /// The module the view on screen belongs to, for a view that opens another of its module.
     fn module_want(&self) -> Option<Want> {
-        self.module_open.clone()
+        let mut want = self.module_open.clone()?;
+        // A book's reader and a game's player are the server's to name: the module is the one that opened.
+        if want.module.is_empty() {
+            want.module = self.modules.module_of(modview::PAGE)?.to_owned();
+        }
+        Some(want)
     }
 
     pub(super) fn modules_alarm(&self) -> Option<Instant> {

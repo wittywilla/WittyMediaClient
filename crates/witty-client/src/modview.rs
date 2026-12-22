@@ -48,6 +48,8 @@ pub struct Want {
     pub params: Params,
     /// A book to open in the reader that reads its format: `module` and `view` come from the server.
     pub book: Option<String>,
+    /// A game to play, in the view of the module that plays games: `module` and `view` come from the server's list.
+    pub game: bool,
 }
 
 impl Want {
@@ -60,11 +62,28 @@ impl Want {
     fn named(module: &str, view: &str, params: Params) -> Option<Self> {
         let ok =
             |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
-        (ok(module) && ok(view)).then(|| Self { module: module.into(), view: view.into(), params, book: None })
+        (ok(module) && ok(view)).then(|| Self {
+            module: module.into(),
+            view: view.into(),
+            params,
+            book: None,
+            game: false,
+        })
     }
 
     pub fn book(item: &str) -> Self {
-        Self { module: String::new(), view: String::new(), params: Params::new(), book: Some(item.to_owned()) }
+        Self {
+            module: String::new(),
+            view: String::new(),
+            params: Params::new(),
+            book: Some(item.to_owned()),
+            game: false,
+        }
+    }
+
+    /// `params` has the game (`item`), and how to start it: `resume`, `slot`, `safe`, `emulator`, `join` or `invite`.
+    pub fn game(params: Params) -> Self {
+        Self { module: String::new(), view: String::new(), params, book: None, game: true }
     }
 
     pub fn id(&self) -> String {
@@ -72,15 +91,26 @@ impl Want {
     }
 }
 
+/// Where a game is played. `/game/7?resume=1` goes on from where the person left off.
+pub const GAME: &str = "/game/";
+
 /// The most a route may give a view, as JSON: the bridge's own limit.
 const MOST_PARAMS: usize = 16 * 1024;
 
 /// What a route that opens a view says: `/views/<module>/<name>`, with `?key=value` or `?params=<a JSON object>`, or
-/// `/read/<item>`. The web app has the same addresses, so a page of the server opens a view in both.
+/// `/read/<item>`, or `/game/<item>` with how to start the game. The web app has the same addresses, so a page of the server opens a view in both.
 pub fn route(to: &str) -> Option<Want> {
     let (path, query) = to.split_once('?').unwrap_or((to, ""));
     if let Some(item) = path.strip_prefix("/read/") {
         return (!item.is_empty() && !item.contains('/')).then(|| Want::book(&decode(item)));
+    }
+    if let Some(item) = path.strip_prefix(GAME) {
+        let mut params = Params::new();
+        for (key, value) in query.split('&').filter_map(|pair| pair.split_once('=')) {
+            params.insert(decode(key), param(&decode(value)));
+        }
+        params.insert("item".into(), param(&decode(item)));
+        return (!item.is_empty() && !item.contains('/')).then(|| Want::game(params));
     }
     let (module, view) = path.strip_prefix("/views/")?.split_once('/')?;
     let mut params = Params::new();
@@ -337,7 +367,7 @@ impl Views {
 
     /// Opens a view under a name. Asks the server which view it is and what it may load, on a thread of its own, and
     /// opens it when that comes; [`Views::pump`] says how it went. A name that is open is closed first.
-    pub fn open(&mut self, key: &str, want: Want, context: Context) {
+    pub fn open(&mut self, key: &str, mut want: Want, context: Context) {
         self.close(key);
         self.live.insert(
             key.to_owned(),
@@ -345,7 +375,7 @@ impl Views {
         );
         let (tell, waker, key) = (self.tell.clone(), self.waker.clone(), key.to_owned());
         let spawned = std::thread::Builder::new().name("witty-view-open".into()).spawn(move || {
-            let got = fetch(&context.api, &want);
+            let got = fetch(&context.api, &mut want);
             if tell.send(Fetched { key, context, want, got }).is_ok() {
                 waker.wake();
             }
@@ -372,6 +402,11 @@ impl Views {
             Live { id: String::new(), title: String::new(), keeps_playing: false, ready: true, leaving: false },
         );
         Ok(())
+    }
+
+    /// The module of the view that is open under a name, once the server has said which it is.
+    pub fn module_of(&self, key: &str) -> Option<&str> {
+        self.live.get(key)?.id.split_once('.').map(|(module, _)| module).filter(|module| !module.is_empty())
     }
 
     /// Whether a view is open or opening under this name.
@@ -625,7 +660,10 @@ pub fn platform() -> &'static str {
 }
 
 /// Asks which view it is, and for a book which view reads it.
-fn fetch(api: &Api, want: &Want) -> Result<(ViewInfo, Option<ReaderOpen>), String> {
+fn fetch(api: &Api, want: &mut Want) -> Result<(ViewInfo, Option<ReaderOpen>), String> {
+    if want.game {
+        (want.module, want.view) = api.player_of("game")?.ok_or("Nothing on this server plays games.")?;
+    }
     match &want.book {
         Some(item) => {
             let book = api.book_reader(item)?;
@@ -929,6 +967,10 @@ mod tests {
 
     #[test]
     fn a_book_opens_in_the_reader_the_server_names() {
+        let game = route("/game/7?resume=1&invite=a%2Db").unwrap();
+        assert!(game.game && game.module.is_empty());
+        assert_eq!(Value::Object(game.params), serde_json::json!({"item": 7, "resume": 1, "invite": "a-b"}));
+        assert_eq!((route("/game/"), route("/game/7/file")), (None, None));
         let want = route("/read/104").unwrap();
         assert_eq!(want.book.as_deref(), Some("104"));
         assert_eq!(route("/read/a%20b").unwrap().book.as_deref(), Some("a b"));
