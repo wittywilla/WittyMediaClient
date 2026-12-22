@@ -105,7 +105,7 @@ pub fn items(part: Option<&Part>, failed: Option<&str>, days: i32, asked: bool, 
 }
 
 /// A day as people say it. One that can't be read stays as the server has it.
-fn called(day: &str) -> String {
+pub(super) fn called(day: &str) -> String {
     day.parse::<jiff::civil::Date>().map_or_else(|_| day.to_owned(), |day| day.strftime("%A %-d %B %Y").to_string())
 }
 

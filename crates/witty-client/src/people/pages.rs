@@ -42,6 +42,16 @@ impl Room {
             Page::List => self.list(),
             Page::New => self.new_page(idle),
             Page::Devices => self.devices(idle),
+            Page::Report => {
+                let (report, failed) = match &self.report {
+                    Read::Waiting => (None, None),
+                    Read::Failed(words) => (None, Some(words.as_str())),
+                    Read::Here(report) => (Some(report), None),
+                };
+                let mut items: Vec<Item> = self.time.as_ref().into_iter().flat_map(today).map(quiet).collect();
+                items.extend(super::report::items(report, failed, self.report_clears, idle));
+                items
+            }
             Page::Over => self.over(),
             Page::Parent => self.parent(idle),
             Page::LeaveByPin => vec![
@@ -237,6 +247,9 @@ impl Room {
                     items.push(save(draft, idle, self.switches_changed()));
                 }
             }
+        }
+        if person.role != Role::Admin {
+            items.push(row("Report", "", Page::Report));
         }
         items.push(row("History", "", Page::History));
         let mut last = Vec::new();

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
+    AccountInput, ExtraTime, GetActivityQuery, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
     ScreenTime, SearchItemsQuery,
 };
 
@@ -11,7 +11,7 @@ use super::{Api, Failed, SignIn};
 use crate::people::history;
 use crate::people::limits::Named;
 use crate::people::mine::Mine;
-use crate::people::{Ask, Choices, Parent, Told, switches};
+use crate::people::{Ask, Choices, Parent, Told, report, switches};
 
 /// How long the server has to answer a call that the generated ones don't have yet.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -71,6 +71,12 @@ impl Api {
                 }
                 answer
             }
+            Ask::Activity(id) => {
+                let query = GetActivityQuery { days: Some(report::DAYS) };
+                self.attempt(async |client| client.get_activity(id, &query).await)
+                    .map(|activity| Told::Activity(Box::new(activity)))
+            }
+            Ask::ClearActivity(id) => self.attempt(async |client| client.clear_activity(id).await).map(|()| Told::Done),
             Ask::ScreenTime(id) => self
                 .attempt(async |client| client.get_screen_time(id).await)
                 .map(|time| Told::ScreenTime(Box::new(time))),
