@@ -19,6 +19,8 @@ pub(super) struct Opened {
     pub dialog: bool,
     /// A film of the server's page is playing: the bar over it makes way.
     pub video: bool,
+    /// Why it has to be opened elsewhere, in the place of the usual words.
+    pub said: Option<&'static str>,
 }
 
 impl Client {
@@ -48,7 +50,20 @@ impl Client {
 
     /// What can't be shown here is said, with where it can be opened.
     fn not_here(&mut self) {
-        self.screen = Screen::Message(modview::NOT_HERE.into());
+        // With a server to name, its address can be opened in the browser here or scanned with a phone.
+        let Some(url) = self.api.as_ref().map(|api| api.server().to_owned()) else {
+            self.screen = Screen::Message(modview::NOT_HERE.into());
+            return;
+        };
+        self.screen = Screen::Module(Box::new(Opened {
+            title: "Open this on another device".into(),
+            opening: false,
+            web: Some(url),
+            handoff: true,
+            dialog: false,
+            video: false,
+            said: Some(modview::NOT_HERE),
+        }));
     }
 
     /// A route that opens a module's view, or a page of the server in a web view.
@@ -77,7 +92,15 @@ impl Client {
             Want { view, .. } => view.clone(),
         };
         self.screen =
-            Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false, dialog: false, video: false }));
+            Screen::Module(Box::new(Opened {
+                title,
+                opening: true,
+                web: None,
+                handoff: false,
+                dialog: false,
+                video: false,
+                said: None,
+            }));
         self.module_open = Some(want.clone());
         self.modules.open(modview::PAGE, want, context);
     }
@@ -96,6 +119,7 @@ impl Client {
                 handoff: true,
                 dialog: false,
                 video: false,
+                said: None,
             };
             self.screen = Screen::Module(Box::new(opened));
             return;
@@ -106,7 +130,15 @@ impl Client {
         match self.modules.open_page(modview::PAGE, api.server(), path, &token, (r, g, b, 255), saved) {
             Ok(()) => {
                 let opened =
-                    Opened { title: String::new(), opening: false, web: Some(url), handoff: false, dialog: false, video: false };
+                    Opened {
+                        title: String::new(),
+                        opening: false,
+                        web: Some(url),
+                        handoff: false,
+                        dialog: false,
+                        video: false,
+                        said: None,
+                    };
                 self.screen = Screen::Module(Box::new(opened));
             }
             Err(words) => self.screen = Screen::Message(words),
@@ -317,7 +349,7 @@ impl Client {
         // A television shows the code alone, whatever it runs.
         let browser = opened.web.is_some() && modview::CAN_OPEN_BROWSER && !viewport.tv;
         if let Some(url) = opened.web.as_ref().filter(|_| opened.handoff) {
-            return modview::handoff(viewport, &self.theme, text, url, browser);
+            return modview::handoff(viewport, &self.theme, text, url, browser, opened.said);
         }
         if let Some(card) = modview::dialog_card(viewport).filter(|_| opened.dialog && self.entry_shown()) {
             let screen = std::mem::replace(&mut self.screen, Screen::Page);

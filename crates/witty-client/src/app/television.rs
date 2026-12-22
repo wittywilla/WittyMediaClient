@@ -228,6 +228,11 @@ impl Client {
             line("Change server", television::CHANGE),
             line("Manage servers", television::SERVERS),
         ];
+        // Where the server can be reached from away, that is stopped or taken up again from here.
+        if let Some(on) = self.away_on() {
+            let words = if on { "Stop connecting away from home" } else { "Connect again away from home" };
+            lines.push(line(words, television::AWAY));
+        }
         if self.tv_mode() {
             lines.push(line("Leave TV mode", television::LEAVE));
         }
@@ -437,6 +442,10 @@ impl Client {
         let Action::App(name) = action else { return false };
         match *name {
             television::CLOSE_LIST => self.close_over(),
+            television::AWAY => {
+                self.close_over();
+                self.away_toggle();
+            }
             television::CHANGE | television::SERVERS => {
                 self.close_over();
                 self.choose_server();

@@ -2205,8 +2205,9 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
+        let asked = logo_for(&url, light(self.theme.background));
         self.work.start(move || {
-            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -3447,6 +3448,9 @@ impl App for Client {
         let shown = self.page_theme.clone();
         let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
         if self.theme != before_theme {
+            if light(self.theme.background) != light(before_theme.background) {
+                self.artwork.forget_logos();
+            }
             self.modules_restyle();
         }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
@@ -4584,6 +4588,34 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
+}
+
+/// Whether a page of this colour is a light one.
+fn light(colour: witty_scene::Rgba) -> bool {
+    let [red, green, blue, _] = colour.0;
+    u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114 > 128_000
+}
+
+/// The address a logo is asked for at: the server's dark one on a light page, its white one otherwise.
+fn logo_for(url: &str, on_light: bool) -> String {
+    let logo = url.contains("/logos/") && url.split('?').next().is_some_and(|path| path.ends_with("/image"));
+    if !logo || !on_light || url.contains("variant=") {
+        return url.to_owned();
+    }
+    let join = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{join}variant=dark")
+}
+
+#[cfg(test)]
+mod logos {
+    #[test]
+    fn a_light_page_asks_for_the_dark_logo_and_other_pictures_are_left_alone() {
+        let logo = "/api/v2/logos/7/image";
+        assert_eq!(super::logo_for(logo, true), "/api/v2/logos/7/image?variant=dark");
+        assert_eq!(super::logo_for(logo, false), logo);
+        assert_eq!(super::logo_for("/api/v2/items/7/image", true), "/api/v2/items/7/image");
+        assert!(super::light(witty_scene::Rgba([245, 245, 245, 255])) && !super::light(witty_scene::Rgba([20, 20, 24, 255])));
+    }
 }
 
 #[cfg(test)]

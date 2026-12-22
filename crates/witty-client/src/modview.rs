@@ -766,14 +766,11 @@ pub fn dialog(
 pub const OPEN_BROWSER: &str = "view/browser";
 
 /// Whether this system has a browser to hand a page to. A phone or desktop does; a television shows a code instead.
-pub const CAN_OPEN_BROWSER: bool = cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"));
+pub const CAN_OPEN_BROWSER: bool = !cfg!(target_os = "tvos");
 
 /// Opens an address in the system's browser.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
-    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-    return open::that_detached(url).map_err(|error| format!("The browser couldn't be opened: {error}"));
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
-    Err(format!("This device has no browser to open {url} in."))
+    witty_shell::system::open_link(url).map_err(|error| format!("The browser couldn't be opened: {error}"))
 }
 
 /// The bar over a view, with Back and its name, and while it opens, a word in its place. A page of the server has
@@ -871,11 +868,20 @@ fn bar(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, within: Rec
 
 /// What a page of the server that can't be shown here says: where it is, as a code to scan with a phone, and where a
 /// browser is to be had, a button that opens it there.
-pub fn handoff(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, url: &str, browser: bool) -> Scene {
+pub fn handoff(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    url: &str,
+    browser: bool,
+    said: Option<&str>,
+) -> Scene {
     let mut scene = screen(viewport, theme, text, "Open this on another device", false, browser);
     let size = if viewport.tv { 26.0_f32 } else { 18.0 };
     let top = viewport.insets.top + BAR + size;
-    let words = if viewport.tv {
+    let words = if let Some(said) = said {
+        said
+    } else if viewport.tv {
         "This can't be shown on this screen. Scan the code with your phone to open it there."
     } else {
         "This can't be shown here. Open it in your browser, or scan the code with your phone."

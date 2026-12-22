@@ -22,6 +22,7 @@ pub const CLOSE_LIST: &str = "tv/close";
 pub const CHANGE: &str = "tv/change-server";
 pub const SERVERS: &str = "tv/manage-servers";
 pub const QUIT: &str = "tv/quit";
+pub const AWAY: &str = "tv/away";
 /// A line of a list, by its number.
 pub const PICK: &str = "tv/pick/";
 /// A key of the keyboard, by its number, and those that aren't letters.

@@ -45,6 +45,13 @@ impl Artwork {
         true
     }
 
+    /// Lets go of the logos, so that they are asked for again: the page turned light or dark.
+    pub fn forget_logos(&mut self) {
+        self.known.retain(|url, _| !url.contains("/logos/"));
+        let known = &self.known;
+        self.pictures.retain(|url| known.contains_key(url));
+    }
+
     /// Keeps a picture, and lets go of those seen longest ago if there are too many. One that couldn't be had never
     /// arrives and stays known, so it isn't asked for again on every frame.
     pub fn arrived(&mut self, url: String, picture: Arc<Pixmap>) {
