@@ -68,6 +68,8 @@ pub struct View<'a> {
     pub party: Option<usize>,
     /// What plays can go on on another device.
     pub elsewhere: bool,
+    /// It stands with the controls rather than at the top.
+    pub elsewhere_low: bool,
     /// The film's own remote, while it is up.
     pub pad: Option<crate::video::viewing::Pad>,
     /// It stopped by itself.

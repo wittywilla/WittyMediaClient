@@ -1281,7 +1281,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             pill(&mut scene, size, party);
         }
     }
-    if playing.view.elsewhere {
+    if playing.view.elsewhere && !playing.view.elsewhere_low {
         let wide = size * 6.0;
         if edge - gap - wide > free {
             edge -= gap + wide;
@@ -1427,6 +1427,21 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             });
             edge -= gap;
         }
+    }
+    let wide = size * 7.5;
+    if playing.view.elsewhere && playing.view.elsewhere_low && edge - wide > at {
+        edge -= wide;
+        buttons.push(Pill {
+            off: false,
+            key: video::PLAY_ON,
+            words: "Play on…",
+            spoken: "Play on another device",
+            rect: Rect::new(edge, skip_row, wide, tall),
+            action: Action::App(video::PLAY_ON),
+            fill: glass,
+            color: WHITE,
+            focus: focus(10, Some(if two_rows { "player/skip" } else { "player/row" })),
+        });
     }
     for button in buttons {
         pill(&mut scene, unit.min(size), button);

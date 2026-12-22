@@ -475,7 +475,7 @@ impl Client {
             letters: self.tv || viewport.tv,
             can_copy: outside.can_copy(),
             can_share: outside.can_share(),
-            elsewhere: shared && self.remote.offered(),
+            elsewhere: (shared || self.disc.is_some()) && self.remote.offered(),
             signed_in: self.api.is_some(),
             info: self.party.info.as_ref(),
             room: seat.map(|seat| &seat.room),
@@ -883,7 +883,7 @@ impl Client {
             }
             Arrived::Offered(Ok(offered), true) => self.open_remote(Some(crate::remote::pages::Handed::of(offered))),
             Arrived::Offered(Ok(offered), false) if offered.disc.is_some() => {
-                self.party_say("A disc can't be watched in a party.".into(), true, ask);
+                self.party_say("A disc can't be watched in a party. Play it here, or on another device from its page.".into(), true, ask);
             }
             Arrived::Offered(Ok(offered), false) => {
                 self.open_party();

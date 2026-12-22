@@ -323,9 +323,17 @@ fn outside(view: &View, info: &Info, cx: &Cx<'_>) -> Vec<Item> {
     let offered = view.offered.as_ref().map(|offered| (offered.name.as_str(), offered.music));
     match offered.or(cx.here) {
         _ if !info.can_start => out.push(quiet("This profile can't start a watch party right now.")),
-        None if cx.disc => out.push(quiet(
-            "A disc plays here, and a party can't follow one. To start a party, play a film, an episode or music.",
-        )),
+        None if cx.disc => {
+            out.push(quiet(
+                "A disc plays here, and a party can't follow one. To start a party, play a film, an episode or music.",
+            ));
+            // What does work: the disc itself can go on on another of this person's devices.
+            if cx.elsewhere {
+                out.push(Item::Chips(vec![
+                    chip("Play on…", Do::Elsewhere).spoken("Play the disc on another device"),
+                ]));
+            }
+        }
         None => out.push(quiet("To start one, play something first, then come back here.")),
         Some((name, music)) => {
             let kind = if music { "Start a listening party" } else { "Start a watch party" };

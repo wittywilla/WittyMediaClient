@@ -48,15 +48,7 @@ pub struct Announced {
     pub device_id: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Track {
-    pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lang: Option<String>,
-}
+pub use witty_client_api::types::RemoteTrack as Track;
 
 /// What a device is doing.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -154,18 +146,8 @@ impl Command {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
-pub struct Answer {
-    pub id: String,
-    pub ok: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
+pub use witty_client_api::types::RemoteAnswer as Answer;
 
-/// What came of a command that was sent.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Sent {
-    /// For a title that was taken over: whether the device it was on stopped.
-    pub source_stopped: Option<bool>,
-}
+/// What came of a command that was sent. For a title that was taken over, `source_stopped` says whether the device it
+/// was on stopped.
+pub use witty_client_api::types::RemoteCommandDone as Sent;
