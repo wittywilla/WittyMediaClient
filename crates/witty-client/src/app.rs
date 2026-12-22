@@ -3990,6 +3990,20 @@ impl App for Client {
                     full: self.fullscreen,
                     can_full: !viewport.tv,
                     no_queue: queue.is_none(),
+                    method: match film.view.served.method {
+                        _ if film.local.is_some() => None,
+                        video::Method::Direct => Some("Direct play"),
+                        video::Method::Remux => Some("Rewrapped"),
+                        video::Method::Transcode => Some("Transcoding"),
+                        video::Method::Other => None,
+                    },
+                    quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
+                    speed: film.speed,
+                    audio: !film.audio.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
+                    subtitles: !film.subtitles.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
+                    volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
@@ -4141,6 +4155,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.

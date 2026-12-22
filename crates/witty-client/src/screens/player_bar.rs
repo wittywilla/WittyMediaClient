@@ -1,6 +1,8 @@
 //! The video player's controls on a wide window, the same layout as the web's: a top line with the title, the timeline
 //! over the full width, and under it one row in three parts (time and sound; the transport; the pickers).
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// Outlines on a 24 by 24 grid.
@@ -23,6 +25,8 @@ const DEVICES: &str = "M2 5h14v2H4v8h8v2H2zM15 9h7v11h-7zM17 11v7h3v-7z";
 const MINI_ICON: &str = "M3 5h18v14H3zM5 7v10h14V7zM12 12h6v4h-6z";
 const LIST: &str = "M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM16 14v7l5-3.5z";
 
+const NEXT_EPISODE: &str = "player/next-episode";
+
 /// The unit (the web's rem) this layout takes, where it fits: phones and small windows have their own.
 fn unit(viewport: &Viewport, size: f32) -> Option<f32> {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
@@ -39,7 +43,7 @@ struct Control<'a> {
     key: &'static str,
     icon: Option<&'static str>,
     words: Option<String>,
-    spoken: &'a str,
+    spoken: Cow<'a, str>,
     wide: f32,
     order: u32,
     off: bool,
@@ -57,11 +61,13 @@ impl<'a> Control<'a> {
         let least = if words.is_some() && icon.is_none() { u * 3.0 } else { u * 2.35 };
         let wide = (letters + pictured + between + u * 1.1).max(least);
         let words = words.map(str::to_owned);
+        let spoken = spoken.into();
         Self { key, icon, words, spoken, wide, order: 0, off: false, on: false, boxed: true }
     }
 
     fn icon(key: &'static str, icon: &'static str, spoken: &'a str, u: f32) -> Self {
         let wide = u * 2.5;
+        let spoken = spoken.into();
         Self { key, icon: Some(icon), words: None, spoken, wide, order: 0, off: false, on: false, boxed: false }
     }
 
@@ -115,14 +121,23 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
     if steps.is_some() && !view.no_queue {
         ends.push(Control::chip(UP_NEXT, Some(LIST), said("Up next"), "Up next", u));
     }
-    if film {
+    if film && view.audio {
         ends.push(Control::chip(playing::OPEN_AUDIO, Some(AUDIO), said("Audio"), "Choose the sound track", u));
+    }
+    if film && view.subtitles {
         ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
     }
     if film && view.served {
-        ends.push(Control::chip(playing::OPEN_QUALITY, None, Some("Quality"), "Choose the quality", u));
+        let size = if view.quality.is_empty() { "Auto" } else { view.quality };
+        let mut quality = Control::chip(playing::OPEN_QUALITY, None, Some(size), "Choose the quality", u);
+        quality.spoken = format!("Quality: {size}").into();
+        ends.push(quality);
     }
-    ends.push(Control::chip(playing::OPEN_SPEED, None, Some("Speed"), "Choose the speed", u));
+    // Nothing said is the normal speed.
+    let pace = format!("{}×", if view.speed > 0.0 { view.speed } else { 1.0 });
+    let mut speed = Control::chip(playing::OPEN_SPEED, None, Some(&pace), "Choose the speed", u);
+    speed.spoken = format!("Speed: {pace}").into();
+    ends.push(speed);
     if film && view.scenes {
         ends.push(Control::chip(playing::OPEN_SCENES, Some(CHAPTERS), said("Chapters"), "Choose a scene", u));
     }
@@ -204,6 +219,10 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
         top.push(Control::chip(video::PLAY_ON, Some(DEVICES), Some("Play on…"), "Play on another device", u));
     }
     top.push(Control::chip(MINI, Some(MINI_ICON), Some("Mini"), "Mini: keep playing in the corner", u));
+    // The queue has one after this: the last on the top line, and a key of its own beside the transport's Next.
+    if !playing.music && playing.steps.is_some_and(|steps| steps.next) {
+        top.push(Control::chip(NEXT_EPISODE, Some(SKIP_ON), Some("Next episode"), "Next episode", u));
+    }
     let top_start = right - row_width(&top, u * 0.5);
     back.draw(scene, theme, u, left, middle, "player/top");
     // Back returns through the frame, not through a key of the app's.
@@ -214,7 +233,13 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     for (at, mut control) in top.into_iter().enumerate() {
         control.order = 2 + at as u32;
         let wide = control.wide;
+        let key = control.key;
         control.draw(scene, theme, u, x, middle, "player/top");
+        if key == NEXT_EPISODE
+            && let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(NEXT_EPISODE))
+        {
+            node.action = Some(Action::App(NEXT));
+        }
         x += wide + u * 0.5;
     }
     let area = Rect::new(back_end + u * 0.5, middle - u * 1.3, (top_start - back_end - u).max(0.0), u * 2.6);
@@ -258,8 +283,14 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let mut hush = Control::icon(playing::HUSH, mark, spoken, u);
     hush.order = 4;
     let hush_x = left + time_w + u * 0.5;
-    let left_end = hush_x + hush.wide;
+    let mut left_end = hush_x + hush.wide;
     hush.draw(scene, theme, u, hush_x, row, "player/row");
+    // A television's loudness is the set's own.
+    if !viewport.tv {
+        let track = Rect::new(left_end + u * 0.5, row - u * 0.1, u * 6.0, u * 0.2);
+        volume(scene, theme, u, track, view);
+        left_end = track.right() + u * 0.4;
+    }
 
     let middle_w = row_width(&middle_part, gap);
     let ends_start = right - row_width(&ends, gap);
@@ -293,6 +324,35 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
 
     if !view.no_bar {
         timeline(scene, theme, u, Rect::new(left, row - u * 2.5, right - left, u * 0.25), playing);
+    }
+}
+
+/// A thin track with a round knob. It is one stop, which left and right step.
+fn volume(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, view: &View<'_>) {
+    let level = if view.hushed { 0.0 } else { view.volume.clamp(0.0, 1.0) };
+    let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 2.0, border: None };
+    scene.push("volume/track", track, None, line(WHITE.with_opacity(0.35)));
+    if level > 0.0 {
+        scene.push("volume/done", Rect { w: track.w * level, ..track }, None, line(theme.accent));
+    }
+    let knob = u * 0.75;
+    let at = Rect::new(track.x + track.w * level - knob / 2.0, track.y + (track.h - knob) / 2.0, knob, knob);
+    scene.push("volume/knob", at, None, Paint::Box { fill: Fill::Solid(WHITE), radius: knob / 2.0, border: None });
+    let tall = u * 2.35;
+    let hit = Rect::new(track.x - knob / 2.0, track.y + (track.h - tall) / 2.0, track.w + knob, tall);
+    let percent = (level * 100.0).round();
+    let node = scene.push(playing::VOLUME, hit, None, Paint::None);
+    node.focus = Some(Focus { order: 4, group: None });
+    node.action = Some(Action::App(playing::VOLUME));
+    let range = Range::new(0.0, 100.0, f64::from(percent));
+    node.access = Some(Access::new(Role::Slider, "Volume").value(format!("{percent}%")).range(range));
+    // Each place takes the half step on both sides of its level.
+    let part = track.w / 10.0;
+    for (step, name) in playing::VOLUME_STEPS.iter().enumerate() {
+        let x = track.x + part * (step as f32 - 0.5);
+        let node = scene.push(name, Rect::new(x, hit.y, part, hit.h), None, Paint::None);
+        node.action = Some(Action::App(name));
+        node.access = Some(Access::hidden());
     }
 }
 
@@ -335,19 +395,19 @@ fn timeline(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, playing: &Pla
 
 /// The title and what it is from, at the left beside Back.
 fn title(scene: &mut Scene, u: f32, area: Rect, playing: &Playing<'_>) {
-    let spoken = match playing.subtitle {
-        Some(subtitle) => format!("{}, {subtitle}", playing.title),
-        None => playing.title.to_owned(),
-    };
+    // The year (or what else it is from) and how it plays, in one line.
+    let method = playing.view.method.filter(|_| !playing.music);
+    let under: Vec<&str> = playing.subtitle.into_iter().chain(method).collect();
+    let spoken = [&[playing.title], under.as_slice()].concat().join(", ");
     let (title_h, sub_h) = (u * 1.4, u * 1.05);
-    let top = area.y + (area.h - title_h - if playing.subtitle.is_some() { sub_h } else { 0.0 }).max(0.0) / 2.0;
+    let top = area.y + (area.h - title_h - if under.is_empty() { 0.0 } else { sub_h }).max(0.0) / 2.0;
     let style = TextStyle::new(u, WHITE).bold();
     let paint = Paint::Text { text: playing.title.to_owned(), style };
     scene.push("title", Rect::new(area.x, top, area.w, title_h), None, paint).access =
         Some(Access::new(Role::Heading, spoken));
-    if let Some(subtitle) = playing.subtitle {
+    if !under.is_empty() {
         let style = TextStyle::new(u * 0.75, WHITE.with_opacity(0.78));
         let rect = Rect::new(area.x, top + title_h, area.w, sub_h);
-        scene.push("title/sub", rect, None, Paint::Text { text: subtitle.to_owned(), style });
+        scene.push("title/sub", rect, None, Paint::Text { text: under.join(" · "), style });
     }
 }
