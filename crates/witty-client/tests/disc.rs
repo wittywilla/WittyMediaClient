@@ -522,6 +522,18 @@ fn leaving_ends_the_session_and_stops_the_picture() {
 }
 
 #[test]
+fn playing_a_title_that_is_a_disc_goes_to_the_disc_player() {
+    let mut sam = Person::new();
+    sam.mock.titles_are_discs_at("/play/disc/wittydvd/7?fx=off");
+    sam.mock.disc_answers("open", menu(1));
+    sam.goes("/item/7");
+    sam.until("the title", |sam| sam.shows("Play"));
+    sam.press("Play");
+    sam.until("the disc's menu", |sam| !sam.mock.disc_opened().is_empty() && !sam.pictures().is_empty());
+    assert!(sam.player.told().iter().all(|done| !done.contains("/api/media/film.mp4")), "no film was opened");
+}
+
+#[test]
 fn the_address_says_where_a_disc_starts() {
     let mut sam = Person::new();
     sam.mock.disc_answers("open", film(1));

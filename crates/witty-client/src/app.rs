@@ -1633,6 +1633,10 @@ impl Client {
     /// Opens what the server answered. `show` puts the full player up for it: music that goes on from another title
     /// stays where it plays.
     fn start(&mut self, item: String, playback: Playback, named: Named, show: bool) {
+        // A disc is played by its module, and the server says where instead of sending a film.
+        if let Some(route) = playback.route.as_deref().filter(|route| route.starts_with(crate::disc::ROUTE)) {
+            return self.go(route);
+        }
         self.end_disc(false);
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);

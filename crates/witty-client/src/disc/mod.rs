@@ -33,7 +33,7 @@ use draw::{Controls, Layer, Press, Timeline, Words};
 use link::{Link, Session};
 use prefs::{Begin, Choices, Discs, RemoteStyle};
 use remote::{Command, Key};
-pub use route::{Found, parse};
+pub use route::{Found, PREFIX as ROUTE, parse};
 use route::{Pick, Route};
 use show::{Order, Show, Tracks, Wants};
 pub use sounds::Maker;
