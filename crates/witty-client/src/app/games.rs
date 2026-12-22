@@ -78,6 +78,8 @@ impl Client {
             width: picture.width,
             height: picture.height,
             pixels,
+            // A game's picture carries no mark: the usual one for its height.
+            matrix: witty_paint::Matrix::usual_for(picture.height),
             hdr: None,
             full_range: picture.full_range,
             serial: picture.serial,

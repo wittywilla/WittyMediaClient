@@ -275,54 +275,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "anstream"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85c097ce94629611e0a15ef1078a2fe2ce3b4a0f4b44708e85eeb09dd5f188eb"
-dependencies = [
- "anstyle",
- "anstyle-parse",
- "anstyle-query",
- "anstyle-wincon",
- "colorchoice",
- "is_terminal_polyfill",
- "utf8parse",
-]
-
-[[package]]
 name = "anstyle"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
-
-[[package]]
-name = "anstyle-parse"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0571a23d2188b4aae7adc1df454cc81d6232cf37674fa717ac119f6c74d0dc1"
-dependencies = [
- "utf8parse",
-]
-
-[[package]]
-name = "anstyle-query"
-version = "1.1.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
-dependencies = [
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "anstyle-wincon"
-version = "3.0.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
-dependencies = [
- "anstyle",
- "once_cell_polyfill",
- "windows-sys 0.101.0",
-]
 
 [[package]]
 name = "anyhow"
@@ -1170,6 +1126,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "chardetng"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13de944a44b5064ee5d3a5ceccc49a41bfec50f2580e66f82e87703acdb88b53"
+dependencies = [
+ "cfg-if",
+ "encoding_rs",
+ "memchr",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1205,46 +1172,6 @@ dependencies = [
  "libc",
  "libloading 0.8.9",
 ]
-
-[[package]]
-name = "clap"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
-dependencies = [
- "clap_builder",
- "clap_derive",
-]
-
-[[package]]
-name = "clap_builder"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
-dependencies = [
- "anstream",
- "anstyle",
- "clap_lex",
- "strsim",
-]
-
-[[package]]
-name = "clap_derive"
-version = "4.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "clap_lex"
-version = "1.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "clipboard-win"
@@ -1295,12 +1222,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
-name = "colorchoice"
-version = "1.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
-
-[[package]]
 name = "combine"
 version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1318,12 +1239,6 @@ checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
 ]
-
-[[package]]
-name = "const-oid"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "const-oid"
@@ -1414,6 +1329,12 @@ dependencies = [
  "core-foundation 0.10.1",
  "libc",
 ]
+
+[[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
 name = "coreaudio-rs"
@@ -1676,22 +1597,6 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "curve25519-dalek-derive",
- "digest 0.10.7",
- "fiat-crypto 0.2.9",
- "rustc_version",
- "subtle",
- "zeroize",
-]
-
-[[package]]
-name = "curve25519-dalek"
 version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
@@ -1700,7 +1605,7 @@ dependencies = [
  "cpufeatures 0.3.2",
  "curve25519-dalek-derive",
  "digest 0.11.3",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -1810,21 +1715,11 @@ dependencies = [
 
 [[package]]
 name = "der"
-version = "0.7.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
-dependencies = [
- "const-oid 0.9.6",
- "zeroize",
-]
-
-[[package]]
-name = "der"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a996a108feb8b427a6e12fcf6af4aa83409b79d72c15337d7741368131ee004"
 dependencies = [
- "const-oid 0.10.3",
+ "const-oid",
  "der_derive",
  "flagset",
  "pem-rfc7468",
@@ -1933,7 +1828,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.3",
- "const-oid 0.10.3",
+ "const-oid",
  "crypto-common 0.2.2",
  "ctutils",
 ]
@@ -1950,7 +1845,7 @@ dependencies = [
  "ccm",
  "chacha20",
  "chacha20poly1305",
- "der 0.8.3",
+ "der",
  "ecdsa",
  "hkdf",
  "hmac",
@@ -1959,12 +1854,12 @@ dependencies = [
  "once_cell",
  "p256",
  "p384",
- "pkcs8 0.11.0",
+ "pkcs8",
  "rand 0.10.5",
  "sec1",
- "sha2 0.11.3",
- "signature 3.0.0",
- "spki 0.8.1",
+ "sha2",
+ "signature",
+ "spki",
  "subtle",
  "time",
  "x25519-dalek",
@@ -2126,23 +2021,13 @@ version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
- "der 0.8.3",
+ "der",
  "digest 0.11.3",
  "elliptic-curve",
  "rfc6979",
- "signature 3.0.0",
- "spki 0.8.1",
+ "signature",
+ "spki",
  "zeroize",
-]
-
-[[package]]
-name = "ed25519"
-version = "2.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
-dependencies = [
- "pkcs8 0.10.2",
- "signature 2.2.0",
 ]
 
 [[package]]
@@ -2151,21 +2036,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
 dependencies = [
- "signature 3.0.0",
-]
-
-[[package]]
-name = "ed25519-dalek"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
-dependencies = [
- "curve25519-dalek 4.1.3",
- "ed25519 2.2.3",
- "serde",
- "sha2 0.10.9",
- "subtle",
- "zeroize",
+ "signature",
 ]
 
 [[package]]
@@ -2174,9 +2045,9 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 5.1.0",
- "ed25519 3.0.0",
- "sha2 0.11.3",
+ "curve25519-dalek",
+ "ed25519",
+ "sha2",
  "subtle",
  "zeroize",
 ]
@@ -2208,7 +2079,7 @@ dependencies = [
  "hkdf",
  "hybrid-array",
  "pem-rfc7468",
- "pkcs8 0.11.0",
+ "pkcs8",
  "rand_core 0.10.1",
  "sec1",
  "subtle",
@@ -2222,6 +2093,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eabffdaee24bd1bf95c5ef7cec31260444317e72ea56c4c91750e8b7ee58d5f1"
 dependencies = [
  "log",
+]
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
 ]
 
 [[package]]
@@ -2423,7 +2308,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
 dependencies = [
  "bindgen",
  "cc",
@@ -2432,12 +2317,6 @@ dependencies = [
  "pkg-config",
  "vcpkg",
 ]
-
-[[package]]
-name = "fiat-crypto"
-version = "0.2.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
 
 [[package]]
 name = "fiat-crypto"
@@ -2452,16 +2331,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b0a5cff589680ff103df1735af675a35ebc6c8cf4e380414febcd1d08c7e26a"
 dependencies = [
  "memoffset",
-]
-
-[[package]]
-name = "filetime"
-version = "0.2.30"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
-dependencies = [
- "cfg-if",
- "libc",
 ]
 
 [[package]]
@@ -2506,17 +2375,6 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
-
-[[package]]
-name = "fixed_decimal"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2214fb00f669ee96bee5bb29dfb1ddabe058b2bc426817efc79afa03c9bc55ae"
-dependencies = [
- "displaydoc",
- "smallvec",
- "writeable",
-]
 
 [[package]]
 name = "fixedbitset"
@@ -3683,29 +3541,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "icu_decimal"
-version = "2.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1150ad5e272740670464934ee76facda43ef2e11f85c27b7ba76ccb33edf2d05"
-dependencies = [
- "displaydoc",
- "fixed_decimal",
- "icu_decimal_data",
- "icu_locale_core",
- "icu_locale_fallback",
- "icu_plurals",
- "icu_provider",
- "writeable",
- "zerovec",
-]
-
-[[package]]
-name = "icu_decimal_data"
-version = "2.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5595ab78370d48abd24a062f3db115d5108dd0b65634352036cae532aebb0df8"
-
-[[package]]
 name = "icu_locale_core"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3758,25 +3593,6 @@ name = "icu_normalizer_data"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc"
-
-[[package]]
-name = "icu_plurals"
-version = "2.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ef046647b445acf95ce0f8083fa292467d3df649959fa9a20f3f8abfd957c5d"
-dependencies = [
- "fixed_decimal",
- "icu_locale_fallback",
- "icu_plurals_data",
- "icu_provider",
- "zerovec",
-]
-
-[[package]]
-name = "icu_plurals_data"
-version = "2.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d43ff7df2c1a1d41588a6ddcba354d513d4a3e10eec22c06fe56d13c12a848ea"
 
 [[package]]
 name = "icu_properties"
@@ -3877,6 +3693,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "if-watch"
 version = "3.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3886,7 +3712,7 @@ dependencies = [
  "core-foundation 0.9.4",
  "fnv",
  "futures",
- "if-addrs",
+ "if-addrs 0.15.0",
  "ipnet",
  "log",
  "netlink-packet-core",
@@ -3916,7 +3742,29 @@ dependencies = [
  "rand 0.10.5",
  "tokio",
  "url",
- "xmltree",
+ "xmltree 0.10.3",
+]
+
+[[package]]
+name = "igd-next"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c71312255fdc5364bff7eec0adf68146bc4e72aba85075261af40d234c11be99"
+dependencies = [
+ "attohttpc",
+ "bytes",
+ "futures",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "log",
+ "rand 0.10.5",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "xml-rs",
+ "xmltree 0.10.3",
 ]
 
 [[package]]
@@ -4061,12 +3909,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "is_terminal_polyfill"
-version = "1.70.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
-
-[[package]]
 name = "itertools"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4106,43 +3948,18 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "0.2.46"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
-dependencies = [
- "jiff-core 0.1.8",
- "jiff-static 0.2.46",
- "jiff-tzdb-platform 0.1.3",
- "log",
- "portable-atomic",
- "portable-atomic-util",
- "serde_core",
- "windows-link 0.2.1",
-]
-
-[[package]]
-name = "jiff"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
- "jiff-core 1.1.1",
- "jiff-static 1.1.1",
- "jiff-tzdb-platform 1.0.0",
+ "jiff-core",
+ "jiff-static",
+ "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "jiff-core"
-version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e599b80292e597019b8b3e392de3f4bea2959ddfb8c7dff60e035e9e311a2c1b"
-dependencies = [
- "log",
 ]
 
 [[package]]
@@ -4156,33 +3973,15 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "0.2.46"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
-dependencies = [
- "jiff-core 0.1.8",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "jiff-static"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
- "jiff-core 1.1.1",
+ "jiff-core",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
 ]
-
-[[package]]
-name = "jiff-tzdb"
-version = "0.1.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jiff-tzdb"
@@ -4192,20 +3991,11 @@ checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jiff-tzdb-platform"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "875a5a69ac2bab1a891711cf5eccbec1ce0341ea805560dcd90b7a2e925132e8"
-dependencies = [
- "jiff-tzdb 0.1.10",
-]
-
-[[package]]
-name = "jiff-tzdb-platform"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
 dependencies = [
- "jiff-tzdb 1.0.0",
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -4715,12 +4505,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4af6ad75465f6bf26a1001ddbf6f2b6b84a4673bf6de289f68cdbb1430098627"
 dependencies = [
  "bs58",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "hkdf",
  "multihash",
  "prost",
  "rand 0.10.5",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "tracing",
  "zeroize",
@@ -4745,7 +4535,7 @@ dependencies = [
  "prost",
  "prost-codec",
  "rand 0.10.5",
- "sha2 0.11.3",
+ "sha2",
  "smallvec",
  "thiserror 2.0.21",
  "tracing",
@@ -4970,7 +4760,7 @@ checksum = "298e2b41af943bc4e429f03a72b9991c1353a4c5bbb0a45ae06b393002965b70"
 dependencies = [
  "futures",
  "futures-timer",
- "igd-next",
+ "igd-next 0.17.1",
  "libp2p-core",
  "libp2p-swarm",
  "tokio",
@@ -5401,6 +5191,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5590,6 +5386,15 @@ dependencies = [
  "serde",
  "tauri-winrt-notification",
  "zbus 6.8.0",
+]
+
+[[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
 ]
 
 [[package]]
@@ -6436,12 +6241,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "once_cell_polyfill"
-version = "1.70.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
 name = "open"
 version = "5.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6450,12 +6249,6 @@ dependencies = [
  "is-wsl",
  "libc",
 ]
-
-[[package]]
-name = "openssl-probe"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "option-ext"
@@ -6535,7 +6328,7 @@ dependencies = [
  "elliptic-curve",
  "primefield",
  "primeorder",
- "sha2 0.11.3",
+ "sha2",
 ]
 
 [[package]]
@@ -6546,10 +6339,10 @@ checksum = "d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f"
 dependencies = [
  "ecdsa",
  "elliptic-curve",
- "fiat-crypto 0.3.0",
+ "fiat-crypto",
  "primefield",
  "primeorder",
- "sha2 0.11.3",
+ "sha2",
 ]
 
 [[package]]
@@ -6909,22 +6702,12 @@ dependencies = [
 
 [[package]]
 name = "pkcs8"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
-dependencies = [
- "der 0.7.10",
- "spki 0.7.3",
-]
-
-[[package]]
-name = "pkcs8"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "451913da69c775a56034ea8d9003d27ee8948e12443eae7c038ba100a4f21cb7"
 dependencies = [
- "der 0.8.3",
- "spki 0.8.1",
+ "der",
+ "spki",
 ]
 
 [[package]]
@@ -7390,15 +7173,6 @@ dependencies = [
 
 [[package]]
 name = "rand_core"
-version = "0.6.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
-dependencies = [
- "getrandom 0.2.17",
-]
-
-[[package]]
-name = "rand_core"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
@@ -7672,17 +7446,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rpassword"
-version = "7.5.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fa2c5d9304b618df61ff17f3d3485c6e1854a3d94902a49abbb8d43dfbe0464"
-dependencies = [
- "libc",
- "rtoolbox",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "rqrr"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7742,16 +7505,6 @@ dependencies = [
  "nix 0.30.1",
  "thiserror 1.0.69",
  "tokio",
-]
-
-[[package]]
-name = "rtoolbox"
-version = "0.0.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a1efe12a1469752d0e6ff5ebec0b6ef4924cc5c4c71046b0ec730040535819d"
-dependencies = [
- "libc",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7828,18 +7581,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustls-native-certs"
-version = "0.8.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4"
-dependencies = [
- "openssl-probe",
- "rustls-pki-types",
- "schannel",
- "security-framework",
-]
-
-[[package]]
 name = "rustls-pki-types"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7848,33 +7589,6 @@ dependencies = [
  "web-time",
  "zeroize",
 ]
-
-[[package]]
-name = "rustls-platform-verifier"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
-dependencies = [
- "core-foundation 0.10.1",
- "core-foundation-sys",
- "jni 0.22.5",
- "log",
- "once_cell",
- "rustls",
- "rustls-native-certs",
- "rustls-platform-verifier-android",
- "rustls-webpki",
- "security-framework",
- "security-framework-sys",
- "webpki-root-certs",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "rustls-platform-verifier-android"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-webpki"
@@ -7919,12 +7633,6 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
-
-[[package]]
-name = "schannel"
-version = "0.1.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "scoped-tls"
@@ -8007,7 +7715,7 @@ checksum = "d56d437c2f19203ce5f7122e507831de96f3d2d4d3be5af44a0b0a09d8a80e4d"
 dependencies = [
  "base16ct",
  "ctutils",
- "der 0.8.3",
+ "der",
  "hybrid-array",
  "subtle",
  "zeroize",
@@ -8028,7 +7736,7 @@ dependencies = [
  "num",
  "once_cell",
  "serde",
- "sha2 0.11.3",
+ "sha2",
  "zbus 5.19.0",
 ]
 
@@ -8199,17 +7907,6 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.10.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
-]
-
-[[package]]
-name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
@@ -8252,15 +7949,6 @@ checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
-]
-
-[[package]]
-name = "signature"
-version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
-dependencies = [
- "rand_core 0.6.4",
 ]
 
 [[package]]
@@ -8465,11 +8153,11 @@ dependencies = [
  "aes-gcm",
  "blake2",
  "chacha20poly1305",
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek",
  "getrandom 0.4.4",
  "ring",
  "rustc_version",
- "sha2 0.11.3",
+ "sha2",
  "subtle",
 ]
 
@@ -8570,22 +8258,12 @@ dependencies = [
 
 [[package]]
 name = "spki"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
-dependencies = [
- "base64ct",
- "der 0.7.10",
-]
-
-[[package]]
-name = "spki"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ef958a98b9d5da290cfc78946e9f3e61e1e62a18db0d92cac0b83cc161491a9"
 dependencies = [
  "base64ct",
- "der 0.8.3",
+ "der",
 ]
 
 [[package]]
@@ -8676,7 +8354,7 @@ dependencies = [
  "hmac",
  "p256",
  "sha1",
- "sha2 0.11.3",
+ "sha2",
  "str0m-proto",
  "time",
  "x509-cert",
@@ -9000,6 +8678,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "windows",
+]
+
+[[package]]
 name = "system-configuration"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9072,16 +8764,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "tar"
-version = "0.4.47"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
-dependencies = [
- "filetime",
- "libc",
 ]
 
 [[package]]
@@ -9338,16 +9020,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tokio-rustls"
-version = "0.26.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
-dependencies = [
- "rustls",
- "tokio",
-]
-
-[[package]]
 name = "tokio-util"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9417,7 +9089,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 name = "tools"
 version = "0.10.0-alpha"
 dependencies = [
- "witty-credits 0.10.0-alpha (git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e)",
+ "witty-credits",
  "witty-mock-server",
 ]
 
@@ -9616,12 +9288,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5"
 
 [[package]]
-name = "unicode-general-category"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b993bddc193ae5bd0d623b49ec06ac3e9312875fdae725a975c51db1cc1677f"
-
-[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9758,12 +9424,6 @@ checksum = "af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0"
 dependencies = [
  "utf_types",
 ]
-
-[[package]]
-name = "utf8parse"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "utf_types"
@@ -10219,15 +9879,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "webpki-root-certs"
-version = "1.0.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
-dependencies = [
- "rustls-pki-types",
-]
-
-[[package]]
 name = "webpki-roots"
 version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10511,6 +10162,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
+name = "winapi"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419"
+dependencies = [
+ "winapi-i686-pc-windows-gnu",
+ "winapi-x86_64-pc-windows-gnu",
+]
+
+[[package]]
+name = "winapi-i686-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
+
+[[package]]
 name = "winapi-util"
 version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10518,6 +10185,12 @@ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "winapi-x86_64-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows"
@@ -10899,7 +10572,7 @@ dependencies = [
 [[package]]
 name = "winit-android"
 version = "0.31.0-beta.5"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "android-activity",
  "bitflags 2.13.2",
@@ -11151,11 +10824,11 @@ dependencies = [
  "bytes",
  "crash-handler",
  "dispatch2",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "getrandom 0.4.4",
  "hayro",
  "image",
- "jiff 1.1.1",
+ "jiff",
  "jni 0.22.5",
  "keepawake",
  "keyring",
@@ -11206,7 +10879,7 @@ dependencies = [
  "windows",
  "witty-away",
  "witty-client-api",
- "witty-credits 0.10.0-alpha (git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e)",
+ "witty-credits",
  "witty-game",
  "witty-mock-server",
  "witty-page",
@@ -11227,7 +10900,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=532197a69c23e10249d011988be20ee2f81b7078#532197a69c23e10249d011988be20ee2f81b7078"
 dependencies = [
  "bytes",
  "http",
@@ -11240,38 +10913,12 @@ dependencies = [
 [[package]]
 name = "witty-credits"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "witty-credits"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "miniz_oxide 0.9.1",
  "serde",
  "serde_json",
  "toml",
-]
-
-[[package]]
-name = "witty-diag"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "witty-doc"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
-dependencies = [
- "serde_json",
 ]
 
 [[package]]
@@ -11290,27 +10937,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "witty-manifest"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
-dependencies = [
- "regex-lite",
- "semver",
- "serde",
- "serde_json",
- "witty-credits 0.10.0-alpha (git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12)",
- "witty-diag",
- "witty-doc",
- "witty-schemas",
-]
-
-[[package]]
 name = "witty-mock-server"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "base64 0.23.1",
- "ed25519-dalek 3.0.0",
+ "ed25519-dalek",
  "png",
  "ring",
  "serde_json",
@@ -11322,7 +10954,7 @@ dependencies = [
 [[package]]
 name = "witty-page"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "log",
  "regex",
@@ -11335,7 +10967,7 @@ dependencies = [
 [[package]]
 name = "witty-paint"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "log",
  "parley",
@@ -11364,29 +10996,20 @@ dependencies = [
 [[package]]
 name = "witty-scene"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
-
-[[package]]
-name = "witty-schemas"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
-dependencies = [
- "regex",
- "serde_json",
-]
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "flate2",
- "jiff 1.1.1",
+ "jiff",
  "regex",
  "regex-lite",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "unicode-bidi",
  "zip",
@@ -11395,12 +11018,12 @@ dependencies = [
 [[package]]
 name = "witty-screens-assets"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 
 [[package]]
 name = "witty-shell"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -11455,7 +11078,7 @@ dependencies = [
 [[package]]
 name = "witty-text"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "fontique",
  "parley",
@@ -11466,7 +11089,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "log",
  "naga",
@@ -11481,7 +11104,7 @@ dependencies = [
 [[package]]
 name = "witty-visualizer-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "serde",
  "serde_json",
@@ -11490,7 +11113,7 @@ dependencies = [
 [[package]]
 name = "witty-webview"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "base64 0.23.1",
  "jni 0.22.5",
@@ -11504,7 +11127,7 @@ dependencies = [
 [[package]]
 name = "witty-webview-gtk"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "log",
  "witty-webview",
@@ -11514,7 +11137,7 @@ dependencies = [
 [[package]]
 name = "witty-webview-system"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8cd1d97da209981c8ddb20f22c35af3bb9f2681e#8cd1d97da209981c8ddb20f22c35af3bb9f2681e"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=aa169f9ff24dd07e00ccbc6475106cab39f9349c#aa169f9ff24dd07e00ccbc6475106cab39f9349c"
 dependencies = [
  "gilrs",
  "gtk",
@@ -11532,30 +11155,30 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=532197a69c23e10249d011988be20ee2f81b7078#532197a69c23e10249d011988be20ee2f81b7078"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "bytes",
  "futures",
  "getrandom 0.4.4",
  "hmac",
  "http-body-util",
  "hyper-util",
- "if-addrs",
- "igd-next",
- "jiff 0.2.46",
+ "if-addrs 0.16.0",
+ "igd-next 0.18.0",
+ "jiff",
  "libp2p",
  "libp2p-autonat",
  "libp2p-stream",
  "rand 0.10.5",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "subtle",
  "tokio",
  "tokio-util",
  "wms-p2p",
- "xmltree",
+ "xmltree 0.12.0",
 ]
 
 [[package]]
@@ -11579,9 +11202,11 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
 dependencies = [
+ "chardetng",
  "dirs 6.0.0",
+ "encoding_rs",
  "log",
  "rspolib 0.1.2",
  "serde",
@@ -11593,189 +11218,48 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
 dependencies = [
  "cpal",
  "ffmpeg-next",
  "log",
  "serde",
  "serde_json",
+ "sysinfo",
  "winreg",
  "wmp-core",
 ]
 
 [[package]]
-name = "wms-config"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "clap",
- "rpassword",
- "serde",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "wms-core"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "argon2",
- "base64 0.22.1",
- "data-encoding",
- "getrandom 0.4.4",
- "hmac",
- "jiff 0.2.46",
- "rusqlite",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.11.3",
- "subtle",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "unicode-general-category",
- "wms-db",
- "wms-instance",
- "wms-settings",
- "wms-update",
- "wms-words",
-]
-
-[[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=532197a69c23e10249d011988be20ee2f81b7078#532197a69c23e10249d011988be20ee2f81b7078"
 dependencies = [
  "rusqlite",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "wms-instance"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "base64 0.22.1",
- "clap",
- "ed25519-dalek 2.2.0",
- "getrandom 0.4.4",
- "jiff 0.2.46",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "wms-config",
-]
-
-[[package]]
-name = "wms-media"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "rustix",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "wms-net"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "http",
- "http-body-util",
- "hyper",
- "hyper-util",
- "rustls",
- "rustls-platform-verifier",
- "thiserror 2.0.21",
- "tokio",
- "tokio-rustls",
 ]
 
 [[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=532197a69c23e10249d011988be20ee2f81b7078#532197a69c23e10249d011988be20ee2f81b7078"
 dependencies = [
  "argon2",
- "base64 0.22.1",
- "ed25519-dalek 2.2.0",
+ "base64 0.23.1",
+ "ed25519-dalek",
  "getrandom 0.4.4",
  "serde",
  "serde_json",
- "sha2 0.11.3",
+ "sha2",
  "subtle",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "wms-core",
  "wms-db",
  "zeroize",
-]
-
-[[package]]
-name = "wms-settings"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "jiff 0.2.46",
- "serde_json",
- "wms-media",
-]
-
-[[package]]
-name = "wms-update"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "base64 0.22.1",
- "bytes",
- "clap",
- "data-encoding",
- "ed25519-dalek 2.2.0",
- "flate2",
- "http",
- "jiff 0.2.46",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tar",
- "thiserror 2.0.21",
- "tokio",
- "toml",
- "tracing",
- "witty-manifest",
- "wms-db",
- "wms-net",
- "zip",
-]
-
-[[package]]
-name = "wms-words"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=cf51621691e08f69189e5ac29be03fcd40671a80#cf51621691e08f69189e5ac29be03fcd40671a80"
-dependencies = [
- "flate2",
- "icu_decimal",
- "icu_locale_core",
- "icu_plurals",
- "icu_provider",
- "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -11825,7 +11309,7 @@ dependencies = [
  "objc2-web-kit",
  "percent-encoding",
  "raw-window-handle",
- "sha2 0.11.3",
+ "sha2",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",
@@ -11920,7 +11404,7 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
- "curve25519-dalek 5.1.0",
+ "curve25519-dalek",
  "getrandom 0.4.4",
  "rand_core 0.10.1",
  "zeroize",
@@ -11932,11 +11416,11 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f475459b263c01a885f4bae7ebff1d4a936bc24a82e0e96188e4c4c70b92704d"
 dependencies = [
- "const-oid 0.10.3",
- "der 0.8.3",
+ "const-oid",
+ "der",
  "sha1",
- "signature 3.0.0",
- "spki 0.8.1",
+ "signature",
+ "spki",
  "tls_codec",
 ]
 
@@ -11983,6 +11467,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
+name = "xml"
+version = "1.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2f45bb2c13fec6a6cb4c0f76a7e94839e110a14ec803ec2940777a94c347bc52"
+
+[[package]]
 name = "xml-rs"
 version = "0.8.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11995,6 +11485,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7d8a75eaf6557bb84a65ace8609883db44a29951042ada9b393151532e41fcb"
 dependencies = [
  "xml-rs",
+]
+
+[[package]]
+name = "xmltree"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cbc04313cab124e498ab1724e739720807b6dc405b9ed0edc5860164d2e4ff70"
+dependencies = [
+ "xml",
 ]
 
 [[package]]

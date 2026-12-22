@@ -50,6 +50,8 @@ fn said(state: &State) -> RemoteDeviceState {
 fn asked(command: &Command) -> witty_client_api::types::RemoteCommand {
     witty_client_api::types::RemoteCommand {
         v: None,
+        // The server gives every command its own.
+        id: None,
         r#type: command.kind.clone(),
         item_id: command.item_id.clone(),
         queue: some(&command.queue),

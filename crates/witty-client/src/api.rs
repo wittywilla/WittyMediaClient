@@ -847,6 +847,7 @@ fn params(from: &[(&'static str, String)]) -> ScreenParams {
             "album" => &mut out.album,
             "artist" => &mut out.artist,
             "name" => &mut out.name,
+            "of" => &mut out.of,
             "q" => &mut out.q,
             "tab" => &mut out.tab,
             other => {

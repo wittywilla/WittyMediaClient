@@ -185,6 +185,8 @@ mod tests {
             channels: Some(channels),
             default: false,
             forced,
+            sdh: false,
+            commentary: false,
             url: None,
         }
     }
