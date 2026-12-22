@@ -1,5 +1,8 @@
 //! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
 //! the song, the buttons, and one panel at a time for everything there is to choose.
+//!
+//! The record in its sleeve (screens/sleeve.rs) is not hooked in: there is no setting for art looks yet. With one, the
+//! hook in `cover` is, in place of its own picture: `sleeve::draw(scene, theme, rect, now.cover, label, &said, on)`.
 
 use std::cell::RefCell;
 
