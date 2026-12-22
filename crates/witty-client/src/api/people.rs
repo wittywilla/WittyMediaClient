@@ -1,19 +1,22 @@
 //! The calls of the pages about people: profiles, their limits and time, and the devices signed in.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use witty_client_api::types::{
     AccountInput, ExtraTime, Item, ItemKind, Limits, ListItemsQuery, NewAccount, PasswordReset, PictureChoice,
-    SearchItemsQuery,
+    ScreenTime, SearchItemsQuery,
 };
 
-use super::{Api, Failed};
+use super::{Api, Failed, SignIn};
 use crate::people::limits::Named;
-use crate::people::{Ask, Choices, Told};
+use crate::people::{Ask, Choices, Parent, Told};
 
 /// How many titles of a library are looked at for the genres there are, and how many of each page.
 const LOOKED_AT: usize = 1000;
 const PAGE: i32 = 200;
+/// How long the server has to answer about more time.
+const LIMIT: Duration = Duration::from_secs(20);
 /// How many titles a search for one to name in limits shows.
 const FOUND: i32 = 20;
 
@@ -66,6 +69,7 @@ impl Api {
                 self.attempt(async |client| client.give_extra_time(id, &body).await)
                     .map(|time| Told::ScreenTime(Box::new(time)))
             }
+            Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
             Ask::Sessions => {
                 self.attempt(async |client| client.list_sessions().await).map(|list| Told::Sessions(list.sessions))
             }
@@ -80,6 +84,53 @@ impl Api {
                 self.people(&Ask::Sessions)
             }
         }
+    }
+
+    /// How an account's own time stands.
+    pub fn screen_time(&self, id: &str) -> Result<ScreenTime, String> {
+        self.call(async |client| client.get_screen_time(id).await)
+    }
+
+    /// A parent who is at this device gives its profile more time. With a name and password they are signed in beside
+    /// it, for this one call, and signed out again: this device's own sign-in never changes, and nothing is kept.
+    fn more_time(&self, whose: &str, minutes: i32, parent: &Parent) -> Result<Told, Failed> {
+        let (name, password, code) = match parent {
+            Parent::Account { name, password, code } => (name, password, code),
+            Parent::Pin(pin) => {
+                // `POST /api/v2/me/screen-time/extra`: more time for the account that asks, with the parents' PIN.
+                let body = serde_json::json!({ "minutes": minutes, "pin": pin.expose() });
+                let answer = self.within(LIMIT, "POST", "/api/v2/me/screen-time/extra", Some(&body)).map_err(|failed| {
+                    if matches!(failed.status, 404 | 405 | 501) {
+                        let words = "This server can't take the PIN for more time yet. Use a parent's name and password.";
+                        Failed { words: words.into(), ..failed }
+                    } else {
+                        failed
+                    }
+                })?;
+                return serde_json::from_slice(&answer).map(|time| Told::ScreenTime(Box::new(time))).map_err(|_| said(
+                    "The server's answer can't be read. The server or this app may need an update.",
+                ));
+            }
+        };
+        let mut beside = self.beside();
+        match beside.sign_in(name, Some(password.expose()), code.as_deref()).map_err(|words| said(&words))? {
+            SignIn::Done => {}
+            SignIn::CodeNeeded => return Ok(Told::CodeNeeded),
+            SignIn::CodeWrong => return Err(said("That code isn't right. Try the next one.")),
+        }
+        let given = beside.people(&Ask::Extra(whose.to_owned(), minutes));
+        if let Err(error) = beside.sign_out() {
+            log::warn!("The server didn't hear that the parent is done: {error}");
+        }
+        given
+    }
+
+    /// Signs out every device of this account but this one. One that couldn't be is an error: "everywhere" is never said
+    /// of less.
+    pub(super) fn sign_out_others(&self) -> Result<(), Failed> {
+        let sessions = self.attempt(async |client| client.list_sessions().await)?.sessions;
+        let others = sessions.into_iter().filter(|session| !session.current).map(|session| session.id).collect();
+        self.people(&Ask::SignOut(others)).map(drop)
     }
 
     fn change_profile(&self, id: &str, input: &AccountInput) -> Result<Told, Failed> {
@@ -102,7 +153,7 @@ impl Api {
                 made.name
             ),
         };
-        Err(Failed { words, status: 0, code: String::new(), field: None, current: None })
+        Err(said(&words))
     }
 
     /// What limits can name. The server has no list of genres, so they are those of the first titles of each library.
@@ -143,6 +194,11 @@ impl Api {
             titles,
         })
     }
+}
+
+/// Something that went wrong, in words of the app's own.
+fn said(words: &str) -> Failed {
+    Failed { words: words.to_owned(), status: 0, code: String::new(), field: None, current: None }
 }
 
 fn called(item: &Item) -> String {

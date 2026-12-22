@@ -7,7 +7,7 @@ use witty_scene::Checked;
 /// Opens the settings from the menu, as a person does.
 pub(super) fn open_settings(sam: &mut Person) {
     sam.press("Settings");
-    sam.until("the settings", |scene| words(scene).contains(&"Your account"));
+    sam.until("the settings", |scene| words(scene).contains(&"Account"));
 }
 
 /// Opens a page of the settings by its row, and waits for something on it.
@@ -77,7 +77,7 @@ fn the_settings_open_from_the_menu_and_back_leaves_them() {
     }
     open_page(&mut sam, "Password", "Current password");
     sam.back();
-    assert!(said(&sam, "Your account"));
+    assert!(said(&sam, "Account"));
     sam.press("Done");
     sam.until("Home", home);
 }
@@ -89,7 +89,7 @@ fn an_adult_is_not_offered_the_servers_own_pages() {
     kim.signs_in_as(ADULT);
     kim.until("Home", home);
     kim.app.act(Action::Navigate("native:settings".into()), &mut Ask::default());
-    until_said(&mut kim, "Your account");
+    until_said(&mut kim, "Account");
     assert!(!said(&kim, "Server name and badge"));
     assert!(!said(&kim, "Network"));
     assert!(said(&kim, "This device"));
