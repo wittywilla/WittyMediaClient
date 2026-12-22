@@ -103,13 +103,78 @@ fn row_width(row: &[Control<'_>], gap: f32) -> f32 {
     row.iter().map(|control| control.wide).sum::<f32>() + gap * row.len().saturating_sub(1) as f32
 }
 
+/// The pickers at the far end of the row.
+fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
+    let view = &playing.view;
+    let steps = playing.steps;
+    let film = !playing.music;
+    // Words beside the icons only where the bar is very wide.
+    let worded = room >= u * 85.0;
+    let said = |words: &'static str| worded.then_some(words);
+    let mut ends = Vec::new();
+    if steps.is_some() && !view.no_queue {
+        ends.push(Control::chip(UP_NEXT, Some(LIST), said("Up next"), "Up next", u));
+    }
+    if film {
+        ends.push(Control::chip(playing::OPEN_AUDIO, Some(AUDIO), said("Audio"), "Choose the sound track", u));
+        ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
+    }
+    if film && view.served {
+        ends.push(Control::chip(playing::OPEN_QUALITY, None, Some("Quality"), "Choose the quality", u));
+    }
+    ends.push(Control::chip(playing::OPEN_SPEED, None, Some("Speed"), "Choose the speed", u));
+    if film && view.scenes {
+        ends.push(Control::chip(playing::OPEN_SCENES, Some(CHAPTERS), said("Chapters"), "Choose a scene", u));
+    }
+    if view.can_remote {
+        let mut remote =
+            Control::chip(REMOTE_OPEN, Some(REMOTE_ICON), said("WittyRemote"), "Remote on the screen", u);
+        remote.on = view.remote || view.pad.is_some();
+        ends.push(remote);
+    }
+    ends.push(Control::chip(SETTINGS, Some(MORE), None, "Settings: audio, subtitles and speed", u));
+    if view.can_full {
+        let (mark, spoken) =
+            if view.full { (WINDOW_ICON, "Leave the full screen") } else { (FULL_ICON, "Full screen") };
+        ends.push(Control::icon(playing::FULL, mark, spoken, u));
+    }
+    ends
+}
+
+/// Where the unit and the two ends of the row are.
+fn across(viewport: &Viewport, u: f32) -> (f32, f32) {
+    let edge = if viewport.tv { u * 2.0 } else { u };
+    (viewport.insets.left + edge, viewport.size.0 - viewport.insets.right - edge)
+}
+
+/// The middle of the row under the timeline.
+fn row_middle(viewport: &Viewport, u: f32) -> f32 {
+    viewport.size.1 - viewport.insets.bottom - u * 0.75 - u * 1.5
+}
+
+/// Where the Quality chip stands, for what opens over it.
+pub(super) fn quality_chip(viewport: &Viewport, playing: &Playing<'_>) -> Option<Rect> {
+    let u = unit(viewport, base(viewport))?;
+    let (left, right) = across(viewport, u);
+    let gap = u * 0.25;
+    let ends = ends(playing, u, right - left);
+    let mut x = right - row_width(&ends, gap);
+    for control in ends {
+        if control.key == playing::OPEN_QUALITY {
+            let tall = u * 2.35;
+            return Some(Rect::new(x, row_middle(viewport, u) - tall / 2.0, control.wide, tall));
+        }
+        x += control.wide + gap;
+    }
+    None
+}
+
 pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, playing: &Playing<'_>) {
     let Some(u) = unit(viewport, size) else { return };
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let view = &playing.view;
-    let edge = if viewport.tv { u * 2.0 } else { u };
-    let (left, right) = (inset.left + edge, width - inset.right - edge);
+    let (left, right) = across(viewport, u);
     let gap = u * 0.25;
 
     let shade = Rect::new(0.0, height - inset.bottom - u * 11.0, width, inset.bottom + u * 11.0);
@@ -156,8 +221,7 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     title(scene, u, area, playing);
 
     // The row: the time and mute, the transport in the middle, the pickers at the far end.
-    let row = height - inset.bottom - u * 0.75 - u * 1.5;
-    let film = !playing.music;
+    let row = row_middle(viewport, u);
 
     let steps = playing.steps;
     let (back_words, back_spoken) = (format!("−{}", playing.back), format!("Back {} seconds", playing.back));
@@ -178,36 +242,7 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
         middle_part.push(next);
     }
 
-    // Words beside the icons only where the bar is very wide.
-    let worded = (right - left) >= u * 85.0;
-    let said = |words: &'static str| worded.then_some(words);
-    let mut ends = Vec::new();
-    if steps.is_some() && !view.no_queue {
-        ends.push(Control::chip(UP_NEXT, Some(LIST), said("Up next"), "Up next", u));
-    }
-    if film {
-        ends.push(Control::chip(playing::OPEN_AUDIO, Some(AUDIO), said("Audio"), "Choose the sound track", u));
-        ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
-    }
-    if film && view.served {
-        ends.push(Control::chip(playing::OPEN_QUALITY, None, Some("Quality"), "Choose the quality", u));
-    }
-    ends.push(Control::chip(playing::OPEN_SPEED, None, Some("Speed"), "Choose the speed", u));
-    if film && view.scenes {
-        ends.push(Control::chip(playing::OPEN_SCENES, Some(CHAPTERS), said("Chapters"), "Choose a scene", u));
-    }
-    if view.can_remote {
-        let mut remote =
-            Control::chip(REMOTE_OPEN, Some(REMOTE_ICON), said("WittyRemote"), "Remote on the screen", u);
-        remote.on = view.remote || view.pad.is_some();
-        ends.push(remote);
-    }
-    ends.push(Control::chip(SETTINGS, Some(MORE), None, "Settings: audio, subtitles and speed", u));
-    if view.can_full {
-        let (mark, spoken) =
-            if view.full { (WINDOW_ICON, "Leave the full screen") } else { (FULL_ICON, "Full screen") };
-        ends.push(Control::icon(playing::FULL, mark, spoken, u));
-    }
+    let ends = ends(playing, u, right - left);
 
     // The time gone and the whole length, then mute.
     let elapsed = match playing.duration {
@@ -244,7 +279,14 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
         control.order = order;
         order += 1;
         let wide = control.wide;
+        let key = control.key;
         control.draw(scene, theme, u, x, row, "player/row");
+        // The sound's page is a picker without tabs, so "…" opens the sheet on a tab that has them.
+        if key == SETTINGS
+            && let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of(SETTINGS))
+        {
+            node.action = Some(Action::App(playing::OPEN_SPEED));
+        }
         x += wide + gap;
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
