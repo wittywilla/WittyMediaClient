@@ -35,9 +35,10 @@ pub struct Answer {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Step {
     Errors(Vec<(String, String)>),
-    Set,
-    Replace,
-    Refresh,
+    Set(Map<String, Value>),
+    Replace(Vec<witty_screens::Node>),
+    /// The whole page, or only these sections of it.
+    Refresh(Option<Vec<String>>),
     Go(Box<witty_screens::Action>),
     Close,
     Say(String, Tone),
@@ -70,13 +71,17 @@ impl Answer {
         }
         let mut steps = Vec::new();
         if !self.set.is_empty() {
-            steps.push(Step::Set);
+            steps.push(Step::Set(self.set.clone()));
         }
         if !self.replace.is_empty() {
-            steps.push(Step::Replace);
+            let nodes = self.replace.iter().filter_map(|node| serde_json::from_value(node.clone()).ok()).collect();
+            steps.push(Step::Replace(nodes));
         }
         if self.refresh == Value::Bool(true) || self.refresh.as_array().is_some_and(|sections| !sections.is_empty()) {
-            steps.push(Step::Refresh);
+            let sections = self.refresh.as_array().map(|sections| {
+                sections.iter().filter_map(|section| section.as_str().map(str::to_owned)).collect()
+            });
+            steps.push(Step::Refresh(sections));
         }
         if let Some(go) = &self.go {
             steps.push(Step::Go(Box::new(go.clone())));
@@ -107,6 +112,9 @@ pub struct Pending {
     pub confirm: String,
     /// The page it was pressed on.
     pub screen: String,
+    /// The control whose change it sends, and the form it saves, by their nodes on the page.
+    pub control: Option<String>,
+    pub form: Option<String>,
 }
 
 impl Pending {
@@ -123,12 +131,9 @@ impl Pending {
             params,
             confirm: confirm.to_owned(),
             screen: screen.to_owned(),
+            control: None,
+            form: None,
         })
-    }
-
-    /// Whether it declares a file to send first: that is a picker, which this app has on no platform yet.
-    pub fn wants_a_file(&self) -> bool {
-        self.params.contains_key("upload")
     }
 
     /// What is posted. A question that was asked and answered yes rides in `params.confirm`.
@@ -168,7 +173,7 @@ mod tests {
             .steps()
             .iter()
             .map(|step| match step {
-                Step::Refresh => "refresh",
+                Step::Refresh(Some(_)) => "refresh",
                 Step::Go(_) => "go",
                 Step::Close => "close",
                 Step::Say(_, Tone::Success) => "say",

@@ -19,6 +19,7 @@ pub const PAGE: i32 = 100;
 pub enum Group {
     Films,
     Shows,
+    Discs,
     Videos,
     Music,
     Audiobooks,
@@ -31,9 +32,10 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Films,
         Self::Shows,
+        Self::Discs,
         Self::Videos,
         Self::Music,
         Self::Audiobooks,
@@ -49,6 +51,7 @@ impl Group {
         match self {
             Self::Films => "Films",
             Self::Shows => "Shows",
+            Self::Discs => "Discs",
             Self::Videos => "Videos",
             Self::Music => "Music",
             Self::Audiobooks => "Audiobooks",
@@ -69,7 +72,8 @@ impl Group {
             return Self::Videos;
         }
         match library.unwrap_or(LibraryKind::Unknown) {
-            LibraryKind::Movies | LibraryKind::Discs => Self::Films,
+            LibraryKind::Movies => Self::Films,
+            LibraryKind::Discs => Self::Discs,
             LibraryKind::Shows | LibraryKind::Anime => Self::Shows,
             LibraryKind::Videos
             | LibraryKind::Commercials
@@ -527,7 +531,7 @@ mod tests {
     #[test]
     fn a_title_goes_where_its_library_says_and_else_by_what_it_is() {
         for (kind, library, group) in [
-            (ItemKind::Movie, Some(LibraryKind::Discs), Group::Films),
+            (ItemKind::Movie, Some(LibraryKind::Discs), Group::Discs),
             (ItemKind::Track, Some(LibraryKind::Audiobooks), Group::Audiobooks),
             (ItemKind::Track, Some(LibraryKind::Podcasts), Group::Podcasts),
             (ItemKind::Track, Some(LibraryKind::Music), Group::Music),

@@ -19,6 +19,7 @@ mod discover;
 mod downloads;
 pub mod engine;
 mod events;
+mod finish;
 mod first;
 mod frame;
 mod games;
