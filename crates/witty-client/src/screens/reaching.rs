@@ -71,7 +71,7 @@ fn start(viewport: &Viewport, size: f32, fraction: f32) -> f32 {
     (viewport.size.1 * fraction).max(viewport.insets.top + size)
 }
 
-fn form<'a>(
+pub(super) fn form<'a>(
     viewport: &Viewport,
     theme: &Theme,
     text: &'a mut dyn TextMeasure,
