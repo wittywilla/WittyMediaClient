@@ -749,7 +749,8 @@ impl Client {
 
     /// Asks for the next title shortly before this one ends, and drops it when something else is to follow after all.
     fn hear_ahead(&mut self) {
-        let next = self.hear_after().map(|(from, to)| {
+        // In a party the room says what comes next.
+        let next = self.hear_after().filter(|_| !self.in_party()).map(|(from, to)| {
             (from.entry_id.clone(), to.entry_id.clone(), to.item_id.clone(), Named::of(to), from.picture == to.picture)
         });
         if let Some(ahead) = &self.listening.ahead

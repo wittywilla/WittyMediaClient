@@ -311,7 +311,7 @@ impl Client {
     /// Files the shell gave the app: the first that plays does.
     pub(super) fn open_files(&mut self, paths: Vec<PathBuf>, ask: &mut Ask) {
         match paths.into_iter().find_map(links::file) {
-            Some(link) => self.follow(link),
+            Some(link) => self.follow(link, ask),
             None => {
                 let words = "That isn't a film or music this app plays.".to_owned();
                 ask.announce(words.clone());
