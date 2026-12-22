@@ -15,7 +15,6 @@ use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
 use crate::keep::{self, Kept};
-use crate::looks::Appearance;
 use crate::ops::{Answer, Op, Refused};
 use crate::router;
 use crate::settings::{Act, Context, Effect, Press, Settled, View};
