@@ -77,4 +77,10 @@ impl Api {
         let path = format!("/devices/{}/commands", encode(id));
         self.remote("POST", &path, Some(command)).map_err(|failed| failed.words)
     }
+
+    /// Where the picture of a title is: its own, or for an episode its scene.
+    pub(crate) fn poster_of(&self, item: &str) -> Option<String> {
+        let pictures = self.call(async |client| client.get_item(item).await).ok()?.pictures?;
+        self.picture_url(&pictures.poster.or(pictures.thumbnail)?)
+    }
 }

@@ -350,7 +350,7 @@ mod tests {
     }
 
     fn scene() -> Scene {
-        let mut scene = Scene::new("Test", (200.0, 100.0), &witty_scene::Theme::DARK);
+        let mut scene = Scene::new("Test", (200.0, 100.0), &witty_scene::Theme::default());
         for (name, fill) in [("panel", PANEL), ("button", BLUE)] {
             let paint = Paint::Box { fill: Fill::Solid(fill), radius: 8.0, border: None };
             scene.push(name, Rect::new(0.0, 0.0, 80.0, 40.0), None, paint);
