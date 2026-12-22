@@ -162,7 +162,7 @@ pub fn start() -> Result<(), String> {
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     {
         let opened: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
-        if folder.as_deref().is_some_and(|folder| system::single::handed_over(folder, &opened)) {
+        if folder.as_deref().is_some_and(|folder| witty_shell::handed_over(folder, &opened, system::started_again)) {
             return Ok(());
         }
         opened.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));

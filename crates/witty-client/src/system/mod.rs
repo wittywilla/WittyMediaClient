@@ -8,8 +8,6 @@
 pub mod files;
 pub mod links;
 pub mod prefs;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-pub mod single;
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -185,6 +183,13 @@ impl Inbox {
     pub fn take(&self) -> Vec<Heard> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
+}
+
+/// The app was started again while it runs, with these links and files or with none.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+pub fn started_again(opened: Vec<String>) {
+    Inbox::shared().put(Heard::Front);
+    opened.into_iter().for_each(|one| Inbox::shared().put(Heard::Open(one)));
 }
 
 /// This system's.
