@@ -45,6 +45,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+# The server's times on the clock where the person is.
+jiff = "0.2"
 # A theme's typefaces come as WOFF and WOFF2.
 wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
 

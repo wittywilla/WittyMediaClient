@@ -33,6 +33,7 @@ pub(crate) mod away;
 mod connect;
 mod ops;
 mod party;
+mod people;
 mod photos;
 mod queue;
 mod search;
