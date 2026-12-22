@@ -24,7 +24,7 @@ witty-visualizer = { path = "crates/witty-visualizer" }
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "20c2420c4df551aace3744d06ae4cd73cc562bd7" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "03212875a67dd4dcc9e77aafd848c88041a433b8" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "1b0327547e8445cec3d490db31e6aca7c8f4aad0" }
 

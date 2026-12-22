@@ -13,7 +13,11 @@ use tiny_http::Request;
 use super::{NAME, State, body, reply, say, signed_in_as};
 
 /// A code that signs a device in, once.
-pub const REDEEM_CODE: &str = "482916";
+pub const REDEEM_CODE: &str = "K7MP2QRS4T";
+/// The PIN the other device shows.
+pub const DEVICE_PIN: &str = "246810";
+/// The code the server makes to type on another device.
+pub const MADE_CODE: &str = "WXYZ2-34567";
 /// The code of a device that waits to be approved.
 pub const DEVICE_CODE: &str = "135790";
 const DEVICE: &str = "made-up-device";
@@ -44,6 +48,8 @@ pub(crate) struct Link {
     redeemed: Vec<String>,
     used: bool,
     answers: Vec<(String, bool)>,
+    /// Nobody approves the code a device shows.
+    waits: bool,
     needs_confirm: bool,
     calls: usize,
     logo_calls: usize,
@@ -64,6 +70,7 @@ impl Default for Link {
             redeemed: Vec::new(),
             used: false,
             answers: Vec::new(),
+            waits: false,
             needs_confirm: false,
             calls: 0,
             logo_calls: 0,
@@ -82,6 +89,14 @@ impl Kept {
 
     pub(crate) fn redeemed(&self) -> Vec<String> {
         self.0.lock().unwrap().redeemed.clone()
+    }
+
+    pub(crate) fn waits(&self) -> bool {
+        self.0.lock().unwrap().waits
+    }
+
+    pub(crate) fn set_waits(&self, waits: bool) {
+        self.0.lock().unwrap().waits = waits;
     }
 
     pub(crate) fn answers(&self) -> Vec<(String, bool)> {
@@ -157,7 +172,8 @@ pub(crate) fn opens(path: &str) -> bool {
 
 /// Whether these are answered once someone has signed in.
 pub(crate) fn handles(path: &str) -> bool {
-    path == "/api/v2/pairings/find" || path == format!("/api/v2/pairings/{DEVICE}/answer")
+    matches!(path, "/api/v2/pairings/find" | "/api/v2/pairings/invites")
+        || path == format!("/api/v2/pairings/{DEVICE}/answer")
 }
 
 fn problem(request: Request, status: u16, code: &str, detail: &str) {
@@ -201,14 +217,14 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
             }
             if code != REDEEM_CODE {
                 drop(held);
-                return problem(request, 400, "wrong_code", "That isn't a code the server knows.");
+                return problem(request, 404, "not_found", "Not found.");
             }
             if std::mem::replace(&mut held.used, true) {
                 drop(held);
-                return problem(request, 410, "used", "That code was already used.");
+                return problem(request, 404, "not_found", "Not found.");
             }
             drop(held);
-            say(request, 200, &signed_in_as(NAME));
+            say(request, 201, &signed_in_as(NAME));
         }
         "/api/v2/server/logo" => {
             let tag_sent =
@@ -228,6 +244,13 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
                 .with_header(tiny_http::Header::from_bytes("ETag", tag).expect("a header"));
             let _ = request.respond(response);
         }
+        "/api/v2/pairings/invites" => {
+            let confirm = link.0.lock().unwrap().needs_confirm;
+            if confirm {
+                return problem(request, 403, "confirm_needed", "Give your password again first.");
+            }
+            say(request, 201, &json!({"code": MADE_CODE, "expiresAt": "2030-01-01T00:00:00Z"}));
+        }
         "/api/v2/pairings/find" => {
             let asked = body(&mut request, state);
             if asked["code"] != DEVICE_CODE {
@@ -236,7 +259,7 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
             say(
                 request,
                 200,
-                &json!({"id": DEVICE, "device": "Living room TV", "platform": "tv", "address": "192.168.1.40",
+                &json!({"id": DEVICE, "device": "Living room TV", "platform": "tv", "address": "192.168.1.40", "pinNeeded": true,
                     "expiresAt": "2030-01-01T00:00:00Z"}),
             );
         }
@@ -246,6 +269,10 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
             if held.needs_confirm {
                 drop(held);
                 return problem(request, 403, "confirm_needed", "Give your password again first.");
+            }
+            if asked["approve"] == true && asked["pin"] != DEVICE_PIN {
+                drop(held);
+                return problem(request, 400, "invalid", "That isn't the PIN the device is showing now.");
             }
             held.answers.push((asked["code"].as_str().unwrap_or_default().to_owned(), asked["approve"] == true));
             drop(held);
