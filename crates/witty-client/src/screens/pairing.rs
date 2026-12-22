@@ -32,7 +32,9 @@ pub struct Pair<'a> {
 pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Pair<'_>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 40.0);
-    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form =
+        Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     glow(&mut form.scene, theme);
     // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
     let beside = width >= size * 30.0;
