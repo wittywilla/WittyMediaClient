@@ -421,9 +421,10 @@ fn a_servers_logo_is_kept_and_asked_for_again_only_when_it_changed() {
     let mut sam = Person::new();
     sam.server().logo(Some((tiny_png(), "v1")));
     sam.signs_in();
-    sam.waits_for("the logo kept", |sam| sam.server_folder().join("logo").exists());
+    // The tag is written last.
+    let tag = |sam: &Person| std::fs::read_to_string(sam.server_folder().join("logo.tag"));
+    sam.waits_for("the logo kept", |sam| tag(sam).is_ok_and(|tag| tag == "v1"));
     assert_eq!(sam.server().logo_calls(), 1);
-    assert_eq!(std::fs::read_to_string(sam.server_folder().join("logo.tag")).unwrap(), "v1");
     sam.restart();
     sam.until("Home", home);
     sam.waits_for("the logo asked for again", |sam| sam.server().logo_calls() == 2);
