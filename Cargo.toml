@@ -24,7 +24,7 @@ witty-visualizer = { path = "crates/witty-visualizer" }
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "71b04bb11b920d8fc48792ec9ddf4824189b586c" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "03212875a67dd4dcc9e77aafd848c88041a433b8" }
 
 # The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
 # vello_common, and wgpu must be the version vello_hybrid draws with.

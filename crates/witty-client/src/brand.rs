@@ -704,6 +704,11 @@ mod tests {
             guide_key_set: false,
             no_poster: witty_client_api::types::NoPosterChoice::Frame,
             offline_cache_gb: 0,
+            update_check: true,
+            hw_encoders: "auto".into(),
+            remote_control: true,
+            remote_streaming: witty_client_api::types::RemoteStreaming::Standard,
+            syncplay_create: witty_client_api::types::SyncplayCreate::Everyone,
         };
         let auto = Draft::from_settings(&settings("auto", Vec::new()));
         assert_eq!((auto.quick, bracketed(&auto).as_str()), (Quick::Auto, "Kim's [Place]"));
