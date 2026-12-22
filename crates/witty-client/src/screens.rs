@@ -15,6 +15,7 @@ use crate::customise::{Customise, Density, Line, Size};
 pub mod livetv;
 pub mod playing;
 mod video;
+mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
     FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
@@ -1086,6 +1087,12 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         }
     };
     if !playing.controls {
+        pad(&mut scene);
+        return scene;
+    }
+    // A video on a wide window has its own layout; music and narrow windows have what follows.
+    if !playing.music && player_bar::fits(viewport) {
+        player_bar::draw(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }
