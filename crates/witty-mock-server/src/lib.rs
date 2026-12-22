@@ -44,6 +44,8 @@ const KEEP_ALIVE: Duration = Duration::from_secs(5);
 /// What the made-up server is doing that tests may change.
 #[derive(Default)]
 struct State {
+    /// How much of a library's page a television offers: empty (all), `view` or `desktopOnly`.
+    tv_level: Mutex<String>,
     /// A way into each open live stream: an event to send, or `None` to close it.
     streams: Mutex<Vec<Sender<Option<String>>>>,
     next_event: AtomicU64,
@@ -486,6 +488,11 @@ impl Mock {
     }
 
     /// Puts the Downloads screen in the menu, or takes it out again. Say `send("me")` for apps to ask again.
+    pub fn libraries_on_tv(&self, level: &str) {
+        level.clone_into(&mut self.state.tv_level.lock().unwrap());
+    }
+
+    /// Puts Downloads in the menu, or takes it out.
     pub fn downloads_in_menu(&self, on: bool) {
         self.state.menu_downloads.store(on, Ordering::Relaxed);
     }
@@ -1050,7 +1057,12 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 })
                 .flatten();
             match page_for(screen, form, about, own.as_ref()) {
-                Some(page) => reply(request, 200, "application/json", framed(page).to_string().into_bytes()),
+                Some(mut page) => {
+                    if screen == "library" {
+                        page["page"]["tv"] = json!(*state.tv_level.lock().unwrap());
+                    }
+                    reply(request, 200, "application/json", framed(page).to_string().into_bytes());
+                }
                 None => refuse(request, 404, "That isn't here. Go back and try something else."),
             }
         }

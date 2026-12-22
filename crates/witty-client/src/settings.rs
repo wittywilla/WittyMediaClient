@@ -156,6 +156,7 @@ pub enum Press {
     Motion(Option<bool>),
     Contrast(Option<bool>),
     Bolder(Option<bool>),
+    TvMode(Option<bool>),
     // While watching.
     Speed(f64),
     StepBack(f64),
@@ -942,7 +943,7 @@ impl View {
             Chip::new(*name, Press::TextSize(Some(*size)))
                 .chosen(prefs.text.is_some_and(|now| (now - size).abs() < 0.01))
         }));
-        vec![
+        let mut items = vec![
             Item::Text("These are kept on this device. The server never hears of them.".into(), Tone::Quiet),
             Item::Heading("Opens on".into()),
             Item::Text("Where the app starts after you sign in.".into(), Tone::Quiet),
@@ -955,7 +956,14 @@ impl View {
             tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
             Item::Heading("Bold text".into()),
             tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
-        ]
+        ];
+        if crate::app::television::CHOOSES {
+            items.push(Item::Heading("TV mode".into()));
+            let words = "For a computer connected to a TV: large, and made for a remote. Back from Home leaves it.";
+            items.push(Item::Text(words.into(), Tone::Quiet));
+            items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
+        }
+        items
     }
 
     fn playing_page(&self, cx: &Context<'_>) -> Vec<Item> {
@@ -1103,6 +1111,7 @@ impl View {
             Press::TextSize(size) => return Effect::Prefs(Prefs { text: size, ..cx.prefs.clone() }),
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
+            Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
             Press::Speed(speed) => return Effect::Habits(Habits { speed, ..cx.habits.clone() }),
             Press::StepBack(back) => return Effect::Habits(Habits { back, ..cx.habits.clone() }),

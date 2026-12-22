@@ -58,6 +58,7 @@ use crate::work::Work;
 mod connecting;
 mod diagnosing;
 mod keeping;
+pub mod television;
 mod viewing;
 
 /// The place a corner's view is drawn in.
@@ -1067,7 +1068,9 @@ impl Client {
     /// Where Back goes first, when it goes to the menu: from a page, with focus not in the menu already.
     fn to_menu(&self) -> Option<NodeId> {
         let chrome = self.chrome.as_ref().filter(|chrome| chrome.back_to_menu())?;
-        (matches!(self.screen, Screen::Page) && !self.in_frame).then(|| chrome.enter(self.focus_rect)).flatten()
+        (matches!(self.screen, Screen::Page) && !self.in_frame && self.withheld().is_none())
+            .then(|| chrome.enter(self.focus_rect))
+            .flatten()
     }
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
@@ -1231,7 +1234,10 @@ impl Client {
             log::warn!("The params of {op} aren't an object");
             return;
         };
-        if pending.wants_a_file() {
+        if self.shown_only() {
+            let words = "This page is only shown on a TV. Change it from a computer or phone.";
+            self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
+        } else if pending.wants_a_file() {
             self.screen = Screen::Message("Choosing a file isn't something this app can do yet.".into());
         } else if pending.confirm.trim().is_empty() {
             self.send(pending, false);
@@ -1304,6 +1310,7 @@ impl Client {
 
     fn page(&self) -> Option<&Page> {
         match self.screen {
+            Screen::Page if self.withheld().is_some() => None,
             Screen::Page => self.trail.iter().rev().find_map(|entry| entry.page.as_deref()),
             _ => None,
         }
@@ -2656,6 +2663,10 @@ impl Client {
 }
 
 impl App for Client {
+    fn television(&self) -> bool {
+        self.tv_mode()
+    }
+
     fn attach(&mut self, window: RawWindowHandle) {
         if let Some(player) = &mut self.player {
             player.attach(window);
@@ -2794,7 +2805,10 @@ impl App for Client {
         } else if let Some(chrome) = &mut self.chrome {
             chrome.set_look(&frame_space, &shown, text);
         }
-        for (id, document) in std::mem::take(&mut self.arrived) {
+        for (id, mut document) in std::mem::take(&mut self.arrived) {
+            if viewport.tv {
+                television::only_shown(&mut document);
+            }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
             (entry.epoch, entry.problem) = (entry.epoch.wrapping_add(1), None);
@@ -2824,6 +2838,9 @@ impl App for Client {
             if let Some(page) = page.and_then(|entry| entry.page.as_deref_mut()) {
                 page.fill(items, text);
             }
+        }
+        if let Some(card) = self.withheld_scene(viewport, text) {
+            return card;
         }
         match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -3250,6 +3267,8 @@ impl App for Client {
             Action::App(screens::COMMAND_YES) => self.send_confirmed(),
             Action::App(CONNECT) => self.sign_in(),
             Action::App(PAIR) => self.pair(),
+            Action::App(screens::television::BACK) => drop(self.back()),
+            Action::App(screens::television::LEAVE) => self.leave_tv(ask),
             Action::App(CANCEL) => drop(self.back()),
             Action::App(PLAY_PAUSE) => self.play_pause(),
             Action::App(REWIND) => self.step(-self.habits.back),
@@ -3390,7 +3409,7 @@ impl App for Client {
                 // On a television, Back from a page goes to the menu before it goes back.
                 if let Some(to) = self.to_menu() {
                     ask.focus(to);
-                } else if !self.back() {
+                } else if !self.back() && !self.back_out_of_tv(ask) {
                     return false;
                 }
             }
@@ -3473,7 +3492,10 @@ impl App for Client {
             | Screen::Diagnostics(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
-                self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
+                self.trail.len() > 1
+                    || self.leaves_tv()
+                    || self.to_menu().is_some()
+                    || self.page().is_some_and(Page::options_open)
             }
             Screen::Loading => self.trail.len() > 1,
             Screen::Connect { .. } => false,
