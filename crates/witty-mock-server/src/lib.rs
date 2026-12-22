@@ -58,6 +58,9 @@ struct State {
     /// A way into each open live stream: an event to send, or `None` to close it.
     streams: Mutex<Vec<Sender<Option<String>>>>,
     next_event: AtomicU64,
+    /// Where every title was left, in milliseconds, and the sound the server picks (-1 for none, kept one higher).
+    left_at: AtomicU64,
+    picked_sound: AtomicU64,
     /// Once set, the token isn't taken any more.
     revoked: AtomicBool,
     /// What `Last-Event-ID` said at each connection to the live stream.
@@ -570,6 +573,16 @@ impl Mock {
     /// Makes every film come with scenes, parts to skip (an intro to press, a recap that skips itself, credits to
     /// press), stretches to filter (a mute and a skip), 3D, and a place for what plays next to be offered from. All of
     /// it made up, in a film of twenty seconds.
+    /// Every title was left this far in: playing it goes on from there, unless a place is asked for.
+    pub fn left_at(&self, milliseconds: u64) {
+        self.state.left_at.store(milliseconds, Ordering::Relaxed);
+    }
+
+    /// The server names this sound track, by its index, as the one to hear.
+    pub fn picks_sound(&self, index: u64) {
+        self.state.picked_sound.store(index + 1, Ordering::Relaxed);
+    }
+
     pub fn marked(&self, on: bool) {
         self.state.marked.store(on, Ordering::Relaxed);
     }
@@ -972,6 +985,13 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
         "segments": [], "chapters": []});
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
+    }
+    let left_at = state.left_at.load(Ordering::Relaxed);
+    if left_at > 0 {
+        answer["positionMs"] = json!(asked.get("positionMs").and_then(Value::as_u64).unwrap_or(left_at));
+    }
+    if let Some(index) = state.picked_sound.load(Ordering::Relaxed).checked_sub(1) {
+        answer["audioTrack"] = json!(index);
     }
     if state.marked.load(Ordering::Relaxed) && has_video {
         marked(&mut answer, asked);

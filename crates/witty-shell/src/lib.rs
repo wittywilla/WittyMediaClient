@@ -18,6 +18,8 @@ mod clock;
 mod comfort;
 mod draw;
 mod drops;
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+mod frame;
 mod geometry;
 mod hands;
 #[cfg(any(target_os = "android", test))]
@@ -208,6 +210,20 @@ pub struct Ask {
     pub(crate) front: bool,
     pub(crate) shown: Option<bool>,
     pub(crate) small: Option<bool>,
+    pub(crate) frame: Option<FrameDo>,
+    pub(crate) paste: bool,
+}
+
+/// What a title bar the app draws itself asks of its window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameDo {
+    /// Moves the window with the mouse button that is down, until it is let go.
+    Drag,
+    Minimize,
+    /// As large as the screen, or as it was.
+    ToggleMaximize,
+    /// As the system's close button does.
+    Close,
 }
 
 impl Ask {
@@ -301,6 +317,21 @@ impl Ask {
         self.small = Some(on);
     }
 
+    /// Asks the window for what its own title bar was pressed for. Does nothing on a phone or TV.
+    pub fn frame(&mut self, what: FrameDo) {
+        self.frame = Some(what);
+    }
+
+    /// Types what is on the clipboard into the field that has focus, as Control or Command with V does.
+    pub fn paste(&mut self) {
+        self.paste = true;
+    }
+
+    /// What the app asked of its window's frame, which a test of an app can read.
+    pub fn framing(&self) -> Option<FrameDo> {
+        self.frame
+    }
+
     /// The address the app asked to open, which a test of an app can read.
     pub fn linking(&self) -> Option<&str> {
         self.link.as_deref()
@@ -379,6 +410,12 @@ pub trait App {
     /// Another kind of thing is in someone's hand than before. `true` when the screen changes with it.
     fn in_hand(&mut self, _hand: Hand) -> bool {
         false
+    }
+
+    /// How tall the title bar is that the app draws itself, in points, and 0 when it has none or it is out of the way.
+    /// The window's top inset has it, so that screens stand below it. See [`Options::own_frame`].
+    fn title_bar(&self) -> f32 {
+        0.0
     }
 
     /// Scrolls a scene so a node is in sight. The app may know better than the scene's margins do.

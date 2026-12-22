@@ -15,6 +15,19 @@ use witty_client_api::types::{PlaybackWork, ScreenTime};
 const ASK_WORK: Duration = Duration::from_secs(20);
 /// Two taps closer than this are one.
 const DOUBLE: Duration = Duration::from_millis(320);
+/// Steps by a key closer than this are a key held, or pressed again and again.
+const REPEAT: Duration = Duration::from_millis(450);
+
+/// How far the step in this place of a row of them goes: the step itself at first, then further.
+fn grown(step: f64, in_a_row: u32) -> f64 {
+    match in_a_row {
+        0..3 => step,
+        3..8 => step * 2.0,
+        8..15 => step * 3.0,
+        _ => step * 6.0,
+    }
+}
+
 /// How many tracks a list has before it can be looked through.
 const MANY: usize = 12;
 
@@ -24,6 +37,8 @@ pub(super) enum Got {
     Lines(String, i32, Result<sidecar::Lines, String>),
     Work(String, Result<PlaybackWork, String>),
     After(String, Result<Over, String>),
+    /// What else there is to watch, asked for near the end of a title.
+    Suggest(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
     /// Rows for a television's home screen.
@@ -42,6 +57,8 @@ pub(super) struct Watch {
     pub track: Rect,
     /// Where the last tap on the picture was.
     tapped: Option<(Instant, f32)>,
+    /// The last step by a key: when, which way, and how many came in a row.
+    stepped: Option<(Instant, bool, u32)>,
     /// The languages of this device.
     language: Option<String>,
     /// Where the title's own words of the subtitles were last said, so that a list of them needn't be made again.
@@ -58,6 +75,7 @@ impl Watch {
             counted: None,
             track: Rect::default(),
             tapped: None,
+            stepped: None,
             language: sys_locale::get_locale(),
             window: (0.0, 0.0),
         }
@@ -196,7 +214,7 @@ impl Client {
         let item = film.item.clone();
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         film.view.asked = want;
-        self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner });
+        self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         let at = (place * 1000.0) as i64;
         self.work.start(move || {
             let playback = api.play(&item, true, want, Some(at)).map(|playback| (playback, named));
@@ -284,15 +302,11 @@ impl Client {
                     }
                 }
             }
-            Got::Work(playback, Ok(work)) => {
-                let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
-                let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) else { return };
-                let was = film.view.work.as_ref().is_some_and(|work| pace::falling_behind(work, speed).is_some());
-                if let Some(words) = pace::falling_behind(&work, speed).filter(|_| !was) {
-                    film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
-                    ask.announce(words);
+            Got::Work(playback, Ok(work)) => self.got_work(&playback, work, ask),
+            Got::Suggest(item, Ok(over)) => {
+                if let Some(film) = self.film.as_mut().filter(|film| film.item == item && !over.next.is_empty()) {
+                    film.view.suggest = Some(over);
                 }
-                film.view.work = Some(work);
             }
             Got::After(item, Ok(over)) => {
                 if let Some(film) = self.film.as_mut().filter(|film| film.item == item && film.view.over.is_some()) {
@@ -301,11 +315,48 @@ impl Client {
             }
             Got::Art(id, file) => self.got_art(&id, file),
             Got::Shelf(rows) => self.got_shelf(rows),
-            Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) => {
+            Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
             }
         }
         ask.refresh();
+    }
+
+    /// The server said how its converting goes. Behind, it is said; still behind the next time, the size goes down, and
+    /// with no smaller size left, the speed.
+    fn got_work(&mut self, playback: &str, work: PlaybackWork, ask: &mut Ask) {
+        let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
+        let drops = self.viewing.auto_drop;
+        let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) else { return };
+        let was = film.view.work.as_ref().is_some_and(|work| pace::falling_behind(work, speed).is_some());
+        let lower = film.view.guard.asking().lower().filter(|_| drops);
+        let words = pace::falling_behind(&work, speed);
+        let step = pace::answer(&work, speed, was, lower.is_some(), &SPEEDS);
+        film.view.work = Some(work);
+        if let (Some(words), false) = (&words, was) {
+            film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
+            ask.announce(words.clone());
+        }
+        match (step, lower) {
+            (Some(pace::Step::Smaller), Some(to)) => {
+                let want = Request { quality: to, ..film.view.asked };
+                let words = format!("The server can't keep up. Now at {}.", to.words());
+                ask.announce(words.clone());
+                self.replay_saying(want, words);
+            }
+            (Some(pace::Step::Speed(to)), _) => {
+                // Only for this title: the speed that is kept is the one the person chose.
+                if let Some(player) = &mut self.player {
+                    player.set_speed(to);
+                }
+                film.speed = to;
+                let words = format!("The server can't keep up. Now at {}.", screens::speed_words(to));
+                film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
+                ask.announce(words);
+                self.tell_rate();
+            }
+            _ => {}
+        }
     }
 
     fn keep_limit(&self) {
@@ -513,6 +564,14 @@ impl Client {
             }
             screens::HUSH => drop(self.player_command(Command::Mute, ask)),
             screens::FULL => drop(self.player_command(Command::Fullscreen, ask)),
+            screens::OPEN_AUDIO => self.open_sheet(Tab::Audio),
+            screens::OPEN_SUBTITLES => self.open_sheet(Tab::Subtitles),
+            screens::OPEN_SPEED => self.open_sheet(Tab::Speed),
+            screens::OPEN_QUALITY => self.open_page(More::Quality),
+            screens::OPEN_SCENES => self.open_page(More::Scenes),
+            screens::OPEN_INFO => self.open_page(More::Info),
+            screens::OPEN_KEYS => self.open_page(More::Shortcuts),
+            screens::ROTATE => self.turn_film(ask),
             screens::PAD_CARD | screens::FIND => {}
             _ => {
                 if let Some(command) = screens::pad_command(name) {
@@ -585,15 +644,6 @@ impl Client {
                 ask.announce(format!("Sleep timer: {}", sleep.words(Instant::now())));
                 return;
             }
-            Chosen::HideAfter(seconds) => {
-                kept.hide_after = seconds;
-                let stay = kept.stay();
-                if let Some(film) = &mut self.film {
-                    film.view.stay = stay;
-                }
-            }
-            Chosen::SeekBar(on) => kept.seek_bar = on,
-            Chosen::Marks(on) => kept.marks = on,
             Chosen::Streaming(way) => kept.streaming = way,
             Chosen::Measure(on) => kept.measure = on,
             Chosen::Background(on) => kept.background = on,
@@ -637,6 +687,18 @@ impl Client {
             }
         }
         ask.refresh();
+    }
+
+    /// A step back or on by a key or a remote, which goes further the longer it is held.
+    pub(super) fn key_step(&mut self, on: bool) {
+        let now = Instant::now();
+        let row = match self.playing.stepped {
+            Some((then, way, row)) if way == on && now.saturating_duration_since(then) <= REPEAT => row + 1,
+            _ => 0,
+        };
+        self.playing.stepped = Some((now, on, row));
+        let by = grown(if on { self.habits.forward } else { self.habits.back }, row);
+        self.step(if on { by } else { -by });
     }
 
     /// A tap on the picture. The second of two at a side steps that way, and in the middle takes the whole screen.
@@ -711,4 +773,13 @@ impl Client {
 /// Whether a route is a title's own page.
 pub(super) fn is_title(route: &str) -> bool {
     ["/item/", "/show/", "/album/"].iter().any(|kind| route.starts_with(kind))
+}
+
+#[cfg(test)]
+mod steps {
+    #[test]
+    fn a_key_held_steps_further_and_further() {
+        let steps: Vec<f64> = [0, 2, 3, 7, 8, 15].map(|row| super::grown(10.0, row)).to_vec();
+        assert_eq!(steps, [10.0, 10.0, 20.0, 20.0, 30.0, 60.0]);
+    }
 }

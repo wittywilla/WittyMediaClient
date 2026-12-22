@@ -22,7 +22,7 @@ const DO: &str = "downloads/do/";
 const PICK: &str = "downloads/pick/";
 /// The most sizes one title offers.
 pub const MOST_SIZES: usize = 8;
-const BUTTONS: usize = 5;
+const BUTTONS: usize = 6;
 
 fn buttons() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
@@ -41,13 +41,15 @@ const fn slot(button: Button) -> usize {
         Button::Resume => 2,
         Button::Cancel => 3,
         Button::Delete => 4,
+        Button::Save => 5,
     }
 }
 
 /// What a button's name says: which row, and what to do to it.
 pub fn button_of(name: &str) -> Option<(usize, Button)> {
     let number: usize = name.strip_prefix(DO)?.parse().ok()?;
-    let button = [Button::Play, Button::Pause, Button::Resume, Button::Cancel, Button::Delete].get(number % BUTTONS)?;
+    let button = [Button::Play, Button::Pause, Button::Resume, Button::Cancel, Button::Delete, Button::Save]
+        .get(number % BUTTONS)?;
     Some((number / BUTTONS, *button))
 }
 

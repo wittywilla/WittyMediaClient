@@ -289,6 +289,11 @@ pub trait Engine {
         None
     }
 
+    /// The range of the picture that was last handed over.
+    fn range(&self) -> crate::system::Range {
+        crate::system::Range::Sdr
+    }
+
     /// Each of these says whether the engine does it.
     fn set_picture(&mut self, _picture: Picture) -> bool {
         false

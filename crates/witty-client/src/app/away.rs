@@ -158,6 +158,26 @@ impl Client {
         }
     }
 
+    /// Whether this server is reached from away when it isn't at home. `None` when it never could be.
+    pub(super) fn away_on(&self) -> Option<bool> {
+        let server = self.api.as_ref()?.server().to_owned();
+        self.away_known(&server).filter(|known| !known.server_id.is_empty()).map(|known| known.on)
+    }
+
+    /// Stops reaching this server from away, or takes it up again.
+    pub(super) fn away_toggle(&mut self) {
+        let Some(server) = self.api.as_ref().map(|api| api.server().to_owned()) else { return };
+        let Some(mut known) = self.away_known(&server) else { return };
+        known.on = !known.on;
+        self.away_remember(&server, &known);
+        if known.on {
+            // It isn't looked for where nothing can be read: then it waits until the server is next silent.
+            drop(self.away_rescue(&server, Why::Keep));
+        } else {
+            self.away_end();
+        }
+    }
+
     // ---- The connection --------------------------------------------------------------------------------------------
 
     /// A server doesn't answer where it lives. When this device can reach it from away, that is tried, and what waits for
@@ -359,6 +379,12 @@ impl Client {
             Some(Why::Keep) | None => self.away_page_again(),
         }
         ask.refresh();
+    }
+
+    /// How the server is reached now, in words, while that is through a private connection.
+    pub(super) fn away_words(&self, server: &str) -> Option<&'static str> {
+        let road = self.away.road.as_ref().filter(|road| road.server == server && road.path.through())?;
+        Some(crate::away::words(road.path))
     }
 
     /// Whether this server proved who it is by the connection itself: nothing else can answer at the other end of it.

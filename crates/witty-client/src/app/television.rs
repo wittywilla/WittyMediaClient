@@ -113,7 +113,7 @@ pub(super) struct State {
     /// The room the note takes over the page on screen, and where that page started without it.
     pub(super) lift: f32,
     pub(super) top: f32,
-    hand: Hand,
+    pub(super) hand: Hand,
     legend: Option<Instant>,
     /// What the field being typed in holds, and what Return does in it.
     value: String,
@@ -228,6 +228,11 @@ impl Client {
             line("Change server", television::CHANGE),
             line("Manage servers", television::SERVERS),
         ];
+        // Where the server can be reached from away, that is stopped or taken up again from here.
+        if let Some(on) = self.away_on() {
+            let words = if on { "Stop connecting away from home" } else { "Connect again away from home" };
+            lines.push(line(words, television::AWAY));
+        }
         if self.tv_mode() {
             lines.push(line("Leave TV mode", television::LEAVE));
         }
@@ -437,6 +442,10 @@ impl Client {
         let Action::App(name) = action else { return false };
         match *name {
             television::CLOSE_LIST => self.close_over(),
+            television::AWAY => {
+                self.close_over();
+                self.away_toggle();
+            }
             television::CHANGE | television::SERVERS => {
                 self.close_over();
                 self.choose_server();
@@ -763,8 +772,8 @@ impl Client {
                 Button::RightBumper => Command::Forward,
                 Button::LeftTrigger => Command::PreviousScene,
                 Button::RightTrigger => Command::NextScene,
-                Button::Search => Command::Info,
-                Button::Options | Button::Menu => {
+                Button::Options | Button::Search => Command::PlayPause,
+                Button::Menu => {
                     self.open_sheet(Tab::Audio);
                     return true;
                 }

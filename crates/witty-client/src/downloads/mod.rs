@@ -108,6 +108,8 @@ pub enum Button {
     /// Stops fetching and lets go of what came.
     Cancel,
     Delete,
+    /// A copy goes where other apps see it: saved on a computer, shared on a phone.
+    Save,
 }
 
 impl Button {
@@ -118,6 +120,7 @@ impl Button {
             Self::Resume => "Resume",
             Self::Cancel => "Cancel",
             Self::Delete => "Delete",
+            Self::Save => "Save a copy",
         }
     }
 }
@@ -740,6 +743,23 @@ fn allowed_of(inner: &Inner) -> bool {
         .is_none_or(|who| inner.index.allowed.get(&store::account_key(&who.server, &who.name)).copied().unwrap_or(true))
 }
 
+/// Whether a kept file can be given to other apps here.
+fn can_save() -> bool {
+    cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", target_os = "ios"))
+}
+
+/// The file's name for someone else: the title, without what no system takes in a name, and the kind of file it is.
+pub fn save_name(title: &str, file: &std::path::Path) -> String {
+    let name: String =
+        title.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { ' ' } else { c }).collect();
+    let name = name.trim().trim_matches('.').chars().take(120).collect::<String>();
+    let name = if name.is_empty() { "Song".to_owned() } else { name };
+    match file.extension().and_then(|extension| extension.to_str()) {
+        Some(extension) => format!("{name}.{extension}"),
+        None => name,
+    }
+}
+
 /// The words and buttons of a download.
 fn row(item: &Download, at: u64, online: bool) -> Row {
     let percent = |item: &Download| item.total.filter(|total| *total > 0).map(|total| item.done as f64 / total as f64);
@@ -793,7 +813,12 @@ fn row(item: &Download, at: u64, online: bool) -> Row {
             if item.unsynced {
                 words.push_str(" · Place not sent yet");
             }
-            (words, None, vec![Button::Play, Button::Delete])
+            let buttons = if can_save() && item.audio_only {
+                vec![Button::Play, Button::Save, Button::Delete]
+            } else {
+                vec![Button::Play, Button::Delete]
+            };
+            (words, None, buttons)
         }
     };
     // What is still coming says its size beside its progress.

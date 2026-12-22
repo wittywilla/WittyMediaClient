@@ -5,7 +5,7 @@ use jni::errors::Result as Jni;
 use jni::objects::{JClass, JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 
-use super::{Has, Heard, Inbox, Now, Shelf, System};
+use super::{Format, Has, Heard, Inbox, Now, Range, Shelf, System};
 
 const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
 
@@ -13,6 +13,7 @@ const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
 pub struct Phone {
     awake: Option<bool>,
     sideways: bool,
+    no_bars: bool,
     small: Option<(u32, u32)>,
 }
 
@@ -50,6 +51,17 @@ fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Opt
         done
     });
     done.map_err(|error| log::warn!("The system couldn't be reached: {error}")).ok()
+}
+
+/// Hands a file of the app's to another app: the share sheet, or with `view` an app that shows it.
+pub(crate) fn give(from: &str, name: &str, view: bool) -> bool {
+    with_java(|env, activity, class| {
+        let (from, name) = (env.new_string(from)?, env.new_string(name)?);
+        let sig = jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Z)V");
+        let args = [JValue::Object(activity), JValue::Object(&from), JValue::Object(&name), JValue::Bool(view)];
+        env.call_static_method(class, jni_str!("give"), sig, &args).map(drop)
+    })
+    .is_some()
 }
 
 impl System for Phone {
@@ -93,6 +105,22 @@ impl System for Phone {
         if self.awake.replace(on) != Some(on) {
             flag("awake", on);
         }
+    }
+
+    fn bars_hidden(&mut self, on: bool) {
+        if std::mem::replace(&mut self.no_bars, on) != on {
+            flag("bars", on);
+        }
+    }
+
+    fn match_display(&mut self, format: Option<Format>) -> bool {
+        let (rate, hdr) = format.map_or((0.0, false), |format| (format.rate, format.range != Range::Sdr));
+        with_java(|env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Float(rate), JValue::Bool(hdr)];
+            let sig = jni_sig!("(Landroid/app/Activity;FZ)Z");
+            env.call_static_method(class, jni_str!("display"), sig, &args)?.z()
+        })
+        .unwrap_or(false)
     }
 
     fn sideways(&mut self, on: bool) {

@@ -19,6 +19,15 @@ pub const PAD_CARD: &str = "video/pad";
 /// Sound off and on, and the whole screen, along the foot where there is room.
 pub const HUSH: &str = "video/hush";
 pub const FULL: &str = "video/full";
+/// The buttons along the foot that open one list, where there is room for them, and the one that turns a phone.
+pub const OPEN_AUDIO: &str = "video/open/audio";
+pub const OPEN_SUBTITLES: &str = "video/open/subtitles";
+pub const OPEN_SPEED: &str = "video/open/speed";
+pub const OPEN_QUALITY: &str = "video/open/quality";
+pub const OPEN_SCENES: &str = "video/open/scenes";
+pub const OPEN_INFO: &str = "video/open/info";
+pub const OPEN_KEYS: &str = "video/open/keys";
+pub const ROTATE: &str = "video/rotate";
 /// The field for words to look for, in the tracks and in the subtitles.
 pub const FIND: &str = "video/find";
 
@@ -185,6 +194,9 @@ fn offered(scene: &mut Scene, size: f32, area: Rect, theme: &Theme, next: &[Offe
 
 /// The on-screen remote for a film. It stays while the controls go, and can be held by its edge and put elsewhere.
 pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, pad: &Pad, paused: bool) {
+    if pad.strip {
+        return remote_strip(scene, viewport, theme, size, pad, paused);
+    }
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let rows = PAD.len().div_ceil(3) as f32;
@@ -233,6 +245,44 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
             words,
             spoken,
             rect,
+            action: Action::App(key),
+            fill,
+            color,
+            focus: Some(Focus { order: 40 + at as u32, group: Some("player/pad".into()) }),
+        };
+        pill(scene, unit * 0.9, button);
+    }
+}
+
+/// The remote as one row of keys above the seek bar, in the same order as the floating one.
+fn remote_strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, pad: &Pad, paused: bool) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let gap = size * 0.3;
+    let room = width - inset.left - inset.right - size * 4.0;
+    let each = ((room - gap * (PAD.len() - 1) as f32) / PAD.len() as f32).min(size * 5.0);
+    let unit = size.min(each / 4.2);
+    let ink = match pad.clear {
+        0 => 230_u8,
+        1 => 160,
+        _ => 100,
+    };
+    let all = each * PAD.len() as f32 + gap * (PAD.len() - 1) as f32;
+    let (left, top) = ((width - all) / 2.0, height - inset.bottom - size * 11.6);
+    let card = Rect::new(left - gap, top - gap, all + gap * 2.0, unit * 2.8 + gap * 2.0);
+    let node = scene.push(PAD_CARD, card, None, Paint::None);
+    node.access = Some(Access::new(Role::Group, "Remote"));
+    for (at, (command, words, spoken)) in PAD.iter().enumerate() {
+        let main = *command == Command::PlayPause;
+        let words = if main && !paused { "Pause" } else { words };
+        let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (Rgba([60, 60, 60, ink]), WHITE) };
+        let key = pad_names()[at];
+        let button = Pill {
+            off: false,
+            key,
+            words,
+            spoken,
+            rect: Rect::new(left + at as f32 * (each + gap), top, each, unit * 2.8),
             action: Action::App(key),
             fill,
             color,

@@ -1009,7 +1009,9 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 30 seconds");
+    sam.press("Forward 10 seconds");
+    assert_eq!(sam.player.status().position, 10.0);
+    sam.press("Forward 10 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);
@@ -3968,3 +3970,58 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
 mod search_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
+
+/// Plays the made-up film, going on from where it was left or from the start, and waits for the picture.
+fn plays_the_film(sam: &mut Person, resume: bool) {
+    let before = opened(sam);
+    sam.app.act(Action::Play { item: "101".into(), resume, queue: Vec::new(), start: None }, &mut Ask::default());
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    sam.waits_for("the film to open", |sam| opened(sam) > before);
+}
+
+#[test]
+fn a_film_goes_on_from_where_it_was_left_or_starts_over() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().left_at(5_000);
+    sam.signs_in();
+    plays_the_film(&mut sam, true);
+    // The made-up player says it is eight seconds past where it was opened.
+    assert_eq!(sam.player.status().position, 13.0);
+    assert!(sam.app.event(Event::Back, &mut Ask::default()));
+    sam.until("Home again", home);
+    plays_the_film(&mut sam, false);
+    assert_eq!(sam.player.status().position, 8.0);
+}
+
+#[test]
+fn the_sound_the_server_picks_is_the_one_chosen_and_the_end_is_saved() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().picks_sound(1);
+    sam.signs_in();
+    plays_the_film(&mut sam, false);
+    sam.waits_for("the server's sound", |sam| sam.player.told().iter().any(|told| told == "select Audio Some(11)"));
+    at(&mut sam, 20.0);
+    ends(&mut sam);
+    sam.waits_for("the end to be saved", |sam| {
+        sam.server().sent().iter().any(|line| line.contains("/items/101/progress") && line.contains("20000"))
+    });
+}
+
+#[test]
+fn one_eye_of_a_3d_film_is_asked_of_the_server() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().marked(true);
+    sam.signs_in();
+    plays_the_film(&mut sam, false);
+    // The 3D key goes through the ways of showing it: the fourth is one eye, made by the server.
+    for _ in 0..4 {
+        assert!(sam.app.event(key('v'), &mut Ask::default()));
+        sam.look();
+    }
+    sam.waits_for("the server to be asked", |sam| {
+        sam.server().sent().iter().any(|line| line.contains(r#""flatten3d":true"#))
+    });
+}

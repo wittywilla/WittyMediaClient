@@ -89,6 +89,8 @@ mod noting;
 pub(crate) mod leaving;
 mod tabs;
 mod timing;
+mod title_art;
+mod titlebar;
 mod viewing;
 
 /// The place a corner's view is drawn in.
@@ -516,6 +518,13 @@ impl Film {
         self.controls_until = Some(Instant::now() + self.view.stay);
     }
 
+    /// How long before the end what plays next is offered: with the count the server asks for, and for a film whose
+    /// server names no place, not later than half a minute before.
+    fn offer_before(&self, next: &NextUp) -> f64 {
+        let count = f64::from(next.countdown_sec);
+        if self.audio_only || self.view.served.next_at.is_some() { count } else { count.max(video::OFFER_BEFORE_END) }
+    }
+
     /// When to look at the player next. The clock only runs while there's one to see, and the controls' going away is
     /// its own moment. A film that's playing with nothing over it is looked at when its place is next due to be kept,
     /// or when it'll end, and not before.
@@ -536,7 +545,7 @@ impl Film {
         // The count to what plays next starts this long before the end.
         let count = match (&self.next, left) {
             (Some(next), Some(left)) if self.up == Up::Waiting && next.autoplay && next.countdown_sec > 0 => {
-                Some(now + Duration::from_secs_f64((left - f64::from(next.countdown_sec)).clamp(0.0, 86_400.0)))
+                Some(now + Duration::from_secs_f64((left - self.offer_before(next)).clamp(0.0, 86_400.0)))
             }
             _ => None,
         };
@@ -780,6 +789,9 @@ pub struct Client {
     disc_advancing: bool,
     /// Makes players beside the main one, for a disc's own sounds.
     maker: Option<crate::disc::Maker>,
+    /// The title bar the app draws, and the moving picture behind a title.
+    frame_bar: titlebar::Bar,
+    title_art: title_art::TitleArt,
     /// What a title asked for again is to come back as.
     replaying: Option<viewing::Replay>,
     /// What goes on around what plays: the sleep timer, screen time, starting it again.
@@ -933,6 +945,8 @@ impl Client {
             disc_hushed: false,
             disc_advancing: false,
             maker: None,
+            frame_bar: Default::default(),
+            title_art: Default::default(),
             replaying: None,
             search: searching::State::default(),
             paging: paging::State::default(),
@@ -2124,6 +2138,7 @@ impl Client {
                 }
                 let audio_only = !playback.has_video;
                 let view = Session::open(&playback, &self.viewing, &item, false);
+                let stay = view.stay;
                 self.film = Some(Film {
                     item,
                     audio_only,
@@ -2138,7 +2153,7 @@ impl Client {
                     local: None,
                     duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
                     status: Status::default(),
-                    controls_until: Some(now + self.viewing.stay()),
+                    controls_until: Some(now + stay),
                     saved: now,
                     next_tick: now + TICK,
                     captions: Vec::new(),
@@ -2213,8 +2228,9 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         let url = url.to_owned();
+        let asked = logo_for(&url, light(self.theme.background));
         self.work.start(move || {
-            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let bytes = api.fetch(&asked).map_err(|error| log::warn!("No picture: {error}")).ok();
             let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
             Done::Picture(url, picture)
         });
@@ -2406,7 +2422,12 @@ impl Client {
         }
         let Some(film) = &self.film else { return };
         let (item, next) = (film.item.clone(), film.next.clone());
+        // What was only suggested, when that is what the card offers.
+        let suggested = film.view.suggest.as_ref().and_then(|over| over.next.first()).cloned();
         self.save();
+        if let Some(one) = suggested {
+            return self.play(one.item, true, Some(Named { title: one.title, ..Named::default() }));
+        }
         if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &item)) {
             self.advance(QueueDirection::Next);
         } else if let Some(next) = next {
@@ -2547,7 +2568,7 @@ impl Client {
             if next.autoplay
                 && next.countdown_sec > 0
                 && film.status.state == State::Playing
-                && left <= f64::from(next.countdown_sec)
+                && left <= film.offer_before(next)
             {
                 film.up = Up::Counting(now + Duration::from_secs_f64(left));
             }
@@ -3178,6 +3199,9 @@ impl App for Client {
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
         }
+        if page && !shown && self.title_art.playing {
+            return (&mut self.artwork.pictures, self.title_art.frame());
+        }
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -3207,10 +3231,21 @@ impl App for Client {
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
-        self.arrange_grabs(scene, id) || self.remote_grabs(scene, id) || self.holds(id) || self.covers_hold(id)
+        self.arrange_grabs(scene, id)
+            || self.remote_grabs(scene, id)
+            || self.holds(id)
+            || self.covers_hold(id)
+            || self.frame_grabs(id)
+    }
+
+    fn title_bar(&self) -> f32 {
+        self.frame_height()
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
+        if self.frame_held(id, done, ask) {
+            return;
+        }
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
@@ -3244,9 +3279,11 @@ impl App for Client {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
         let mut scene = self.dressed(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
+        self.draw_title_art(&mut scene);
         self.draw_covers(&mut scene, &viewport);
         self.polish(&mut scene, &viewport);
         self.ease(&mut scene, &viewport, text);
+        self.draw_frame(&mut scene, &viewport);
         scene
     }
 
@@ -3440,6 +3477,9 @@ impl App for Client {
         let shown = self.page_theme.clone();
         let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
         if self.theme != before_theme {
+            if light(self.theme.background) != light(before_theme.background) {
+                self.artwork.forget_logos();
+            }
             self.modules_restyle();
         }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
@@ -3901,21 +3941,26 @@ impl App for Client {
                 };
                 let tabs: &[Tab] = if queue.is_some() { &Tab::ALL } else { &Tab::ALL[1..] };
                 let all = film.status.duration.or(film.duration).unwrap_or(0.0);
+                let mine = self.viewing.of(&film.item);
                 let scene_name =
                     film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
                 let view = screens::View {
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
                     note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
-                    ticks: if self.viewing.marks { film.view.marks(all) } else { Vec::new() },
-                    spans: if self.viewing.marks { film.view.spans(all) } else { Vec::new() },
+                    ticks: if mine.marks { film.view.marks(all) } else { Vec::new() },
+                    spans: if mine.marks { film.view.spans(all) } else { Vec::new() },
                     scene: scene_name.as_deref(),
                     remote: film.view.remote && features.disc_menu,
                     party: self.party.on_button(),
                     elsewhere: self.remote.offered(),
                     elsewhere_low: self.prefs.play_on_bar == Some(true),
                     can_remote: !film.audio_only,
-                    pad: (film.view.remote && !features.disc_menu).then_some(self.viewing.pad),
+                    pad: (film.view.remote && !features.disc_menu)
+                        .then_some(video::viewing::Pad { strip: mine.strip, ..self.viewing.pad }),
+                    turns: self.own.turns(),
+                    scenes: !film.view.served.scenes.is_empty(),
+                    served: film.local.is_none(),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {
                         why: trouble.cause.words(),
                         detail: trouble.detail.as_deref(),
@@ -3930,9 +3975,9 @@ impl App for Client {
                         .map(|to| (to / all) as f32),
                     hushed: film.hushed,
                     full: self.fullscreen,
-                    can_full: !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) && !viewport.tv,
+                    can_full: !viewport.tv,
                     no_queue: queue.is_none(),
-                    no_bar: !self.viewing.seek_bar,
+                    no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
@@ -3943,6 +3988,8 @@ impl App for Client {
                     back: self.habits.back,
                     forward: self.habits.forward,
                     sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
+                        grid: matches!(sheet.tab, Tab::Audio | Tab::Subtitles)
+                            || sheet.tab == Tab::More && film.view.page == video::pages::Page::Scenes,
                         tab: sheet.tab,
                         tabs,
                         rows: &rows,
@@ -3969,13 +4016,26 @@ impl App for Client {
                     }),
                     next: match (film.up, &film.next) {
                         (Up::Counting(until), Some(next)) => Some(screens::NextCard {
+                            because: None,
                             title: &next.title,
                             subtitle: next.subtitle.as_deref().filter(|sub| !sub.is_empty()),
                             // Offered from where the credits begin, and counted once it is close.
                             seconds: Some(until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32)
                                 .filter(|seconds| *seconds <= next.countdown_sec.max(0) as u32),
                         }),
-                        _ => None,
+                        _ => film.view.suggest.as_ref().and_then(|over| {
+                            let one = over.next.first()?;
+                            Some(screens::NextCard {
+                                because: Some(if over.because.is_empty() {
+                                    "You might also like"
+                                } else {
+                                    over.because.as_str()
+                                }),
+                                title: &one.title,
+                                subtitle: one.line.as_deref(),
+                                seconds: None,
+                            })
+                        }),
                     },
                 };
                 {
@@ -3995,214 +4055,6 @@ impl App for Client {
     fn act(&mut self, action: Action, ask: &mut Ask) {
         self.acted(action, ask);
         self.speak_new(ask);
-        self.remote.stir();
-        if matches!(&action, Action::App(name) if *name == screens::CLOSE_TOAST) {
-            self.toast = None;
-            return ask.refresh();
-        }
-        // A button of an entry of the queue.
-        if let Action::App(name) = &action
-            && let Some((button, at)) = screens::entry_button(name)
-        {
-            self.entry_pressed(button, at, ask);
-            ask.refresh();
-            return;
-        }
-        if self.search_act(&action, ask) || self.tv_act(&action, ask) || self.hear_act(&action, ask) {
-            return;
-        }
-        match action {
-            Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
-            // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
-            Action::Play { item, queue, start, .. } => {
-                let start = start.or_else(|| queue.iter().position(|each| *each == item)).unwrap_or(0);
-                self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
-            }
-            Action::Back => drop(self.back()),
-            Action::Control { node, part } if node == crate::readers::NODE => {
-                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
-            }
-            Action::Control { node, part } => self.control(&node, &part, ask),
-            Action::App(paging::MENU) => self.open_page_menu(ask),
-            Action::Frame(stop) => {
-                let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
-                self.corner_ended();
-                if let Some(action) = picked {
-                    self.television.enter = self.tv && matches!(action, Action::Navigate(_));
-                    return self.act(action, ask);
-                }
-            }
-            Action::Navigate(to) => self.go(&to),
-            Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
-            Action::Command { op, item, .. } if op == witty_page::OVERVIEW => {
-                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
-                    page.toggle_overview(&item);
-                }
-            }
-            Action::Command { op, item, section, params, confirm } => {
-                if self.section_retry(&op, &params) {
-                    return ask.refresh();
-                }
-                self.live_commanded(&op, &item);
-                self.command((&op, &item, &section), (&params, &confirm));
-            }
-            Action::App(name) if self.disc_act(name, ask) => {}
-            Action::App(name) if self.game_act(name, ask) => {}
-            Action::App(name) if self.live_act(name, ask) => {}
-            Action::App(name)
-                if self.credits_pressed(name, ask)
-                    || self.keeping(name, ask)
-                    || self.connecting(name, ask)
-                    || self.diagnosing(name, ask)
-                    || self.remote_act(name, ask)
-                    || self.party_act(name, ask)
-                    || self.away_act(name, ask)
-                    || self.photo_act(name)
-                    || self.module_act(name, ask) => {}
-            Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
-            Action::App(name) if self.video_action(name, ask) => {}
-            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
-            }
-            Action::App(witty_page::OPTIONS) => {
-                let open = self.page().is_some_and(Page::options_open);
-                self.options(!open);
-            }
-            Action::App(witty_page::OPTIONS_SHEET) => {}
-            Action::App(CUSTOMISE) => _ = self.customise(),
-            Action::App(VERIFY | CODE) => self.verify(),
-            Action::App(RETRY) => self.retry(),
-            Action::App(screens::COMMAND_YES) => self.send_confirmed(),
-            Action::App(CONNECT) => self.sign_in(),
-            Action::App(PAIR) => self.pair(),
-            Action::App(screens::television::BACK) => drop(self.back()),
-            Action::App(screens::television::LEAVE) => self.leave_tv(ask),
-            Action::App(CANCEL) => drop(self.back()),
-            Action::App(PLAY_PAUSE) => self.play_pause(),
-            Action::App(REWIND) => self.step(-self.habits.back),
-            Action::App(FORWARD) => self.step(self.habits.forward),
-            Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
-            Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
-            Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
-            Action::App(NEXT | BAR_NEXT) => self.next_entry(),
-            Action::App(BAR_PLAY_PAUSE) => self.play_pause(),
-            Action::App(BAR_OPEN) => {
-                self.screen = Screen::Player;
-                if let Some(film) = &mut self.film {
-                    film.view.corner = false;
-                }
-                self.show_if_music();
-            }
-            Action::App(BAR_STOP) => self.stop_film(),
-            Action::App(BAR_CONTINUE) => {
-                if let Some(other) = self.others.first() {
-                    let from = other.session_id.clone();
-                    self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
-                }
-            }
-            Action::App(NEXT_NOW) => self.next_now(),
-            Action::App(NEXT_CANCEL) => {
-                if let Some(film) = &mut self.film {
-                    film.up = Up::Cancelled;
-                }
-            }
-            Action::App(SHUFFLE) => {
-                if let Some(on) = self.queue.as_ref().map(|queue| !queue.shuffle) {
-                    self.edit_queue(Edit::Shuffle(on), Then::Nothing);
-                }
-            }
-            Action::App(REPEAT) => {
-                if let Some(mode) = self.queue.as_ref().map(|queue| queue::next_repeat(queue.repeat)) {
-                    ask.announce(format!("Repeat: {}", queue::repeat_words(mode)));
-                    self.edit_queue(Edit::Repeat(mode), Then::Nothing);
-                }
-            }
-            Action::App(CLOSE) => drop(self.back()),
-            Action::App(VISUALIZER_ACCEPT) => {
-                self.here.set(self.folder.as_deref(), visualizer::MODULE, visualizer::NOTICE, true.into());
-                ask.refresh();
-            }
-            Action::App(VISUALIZER_DECLINE) => {
-                self.show = None;
-                if let Some(film) = &mut self.film {
-                    film.declined = true;
-                }
-                ask.refresh();
-            }
-            Action::App(SHEET) => {}
-            Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
-            Action::App(name) if name.starts_with(CHOOSE) => {
-                self.choose(screens::numbered_by(name, CHOOSE).unwrap_or(usize::MAX), ask);
-            }
-            Action::App(name)
-                if [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More].iter().any(|tab| tab.key() == name) =>
-            {
-                if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.key() == name) {
-                    self.open_tab(tab);
-                }
-            }
-            Action::App("controls") => {
-                if let Some(film) = &mut self.film {
-                    let show = film.controls_until.is_none();
-                    film.controls_until = show.then(|| Instant::now() + film.view.stay);
-                }
-            }
-            // Return in a field goes on to the next thing, and signs in after the last.
-            Action::App(ADDRESS) => ask.focus(NodeId::of(NAME)),
-            Action::App(NAME) => ask.focus(NodeId::of(PASSWORD)),
-            Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
-            Action::App(PASSWORD) => self.sign_in(),
-            Action::App(ENTER) => self.enter_secret(),
-            Action::App(CHANGE_SERVER) => self.choose_server(),
-            Action::App(SIGN_OUT) => self.ask_to_sign_out(),
-            Action::App(ENTER_ADDRESS) => {
-                (self.address, self.name) = (String::new(), String::new());
-                self.password.clear();
-                self.screen = Screen::Connect { problem: None, busy: false };
-            }
-            Action::App(MANAGE) => {
-                if let Screen::Servers(choosing) = &mut self.screen {
-                    choosing.manage = !choosing.manage;
-                }
-            }
-            Action::App(SAVED_FIRST) => {
-                let first = !self.saved_first();
-                self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
-            }
-            Action::App(name) if name.starts_with(REMOVE_OLD) => {
-                let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
-                if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
-                    self.ask_to_remove_old(days);
-                }
-            }
-            Action::App(name) if name.starts_with(REMOVE) => {
-                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.remove_servers(vec![saved]);
-                }
-            }
-            Action::App(name) if name.starts_with(SAVED) => {
-                let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.use_server(self.address_of(&saved));
-                }
-            }
-            Action::App(name) if name.starts_with(FOUND) => {
-                let at = screens::numbered_by(name, FOUND).unwrap_or(usize::MAX);
-                if let Some(found) = self.found_servers().get(at) {
-                    self.use_server(found.url.clone());
-                }
-            }
-            Action::App(OTHER) => {
-                self.name.clear();
-                self.screen = Screen::Connect { problem: None, busy: false };
-            }
-            Action::App(name) if name.starts_with(PROFILE) => {
-                self.pick_profile(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
-            }
-            Action::App(other) => log::error!("Nothing does {other}"),
-        }
-        self.browse();
-        ask.refresh();
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
@@ -4251,12 +4103,15 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
+            Event::Back if self.frame_back(ask) => {}
             Event::Back if self.page_back(ask) => {}
             // A menu that folds and was opened closes before the page is left.
             Event::Back
                 if matches!(self.screen, Screen::Page)
                     && self.prefs.menu_open != Some(true)
                     && self.chrome.as_mut().is_some_and(Chrome::close_rail) => {}
+            // A keyboard's Escape shrinks a film to the corner; the Back button of the player closes it.
+            Event::Back if playing && !sheet && self.escapes_to_corner() => self.keep_in_corner(),
             Event::Back => {
                 if !self.back() && !self.back_out_of_tv() {
                     return false;
@@ -4274,8 +4129,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
-            Event::Left if playing && !sheet => self.step(-self.habits.back),
-            Event::Right if playing && !sheet => self.step(self.habits.forward),
+            Event::Left if playing && !sheet => self.key_step(false),
+            Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
@@ -4397,6 +4252,7 @@ impl App for Client {
             self.finish(done, ask);
         }
         self.welcome_newcomer(ask);
+        self.title_art_wake(ask);
         // A server that was heard, or let go of, changes the list.
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();
@@ -4432,6 +4288,7 @@ impl App for Client {
                 }
                 Heard::Found => {
                     self.say_contact("The server answers again.", false, ask);
+                    self.mend_now();
                     self.changed();
                 }
                 Heard::Module(module) => {
@@ -4637,6 +4494,7 @@ impl Client {
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
+            Action::App(name) if self.frame_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -4678,7 +4536,9 @@ impl Client {
             }
             Action::App(NEXT_NOW) => self.next_now(),
             Action::App(NEXT_CANCEL) => {
-                if let Some(film) = &mut self.film {
+                if let Some(film) = &mut self.film
+                    && film.view.suggest.take().is_none()
+                {
                     film.up = Up::Cancelled;
                 }
             }
@@ -4794,6 +4654,34 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
+}
+
+/// Whether a page of this colour is a light one.
+fn light(colour: witty_scene::Rgba) -> bool {
+    let [red, green, blue, _] = colour.0;
+    u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114 > 128_000
+}
+
+/// The address a logo is asked for at: the server's dark one on a light page, its white one otherwise.
+fn logo_for(url: &str, on_light: bool) -> String {
+    let logo = url.contains("/logos/") && url.split('?').next().is_some_and(|path| path.ends_with("/image"));
+    if !logo || !on_light || url.contains("variant=") {
+        return url.to_owned();
+    }
+    let join = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{join}variant=dark")
+}
+
+#[cfg(test)]
+mod logos {
+    #[test]
+    fn a_light_page_asks_for_the_dark_logo_and_other_pictures_are_left_alone() {
+        let logo = "/api/v2/logos/7/image";
+        assert_eq!(super::logo_for(logo, true), "/api/v2/logos/7/image?variant=dark");
+        assert_eq!(super::logo_for(logo, false), logo);
+        assert_eq!(super::logo_for("/api/v2/items/7/image", true), "/api/v2/items/7/image");
+        assert!(super::light(witty_scene::Rgba([245, 245, 245, 255])) && !super::light(witty_scene::Rgba([20, 20, 24, 255])));
+    }
 }
 
 #[cfg(test)]

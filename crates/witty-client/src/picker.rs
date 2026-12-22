@@ -76,6 +76,49 @@ pub fn file(_accept: &[String], most: Option<u64>, done: File) {
     }));
 }
 
+/// Puts a file of the app's where the person says, under a name: the system's save dialog, on the window's thread as
+/// macOS wants, and the copy on a thread of its own.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    let Some(to) = rfd::FileDialog::new().set_title("Save a copy").set_file_name(name).save_file() else {
+        return Ok(());
+    };
+    std::thread::spawn(move || {
+        if let Err(error) = std::fs::copy(from, to) {
+            log::warn!("A copy couldn't be saved: {error}");
+        }
+    });
+    Ok(())
+}
+
+/// A phone hands the file to its share sheet, from where it can be saved or sent. The copy it takes carries the title.
+#[cfg(target_os = "ios")]
+pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
+    let folder = std::env::temp_dir().join("shared");
+    let to = folder.join(name);
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::copy(from, &to))
+        .map_err(|error| format!("A copy couldn't be made: {error}"))?;
+    witty_shell::system::share_file(&to)
+}
+
+/// On Android the share sheet too: the copy is made by the part of the app that is allowed to hand it over.
+#[cfg(target_os = "android")]
+pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
+    match crate::system::android::give(&from.to_string_lossy(), name, false) {
+        true => Ok(()),
+        false => Err("The system couldn't be asked to take the file.".into()),
+    }
+}
+
+#[cfg(target_os = "tvos")]
+pub fn give(_: std::path::PathBuf, _: &str) -> Result<(), String> {
+    Err("This device can't hand the file to other apps.".into())
+}
+
 /// Whether pictures can be chosen here.
 pub const PICTURES: bool = cfg!(not(target_os = "tvos"));
 

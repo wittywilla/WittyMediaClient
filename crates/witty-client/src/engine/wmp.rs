@@ -4,6 +4,7 @@
 use witty_paint::{Eyes, Fit as Drawn, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
 use witty_player::Player;
 
+use crate::system::Range;
 use super::{
     Aspect, Chapter, Cue, Engine, Features, Fit, Kind, LiveStart, LiveWindow, Picture, Snapshot, Stats, Status, SubtitleLook, ThreeD, Track,
 };
@@ -17,6 +18,8 @@ pub struct Wmp {
     seen: Option<Snapshot>,
     /// The subtitles that are pictures, as the last frame was drawn with them.
     overlays: Vec<Overlay>,
+    /// The range of the frame last handed over.
+    range: Range,
 }
 
 impl Wmp {
@@ -28,6 +31,7 @@ impl Wmp {
             look: SubtitleLook::default(),
             seen: None,
             overlays: Vec::new(),
+            range: Range::Sdr,
         }
     }
 
@@ -190,6 +194,11 @@ impl Engine for Wmp {
             .collect();
         let frame = self.player.frame()?;
         let placement = placement(picture, three_d, (frame.width, frame.height), frame.sar);
+        self.range = match frame.hdr.map(|hdr| hdr.transfer) {
+            None => Range::Sdr,
+            Some(witty_player::Transfer::Pq) => Range::Pq,
+            Some(witty_player::Transfer::Hlg) => Range::Hlg,
+        };
         fn planes(planes: &witty_player::Planes) -> Planes<'_> {
             let witty_player::Planes { y, y_stride, uv, uv_stride } = planes;
             Planes { y, y_stride: *y_stride, uv, uv_stride: *uv_stride }
@@ -248,6 +257,10 @@ impl Engine for Wmp {
             hardware: stats.hw_decode,
             hardware_note: stats.hw_note,
         })
+    }
+
+    fn range(&self) -> Range {
+        self.range
     }
 
     fn set_picture(&mut self, picture: Picture) -> bool {
