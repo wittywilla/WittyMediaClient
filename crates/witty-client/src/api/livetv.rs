@@ -6,13 +6,12 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use ureq::http::Request;
-use witty_client_api::types::{CommandRequest, ScreenRequest};
+use witty_client_api::types::CommandRequest;
 
-use super::{Api, Bytes, Failed, Http, Transport, encode, params};
+use super::{Api, Bytes, Http, Transport, encode};
 use crate::command::Answer;
 use crate::livetv::watch::When;
 use crate::livetv::{Allowed, Guide, MODULE, Recording, Refusal, Reminder, Timeline, Tuned};
-use crate::router::Target;
 
 /// A channel may have to open a tuner and make its first picture.
 const TUNING: Duration = Duration::from_secs(45);
@@ -135,6 +134,17 @@ impl Api {
         ask(set).or_else(|error| if set.is_empty() { Err(error) } else { ask("") })
     }
 
+    /// The set of channels this person chose, as the module keeps it. None: never chosen, not allowed, gone, or not told.
+    pub fn tv_guide_set(&self) -> Option<String> {
+        /// What of `tv/display` is read here.
+        #[derive(serde::Deserialize)]
+        struct TvDisplay {
+            #[serde(rename = "guideSet")]
+            guide_set: Option<String>,
+        }
+        self.tv_read::<TvDisplay>("tv/display").ok()?.guide_set.filter(|set| !set.is_empty())
+    }
+
     pub fn tv_sets(&self) -> Result<Vec<Set>, String> {
         let found: Value = self.tv_read("tv-sets")?;
         let list = found.as_array().or_else(|| found.get("sets").and_then(Value::as_array));
@@ -203,37 +213,6 @@ impl Api {
                 }
             }
             Err(refused) => (refused.words, true),
-        }
-    }
-
-    fn no_page(words: &str, status: i32) -> Failed {
-        Failed { words: words.to_owned(), status, code: String::new(), field: None, current: None }
-    }
-
-    /// A page whose route says more than the server's own pages are about, such as the time a guide starts at. The
-    /// server's contract has no place for those yet: one that refuses them is asked for the page without.
-    pub(super) fn screen_about(&self, target: &Target, body: &ScreenRequest) -> Option<Result<Bytes, Failed>> {
-        let known = serde_json::to_value(params(&target.params)).ok()?;
-        let more: Vec<_> = target.params.iter().filter(|(name, _)| known.get(name).is_none()).collect();
-        if more.is_empty() {
-            return None;
-        }
-        let mut body = serde_json::to_value(body).ok()?;
-        let about = body.as_object_mut()?.entry("params").or_insert_with(|| json!({})).as_object_mut()?;
-        for (name, value) in more {
-            about.insert((*name).to_owned(), value.clone().into());
-        }
-        let path = format!("/api/v2/screens/{}", encode(&target.page));
-        match self.tv_call("POST", &path, Some(&body), ASKING) {
-            Ok((200..300, page)) => Some(Ok(page)),
-            Ok((400 | 422, _)) => {
-                log::warn!("The server has no place for all that {} is about", target.page);
-                None
-            }
-            Ok((status, body)) => {
-                Some(Err(Self::no_page(Refusal::of(status, &body, false).words(), i32::from(status))))
-            }
-            Err(error) => Some(Err(Self::no_page(&error, 0))),
         }
     }
 }
