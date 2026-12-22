@@ -681,7 +681,7 @@ pub fn save_folder(app_folder: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// Puts a file a view made in a folder under its name, and never over a file that is there.
-pub(crate) fn save_file(folder: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
+pub fn save_file(folder: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),

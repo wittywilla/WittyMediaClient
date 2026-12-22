@@ -76,10 +76,9 @@ apple-native-keyring-store = { version = "1", features = ["protected"] }
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
 open = "5"
 rfd = "0.18"
-# The card and the keys for what plays, the tray, starting with the computer, and one window however often it is started.
+# The card and the keys for what plays, the tray, starting with the computer.
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 auto-launch = "0.6"
-interprocess = "2.4"
 
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies.keepawake]
 version = "0.6"

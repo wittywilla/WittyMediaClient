@@ -8866,7 +8866,6 @@ dependencies = [
  "getrandom 0.4.4",
  "hayro",
  "image",
- "interprocess",
  "jiff",
  "jni 0.22.5",
  "keepawake",
@@ -8980,6 +8979,7 @@ name = "witty-page"
 version = "0.10.0-alpha"
 dependencies = [
  "log",
+ "regex",
  "self_cell",
  "serde_json",
  "witty-mock-server",
@@ -9059,6 +9059,7 @@ dependencies = [
  "accesskit_windows",
  "arboard",
  "gilrs",
+ "interprocess",
  "libc",
  "log",
  "ndk",

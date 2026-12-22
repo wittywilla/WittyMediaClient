@@ -55,7 +55,10 @@ fn heard(event: MediaControlEvent) -> Option<Heard> {
         MediaControlEvent::Seek(SeekDirection::Backward) => Heard::Back,
         MediaControlEvent::SeekBy(direction, by) => Heard::Step(way(direction, by)),
         MediaControlEvent::SetPosition(MediaPosition(at)) => Heard::Seek(at.as_secs_f64()),
-        MediaControlEvent::OpenUri(link) => Heard::Open(link),
+        MediaControlEvent::OpenUri(link) => {
+            witty_shell::opened(vec![link]);
+            return None;
+        }
         MediaControlEvent::Raise => Heard::Front,
         MediaControlEvent::Quit => Heard::Quit,
         _ => return None,

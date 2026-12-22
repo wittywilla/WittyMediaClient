@@ -421,9 +421,14 @@ fn results(draw: &mut Draw<'_>, found: &Found, problem: Option<&str>, width: f32
     let line = TextStyle::new(size * 0.8, draw.theme.text_secondary);
     let (title_h, line_h) = (size * 1.2, size * 1.1);
     let mut y = 0.0;
-    for (group, hits) in grouped(&found.hits) {
-        let heading = group.heading();
-        y += draw.heading(&format!("search/group/{heading}"), (0.0, y, width), heading, inside) + gap * 0.6;
+    let groups = grouped(&found.hits);
+    // When nothing has a heading of its own, "everything else" says nothing.
+    let plain = matches!(groups.as_slice(), [(crate::search::Group::Else, _)]);
+    for (group, hits) in groups {
+        let heading = if plain { "Results" } else { group.heading() };
+        if !plain {
+            y += draw.heading(&format!("search/group/{heading}"), (0.0, y, width), heading, inside) + gap * 0.6;
+        }
         let picture = card * group.height();
         let step = picture + size * 0.3 + title_h + line_h + gap;
         let rows = hits.len().div_ceil(columns);

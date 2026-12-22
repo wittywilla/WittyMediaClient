@@ -154,5 +154,5 @@ pub fn heard(what: &str, value: i64) {
 
 /// A link or a file the app was opened with.
 pub fn opened(link: String) {
-    Inbox::shared().put(Heard::Open(link));
+    witty_shell::opened(vec![link]);
 }
