@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use self_cell::self_cell;
 use witty_scene::{
-    Access, Action, Align, Axis, Checked, Direction, Fill, Focus, Insets, NodeId, Paint, Range, Rect, Rgba, Role,
-    Scene, Scroller, TextStyle, Theme, When,
+    Access, Action, Align, Axis, Checked, Direction, Family, Fill, Focus, Insets, NodeId, Paint, Range, Rect, Rgba,
+    Role, Scene, Scroller, TextStyle, Theme, When,
 };
 use witty_screens::{Document, Node, Props, PropsExt, SectionItems, Stage, scene as screens};
 
@@ -46,6 +46,8 @@ pub struct Space {
     pub reduce_motion: bool,
     pub high_contrast: bool,
     pub bold_text: bool,
+    /// Which typefaces the text is set in: a number that is another one when they change, so that it's all laid out again.
+    pub letters: u64,
 }
 
 impl Default for Space {
@@ -58,6 +60,7 @@ impl Default for Space {
             reduce_motion: false,
             high_contrast: false,
             bold_text: false,
+            letters: 0,
         }
     }
 }
@@ -431,6 +434,7 @@ impl Page {
             line: 0.0,
             weight: 600,
             italic: false,
+            family: Family::Body,
             color: role("text"),
             align: Align::Center,
             max_lines: 1,
@@ -693,6 +697,13 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
         line: style.line,
         weight: style.weight,
         italic: false,
+        family: match style.family {
+            screens::Family::Body => Family::Body,
+            screens::Family::Display => Family::Display,
+            screens::Family::Narrow => Family::Narrow,
+            screens::Family::Mono => Family::Mono,
+            screens::Family::Serif => Family::Serif,
+        },
         color: rgba(colour),
         align,
         max_lines: lines as usize,

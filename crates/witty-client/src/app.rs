@@ -10,7 +10,7 @@ use witty_client_api::types::{
     QueueEntry, QueueSummary, Track,
 };
 use witty_page::{Chrome, CornerEnd, Page, Space, app_theme, parse_menu};
-use witty_paint::{Handles, Views};
+use witty_paint::{Handles, Typefaces, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
 use witty_screens::scene::Theme as PageTheme;
@@ -52,6 +52,7 @@ use crate::screens::{
 };
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
+use crate::typefaces;
 use crate::video::shortcuts::Command;
 use crate::video::{self, Session};
 use crate::work::Work;
@@ -94,6 +95,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// The looks and themes there are, for somebody who may be new here.
+    Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
@@ -124,7 +127,12 @@ enum Done {
     },
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
     /// The menu, the server's name, and the theme in force.
-    Frame(FormFactor, Result<Box<Menu>, String>, Box<Result<ServerName, String>>, Result<Box<PageTheme>, String>),
+    Frame(
+        FormFactor,
+        Result<Box<Menu>, String>,
+        Box<Result<ServerName, String>>,
+        Result<Box<(PageTheme, Typefaces)>, String>,
+    ),
     Playback(String, Result<(Playback, Named), String>),
     /// The same title asked for again, at another quality or in another way.
     Replayed(String, Result<(Playback, Named), String>),
@@ -481,7 +489,7 @@ fn keep_last<'a>(last: &'a Option<keep::Last>, server: &str) -> Option<&'a str> 
     last.as_ref().filter(|last| last.server == server).map(|last| last.name.as_str())
 }
 
-fn space(viewport: &Viewport) -> Space {
+fn space(viewport: &Viewport, letters: u64) -> Space {
     Space {
         size: viewport.size,
         insets: viewport.insets,
@@ -490,6 +498,7 @@ fn space(viewport: &Viewport) -> Space {
         reduce_motion: viewport.comfort.reduce_motion,
         high_contrast: viewport.comfort.high_contrast,
         bold_text: viewport.comfort.bold_text,
+        letters,
     }
 }
 
@@ -539,6 +548,11 @@ const THEME: &str = "theme";
 pub struct Client {
     theme: Theme,
     page_theme: PageTheme,
+    /// The typefaces of the theme, which of them the text is set in (a number for each time they changed), and whether it
+    /// has yet to be.
+    typefaces: Typefaces,
+    letters: u64,
+    letters_new: bool,
     screen: Screen,
     /// The places Back goes through, the oldest first. The last is where this is.
     trail: Vec<Entry>,
@@ -595,6 +609,10 @@ pub struct Client {
     frame_new: bool,
     /// They have to be asked for again, and the shape of window they were asked for.
     frame_stale: bool,
+    /// Whether it was found out, since the sign-in, if there is a look and theme to ask for.
+    newcomer_checked: bool,
+    /// What there is to choose from, for somebody new, until Home is on the screen.
+    welcome: Option<Box<crate::looks::Appearance>>,
     frame_form: Option<FormFactor>,
     /// Focus is in the frame, and where what has it is on the screen.
     in_frame: bool,
@@ -723,7 +741,12 @@ impl Client {
             server: ServerName::default(),
             chrome: None,
             frame_new: false,
+            typefaces: Typefaces::default(),
+            letters: 0,
+            letters_new: false,
             frame_stale: false,
+            newcomer_checked: false,
+            welcome: None,
             frame_form: None,
             in_frame: false,
             focus_rect: Rect::default(),
@@ -1022,6 +1045,7 @@ impl Client {
         self.after_sign_in(&api);
         self.api = Some(api);
         self.frame_stale = true;
+        (self.newcomer_checked, self.welcome) = (false, None);
         self.trail.clear();
         // Where this device says it opens, when the app can open it.
         let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
@@ -1162,7 +1186,10 @@ impl Client {
             let theme = look
                 .ok_or_else(|| "The menu has no look.".to_owned())
                 .and_then(|look| api.theme(&look, form))
-                .and_then(|json| read_theme(&json).map(Box::new).ok_or_else(|| "It has no colours.".to_owned()));
+                .and_then(|(id, json)| {
+                    let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
+                    Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
+                });
             let server = api.server_info().map(|info| frame::server_name(&info));
             Done::Frame(form, menu, Box::new(server), theme)
         });
@@ -2660,6 +2687,7 @@ impl Client {
             | Done::Queued(..)
             | Done::Others(_)
             | Done::Advanced(_)
+            | Done::Newcomer(_)
                 if self.api.is_none() =>
             {
                 return;
@@ -2738,6 +2766,7 @@ impl Client {
                 }
             }
             Done::Pref(settled) => return self.settled(settled, ask),
+            Done::Newcomer(result) => self.newcomer(result),
             Done::Restarted(done) => return self.restarted(done, ask),
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
@@ -2763,7 +2792,10 @@ impl Client {
                     return;
                 }
                 match menu {
-                    Ok(menu) => self.menu = Some(*menu),
+                    Ok(menu) => {
+                        self.menu = Some(*menu);
+                        self.look_for_newcomer();
+                    }
                     Err(problem) => log::warn!("No menu: {problem}"),
                 }
                 match *server {
@@ -2777,7 +2809,13 @@ impl Client {
                     Err(problem) => log::warn!("No server name: {problem}"),
                 }
                 match theme {
-                    Ok(theme) => self.wear(*theme),
+                    Ok(theme) => {
+                        let (theme, typefaces) = *theme;
+                        self.wear(theme);
+                        if self.typefaces != typefaces {
+                            (self.typefaces, self.letters_new) = (typefaces, true);
+                        }
+                    }
                     // What was worn before goes on.
                     Err(problem) => log::warn!("No theme: {problem}"),
                 }
@@ -2959,6 +2997,10 @@ impl App for Client {
         self.tv = viewport.tv;
         self.viewport = Some(*viewport);
         self.browse();
+        if std::mem::take(&mut self.letters_new) {
+            text.wear(&self.typefaces);
+            self.letters += 1;
+        }
         let shown = self.page_theme.clone();
         let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
         if self.theme != before_theme {
@@ -2973,7 +3015,7 @@ impl App for Client {
         self.pull();
         self.pull_frame();
         let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() { self.bar() } else { None };
-        let frame_space = space(viewport);
+        let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
             self.chrome = self.menu.clone().and_then(|menu| match kept {
@@ -2998,7 +3040,7 @@ impl App for Client {
                 page => {
                     let space = match &self.chrome {
                         Some(chrome) => chrome.page_space(&document),
-                        None => space(viewport),
+                        None => space(viewport, self.letters),
                     };
                     *page = Some(Box::new(Page::new(*document, space, &shown, text)));
                 }
@@ -3202,7 +3244,7 @@ impl App for Client {
                 page.set_theme(&shown, text);
                 let mut here = match &self.chrome {
                     Some(chrome) => chrome.page_space(page.document()),
-                    None => space(viewport),
+                    None => space(viewport, self.letters),
                 };
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
                 let lift = here.insets.bottom;
@@ -3700,6 +3742,7 @@ impl App for Client {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
+        self.welcome_newcomer(ask);
         // A server that was heard, or let go of, changes the list.
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();

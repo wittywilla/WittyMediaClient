@@ -11,7 +11,9 @@ use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
 use witty_paint::{Pixels, Placement, Text, Video};
-use witty_scene::{Access, Action, Checked, Direction, Fill, Insets, NodeId, Paint, Rgba, Role, Scene};
+use witty_scene::{
+    Access, Action, Checked, Direction, Family, Fill, Insets, NodeId, Paint, Rgba, Role, Scene, TextMeasure, TextStyle,
+};
 use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
@@ -292,15 +294,6 @@ impl Person {
 
     fn signs_in(&mut self) {
         self.signs_in_as(NAME);
-        if real().is_some() {
-            // A real server isn't known to this device yet: it is trusted the first time.
-            self.until("Home or the trust screen", |scene| {
-                home(scene) || words(scene).contains(&"Is this your server?")
-            });
-            if !home(&self.scene) {
-                self.press("Trust this server");
-            }
-        }
         self.until("Home", home);
     }
 
@@ -325,11 +318,35 @@ impl Person {
 
     /// Waits for something to be on the screen, as a person would.
     fn until(&mut self, what: &str, there: impl Fn(&Scene) -> bool) {
-        let end = Instant::now() + Duration::from_secs(20);
+        let mut end = Instant::now() + Duration::from_secs(20);
+        let mut waits = 0;
         loop {
             self.look();
             if there(&self.scene) {
                 return;
+            }
+            // A real server's test accounts are new to it, and most journeys aren't about that.
+            if real().is_some() && words(&self.scene).contains(&"Follow the server") {
+                self.press("Follow the server");
+            }
+            // Each journey's device is new to a real server, and is asked about it once. The made-up one is trusted
+            // from the start, but for the journeys about that question.
+            if real().is_some() && words(&self.scene).contains(&"Is this your server?") {
+                self.press("Trust this server");
+                continue;
+            }
+            // So many journeys from one address use up what a real server answers in a minute: wait, as it says, but
+            // not for ever.
+            if real().is_some() && words(&self.scene).contains(&"Too many asks. Wait a minute.") && waits < 6 {
+                waits += 1;
+                std::thread::sleep(Duration::from_secs(20));
+                self.app.wake(&mut Ask::default());
+                self.look();
+                if words(&self.scene).contains(&"Try again") {
+                    self.press("Try again");
+                }
+                end = Instant::now() + Duration::from_secs(8);
+                continue;
             }
             assert!(Instant::now() < end, "never saw {what}, only {:?}", words(&self.scene));
             let _ = self.woken.recv_timeout(Duration::from_millis(100));
@@ -340,7 +357,7 @@ impl Person {
     /// Finds something by what a screen reader says, and uses it.
     fn press(&mut self, label: &str) {
         let said = |access: &Access| access.role != Role::Text && access.label.starts_with(label);
-        let node = self.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(said));
+        let node = self.scene.nodes.iter().find(|node| node.action.is_some() && node.access.as_ref().is_some_and(said));
         let action = node.and_then(|node| node.action.clone());
         let action = action.unwrap_or_else(|| panic!("no {label} among {:?}", words(&self.scene)));
         self.app.act(action, &mut Ask::default());
@@ -631,6 +648,84 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("the house theme", |scene| {
         scene.background != dawn && !words(scene).contains(&"Use the server's choice")
     });
+}
+
+#[test]
+fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
+    mock_only!();
+    let dawn = Rgba([0xfd, 0xf6, 0xee, 0xff]);
+    let chosen = |scene: &Scene| -> Vec<String> {
+        let nodes = scene.nodes.iter().filter_map(|node| node.access.as_ref());
+        nodes.filter(|access| access.checked == Some(Checked::Yes)).map(|access| access.label.clone()).collect()
+    };
+    let mut sam = Person::new();
+    sam.view = DESKTOP;
+    sam.server().newcomer(true);
+    sam.server().look("classic");
+    sam.signs_in_as(NAME);
+    sam.until("the looks", |scene| words(scene).contains(&"Choose a layout"));
+    assert!(chosen(&sam.scene)[0].starts_with("classic."), "{:?}", chosen(&sam.scene));
+    // Every look is drawn: its Home has the same made-up titles in it.
+    let pictures = |scene: &Scene| {
+        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Films")).count()
+    };
+    sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
+    sam.press("rail. ");
+    assert!(chosen(&sam.scene)[0].starts_with("rail."));
+    sam.press("Next");
+    sam.until("the themes", |scene| words(scene).contains(&"Choose colours"));
+    assert_eq!(chosen(&sam.scene), ["House. Dark"]);
+    sam.until("the look in the light theme", |scene| {
+        scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
+    });
+    // Back is the looks again, with the same one picked.
+    sam.back();
+    assert!(chosen(&sam.scene)[0].starts_with("rail."));
+    sam.press("Next");
+    sam.press("Dawn. Light");
+    sam.press("Use this");
+    sam.until("Home in both", |scene| home(scene) && scene.background == dawn);
+    let sent = sam.server().sent();
+    let choice = sent.iter().rev().find(|sent| sent.contains("/api/v2/looks/current")).expect("a choice was sent");
+    assert!(choice.contains(r#""look":"rail""#) && choice.contains(r#""theme":"dawn""#), "{choice}");
+
+    // Somebody who leaves it to the server isn't asked again on this device either.
+    let mut robin = Person::new();
+    robin.server().newcomer(true);
+    robin.server().look("classic");
+    robin.signs_in_as(NAME);
+    robin.until("the looks", |scene| words(scene).contains(&"Choose a layout"));
+    robin.press("Follow the server");
+    robin.until("Home", home);
+    robin.settles();
+    robin.restart();
+    robin.until("Home", home);
+    robin.settles();
+    assert!(!words(&robin.scene).contains(&"Choose a layout"));
+}
+
+#[test]
+fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
+    mock_only!();
+    let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
+    let wide = |text: &mut Text, family| {
+        let style = TextStyle { family, ..TextStyle::new(16.0, Rgba([0, 0, 0, 0xff])) };
+        text.measure("Illuminating", &style, 1000.0).width
+    };
+    let [house, serif] = [Family::Body, Family::Serif].map(|family| wide(&mut sam.text, family));
+    assert_ne!(house, serif);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
+    sam.press("Forest, dark");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
+    sam.press("Use this");
+    sam.until("the theme", |scene| scene.background == Rgba([0x0c, 0x1a, 0x12, 0xff]));
+    // Its own letters are the made-up server's serif ones, sent as WOFF2.
+    assert!(sam.server().seen().iter().any(|path| path.contains("/themes/forest/file")));
+    assert_eq!(wide(&mut sam.text, Family::Body), serif);
+    assert_eq!(wide(&mut sam.text, Family::Display), serif);
 }
 
 /// Where Home is scrolled.
@@ -2201,7 +2296,7 @@ fn a_menu_entry_opens_its_page_and_back_comes_to_home_as_it_was_left() {
     };
     // The page is in its place, and Home is where it was left.
     sam.settles();
-    assert!(has_frame(&sam.scene), "{label}: the frame goes on");
+    assert!(has_frame(&sam.scene), "{label}: the frame goes on: {:?}", words(&sam.scene));
     sam.back();
     sam.until("Home", |scene| scene.id == home_id);
     assert_eq!(scrolled(&sam.scene), offset);

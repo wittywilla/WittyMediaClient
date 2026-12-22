@@ -13,7 +13,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, column, numbered, sample, typed};
-use crate::settings::{Chip, Field, Item, Letter, Note, Tone};
+use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tone};
 
 /// What a button or line is named, with its place among the page's.
 pub const ACT: &str = "pref/";
@@ -38,8 +38,8 @@ pub struct Show<'a> {
     pub fresh: bool,
     /// What the frame draws the server's name with.
     pub names: &'a witty_screens::scene::Theme,
-    /// Whether there's a page to go back to.
-    pub deeper: bool,
+    /// What the button at the foot says.
+    pub leaving: &'static str,
 }
 
 fn rgba(colour: witty_screens::scene::Colour) -> Rgba {
@@ -86,7 +86,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         let node = scene.push("pref/note", Rect::new(x, foot, width, height), None, paint);
         node.access = Some(Access::new(if alert { Role::Alert } else { Role::Status }, words));
     }
-    let back = if show.deeper { "Back" } else { "Done" };
+    let back = show.leaving;
     let focus = Focus { order: 1_000_000, group: Some("pref/bar".into()) };
     let button = Button {
         key: BACK,
@@ -129,6 +129,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         heading: String::new(),
         names: show.names,
         groups: 0,
+        shape: viewport.size.1 / viewport.size.0.max(1.0),
     };
     for (at, item) in show.items.iter().enumerate() {
         laid.item(at, item);
@@ -157,6 +158,8 @@ struct Laying<'a> {
     heading: String,
     names: &'a witty_screens::scene::Theme,
     groups: usize,
+    /// How tall the window is for its width.
+    shape: f32,
 }
 
 impl Laying<'_> {
@@ -233,6 +236,7 @@ impl Laying<'_> {
                 self.top += size * 0.3;
             }
             Item::Name(server) => self.name(at, server),
+            Item::Cards(cards) => self.cards(at, cards),
             Item::Sample(small, label) => {
                 // As wide as the page, unless that makes it taller than what can be seen at once.
                 let tall = small.size.1 / small.size.0.max(1.0);
@@ -348,6 +352,71 @@ impl Laying<'_> {
             left += wanted + gap;
         }
         self.top += height + size * 0.6;
+    }
+
+    /// Choices with a picture each, two beside each other, or more where the window is taller than it is wide.
+    fn cards(&mut self, at: usize, cards: &[Card]) {
+        let size = self.size;
+        let (gap, pad) = (size * 0.8, size * 0.6);
+        let per = if self.shape > 1.0 && self.width > size * 30.0 { 3 } else { 2 };
+        let width = (self.width - gap * (per - 1) as f32) / per as f32;
+        let picture = (width - pad * 2.0, (width - pad * 2.0) * self.shape);
+        let bold = TextStyle::new(size, self.theme.text).bold();
+        let quiet = TextStyle::new(size * 0.85, self.theme.text_secondary).lines(3);
+        let rows = cards.len().div_ceil(per);
+        let whole = Rect::new(0.0, self.top, self.width, 0.0);
+        let group = choices(self.scene, &format!("pref/choices/{at}"), whole, self.scroller, self.heading.clone());
+        for (row, line) in cards.chunks(per).enumerate() {
+            let tall = |text: &mut dyn TextMeasure, words: &str, style: &TextStyle| {
+                if words.is_empty() { 0.0 } else { text.measure(words, style, picture.0).height }
+            };
+            let words_h = line.iter().map(|card| tall(self.text, &card.words, &bold)).fold(0.0, f32::max);
+            let detail_h = line.iter().map(|card| tall(self.text, &card.detail, &quiet)).fold(0.0, f32::max);
+            let height = pad * 3.0 + picture.1 + words_h + detail_h;
+            for (number, card) in line.iter().enumerate() {
+                let Some(key) = self.take() else { return };
+                if card.chosen {
+                    self.first = Some(key);
+                }
+                let rect = Rect::new(number as f32 * (width + gap), self.top, width, height);
+                let focus = self.focus(Some(format!("pref/cards/{at}/{row}")));
+                let border = if card.chosen { (size * 0.18, self.theme.accent) } else { (1.0, self.theme.border) };
+                let fill = Fill::Solid(self.theme.card);
+                let paint = Paint::Box { fill, radius: size * 0.8, border: Some(border) };
+                let node = self.scene.push(key, rect, self.scroller, paint);
+                node.focus = Some(focus);
+                node.action = Some(Action::App(key));
+                let spoken = [card.words.as_str(), card.detail.as_str()];
+                let spoken: Vec<&str> = spoken.into_iter().filter(|words| !words.is_empty()).collect();
+                node.access = Some(Access::new(Role::Radio, spoken.join(". ")).checked(card.chosen).inside(group));
+                let (x, y) = (rect.x + pad, rect.y + pad);
+                let there = Rect::new(x, y, picture.0, picture.1);
+                let name = format!("{key}/picture");
+                match &card.scene {
+                    Some(small) => {
+                        self.scene.embed(&name, small, there, self.scroller, "");
+                        // The card says what it is a picture of.
+                        if let Some(node) = self.scene.nodes.iter_mut().find(|node| node.id == NodeId::of(&name)) {
+                            node.access = None;
+                        }
+                    }
+                    None => {
+                        let paint =
+                            Paint::Box { fill: Fill::Solid(self.theme.border), radius: size * 0.4, border: None };
+                        self.scene.push(&name, there, self.scroller, paint);
+                    }
+                }
+                let under = y + picture.1 + pad;
+                let words = Paint::Text { text: card.words.clone(), style: bold };
+                self.scene.push(&format!("{key}/label"), Rect::new(x, under, picture.0, words_h), self.scroller, words);
+                if !card.detail.is_empty() {
+                    let words = Paint::Text { text: card.detail.clone(), style: quiet };
+                    let rect = Rect::new(x, under + words_h, picture.0, detail_h);
+                    self.scene.push(&format!("{key}/detail"), rect, self.scroller, words);
+                }
+            }
+            self.top += height + if row + 1 < rows { gap } else { size * 0.8 };
+        }
     }
 
     fn letters(&mut self, at: usize, letters: &[Letter]) {

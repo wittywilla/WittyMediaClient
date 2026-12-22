@@ -2,6 +2,7 @@
 //! and the pages are drawn with, as on a real server.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use tiny_http::Request;
@@ -12,6 +13,8 @@ use crate::{LOOKS, State, reply};
 pub struct Kept {
     /// Each choice, as `{for, formFactor?, look, theme?}`.
     chosen: Mutex<Vec<Value>>,
+    /// Whether the account is new, and so never chose. An account that isn't chose what it is drawn with now.
+    pub newcomer: AtomicBool,
 }
 
 /// The themes: an ID, a name, dark or light, and its background and accent.
@@ -36,6 +39,12 @@ fn tokens((id, name, scheme, bg, accent): (&str, &str, &str, &str, &str)) -> Val
     if scheme == "light" {
         theme["colors"]["fg"] = json!("#1c1410");
         theme["colors"]["fg2"] = json!("#51443b");
+    }
+    if id == "forest" {
+        // It brings letters of its own.
+        theme["type"]["display"] = json!(["Forest Letters", "serif"]);
+        theme["type"]["body"] = json!(["Forest Letters", "serif"]);
+        theme["fonts"] = json!([{"family": "Forest Letters", "file": "fonts/forest.woff2"}]);
     }
     theme
 }
@@ -62,7 +71,11 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
                         "allowed": true, "theme": "default"})
                 })
                 .collect();
-            let chosen = kept.lock().unwrap().clone();
+            let mut chosen = kept.lock().unwrap().clone();
+            if chosen.is_empty() && !state.looks.newcomer.load(Ordering::Relaxed) {
+                // Long ago, on another kind of device.
+                chosen.push(json!({"for": "me", "formFactor": "tablet", "look": LOOKS[0]}));
+            }
             say(request, 200, &json!({"looks": looks, "chosen": chosen}));
         }
         ("PUT", "/api/v2/looks/current") => {
@@ -105,6 +118,10 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
                 })
                 .collect();
             say(request, 200, &json!({"themes": themes}));
+        }
+        ("GET", "/api/v2/themes/forest/file") if query.contains("forest.woff2") => {
+            let [.., (_, _, letters)] = witty_screens_assets::GUIDE_WOFF2;
+            reply(request, 200, "application/octet-stream", letters.to_vec());
         }
         ("GET", _) => match THEMES.iter().find(|theme| path.strip_prefix("/api/v2/themes/") == Some(theme.0)) {
             Some(theme) => say(request, 200, &tokens(*theme)),

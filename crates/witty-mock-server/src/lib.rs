@@ -403,6 +403,11 @@ impl Mock {
         *self.state.look.lock().unwrap() = look.to_owned();
     }
 
+    /// Whether the account is new, and was never asked which look it likes.
+    pub fn newcomer(&self, on: bool) {
+        self.state.looks.newcomer.store(on, Ordering::Relaxed);
+    }
+
     /// Gives every page a dock of two buttons, or takes it away again.
     pub fn dock(&self, on: bool) {
         self.state.dock.store(on, Ordering::Relaxed);

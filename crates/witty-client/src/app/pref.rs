@@ -12,12 +12,16 @@ use witty_shell::{Ask, Key, Viewport};
 
 use super::{Client, Done, Screen};
 use crate::api::Api;
+use crate::first::{self, First};
 use crate::here::Here;
 use crate::keep::{self, Kept};
-use crate::ops::{Op, Refused};
+use crate::ops::{Answer, Op, Refused};
 use crate::router;
 use crate::settings::{Act, Context, Effect, Press, Settled, View};
 use crate::settings_screens::{self, Show};
+
+/// What is kept of who was asked which look they like, in `device.json`.
+const FIRST: &str = "app";
 
 /// What a server that was told to restart did.
 pub enum Restarted {
@@ -71,6 +75,54 @@ impl Client {
         let (view, op) = View::open(api.admin());
         self.screen = Screen::Preferences(Box::new(view));
         self.effect(Effect::Run(op), &mut Ask::default());
+    }
+
+    /// What is kept on this device once its person was asked which look and theme they like.
+    fn asked_key(&self) -> Option<String> {
+        let api = self.api.as_ref()?;
+        Some(format!("asked look {} {}", api.server(), api.account()?))
+    }
+
+    /// Finds out whether to ask somebody who is new here which look and theme they like. Once for each sign-in.
+    pub(super) fn look_for_newcomer(&mut self) {
+        let Some(key) = self.asked_key() else { return };
+        if std::mem::replace(&mut self.newcomer_checked, true) || self.here.get(FIRST, &key).is_some() {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || Done::Newcomer(api.run(&Op::Looks)));
+    }
+
+    /// The looks and themes there are came: kept until Home is on the screen, if there's something to ask.
+    pub(super) fn newcomer(&mut self, result: Result<Answer, Refused>) {
+        match result {
+            Ok(Answer::Looks(there)) if first::asks(&there) => self.welcome = Some(there),
+            Ok(_) => self.was_asked(),
+            Err(_) => log::info!("The looks couldn't be asked for: somebody new isn't asked which they like."),
+        }
+    }
+
+    fn was_asked(&mut self) {
+        if let Some(key) = self.asked_key() {
+            self.here.set(self.folder.as_deref(), FIRST, &key, true.into());
+        }
+    }
+
+    /// Asks, when the first page is on the screen and nothing was opened over it.
+    pub(super) fn welcome_newcomer(&mut self, ask: &mut Ask) {
+        if self.welcome.is_none()
+            || !matches!(self.screen, Screen::Page)
+            || self.trail.len() != 1
+            || self.film.is_some()
+        {
+            return;
+        }
+        let Some(there) = self.welcome.take() else { return };
+        self.was_asked();
+        let (look, form) = wearing(self.menu.as_ref(), self.frame_form);
+        let (view, effect) = View::first(First::new(*there, look, form));
+        self.screen = Screen::Preferences(Box::new(view));
+        self.effect(effect, ask);
     }
 
     /// Something on the settings was pressed. `false` when it isn't from there.
@@ -197,6 +249,7 @@ impl Client {
                 ask.announce("Saved on this device.");
             }
             Effect::SignOut => self.sign_out(),
+            Effect::Leave => self.settle(),
             Effect::ChooseServer => {
                 self.sign_out();
                 self.address.clear();
@@ -315,7 +368,11 @@ impl Client {
             && let Some(sample) = &trying.sample
             && trying.drawn.as_ref().is_none_or(|(size, _)| *size != viewport.size)
         {
-            trying.drawn = Some((viewport.size, Arc::new(draw_sample(sample, viewport, &self.server, text))));
+            trying.drawn =
+                Some((viewport.size, Arc::new(draw_sample(sample, (viewport, self.letters), &self.server, text))));
+        }
+        if let Some(first) = &mut view.first {
+            first.draw(|sample| draw_sample(sample, (viewport, self.letters), &self.server, text));
         }
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
@@ -335,7 +392,7 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
-            deeper: view.deeper(),
+            leaving: view.leaving(),
         };
         crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
@@ -379,11 +436,11 @@ fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])>
 /// A made-up Home with its menu, as this window would show it.
 fn draw_sample(
     sample: &crate::looks::Sample,
-    viewport: &Viewport,
+    (viewport, letters): (&Viewport, u64),
     server: &witty_screens::ServerName,
     text: &mut witty_paint::Text,
 ) -> Scene {
-    let here = super::space(viewport);
+    let here = super::space(viewport, letters);
     let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
     let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
     let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
@@ -489,7 +546,7 @@ mod tests {
             let mut client = client(prefs);
             drawn(&mut client, system);
             let viewport = client.viewport.expect("the window was drawn");
-            (viewport.comfort.reduce_motion, super::super::space(&viewport).reduce_motion)
+            (viewport.comfort.reduce_motion, super::super::space(&viewport, 0).reduce_motion)
         };
         assert_eq!(calm(Prefs::default(), Comfort::USUAL), (false, false));
         assert_eq!(calm(Prefs { motion: Some(true), ..Prefs::default() }, Comfort::USUAL), (true, true));
