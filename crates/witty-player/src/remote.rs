@@ -54,6 +54,30 @@ pub fn agent() -> Agent {
         .into()
 }
 
+/// The same, with the sign-in sent along: for what the server only gives to someone signed in, such as a song's parts.
+pub fn agent_as(token: &str) -> Agent {
+    let bearer = format!("Bearer {token}");
+    #[expect(deprecated, reason = "the replacement needs CMake for every target")]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(8)))
+        .timeout_per_read(Some(SILENCE))
+        .http_status_as_error(false)
+        // The sign-in is for this server only.
+        .max_redirects(0)
+        .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
+        .middleware(
+            move |mut request: ureq::http::Request<ureq::SendBody<'_>>, next: ureq::middleware::MiddlewareNext<'_>| {
+                if let Ok(value) = bearer.parse() {
+                    request.headers_mut().insert("authorization", value);
+                }
+                next.handle(request)
+            },
+        )
+        .build()
+        .into()
+}
+
 fn failed(what: impl std::fmt::Display) -> io::Error {
     io::Error::other(what.to_string())
 }

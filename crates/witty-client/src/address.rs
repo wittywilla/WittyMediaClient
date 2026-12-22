@@ -119,6 +119,17 @@ pub fn plain_http(host: &Host<&str>, found: Option<IpAddr>) -> Plain {
     }
 }
 
+/// Whether a server's address is one of a home network, as far as it is written so.
+pub fn at_home(server: &str) -> bool {
+    let Ok(url) = url::Url::parse(server) else { return false };
+    match url.host() {
+        Some(Host::Domain(name)) => !name.contains('.') || name.ends_with(".local"),
+        Some(Host::Ipv4(address)) => is_home_ip(IpAddr::V4(address)),
+        Some(Host::Ipv6(address)) => is_home_ip(IpAddr::V6(address)),
+        None => false,
+    }
+}
+
 fn is_home_ip(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local() || is_shared(v4),

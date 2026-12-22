@@ -492,6 +492,9 @@ impl Client {
     }
 
     pub(super) fn set_speed(&mut self, speed: f64, ask: &mut Ask) {
+        if self.hear_speed(speed, ask) {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         player.set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);
