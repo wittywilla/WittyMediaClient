@@ -766,7 +766,7 @@ impl Client {
         }
         let Some(api) = self.api.clone() else { return };
         about.asked = Some(to.clone());
-        let want = Session::request(self.viewing.of(&item));
+        let want = Session::request(self.viewing.of(&item), &self.viewing);
         self.work.start(move || {
             let result = api.play(&item, false, want, None).map(Box::new);
             Done::Listening(Box::new(Arrived::Ahead { from, to, item, named, result }))
@@ -846,7 +846,7 @@ impl Client {
         let (item, at) = (film.item.clone(), film.status.position);
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         log::warn!("A title failed at {at:.0} s and is asked for again");
-        let mut want = Session::request(self.viewing.of(&item));
+        let mut want = Session::request(self.viewing.of(&item), &self.viewing);
         want.quality = crate::video::quality::Quality::P480;
         self.work.start(move || {
             let result = api.play(&item, true, want, Some((at * 1000.0) as i64)).map(Box::new);
