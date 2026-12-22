@@ -207,6 +207,8 @@ pub enum Press {
     TwoDone,
     /// The recovery codes go to the clipboard.
     TwoCopy,
+    /// The setup's otpauth link: to the clipboard, or opened in an authenticator app.
+    TwoLink(bool),
     ConfirmGo,
     ConfirmCancel,
     // The name's editor.
@@ -540,6 +542,8 @@ pub enum Effect {
     Choose(style::File),
     /// Put words on the clipboard.
     Copy(String),
+    /// Hand an address to whatever on this device takes it.
+    OpenLink(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -1018,6 +1022,7 @@ impl View {
                 Item::Code(setup.uri.clone()),
                 Item::Text("Key".into(), Tone::Quiet),
                 Item::Mono(vec![groups_of_four(&setup.secret)]),
+                Item::Chips(two_links()),
                 self.line(Field::TwoCode, "The six digits the app shows"),
                 Item::Chips(vec![
                     Chip::new("Turn on", Press::TwoTurnOn).main().works(self.busy == 0),
@@ -1679,6 +1684,12 @@ impl View {
                 }
                 return self.run(Op::NewCodes { password: Secret::new(password), code: Secret::new(code) });
             }
+            Press::TwoLink(open) => {
+                if let Two::Setup(setup) = &self.two {
+                    let uri = setup.uri.clone();
+                    return if open { Effect::OpenLink(uri) } else { Effect::Copy(uri) };
+                }
+            }
             Press::TwoCopy => {
                 if let Two::Saved(codes) = &self.two {
                     return Effect::Copy(codes.join("\n"));
@@ -2234,6 +2245,15 @@ impl View {
 }
 
 /// What a page has to press or type into, in order.
+/// Ways to hand the setup's link over without a camera. A television has no authenticator app to open.
+fn two_links() -> Vec<Chip> {
+    let mut chips = vec![Chip::new("Copy the setup link", Press::TwoLink(false))];
+    if crate::notes::system::THERE {
+        chips.push(Chip::new("Open in an authenticator app", Press::TwoLink(true)));
+    }
+    chips
+}
+
 pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {

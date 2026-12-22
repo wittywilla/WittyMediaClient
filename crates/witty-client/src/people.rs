@@ -11,13 +11,15 @@ pub mod limits;
 pub mod mine;
 pub mod over;
 mod pages;
+pub mod report;
+pub mod switches;
 pub mod when;
 #[cfg(test)]
 mod tests;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, AccountInput, LimitFeature, Limits, NewAccount, Picture, PictureColour, PictureShape, Role,
+    Account, AccountInput, Activity, LimitFeature, Limits, NewAccount, Picture, PictureColour, PictureShape, Role,
     ScreenTime, Session,
 };
 
@@ -54,6 +56,8 @@ pub enum Page {
     History,
     /// The parents' PIN, to leave a profile that is kept on its device.
     LeaveByPin,
+    /// What a profile with limits watched and was refused.
+    Report,
 }
 
 impl Page {
@@ -77,6 +81,7 @@ impl Page {
             Self::Parent => "Ask a parent",
             Self::History => "History",
             Self::LeaveByPin => "Leave this profile",
+            Self::Report => "Report",
         }
     }
 
@@ -164,6 +169,8 @@ pub enum Do {
     LibraryChannels(bool),
     TunerChannels(bool),
     May(LimitFeature, bool),
+    /// Turns one of a module's switches.
+    Module(String),
     KeptOnDevice(bool),
     Allowance(Day, i32),
     Move(Clock, i32),
@@ -188,6 +195,10 @@ pub enum Do {
     HistoryClearGo,
     /// Leaves the profile, with the PIN that was typed.
     LeaveByPin,
+    ReportAgain,
+    /// Clearing the report is asked about first.
+    ReportClear(bool),
+    ReportClearGo,
     /// Done with the page that says the time is over.
     Leave,
 }
@@ -206,6 +217,9 @@ pub enum Ask {
     Delete(String),
     Limits(String),
     SetLimits(String, Box<Limits>),
+    Switches(String),
+    /// Each switch by its id, and whether it is off.
+    SetSwitches(String, Vec<(String, bool)>),
     /// What limits can be about: libraries, collections, genres, and what the titles named in them are called.
     Choices(Vec<(Named, String)>),
     Find(String),
@@ -222,6 +236,8 @@ pub enum Ask {
     ClearHistory(Option<String>),
     /// Ends the sign-in of a profile that is kept on its device, with the parents' PIN.
     LeaveByPin(Secret),
+    Activity(String),
+    ClearActivity(String),
 }
 
 /// How a parent who is here says who they are.
@@ -247,6 +263,7 @@ pub enum Told {
     People(Vec<Account>),
     Person(Box<Account>),
     Limits(Box<Limits>),
+    Switches(Box<switches::Answer>),
     Choices(Box<Choices>),
     /// Titles found by name: what each is, its id and its name.
     Found(Vec<(Named, String, String)>),
@@ -256,6 +273,7 @@ pub enum Told {
     CodeNeeded,
     Mine(mine::Mine),
     History(history::Part),
+    Activity(Box<Activity>),
     Done,
 }
 
@@ -311,6 +329,7 @@ pub struct Room {
     fresh: Fresh,
     picture: Option<Picture>,
     limits: Read<Draft>,
+    switches: Read<switches::Set>,
     choices: Option<Choices>,
     age_of: Option<Kind>,
     found: Option<Vec<(Named, String, String)>>,
@@ -323,6 +342,9 @@ pub struct Room {
     pub mine: mine::Mine,
     watched: Read<history::Part>,
     days: i32,
+    report: Read<Activity>,
+    /// Whether the report is being asked about clearing.
+    report_clears: bool,
     /// Whether deleting the history was asked for, and not yet meant.
     clears: bool,
     texts: std::collections::BTreeMap<Line, String>,
@@ -338,6 +360,7 @@ impl Room {
             fresh: Fresh { role: Role::Kids, age: KIDS_AGE },
             picture: None,
             limits: Read::Waiting,
+            switches: Read::Waiting,
             choices: None,
             age_of: None,
             found: None,
@@ -350,6 +373,8 @@ impl Room {
             watched: Read::Waiting,
             days: history::FIRST,
             clears: false,
+            report: Read::Waiting,
+            report_clears: false,
             texts: Default::default(),
         }
     }
@@ -413,6 +438,7 @@ impl Room {
             }
             Page::One => {
                 (self.limits, self.time, self.found) = (Read::Waiting, None, None);
+                self.switches = Read::Waiting;
                 let person = self.person()?;
                 // A child sees how their own time stands.
                 if self.mine() && !matches!(person.role, Role::Admin) {
@@ -446,7 +472,19 @@ impl Room {
                 Some(self.want_history(None))
             }
             Page::LeaveByPin => None,
-            Page::Password | Page::Sees | Page::Does | Page::Delete | Page::Over => None,
+            Page::Report => {
+                (self.report, self.report_clears, self.time) = (Read::Waiting, false, None);
+                self.whose.clone().map(Ask::Activity)
+            }
+            // Asked for once, so that what was turned is still there when the page is come back to.
+            Page::Does => {
+                if self.switches.here().is_some() {
+                    return None;
+                }
+                self.switches = Read::Waiting;
+                self.whose.clone().map(Ask::Switches)
+            }
+            Page::Password | Page::Sees | Page::Delete | Page::Over => None,
         }
     }
 
@@ -590,6 +628,15 @@ impl Room {
                 });
             }
             Do::May(feature, may) => return changes(self, &mut |draft| draft.set_may(feature, may)),
+            Do::Module(id) => {
+                // Only for limits that are known and may be changed here.
+                if self.draft().is_none() {
+                    return say("The limits couldn't be read, so they can't be changed.");
+                }
+                if let Read::Here(set) = &mut self.switches {
+                    set.turn(&id);
+                }
+            }
             Do::KeptOnDevice(on) => return changes(self, &mut |draft| draft.now.kept_on_device = Some(on)),
             Do::Allowance(day, minutes) => return changes(self, &mut |draft| draft.set_allowance(day, minutes)),
             Do::Move(clock, steps) => return changes(self, &mut |draft| draft.move_clock(clock, steps)),
@@ -600,6 +647,9 @@ impl Room {
                     draft.undo();
                     let tags = draft.tags();
                     self.store(Line::Tags, tags);
+                }
+                if let Read::Here(set) = &mut self.switches {
+                    set.undo();
                 }
             }
             Do::Extra(minutes) => return self.about(|id| Ask::Extra(id, minutes)),
@@ -637,6 +687,13 @@ impl Room {
                 return Turn::Ask(Ask::LeaveByPin(Secret::new(pin)));
             }
             Do::Leave => return Turn::Leave,
+            Do::ReportAgain => {
+                self.report = Read::Waiting;
+                return self.about(Ask::Activity);
+            }
+            Do::ReportClear(asked) => self.report_clears = asked,
+            Do::ReportClearGo if self.report_clears => return self.about(Ask::ClearActivity),
+            Do::ReportClearGo => {}
             Do::Again => {
                 self.people = Read::Waiting;
                 return Turn::Ask(Ask::List);
@@ -766,6 +823,22 @@ impl Room {
             // Never "no limits": they aren't known.
             Ask::Limits(id) if self.whose.as_ref() == Some(id) => self.limits = Read::Failed(words.to_owned()),
             Ask::Sessions => self.sessions = Read::Failed(words.to_owned()),
+            Ask::Activity(id) => {
+                if self.whose.as_ref() == Some(id) {
+                    self.report = Read::Failed(words.to_owned());
+                }
+                return Turn::None;
+            }
+            // Said on the page, where the switches would be.
+            Ask::Switches(id) => {
+                if self.whose.as_ref() == Some(id) {
+                    self.switches = Read::Failed(words.to_owned());
+                }
+                return Turn::None;
+            }
+            Ask::SetSwitches(..) => {
+                return Turn::Say(format!("The limits are saved, but the module switches aren't. {words}"), true);
+            }
             // Nothing is said of it: what it doesn't know, it doesn't offer.
             Ask::Mine => {
                 self.mine = mine::Mine::default();
@@ -840,7 +913,27 @@ impl Room {
                 draft.genres = genres.unwrap_or(draft.genres);
                 self.store(Line::Tags, draft.tags());
                 self.limits = Read::Here(draft);
+                // The modules' switches go after the limits.
+                if let Some(sent) = self.switches.here().and_then(switches::Set::to_send) {
+                    return Turn::Ask(Ask::SetSwitches(id, sent));
+                }
                 return Turn::Say("The limits are saved.".into(), false);
+            }
+            (Ask::Switches(id), Told::Switches(answer)) if self.whose.as_ref() == Some(&id) => {
+                self.switches = Read::Here(switches::Set::new(*answer));
+            }
+            (Ask::SetSwitches(id, _), Told::Switches(answer)) if self.whose.as_ref() == Some(&id) => {
+                self.switches = Read::Here(switches::Set::new(*answer));
+                return Turn::Say("The limits are saved.".into(), false);
+            }
+            (Ask::Activity(id), Told::Activity(report)) if self.whose.as_ref() == Some(&id) => {
+                self.time = Some(report.screen_time.clone());
+                self.report = Read::Here(*report);
+            }
+            (Ask::ClearActivity(id), Told::Done) if self.whose.as_ref() == Some(&id) => {
+                self.report_clears = false;
+                self.report = Read::Waiting;
+                return Turn::Ask(Ask::Activity(id));
             }
             (Ask::Choices(_), Told::Choices(choices)) => self.choices = Some(*choices),
             (Ask::Find(_), Told::Found(found)) => {

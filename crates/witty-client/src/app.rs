@@ -1397,6 +1397,13 @@ impl Client {
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });
+            // An album's page also lists its booklet and extras.
+            let result = result.map(|mut document| {
+                if let Some((_, item)) = target.params.iter().find(|(name, _)| *name == "item").filter(|_| !from_here) {
+                    api.add_album_extras(item, &mut document);
+                }
+                document
+            });
             Done::Page { id, started, result: result.map(Box::new), kept: from_here }
         });
     }
@@ -4320,12 +4327,12 @@ impl App for Client {
                         self.modules.module_changed(&module, true, api);
                     }
                 }
-                Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
+                Heard::SignedOut => self.leave(false, Some(self.signed_out_words().into())),
             }
             ask.refresh();
         }
         if self.api.as_ref().is_some_and(Api::ended) {
-            self.leave(false, Some("You were signed out. Sign in again.".into()));
+            self.leave(false, Some(self.signed_out_words().into()));
             ask.refresh();
         }
         if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) {

@@ -405,6 +405,7 @@ impl Client {
             stereo3d: None,
             route: None,
             chapters: Vec::new(),
+            source: None,
         };
         self.start(String::new(), playback, Named { title, ..Named::default() }, true);
         if let Some(film) = &mut self.film {

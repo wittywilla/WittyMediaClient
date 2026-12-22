@@ -3,15 +3,16 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, ExtraTimeRequest, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
-    ScreenTime, SearchItemsQuery,
+    AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery, Item,
+    ItemKind, LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime,
+    SearchItemsQuery, WatchHistoryEntry,
 };
 
 use super::{Api, Failed, SignIn};
 use crate::people::history;
 use crate::people::limits::Named;
 use crate::people::mine::Mine;
-use crate::people::{Ask, Choices, Parent, Told};
+use crate::people::{Ask, Choices, Parent, Told, report, switches};
 
 /// How long the server has to answer a call that the generated ones don't have yet.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -61,6 +62,22 @@ impl Api {
                 self.attempt(async |client| client.search_items(&query).await)
                     .map(|page| Told::Found(page.items.iter().filter_map(named_as).collect()))
             }
+            Ask::Switches(id) => self.module_switches("GET", id, None),
+            Ask::SetSwitches(id, sent) => {
+                let mut answer = Err(said("There was nothing to save."));
+                for some in sent.chunks(switches::MOST_AT_ONCE) {
+                    let some: Vec<_> = some.iter().map(|(id, off)| serde_json::json!({"id": id, "off": off})).collect();
+                    let body = serde_json::json!({ "switches": some });
+                    answer = Ok(self.module_switches("PUT", id, Some(&body))?);
+                }
+                answer
+            }
+            Ask::Activity(id) => {
+                let query = GetActivityQuery { days: Some(report::DAYS) };
+                self.attempt(async |client| client.get_activity(id, &query).await)
+                    .map(|activity| Told::Activity(Box::new(activity)))
+            }
+            Ask::ClearActivity(id) => self.attempt(async |client| client.clear_activity(id).await).map(|()| Told::Done),
             Ask::ScreenTime(id) => self
                 .attempt(async |client| client.get_screen_time(id).await)
                 .map(|time| Told::ScreenTime(Box::new(time))),
@@ -71,22 +88,16 @@ impl Api {
             }
             Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
             Ask::Mine => self.mine().map(Told::Mine),
-            Ask::History(want) => {
-                let answer = self.within(LIMIT, "GET", &want.address(), None)?;
-                serde_json::from_slice(&answer).map(Told::History).map_err(|error| {
-                    log::warn!("A history that can't be read: {error}");
-                    said(UNREAD)
-                })
-            }
+            Ask::History(want) => self.history(want).map(Told::History),
             Ask::ClearHistory(None) => {
                 self.attempt_within(LIMIT, async |client| client.clear_watch_history().await).map(|()| Told::Done)
             }
-            Ask::ClearHistory(whose) => {
-                self.within(LIMIT, "DELETE", &history::Want::path(whose.as_deref()), None).map(|_| Told::Done)
+            Ask::ClearHistory(Some(id)) => {
+                self.attempt_within(LIMIT, async |client| client.clear_account_history(id).await).map(|()| Told::Done)
             }
             Ask::LeaveByPin(pin) => {
-                let body = serde_json::json!({ "parentsPin": pin.expose() });
-                self.within(LIMIT, "POST", "/api/v2/sessions/leave", Some(&body)).map(|_| Told::Done)
+                let body = LeaveProfile { parents_pin: pin.clone() };
+                self.attempt_within(LIMIT, async |client| client.leave_kept_profile(&body).await).map(|()| Told::Done)
             }
             Ask::Sessions => {
                 self.attempt(async |client| client.list_sessions().await).map(|list| Told::Sessions(list.sessions))
@@ -102,6 +113,44 @@ impl Api {
                 self.people(&Ask::Sessions)
             }
         }
+    }
+
+    /// What the modules may do for one account, read or saved.
+    fn module_switches(&self, method: &str, id: &str, body: Option<&serde_json::Value>) -> Result<Told, Failed> {
+        let path = format!("/api/v2/accounts/{id}/module-switches");
+        let answer = self.within(LIMIT, method, &path, body).map_err(|mut failed| {
+            if let Some(words) = switches::refusal(failed.status, &failed.code) {
+                failed.words = words.to_owned();
+            }
+            failed
+        })?;
+        serde_json::from_slice::<switches::Answer>(&answer).map(|read| Told::Switches(Box::new(read))).map_err(|error| {
+            log::warn!("The module switches can't be read: {error}");
+            said(UNREAD)
+        })
+    }
+
+    /// Some of what was watched: one's own, or that of a profile this person looks after.
+    fn history(&self, want: &history::Want) -> Result<history::Part, Failed> {
+        let (days, cursor, limit) = (Some(want.days), want.cursor.clone(), Some(50));
+        let found = match &want.whose {
+            None => {
+                let query = GetWatchHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_watch_history(&query).await)?
+            }
+            Some(id) => {
+                let query = GetAccountHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_account_history(id, &query).await)?
+            }
+        };
+        let entry = |one: WatchHistoryEntry| history::Entry {
+            day: one.day,
+            item_id: one.item_id,
+            title: one.title,
+            show: one.show,
+            seconds: one.seconds,
+        };
+        Ok(history::Part { entries: found.entries.into_iter().map(entry).collect(), next: found.next })
     }
 
     /// What this account may do. An answer that can't be read is none, so nothing is allowed by it.
@@ -174,18 +223,10 @@ impl Api {
 
     /// What limits can name. The genres are by the names the server compares with.
     fn choices(&self, named: &[(Named, String)]) -> Result<Choices, Failed> {
-        #[derive(serde::Deserialize)]
-        struct Genre {
-            name: String,
-        }
-        #[derive(serde::Deserialize)]
-        struct Genres {
-            genres: Vec<Genre>,
-        }
         let libraries = self.attempt(async |client| client.list_libraries().await)?.libraries;
         let collections = self.attempt(async |client| client.list_collections().await)?.collections;
-        let answer = self.within(LIMIT, "GET", "/api/v2/genres", None)?;
-        let genres = serde_json::from_slice::<Genres>(&answer).map_err(|_| said(UNREAD))?.genres;
+        let query = ListGenresQuery::default();
+        let genres = self.attempt_within(LIMIT, async |client| client.list_genres(&query).await)?.genres;
         // A title that isn't there any more keeps its place in the limits, and the page says so.
         let titles = named
             .iter()

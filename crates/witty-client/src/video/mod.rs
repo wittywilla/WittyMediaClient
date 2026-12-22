@@ -86,6 +86,8 @@ pub struct Served {
     /// The sound and the subtitles the server chose, by its numbers.
     pub audio: Option<i32>,
     pub subtitles: Option<i32>,
+    /// The file as it lies in the library, which may not be what arrives.
+    pub source: Option<witty_client_api::types::PlaybackSource>,
 }
 
 impl Served {
@@ -118,6 +120,7 @@ impl Served {
             local: false,
             audio: playback.audio_track,
             subtitles: playback.subtitle_track,
+            source: playback.source.clone(),
         }
     }
 
@@ -425,6 +428,7 @@ impl Session {
                 local: false,
                 audio: None,
                 subtitles: None,
+                source: None,
             },
             skipper: Skipper::default(),
             filterer: Filterer::new(Vec::new()),
