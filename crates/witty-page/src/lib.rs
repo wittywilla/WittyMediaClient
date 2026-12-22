@@ -70,8 +70,14 @@ pub const OPTIONS: &str = "page/options";
 /// The sheet itself: pressing it does nothing, so that only what's outside it closes it.
 pub const OPTIONS_SHEET: &str = "page/options/sheet";
 
+/// What a page's own command is called that shows all of an overview, or its first lines again. It isn't the server's: the
+/// app does it, with [`Page::toggle_overview`].
+pub const OVERVIEW: &str = "page/overview";
+
 pub struct Page {
     sheet: Sheet,
+    /// Overviews to open or close when the page is next drawn.
+    toggled: Vec<String>,
     /// The dock's sheet is open.
     options: bool,
     space: Space,
@@ -158,7 +164,7 @@ impl Page {
         text: &mut dyn witty_scene::TextMeasure,
     ) -> Self {
         let sheet = Sheet::new(document, |document| lay_out(document, &space, theme, text));
-        Self { sheet, options: false, space, theme: theme.clone(), view: screens::View::default() }
+        Self { sheet, toggled: Vec::new(), options: false, space, theme: theme.clone(), view: screens::View::default() }
     }
 
     /// Draws in other colours from now on, if they're not the ones it has. For a theme that changed, such as when
@@ -223,8 +229,18 @@ impl Page {
         self.sheet.borrow_owner()
     }
 
-    /// Puts a newer version of the page in its place, scrolled as it was.
-    pub fn replace(&mut self, document: Document, text: &mut dyn witty_scene::TextMeasure) {
+    /// Shows all of the overview of this node, or its first lines again, from when the page is next drawn.
+    pub fn toggle_overview(&mut self, node: &str) {
+        self.toggled.push(node.to_owned());
+    }
+
+    /// Puts a newer version of the page in its place, scrolled as it was, with what someone opened still open.
+    pub fn replace(&mut self, mut document: Document, text: &mut dyn witty_scene::TextMeasure) {
+        document.keep_overviews(self.document());
+        self.lay_again(document, text);
+    }
+
+    fn lay_again(&mut self, document: Document, text: &mut dyn witty_scene::TextMeasure) {
         self.sheet = Sheet::new(document, |document| lay_out(document, &self.space, &self.theme, text));
     }
 
@@ -234,6 +250,13 @@ impl Page {
             self.space = space.clone();
             let document = self.document().clone();
             self.replace(document, text);
+        }
+        if !self.toggled.is_empty() {
+            let mut document = self.document().clone();
+            for node in std::mem::take(&mut self.toggled) {
+                document.toggle_overview(&node);
+            }
+            self.lay_again(document, text);
         }
         let id = self.id();
         if let Some(before) = before.filter(|before| before.id == id) {
@@ -889,6 +912,13 @@ pub fn action(from: &witty_screens::Action, section: &str) -> Option<Action> {
             start: usize::try_from(from.params.int("start", -1)).ok(),
         },
         "back" => Action::Back,
+        "overview" => Action::Command {
+            op: OVERVIEW.to_owned(),
+            item: from.to.clone(),
+            section: String::new(),
+            params: String::new(),
+            confirm: String::new(),
+        },
         "command" => Action::Command {
             op: from.op.clone(),
             item: from.item.clone(),

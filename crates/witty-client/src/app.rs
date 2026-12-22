@@ -84,6 +84,8 @@ const SAVE_NOT_BEFORE: f64 = 5.0;
 const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 /// How often the server wants to be asked about a code.
 const ASK_EVERY: Duration = Duration::from_secs(3);
+/// How long to leave a page that is changing when it couldn't be had, at the least.
+const RETRY_PAGE: Duration = Duration::from_secs(15);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
 const KEPT: usize = 8;
 /// The command a page has for arranging it, which only this app can do.
@@ -362,6 +364,8 @@ struct Entry {
     problem: Option<String>,
     /// Addresses of items that have been asked for, so each is asked for once.
     asked: HashSet<String>,
+    /// When to ask for the page again, and how often: it shows something that is changing (`meta.refreshSec`).
+    again: Option<(Instant, Duration)>,
 }
 
 /// A code on the screen, waiting for someone to approve it.
@@ -1091,6 +1095,21 @@ impl Client {
         self.pull_frame();
     }
 
+    /// When the page on screen is to be asked for again. One nobody is looking at waits until it is on screen.
+    fn page_due(&self) -> Option<Instant> {
+        let top = self.trail.last().filter(|top| !top.flying && matches!(self.screen, Screen::Page))?;
+        top.again.map(|(due, _)| due)
+    }
+
+    fn ask_again(&mut self) {
+        if self.page_due().is_some_and(|due| due <= Instant::now())
+            && let Some(top) = self.trail.last_mut()
+        {
+            top.changed = top.changed.wrapping_add(1);
+            self.pull();
+        }
+    }
+
     /// Adds a place to the trail, and asks for its page.
     fn push(&mut self, route: &str) {
         self.next_id += 1;
@@ -1105,6 +1124,7 @@ impl Client {
             form: None,
             problem: None,
             asked: HashSet::new(),
+            again: None,
         };
         // What is on screen stays there until this comes.
         self.opening = self.trail.iter().any(|entry| entry.page.is_some() || entry.is_search()).then_some(entry.id);
@@ -2732,6 +2752,7 @@ impl Client {
                 match result {
                     Ok(document) => {
                         log::info!("{} is here", entry.route);
+                        entry.again = next_ask(document.meta.refresh_sec);
                         self.arrived.push((id, document));
                     }
                     Err(problem) if entry.page.is_none() => {
@@ -2750,6 +2771,9 @@ impl Client {
                     // The page there is is still good: a newer one failing isn't worth taking it away.
                     Err(problem) => {
                         log::warn!("{} wasn't asked for again: {problem}", entry.route);
+                        if let Some((due, every)) = &mut entry.again {
+                            *due = Instant::now() + (*every).max(RETRY_PAGE);
+                        }
                         return;
                     }
                 }
@@ -3523,6 +3547,11 @@ impl App for Client {
             }
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
+            Action::Command { op, item, .. } if op == witty_page::OVERVIEW => {
+                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
+                    page.toggle_overview(&item);
+                }
+            }
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
@@ -3844,6 +3873,7 @@ impl App for Client {
             self.toast = None;
             ask.refresh();
         }
+        self.ask_again();
         // The frame's clock shows the new minute.
         if self.clock_due.is_some_and(|due| due <= Instant::now()) {
             self.clock_due = None;
@@ -3915,6 +3945,7 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.clock_due)
+            .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
@@ -3923,6 +3954,12 @@ impl App for Client {
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()
     }
+}
+
+/// When a page that came just now is to be asked for again, by what it says. 0: it isn't.
+fn next_ask(refresh_sec: i64) -> Option<(Instant, Duration)> {
+    let every = Duration::from_secs(u64::try_from(refresh_sec).ok().filter(|sec| *sec > 0)?.min(300));
+    Some((Instant::now() + every, every))
 }
 
 /// Milliseconds since 1970.
