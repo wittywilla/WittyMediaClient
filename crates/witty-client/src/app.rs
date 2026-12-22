@@ -71,6 +71,7 @@ mod arranging;
 mod listening;
 mod livetv;
 mod modules;
+mod homing;
 mod gallery;
 mod party;
 mod paging;
@@ -3212,6 +3213,10 @@ impl App for Client {
         self.only_picture()
     }
 
+    fn plain_typing(&self, field: NodeId) -> bool {
+        field == NodeId::of(crate::screens::search::FIELD)
+    }
+
     fn types_into(&self, focused: Option<NodeId>, words: &str) -> Option<NodeId> {
         self.tv_types_into().or_else(|| self.search_types(focused, words))
     }
@@ -3976,6 +3981,10 @@ impl App for Client {
             self.remote_away(event == Event::Hidden);
             self.out_of_sight(event == Event::Hidden);
             self.away_shown(event == Event::Shown);
+            // Before anything below takes the event: live TV stops its picture and says it was its own.
+            if event == Event::Hidden {
+                self.save();
+            }
             if event == Event::Shown {
                 self.party_shown();
             }
@@ -3984,6 +3993,10 @@ impl App for Client {
             return true;
         }
         let over = self.tv_over();
+        // A programme of a guide has its own page of everything that can be done; the page's menu would come first.
+        if !over && !self.page_asks() && matches!(event, Event::Context(_)) && self.live_event(&event, ask) {
+            return true;
+        }
         if !over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) {
             return true;
         }
@@ -4102,10 +4115,7 @@ impl App for Client {
                     ask.announce("This page can't be arranged.");
                 }
             }
-            Event::Hidden => {
-                self.save();
-                return false;
-            }
+            Event::Hidden => return false,
             _ => return false,
         }
         self.browse();

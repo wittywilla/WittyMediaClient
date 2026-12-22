@@ -306,6 +306,21 @@ mod views_java {
         .resolve::<LogErrorAndDefault>();
     }
 
+    /// What the speech service heard (`Main.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Main_spoken<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        kind: jlong,
+        words: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            witty_shell::speech::heard(i32::try_from(kind).unwrap_or(3), words.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
     /// What the chooser of a picture says (`PickImage.java`).
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_PickImage_picked<'local>(

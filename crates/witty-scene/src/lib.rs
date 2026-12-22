@@ -581,6 +581,48 @@ pub struct Scene {
     pub default_focus: Option<NodeId>,
     /// Where focus goes now, whatever has it: something opened over the screen, or a page was opened from the menu.
     pub claim: Option<NodeId>,
+    /// Text that is filled with colours running at an angle, across all of it that is beside each other.
+    pub washes: Vec<Wash>,
+}
+
+/// Colours running at an angle across text of the `marker` colour: a gradient over letters that are drawn one by one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wash {
+    /// Red, green and blue of the text that gets it.
+    pub marker: [u8; 3],
+    /// In degrees: 90 runs from left to right, 180 from the top down.
+    pub angle: f32,
+    pub stops: Vec<Rgba>,
+}
+
+impl Scene {
+    /// The areas the wash of this colour runs over: pieces of its text that touch or follow on a line are one.
+    pub fn washed(&self, marker: [u8; 3]) -> Vec<(Option<usize>, Rect)> {
+        let mut out: Vec<(Option<usize>, Rect)> = Vec::new();
+        for node in &self.nodes {
+            let Paint::Text { style, .. } = &node.paint else { continue };
+            if style.color.0[..3] != marker {
+                continue;
+            }
+            let r = node.rect;
+            let near = out.iter_mut().find(|(scroller, a)| {
+                *scroller == node.scroller
+                    && r.y < a.y + a.h
+                    && a.y < r.y + r.h
+                    && r.x <= a.x + a.w + r.h
+                    && a.x <= r.x + r.w + r.h
+            });
+            match near {
+                Some((_, a)) => {
+                    let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+                    let (right, bottom) = ((a.x + a.w).max(r.x + r.w), (a.y + a.h).max(r.y + r.h));
+                    *a = Rect::new(x, y, right - x, bottom - y);
+                }
+                None => out.push((node.scroller, r)),
+            }
+        }
+        out
+    }
 }
 
 impl Scene {
@@ -594,6 +636,7 @@ impl Scene {
             ring: Some(theme.focus),
             far: false,
             lift: 1.0,
+            washes: Vec::new(),
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,

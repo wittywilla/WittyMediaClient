@@ -589,6 +589,8 @@ impl Client {
         if let Some((name, picture)) = self.finish.dress(scene, &plain, ready) {
             self.artwork.arrived(name, picture);
         }
+        scene.washes = crate::frame::washes();
+        self.backdrop(scene, viewport);
     }
 
     // The page's own menu.

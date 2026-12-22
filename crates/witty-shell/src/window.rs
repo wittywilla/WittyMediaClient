@@ -379,6 +379,8 @@ impl Shell {
         if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
             use winit::window::Theme;
             window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            #[cfg(target_os = "macos")]
+            tint_title_bar(window.as_ref(), _colours[0]);
             #[cfg(windows)]
             {
                 use winit::platform::windows::{Color, WindowExtWindows};
@@ -664,6 +666,12 @@ impl Shell {
     /// Turns the system's text input on while a text field has focus.
     fn type_here(&self) {
         let typing = self.wants_keyboard && self.field().is_some();
+        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        if typing
+            && let (Some(window), Some(field)) = (&self.window, self.field())
+        {
+            crate::capitals::set(window.as_ref(), self.app.plain_typing(field));
+        }
         if let Some(window) = &self.window {
             #[expect(deprecated, reason = "the replacement needs a cursor, which fields don't have yet")]
             window.set_ime_allowed(typing);
@@ -1838,4 +1846,19 @@ mod tests {
         moving.scrolling = true;
         assert_eq!((moving.holds_until(), moving.held(start + HOLD)), (None, None));
     }
+}
+
+/// The Mac's title bar takes the page's background: it is made see-through over a window of that colour, and its words
+/// follow the light or dark that the window already has. Linux has no way to colour a title bar it draws itself.
+#[cfg(target_os = "macos")]
+fn tint_title_bar(window: &dyn winit::window::Window, ground: witty_scene::Rgba) {
+    use raw_window_handle::RawWindowHandle;
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else { return };
+    // SAFETY: winit gives the window's own view, which lives as long as the window, and this is the main thread.
+    let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
+    let Some(window) = view.window() else { return };
+    let [r, g, b, _] = ground.0.map(|part| f64::from(part) / 255.0);
+    window.setTitlebarAppearsTransparent(true);
+    window.setBackgroundColor(Some(&objc2_app_kit::NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.0)));
 }
