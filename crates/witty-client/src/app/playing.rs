@@ -28,8 +28,6 @@ pub(super) enum Got {
     Art(String, Option<std::path::PathBuf>),
     /// Rows for a television's home screen.
     Shelf(Result<Vec<crate::system::Shelf>, String>),
-    /// A title to play on another device.
-    PlayOn(crate::remote::pages::Handed),
 }
 
 /// What is kept of all this between titles.
@@ -303,7 +301,6 @@ impl Client {
             }
             Got::Art(id, file) => self.got_art(&id, file),
             Got::Shelf(rows) => self.got_shelf(rows),
-            Got::PlayOn(handed) => self.open_remote(Some(handed)),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
             }
