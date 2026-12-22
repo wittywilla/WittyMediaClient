@@ -10,6 +10,8 @@ fn main() -> Result<(), String> {
         args.next().map(std::fs::read).transpose().map_err(|error| format!("The film can't be read: {error}"))?;
     let mock = witty_mock_server::Mock::start(&address, film)?;
     println!("{} (sign in as {} with {})", mock.url(), witty_mock_server::NAME, witty_mock_server::PASSWORD);
+    // What a device that already trusts this server keeps as its trusted.json.
+    println!("trusted: {}", mock.trusted_file().replace('\n', " "));
     let mut told = 0;
     loop {
         std::thread::sleep(std::time::Duration::from_millis(500));
