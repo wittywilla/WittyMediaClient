@@ -4034,6 +4034,7 @@ impl App for Client {
                     no_bar: !mine.seek_bar,
                     // With no queue, what the server offers next is the show's next episode.
                     next_episode: queue.map_or(film.next.is_some(), queue::next_is_episode),
+                    ladder: film.view.served.ladder.clone(),
                     source_kbps: film.view.served.source.as_ref()
                         .and_then(|source| source.bitrate_kbps)
                         .and_then(|kbps| u32::try_from(kbps).ok()),

@@ -6,6 +6,10 @@ use witty_player::Track as Found;
 
 use crate::languages;
 
+/// The words for a track for the hard of hearing, and for one with people talking over the film.
+pub const SDH: &str = "SDH";
+pub const COMMENTARY: &str = "Commentary";
+
 /// One thing in a list of tracks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
@@ -117,6 +121,11 @@ pub fn choices(served: &[Served], found: &[Found]) -> Vec<Choice> {
             continue;
         }
         let mut label = label(at + 1, track.language.as_deref(), track.title.as_deref(), track.channels, track.forced);
+        for (marked, word) in [(track.sdh, SDH), (track.commentary, COMMENTARY)] {
+            if marked && !label.split(" · ").any(|part| part.eq_ignore_ascii_case(word)) {
+                label = format!("{label} · {word}");
+            }
+        }
         if let Some(kind) = kind_words(&track.codec) {
             label = format!("{label} · {kind}");
         }
