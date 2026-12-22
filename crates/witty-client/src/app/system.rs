@@ -258,6 +258,9 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
+        if self.live_heard(&heard) {
+            return ask.refresh();
+        }
         let state = self.film.as_ref().map(|film| film.status.state);
         match heard {
             Heard::PlayPause => drop(self.event(Event::PlayPause, ask)),

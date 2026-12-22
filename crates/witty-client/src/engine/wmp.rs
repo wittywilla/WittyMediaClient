@@ -5,7 +5,7 @@ use witty_paint::{Eyes, Fit as Drawn, Hdr, Overlay, Pixels, Placement, Planes, P
 use witty_player::Player;
 
 use super::{
-    Aspect, Chapter, Cue, Engine, Features, Fit, Kind, Picture, Snapshot, Stats, Status, SubtitleLook, ThreeD, Track,
+    Aspect, Chapter, Cue, Engine, Features, Fit, Kind, LiveStart, LiveWindow, Picture, Snapshot, Stats, Status, SubtitleLook, ThreeD, Track,
 };
 
 pub struct Wmp {
@@ -91,6 +91,15 @@ impl Engine for Wmp {
     fn open(&mut self, url: &str, start: f64) -> Result<(), String> {
         self.seen = None;
         self.player.open(url, start)
+    }
+
+    fn open_live(&mut self, url: &str, from: LiveStart) -> Result<(), String> {
+        self.seen = None;
+        self.player.open_live(url, from)
+    }
+
+    fn live(&self) -> Option<LiveWindow> {
+        self.player.live()
     }
 
     fn stop(&mut self) {
