@@ -64,6 +64,7 @@ mod disc;
 mod keeping;
 mod modules;
 mod photos;
+mod remote;
 pub mod television;
 mod viewing;
 
@@ -166,6 +167,8 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// A photo, and the two beside it.
     Photo(String, Result<Box<crate::photo::Shown>, String>),
+    /// Something about playing on other devices came back, for the sign-in of this number.
+    Remote(u32, Box<remote::Arrived>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
     Saved,
@@ -285,6 +288,8 @@ enum Screen {
     Credits(Box<credits::Open>),
     /// Help, the app's log, the connection check and crash reports, over the screen they were opened from.
     Diagnostics(Box<diagnosing::Looking>),
+    /// The other devices, and a remote for one of them, over the screen they were opened from.
+    Remote(Box<remote::Over>),
 }
 
 /// The list of servers, and how it is shown.
@@ -652,6 +657,8 @@ pub struct Client {
     connect: connecting::State,
     /// The log, the connection check and the reports of errors.
     diag: diagnosing::Diag,
+    /// Playing on other devices, and theirs here.
+    remote: remote::Remote,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -672,6 +679,10 @@ pub struct Client {
     fullscreen: bool,
     /// The disc that plays, on its own screen or in the corner of a page.
     disc: Option<Box<crate::disc::Deck>>,
+    /// The disc's sound was turned off from another device.
+    disc_hushed: bool,
+    /// The queue was asked for another entry while a disc plays, and hasn't answered.
+    disc_advancing: bool,
     /// Makes players beside the main one, for a disc's own sounds.
     maker: Option<crate::disc::Maker>,
     /// What a title asked for again is to come back as.
@@ -728,6 +739,7 @@ impl Client {
             downloads: Downloads::new(folder.clone(), waker),
             connect: connecting::State::new(folder.as_deref()),
             diag: diagnosing::Diag::new(folder.as_deref()),
+            remote: remote::Remote::default(),
             offline: None,
             viewport: None,
             tv: false,
@@ -776,6 +788,8 @@ impl Client {
             bar_nodes: Vec::new(),
             fullscreen: false,
             disc: None,
+            disc_hushed: false,
+            disc_advancing: false,
             maker: None,
             replaying: None,
         };
@@ -1015,6 +1029,7 @@ impl Client {
         self.offline = None;
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
+        self.remote_signed_out();
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.trail.clear();
@@ -1056,6 +1071,7 @@ impl Client {
         self.screen = Screen::Loading;
         self.pull_queue();
         self.pull_others();
+        self.remote_ask();
     }
 
     /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
@@ -1225,6 +1241,7 @@ impl Client {
             || self.keeping_route(to)
             || self.connect_route(to)
             || self.diagnostics_route(to)
+            || self.remote_route(to)
             || self.photo_route(to)
             || self.module_route(to)
             || self.menu_route(to)
@@ -1653,6 +1670,9 @@ impl Client {
         if matches!(self.screen, Screen::Diagnostics(_)) {
             return self.diag_back();
         }
+        if matches!(self.screen, Screen::Remote(_)) {
+            return self.remote_back();
+        }
         // A page of the settings goes back to the one it was opened from.
         if let Screen::Preferences(view) = &mut self.screen
             && view.back()
@@ -1700,7 +1720,8 @@ impl Client {
             | Screen::Sizes(_)
             | Screen::Photo(_)
             | Screen::Module(_)
-            | Screen::Diagnostics(_) => {}
+            | Screen::Diagnostics(_)
+            | Screen::Remote(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -1792,7 +1813,8 @@ impl Client {
                 if let Some(viewport) = &self.viewport {
                     fill(player.as_mut(), viewport);
                 }
-                player.open(playback.url.expose(), playback.position_ms as f64 / 1000.0)
+                let at = self.remote.place_of(&item).unwrap_or(playback.position_ms as f64 / 1000.0);
+                player.open(playback.url.expose(), at)
             }
             None => Err(self.no_player.clone()),
         };
@@ -1990,20 +2012,30 @@ impl Client {
 
     /// Goes to the next or the previous entry of the queue, which the server works out, and plays it.
     fn advance(&mut self, direction: QueueDirection) {
-        let (Some(film), Some(api)) = (&mut self.film, self.api.clone()) else { return };
+        let Some(api) = self.api.clone() else { return };
         let Some(from) = self.queue.as_ref().and_then(|queue| queue.current.clone()) else { return };
-        if film.advancing {
+        let advancing = match &mut self.film {
+            Some(film) => &mut film.advancing,
+            None if self.disc.is_some() => &mut self.disc_advancing,
+            None => return,
+        };
+        if std::mem::replace(advancing, true) {
             return;
         }
-        film.advancing = true;
         self.work.start(move || Done::Advanced(api.advance(direction, &from)));
     }
 
     /// The queue answered to going to another entry.
     fn advanced(&mut self, result: Result<QueueAdvance, String>, ask: &mut Ask) {
-        let Some(film) = &mut self.film else { return };
-        film.advancing = false;
-        let ended = film.status.state == State::Ended;
+        self.disc_advancing = false;
+        let ended = match &mut self.film {
+            Some(film) => {
+                film.advancing = false;
+                film.status.state == State::Ended
+            }
+            None if self.disc.is_some() => false,
+            None => return,
+        };
         match result {
             Ok(QueueAdvance { queue, playback: Some(playback), .. }) => {
                 self.take_queue(queue);
@@ -2836,6 +2868,7 @@ impl Client {
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
+            Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
@@ -3233,6 +3266,7 @@ impl App for Client {
                 self.connect_scene(viewport, text)
             }
             Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
+            Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3469,6 +3503,7 @@ impl App for Client {
     }
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
+        self.remote.stir();
         // A button of an entry of the queue.
         if let Action::App(name) = &action
             && let Some((button, at)) = screens::entry_button(name)
@@ -3503,6 +3538,7 @@ impl App for Client {
                     || self.keeping(name, ask)
                     || self.connecting(name, ask)
                     || self.diagnosing(name, ask)
+                    || self.remote_act(name, ask)
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
@@ -3652,6 +3688,10 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        self.remote.stir();
+        if matches!(event, Event::Hidden | Event::Shown) {
+            self.remote_away(event == Event::Hidden);
+        }
         if self.disc.is_some() && self.disc_event(&event, ask) {
             return true;
         }
@@ -3753,7 +3793,8 @@ impl App for Client {
             | Screen::Credits(_)
             | Screen::Photo(_)
             | Screen::Module(_)
-            | Screen::Diagnostics(_) => true,
+            | Screen::Diagnostics(_)
+            | Screen::Remote(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1
@@ -3782,6 +3823,10 @@ impl App for Client {
         while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
             match heard {
                 Heard::Changed => self.changed(),
+                Heard::Rules => {
+                    self.changed();
+                    self.remote_ask();
+                }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
                 Heard::Queue(version) => {
                     if version.is_none_or(|version| self.queue.as_ref().is_none_or(|queue| version > queue.version)) {
@@ -3824,6 +3869,7 @@ impl App for Client {
         self.modules_wake(ask);
         self.connect_wake(ask);
         self.diag_wake(ask);
+        self.remote_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -3867,6 +3913,7 @@ impl App for Client {
             .into_iter()
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
+            .chain(self.remote_alarm())
             .chain(self.clock_due)
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.modules_alarm())

@@ -127,6 +127,7 @@ pub struct Ask {
     pub(crate) title: Option<String>,
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
+    pub(crate) press: Vec<NamedKey>,
 }
 
 impl Ask {
@@ -172,6 +173,12 @@ impl Ask {
         self.copy = Some(words.into());
     }
 
+    /// Presses a key as if it was pressed on this device's keyboard: a remote on another device did. It goes to what has
+    /// focus once the app is done.
+    pub fn press(&mut self, key: NamedKey) {
+        self.press.push(key);
+    }
+
     pub fn quit(&mut self) {
         self.quit = true;
     }
@@ -189,6 +196,11 @@ impl Ask {
     /// What the app asked to have said, which a test of an app can read.
     pub fn announcing(&self) -> Option<&str> {
         self.announce.as_deref()
+    }
+
+    /// The keys the app asked to have pressed, which a test of an app can read.
+    pub fn pressing(&self) -> &[NamedKey] {
+        &self.press
     }
 
     /// Where the app asked focus to go, which a test of an app can read.

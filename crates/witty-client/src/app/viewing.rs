@@ -112,6 +112,11 @@ impl Client {
                 changed = true;
             }
             Chosen::Seek(to) => seek = Some(to),
+            Chosen::Elsewhere => {
+                film.sheet = None;
+                let now = self.handed();
+                return self.open_remote(now);
+            }
             Chosen::Do(command) => {
                 self.player_command(command, ask);
                 return;
@@ -438,7 +443,7 @@ impl Client {
         ask.announce(said);
     }
 
-    fn set_speed(&mut self, speed: f64, ask: &mut Ask) {
+    pub(super) fn set_speed(&mut self, speed: f64, ask: &mut Ask) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         Today(player.as_mut()).set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);

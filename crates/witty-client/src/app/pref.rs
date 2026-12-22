@@ -258,6 +258,7 @@ impl Client {
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
+            Effect::Remote(what) => self.remote_do(what),
             Effect::Next => {}
         }
         ask.refresh();

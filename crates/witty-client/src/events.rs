@@ -17,6 +17,8 @@ const LAST_PAUSE: Duration = Duration::from_secs(30);
 pub enum Heard {
     /// Something a page shows may have changed.
     Changed,
+    /// The account or the server's settings changed, and with them maybe what a page shows.
+    Rules,
     /// The server says the sign-in is over.
     SignedOut,
     /// Another screen of this sign-in changed the play queue, and the version it made.
@@ -52,18 +54,26 @@ impl Events {
 
 /// Where a stream's lines are gathered into events.
 #[derive(Default)]
-struct Lines {
+pub(crate) struct Lines {
     id: Option<String>,
     data: String,
+    naming: String,
+    event: String,
 }
 
 impl Lines {
+    /// The name of the event whose data was given last. Empty when it had none.
+    pub(crate) fn event(&self) -> &str {
+        &self.event
+    }
+
     /// Takes one line. At the empty line that ends an event, gives its data.
-    fn push(&mut self, line: &str, last: &mut Option<String>) -> Option<String> {
+    pub(crate) fn push(&mut self, line: &str, last: &mut Option<String>) -> Option<String> {
         if line.is_empty() {
             if let Some(id) = self.id.take() {
                 *last = Some(id);
             }
+            self.event = std::mem::take(&mut self.naming);
             let data = std::mem::take(&mut self.data);
             return (!data.is_empty()).then_some(data);
         }
@@ -71,6 +81,7 @@ impl Lines {
         let value = value.strip_prefix(' ').unwrap_or(value);
         match field {
             "id" => self.id = Some(value.to_owned()),
+            "event" => value.clone_into(&mut self.naming),
             "data" => {
                 if !self.data.is_empty() {
                     self.data.push('\n');
@@ -89,7 +100,8 @@ fn meaning(data: &str) -> Option<Heard> {
     let event: ServerEvent =
         serde_json::from_str(data).map_err(|error| log::warn!("An event that can't be read: {error}")).ok()?;
     match event.kind {
-        EventKind::Resync | EventKind::Libraries | EventKind::Me | EventKind::Server => Some(Heard::Changed),
+        EventKind::Libraries => Some(Heard::Changed),
+        EventKind::Resync | EventKind::Me | EventKind::Server => Some(Heard::Rules),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),
         EventKind::Offline => Some(Heard::Offline),
         EventKind::Module => event.id.map(Heard::Module),
@@ -161,11 +173,16 @@ mod tests {
         let got: Vec<_> = text.lines().filter_map(|line| lines.push(line, &mut last)).collect();
         assert_eq!(got, ["{\"kind\":\n\"me\"}"]);
         assert_eq!(last.as_deref(), Some("7"));
+        assert_eq!(lines.event(), "");
+        let named: Vec<_> =
+            "event: hello\ndata: {}\n\n".lines().filter_map(|line| lines.push(line, &mut last)).collect();
+        assert_eq!((named.as_slice(), lines.event()), (["{}".to_owned()].as_slice(), "hello"));
     }
 
     #[test]
     fn only_some_events_matter() {
         assert_eq!(meaning(r#"{"kind":"libraries","id":"x"}"#), Some(Heard::Changed));
+        assert_eq!(meaning(r#"{"kind":"server"}"#), Some(Heard::Rules));
         assert_eq!(meaning(r#"{"kind":"queue","id":"12"}"#), Some(Heard::Queue(Some(12))));
         assert_eq!(meaning(r#"{"kind":"offline","id":"x"}"#), Some(Heard::Offline));
         assert_eq!(meaning(r#"{"kind":"tasks"}"#), None);

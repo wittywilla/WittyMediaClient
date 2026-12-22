@@ -33,6 +33,7 @@ mod picker;
 mod prefs;
 mod queue;
 mod range;
+mod remote;
 mod router;
 mod screens;
 mod servers;

@@ -207,6 +207,8 @@ pub enum Press {
     ApproveDevice,
     /// A button of the help and diagnostics pages.
     Diagnostics(crate::diagnostics::Do),
+    /// A button of the screen of other devices.
+    Remote(crate::remote::pages::Do),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,7 +286,7 @@ impl Chip {
         self
     }
 
-    fn spoken(mut self, words: impl Into<String>) -> Self {
+    pub(crate) fn spoken(mut self, words: impl Into<String>) -> Self {
         self.spoken = words.into();
         self
     }
@@ -386,6 +388,8 @@ pub enum Effect {
     ApproveDevice,
     /// Something on the help and diagnostics pages, which the app carries out.
     Diagnostics(crate::diagnostics::Do),
+    /// The screen of other devices, which the app opens over the settings.
+    Remote(crate::remote::pages::Do),
     /// Return in a field with nothing to send: on to the next.
     Next,
 }
@@ -706,6 +710,11 @@ impl View {
             row("This device", device_summary(cx), Page::Device),
             row("Look and theme", String::new(), Page::Look),
             row("While watching", playing_summary(cx.habits), Page::Playing),
+            Item::Row {
+                label: "Playing on other devices".into(),
+                value: String::new(),
+                press: Press::Remote(crate::remote::pages::Do::Show),
+            },
         ];
         if self.admin {
             items.push(Item::Heading("This server".into()));
@@ -1314,6 +1323,7 @@ impl View {
             Press::Open(page) => return self.go(page),
             Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
+            Press::Remote(what) => return Effect::Remote(what),
             Press::SignOut => return Effect::SignOut,
             Press::ChooseServer => return Effect::ChooseServer,
             Press::ApproveDevice => return Effect::ApproveDevice,

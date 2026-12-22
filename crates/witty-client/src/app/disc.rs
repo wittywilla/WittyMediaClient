@@ -53,12 +53,12 @@ impl Client {
             discs: &mut self.viewing.discs,
             art: &mut self.artwork,
             folder: self.folder.as_deref(),
-            muted: self.muted,
+            muted: self.muted || self.disc_hushed,
         }
     }
 
     /// Does something with the disc, if there is one.
-    fn with_disc<T>(&mut self, work: impl FnOnce(&mut Deck, &mut Hands<'_>, Instant) -> T) -> Option<T> {
+    pub(super) fn with_disc<T>(&mut self, work: impl FnOnce(&mut Deck, &mut Hands<'_>, Instant) -> T) -> Option<T> {
         let mut deck = self.disc.take()?;
         let out = work(&mut deck, &mut self.hands(), Instant::now());
         if std::mem::take(&mut deck.keep)
@@ -74,6 +74,7 @@ impl Client {
     pub(super) fn end_disc(&mut self, wait: bool) {
         let Some(mut deck) = self.disc.take() else { return };
         deck.leave(self.player.as_deref_mut(), wait);
+        (self.disc_hushed, self.disc_advancing) = (false, false);
         if matches!(self.screen, Screen::Disc) {
             self.settle();
         }
@@ -84,8 +85,9 @@ impl Client {
     }
 
     /// What the disc asked for while it worked: words to say, where focus goes, the full screen, and to be let go.
-    fn disc_asked(&mut self, ask: &mut Ask) {
+    pub(super) fn disc_asked(&mut self, ask: &mut Ask) {
         let Some(deck) = &mut self.disc else { return };
+        let elsewhere = std::mem::take(&mut deck.elsewhere);
         let (said, focus) = deck.told();
         let (leaving, fullscreen) = (deck.leaving, std::mem::take(&mut deck.fullscreen));
         if !deck.corner && !matches!(self.screen, Screen::Disc) {
@@ -104,6 +106,9 @@ impl Client {
         }
         if leaving {
             self.end_disc(false);
+        } else if elsewhere {
+            let now = self.handed();
+            self.open_remote(now);
         }
     }
 
