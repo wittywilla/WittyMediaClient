@@ -28,12 +28,33 @@ pub struct Habits {
     /// Seconds the back button goes, and the forward one.
     pub back: f64,
     pub forward: f64,
+    /// The languages chosen lately, the last one first.
+    pub recent_audio: Vec<String>,
+    pub recent_subtitles: Vec<String>,
 }
 
 impl Default for Habits {
     fn default() -> Self {
-        Self { audio: None, subtitles: Subtitles::Server, speed: 1.0, back: 10.0, forward: 30.0 }
+        Self {
+            audio: None,
+            subtitles: Subtitles::Server,
+            speed: 1.0,
+            back: 10.0,
+            forward: 30.0,
+            recent_audio: Vec::new(),
+            recent_subtitles: Vec::new(),
+        }
     }
+}
+
+/// How many languages are remembered.
+const RECENT: usize = 5;
+
+/// Puts a language that was just chosen at the head of the ones chosen lately.
+pub fn used(recent: &mut Vec<String>, language: &str) {
+    recent.retain(|one| !crate::languages::same(one, language));
+    recent.insert(0, language.to_owned());
+    recent.truncate(RECENT);
 }
 
 impl Habits {
@@ -87,6 +108,8 @@ mod tests {
             audio: Some("fr".into()),
             subtitles: Subtitles::Language("en".into()),
             speed: 1.5,
+            recent_audio: vec!["fr".into()],
+            recent_subtitles: Vec::new(),
             back: 5.0,
             forward: 45.0,
         };
@@ -96,7 +119,7 @@ mod tests {
         // A file someone edited badly, or from another version: what's missing is the usual, and nothing breaks.
         std::fs::write(folder.join(FILE), br#"{"speed": 40, "back": -3, "subtitles": "off"}"#).unwrap();
         let loaded = load(&folder);
-        assert_eq!((loaded.speed, loaded.back, loaded.forward), (2.0, 1.0, 30.0));
+        assert_eq!((loaded.speed, loaded.back, loaded.forward), (4.0, 1.0, 30.0));
         assert_eq!(loaded.subtitles, Subtitles::Off);
         std::fs::write(folder.join(FILE), b"not json").unwrap();
         assert_eq!(load(&folder), Habits::default());

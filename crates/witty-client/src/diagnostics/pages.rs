@@ -91,6 +91,7 @@ fn home(cx: &Cx<'_>) -> Vec<Item> {
     }
     items.push(Item::Heading("Help".into()));
     items.push(row("How to use this app", String::new(), Page::Help));
+    items.push(Item::Chips(vec![chip("What this device does with the app", Do::ThisApp)]));
     items.push(Item::Heading("When something goes wrong".into()));
     items.push(row("This app's log", String::new(), Page::Log));
     items.push(row("Connection check", String::new(), Page::Check));

@@ -253,7 +253,7 @@ pub fn lines(discs: &Discs, disc: &str, shows_3d: bool) -> Vec<(Row, Option<Pick
     let now = discs.of(disc);
     let text = |label: &str| (Row { label: label.into(), look: Look::Text, ..Row::default() }, None);
     let line = |look, label: &str, chosen, pick| {
-        (Row { label: label.into(), chosen, works: true, look, detail: None }, Some(pick))
+        (Row { label: label.into(), chosen, works: true, look, ..Row::default() }, Some(pick))
     };
     let radio = |label: &str, chosen, pick| line(Look::Radio, label, chosen, pick);
     let switch = |label: &str, on, pick: fn(bool) -> Pick| line(Look::Switch, label, on, pick(!on));
