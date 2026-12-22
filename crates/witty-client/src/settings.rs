@@ -336,6 +336,7 @@ pub enum Item {
 }
 
 /// A choice with a picture: a screen made small, once it's there.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Card {
     pub words: String,
     pub detail: String,

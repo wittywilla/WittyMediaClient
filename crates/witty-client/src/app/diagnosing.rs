@@ -395,7 +395,7 @@ impl Client {
             scrolled: view.scrolled,
             fresh,
             names: &self.page_theme,
-            deeper: true,
+            leaving: "Back",
         };
         screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)

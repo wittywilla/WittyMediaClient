@@ -97,7 +97,7 @@ const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
     /// The looks and themes there are, for somebody who may be new here.
-    Newcomer(Result<crate::ops::Answer, Refused>),
+    Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
