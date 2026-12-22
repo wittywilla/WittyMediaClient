@@ -113,7 +113,7 @@ pub(super) struct State {
     /// The room the note takes over the page on screen, and where that page started without it.
     pub(super) lift: f32,
     pub(super) top: f32,
-    hand: Hand,
+    pub(super) hand: Hand,
     legend: Option<Instant>,
     /// What the field being typed in holds, and what Return does in it.
     value: String,

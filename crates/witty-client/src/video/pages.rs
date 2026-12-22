@@ -129,6 +129,12 @@ impl Line {
         Self { label: label.into(), detail: None, kind: Body::Switch(on), pick: Some(pick), picture: None }
     }
 
+    /// What is playing, as words at the head of a page.
+    pub fn title(title: &str, under: Option<&str>) -> Self {
+        let title = if title.is_empty() { "Playing" } else { title };
+        Self::text(title, under.filter(|under| !under.is_empty()).map(str::to_owned))
+    }
+
     fn text(label: impl Into<String>, detail: Option<String>) -> Self {
         Self { label: label.into(), detail, kind: Body::Text, pick: None, picture: None }
     }

@@ -37,6 +37,8 @@ pub(super) enum Got {
     Lines(String, i32, Result<sidecar::Lines, String>),
     Work(String, Result<PlaybackWork, String>),
     After(String, Result<Over, String>),
+    /// What else there is to watch, asked for near the end of a title.
+    Suggest(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
     /// Rows for a television's home screen.
@@ -212,7 +214,7 @@ impl Client {
         let item = film.item.clone();
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         film.view.asked = want;
-        self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner });
+        self.replaying = Some(viewing::Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         let at = (place * 1000.0) as i64;
         self.work.start(move || {
             let playback = api.play(&item, true, want, Some(at)).map(|playback| (playback, named));
@@ -300,15 +302,11 @@ impl Client {
                     }
                 }
             }
-            Got::Work(playback, Ok(work)) => {
-                let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
-                let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) else { return };
-                let was = film.view.work.as_ref().is_some_and(|work| pace::falling_behind(work, speed).is_some());
-                if let Some(words) = pace::falling_behind(&work, speed).filter(|_| !was) {
-                    film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
-                    ask.announce(words);
+            Got::Work(playback, Ok(work)) => self.got_work(&playback, work, ask),
+            Got::Suggest(item, Ok(over)) => {
+                if let Some(film) = self.film.as_mut().filter(|film| film.item == item && !over.next.is_empty()) {
+                    film.view.suggest = Some(over);
                 }
-                film.view.work = Some(work);
             }
             Got::After(item, Ok(over)) => {
                 if let Some(film) = self.film.as_mut().filter(|film| film.item == item && film.view.over.is_some()) {
@@ -317,11 +315,48 @@ impl Client {
             }
             Got::Art(id, file) => self.got_art(&id, file),
             Got::Shelf(rows) => self.got_shelf(rows),
-            Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) => {
+            Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
             }
         }
         ask.refresh();
+    }
+
+    /// The server said how its converting goes. Behind, it is said; still behind the next time, the size goes down, and
+    /// with no smaller size left, the speed.
+    fn got_work(&mut self, playback: &str, work: PlaybackWork, ask: &mut Ask) {
+        let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
+        let drops = self.viewing.auto_drop;
+        let Some(film) = self.film.as_mut().filter(|film| film.playback == playback) else { return };
+        let was = film.view.work.as_ref().is_some_and(|work| pace::falling_behind(work, speed).is_some());
+        let lower = film.view.guard.asking().lower().filter(|_| drops);
+        let words = pace::falling_behind(&work, speed);
+        let step = pace::answer(&work, speed, was, lower.is_some(), &SPEEDS);
+        film.view.work = Some(work);
+        if let (Some(words), false) = (&words, was) {
+            film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
+            ask.announce(words.clone());
+        }
+        match (step, lower) {
+            (Some(pace::Step::Smaller), Some(to)) => {
+                let want = Request { quality: to, ..film.view.asked };
+                let words = format!("The server can't keep up. Now at {}.", to.words());
+                ask.announce(words.clone());
+                self.replay_saying(want, words);
+            }
+            (Some(pace::Step::Speed(to)), _) => {
+                // Only for this title: the speed that is kept is the one the person chose.
+                if let Some(player) = &mut self.player {
+                    player.set_speed(to);
+                }
+                film.speed = to;
+                let words = format!("The server can't keep up. Now at {}.", screens::speed_words(to));
+                film.view.note = Some((words.clone(), Instant::now() + Duration::from_secs(8)));
+                ask.announce(words);
+                self.tell_rate();
+            }
+            _ => {}
+        }
     }
 
     fn keep_limit(&self) {

@@ -527,6 +527,13 @@ impl Film {
         self.controls_until = Some(Instant::now() + self.view.stay);
     }
 
+    /// How long before the end what plays next is offered: with the count the server asks for, and for a film whose
+    /// server names no place, not later than half a minute before.
+    fn offer_before(&self, next: &NextUp) -> f64 {
+        let count = f64::from(next.countdown_sec);
+        if self.audio_only || self.view.served.next_at.is_some() { count } else { count.max(video::OFFER_BEFORE_END) }
+    }
+
     /// When to look at the player next. The clock only runs while there's one to see, and the controls' going away is
     /// its own moment. A film that's playing with nothing over it is looked at when its place is next due to be kept,
     /// or when it'll end, and not before.
@@ -547,7 +554,7 @@ impl Film {
         // The count to what plays next starts this long before the end.
         let count = match (&self.next, left) {
             (Some(next), Some(left)) if self.up == Up::Waiting && next.autoplay && next.countdown_sec > 0 => {
-                Some(now + Duration::from_secs_f64((left - f64::from(next.countdown_sec)).clamp(0.0, 86_400.0)))
+                Some(now + Duration::from_secs_f64((left - self.offer_before(next)).clamp(0.0, 86_400.0)))
             }
             _ => None,
         };
@@ -2390,7 +2397,12 @@ impl Client {
         }
         let Some(film) = &self.film else { return };
         let (item, next) = (film.item.clone(), film.next.clone());
+        // What was only suggested, when that is what the card offers.
+        let suggested = film.view.suggest.as_ref().and_then(|over| over.next.first()).cloned();
         self.save();
+        if let Some(one) = suggested {
+            return self.play(one.item, true, Some(Named { title: one.title, ..Named::default() }));
+        }
         if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &item)) {
             self.advance(QueueDirection::Next);
         } else if let Some(next) = next {
@@ -2531,7 +2543,7 @@ impl Client {
             if next.autoplay
                 && next.countdown_sec > 0
                 && film.status.state == State::Playing
-                && left <= f64::from(next.countdown_sec)
+                && left <= film.offer_before(next)
             {
                 film.up = Up::Counting(now + Duration::from_secs_f64(left));
             }
@@ -3942,13 +3954,26 @@ impl App for Client {
                     }),
                     next: match (film.up, &film.next) {
                         (Up::Counting(until), Some(next)) => Some(screens::NextCard {
+                            because: None,
                             title: &next.title,
                             subtitle: next.subtitle.as_deref().filter(|sub| !sub.is_empty()),
                             // Offered from where the credits begin, and counted once it is close.
                             seconds: Some(until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32)
                                 .filter(|seconds| *seconds <= next.countdown_sec.max(0) as u32),
                         }),
-                        _ => None,
+                        _ => film.view.suggest.as_ref().and_then(|over| {
+                            let one = over.next.first()?;
+                            Some(screens::NextCard {
+                                because: Some(if over.because.is_empty() {
+                                    "You might also like"
+                                } else {
+                                    over.because.as_str()
+                                }),
+                                title: &one.title,
+                                subtitle: one.line.as_deref(),
+                                seconds: None,
+                            })
+                        }),
                     },
                 };
                 {
@@ -4073,7 +4098,9 @@ impl App for Client {
             }
             Action::App(NEXT_NOW) => self.next_now(),
             Action::App(NEXT_CANCEL) => {
-                if let Some(film) = &mut self.film {
+                if let Some(film) = &mut self.film
+                    && film.view.suggest.take().is_none()
+                {
                     film.up = Up::Cancelled;
                 }
             }
@@ -4220,6 +4247,8 @@ impl App for Client {
         match event {
             Event::Back if self.frame_back(ask) => {}
             Event::Back if self.page_back(ask) => {}
+            // A keyboard's Escape shrinks a film to the corner; the Back button of the player closes it.
+            Event::Back if playing && !sheet && self.escapes_to_corner() => self.keep_in_corner(),
             Event::Back => {
                 if !self.back() && !self.back_out_of_tv() {
                     return false;

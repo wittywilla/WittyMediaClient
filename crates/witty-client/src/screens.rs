@@ -905,6 +905,8 @@ pub struct Sheet<'a> {
 
 /// What plays next, counting down.
 pub struct NextCard<'a> {
+    /// Why it is offered, when it is only a suggestion and nothing plays by itself.
+    pub because: Option<&'a str>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Seconds until it starts by itself. `None` once the person has stopped it from doing so.
@@ -1520,11 +1522,12 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let high = size * 9.6;
     let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * 8.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
+    let label = card.because.unwrap_or("Up next");
     let spoken = match (card.subtitle, card.seconds) {
-        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Plays in {secs} seconds", card.title),
-        (None, Some(secs)) => format!("Up next: {}. Plays in {secs} seconds", card.title),
-        (Some(sub), None) => format!("Up next: {}, {sub}", card.title),
-        (None, None) => format!("Up next: {}", card.title),
+        (Some(sub), Some(secs)) => format!("{label}: {}, {sub}. Plays in {secs} seconds", card.title),
+        (None, Some(secs)) => format!("{label}: {}. Plays in {secs} seconds", card.title),
+        (Some(sub), None) => format!("{label}: {}, {sub}", card.title),
+        (None, None) => format!("{label}: {}", card.title),
     };
     let node = scene.push("next-up", rect, None, paint);
     node.access = Some(Access::new(Role::Status, spoken));
@@ -1534,7 +1537,7 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
         "next-up/label",
         Rect::new(x, rect.y + size * 0.7, w, size * 1.1),
         None,
-        Paint::Text { text: "Up next".into(), style: small },
+        Paint::Text { text: label.to_owned(), style: small },
     );
     let title = TextStyle::new(size, WHITE).bold();
     scene.push(
@@ -1560,11 +1563,13 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let each = (w - size * 0.6) / 2.0;
     let y = rect.bottom() - size * 3.6;
     let group = Some("player/next-up".to_owned());
+    let play = if card.because.is_some() { "Play" } else { "Play now" };
+    let (leave, stay) = if card.because.is_some() { ("Dismiss", "Dismiss") } else { ("Cancel", "Cancel, and stay here") };
     let now = Pill {
         off: false,
         key: NEXT_NOW,
-        words: "Play now",
-        spoken: "Play now",
+        words: play,
+        spoken: play,
         rect: Rect::new(x, y, each, size * 2.8),
         action: Action::App(NEXT_NOW),
         fill: theme.accent,
@@ -1575,8 +1580,8 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let cancel = Pill {
         off: false,
         key: NEXT_CANCEL,
-        words: "Cancel",
-        spoken: "Cancel, and stay here",
+        words: leave,
+        spoken: stay,
         rect: Rect::new(x + each + size * 0.6, y, each, size * 2.8),
         action: Action::App(NEXT_CANCEL),
         fill: black(150),
