@@ -1002,7 +1002,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert_eq!(sam.player.status().position, 10.0);
 
     // The sheet opens on the sound, with the film's own choice marked, named in words.
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     assert!(!has_controls(&sam.scene), "the controls step aside for the sheet");
     all_reachable(&sam.scene);
     assert_eq!(chosen_of(&sam.scene, "English · 5.1"), Some(Checked::Yes));
@@ -3589,7 +3589,7 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     std::thread::sleep(Duration::from_millis(1300));
     sam.app.wake(&mut ask);
     assert!(player.told().iter().all(|told| told != "mute true"), "{:?}", player.told());
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     sam.press("More");
     sam.press("Content filters");
     sam.press("Filter what the title marks");
@@ -3607,7 +3607,7 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     assert!(kept_viewing(&sam).contains(r#""on":true"#), "{}", kept_viewing(&sam));
 
     // The scenes are a list that goes to them.
-    sam.press("Audio, subtitles and speed");
+    sam.press("Settings: audio, subtitles and speed");
     sam.press("More");
     sam.press("Scenes");
     for scene in ["Opening", "The long road", "Ending"] {

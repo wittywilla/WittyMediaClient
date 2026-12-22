@@ -453,6 +453,7 @@ pub fn who(
             (false, true) => format!("{}, asks for a password", profile.name),
             (false, false) => format!("{}, no password", profile.name),
         };
+        let label = if profile.last && !profile.current { format!("{label}, last used") } else { label };
         let label = match (profile.kind, profile.signs_in_as) {
             (None, None) => label,
             (kind, handle) => {
@@ -606,7 +607,8 @@ pub fn pair(
         form.y += size;
         form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
         if let Some(node) = form.scene.nodes.last_mut() {
-            node.access = Some(Access::new(Role::Text, format!("PIN {}", spelled(pin))));
+            // Said again each time it changes.
+            node.access = Some(Access::new(Role::Status, format!("PIN {}", spelled(pin))));
         }
         let words = "The PIN changes every 30 seconds.";
         form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
@@ -955,7 +957,7 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         SubtitleColor::Cyan => Rgba([110, 230, 255, 255]),
         SubtitleColor::Green => Rgba([120, 235, 120, 255]),
     };
-    let points = size * scale;
+    let points = size * scale * viewport.comfort.caption_scale;
     let high = points * 1.35 * lines as f32;
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
     let x = (width - wide) / 2.0;
@@ -1126,6 +1128,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
     }
+    // What the player is doing, for those who can't see it: heard when it changes.
+    let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
+    scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if let Some(ended) = &playing.view.over {
         playing::over(&mut scene, viewport, theme, size, playing.title, ended);
         return scene;
@@ -1185,7 +1190,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         off: false,
         key: SETTINGS,
         words: "Settings",
-        spoken: "Audio, subtitles and speed",
+        spoken: "Settings: audio, subtitles and speed",
         rect: Rect::new(edge, top, settings_w, tall),
         action: Action::App(SETTINGS),
         fill: glass,
@@ -1216,7 +1221,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             off: false,
             key: MINI,
             words: "Mini",
-            spoken: "Keep playing in the corner",
+            spoken: "Mini: keep playing in the corner",
             rect: Rect::new(edge, top, wide, tall),
             action: Action::App(MINI),
             fill: glass,
@@ -1508,9 +1513,11 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let high = size * 9.6;
     let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * 8.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
-    let spoken = match (card.subtitle, card.seconds) {
-        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Plays in {secs} seconds", card.title),
-        (None, Some(secs)) => format!("Up next: {}. Plays in {secs} seconds", card.title),
+    // Told in steps of five, so that a screen reader isn't told every second.
+    let said = card.seconds.map(|seconds| seconds.div_ceil(5) * 5);
+    let spoken = match (card.subtitle, said) {
+        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Next episode in {secs} seconds", card.title),
+        (None, Some(secs)) => format!("Up next: {}. Next episode in {secs} seconds", card.title),
         (Some(sub), None) => format!("Up next: {}, {sub}", card.title),
         (None, None) => format!("Up next: {}", card.title),
     };
@@ -2610,6 +2617,11 @@ pub fn own(
 pub fn comfortable(comfort: &Comfort, theme: &Theme) -> Theme {
     let mut theme = theme.clone();
     if comfort.high_contrast {
+        // Black or white behind, the opposite in front.
+        let dark = u32::from(theme.background.0[0]) + u32::from(theme.background.0[1]) + u32::from(theme.background.0[2]) < 384;
+        let (ground, ink) = (Rgba([0, 0, 0, 255]), Rgba([255; 4]));
+        let (ground, ink) = if dark { (ground, ink) } else { (ink, ground) };
+        (theme.background, theme.card, theme.text) = (ground, ground, ink);
         theme.text_secondary = theme.text;
         theme.border = theme.text;
     }

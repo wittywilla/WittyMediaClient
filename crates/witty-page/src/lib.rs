@@ -1243,6 +1243,16 @@ fn refine(access: &mut Access, entry: &screens::Access, node: &Node) {
         }
         _ => {}
     }
+    // What a row says besides its name, such as how a task stands, is told after it.
+    if entry.part.is_empty() && access.value.is_none() && matches!(access.role, Role::Button | Role::Link | Role::ListItem)
+    {
+        let more = ["subtitle", "trailing"].map(|key| p.text(key));
+        let more: Vec<&str> =
+            more.into_iter().filter(|words| !words.is_empty() && !access.label.contains(*words)).collect();
+        if !more.is_empty() {
+            access.value = Some(more.join(", "));
+        }
+    }
 }
 
 /// The words of the option a control has chosen.

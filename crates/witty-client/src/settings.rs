@@ -72,6 +72,8 @@ pub enum Page {
     Notes,
     /// Signing out on every device.
     Everywhere,
+    /// Every key, button and remote press the app takes.
+    Keys,
     About,
 }
 
@@ -95,6 +97,7 @@ impl Page {
             Self::Wipe => "Delete everything on this device",
             Self::Notes => "Notifications",
             Self::Everywhere => "Sign out everywhere",
+            Self::Keys => "Keyboard shortcuts",
             Self::About => "About and licences",
         }
     }
@@ -217,6 +220,9 @@ pub enum Press {
     Motion(Option<bool>),
     Contrast(Option<bool>),
     Bolder(Option<bool>),
+    Solid(Option<bool>),
+    Captioned(Option<bool>),
+    Described(Option<bool>),
     TvMode(Option<bool>),
     // The look.
     LookFor(PersonalFor),
@@ -833,6 +839,7 @@ impl View {
                 notes::items(cx.shows, choices, self.busy == 0)
             }
             Page::Everywhere => self.everywhere_page(),
+            Page::Keys => crate::keys_page::items(),
             Page::About => about_page(cx),
         }
     }
@@ -1207,6 +1214,12 @@ impl View {
             tri(prefs.contrast, Press::Contrast, ["Stronger", "Usual"]),
             Item::Heading("Bold text".into()),
             tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
+            Item::Heading("See-through panels and effects".into()),
+            tri(prefs.solid, Press::Solid, ["Solid", "As designed"]),
+            Item::Heading("Captions".into()),
+            tri(prefs.captions, Press::Captioned, ["Always on", "Only when chosen"]),
+            Item::Heading("Audio description".into()),
+            tri(prefs.described, Press::Described, ["Use it", "Don't"]),
         ];
         if crate::app::television::CHOOSES {
             items.push(Item::Heading("TV mode".into()));
@@ -1558,6 +1571,9 @@ impl View {
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
+            Press::Solid(on) => return Effect::Prefs(Prefs { solid: on, ..cx.prefs.clone() }),
+            Press::Captioned(on) => return Effect::Prefs(Prefs { captions: on, ..cx.prefs.clone() }),
+            Press::Described(on) => return Effect::Prefs(Prefs { described: on, ..cx.prefs.clone() }),
             Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
             Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),
             Press::Look(look) => {

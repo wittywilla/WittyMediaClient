@@ -173,6 +173,8 @@ pub struct Plain {
     pub button: Rgba,
     pub high_contrast: bool,
     pub reduce_motion: bool,
+    /// Nothing see-through or shining: only the ground's first layer is drawn.
+    pub solid: bool,
 }
 
 impl Finish {
@@ -257,8 +259,10 @@ impl Finish {
         if plain.high_contrast || scene.background.0[3] < 255 {
             return None;
         }
-        self.shine(scene, plain);
-        let layers = if plain.reduce_motion { 1 } else { self.layers.len() }.min(self.layers.len());
+        if !plain.solid {
+            self.shine(scene, plain);
+        }
+        let layers = if plain.reduce_motion || plain.solid { 1 } else { self.layers.len() }.min(self.layers.len());
         let (width, height) = scene.size;
         if layers == 0 || width < 1.0 || height < 1.0 {
             return None;
@@ -346,7 +350,7 @@ mod tests {
     const BLUE: Rgba = Rgba([0, 0, 255, 255]);
 
     fn plain(high_contrast: bool, reduce_motion: bool) -> Plain {
-        Plain { panels: [PANEL, PANEL], button: BLUE, high_contrast, reduce_motion }
+        Plain { panels: [PANEL, PANEL], button: BLUE, high_contrast, reduce_motion, solid: false }
     }
 
     fn scene() -> Scene {

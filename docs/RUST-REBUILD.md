@@ -729,6 +729,14 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
 - **Not checked:** nothing here can be heard, so no real screen reader (VoiceOver, TalkBack, Narrator, NVDA, Orca) has
   been tried, on any system. Apple TV has no adapter, so it says nothing yet.
 
+### Done to every screen
+
+`witty_scene::ease` runs over each screen once it's drawn: a control with no words takes those drawn on it, the chosen
+one of several gets an outline as well as its colour, a centred line too long for its button is made a little smaller,
+see-through panels are made solid when asked, and a Windows contrast theme's colours replace ours. A pointer's target is
+at least 44 points (`Scene::hit`). `Status` and `Alert` nodes are polite live regions: that is the one way changes are
+said, beside the announcer. Settings has a page of every key, and the arranging screen can also be dragged.
+
 ### What the system's settings change
 
 `witty-shell/src/comfort.rs` reads them when the app starts and again whenever it comes to the front (or its scale
@@ -752,6 +760,10 @@ Text size is kept between half and twice the usual. What each does:
   to them since the app's own versions were removed in favour of the crate's.
 - **The focus ring is a line around the node**, never only a colour, and shows from the first key press or remote button
   until the next tap or click (always on a TV).
+
+Also read: reduce transparency (macOS, iOS with Low Power Mode, Windows), captions on (iOS, Android), the caption
+text size and audio description (Android), and the contrast theme's colours (Windows). Each can be set for the app alone
+under Settings > This device. A device that asks for captions or description starts a film with them.
 
 Not checked: only the tests of the readers' parts (text sizes, GNOME's and KDE's files) and compiling for every target.
 No setting has been changed on a real system and watched. Linux's reading starts `gsettings` each time the window

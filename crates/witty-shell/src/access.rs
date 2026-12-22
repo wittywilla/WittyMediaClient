@@ -114,8 +114,8 @@ pub fn tree(scene: &Scene, scale: f32, focused: Option<NodeId>) -> TreeUpdate {
                 spoken.set_numeric_value_step(step);
             }
         }
-        // Errors are said when they appear, but wait their turn.
-        if access.role == Role::Alert {
+        // Errors and states are said when they appear or change, but wait their turn.
+        if matches!(access.role, Role::Alert | Role::Status) {
             spoken.set_live(Live::Polite);
         }
         // A heading that doesn't say how deep it is, is the page's own.

@@ -577,6 +577,7 @@ impl Client {
             button: self.theme.accent,
             high_contrast: viewport.comfort.high_contrast,
             reduce_motion: viewport.comfort.reduce_motion,
+            solid: viewport.comfort.reduce_transparency,
         };
         let artwork = &mut self.artwork;
         let ready = |name: &str| {

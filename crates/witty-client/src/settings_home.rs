@@ -86,10 +86,13 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             items
         }
         "yours" => vec![
-            row("New for you", if cx.unread > 0 { cx.unread.to_string() } else { String::new() }, Press::Route("/notifications".into())),
+            row("New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Route("/notifications".into())),
             row("Notifications", String::new(), Press::Open(Page::Notes)),
         ],
-        "device" => vec![row("This device", crate::settings::device_summary(cx), Press::Open(Page::Device))],
+        "device" => vec![
+            row("This device", crate::settings::device_summary(cx), Press::Open(Page::Device)),
+            row("Keyboard shortcuts", String::new(), Press::Open(Page::Keys)),
+        ],
         "server" if home.admin => vec![row("Signing in and kids", String::new(), Press::Open(Page::Household))],
         _ => Vec::new(),
     }

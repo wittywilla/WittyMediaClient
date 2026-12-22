@@ -75,6 +75,7 @@ mod paging;
 mod photos;
 mod readers;
 mod playing;
+mod access;
 mod searching;
 mod sharing;
 mod remote;
@@ -693,6 +694,8 @@ pub struct Client {
     menu: Option<Menu>,
     server: ServerName,
     chrome: Option<Chrome>,
+    /// The section being dragged into another place while arranging.
+    dragging: std::cell::Cell<Option<arranging::Drag>>,
     /// The frame has to be made again from them.
     frame_new: bool,
     /// They have to be asked for again, and the shape of window they were asked for.
@@ -873,6 +876,7 @@ impl Client {
             menu: None,
             server: ServerName::default(),
             chrome: None,
+            dragging: Default::default(),
             frame_new: false,
             typefaces: Typefaces::default(),
             letters: 0,
@@ -2561,6 +2565,7 @@ impl Client {
                 }
             }
         }
+        self.access_apply();
     }
 
     fn keep_habits(&self) {
@@ -3167,11 +3172,11 @@ impl App for Client {
     }
 
     fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id) || self.covers_hold(id)
+        self.arrange_grabs(_scene, id) || self.holds(id) || self.covers_hold(id)
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        if !self.covers_pulled(id, x, done, ask) {
+        if !self.arrange_dragged(id, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
     }
@@ -3201,6 +3206,7 @@ impl App for Client {
         let mut scene = self.dressed(scene, &viewport, before, text);
         self.draw_covers(&mut scene, &viewport);
         self.polish(&mut scene, &viewport);
+        self.ease(&mut scene, &viewport, text);
         scene
     }
 
@@ -4165,6 +4171,11 @@ impl App for Client {
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
             Event::Back if self.page_back(ask) => {}
+            // A menu that folds and was opened closes before the page is left.
+            Event::Back
+                if matches!(self.screen, Screen::Page)
+                    && self.prefs.menu_open != Some(true)
+                    && self.chrome.as_mut().is_some_and(Chrome::close_rail) => {}
             Event::Back => {
                 if !self.back() && !self.back_out_of_tv() {
                     return false;

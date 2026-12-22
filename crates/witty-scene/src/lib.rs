@@ -6,9 +6,11 @@
 //!
 //! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
 
+mod ease;
 mod focus;
 pub mod spatial;
 
+pub use ease::{Ease, Forced};
 pub use focus::{Direction, step, step_with};
 
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -110,6 +112,9 @@ pub struct Theme {
     pub danger: Rgba,
     pub focus: Rgba,
 }
+
+/// The least a pointer's target is across, in points.
+pub const TARGET: f32 = 44.0;
 
 /// Identifies a node across redraws. The same key always gives the same ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -674,10 +679,16 @@ impl Scene {
 
     /// The topmost node at a point that does something.
     pub fn hit(&self, x: f32, y: f32) -> Option<&Node> {
-        self.nodes.iter().rev().find(|node| {
+        let under = self.nodes.iter().rev().find(|node| {
             let (rect, clip) = self.on_screen(node);
             node.action.is_some() && rect.intersect(&clip).contains(x, y)
-        })
+        });
+        // A small control takes a finger that lands just beside it: from it, or from a backdrop behind everything.
+        let backdrop = under.is_none_or(|node| node.rect.w >= self.size.0 && node.rect.h >= self.size.1);
+        match self.near(x, y, TARGET).filter(|_| backdrop) {
+            Some(id) => self.node(id),
+            None => under,
+        }
     }
 
     /// Scrolls everything at a point by a distance in points. Returns whether anything moved.
