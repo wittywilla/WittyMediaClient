@@ -139,6 +139,12 @@ pub(super) fn is_private(here: &crate::here::Here, server: &str) -> bool {
     known.is_some_and(|known| known.on)
 }
 
+/// Whether this device holds a way to a server from away from home.
+pub(super) fn has_way(here: &crate::here::Here, server: &str) -> bool {
+    let known = here.get(KEPT, server).and_then(|kept| serde_json::from_value::<Known>(kept.clone()).ok());
+    known.is_some_and(|known| known.on && !known.server_id.is_empty())
+}
+
 impl Client {
     fn away_known(&self, server: &str) -> Option<Known> {
         serde_json::from_value(self.here.get(KEPT, server)?.clone()).ok()
