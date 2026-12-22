@@ -50,6 +50,8 @@ impl WebHost {
 
     pub fn restyle(&mut self, _: &Theme) {}
 
+    pub fn settings_changed(&mut self, _: &str, _: serde_json::Map<String, serde_json::Value>) {}
+
     pub fn answer(&mut self, _: &str, _: u64, _: Result<Reply, Problem>) {}
 
     pub fn close(&mut self, _: &str) {}

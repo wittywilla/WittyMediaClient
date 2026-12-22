@@ -90,6 +90,8 @@ impl Theme {
 /// What a view is, and who it is for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Identity {
+    /// The bridge version the module's views speak.
+    pub api: String,
     pub module: String,
     pub view: String,
     pub person: Person,
@@ -227,7 +229,7 @@ impl Session {
         }
         person.insert("admin".into(), self.who.person.admin.into());
         json!({
-            "api": wire::API,
+            "api": self.who.api,
             "module": self.who.module,
             "view": self.who.view,
             "params": self.params,
@@ -469,6 +471,7 @@ mod tests {
 
     fn session(params: Params) -> Session {
         let who = Identity {
+            api: "7.0".into(),
             module: "madeup".into(),
             view: "shelf".into(),
             person: Person { id: "7".into(), name: "Sam".into(), profile: None, admin: true },

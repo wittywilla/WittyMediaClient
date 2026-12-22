@@ -25,6 +25,9 @@ pub struct ViewList {
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct ModuleViews {
     pub module: String,
+    /// The bridge version its views speak.
+    #[serde(default)]
+    pub api: String,
     #[serde(default)]
     pub views: Vec<ViewEntry>,
     #[serde(default)]
@@ -70,6 +73,7 @@ pub struct Operation {
 /// What the list says about one view, and what the view may call.
 #[derive(Debug, Clone)]
 pub struct ViewInfo {
+    pub api: String,
     pub title: String,
     /// Whether it reads books.
     pub reader: bool,
@@ -172,6 +176,7 @@ impl Api {
         let entry = of.as_ref().and_then(|of| of.views.iter().find(|entry| entry.name == view));
         let (Some(of), Some(entry)) = (&of, entry) else { return Err("That isn't there on this server.".to_owned()) };
         Ok(ViewInfo {
+            api: of.api.clone(),
             title: if entry.title.is_empty() { entry.name.clone() } else { entry.title.clone() },
             reader: of.readers.iter().any(|reader| reader.view == view),
             display: entry.display.clone(),
@@ -201,12 +206,17 @@ impl Api {
 
     /// Sends a picture the person chose as a logo and answers its reference, which a view keeps. (The contract has no
     /// upload route yet: this is the hand-written `POST /api/v2/logos`, answering `{ref}`, until core sends one.)
-    pub fn upload_logo(&self, kind: &str, data: Vec<u8>) -> Result<String, Problem> {
+    pub fn upload_logo(&self, kind: &str, data: Vec<u8>) -> Result<Option<String>, Problem> {
         let request = Request::builder().method("POST").uri("/api/v2/logos").header("Content-Type", kind);
-        let bytes = self.exchange_raw(request, Bytes::from(data)).map_err(problem)?;
+        let bytes = match self.exchange_raw(request, Bytes::from(data)) {
+            Ok(bytes) => bytes,
+            // A server with no logos yet: nothing was chosen, as the contract has it until there are.
+            Err(failed) if failed.status == 404 => return Ok(None),
+            Err(failed) => return Err(problem(failed)),
+        };
         serde_json::from_slice::<Value>(&bytes)
             .ok()
-            .and_then(|answer| answer.get("ref").and_then(Value::as_str).map(str::to_owned))
+            .and_then(|answer| answer.get("ref").and_then(Value::as_str).map(|reference| Some(reference.to_owned())))
             .ok_or_else(unreadable)
     }
 
@@ -363,7 +373,11 @@ impl Api {
                 let address = format!("/api/v2/items/{}/reader/bridge", encode(item));
                 let body = Bytes::from(serde_json::json!({"method": reader, "params": params}).to_string());
                 let request = Request::builder().method("POST").uri(address).header("Content-Type", "application/json");
-                let bytes = self.exchange_raw(request, body).map_err(problem)?;
+                // Core has no readers' routes yet: a server without them says so to every reader call.
+                let bytes = self.exchange_raw(request, body).map_err(|failed| match failed.status {
+                    404 | 501 => Problem::new(404, "WM4015", "This server can't read books in a view yet."),
+                    _ => problem(failed),
+                })?;
                 let answer: Answer = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
                 match answer.bytes {
                     Some(encoded) if is_binary_type(&answer.kind) => STANDARD
@@ -378,6 +392,14 @@ impl Api {
             }
             _ => Err(Problem::new(404, "WM5002", "No such call.")),
         }
+    }
+
+    /// The person's own settings of a module, as `on('settings')` gives them to its views.
+    pub fn view_settings(&self, module: &str) -> Result<Map<String, Value>, Problem> {
+        let address = module_route(module, "/settings?scope=person");
+        let bytes = self.exchange_raw(Request::get(address), Bytes::new()).map_err(problem)?;
+        let answer: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
+        answer.get("values").and_then(Value::as_object).cloned().ok_or_else(unreadable)
     }
 
     /// A signed address for the view's frame, made whole: a socket's as `ws:` or `wss:`.

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 mod account;
 mod connect;
 pub mod views;
-pub use connect::{Challenge, DEVICE_CODE, REDEEM_CODE};
+pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
@@ -583,6 +583,11 @@ impl Mock {
     }
 
     /// The codes the server was given to sign a device in.
+    pub fn pairing_waits(&self, waits: bool) {
+        self.state.link.set_waits(waits);
+    }
+
+    /// The codes that were redeemed, in order.
     pub fn redeemed(&self) -> Vec<String> {
         self.state.link.redeemed()
     }
@@ -924,10 +929,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         "/api/v2/pairings" => say(
             request,
             200,
-            &json!({"id": "made-up-pairing", "code": "K7MP2Q", "secret": "made-up-secret",
+            &json!({"id": "made-up-pairing", "code": "K7MP2Q", "secret": "made-up-secret", "pin": "135246",
                 "expiresAt": "2030-01-01T00:00:00Z"}),
         ),
-        // Nobody approves it here: asking is enough.
+        // Nobody approves it here: asking is enough, unless the test wants it to wait and show its next PIN.
+        "/api/v2/pairings/made-up-pairing/claim" if state.link.waits() => {
+            say(request, 200, &json!({"approved": false, "pin": "975310"}));
+        }
         "/api/v2/pairings/made-up-pairing/claim" => {
             say(request, 200, &json!({"approved": true, "signedIn": signed_in_as(NAME)}));
         }

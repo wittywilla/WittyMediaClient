@@ -1121,6 +1121,13 @@ and the mock follow its contract; the hand-written routes of the first draft are
   photos library can build a `neighbours` source), and `POST /api/v2/logos` answering `{ref}` for a chosen picture.
 - The contract has no `keepsPlaying` flag, no `images` hosts per view and no item picture route: a view keeps playing
   if it is in the module's `players`; pictures come from the signed `image` URL or the item's route.
+- Events: `module` reads `listViews` again for that module's open views and closes those no longer listed;
+  `moduleSettings` reads the person's settings again and the views hear `on('settings')`.
+- Until core has them: a logo upload answered 404 is "nothing chosen" (`pickImage` answers `null`, after the picker has
+  been up), and a reader call answered 404 or 501 is WM4015.
+- Not done from the contract: a view's `fallback` page is not shown where web views can't be (a television says so
+  instead), because the app has no route to a module's page yet; and Play doesn't yet open a module's player for the
+  kinds its `players` claim.
 
 **Native pieces.**
 - **A view in a page** (`NativeView`): `witty_page::paint` places `Paint::View` as the slot `native:<view>?library=<id>`;
@@ -1147,6 +1154,6 @@ and the mock follow its contract; the hand-written routes of the first draft are
 **Not done.** `cast` has no picker: it belongs to the casting work. A TV's remote can't reach a web view in a page slot
 on Android TV (it sends no `moduleViews`).
 
-**Checked where.** `witty-webview` compiles and its unit tests run on Linux (WSL); the client's clippy and tests run on
-Linux and Windows. Not checked: Apple targets (macOS, iOS, tvOS), which need the Mac, and the Android build, which the
-CI's `android` job runs.
+**Checked where.** Clippy and tests run on Linux, Windows and FreeBSD, and the `android` job builds the app. macOS
+and iOS are only compiled and tested by CI's `apple` and macOS jobs; nothing has been tried on an iPhone, an iPad or
+an Android device.

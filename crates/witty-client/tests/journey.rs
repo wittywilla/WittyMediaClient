@@ -3467,6 +3467,8 @@ impl Host for Web {
 
     fn restyle(&mut self, _: &witty_webview::Theme) {}
 
+    fn settings_changed(&mut self, _: &str, _: serde_json::Map<String, serde_json::Value>) {}
+
     fn answer(&mut self, _: &str, _: u64, _: Result<witty_webview::Reply, witty_webview::Problem>) {}
 
     fn close(&mut self, key: &str) {

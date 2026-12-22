@@ -365,6 +365,13 @@ impl WebHost {
         }
     }
 
+    /// The person's settings of a view's module changed.
+    pub fn settings_changed(&mut self, key: &str, values: serde_json::Map<String, serde_json::Value>) {
+        if let Some(Kind::View(runtime)) = self.shown.get_mut(key).map(|shown| &mut shown.kind) {
+            runtime.settings_changed(values);
+        }
+    }
+
     pub fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>) {
         if let Some(Kind::View(runtime)) = self.shown.get_mut(key).map(|shown| &mut shown.kind) {
             let _ = runtime.answer(id, answer);

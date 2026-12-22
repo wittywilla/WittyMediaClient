@@ -46,6 +46,8 @@ pub enum Display {
 /// A view that is to be opened.
 #[derive(Clone, Debug)]
 pub struct Open {
+    /// The bridge version the module's views speak, as the server lists it; `hello` gives it.
+    pub api: String,
     pub module: String,
     pub view: String,
     pub person: Person,
@@ -129,6 +131,7 @@ pub fn unguessable() -> String {
 impl Runtime {
     pub fn new(open: Open, backend: Arc<dyn Backend>, surface: Box<dyn Surface>, wake: Waker) -> Result<Self, String> {
         let who = Identity {
+            api: open.api.clone(),
             module: open.module.clone(),
             view: open.view.clone(),
             person: open.person.clone(),
@@ -489,6 +492,7 @@ pub(crate) mod fake {
             params.insert("item".into(), "9".into());
         }
         Open {
+            api: "7.0".into(),
             module: "madeup".into(),
             view: "shelf".into(),
             person: Person { id: "1".into(), name: "Sam".into(), profile: None, admin: false },

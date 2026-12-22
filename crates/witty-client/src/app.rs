@@ -104,7 +104,7 @@ enum Done {
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
     /// The device is signed in once this holds something.
-    Claimed(Result<Option<Api>, String>),
+    Claimed(Result<Claimed, String>),
     /// A kept sign-in was tried. If it failed, whether the server said it's over.
     Resumed(Result<Api, (String, bool)>),
     /// A page, for the place in the trail with this number, asked for when it had `started` changes behind it.
@@ -343,6 +343,13 @@ struct Entry {
 }
 
 /// A code on the screen, waiting for someone to approve it.
+/// Where the wait for an approval stands.
+enum Claimed {
+    SignedIn(Box<Api>),
+    /// Nobody has answered; the PIN to show now.
+    Waiting(Option<String>),
+}
+
 struct Code {
     api: Api,
     pairing: Pairing,
@@ -1499,7 +1506,14 @@ impl Client {
         }
         code.next_ask = None;
         let (mut api, pairing) = (code.api.clone(), code.pairing.clone());
-        self.work.start(move || Done::Claimed(api.claim(&pairing).map(|approved| approved.then_some(api))));
+        self.work.start(move || {
+            let answer = api.claim(&pairing);
+            Done::Claimed(answer.map(
+                |(signed_in, pin)| {
+                    if signed_in { Claimed::SignedIn(Box::new(api)) } else { Claimed::Waiting(pin) }
+                },
+            ))
+        });
     }
 
     /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
@@ -2429,16 +2443,24 @@ impl Client {
             Done::Pairing(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
             // Someone went back while the answer was on its way.
             Done::Claimed(_) if !matches!(self.screen, Screen::Pair(_)) => return,
-            Done::Claimed(Ok(None)) => {
+            Done::Claimed(Ok(Claimed::Waiting(pin))) => {
                 if let Screen::Pair(code) = &mut self.screen {
                     code.next_ask = Some(Instant::now() + ASK_EVERY);
+                    if code.pairing.pin != pin {
+                        code.pairing.pin = pin;
+                        ask.refresh();
+                    }
                 }
                 return;
             }
             Done::Claimed(Err(problem)) => {
                 self.screen = Screen::Connect { problem: Some(format!("{problem} Ask for a new code.")), busy: false };
             }
-            Done::SignedIn(Ok((api, SignIn::Done))) | Done::Claimed(Ok(Some(api))) => {
+            Done::Claimed(Ok(Claimed::SignedIn(api))) => {
+                log::info!("Signed in with a code");
+                self.signed_in(*api, true);
+            }
+            Done::SignedIn(Ok((api, SignIn::Done))) => {
                 log::info!("Signed in");
                 self.signed_in(api, true);
             }
@@ -2950,7 +2972,7 @@ impl App for Client {
                 })
             }
             Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::pair(viewport, theme, text, &code.pairing.code)
+                screens::pair(viewport, theme, text, &code.pairing.code, code.pairing.pin.as_deref())
             }),
             Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
@@ -3596,6 +3618,17 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Offline => self.downloads.offline_changed(),
+                Heard::Module(module) => {
+                    if let Some(api) = &self.api {
+                        self.modules.module_changed(&module, false, api);
+                    }
+                    self.changed();
+                }
+                Heard::ModuleSettings(module) => {
+                    if let Some(api) = &self.api {
+                        self.modules.module_changed(&module, true, api);
+                    }
+                }
                 Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
             }
             ask.refresh();

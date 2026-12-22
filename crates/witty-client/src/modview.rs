@@ -182,6 +182,14 @@ struct Fetched {
     got: Result<(ViewInfo, Option<ReaderOpen>), String>,
 }
 
+/// What the server said after its modules or their settings changed, for one open view.
+enum News {
+    /// The person's settings of its module.
+    Settings(String, Map<String, Value>),
+    /// The server no longer has the view.
+    Gone(String),
+}
+
 /// What a view that asked for a picture is told: its name, the call's number and the answer.
 type Chosen = (String, u64, Result<Reply, Problem>);
 
@@ -194,6 +202,8 @@ pub struct Views {
     /// Answers to views that waited for the person to choose a picture.
     chosen: Receiver<Chosen>,
     choose: Sender<Chosen>,
+    news: Receiver<News>,
+    tell_news: Sender<News>,
     waker: Waker,
 }
 
@@ -225,6 +235,7 @@ impl Views {
     pub fn new(waker: &Waker) -> Self {
         let (tell, arrived) = channel();
         let (choose, chosen) = channel();
+        let (tell_news, news) = channel();
         let wake = waker.clone();
         Self {
             host: Box::new(WebHost::new(Arc::new(move || wake.wake()))),
@@ -233,6 +244,8 @@ impl Views {
             tell,
             chosen,
             choose,
+            news,
+            tell_news,
             waker: waker.clone(),
         }
     }
@@ -250,6 +263,48 @@ impl Views {
     /// Whether this device can show a module's view in the window it has.
     pub fn available(&self) -> bool {
         self.host.available()
+    }
+
+    /// The server says a module changed, or its settings (`only_settings`): its open views are told the person's
+    /// settings as they are now, or closed when the server no longer lists them. Asked on a thread of its own.
+    pub fn module_changed(&mut self, module: &str, only_settings: bool, api: &Api) {
+        let of_module: Vec<(String, String)> = self
+            .live
+            .iter()
+            .filter_map(|(key, live)| {
+                let view = live.id.strip_prefix(module)?.strip_prefix('.')?;
+                Some((key.clone(), view.to_owned()))
+            })
+            .collect();
+        if of_module.is_empty() {
+            return;
+        }
+        let (tell, waker, api, module) = (self.tell_news.clone(), self.waker.clone(), api.clone(), module.to_owned());
+        let asked = move || {
+            if only_settings {
+                match api.view_settings(&module) {
+                    Ok(values) => {
+                        for (key, _) in of_module {
+                            drop(tell.send(News::Settings(key, values.clone())));
+                        }
+                    }
+                    Err(failed) => log::warn!("A module's settings couldn't be had: {}", failed.title),
+                }
+            } else {
+                // A list that can't be had says nothing about the views.
+                let Ok(modules) = api.list_views() else { return };
+                let listed = modules.iter().find(|of| of.module == module);
+                for (key, view) in of_module {
+                    if !listed.is_some_and(|of| of.views.iter().any(|entry| entry.name == view)) {
+                        drop(tell.send(News::Gone(key)));
+                    }
+                }
+            }
+            waker.wake();
+        };
+        if let Err(error) = std::thread::Builder::new().name("witty-view-news".into()).spawn(asked) {
+            log::warn!("A module's change couldn't be asked about: {error}");
+        }
     }
 
     /// Whether anything is open or being opened.
@@ -380,6 +435,13 @@ impl Views {
                 self.host.answer(&key, id, answer);
             }
         }
+        while let Ok(news) = self.news.try_recv() {
+            match news {
+                News::Settings(key, values) => self.host.settings_changed(&key, values),
+                News::Gone(key) if self.live.contains_key(&key) => outcomes.push(Outcome::Closed { key }),
+                News::Gone(_) => {}
+            }
+        }
         for (key, event) in self.host.pump(now) {
             self.heard(key, event, context, now, &mut outcomes);
         }
@@ -409,6 +471,7 @@ impl Views {
             params.remove("item");
         }
         let open = Open {
+            api: if info.api.is_empty() { witty_webview::wire::API.into() } else { info.api.clone() },
             module: module.clone(),
             view: view.clone(),
             person: context.person.clone(),
@@ -509,9 +572,9 @@ impl Views {
         picker::pick(Box::new(move |picked| {
             let answer = move || {
                 let answer = match picked {
-                    Some((kind, data)) => {
-                        api.upload_logo(kind, data).map(|reference| Reply::Json(serde_json::json!({"ref": reference})))
-                    }
+                    Some((kind, data)) => api.upload_logo(kind, data).map(|reference| {
+                        Reply::Json(reference.map_or(Value::Null, |reference| serde_json::json!({"ref": reference})))
+                    }),
                     None => Ok(Reply::Json(Value::Null)),
                 };
                 if tell.send((key, id, answer)).is_ok() {

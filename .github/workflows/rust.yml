@@ -83,13 +83,17 @@ jobs:
           if echo "$dlls" | grep -E "vcruntime|msvcp|ucrtbase|api-ms-win-crt-"; then
             echo "The app imports the C runtime, which a clean PC doesn't have"; exit 1
           fi
-      - name: Build for Windows on ARM
-        if: runner.os == 'Windows'
-        run: |
-          rustup target add aarch64-pc-windows-msvc
-          # ring is built with clang for this target; our own machine has it but not on the PATH.
-          export PATH="$PATH:/c/Program Files/LLVM/bin"
-          cargo check --locked -p witty-client --target aarch64-pc-windows-msvc
+
+  # On GitHub's machine always: it has the clang that building for ARM needs.
+  windows-arm:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add aarch64-pc-windows-msvc
+      - run: cargo check --locked -p witty-client --target aarch64-pc-windows-msvc
 
   # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
   budgets:

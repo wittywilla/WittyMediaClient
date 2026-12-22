@@ -63,6 +63,8 @@ pub trait Host {
     fn due(&self, now: Instant) -> Option<Instant>;
     fn ask_back(&mut self, key: &str, now: Instant);
     fn restyle(&mut self, theme: &Theme);
+    /// The person's settings of the view's module are these now.
+    fn settings_changed(&mut self, key: &str, values: serde_json::Map<String, serde_json::Value>);
     fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>);
     fn close(&mut self, key: &str);
 }
@@ -114,6 +116,10 @@ impl Host for WebHost {
 
     fn restyle(&mut self, theme: &Theme) {
         WebHost::restyle(self, theme);
+    }
+
+    fn settings_changed(&mut self, key: &str, values: serde_json::Map<String, serde_json::Value>) {
+        WebHost::settings_changed(self, key, values);
     }
 
     fn answer(&mut self, key: &str, id: u64, answer: Result<Reply, Problem>) {
