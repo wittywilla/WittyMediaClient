@@ -60,6 +60,8 @@ impl Client {
         if let Screen::Preferences(view) = &mut self.screen {
             view.told(&words, true);
             ask.announce(words);
+        } else {
+            self.say(words, true, ask);
         }
         ask.refresh();
     }
