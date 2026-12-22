@@ -35,8 +35,13 @@ fn credits_folder(root: &Path) -> PathBuf {
     root.join("crates/witty-client/credits")
 }
 
-fn manifest(root: &Path) -> PathBuf {
-    root.join("crates/witty-client/Cargo.toml")
+/// What is shipped for a target: the app, and where the web view is a library beside it, that.
+fn manifests(root: &Path, target: &str) -> Vec<PathBuf> {
+    let mut shipped = vec![root.join("crates/witty-client/Cargo.toml")];
+    if target.contains("linux-gnu") || target.contains("freebsd") {
+        shipped.push(root.join("crates/witty-webview-gtk/Cargo.toml"));
+    }
+    shipped
 }
 
 fn run(command: &mut Command) -> Result<Vec<u8>, String> {
@@ -47,8 +52,8 @@ fn run(command: &mut Command) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-/// What `cargo about` finds for one target, as credits that are in only that target.
-fn about(root: &Path, target: &str, source: &mut Source) -> Result<(), String> {
+/// What `cargo about` finds for one target of one thing that is shipped, as credits that are in only that target.
+fn about(root: &Path, manifest: &Path, target: &str, source: &mut Source) -> Result<(), String> {
     let config = std::fs::read_to_string(root.join("about.toml")).map_err(|why| format!("about.toml: {why}"))?;
     let folder = std::env::temp_dir().join(format!("witty-credits-{}", std::process::id()));
     std::fs::create_dir_all(&folder).map_err(|why| why.to_string())?;
@@ -63,7 +68,7 @@ fn about(root: &Path, target: &str, source: &mut Source) -> Result<(), String> {
         .arg("--output-file")
         .arg(&made)
         .arg("--manifest-path")
-        .arg(manifest(root)))?;
+        .arg(manifest))?;
     let out = std::fs::read(&made).map_err(|why| format!("{}: {why}", made.display()))?;
     let _ = std::fs::remove_dir_all(&folder);
     let found: Value = serde_json::from_slice(&out).map_err(|why| format!("cargo about said something else: {why}"))?;
@@ -113,7 +118,9 @@ fn generate(root: &Path, check: bool) -> Result<(), String> {
     let mut source = Source::default();
     for target in TARGETS {
         eprintln!("cargo about, {target}");
-        about(root, target, &mut source)?;
+        for manifest in manifests(root, target) {
+            about(root, &manifest, target, &mut source)?;
+        }
     }
     source.sort();
     // A text no crate points at any more is let go of.
@@ -144,11 +151,11 @@ fn generate(root: &Path, check: bool) -> Result<(), String> {
 
 /// The crates a target's build links native libraries through: those that declare `links` in their manifest, and that
 /// are built into the app (not tools that only run while it's built).
-fn linking(root: &Path, target: &str) -> Result<BTreeSet<String>, String> {
+fn linking(root: &Path, manifest: &Path, target: &str) -> Result<BTreeSet<String>, String> {
     let out = run(Command::new("cargo")
         .current_dir(root)
         .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
-        .arg(manifest(root)))?;
+        .arg(manifest))?;
     let meta: Value = serde_json::from_slice(&out).map_err(|why| why.to_string())?;
     let nodes = meta["resolve"]["nodes"].as_array().ok_or("cargo metadata gave no resolve")?;
     let root_id = meta["resolve"]["root"].as_str().ok_or("cargo metadata named no root")?;
@@ -191,7 +198,9 @@ fn check_native(root: &Path) -> Result<(), String> {
     problems.extend(source.problems());
     let mut every = BTreeSet::new();
     for target in TARGETS {
-        every.extend(linking(root, target)?);
+        for manifest in manifests(root, target) {
+            every.extend(linking(root, &manifest, target)?);
+        }
     }
     problems.extend(file.against(&every));
     if problems.is_empty() {
