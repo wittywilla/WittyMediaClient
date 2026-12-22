@@ -10,6 +10,7 @@ use witty_scene::{NodeId, Scene};
 use witty_screens::{Menu, PersonalInfo};
 use witty_shell::{Ask, Key, Viewport};
 
+use super::leaving::Then;
 use super::{Client, Done, Screen};
 use crate::api::Api;
 use crate::first::{self, First};
@@ -142,7 +143,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
@@ -178,13 +179,14 @@ impl Client {
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
         (look, form, arranged): (&'a str, FormFactor, Option<&'a PersonalInfo>),
-        (shows, fingerprint): (crate::notes::Shows, Option<&'a str>),
+        (shows, unread, fingerprint): (crate::notes::Shows, i64, Option<&'a str>),
     ) -> Context<'a> {
         Context {
             look,
             form,
             arranged,
             shows,
+            unread,
             fingerprint,
             prefs,
             habits,
@@ -208,7 +210,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
@@ -231,7 +233,7 @@ impl Client {
             Effect::None => {}
             Effect::Run(mut op) => {
                 if let (Op::Sample(trial), Some(viewport)) = (&mut op, &self.viewport) {
-                    trial.size = viewport.size;
+                    (trial.size, trial.light) = (viewport.size, viewport.comfort.light);
                 }
                 let Some(api) = self.api.clone() else { return };
                 self.work.start(move || {
@@ -263,17 +265,13 @@ impl Client {
                 }
                 ask.announce("Saved on this device.");
             }
-            Effect::Wipe => self.wipe(ask),
+            Effect::Wipe => self.ask_to_leave(Then::Wipe, ask),
             Effect::Notes(what) => self.notes_do(&what),
-            Effect::SignOut => self.sign_out(),
+            Effect::SignOut => self.ask_to_leave(Then::Out, ask),
             Effect::Leave => self.settle(),
-            Effect::ChooseServer => {
-                self.sign_out();
-                self.address.clear();
-                self.name.clear();
-            }
+            Effect::ChooseServer => self.ask_to_leave(Then::Other, ask),
             Effect::SignedOutEverywhere => self.sign_out(),
-            Effect::Servers => self.choose_server(),
+            Effect::Servers => self.ask_to_leave(Then::List, ask),
             Effect::Choose(file) => self.choose_file(file),
             Effect::Copy(words) => {
                 let copied = crate::diagnostics::outside::get().copy(&words);
@@ -324,7 +322,7 @@ impl Client {
 
     /// Deletes everything the app keeps on this device, and starts as it did the first time. The servers are told that
     /// the sign-ins are over, where they answer.
-    fn wipe(&mut self, ask: &mut Ask) {
+    pub(super) fn wipe(&mut self, ask: &mut Ask) {
         // A removal that could still be undone is done.
         self.finish_removal();
         let Some(folder) = self.folder.clone() else { return };
@@ -434,7 +432,12 @@ impl Client {
                     let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
                     keep::save(
                         folder,
-                        &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() },
+                        &Kept {
+                            server: api.server().to_owned(),
+                            name,
+                            token: token.expose().to_owned(),
+                            grown_up: api.grown_up(),
+                        },
                     );
                 }
                 self.address = api.server().to_owned();
@@ -516,7 +519,7 @@ impl Client {
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
-            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
+            (self.shows, self.notes.unread, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let items = view.items(&cx);
         let show = Show {

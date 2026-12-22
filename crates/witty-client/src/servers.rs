@@ -168,6 +168,17 @@ impl Book {
         old
     }
 
+    /// What a server's card says: when it was reached, and that it is the one used last, where there is more than one.
+    pub fn said(&self, server: &Saved, now: u64) -> String {
+        let reached = Self::reached(server, now);
+        let last = self.list.len() > 1 && self.latest().is_some_and(|last| last.url == server.url && last.last_seen > 0);
+        match (last, reached.is_empty()) {
+            (true, true) => "Last used".to_owned(),
+            (true, false) => format!("Last used. {reached}"),
+            (false, _) => reached,
+        }
+    }
+
     /// The line under a server's name: when it was last reached.
     pub fn reached(server: &Saved, now: u64) -> String {
         if server.last_seen == 0 {
@@ -263,6 +274,17 @@ mod tests {
         assert_eq!(old.len(), 1);
         assert_eq!(old[0].url, "http://old:1");
         assert_eq!(book.list().len(), 2);
+    }
+
+    #[test]
+    fn the_one_used_last_says_so_where_there_are_others() {
+        let day = 24 * 60 * 60 * 1000;
+        let mut book = Book::default();
+        book.remember(saved("http://one", "1"), day);
+        assert!(!book.said(&book.list[0], day).contains("Last used"), "it is the only one");
+        book.remember(saved("http://two", "2"), 2 * day);
+        assert!(book.said(&book.list[0], 2 * day).starts_with("Last used"));
+        assert!(!book.said(&book.list[1], 2 * day).starts_with("Last used"));
     }
 
     #[test]

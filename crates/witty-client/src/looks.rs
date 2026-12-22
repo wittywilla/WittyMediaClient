@@ -3,7 +3,8 @@
 //! read here, by the same rules the server reads them with.
 
 use witty_client_api::types::{FormFactor, LookChoice, LookChosen, LookInfo, LookList, PersonalFor, ThemeSummary};
-use witty_screens::{Document, Menu};
+use serde::Deserialize;
+use witty_screens::{Document, Menu, themes};
 
 /// What there is to choose from, and what is chosen.
 #[derive(Clone, Debug)]
@@ -22,6 +23,8 @@ pub struct Scope {
 /// A look and theme to be tried on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trial {
+    /// The system asks for light colours, for the automatic theme.
+    pub light: bool,
     pub choice: LookChoice,
     /// The theme it is worn in: the one chosen, or the look's own.
     pub theme: Option<String>,
@@ -98,13 +101,59 @@ impl Appearance {
     pub fn trial(&self, choice: LookChoice, form: FormFactor) -> Trial {
         let own = || info(&self.list, &choice.look).and_then(|info| info.theme.clone());
         let theme = choice.theme.clone().or_else(own).filter(|theme| !theme.is_empty());
-        Trial { form: choice.form_factor.unwrap_or(form), theme, choice, size: (0.0, 0.0) }
+        Trial { form: choice.form_factor.unwrap_or(form), theme, choice, size: (0.0, 0.0), light: false }
     }
+}
+
+/// The theme that is dark or light as the device is.
+pub const AUTOMATIC: &str = themes::AUTO_THEME;
+
+/// The theme something is drawn in: the automatic one is one of two.
+pub fn drawn(theme: &str, light: bool) -> &str {
+    match (theme == AUTOMATIC, light) {
+        (true, true) => themes::AUTO_LOOKS[1].1,
+        (true, false) => themes::AUTO_LOOKS[0].1,
+        (false, _) => theme,
+    }
+}
+
+/// A theme with everything over it.
+#[derive(Deserialize)]
+pub struct Worn {
+    pub id: String,
+    pub tokens: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The look of the theme in force that this device wears, of what `GET /theme` answers: an ordinary theme has one, the
+/// automatic one a dark and a light.
+pub fn worn(resolved: &[u8], light: bool) -> Option<Worn> {
+    #[derive(Deserialize)]
+    struct Resolved {
+        variants: std::collections::BTreeMap<String, Worn>,
+    }
+    let mut resolved: Resolved = serde_json::from_slice(resolved)
+        .map_err(|error| log::warn!("The theme can't be read: {error}"))
+        .ok()?;
+    let wanted = resolved.variants.remove(if light { "light" } else { "dark" });
+    wanted.or_else(|| resolved.variants.into_values().next()).filter(|worn| !worn.tokens.is_empty())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_automatic_theme_is_worn_as_the_device_is_and_another_as_it_is() {
+        let one = |id: &str| serde_json::json!({"id": id, "tokens": {"bg": "#000000"}});
+        let both = serde_json::json!({"variants": {"dark": one("night"), "light": one("day")}}).to_string();
+        assert_eq!(worn(both.as_bytes(), true).unwrap().id, "day");
+        assert_eq!(worn(both.as_bytes(), false).unwrap().id, "night");
+        let dark = serde_json::json!({"variants": {"dark": one("dusk")}}).to_string();
+        assert_eq!(worn(dark.as_bytes(), true).unwrap().id, "dusk");
+        assert!(worn(b"{}", true).is_none());
+        assert_ne!(drawn(AUTOMATIC, true), drawn(AUTOMATIC, false));
+        assert_eq!(drawn("dusk", true), "dusk");
+    }
 
     fn list(chosen: serde_json::Value, required: Option<&str>) -> LookList {
         serde_json::from_value(serde_json::json!({
