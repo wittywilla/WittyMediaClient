@@ -38,17 +38,17 @@ ed25519-dalek = "2"
 base64 = "0.23"
 getrandom = "0.4"
 
-[target.'cfg(not(any(target_os = "android", target_os = "tvos")))'.dependencies]
-keyring = "4"
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
-
 # The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+
+[target.'cfg(not(any(target_os = "android", target_os = "tvos")))'.dependencies]
+keyring = "4"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Crashes a panic can't see, on the systems that have a window of their own and room for a helper process.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
