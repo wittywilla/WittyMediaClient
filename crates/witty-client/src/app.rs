@@ -634,6 +634,8 @@ pub struct Client {
     module_open: Option<crate::modview::Want>,
     /// The photo library a photo was opened from, to go back to.
     gallery_under: Option<Box<crate::gallery::Gallery>>,
+    /// The photo whose video clip plays: the player goes back to it.
+    photo_under: Option<Box<crate::photo::Photo>>,
     /// Where the pointer was when something was last asked about.
     pointing: (f32, f32),
     /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
@@ -807,6 +809,7 @@ impl Client {
             modules: crate::modview::Views::new(waker),
             module_open: None,
             gallery_under: None,
+            photo_under: None,
             pointing: (0.0, 0.0),
             slot_failed: HashSet::new(),
             tv_part: None,
@@ -1487,6 +1490,9 @@ impl Client {
             self.screen = settings;
             return;
         }
+        if self.photo_again() {
+            return;
+        }
         self.screen = match self.trail.last() {
             None => Screen::Connect { problem: None, busy: false },
             Some(top) if top.is_search() => Screen::Search,
@@ -2002,6 +2008,7 @@ impl Client {
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
+                    self.photo_below();
                     self.screen = Screen::Player;
                 }
             }

@@ -67,6 +67,31 @@ impl Client {
         true
     }
 
+    /// The player is about to open: the photo whose clip it plays, if it is one, waits under it.
+    pub(super) fn photo_below(&mut self) {
+        if matches!(self.screen, Screen::Player) {
+            return;
+        }
+        self.photo_under = None;
+        if matches!(self.screen, Screen::Photo(_))
+            && let Screen::Photo(mut photo) = std::mem::replace(&mut self.screen, Screen::Player)
+        {
+            // The slideshow doesn't go on by itself after a clip someone chose to see.
+            photo.slideshow = None;
+            self.photo_under = Some(photo);
+        }
+    }
+
+    /// The player was left: back to the photo whose clip it played.
+    pub(super) fn photo_again(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Player) || self.api.is_none() {
+            return false;
+        }
+        let Some(photo) = self.photo_under.take() else { return false };
+        self.screen = Screen::Photo(photo);
+        true
+    }
+
     /// The choices of the slideshow.
     pub(super) fn photo_part(&mut self, part: &str) -> bool {
         let Screen::Photo(photo) = &mut self.screen else { return false };
@@ -246,7 +271,6 @@ impl Client {
                 }
             }
             photo::PLAY => {
-                // Back from the player goes to the page under the photo.
                 if let Screen::Photo(photo) = &self.screen {
                     let item = photo.item.clone();
                     self.play(item, false, None);
