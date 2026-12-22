@@ -125,10 +125,7 @@ mod platform {
             }
             let heading = env.new_string(title)?;
             let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
-            let sig = jni_sig!(
-                jni = jni,
-                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"
-            );
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
             let name = jni_str!(jni = jni, "createChooser");
             let chooser = env.call_static_method(class, name, sig, &[(&intent).into(), (&heading).into()])?.l()?;
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
@@ -178,7 +175,9 @@ mod platform {
         let items: Retained<NSArray<NSString>> = NSArray::from_slice(&[&*string]);
         // SAFETY: an array of strings is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
-        let sheet = UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None);
+        // SAFETY: the items are strings, which the sheet knows, and there are no activities of our own.
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         // On an iPad the sheet is a popover, which needs somewhere to come from.
