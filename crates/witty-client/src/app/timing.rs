@@ -37,6 +37,9 @@ impl Client {
         if self.api.as_ref().and_then(|api| api.account()) != Some(whose) {
             return;
         }
+        if let Some(time) = &time {
+            self.limit_heard(whose, time);
+        }
         let playing = self.film.is_some() || self.disc.is_some();
         match self.time.heard(time, playing, Instant::now()) {
             Heard::Nothing => {}
@@ -56,7 +59,7 @@ impl Client {
     }
 
     /// Stops what plays, and says that the time is over, with a parent to ask and other profiles to switch to.
-    fn time_over(&mut self) {
+    pub(super) fn time_over(&mut self) {
         let Some(time) = self.time.last.clone() else { return };
         // A copy that is kept on this device stops as well: the time is the profile's, whatever it watches.
         if self.film.is_some() {

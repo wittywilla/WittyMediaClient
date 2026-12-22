@@ -17,6 +17,27 @@ pub struct Choice {
     pub served: Option<i32>,
     pub chosen: bool,
     pub forced: bool,
+    /// Where its lines are, for subtitles that come beside the film and the client draws itself.
+    pub beside: Option<String>,
+    /// Only the server can switch to it, by making the stream again.
+    pub asks: bool,
+}
+
+impl Choice {
+    /// Whether choosing it does anything on this device.
+    pub const fn works(&self) -> bool {
+        self.id.is_some() || self.beside.is_some() || self.asks
+    }
+}
+
+/// What kind of subtitles a codec is, as far as someone choosing among them cares. Nothing for sound.
+fn kind_words(codec: &str) -> Option<&'static str> {
+    Some(match codec.to_ascii_lowercase().as_str() {
+        "subrip" | "srt" | "webvtt" | "vtt" | "mov_text" | "text" | "ttml" | "eia_608" | "cea608" => "Text",
+        "ass" | "ssa" => "Styled text",
+        "hdmv_pgs_subtitle" | "pgs" | "dvd_subtitle" | "vobsub" | "dvb_subtitle" | "xsub" => "Pictures",
+        _ => return None,
+    })
 }
 
 fn channels(count: i32) -> String {
@@ -63,14 +84,23 @@ pub fn choices(served: &[Served], found: &[Found]) -> Vec<Choice> {
                 served: None,
                 chosen: track.selected,
                 forced: false,
+                beside: None,
+                asks: false,
             })
             .collect();
     }
+    // Those beside the film are the client's own to draw: the engine knows nothing of them.
+    let inside = served.iter().filter(|track| track.url.is_none()).count();
+    let mut place = 0;
     let mut used = vec![false; found.len()];
     let mut list = Vec::new();
     for (at, track) in served.iter().enumerate() {
-        let engine = if served.len() == found.len() {
-            Some(at)
+        let beside = track.url.as_ref().map(|url| url.expose().to_owned());
+        let engine = if beside.is_some() {
+            None
+        } else if inside == found.len() {
+            place += 1;
+            Some(place - 1)
         } else {
             found.iter().enumerate().position(|(other, one)| {
                 !used[other]
@@ -83,25 +113,61 @@ pub fn choices(served: &[Served], found: &[Found]) -> Vec<Choice> {
         };
         if let Some(engine) = engine {
             used[engine] = true;
-        } else if !found.is_empty() {
+        } else if !found.is_empty() && beside.is_none() {
             continue;
         }
+        let mut label = label(at + 1, track.language.as_deref(), track.title.as_deref(), track.channels, track.forced);
+        if let Some(kind) = kind_words(&track.codec) {
+            label = format!("{label} · {kind}");
+        }
         list.push(Choice {
-            label: label(at + 1, track.language.as_deref(), track.title.as_deref(), track.channels, track.forced),
+            label,
             language: track.language.clone(),
             id: engine.map(|engine| found[engine].id),
             served: Some(track.index),
             chosen: engine.is_some_and(|engine| found[engine].selected),
             forced: track.forced,
+            beside,
+            asks: false,
         });
     }
     list
 }
 
+/// What the server can put in the stream it makes, when that holds only what it was asked for.
+pub fn by_server(served: &[Served], chosen: Option<i32>) -> Vec<Choice> {
+    choices(served, &[])
+        .into_iter()
+        .map(|choice| Choice { chosen: choice.served == chosen, asks: choice.beside.is_none(), ..choice })
+        .collect()
+}
+
+/// The list with the languages someone uses first: the ones they chose lately, then this device's own, then the rest as
+/// they come in the film.
+pub fn ordered(mut list: Vec<Choice>, recent: &[String], device: Option<&str>) -> Vec<Choice> {
+    let rank = |choice: &Choice| {
+        let Some(tag) = choice.language.as_deref() else { return usize::MAX };
+        recent
+            .iter()
+            .map(String::as_str)
+            .chain(device)
+            .position(|wanted| languages::same(tag, wanted))
+            .unwrap_or(usize::MAX)
+    };
+    list.sort_by_key(rank);
+    list
+}
+
+/// The places in a list of what has these words in it. All of them when there are no words.
+pub fn found(list: &[Choice], words: &str) -> Vec<usize> {
+    let words = words.trim().to_lowercase();
+    (0..list.len()).filter(|at| words.is_empty() || list[*at].label.to_lowercase().contains(&words)).collect()
+}
+
 /// The track of a language to start with: one that isn't only for foreign speech, if there is one.
 pub fn speaking<'a>(list: &'a [Choice], language: &str) -> Option<&'a Choice> {
     let there = |choice: &&Choice| {
-        choice.id.is_some() && choice.language.as_deref().is_some_and(|tag| languages::same(tag, language))
+        choice.works() && choice.language.as_deref().is_some_and(|tag| languages::same(tag, language))
     };
     list.iter().filter(there).find(|choice| !choice.forced).or_else(|| list.iter().find(there))
 }

@@ -244,6 +244,7 @@ pub(super) struct State {
     tapping: Tapping,
     sleep: Sleep,
     dim: f32,
+    going: bool,
     about: About,
     ahead: Option<Ahead>,
     heard: Option<Heard>,
@@ -296,6 +297,7 @@ impl State {
             tapping: Tapping::default(),
             sleep: Sleep::Off,
             dim: 1.0,
+            going: false,
             about: About::default(),
             ahead: None,
             heard: None,
@@ -827,9 +829,18 @@ impl Client {
 
     /// It couldn't be played. Once, the server is asked to convert it instead, from where it was.
     pub(super) fn hear_failed(&mut self) -> bool {
-        let Some(film) = self.film.as_ref().filter(|film| film.local.is_none()) else { return false };
-        if !self.listening.on || std::mem::replace(&mut self.listening.about.again, true) {
+        let Some(film) = &self.film else { return false };
+        // What is kept on this device has nothing to be converted.
+        if self.listening.on && film.local.is_some() {
+            self.listening.about.again = true;
+        }
+        if !self.listening.on {
             return false;
+        }
+        if std::mem::replace(&mut self.listening.about.again, true) {
+            self.stop_film();
+            self.screen = Screen::Message("This title couldn't be played. The server's log may say why.".into());
+            return true;
         }
         let Some(api) = self.api.clone() else { return false };
         let (item, at) = (film.item.clone(), film.status.position);
@@ -1003,6 +1014,24 @@ impl Client {
         own.into_iter().enumerate().map(|(at, chapter)| (name(at, chapter.title), chapter.start)).collect()
     }
 
+    /// To the next chapter, or to the start of this one and then the one before.
+    fn hear_chapter(&mut self, on: bool, ask: &mut Ask) {
+        let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
+        let chapters = self.hear_chapters();
+        let to = if on {
+            chapters.iter().find(|(_, start)| *start > position + 0.5)
+        } else {
+            chapters.iter().rev().find(|(_, start)| *start < position - 3.0).or(chapters.first())
+        };
+        match to.cloned() {
+            Some((name, start)) => {
+                self.seek_seconds(start);
+                ask.announce(name);
+            }
+            None => ask.announce("No chapter after this one"),
+        }
+    }
+
     /// Looks at the sound: how long it was listened to, what follows, whether it is time to sleep.
     pub(super) fn hear_wake(&mut self, ask: &mut Ask) {
         if !self.listening.on || self.film.is_none() {
@@ -1017,7 +1046,10 @@ impl Client {
             ask.refresh();
         }
         let now = Instant::now();
-        if self.listening.look.is_some_and(|look| look > now) {
+        // It was paused, or went on: what is looked at next isn't what it was.
+        let going = self.film.as_ref().is_some_and(|film| film.status.state == Going::Playing);
+        let turned = std::mem::replace(&mut self.listening.going, going) != going;
+        if !turned && self.listening.look.is_some_and(|look| look > now) {
             return;
         }
         let on_player = matches!(self.screen, Screen::Player);
@@ -1221,6 +1253,11 @@ impl Client {
         })
     }
 
+    /// How far the buttons go back and on.
+    pub(super) fn hear_steps(&self) -> (f64, f64) {
+        if self.listening.spoken() { (BACK, ON) } else { (self.habits.back, self.habits.forward) }
+    }
+
     /// Something was pressed. `false` when it isn't from here.
     pub(super) fn hear_act(&mut self, action: &Action, ask: &mut Ask) -> bool {
         match action {
@@ -1259,6 +1296,7 @@ impl Client {
             drawn::CHAPTERS => self.hear_open(Panel::Chapters),
             drawn::MORE => self.hear_open(Panel::More),
             drawn::MIX => self.hear_open(Panel::Mix),
+            drawn::CHAPTER_BACK | drawn::CHAPTER_ON => self.hear_chapter(*name == drawn::CHAPTER_ON, ask),
             drawn::PANEL_CLOSE => drop(self.hear_back()),
             REWIND if self.listening.spoken() => self.step(-BACK),
             FORWARD if self.listening.spoken() => self.step(ON),
@@ -2184,6 +2222,10 @@ impl Client {
             });
         }
         if self.hear_chapters().len() > 1 {
+            if spoken {
+                chips.push(chip(drawn::CHAPTER_BACK, "Chapter back", None));
+                chips.push(chip(drawn::CHAPTER_ON, "Next chapter", None));
+            }
             chips.push(chip(drawn::CHAPTERS, "Chapters", None));
         }
         chips.push(chip(drawn::QUEUE, "Queue", None));

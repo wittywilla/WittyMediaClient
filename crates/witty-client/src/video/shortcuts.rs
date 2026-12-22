@@ -32,6 +32,20 @@ pub enum Command {
     Fit,
     Zoom,
     ThreeD,
+    /// A minute back or on.
+    MinuteBack,
+    MinuteOn,
+    Start,
+    End,
+    /// The on-screen remote.
+    Remote,
+    /// The list of scenes.
+    Scenes,
+    Stop,
+    /// A small window over the others.
+    Small,
+    /// What this device does with the app when it is left.
+    Leaving,
 }
 
 /// One line of the sheet: the keys, and what they do.
@@ -57,6 +71,10 @@ pub const LINES: &[Line] = &[
     line("M", "Sound off or on", Command::Mute),
     line("C", "Subtitles: the next one, then off", Command::Subtitles),
     line("A", "Sound: the next track", Command::Audio),
+    line("Page Up and Page Down", "A minute back or on", Command::MinuteBack),
+    line("Home and End", "To the start, or near the end", Command::Start),
+    line("R", "The on-screen remote", Command::Remote),
+    line("G", "The scenes", Command::Scenes),
     line("[ and ]", "Slower and faster", Command::Slower),
     line("\\", "Normal speed", Command::Normal),
     line("S", "Skip what the button offers", Command::Skip),
@@ -66,6 +84,7 @@ pub const LINES: &[Line] = &[
     line("X", "Picture: zoom in steps", Command::Zoom),
     line("V", "3D: the next way of showing it", Command::ThreeD),
     line("W", "Keep it playing in the corner", Command::Mini),
+    line("O", "A small window over the others", Command::Small),
     line("F", "Full screen", Command::Fullscreen),
     line("I", "How this is playing", Command::Info),
     line("? or H", "This list", Command::Sheet),
@@ -79,6 +98,16 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
     }
     Some(match key {
         Key::Named(NamedKey::Space) => Command::PlayPause,
+        Key::Named(NamedKey::PageUp) => Command::MinuteBack,
+        Key::Named(NamedKey::PageDown) => Command::MinuteOn,
+        Key::Named(NamedKey::Home) => Command::Start,
+        Key::Named(NamedKey::End) => Command::End,
+        // The keys of a keyboard, a remote or a headset.
+        Key::Named(NamedKey::MediaRewind) => Command::Back,
+        Key::Named(NamedKey::MediaFastForward) => Command::Forward,
+        Key::Named(NamedKey::MediaNextTrack) => Command::Next,
+        Key::Named(NamedKey::MediaPreviousTrack) => Command::Previous,
+        Key::Named(NamedKey::MediaStop) => Command::Stop,
         Key::Char(c) => match c {
             'k' => Command::PlayPause,
             'j' => Command::Back,
@@ -101,6 +130,9 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
             'w' => Command::Mini,
             'f' => Command::Fullscreen,
             'i' => Command::Info,
+            'r' => Command::Remote,
+            'g' => Command::Scenes,
+            'o' => Command::Small,
             '?' | 'h' | '/' => Command::Sheet,
             _ => return None,
         },
