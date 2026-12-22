@@ -61,7 +61,7 @@ fn open(api: &Api, item: &str) -> Arrived {
     });
     let (mut notes, mut values, mut define) = (Vec::new(), serde_json::Map::new(), false);
     if !reading.module.is_empty() {
-        notes = api.notes(&reading.module, item).unwrap_or_default();
+        notes = api.book_notes(&reading.module, item).unwrap_or_default();
         (values, define) = api.reader_settings(&reading.module).unwrap_or_default();
     }
     let paged = reading.pages.is_some() && !reading.module.is_empty();

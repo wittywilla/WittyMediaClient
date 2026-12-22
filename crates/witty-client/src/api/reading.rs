@@ -136,7 +136,7 @@ impl Api {
     }
 
     /// The person's bookmarks, highlights and notes in a book.
-    pub fn notes(&self, module: &str, item: &str) -> Result<Vec<Note>, String> {
+    pub fn book_notes(&self, module: &str, item: &str) -> Result<Vec<Note>, String> {
         #[derive(serde::Deserialize)]
         struct Notes {
             annotations: Vec<Note>,

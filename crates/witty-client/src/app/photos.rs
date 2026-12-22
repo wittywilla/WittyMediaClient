@@ -15,7 +15,7 @@ pub(super) fn route(to: &str) -> Option<(String, Scope)> {
         return None;
     }
     let scope = query.split('&').find_map(|pair| pair.strip_prefix("in=")).map_or(Some(Scope::Library), Scope::of)?;
-    Some((item.to_owned(), scope))
+    Some((crate::modview::decode(item), scope))
 }
 
 impl Client {

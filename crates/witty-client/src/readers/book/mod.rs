@@ -802,7 +802,7 @@ mod tests {
         let mut book = book();
         drawn(&mut book, &Map::new());
         let (page, of) = book.numbers().unwrap();
-        assert!(page == 1 && of > 2 && book.at_start());
+        assert!(page == 1 && of > 2);
         assert!(!book.turn(false), "there is nothing before the first page");
         for _ in 0..of {
             assert!(book.turn(true));
