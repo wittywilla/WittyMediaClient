@@ -15,10 +15,12 @@ pub struct Facts<'a> {
     pub snapshot: &'a Snapshot,
     pub features: Features,
     pub stats: Option<&'a Stats>,
+    /// What the server says of its work on it.
+    pub work: Option<&'a witty_client_api::types::PlaybackWork>,
 }
 
 pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
-    let Facts { served, chosen, asking, snapshot, features, stats } = facts;
+    let Facts { served, chosen, asking, snapshot, features, stats, work } = facts;
     let mut out: Vec<(String, String)> = Vec::new();
     let mut line = |label: &str, value: String| out.push((label.to_owned(), value));
     if served.local {
@@ -68,6 +70,10 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
         line("Loaded ahead", ahead);
         line("Stops to wait for data", snapshot.stalls.to_string());
     }
+    if let Some(work) = work {
+        out.extend(super::pace::lines(work));
+    }
+    let mut line = |label: &str, value: String| out.push((label.to_owned(), value));
     if let Some(stats) = stats {
         if stats.width > 0 {
             let codec = if stats.video_codec.is_empty() { String::new() } else { format!(", {}", stats.video_codec) };

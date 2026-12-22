@@ -39,6 +39,9 @@ fn logo_url(server: &str) -> String {
 pub(super) const LOCAL: &str = "local:";
 const PENDING: &str = "removing.json";
 
+/// What the card of a server says that can't be taken off the list yet.
+const STAYS: &str = "A child's or guest's profile is signed in here. Switch it or sign it out first";
+
 /// What is done once a server has been reached and trusted.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Next {
@@ -230,6 +233,8 @@ pub(super) struct State {
     lost: HashMap<String, Lost>,
     undo: Option<Undo>,
     logos: std::collections::HashSet<String>,
+    /// Servers that couldn't be taken off the list, for who is signed in there.
+    staying: std::collections::HashSet<String>,
     camera: Option<Box<dyn Camera>>,
     sink: Option<CameraSink>,
     /// What is open over the sign-in screen or the list of servers.
@@ -254,12 +259,23 @@ impl State {
         self.picked.take()
     }
 
+    /// The fingerprint of the server at an address, once it was trusted.
+    pub(super) fn fingerprint<'a>(&'a self, book: &Book, server: Option<&str>) -> Option<&'a str> {
+        let saved = book.list().iter().find(|saved| Some(saved.url.as_str()) == server)?;
+        self.trusted.fingerprint(&saved.id)
+    }
+
     /// Whether a server of the list didn't answer when it was last asked.
     pub(super) fn is_down(&self, server: &str) -> bool {
         self.lost.get(server).is_some_and(|lost| lost.down)
     }
 
     /// The words of the way back over the list of servers, while there is one.
+    /// Why a server wasn't taken off the list, when somebody tried.
+    pub(super) fn stays(&self, server: &str) -> Option<String> {
+        self.staying.contains(server).then(|| STAYS.to_owned())
+    }
+
     pub(super) fn undo_words(&self) -> Option<String> {
         let undo = self.undo.as_ref()?;
         Some(match undo.removed.as_slice() {
@@ -884,7 +900,7 @@ impl Client {
     }
 
     /// A QR code was read. Signed in, it is a device to approve; not, it is a server to connect to.
-    fn scanned(&mut self, link: Link) {
+    pub(super) fn scanned(&mut self, link: Link) {
         self.stop_camera();
         if let Some(api) = &self.api {
             if link.server.as_deref().is_some_and(|server| server != api.server()) {
@@ -990,6 +1006,13 @@ impl Client {
 
     /// Takes servers off the list. What was kept for each stays until the way back has closed.
     pub(super) fn remove_servers(&mut self, servers: Vec<Saved>) {
+        let folder = self.folder.clone();
+        let may_go = |saved: &Saved| folder.as_deref().is_none_or(|folder| keep::may_go(folder, &saved.url));
+        let (servers, staying): (Vec<Saved>, Vec<Saved>) = servers.into_iter().partition(may_go);
+        for saved in &staying {
+            self.book.restore(saved.clone());
+        }
+        self.connect.staying = staying.into_iter().map(|saved| saved.url).collect();
         if servers.is_empty() {
             return;
         }
@@ -1270,7 +1293,8 @@ impl Client {
                     Kind::Trouble(trouble) => {
                         words = trouble.words(server);
                         let waits = matches!(trouble, Trouble::Updating | Trouble::UpdateWaiting);
-                        let setup = matches!(trouble, Trouble::SetupNeeded { .. });
+                        // Both are finished in a browser, which a phone opens from the code.
+                        let setup = matches!(trouble, Trouble::SetupNeeded { .. } | Trouble::UpdateWaiting);
                         let again = match trouble {
                             Trouble::AppTooOld
                             | Trouble::NotAServer

@@ -1169,7 +1169,7 @@ mod tests {
             comfort: Default::default(),
         };
         let theme = Theme::default();
-        let mut parts = |panel: Panel| {
+        let parts = |panel: Panel| {
             let mut scene = Scene::new("Reader", viewport.size, &theme);
             reader.draw_panel(panel, &mut scene, &viewport, None, &mut Text::default(), &theme);
             let first = scene.default_focus.and_then(|id| scene.node(id)?.action.clone());

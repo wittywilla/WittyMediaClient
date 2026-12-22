@@ -17,6 +17,8 @@ mod pads;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
+#[cfg(target_os = "macos")]
+mod links;
 pub mod system;
 mod window;
 
@@ -91,6 +93,9 @@ pub enum Event {
     /// can be seen.
     Hidden,
     Shown,
+    /// OK was pressed on this field, which has nothing typed into it yet, on a television or with a controller in hand:
+    /// the app may put a keyboard on the screen for it. When it doesn't take it, the system's comes, where it has one.
+    Typing(NodeId),
     /// A button of a game controller. The triggers page the screen, and the right stick goes to its top, when the app
     /// doesn't take them.
     Button(Button),
@@ -122,6 +127,56 @@ pub enum Button {
     RightStick,
 }
 
+/// What a person has in hand, by what they used last: the keys an app names on the screen are that one's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Hand {
+    /// A mouse or a finger.
+    #[default]
+    Pointer,
+    Keyboard,
+    Remote,
+    Pad(Pad),
+}
+
+/// What is printed on a controller's four buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Pad {
+    /// A at the bottom confirms, B at the right goes back; X at the left, Y at the top.
+    #[default]
+    Letters,
+    /// A at the right confirms, B at the bottom goes back; Y at the left, X at the top.
+    Crossed,
+    /// A cross, a circle, a square and a triangle.
+    Shapes,
+}
+
+/// Who hears of the links and files the system opens the app with, and those that came before anyone did.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+static OPENED: std::sync::Mutex<(Option<fn(String)>, Vec<String>)> = std::sync::Mutex::new((None, Vec::new()));
+
+/// Says who hears of the links and files the system opens the app with. Elsewhere than on Apple's systems they come as
+/// the program's arguments.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub fn on_open(hears: fn(String)) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    opened.0 = Some(hears);
+    let waiting = std::mem::take(&mut opened.1);
+    drop(opened);
+    waiting.into_iter().for_each(hears);
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub(crate) fn opened(link: String) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match opened.0 {
+        Some(hears) => {
+            drop(opened);
+            hears(link);
+        }
+        None => opened.1.push(link),
+    }
+}
+
 /// What an app may ask of the shell.
 #[derive(Debug, Default)]
 pub struct Ask {
@@ -135,6 +190,10 @@ pub struct Ask {
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
     pub(crate) press: Vec<NamedKey>,
+    pub(crate) keyboard: bool,
+    pub(crate) front: bool,
+    pub(crate) shown: Option<bool>,
+    pub(crate) small: Option<bool>,
 }
 
 impl Ask {
@@ -186,8 +245,30 @@ impl Ask {
         self.press.push(key);
     }
 
+    /// Brings up the system's own keyboard, which may listen too, for the field [`App::types_into`] names. Does nothing
+    /// where the system has none ([`system::has_keyboard`]).
+    pub fn keyboard(&mut self) {
+        self.keyboard = true;
+    }
+
     pub fn quit(&mut self) {
         self.quit = true;
+    }
+
+    /// Brings the window to the front, from behind others, from the dock or the tray. Does nothing on a phone or TV.
+    pub fn front(&mut self) {
+        self.front = true;
+    }
+
+    /// Takes the window off the desktop, or puts it back: for an app that goes on in the tray.
+    pub fn show_window(&mut self, on: bool) {
+        self.shown = Some(on);
+    }
+
+    /// Makes the window a small one in a corner of the screen that stays over the others, or puts it back as it was:
+    /// picture in picture on a computer. Phones have their own.
+    pub fn small_window(&mut self, on: bool) {
+        self.small = Some(on);
     }
 
     /// The address the app asked to open, which a test of an app can read.
@@ -254,6 +335,22 @@ pub trait App {
         false
     }
 
+    /// Puts what the app has over every screen on the one [`App::scene`] just made.
+    fn dress(&mut self, scene: Scene, _viewport: &Viewport, _before: Option<&Scene>, _text: &mut Text) -> Scene {
+        scene
+    }
+
+    /// Whether something can be done with a node besides pressing it, so that OK held down on it asks what
+    /// ([`Event::Context`]) and OK pressed waits to be let go.
+    fn offers(&self, _id: NodeId) -> bool {
+        false
+    }
+
+    /// Another kind of thing is in someone's hand than before. `true` when the screen changes with it.
+    fn in_hand(&mut self, _hand: Hand) -> bool {
+        false
+    }
+
     /// Scrolls a scene so a node is in sight. The app may know better than the scene's margins do.
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
         scene.reveal(id);
@@ -288,6 +385,28 @@ pub trait App {
 
     /// Whether a mouse that is held down and moved drags what is on the screen as a finger does.
     fn pans(&self) -> bool {
+        false
+    }
+
+    /// Someone closes the window. `false`: the app goes on without it, and has asked for it to be hidden.
+    fn may_close(&mut self, _ask: &mut Ask) -> bool {
+        true
+    }
+
+    /// Whether a press on this node holds on to it, such as the knob of a bar: until it is let go, where the finger or
+    /// the mouse is comes to [`App::grabbed`], and nothing scrolls and no action is done.
+    fn grabs(&self, _scene: &Scene, _id: NodeId) -> bool {
+        false
+    }
+
+    /// What was pressed and held on to is at this place of the window now. `done` once it is let go.
+    fn grabbed(&mut self, _id: NodeId, _x: f32, _y: f32, _done: bool, _ask: &mut Ask) {}
+
+    /// The mouse moved over the window.
+    fn stirred(&mut self, _ask: &mut Ask) {}
+
+    /// Whether there is nothing but a picture to look at, so the mouse pointer and the system's own bars go away.
+    fn bare(&self) -> bool {
         false
     }
 

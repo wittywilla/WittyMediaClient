@@ -313,7 +313,8 @@ impl Person {
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        let scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
     }
 
     /// Waits for something to be on the screen, as a person would.

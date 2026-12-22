@@ -202,10 +202,6 @@ impl Book {
         }
     }
 
-    pub fn at_start(&self) -> bool {
-        self.chapter == 0 && self.target.is_none() && self.page == 0 && self.scroll <= 0.0
-    }
-
     /// How long the page that scrolls is, with the room above and below the words.
     fn long(&self, laid: &Laid) -> f32 {
         laid.height + self.view.h * 0.3

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=WittyMediaClient
+GenericName=Media player
+Comment=Connect to your WittyMediaServer
+Exec=wittymediaclient %U
+Icon=com.wittywilla.wittymediaclient
+Terminal=false
+Categories=AudioVideo;Video;Audio;Player;TV;
+Keywords=media;video;music;television;server;
+MimeType=x-scheme-handler/wittymedia;x-scheme-handler/wms;video/x-matroska;video/mp4;video/x-m4v;video/quicktime;video/webm;video/x-msvideo;video/mp2t;video/mpeg;video/x-ms-wmv;video/x-flv;video/ogg;video/3gpp;audio/mpeg;audio/mp4;audio/x-m4b;audio/flac;audio/ogg;audio/opus;audio/x-wav;audio/aac;audio/x-ms-wma;
+SingleMainWindow=true
