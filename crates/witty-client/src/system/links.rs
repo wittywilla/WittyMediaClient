@@ -49,7 +49,8 @@ pub fn read(text: &str) -> Option<Link> {
     }
 }
 
-fn file(path: PathBuf) -> Option<Link> {
+/// A film or music on this device, by its ending.
+pub fn file(path: PathBuf) -> Option<Link> {
     let kind = path.extension()?.to_str()?.to_ascii_lowercase();
     (path.is_absolute() && KINDS.contains(&kind.as_str())).then_some(Link::File(path))
 }

@@ -503,6 +503,9 @@ impl Client {
         if self.party_takes(PartyCommand { rate: Some(speed.clamp(0.5, 2.0)), ..PartyCommand::new("rate") }) {
             return;
         }
+        if self.hear_speed(speed, ask) {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         player.set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);

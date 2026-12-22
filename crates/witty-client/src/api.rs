@@ -31,6 +31,7 @@ use crate::router::Target;
 
 pub(crate) mod away;
 mod connect;
+pub mod music;
 mod livetv;
 mod notes;
 mod ops;
