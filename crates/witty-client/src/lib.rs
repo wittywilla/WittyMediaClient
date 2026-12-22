@@ -35,6 +35,7 @@ mod queue;
 mod range;
 mod router;
 mod screens;
+mod search;
 mod servers;
 mod settings;
 mod settings_screens;

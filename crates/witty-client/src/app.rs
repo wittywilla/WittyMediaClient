@@ -64,6 +64,7 @@ mod disc;
 mod keeping;
 mod modules;
 mod photos;
+mod searching;
 pub mod television;
 mod viewing;
 
@@ -168,6 +169,8 @@ enum Done {
     Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
+    /// Something about searching came back.
+    Search(Box<searching::Arrived>),
     Saved,
 }
 
@@ -248,6 +251,8 @@ enum Screen {
     Loading,
     /// The newest page that is there.
     Page,
+    /// Search, a place in the trail that the app draws itself. What is typed and found is in `Client::search`.
+    Search,
     /// The page on top of the trail couldn't be had: its words are in the entry.
     Failed,
     Message(String),
@@ -676,6 +681,8 @@ pub struct Client {
     maker: Option<crate::disc::Maker>,
     /// What a title asked for again is to come back as.
     replaying: Option<viewing::Replay>,
+    /// The searches in the trail, and the recent ones.
+    search: searching::State,
 }
 
 /// The server wasn't there when the app started or came back.
@@ -778,6 +785,7 @@ impl Client {
             disc: None,
             maker: None,
             replaying: None,
+            search: searching::State::default(),
         };
         if let Some(player) = &mut client.player {
             // An engine that draws into memory wakes the window for each new picture.
@@ -1017,6 +1025,7 @@ impl Client {
         self.diag_signed_in(None);
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
+        self.end_searches();
         self.trail.clear();
         self.arrived.clear();
         self.items.clear();
@@ -1053,7 +1062,7 @@ impl Client {
         // Where this device says it opens, when the app can open it.
         let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
         self.push(opens.as_deref().unwrap_or("/"));
-        self.screen = Screen::Loading;
+        self.settle();
         self.pull_queue();
         self.pull_others();
     }
@@ -1097,8 +1106,12 @@ impl Client {
             asked: HashSet::new(),
         };
         // What is on screen stays there until this comes.
-        self.opening = self.trail.iter().any(|entry| entry.page.is_some()).then_some(entry.id);
+        self.opening = self.trail.iter().any(|entry| entry.page.is_some() || entry.is_search()).then_some(entry.id);
         self.trail.push(entry);
+        if self.open_search() {
+            // There is no page to wait for.
+            self.opening = None;
+        }
         self.let_go();
         self.pull();
     }
@@ -1125,7 +1138,7 @@ impl Client {
     fn pull(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
-        let Some(top) = self.trail.last_mut().filter(|top| !top.flying) else { return };
+        let Some(top) = self.trail.last_mut().filter(|top| !top.flying && !top.is_search()) else { return };
         if top.page.is_some() && top.form != Some(form) {
             top.changed = top.changed.wrapping_add(1);
         }
@@ -1227,6 +1240,7 @@ impl Client {
             || self.diagnostics_route(to)
             || self.photo_route(to)
             || self.module_route(to)
+            || self.search_route(to)
             || self.menu_route(to)
         {
             return;
@@ -1358,8 +1372,10 @@ impl Client {
     fn settle(&mut self) {
         self.screen = match self.trail.last() {
             None => Screen::Connect { problem: None, busy: false },
+            Some(top) if top.is_search() => Screen::Search,
             Some(top) if top.page.is_some() => Screen::Page,
             Some(top) if top.problem.is_some() => Screen::Failed,
+            Some(top) if self.opening == Some(top.id) && self.search_under() => Screen::Search,
             Some(top) if self.opening == Some(top.id) => Screen::Page,
             Some(_) => Screen::Loading,
         };
@@ -1703,7 +1719,7 @@ impl Client {
             | Screen::Diagnostics(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
-            Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
+            Screen::Page | Screen::Loading | Screen::Search if self.trail.len() > 1 => drop(self.leave_top()),
             // Home itself couldn't be had: there's only signing in again.
             Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
             Screen::Failed => drop(self.leave_top()),
@@ -2549,6 +2565,7 @@ impl Client {
         match done {
             Done::Saved => return,
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
+            Done::Search(arrived) => return self.search_arrived(*arrived, ask),
             Done::Picture(url, picture) => {
                 if let Some(picture) = picture {
                     self.artwork.arrived(url, picture);
@@ -2714,7 +2731,9 @@ impl Client {
                             self.opening = None;
                         }
                         let on_top = self.trail.last().is_some_and(|top| top.id == id);
-                        if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+                        if on_top
+                            && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Search | Screen::Failed)
+                        {
                             self.screen = Screen::Failed;
                         }
                     }
@@ -2903,7 +2922,11 @@ impl App for Client {
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.search_pointed(id, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+    }
+
+    fn types_into(&self, focused: Option<NodeId>, words: &str) -> Option<NodeId> {
+        self.search_types(focused, words)
     }
 
     fn closing(&mut self, _geometry: &witty_shell::Geometry) {
@@ -2913,6 +2936,9 @@ impl App for Client {
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         if matches!(self.screen, Screen::Disc) {
             return self.disc_next(scene, from, direction);
+        }
+        if matches!(self.screen, Screen::Search) {
+            return screens::search::next(scene, from, direction);
         }
         // These cover the page they were opened from: the order of their own stops says where focus goes.
         if matches!(self.screen, Screen::Photo(_) | Screen::Module(_)) {
@@ -3026,6 +3052,7 @@ impl App for Client {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
                 page.leave(before);
             }
+            self.search_left(before);
         }
         self.pull();
         self.pull_frame();
@@ -3064,7 +3091,7 @@ impl App for Client {
                 self.opening = None;
             }
             let on_top = at + 1 == self.trail.len();
-            if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Failed) {
+            if on_top && matches!(self.screen, Screen::Loading | Screen::Page | Screen::Search | Screen::Failed) {
                 self.screen = Screen::Page;
             }
             self.let_go();
@@ -3233,6 +3260,7 @@ impl App for Client {
                 self.connect_scene(viewport, text)
             }
             Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
+            Screen::Search => self.search_scene(viewport, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3477,6 +3505,9 @@ impl App for Client {
             ask.refresh();
             return;
         }
+        if self.search_act(&action, ask) {
+            return;
+        }
         match action {
             Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
             // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
@@ -3652,7 +3683,7 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
-        if self.disc.is_some() && self.disc_event(&event, ask) {
+        if self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
         let playing = matches!(self.screen, Screen::Player);
@@ -3761,7 +3792,7 @@ impl App for Client {
                     || self.to_menu().is_some()
                     || self.page().is_some_and(Page::options_open)
             }
-            Screen::Loading => self.trail.len() > 1,
+            Screen::Loading | Screen::Search => self.trail.len() > 1,
             Screen::Connect { .. } => false,
         }
     }
@@ -3824,6 +3855,7 @@ impl App for Client {
         self.modules_wake(ask);
         self.connect_wake(ask);
         self.diag_wake(ask);
+        self.search_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -3871,6 +3903,7 @@ impl App for Client {
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
+            .chain(self.search_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

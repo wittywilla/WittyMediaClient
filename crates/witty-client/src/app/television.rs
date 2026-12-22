@@ -113,6 +113,7 @@ impl Client {
             Button::RightBumper => self.step_tab(true, ask),
             Button::Search if matches!(self.screen, Screen::Page) => {
                 self.go("/search");
+                self.search_by_buttons();
                 true
             }
             Button::Options => matches!(self.screen, Screen::Page) && self.customise(),
