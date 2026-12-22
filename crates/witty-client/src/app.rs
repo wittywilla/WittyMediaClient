@@ -145,7 +145,7 @@ enum Done {
         FormFactor,
         Result<Box<Menu>, String>,
         Box<Result<ServerName, String>>,
-        Result<Box<(PageTheme, Typefaces)>, String>,
+        Result<Box<(PageTheme, Typefaces, crate::finish::Finish)>, String>,
     ),
     Playback(String, Result<(Playback, Named), String>),
     /// The same title asked for again, at another quality or in another way.
@@ -731,6 +731,8 @@ pub struct Client {
     search: searching::State,
     /// What the server's pages keep in the app.
     paging: paging::State,
+    /// What the theme has beyond its colours.
+    finish: crate::finish::Finish,
     /// What a remote or a controller needs kept: what is over the screen, and where focus was.
     television: television::State,
     /// The settings that a page was opened from, and how deep the trail was.
@@ -854,6 +856,7 @@ impl Client {
             replaying: None,
             search: searching::State::default(),
             paging: paging::State::default(),
+            finish: crate::finish::Finish::default(),
             television: television::State::default(),
         };
         if let Some(player) = &mut client.player {
@@ -1304,7 +1307,8 @@ impl Client {
             });
             let theme = api.theme(form, light).and_then(|(id, json)| {
                 let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
-                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
+                let finish = crate::finish::Finish::read(&json, |name| api.theme_file(&id, name).ok());
+                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)), finish)))
             });
             let server = api.server_info().map(|info| frame::server_name(&info));
             Done::Frame(form, menu, Box::new(server), theme)
@@ -2902,7 +2906,8 @@ impl Client {
                 }
                 match theme {
                     Ok(theme) => {
-                        let (theme, typefaces) = *theme;
+                        let (theme, typefaces, finish) = *theme;
+                        self.finish = finish;
                         self.wear(theme);
                         if self.typefaces != typefaces {
                             (self.typefaces, self.letters_new) = (typefaces, true);
@@ -2910,6 +2915,9 @@ impl Client {
                     }
                     // What was worn before goes on.
                     Err(problem) => log::warn!("No theme: {problem}"),
+                }
+                if let Some(shell) = self.menu.as_ref().and_then(|menu| menu.shell.as_ref()) {
+                    self.finish.suit(&shell.experience);
                 }
                 self.frame_new = true;
             }
@@ -3020,7 +3028,9 @@ impl App for Client {
 
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
-        self.dressed(scene, &viewport, before, text)
+        let mut scene = self.dressed(scene, &viewport, before, text);
+        self.polish(&mut scene, &viewport);
+        scene
     }
 
     fn may_close(&mut self, ask: &mut Ask) -> bool {

@@ -558,6 +558,24 @@ impl Client {
         }
     }
 
+    /// Lays the theme's finish over a scene.
+    pub(super) fn polish(&mut self, scene: &mut Scene, viewport: &Viewport) {
+        let plain = crate::finish::Plain {
+            panels: ["bg2", "bg3"].map(|token| Rgba(self.page_theme.colour(token).parts())),
+            button: self.theme.accent,
+            high_contrast: viewport.comfort.high_contrast,
+            reduce_motion: viewport.comfort.reduce_motion,
+        };
+        let artwork = &mut self.artwork;
+        let ready = |name: &str| {
+            artwork.showing(name);
+            artwork.pictures.contains(name)
+        };
+        if let Some((name, picture)) = self.finish.dress(scene, &plain, ready) {
+            self.artwork.arrived(name, picture);
+        }
+    }
+
     // The page's own menu.
 
     /// The app's own buttons at the foot of a page.
