@@ -221,7 +221,8 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     top.push(Control::chip(MINI, Some(MINI_ICON), Some("Mini"), "Mini: keep playing in the corner", u));
     // The queue has one after this: the last on the top line, and a key of its own beside the transport's Next.
     if !playing.music && playing.steps.is_some_and(|steps| steps.next) {
-        top.push(Control::chip(NEXT_EPISODE, Some(SKIP_ON), Some("Next episode"), "Next episode", u));
+        let words = if view.next_episode { "Next episode" } else { "Next" };
+        top.push(Control::chip(NEXT_EPISODE, Some(SKIP_ON), Some(words), words, u));
     }
     let top_start = right - row_width(&top, u * 0.5);
     back.draw(scene, theme, u, left, middle, "player/top");
@@ -285,8 +286,8 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let hush_x = left + time_w + u * 0.5;
     let mut left_end = hush_x + hush.wide;
     hush.draw(scene, theme, u, hush_x, row, "player/row");
-    // A television's loudness is the set's own.
-    if !viewport.tv {
+    // A television's loudness is the set's own, and a phone's is the system's.
+    if !viewport.tv && width.min(height) >= 600.0 {
         let track = Rect::new(left_end + u * 0.5, row - u * 0.1, u * 6.0, u * 0.2);
         volume(scene, theme, u, track, view);
         left_end = track.right() + u * 0.4;
