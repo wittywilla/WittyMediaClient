@@ -167,9 +167,19 @@ pub fn start() -> Result<(), String> {
         opened.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
     }
     diagnostics::start(folder.as_deref());
+    // `--tv` starts as a television and `--no-tv` as a computer, whatever was chosen before; the last one counts.
+    let forced = std::env::args_os().skip(1).filter_map(|arg| match arg.to_str() {
+        Some("--tv") => Some(true),
+        Some("--no-tv") => Some(false),
+        _ => None,
+    });
+    let forced = forced.last();
     let options = system::prefs::Prefs::load(folder.as_deref()).options();
-    let result = witty_shell::run(TITLE, options, |waker| {
+    let result = witty_shell::run(TITLE, options, move |waker| {
         let mut client = Client::new(&waker, engine(), folder);
+        if let Some(on) = forced {
+            client.force_tv(on);
+        }
         client.set_player_maker(engine);
         Box::new(client)
     });
