@@ -98,12 +98,23 @@ fn uses_system(folder: &Path) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "tvos")))]
 mod system {
+    #[cfg(not(target_os = "ios"))]
+    use keyring::Entry;
+    #[cfg(target_os = "ios")]
+    use keyring_core::Entry;
+
     use super::SERVICE;
 
-    fn entry(server: &str) -> Option<keyring::Entry> {
-        keyring::Entry::new(SERVICE, server)
-            .map_err(|error| log::warn!("The system's secret store isn't there: {error}"))
-            .ok()
+    fn entry(server: &str) -> Option<Entry> {
+        #[cfg(target_os = "ios")]
+        {
+            static KEYCHAIN: std::sync::Once = std::sync::Once::new();
+            KEYCHAIN.call_once(|| match apple_native_keyring_store::protected::Store::new() {
+                Ok(store) => keyring_core::set_default_store(store),
+                Err(error) => log::warn!("The Keychain isn't there: {error}"),
+            });
+        }
+        Entry::new(SERVICE, server).map_err(|error| log::warn!("The system's secret store isn't there: {error}")).ok()
     }
 
     pub fn get(server: &str) -> Option<String> {

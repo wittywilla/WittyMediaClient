@@ -43,8 +43,13 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 tracing-appender = "0.2"
 webpki-roots = "1"
 
-[target.'cfg(not(any(target_os = "android", target_os = "tvos")))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "tvos", target_os = "ios")))'.dependencies]
 keyring = "4"
+
+# `keyring` itself picks no store on an iPhone or iPad: the same library's Keychain store, given to it by hand.
+[target.'cfg(target_os = "ios")'.dependencies]
+keyring-core = "1"
+apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
