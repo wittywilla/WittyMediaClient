@@ -517,14 +517,22 @@ fn colour_of(hue: &Hue) -> NameColour {
     colour
 }
 
-/// What the frame is given for a colour. It draws a gradient left to right, whatever its direction.
+/// A gradient's stops in the order its letters have them: turned round for one that runs to the left.
+pub fn directed(mut stops: Vec<String>, angle: Option<i32>) -> Vec<String> {
+    if (181..360).contains(&angle.unwrap_or(90).rem_euclid(360)) {
+        stops.reverse();
+    }
+    stops
+}
+
+/// What the frame is given for a colour.
 fn screen_colour(hue: &Hue) -> ScreenColour {
     let colour = colour_of(hue);
     ScreenColour {
         kind: colour.kind.as_str().to_owned(),
         token: colour.token.unwrap_or_default(),
         hex: colour.hex.unwrap_or_default(),
-        stops: colour.stops.unwrap_or_default(),
+        stops: directed(colour.stops.unwrap_or_default(), colour.angle),
     }
 }
 

@@ -15,6 +15,7 @@ mod remote;
 pub mod screen;
 mod store;
 mod transfer;
+pub(crate) use remote::epoch_secs;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};

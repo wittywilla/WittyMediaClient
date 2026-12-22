@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+mod games;
 mod account;
 mod connect;
 mod disc;
@@ -22,7 +23,9 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
 pub mod queue;
+mod party;
 mod remote;
+mod roaming;
 
 /// An administrator.
 pub const NAME: &str = "Sam";
@@ -96,6 +99,8 @@ struct State {
     marked: AtomicBool,
     /// Once set, the profile may not keep downloads.
     downloads_off: AtomicBool,
+    /// Once set, the profile may not play games.
+    games_off: AtomicBool,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
     throttle_ms: AtomicU64,
     /// What `Range` said at each request of the film.
@@ -114,6 +119,8 @@ struct State {
     search: search::Kept,
     /// Playing on other devices.
     remote: remote::Kept,
+    party: party::Kept,
+    roaming: roaming::Kept,
 }
 
 impl State {
@@ -561,6 +568,11 @@ impl Mock {
         self.state.marked.store(on, Ordering::Relaxed);
     }
 
+    /// Turns games off for every profile, or on again.
+    pub fn games_off(&self, off: bool) {
+        self.state.games_off.store(off, Ordering::Relaxed);
+    }
+
     /// Turns downloads off for every profile, or on again.
     pub fn downloads_off(&self, off: bool) {
         self.state.downloads_off.store(off, Ordering::Relaxed);
@@ -998,6 +1010,8 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if disc::handles(path) => disc::answer(request, path, query, state),
+        _ if party::handles(path) => party::answer(request, path, query, state, me),
+        _ if roaming::handles(path) => roaming::answer(request, path, query, state),
         _ if remote::handles(path) => remote::answer(request, path, state),
         _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
@@ -1067,7 +1081,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if path.starts_with("/api/v2/accounts/") && path.ends_with("/limits") => {
             let kept =
                 me == KIDS && state.kids_pin.load(Ordering::Relaxed) && !state.limits_stale.load(Ordering::Relaxed);
-            let off: &[&str] = if state.downloads_off.load(Ordering::Relaxed) { &["downloads"] } else { &[] };
+            let mut off: Vec<&str> = Vec::new();
+            if state.downloads_off.load(Ordering::Relaxed) {
+                off.push("downloads");
+            }
+            if state.games_off.load(Ordering::Relaxed) {
+                off.push("games");
+            }
             say(request, 200, &json!({"keptOnDevice": kept, "off": off}));
         }
         "/api/v2/screens/home" | "/api/v2/screens/detail" | "/api/v2/screens/library" => {
