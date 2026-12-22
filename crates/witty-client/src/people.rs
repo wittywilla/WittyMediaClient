@@ -463,6 +463,7 @@ impl Room {
                     name: person.name.clone(),
                     display_name: person.display_name.clone(),
                     picture: self.picture.clone(),
+                    show_username: None,
                 };
                 return Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)));
             }
@@ -650,6 +651,7 @@ impl Room {
             name,
             display_name: Some(shown).filter(|shown| !shown.is_empty()),
             picture: person.picture.clone(),
+            show_username: None,
         };
         Turn::Ask(Ask::Change(person.id.clone(), Box::new(input)))
     }
