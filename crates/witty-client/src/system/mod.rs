@@ -7,6 +7,8 @@
 
 pub mod conditions;
 pub mod files;
+#[cfg(any(target_os = "linux", test))]
+pub mod lamps;
 pub mod links;
 pub mod prefs;
 

@@ -86,6 +86,13 @@ fn route(to: &str) -> Option<String> {
 
 /// Everything a book opens with, asked for in one go.
 fn open(api: &Api, item: &str) -> Arrived {
+    // Nothing opens for a profile whose limits can't be read. What is above the profile's age for books, the server
+    // then refuses, call by call.
+    if let Err(failed) = api.limits() {
+        log::warn!("What this profile may read couldn't be checked: {}", failed.words);
+        let words = "What this profile may read couldn't be checked, so the book stays closed.".to_owned();
+        return Arrived::Opened(Err(Closed::Failed(words)));
+    }
     let mut reading = match api.reading(item) {
         Ok(reading) => reading,
         Err(Closed::NoReader(_)) if api.is_audiobook(item) => return Arrived::Listen,
@@ -1241,6 +1248,26 @@ impl Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_book_stays_closed_when_the_limits_cannot_be_read() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let api = Api::new(format!("http://{}", listener.local_addr().unwrap()));
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                seen.lock().unwrap().push(String::from_utf8_lossy(&request[..read]).into_owned());
+                let _ = stream.write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        assert!(matches!(open(&api, "7"), Arrived::Opened(Err(Closed::Failed(_)))));
+        let asked = asked.lock().unwrap();
+        assert!(!asked.is_empty() && asked.iter().all(|request| request.contains("/api/v2/me/limits")), "{asked:?}");
+    }
 
     #[test]
     fn a_route_names_the_book() {

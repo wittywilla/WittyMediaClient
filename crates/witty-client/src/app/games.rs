@@ -215,6 +215,11 @@ impl Client {
             ask.rumble(rumble);
         }
         if let Some(sense) = game.take_sense() {
+            // Linux has no call for a controller's lamp among those for controllers.
+            #[cfg(target_os = "linux")]
+            if let Some(level) = sense.light {
+                crate::system::lamps::light(level);
+            }
             ask.sense(sense);
         }
         if game.turned && game.menu.is_none() {
@@ -227,6 +232,18 @@ impl Client {
             match next {
                 Next::Module(to) => view = Some(to),
                 Next::Link(url) => links.push(url),
+                Next::Keep(name, file) => {
+                    let saved = crate::modview::save_folder(self.folder.as_deref())
+                        .ok_or_else(|| "There is no folder on this device to save it in.".to_owned())
+                        .and_then(|folder| {
+                            crate::modview::save_file(&folder, &name, &file)
+                                .map_err(|error| format!("The file couldn't be saved: {error}"))
+                        });
+                    let bad = saved.is_err();
+                    let words = saved.map_or_else(|words| words, |place| format!("Saved as {}.", place.display()));
+                    ask.announce(words.clone());
+                    self.toast = Some((words, bad, Instant::now() + TOAST));
+                }
                 Next::Say(words, _) => ask.announce(words),
                 Next::Leave(page) => (to, leaves) = (page, true),
             }

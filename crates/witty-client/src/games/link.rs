@@ -132,7 +132,16 @@ impl Link {
         }
         let link = Self::player(api, device)?;
         let admin = link.api.admin();
-        let item: Item = link.get(&format!("/games/{}", encode(&want.item))).map_err(|no| Problem::of(&no, admin, ""))?;
+        // A typed code says which game it is, which may not be the one that was on the screen.
+        let coded = match &want.code {
+            Some(code) => {
+                let body = Some(json!({"code": code}));
+                Some(link.joined("/play/join", body).map_err(|no| Problem::of(&no, admin, ""))?)
+            }
+            None => None,
+        };
+        let id = coded.as_ref().and_then(|(_, _, item)| item.clone()).unwrap_or_else(|| want.item.clone());
+        let item: Item = link.get(&format!("/games/{}", encode(&id))).map_err(|no| Problem::of(&no, admin, ""))?;
         let console = if item.console_name.is_empty() { item.console.clone() } else { item.console_name.clone() };
         let refused = |no: Refused| {
             let mut problem = Problem::of(&no, admin, &console);
@@ -143,15 +152,19 @@ impl Link {
             problem
         };
         // How the game is held is asked for first: the settings say how the sound is to start.
-        let values = link.values(&item.console, &want.item).unwrap_or_default();
+        let values = link.values(&item.console, &id).unwrap_or_default();
         let (session, seat) = match (&want.invite, &want.join) {
+            _ if coded.is_some() => {
+                let (sid, seat, _) = coded.unwrap_or_default();
+                (link.session(&sid).map_err(refused)?, seat)
+            }
             (Some(invite), _) => {
                 let path = format!("/games/online/invites/{}/accept", encode(invite));
-                let (sid, seat) = link.joined(&path, None).map_err(refused)?;
+                let (sid, seat, _) = link.joined(&path, None).map_err(refused)?;
                 (link.session(&sid).map_err(refused)?, seat)
             }
             (None, Some(room)) => {
-                let (sid, seat) = link.joined("/play/join", Some(json!({"room": room}))).map_err(refused)?;
+                let (sid, seat, _) = link.joined("/play/join", Some(json!({"room": room}))).map_err(refused)?;
                 (link.session(&sid).map_err(refused)?, seat)
             }
             (None, None) => (link.start(want, step).map_err(refused)?, None),
@@ -160,7 +173,7 @@ impl Link {
         if seat.is_some() && !step(Step::new("Connecting to this device…")) {
             _ = link.leave_seat(&session.id);
         }
-        let controls = link.controls(&item.console, &want.item).map_err(refused)?;
+        let controls = link.controls(&item.console, &id).map_err(refused)?;
         Ok(Begun { link, item, session, controls, values, seat })
     }
 
@@ -264,6 +277,24 @@ impl Link {
         self.get(&format!("/consoles/{}/controls?device={}&game={}", encode(console), self.device, encode(item)))
     }
 
+    /// Keeps a person's arrangement for one shape of device.
+    pub fn keep_layout(&self, console: &str, shape: &str, layout: &Value) -> Result<(), Refused> {
+        let body = json!({"kind": "layout", "key": shape, "data": layout});
+        let path = format!("/consoles/{}/controls?device={}", encode(console), self.device);
+        self.ask::<Value>("PUT", &path, Some(&body), USUAL).map(drop)
+    }
+
+    /// The game's own save, as its cartridge or memory card holds it.
+    pub fn card(&self, item: &str) -> Result<Vec<u8>, Refused> {
+        let path = self.at(&format!("/games/{}/battery", encode(item)));
+        self.api.games_call(STARTING, "GET", &path, None).map(|bytes| bytes.to_vec())
+    }
+
+    /// Puts a file in place of the game's own save.
+    pub fn put_card(&self, item: &str, file: Vec<u8>) -> Result<(), String> {
+        self.api.games_put_file(&self.at(&format!("/games/{}/battery", encode(item))), file)
+    }
+
     /// Keeps where the drawn pad's parts are on this kind of device, or with `None` puts them back.
     pub fn keep_touch(&self, console: &str, portrait: bool, layout: Option<&Layout>) -> Result<(), Refused> {
         let orientation = if portrait { "portrait" } else { "landscape" };
@@ -348,8 +379,9 @@ impl Link {
         self.ask::<Value>("DELETE", &format!("/play/{}/seats/{user}", encode(sid)), None, USUAL).map(drop)
     }
 
-    /// Takes a seat in another's game: the session, and the seat (`-1` watches). `None` is this person's own game.
-    fn joined(&self, path: &str, body: Option<Value>) -> Result<(String, Option<i64>), Refused> {
+    /// Takes a seat in another's game: the session, the seat (`-1` watches; `None` is this person's own game), and the
+    /// game it is, where the module says.
+    fn joined(&self, path: &str, body: Option<Value>) -> Result<(String, Option<i64>, Option<String>), Refused> {
         let answer: Value = self.ask("POST", path, body.as_ref(), USUAL).map_err(|no| {
             // An older module doesn't have this.
             if no.words.is_empty() && matches!(no.status, 400 | 404 | 405) {
@@ -361,7 +393,8 @@ impl Link {
         let sid = answer.get("sid").and_then(Value::as_str).unwrap_or_default().to_owned();
         let yours = answer.get("yours").and_then(Value::as_bool) == Some(true);
         let seat = answer.get("seat").and_then(Value::as_i64).unwrap_or(-1);
-        Ok((sid, (!yours).then_some(seat)))
+        let item = answer.get("itemId").and_then(Value::as_i64).map(|item| item.to_string());
+        Ok((sid, (!yours).then_some(seat), item))
     }
 
     /// Gives up this person's own seat: the other's game goes on. Without one there is nothing to give up.
