@@ -67,6 +67,7 @@ mod searching;
 mod remote;
 pub mod television;
 mod noting;
+mod leaving;
 mod timing;
 mod viewing;
 
@@ -110,7 +111,7 @@ enum Done {
     /// Moving to another one also says whether leaving the account takes the parents' PIN.
     Profiles(Result<(Api, bool, Vec<Profile>), String>, bool, bool),
     /// Signing out was tried on the server.
-    Left(Result<Left, String>),
+    Left(Result<Left, String>, leaving::Then),
     /// A profile was picked: the answer, and what to go back to if it isn't a yes.
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
@@ -637,6 +638,8 @@ pub struct Client {
     newcomer_checked: bool,
     /// What there is to choose from, for somebody new, until Home is on the screen.
     welcome: Option<Box<crate::looks::Appearance>>,
+    /// The system asked for light colours when the frame was asked for.
+    frame_light: bool,
     frame_form: Option<FormFactor>,
     /// Focus is in the frame, and where what has it is on the screen.
     in_frame: bool,
@@ -788,6 +791,7 @@ impl Client {
             newcomer_checked: false,
             welcome: None,
             frame_form: None,
+            frame_light: false,
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
@@ -1242,10 +1246,11 @@ impl Client {
     fn pull_frame(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
-        if !self.frame_stale && self.frame_form == Some(form) {
+        let light = viewport.comfort.light;
+        if !self.frame_stale && self.frame_form == Some(form) && self.frame_light == light {
             return;
         }
-        (self.frame_stale, self.frame_form) = (false, Some(form));
+        (self.frame_stale, self.frame_form, self.frame_light) = (false, Some(form), light);
         let window = Window {
             form,
             size: viewport.size,
@@ -1259,14 +1264,10 @@ impl Client {
                     "The server's menu can't be read.".to_owned()
                 })
             });
-            let look = menu.as_ref().ok().and_then(|menu| menu.shell.as_ref()).map(|shell| shell.experience.clone());
-            let theme = look
-                .ok_or_else(|| "The menu has no look.".to_owned())
-                .and_then(|look| api.theme(&look, form))
-                .and_then(|(id, json)| {
-                    let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
-                    Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
-                });
+            let theme = api.theme(form, light).and_then(|(id, json)| {
+                let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
+                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
+            });
             let server = api.server_info().map(|info| frame::server_name(&info));
             Done::Frame(form, menu, Box::new(server), theme)
         });
@@ -1569,7 +1570,7 @@ impl Client {
         if let Screen::Who { busy, problem, .. } = &mut self.screen {
             (*busy, *problem) = (true, None);
         }
-        self.work.start(move || Done::Left(api.sign_out()));
+        self.work.start(move || Done::Left(api.sign_out(), leaving::Then::Out));
     }
 
     /// A word on the list of profiles, which can be used again.
@@ -2714,12 +2715,15 @@ impl Client {
             Done::Profiles(Err(problem), false, _) => {
                 self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
-            Done::Left(Ok(Left::Done)) => self.leave(false, None),
-            Done::Left(Ok(Left::PinNeeded)) => {
+            Done::Left(answer, then) if matches!(self.screen, Screen::Preferences(_)) => {
+                self.left_settings(answer, then, ask);
+            }
+            Done::Left(Ok(Left::Done), _) => self.leave(false, None),
+            Done::Left(Ok(Left::PinNeeded), _) => {
                 self.kept_on_device = true;
                 self.say_on_profiles("Leaving this profile takes the parents' PIN. Switch to another profile instead.");
             }
-            Done::Left(Err(problem)) => self.say_on_profiles(&problem),
+            Done::Left(Err(problem), _) => self.say_on_profiles(&problem),
             Done::Picked(Ok((api, Entered::Done)), picked) => {
                 log::info!("Signed in as a profile");
                 if picked.switching {
@@ -3282,7 +3286,7 @@ impl App for Client {
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
-                    line: Book::reached(saved, now),
+                    line: self.book.said(saved, now),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
                     logo,
@@ -3947,6 +3951,11 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Offline => self.downloads.offline_changed(),
+                Heard::Lost => self.say_contact("Lost contact with the server. Trying again.", true, ask),
+                Heard::Found => {
+                    self.say_contact("The server answers again.", false, ask);
+                    self.changed();
+                }
                 Heard::Module(module) => {
                     if let Some(api) = &self.api {
                         self.modules.module_changed(&module, false, api);

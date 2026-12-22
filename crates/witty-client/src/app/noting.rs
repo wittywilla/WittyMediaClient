@@ -1,5 +1,9 @@
 //! Showing what is new in the system's own notifications, when this device was asked to.
 
+use std::time::Instant;
+
+use witty_shell::Ask;
+
 use super::{Client, Done};
 use crate::notes::{Do, List, Shows, system};
 
@@ -7,6 +11,15 @@ use crate::notes::{Do, List, Shows, system};
 const SEEN: &str = "app";
 
 impl Client {
+    /// Says that the server stopped answering, or answers again, where a page shows. What plays says it for itself.
+    pub(super) fn say_contact(&mut self, words: &str, bad: bool, ask: &mut Ask) {
+        if self.film.is_none() && self.disc.is_none() {
+            self.toast = Some((words.to_owned(), bad, Instant::now() + super::TOAST));
+            ask.announce(words.to_owned());
+            ask.refresh();
+        }
+    }
+
     fn seen_key(&self) -> Option<String> {
         let api = self.api.as_ref()?;
         Some(format!("told {} {}", api.server(), api.account()?))

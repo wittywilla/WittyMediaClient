@@ -410,6 +410,7 @@ impl Room {
     fn worn(&self) -> Palette {
         let theme = self.there.as_ref().and_then(|there| {
             let id = looks::theme(&there.list, &self.look, self.form)?;
+            let id = looks::drawn(&id, false);
             there.themes.iter().find(|theme| theme.id == id)
         });
         theme.map(palette).unwrap_or_default()

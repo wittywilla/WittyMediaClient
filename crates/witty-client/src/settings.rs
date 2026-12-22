@@ -169,6 +169,8 @@ pub enum Press {
     TwoOff,
     TwoCancel,
     TwoDone,
+    /// The recovery codes go to the clipboard.
+    TwoCopy,
     ConfirmGo,
     ConfirmCancel,
     // The name's editor.
@@ -493,6 +495,8 @@ pub struct Context<'a> {
     pub form: FormFactor,
     /// The main menu's entries and what may be changed about them.
     pub arranged: Option<&'a witty_screens::PersonalInfo>,
+    /// How many notifications this person hasn't read.
+    pub unread: i64,
     /// The server's fingerprint, to compare with the one it shows.
     pub fingerprint: Option<&'a str>,
     /// What this device shows in the system's notifications.
@@ -903,7 +907,10 @@ impl View {
                     Tone::Plain,
                 ),
                 Item::Mono(codes.clone()),
-                Item::Chips(vec![Chip::new("I've saved them", Press::TwoDone).main()]),
+                Item::Chips(vec![
+                    Chip::new("I've saved them", Press::TwoDone).main(),
+                    Chip::new("Copy them", Press::TwoCopy),
+                ]),
             ],
         }
     }
@@ -1355,7 +1362,12 @@ impl View {
                 .works(idle && there.may_theme(scope, Some(&one.id)));
             chip.swatches(style::preview(one))
         });
-        items.push(Item::Chips(std::iter::once(own).chain(themes).collect()));
+        let automatic = looks::AUTOMATIC.to_owned();
+        let follows = Chip::new("Automatic", Press::Theme(Some(automatic.clone())))
+            .spoken("Automatic: dark or light, as this device is")
+            .chosen(theme == Some(&automatic))
+            .works(idle && there.may_theme(scope, Some(&automatic)));
+        items.push(Item::Chips([own, follows].into_iter().chain(themes).collect()));
         if let Some(trying) = trying {
             items.push(Item::Heading("How it looks".into()));
             if let Some((_, scene)) = &trying.drawn {
@@ -1483,6 +1495,11 @@ impl View {
                 return self.run(Op::TurnOnTwoFactor(code));
             }
             Press::TwoOff => return self.run(Op::TurnOffTwoFactor),
+            Press::TwoCopy => {
+                if let Two::Saved(codes) = &self.two {
+                    return Effect::Copy(codes.join("\n"));
+                }
+            }
             Press::TwoCancel | Press::TwoDone => {
                 self.texts.clear();
                 self.two = Two::Loading;
