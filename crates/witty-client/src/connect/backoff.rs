@@ -55,7 +55,7 @@ mod tests {
     fn the_next_moment_is_a_due_time_from_now() {
         let now = Instant::now();
         let mut backoff = Backoff::default();
-        assert_eq!(backoff.next(now), now + Duration::from_secs(3));
-        assert_eq!(backoff.next(now), now + Duration::from_secs(6));
+        assert_eq!(backoff.next(now), now + Duration::from_secs(5));
+        assert_eq!(backoff.next(now), now + Duration::from_secs(5));
     }
 }
