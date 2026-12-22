@@ -126,7 +126,7 @@ impl Api {
             }
             Ask::SavePolicy(policy) => self.attempt(async |client| client.set_look_policy(policy).await),
             Ask::Logo(kind, data) => {
-                self.attempt(async |client| client.set_server_logo(kind, data.clone()).await)
+                self.attempt(async |client| client.upload_server_logo(kind, data.clone()).await)
             }
             Ask::NoLogo => self.attempt(async |client| client.remove_server_logo().await),
         };
