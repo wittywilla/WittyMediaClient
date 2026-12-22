@@ -30,6 +30,7 @@ use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
+mod livetv;
 mod notes;
 mod ops;
 mod drawn;
@@ -47,6 +48,7 @@ mod television;
 pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use livetv::Set;
 pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
@@ -429,8 +431,15 @@ impl Api {
     fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
+        if let Some(page) = self.screen_about(target, &body) {
+            return page;
+        }
+        // A server that has no place for a page's filters yet shows it without them.
         if !target.query.is_empty() {
-            return self.screen_with(&target.page, &body, &target.query);
+            match self.screen_with(&target.page, &body, &target.query) {
+                Err(refused) if matches!(refused.status, 400 | 422) => log::warn!("No filters: {}", refused.words),
+                page => return page,
+            }
         }
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }

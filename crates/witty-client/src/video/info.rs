@@ -108,6 +108,8 @@ mod tests {
             scenes: Vec::new(),
             next_at: None,
             local: false,
+            audio: None,
+            subtitles: None,
         }
     }
 
@@ -129,6 +131,7 @@ mod tests {
             snapshot: &snapshot,
             features: Features { buffered: true, ..Features::default() },
             stats: None,
+            work: None,
         };
         let lines = lines(&facts);
         let text = |label: &str| lines.iter().find(|(name, _)| name == label).map(|(_, value)| value.as_str());
@@ -173,6 +176,7 @@ mod tests {
             snapshot: &snapshot,
             features: Features::default(),
             stats: None,
+            work: None,
         };
         let lines = lines(&facts);
         assert_eq!(lines[0], ("From".to_owned(), "A copy kept on this device".to_owned()));

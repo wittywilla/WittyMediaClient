@@ -634,6 +634,14 @@ impl Client {
         self.keep_to_the_tab();
         if self.tv {
             self.list_libraries();
+            // Text as large as a television's needs more room: a screen of the app's own that has no list scrolls.
+            let whole = matches!(
+                self.screen,
+                Screen::Page | Screen::Search | Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_)
+            );
+            if !whole {
+                scene = screens::reaching::fits(viewport, before, scene);
+            }
             scene.far = true;
             // Growing is movement, which some people ask to be spared.
             scene.lift = if viewport.comfort.reduce_motion { 1.0 } else { LIFT };
@@ -773,6 +781,10 @@ impl Client {
                 true
             }
             Button::Options => matches!(self.screen, Screen::Page) && self.customise(),
+            Button::Menu if self.tv && MENU && !matches!(self.screen, Screen::Player | Screen::Disc) => {
+                self.open_tv_menu();
+                true
+            }
             _ => false,
         }
     }

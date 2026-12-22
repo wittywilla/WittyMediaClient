@@ -12,7 +12,7 @@ pub struct Target {
 }
 
 /// A route, the page it shows, and the parameters. `{name}` is from the route, `?name` from its query.
-type Row = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+pub type Row = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
 
 const ROUTES: &[Row] = &[
     ("/", "home", &[]),
@@ -26,7 +26,6 @@ const ROUTES: &[Row] = &[
     ("/person/{person}", "detail", &[("person", "{person}")]),
     ("/collections", "collections", &[]),
     ("/search", "search", &[("q", "?q")]),
-    ("/tv", "livetv", &[]),
     ("/music", "music", &[]),
     ("/photos", "photos", &[]),
     ("/books", "books", &[]),
@@ -58,7 +57,7 @@ pub fn resolve(route: &str) -> Option<Target> {
     let (path, query) = route.split_once('?').unwrap_or((route, ""));
     let path: Vec<&str> = path.split('/').collect();
     let query: Vec<(&str, &str)> = query.split('&').filter_map(|pair| pair.split_once('=')).collect();
-    ROUTES.iter().find_map(|(pattern, page, params)| {
+    ROUTES.iter().chain(crate::livetv::routes::ROUTES).find_map(|(pattern, page, params)| {
         let pattern: Vec<&str> = pattern.split('/').collect();
         if pattern.len() != path.len() {
             return None;

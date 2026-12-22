@@ -19,7 +19,7 @@ impl Client {
         // An administrator has no limits.
         let Some(api) = self.api.as_ref().filter(|api| !api.admin()) else { return };
         let Some(me) = api.account().map(str::to_owned) else { return };
-        self.time.playing(self.film.is_some() || self.disc.is_some());
+        self.time.playing(self.film.is_some() || self.disc.is_some() || self.live_plays());
         if !self.time.asks(Instant::now()) {
             return;
         }
@@ -40,7 +40,7 @@ impl Client {
         if let Some(time) = &time {
             self.limit_heard(whose, time);
         }
-        let playing = self.film.is_some() || self.disc.is_some();
+        let playing = self.film.is_some() || self.disc.is_some() || self.live_plays();
         match self.time.heard(time, playing, Instant::now()) {
             Heard::Nothing => {}
             Heard::Warn(words) => {
@@ -66,6 +66,7 @@ impl Client {
             self.stop_film();
         }
         self.end_disc(true);
+        self.live_stop();
         self.screen = Screen::Preferences(Box::new(View::time_over(time)));
         self.effect(Effect::Run(Op::Me), &mut Ask::default());
     }
