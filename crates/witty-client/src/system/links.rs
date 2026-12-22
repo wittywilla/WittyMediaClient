@@ -16,6 +16,8 @@ pub enum Link {
     Play(String),
     /// A pairing link, as a scanned code has it.
     Pair(String),
+    /// An invite to a server that is reached from away. It is only put where an address is typed: the person joins.
+    Invite(String),
     /// A film or a song on this device.
     File(PathBuf),
 }
@@ -29,24 +31,24 @@ pub const KINDS: [&str; 24] = [
 /// The longest link that is looked at.
 const LONGEST: usize = 2048;
 
+/// Reads a link. Files aren't links: the shell gives those to the app by themselves.
 pub fn read(text: &str) -> Option<Link> {
     let text = text.trim();
     if text.is_empty() || text.len() > LONGEST || text.chars().any(char::is_control) {
         return None;
     }
-    let Ok(url) = Url::parse(text) else { return file(PathBuf::from(text)) };
+    let url = Url::parse(text).ok()?;
     match url.scheme() {
+        SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
         SCHEME => ours(&url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
-        "file" => file(url.to_file_path().ok()?),
-        // `C:\Films\one.mkv` reads as a link of the scheme `c`.
-        drive if drive.len() == 1 => file(PathBuf::from(text)),
         _ => None,
     }
 }
 
-fn file(path: PathBuf) -> Option<Link> {
+/// A film or music on this device, by its ending.
+pub fn file(path: PathBuf) -> Option<Link> {
     let kind = path.extension()?.to_str()?.to_ascii_lowercase();
     (path.is_absolute() && KINDS.contains(&kind.as_str())).then_some(Link::File(path))
 }
@@ -65,9 +67,9 @@ fn ours(url: &Url) -> Option<Link> {
             // A place of the server's, and never an address of another.
             let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
             // Those the app draws itself, beside the server's pages.
-            const OWN: [&str; 11] = [
+            const OWN: [&str; 12] = [
                 "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
-                "/pair",
+                "/pair", "/party",
             ];
             let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
             (plain && known).then_some(Link::Route(route))
@@ -116,7 +118,8 @@ mod tests {
     #[test]
     fn a_media_file_is_opened_and_a_pairing_link_goes_to_pairing() {
         #[cfg(unix)]
-        assert_eq!(read("file:///films/one%20two.mkv"), Some(Link::File("/films/one two.mkv".into())));
+        assert_eq!(file("/films/one two.mkv".into()), Some(Link::File("/films/one two.mkv".into())));
+        assert_eq!(read("file:///films/one%20two.mkv"), None);
         assert!(matches!(read("wms://pair?c=123456"), Some(Link::Pair(_))));
     }
 }

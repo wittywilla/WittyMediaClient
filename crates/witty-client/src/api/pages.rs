@@ -15,7 +15,8 @@ const MOST: usize = 80;
 
 /// The file of a page, in the folder of its server and named by who sees it, what it is about, and for which kind of window.
 fn file(folder: &Path, server: &str, account: &str, target: &Target, window: Window) -> PathBuf {
-    let named = format!("{account}\n{}\n{:?}\n{:?} {}", target.page, target.params, window.form, window.views);
+    let Target { page, params, query } = target;
+    let named = format!("{account}\n{page}\n{params:?} {query:?}\n{:?} {}", window.form, window.views);
     // The same way a server's folder gets its name.
     let name = keep::server_folder(Path::new(""), &named);
     keep::server_folder(folder, server).join(FOLDER).join(name.file_name().unwrap_or_default()).with_extension("json")

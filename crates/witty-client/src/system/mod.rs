@@ -8,8 +8,6 @@
 pub mod files;
 pub mod links;
 pub mod prefs;
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-pub mod single;
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -190,7 +188,6 @@ impl Inbox {
 /// This system's.
 pub fn open(waker: &Waker) -> Box<dyn System> {
     Inbox::shared().wakes(waker);
-    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     witty_shell::on_open(|link| Inbox::shared().put(Heard::Open(link)));
     #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
     return Box::new(computer::Computer::new());

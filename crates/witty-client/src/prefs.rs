@@ -27,6 +27,8 @@ pub struct Prefs {
     pub bold: Option<bool>,
     /// Whether a computer is laid out as a television.
     pub tv: Option<bool>,
+    /// A menu that opens when it is reached stays open.
+    pub menu_open: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
     pub steered: Option<bool>,
 }
@@ -41,6 +43,7 @@ impl Prefs {
             contrast: get("highContrast").and_then(Value::as_bool),
             bold: get("boldText").and_then(Value::as_bool),
             tv: get("tvMode").and_then(Value::as_bool),
+            menu_open: get("menuOpen").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
         }
     }
@@ -54,6 +57,7 @@ impl Prefs {
             ("highContrast", self.contrast.map_or(Value::Null, Value::from)),
             ("boldText", self.bold.map_or(Value::Null, Value::from)),
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
+            ("menuOpen", self.menu_open.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
