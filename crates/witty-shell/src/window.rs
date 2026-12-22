@@ -954,7 +954,11 @@ impl ApplicationHandler for Shell {
                 self.layout = true;
                 self.redraw();
             }
-            WindowEvent::Occluded(false) => self.redraw(),
+            WindowEvent::Occluded(true) => drop(self.tell(Event::Hidden, event_loop)),
+            WindowEvent::Occluded(false) => {
+                self.tell(Event::Shown, event_loop);
+                self.redraw();
+            }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_os = "android")]
                 {
