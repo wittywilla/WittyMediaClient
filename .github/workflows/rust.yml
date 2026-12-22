@@ -39,9 +39,15 @@ jobs:
   test:
     strategy:
       fail-fast: false
+      # `own` is the owner's machine for that system. A fork's pull request, or SELF_HOSTED not being on, uses GitHub's.
+      # Windows stays on GitHub's: FFmpeg is built there in the MSYS2 its machines come with, and the owner's PC has none.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { os: ubuntu-latest, own: linux-box }
+          - { os: windows-latest, own: "" }
+          - { os: macos-latest, own: "" }
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.own && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(format('["self-hosted","{0}"]', matrix.own)) || matrix.os }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

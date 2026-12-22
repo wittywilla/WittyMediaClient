@@ -13,7 +13,7 @@ use witty_shell::Viewport;
 
 use crate::brand;
 use crate::screens::{Chip as Button, Typed, base, chip, choices, column, numbered, sample, typed};
-use crate::settings::{Chip, Field, Item, Letter, Note, Page, Tone};
+use crate::settings::{Chip, Field, Item, Letter, Note, Tone};
 
 /// What a button or line is named, with its place among the page's.
 pub const ACT: &str = "pref/";
@@ -30,7 +30,7 @@ pub fn act_name(at: usize) -> Option<&'static str> {
 
 /// What a page is drawn from.
 pub struct Show<'a> {
-    pub page: Page,
+    pub title: &'a str,
     pub items: &'a [Item],
     pub note: Option<&'a Note>,
     pub busy: bool,
@@ -58,15 +58,15 @@ fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
-    let mut scene = Scene::new(show.page.title(), viewport.size, theme);
+    let mut scene = Scene::new(show.title, viewport.size, theme);
     let chip_h = size * 2.6;
     let mut y = viewport.insets.top + size;
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
-    let height = text.measure(show.page.title(), &style, width).height;
-    let paint = Paint::Text { text: show.page.title().into(), style };
+    let height = text.measure(show.title, &style, width).height;
+    let paint = Paint::Text { text: show.title.into(), style };
     let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
-    let mut access = Access::new(Role::Heading, show.page.title());
+    let mut access = Access::new(Role::Heading, show.title);
     access.level = 1;
     node.access = Some(access);
     y += height + size * 0.8;
@@ -104,7 +104,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
 
     let list = Rect::new(x, y, width, (foot - size * 0.6 - y).max(chip_h));
     scene.scrollers.push(Scroller {
-        id: NodeId::of(&format!("pref/list/{}", show.page.title())),
+        id: NodeId::of(&format!("pref/list/{}", show.title)),
         parent: None,
         viewport: list,
         axis: Axis::Vertical,

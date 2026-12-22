@@ -119,6 +119,9 @@ impl Person {
             COUNT.fetch_add(1, Ordering::Relaxed)
         ));
         let mock = Mock::start("127.0.0.1:0", Some(film())).unwrap();
+        // A device that has used this server before already trusts it.
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("trusted.json"), mock.trusted_file()).unwrap();
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;

@@ -171,6 +171,10 @@ pub enum Press {
     // The session.
     SignOut,
     ChooseServer,
+    /// Sign in another device from this one.
+    ApproveDevice,
+    /// A button of the help and diagnostics pages.
+    Diagnostics(crate::diagnostics::Do),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -207,7 +211,7 @@ pub struct Chip {
 }
 
 impl Chip {
-    fn new(words: impl Into<String>, press: Press) -> Self {
+    pub(crate) fn new(words: impl Into<String>, press: Press) -> Self {
         let words = words.into();
         Self {
             spoken: words.clone(),
@@ -222,23 +226,23 @@ impl Chip {
         }
     }
 
-    fn chosen(mut self, chosen: bool) -> Self {
+    pub(crate) fn chosen(mut self, chosen: bool) -> Self {
         self.chosen = chosen;
         self.radio = true;
         self
     }
 
-    fn works(mut self, works: bool) -> Self {
+    pub(crate) fn works(mut self, works: bool) -> Self {
         self.works = works;
         self
     }
 
-    fn main(mut self) -> Self {
+    pub(crate) fn main(mut self) -> Self {
         self.main = true;
         self
     }
 
-    fn danger(mut self) -> Self {
+    pub(crate) fn danger(mut self) -> Self {
         self.danger = true;
         self
     }
@@ -320,6 +324,10 @@ pub enum Effect {
     Habits(Habits),
     SignOut,
     ChooseServer,
+    /// Open the screen that approves another device's sign-in.
+    ApproveDevice,
+    /// Something on the help and diagnostics pages, which the app carries out.
+    Diagnostics(crate::diagnostics::Do),
     /// Return in a field with nothing to send: on to the next.
     Next,
 }
@@ -587,6 +595,7 @@ impl View {
             Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet),
             row("Password", String::new(), Page::Password),
             row("Two-step sign-in", two, Page::TwoFactor),
+            Item::Chips(vec![Chip::new("Sign in another device", Press::ApproveDevice)]),
             Item::Heading("This device".into()),
             row("This device", device_summary(cx), Page::Device),
             row("While watching", playing_summary(cx.habits), Page::Playing),
@@ -599,6 +608,11 @@ impl View {
         }
         items.push(Item::Heading("The app".into()));
         items.push(row("About and licences", cx.version.to_owned(), Page::About));
+        items.push(Item::Row {
+            label: "Help and diagnostics".into(),
+            value: String::new(),
+            press: Press::Diagnostics(crate::diagnostics::Do::Show(crate::diagnostics::Page::Home)),
+        });
         items.push(Item::Chips(vec![
             Chip::new("Sign out", Press::SignOut).danger(),
             Chip::new("Choose another server", Press::ChooseServer),
@@ -1048,8 +1062,10 @@ impl View {
         self.note = None;
         match press {
             Press::Open(page) => return self.go(page),
+            Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::SignOut => return Effect::SignOut,
             Press::ChooseServer => return Effect::ChooseServer,
+            Press::ApproveDevice => return Effect::ApproveDevice,
             Press::ChangePassword => return self.change_password(),
             Press::TwoStart => return self.run(Op::StartTwoFactor),
             Press::TwoTurnOn => {
