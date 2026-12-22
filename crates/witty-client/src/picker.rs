@@ -79,29 +79,43 @@ pub fn file(_accept: &[String], most: Option<u64>, done: File) {
 /// Whether pictures can be chosen here.
 pub const PICTURES: bool = cfg!(not(target_os = "tvos"));
 
-/// Whether any other file can be.
-pub const FILES: bool = cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"));
+/// Whether any other file can be: everywhere but on a television of Apple's, which has no files.
+pub const FILES: bool = cfg!(not(target_os = "tvos"));
 
 /// The most a theme's file may be, as the server has it.
+#[cfg(not(target_os = "tvos"))]
 const LARGEST_THEME: u64 = 25 * 1024 * 1024;
 
-/// The file of a theme, chosen in the system's dialog. On the window's thread, as macOS wants.
+#[cfg(not(target_os = "tvos"))]
+const TOO_LARGE: &str = "A theme's file may be up to 25 MB.";
+#[cfg(any(target_os = "android", target_os = "ios"))]
+const UNREAD: &str = "That file couldn't be read.";
+
+/// A theme's file: its name, its type, and what is in it.
+pub type Theme = Result<(String, &'static str, Vec<u8>), String>;
+
+/// What is done with a theme's file, once. It isn't called when nothing was chosen.
+pub type Brought = Box<dyn FnOnce(Theme) + Send>;
+
+/// Asks for the file of a theme. On the window's thread, as macOS wants, and read on another.
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-pub fn theme() -> Option<std::path::PathBuf> {
+pub fn theme(done: Brought) {
     if cfg!(test) {
-        return None;
+        return;
     }
-    rfd::FileDialog::new().set_title("Choose a theme").add_filter("Themes", &["zip"]).pick_file()
+    let chosen = rfd::FileDialog::new().set_title("Choose a theme").add_filter("Themes", &["zip"]).pick_file();
+    if let Some(path) = chosen {
+        std::thread::spawn(move || done(read_theme(&path)));
+    }
 }
 
-/// Phones and televisions have no dialog for other files.
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
-pub fn theme() -> Option<std::path::PathBuf> {
-    None
-}
+/// Apple TV has no files.
+#[cfg(target_os = "tvos")]
+pub fn theme(_: Brought) {}
 
 /// Reads the theme's file: its name and what is in it. Its size is looked at first, as a wrong pick may be huge.
-pub fn read_theme(path: &std::path::Path) -> Result<(String, &'static str, Vec<u8>), String> {
+#[cfg(not(any(target_os = "android", target_os = "tvos")))]
+fn read_theme(path: &std::path::Path) -> Theme {
     let read = || {
         if std::fs::metadata(path)?.len() > LARGEST_THEME {
             return Ok(None);
@@ -113,7 +127,7 @@ pub fn read_theme(path: &std::path::Path) -> Result<(String, &'static str, Vec<u
             let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             Ok((name, "application/zip", data))
         }
-        Ok(None) => Err("A theme's file may be up to 25 MB.".into()),
+        Ok(None) => Err(TOO_LARGE.into()),
         Err(error) => {
             log::warn!("A theme's file couldn't be read: {error}");
             Err("That file couldn't be read.".into())
@@ -159,13 +173,13 @@ fn kind_of_name(name: &str) -> Option<&'static str> {
 }
 
 #[cfg(target_os = "android")]
-pub use android::{pick, picked};
+pub use android::{brought, pick, picked, theme};
 
 #[cfg(target_os = "android")]
 mod android {
     use std::sync::Mutex;
 
-    use super::{Done, kind_of_type, usable};
+    use super::{Brought, Done, LARGEST_THEME, TOO_LARGE, UNREAD, kind_of_type, usable};
 
     /// Who is waiting for the chooser. One at a time: the chooser is in front of everything.
     static WAITING: Mutex<Option<Done>> = Mutex::new(None);
@@ -185,10 +199,32 @@ mod android {
             done(usable(kind_of_type(mime), data));
         }
     }
+
+    static THEME: Mutex<Option<Brought>> = Mutex::new(None);
+
+    pub fn theme(done: Brought) {
+        if let Ok(mut waiting) = THEME.lock() {
+            *waiting = Some(done);
+        }
+        if !witty_webview::android::pick_theme(LARGEST_THEME as i32) {
+            brought(String::new(), Vec::new(), false);
+        }
+    }
+
+    /// What the chooser's activity says: the file's name and bytes, no name when nothing was chosen.
+    pub fn brought(name: String, data: Vec<u8>, large: bool) {
+        let Some(done) = THEME.lock().ok().and_then(|mut waiting| waiting.take()) else { return };
+        match (name.is_empty(), large, data.is_empty()) {
+            (true, ..) => {}
+            (_, true, _) => done(Err(TOO_LARGE.into())),
+            (_, _, true) => done(Err(UNREAD.into())),
+            _ => done(Ok((name, "application/zip", data))),
+        }
+    }
 }
 
 #[cfg(target_os = "ios")]
-pub use ios::pick;
+pub use ios::{front, pick, theme};
 
 #[cfg(target_os = "ios")]
 mod ios {
@@ -199,14 +235,17 @@ mod ios {
     use objc2::rc::Retained;
     use objc2::runtime::ProtocolObject;
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, extern_class, msg_send};
-    use objc2_foundation::{NSArray, NSData, NSError, NSItemProvider, NSObject, NSObjectProtocol, NSString};
+    use objc2_foundation::{NSArray, NSData, NSError, NSItemProvider, NSObject, NSObjectProtocol, NSString, NSURL};
     use objc2_photos_ui::{
         PHPickerConfiguration, PHPickerConfigurationAssetRepresentationMode, PHPickerFilter, PHPickerResult,
         PHPickerViewControllerDelegate,
     };
-    use objc2_ui_kit::{UIApplication, UIResponder, UIViewController};
+    use objc2_ui_kit::{
+        UIApplication, UIDocumentPickerDelegate, UIDocumentPickerViewController, UIResponder, UIViewController,
+    };
+    use objc2_uniform_type_identifiers::UTType;
 
-    use super::{Done, usable};
+    use super::{Brought, Done, UNREAD, read_theme, usable};
 
     /// The system's names of the types the server takes. A photo kept in another is given as JPEG, which the
     /// picker is asked for.
@@ -294,15 +333,71 @@ mod ios {
         }
     }
 
-    pub fn pick(done: Done) {
-        let Some(mtm) = MainThreadMarker::new() else { return done(None) };
-        // The app has one window, and the picker is presented over whatever is in front in it.
+    /// What is in front in the app's one window, which a picker is presented over.
+    pub fn front(mtm: MainThreadMarker) -> Option<Retained<UIViewController>> {
         #[allow(deprecated)]
         let window = UIApplication::sharedApplication(mtm).keyWindow();
-        let Some(mut front) = window.and_then(|window| window.rootViewController()) else { return done(None) };
+        let mut front = window?.rootViewController()?;
         while let Some(over) = front.presentedViewController() {
             front = over;
         }
+        Some(front)
+    }
+
+    define_class!(
+        // SAFETY: NSObject asks nothing of a subclass, and this one has no `Drop`.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "WittyThemeDelegate"]
+        #[ivars = RefCell<Option<Brought>>]
+        struct ThemeDelegate;
+
+        unsafe impl NSObjectProtocol for ThemeDelegate {}
+
+        unsafe impl UIDocumentPickerDelegate for ThemeDelegate {
+            #[unsafe(method(documentPicker:didPickDocumentsAtURLs:))]
+            fn picked(&self, _: &UIDocumentPickerViewController, urls: &NSArray<NSURL>) {
+                let Some(done) = self.ivars().borrow_mut().take() else { return };
+                // A copy in the app's own folder: the picker is asked for one.
+                let path = urls.firstObject().and_then(|url| url.path()).map(|path| path.to_string());
+                match path.map(std::path::PathBuf::from) {
+                    Some(path) => {
+                        std::thread::spawn(move || {
+                            done(read_theme(&path));
+                            let _ = std::fs::remove_file(&path);
+                        });
+                    }
+                    None => done(Err(UNREAD.into())),
+                }
+            }
+        }
+    );
+
+    thread_local! {
+        static THEME: RefCell<Option<Retained<ThemeDelegate>>> = const { RefCell::new(None) };
+    }
+
+    /// The system's screen of files, for a theme's.
+    pub fn theme(done: Brought) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let Some(front) = front(mtm) else { return };
+        let Some(zip) = UTType::typeWithFilenameExtension(&NSString::from_str("zip")) else { return };
+        let this = ThemeDelegate::alloc(mtm).set_ivars(RefCell::new(Some(done)));
+        // SAFETY: NSObject's `init` takes nothing and gives the object back.
+        let delegate: Retained<ThemeDelegate> = unsafe { msg_send![super(this), init] };
+        let picker = UIDocumentPickerViewController::initForOpeningContentTypes_asCopy(
+            UIDocumentPickerViewController::alloc(mtm),
+            &NSArray::from_retained_slice(&[zip]),
+            true,
+        );
+        picker.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+        THEME.with(|kept| kept.replace(Some(delegate)));
+        front.presentViewController_animated_completion(&picker, true, None);
+    }
+
+    pub fn pick(done: Done) {
+        let Some(mtm) = MainThreadMarker::new() else { return done(None) };
+        let Some(front) = front(mtm) else { return done(None) };
         let delegate = Delegate::new(mtm, done);
         // SAFETY: a configuration of images, one at a time, on the main thread.
         let configuration = unsafe {
