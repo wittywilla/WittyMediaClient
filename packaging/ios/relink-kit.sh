@@ -40,7 +40,7 @@ ff=\$1
 # What FFmpeg needs of the system: a static build says so in Libs, one with shared libraries too in Libs.private.
 private=\$(sed -n -e 's/^Libs.private://p' -e 's/^Libs://p' "\$ff"/lib/pkgconfig/lib*.pc | tr ' ' '\n' | grep -E '^-l|^-framework|^[A-Z]' \\
 	| grep -vE '^-l(avcodec|avformat|avutil|avfilter|swresample|swscale)\$' | tr '\n' ' ')
-xcrun --sdk $sdk clang -target $triple -o "\$here/witty-client" "\$here/main.c" "\$here/libwitty_client.a" \\
+xcrun --sdk $sdk clang -target $triple -isysroot "\$(xcrun --sdk $sdk --show-sdk-path)" -o "\$here/witty-client" "\$here/main.c" "\$here/libwitty_client.a" \\
 	"\$ff/lib/libavfilter.a" "\$ff/lib/libavformat.a" "\$ff/lib/libavcodec.a" "\$ff/lib/libswresample.a" \\
 	"\$ff/lib/libswscale.a" "\$ff/lib/libavutil.a" \$private $system
 echo "\$here/witty-client: put it in WittyMediaClient.app in place of the one there, and sign the app again."

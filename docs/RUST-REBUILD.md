@@ -203,9 +203,10 @@ on it, set by the coordinator:
 | FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |
 | Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
-*State on 2026-12-22:* every row's job has passed but the Apple ones. The `apple` jobs (iPhone, iPad, Apple TV and their
-simulators, with the relink kit) and macOS' `test` and `clean` haven't run with this engine yet, as no macOS machine was
-free: until they pass, nothing is known to play there.
+*State on 2026-12-22:* every row's job has passed but the Apple ones. The app builds and links for Apple TV with this engine;
+linking it again from its relink kit failed there (the system's libraries weren't found), and the fix (`-isysroot` in
+`relink-kit.sh`) hasn't run yet. Nothing has played on an iPhone, iPad, Apple TV, their simulators or macOS with this engine
+in CI yet: no macOS machine was free for those jobs.
 
 **How it is split.**
 
