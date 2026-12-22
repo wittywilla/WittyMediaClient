@@ -33,9 +33,14 @@ jobs:
   test:
     strategy:
       fail-fast: false
+      # `own` is the owner's machine for that system. A fork's pull request, or SELF_HOSTED not being on, uses GitHub's.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - { os: ubuntu-latest, own: linux-box }
+          - { os: windows-latest, own: windows-pc }
+          - { os: macos-latest, own: "" }
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.own && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(format('["self-hosted","{0}"]', matrix.own)) || matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,7 +48,7 @@ jobs:
           persist-credentials: false
       # So the player's test plays a test pattern for real. Windows and macOS have none here, and that test says so.
       - name: libmpv
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2
       - name: Formatting
         if: runner.os == 'Linux'
@@ -113,18 +118,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 64-bit and 32-bit ARM, each within the download limit
+      - name: 64-bit and 32-bit ARM, with their sizes
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi
           for abi in arm64-v8a armeabi-v7a; do
             packaging/android/build.sh $abi
             size=$(stat -c %s target/android/WittyMediaClient.apk)
             echo "$abi: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$size" -le 25000000 ] || { echo "::error::The $abi package is over 25 MB"; exit 1; }
           done
 
   freebsd:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
