@@ -17,7 +17,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REV="$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")"
+# WMP_REV takes the scripts of another player commit, where the pinned one's can't build (a download that moved).
+REV="${WMP_REV:-$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")}"
 [ -n "$REV" ] || { echo "Cargo.toml pins no wmp-media commit." >&2; exit 1; }
 T="${1:-${WMP_TOOLCHAIN:-$HOME/.witty-ffmpeg}}"
 mkdir -p "$T"
