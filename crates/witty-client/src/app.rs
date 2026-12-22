@@ -3685,6 +3685,7 @@ impl App for Client {
                 })
             }
             Screen::Page => {
+                let away = self.away_status();
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
@@ -3699,6 +3700,11 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                // The words about an away connection have a row of their own above the page.
+                let strip = here.insets.top;
+                if away.is_some() {
+                    here.insets.top += screens::bar_height(viewport) * 0.25;
+                }
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
                 let lift = here.insets.bottom;
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
@@ -3708,6 +3714,9 @@ impl App for Client {
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
                 let foot = here.insets.bottom;
+                if let Some(words) = away {
+                    away::status_strip(&mut scene, viewport, &self.theme, words, strip);
+                }
                 if let Some(chrome) = &mut self.chrome {
                     chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
                     chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
@@ -3868,6 +3877,7 @@ impl App for Client {
                     remote: film.view.remote && features.disc_menu,
                     party: self.party.on_button(),
                     elsewhere: self.remote.offered(),
+                    elsewhere_low: self.prefs.play_on_bar == Some(true),
                     can_remote: !film.audio_only,
                     pad: (film.view.remote && !features.disc_menu).then_some(self.viewing.pad),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {

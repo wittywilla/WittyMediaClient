@@ -5,6 +5,7 @@
 //! There is one trait, [`System`], and one of it for each kind of system; what a system hasn't got is `false` from
 //! [`Has`], so a screen offers only what works. Nothing outside this folder asks which system it runs on.
 
+pub mod conditions;
 pub mod files;
 pub mod links;
 pub mod prefs;

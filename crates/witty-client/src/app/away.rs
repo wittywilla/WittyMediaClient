@@ -2,8 +2,9 @@
 //! does, joining a server by an invite or a code, and the screen. The rest of the app asks a server at its own address
 //! all the time: `witty_player::way` sends that to the node while there is one.
 
-use witty_away::{Heard as Told, Key, Node, Path, Route};
+use witty_away::{Heard as Told, Key, Limits, Node, Path, Route};
 use witty_player::way;
+use witty_scene::{Access, Focus, Role, TextStyle};
 
 use super::connecting::Next;
 use super::remote::uncovered;
@@ -27,6 +28,25 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const HOME: Duration = Duration::from_secs(60);
 /// How long a connection is kept for what is still being said when somebody signs out.
 const FAREWELL: Duration = Duration::from_secs(8);
+/// The press on the words at the top of a page that say how an away server is reached.
+const STATUS: &str = "app/away/status";
+
+/// Puts those words at the top of a page, `top` below the window's edge.
+pub(super) fn status_strip(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, top: f32) {
+    let size = screens::bar_height(viewport) / 9.0;
+    let high = size * 2.2;
+    let wide = (size * 18.0).min(viewport.size.0 - viewport.insets.left - viewport.insets.right);
+    let rect = Rect::new(viewport.size.0 - viewport.insets.right - wide - size * 0.5, top, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: high / 2.0, border: Some((1.0, theme.border)) };
+    let node = scene.push(STATUS, rect, None, paint);
+    node.focus = Some(Focus { order: 0, group: None });
+    node.action = Some(Action::App(STATUS));
+    node.access = Some(Access::new(Role::Button, format!("Connection: {words}. Open Away from home")));
+    let style = TextStyle::new(size * 0.85, theme.text).bold().centered();
+    let inside = Rect::new(rect.x, rect.y + (high - size * 1.1) / 2.0, rect.w, size * 1.1);
+    scene.push("app/away/status/words", inside, None, Paint::Text { text: words.to_owned(), style });
+}
+
 /// What a film is asked for at first, in kilobits a second, until the player has learned better.
 const RELAYED_KBPS: i32 = 3_000;
 const DIRECT_KBPS: i32 = 8_000;
@@ -66,6 +86,15 @@ pub(super) enum Why {
     Invite(String),
 }
 
+/// What a film is asked for at first over such a connection, held under what a relay says it allows.
+fn carries(path: Path, limits: Option<Limits>) -> i32 {
+    if path != Path::Relayed {
+        return DIRECT_KBPS;
+    }
+    let allowed = limits.and_then(|limits| limits.kbps).and_then(|kbps| i32::try_from(kbps).ok());
+    allowed.map_or(RELAYED_KBPS, |kbps| RELAYED_KBPS.min(kbps))
+}
+
 /// The connection to one server.
 struct Road {
     server: String,
@@ -74,6 +103,7 @@ struct Road {
     until: Instant,
     ready: Option<(u16, String)>,
     path: Path,
+    limits: Option<Limits>,
     error: String,
 }
 
@@ -91,6 +121,8 @@ pub(super) struct Away {
     looking: bool,
     info: Option<Info>,
     failed: Option<String>,
+    /// The camera was opened from the screen to read a television's code.
+    scanning: bool,
     devices: Vec<Device>,
     people: Vec<Person>,
     turn: u32,
@@ -173,6 +205,7 @@ impl Client {
             until: Instant::now() + PATIENCE,
             ready: None,
             path: Path::Connecting,
+            limits: None,
             error: String::new(),
         });
     }
@@ -219,12 +252,13 @@ impl Client {
                 }
                 self.away_through(ask);
             }
-            Told::State { path, error } => {
+            Told::State { path, error, limits } => {
+                road.limits = limits;
                 let changed = std::mem::replace(&mut road.path, path) != path;
                 road.error = error;
                 if changed {
                     log::info!("{server} from away: {}", away::words(path));
-                    way::carries(&server, if path == Path::Relayed { RELAYED_KBPS } else { DIRECT_KBPS });
+                    way::carries(&server, carries(path, limits));
                     // A session that goes on is told, once it does.
                     if road.why.is_none() && path.through() {
                         self.away_look_home();
@@ -273,7 +307,7 @@ impl Client {
             return;
         }
         way::open(&road.server, *port, secret);
-        way::carries(&road.server, if road.path == Path::Relayed { RELAYED_KBPS } else { DIRECT_KBPS });
+        way::carries(&road.server, carries(road.path, road.limits));
         let (server, path) = (road.server.clone(), road.path);
         self.away.looked = Some((Instant::now(), self.next_id));
         match road.why.take() {
@@ -419,6 +453,39 @@ impl Client {
 
     pub(super) fn away_alarm(&self) -> Option<Instant> {
         self.away.road.as_ref().filter(|road| road.why.is_some()).map(|road| road.until)
+    }
+
+    /// The camera read a television's code, or anything while it was open for one: back to the screen, with the code
+    /// in its line. `false` when it isn't one.
+    pub(super) fn away_scanned(&mut self, read: &str) -> bool {
+        let code = away::code_in(read).or_else(|| {
+            let bare = self.away.scanning && read.len() <= pages::CODE + 2 && !read.contains("://");
+            bare.then(|| read.to_owned())
+        });
+        let (Some(code), true) = (code, self.api.is_some()) else { return false };
+        self.stop_camera();
+        self.away.scanning = false;
+        self.settle();
+        self.away_do(Asked::Show);
+        if let Screen::Away(over) = &mut self.screen {
+            over.view.typed_code(&code);
+        }
+        true
+    }
+
+    /// Back from the camera that was opened for a television's code: to that screen. `false` when it wasn't.
+    pub(super) fn away_scan_left(&mut self) -> bool {
+        if !std::mem::take(&mut self.away.scanning) {
+            return false;
+        }
+        self.settle();
+        self.away_do(Asked::Show);
+        true
+    }
+
+    /// The words that stand at the top of every page while the server is reached from away. `None` at home.
+    pub(super) fn away_status(&self) -> Option<&'static str> {
+        self.away.road.as_ref().filter(|road| road.why.is_none()).map(|road| away::short(road.path))
     }
 
     // ---- Joining a server from away ---------------------------------------------------------------------------------
@@ -719,6 +786,8 @@ impl Client {
             failed: self.away.failed.as_deref(),
             on,
             path: road.map(|road| road.path),
+            limits: road.and_then(|road| road.limits),
+            can_scan: self.can_scan(),
             error: road.map_or(self.away.problem.as_str(), |road| road.error.as_str()),
             devices: &self.away.devices,
             me: me.as_ref().map_or("", |key| key.id.as_str()),
@@ -756,6 +825,11 @@ impl Client {
 
     /// A button of the screen. `true` when it was one.
     pub(super) fn away_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        if name == STATUS {
+            self.away_do(Asked::Show);
+            ask.refresh();
+            return true;
+        }
         if name == screens::AWAY_CODE {
             self.away_show_code();
             ask.refresh();
@@ -836,6 +910,10 @@ impl Client {
             }
             Asked::ShowCode => self.away_show_code(),
             Asked::GiveUp => {}
+            Asked::Scan => {
+                self.away.scanning = true;
+                self.open_scan();
+            }
             Asked::Connect => {
                 let platform = device::platform(self.tv);
                 // The key that was made before is used again: the server knows this device by it.

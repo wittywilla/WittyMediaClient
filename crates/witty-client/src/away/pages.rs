@@ -2,10 +2,10 @@
 //! server from away, the devices that may, inviting one, and a television's code. Before signing in it shows this
 //! device's own code, or that the server is being looked for. Nothing here draws or does anything.
 
-use witty_away::Path;
+use witty_away::{Limits, Path};
 
 use super::wire::{Device, Info, Invite};
-use super::words;
+use super::said;
 use crate::settings::{Act, Chip, Field, Item, Note, Press, Tone};
 
 /// A television's code is this many letters and digits.
@@ -29,6 +29,8 @@ pub enum Do {
     Share,
     /// Sign in the television whose code was typed.
     Join,
+    /// Read a television's code with the camera.
+    Scan,
     /// Show this device's own code, for a server that is somewhere else.
     ShowCode,
     /// Don't wait for the server any longer.
@@ -95,6 +97,8 @@ pub struct Cx<'a> {
     pub on: bool,
     /// How the server is reached from away now. `None` at home.
     pub path: Option<Path>,
+    /// What a relay allows, when the node said.
+    pub limits: Option<Limits>,
     /// Why it isn't reached.
     pub error: &'a str,
     pub devices: &'a [Device],
@@ -106,6 +110,8 @@ pub struct Cx<'a> {
     /// The code this device shows.
     pub code: Option<&'a str>,
     pub can_copy: bool,
+    /// There is a camera to read a television's code with.
+    pub can_scan: bool,
     pub can_share: bool,
 }
 
@@ -149,7 +155,8 @@ pub fn items(view: &View, cx: &Cx<'_>) -> Vec<Item> {
             } else {
                 format!("{} is being reached. This can take a minute the first time.", cx.server)
             })];
-            out.push(quiet(cx.path.map_or("Private connection · connecting", words)));
+            let how = cx.path.map_or_else(|| super::words(Path::Connecting).to_owned(), |path| said(path, cx.limits));
+            out.push(quiet(how));
             if !cx.error.is_empty() {
                 out.push(quiet(cx.error));
             }
@@ -161,6 +168,7 @@ pub fn items(view: &View, cx: &Cx<'_>) -> Vec<Item> {
                 plain(
                     "On a device that is signed in to the server, open Settings, then Away from home, and type this code.",
                 ),
+                Item::Code(super::code_link(code)),
                 Item::Mono(vec![shown(code)]),
                 quiet("The code works once, for a quarter of an hour."),
             ],
@@ -188,7 +196,7 @@ fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
     }
     let mut out = vec![plain(state(cx))];
     if let Some(path) = cx.path {
-        out.push(quiet(words(path)));
+        out.push(quiet(said(path, cx.limits)));
         if !cx.error.is_empty() {
             out.push(quiet(cx.error));
         }
@@ -315,7 +323,11 @@ fn invite(view: &View, cx: &Cx<'_>, out: &mut Vec<Item>) {
     out.push(quiet("Type only a code that you can see on your own device."));
     out.push(Item::Field { field: Field::AwayCode, label: "Code on the TV".into(), value: view.code.clone() });
     let whole = view.code.chars().count() == CODE;
-    out.push(Item::Chips(vec![chip("Sign the TV in", Do::Join).works(!view.busy && whole)]));
+    let mut chips = vec![chip("Sign the TV in", Do::Join).works(!view.busy && whole)];
+    if cx.can_scan {
+        chips.push(chip("Scan its code", Do::Scan).spoken("Scan the TV's code with the camera"));
+    }
+    out.push(Item::Chips(chips));
 }
 
 #[cfg(test)]
@@ -330,6 +342,7 @@ mod tests {
             failed: None,
             on: true,
             path: None,
+            limits: None,
             error: "",
             devices: &[],
             me: "",
@@ -337,6 +350,7 @@ mod tests {
             server: "Home",
             code: None,
             can_copy: true,
+            can_scan: false,
             can_share: false,
         }
     }

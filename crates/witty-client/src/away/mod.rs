@@ -5,7 +5,7 @@ pub mod pages;
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
-use witty_away::Path;
+use witty_away::{Limits, Path};
 
 /// What is kept for a server that can be reached from away. The device's key is in the secret store.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +21,40 @@ pub struct Known {
     pub port: u16,
     /// Off, this device doesn't try: the person stopped it.
     pub on: bool,
+}
+
+/// The same, with what a relay allows after it, when the node said.
+pub fn said(path: Path, limits: Option<Limits>) -> String {
+    let words = words(path);
+    let (Path::Relayed, Some(limits)) = (path, limits) else { return words.to_owned() };
+    let rate = limits.kbps.map(|kbps| format!("{} Mbit/s", crate::music::number(f64::from(kbps) / 1000.0)));
+    let tall = limits.height.map(|height| format!("{height}p"));
+    let most: Vec<String> = [rate, tall].into_iter().flatten().collect();
+    if most.is_empty() { words.to_owned() } else { format!("{words} (up to {})", most.join(", ")) }
+}
+
+/// What the QR code of a television that waits says.
+const CODE_LINK: &str = "wms://away?c=";
+
+pub fn code_link(code: &str) -> String {
+    format!("{CODE_LINK}{code}")
+}
+
+/// The code in what a camera read, when it is such a television's.
+pub fn code_in(read: &str) -> Option<String> {
+    let code: String = read.strip_prefix(CODE_LINK)?.chars().filter(char::is_ascii_alphanumeric).collect();
+    (!code.is_empty() && code.len() <= pages::CODE + 2).then(|| code.to_ascii_uppercase())
+}
+
+/// The few words that stand at the top of every page while the server is reached from away.
+pub const fn short(path: Path) -> &'static str {
+    match path {
+        Path::Local => "Away connection · same network",
+        Path::Direct => "Away, direct",
+        Path::Relayed => "Away, through a relay",
+        Path::Offline => "Away · reconnecting",
+        Path::Connecting => "Away · connecting",
+    }
 }
 
 /// How the address of a server that this device knows only from away begins. It is a name of its own for each server,
@@ -61,5 +95,9 @@ mod tests {
         assert!(only_away(&address));
         assert!(!only_away("http://p2p-home.example"));
         assert_eq!(crate::address::normalise(&address).unwrap(), address);
+        let limits = Some(Limits { kbps: Some(4_000), height: Some(720) });
+        assert!(said(Path::Relayed, limits).ends_with("(up to 4 Mbit/s, 720p)"));
+        assert_eq!(said(Path::Direct, limits), words(Path::Direct));
+        assert_eq!(said(Path::Relayed, Some(Limits::default())), words(Path::Relayed));
     }
 }

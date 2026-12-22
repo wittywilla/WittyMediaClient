@@ -5,10 +5,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
+use ebur128::{EbuR128, Mode};
 use wmp_media::AudioOutput;
 
 use crate::dsp::{Eq, Limiter, MonoCheck, MusicChain, VoiceChain, VoiceCut, from_db};
-use crate::feed::{About, Feed, Took, lock};
+use crate::feed::{About, Feed, Loudness, Took, lock};
 use crate::tempo::Tempo;
 use crate::{Leveling, Listener, Part, Parts, Role, Settings, Source, on_clock};
 
@@ -29,6 +30,51 @@ pub(crate) enum Order {
     Next(Option<(Source, f64, u64)>),
     Seek(f64),
     Parts(Option<Vec<Part>>),
+    /// How loud a title is, as it was measured before, for one whose file doesn't say.
+    Level(u64, Loudness),
+}
+
+/// The level ReplayGain brings songs to, in LUFS.
+const REFERENCE: f64 = -18.0;
+/// How much of a title has to be heard for its measure to be worth keeping: this share, or this long when its length
+/// isn't known.
+const HEARD: f64 = 0.6;
+const HEARD_SECONDS: f64 = 120.0;
+
+/// Titles that were measured while they played, by their turn, until the app takes them.
+pub(crate) type Measures = Arc<Mutex<Vec<(u64, Loudness)>>>;
+
+struct Meter {
+    meter: EbuR128,
+    frames: u64,
+    rate: u32,
+    duration: Option<f64>,
+}
+
+impl Meter {
+    fn new(rate: u32, duration: Option<f64>) -> Option<Self> {
+        let meter = EbuR128::new(2, rate, Mode::I | Mode::SAMPLE_PEAK).ok()?;
+        Some(Self { meter, frames: 0, rate, duration })
+    }
+
+    fn hear(&mut self, sound: &[f32]) {
+        if self.meter.add_frames_f32(sound).is_ok() {
+            self.frames += sound.len() as u64 / 2;
+        }
+    }
+
+    /// What it came to, when enough was heard.
+    fn measured(&self) -> Option<Loudness> {
+        let seconds = self.frames as f64 / f64::from(self.rate.max(1));
+        let enough = self.duration.map_or(HEARD_SECONDS, |all| all * HEARD);
+        let loud = self.meter.loudness_global().ok().filter(|loud| loud.is_finite() && *loud > -70.0)?;
+        let peak = (0..2).filter_map(|side| self.meter.sample_peak(side).ok()).fold(0.0_f64, f64::max);
+        (seconds >= enough).then(|| Loudness {
+            track_db: Some((REFERENCE - loud) as f32),
+            track_peak: Some(peak as f32),
+            ..Loudness::default()
+        })
+    }
 }
 
 pub(crate) struct Title {
@@ -88,6 +134,7 @@ impl Mixer {
         settings: Settings,
         listener: Option<Listener>,
         wake: Wake,
+        measures: Measures,
     ) -> Result<Self, String> {
         let shared = Arc::new(Shared { out, seen: Mutex::default(), generation: AtomicU64::new(0) });
         let desk: Bell = Arc::default();
@@ -110,6 +157,7 @@ impl Mixer {
             mono: MonoCheck::default(),
             dim: 1.0,
             never: AtomicBool::new(false),
+            measures,
             block: Vec::new(),
             other: Vec::new(),
             sent: Vec::new(),
@@ -190,13 +238,26 @@ struct Deck {
     at: f64,
     fade: f64,
     told: bool,
+    /// How loud it was found to be before.
+    known: Option<Loudness>,
+    meter: Option<Meter>,
+    measures: Measures,
 }
 
 impl Deck {
-    fn new(source: Source, start: f64, fade: f64, turn: u64, rate: u32) -> Self {
+    fn new(source: Source, start: f64, fade: f64, turn: u64, rate: u32, measures: Measures) -> Self {
         let feed = Feed::new(source.clone(), start, rate, KEPT);
         let track = Track { name: String::new(), role: Role::Whole, feed, level: 1.0 };
-        Self { turn, source, tracks: vec![track], at: start, fade, told: false }
+        Self { turn, source, tracks: vec![track], at: start, fade, told: false, known: None, meter: None, measures }
+    }
+
+    /// What the file says of its loudness, or else what was measured before.
+    fn loudness(&self) -> Option<Loudness> {
+        let said = self.tracks.first().and_then(|track| track.feed.about())?.loudness;
+        if said.track_db.is_none() && said.album_db.is_none() {
+            return Some(self.known.unwrap_or(said));
+        }
+        Some(said)
     }
 
     fn is_ready(&self) -> bool {
@@ -216,6 +277,15 @@ impl Deck {
             std::cmp::Ordering::Equal => (least, ended || end),
             std::cmp::Ordering::Greater => (least, ended),
         })
+    }
+}
+
+/// However a title goes, what was measured of it is kept.
+impl Drop for Deck {
+    fn drop(&mut self) {
+        if let Some(loudness) = self.meter.as_ref().and_then(Meter::measured) {
+            lock(&self.measures).push((self.turn, loudness));
+        }
     }
 }
 
@@ -252,6 +322,7 @@ struct Bench {
     mono: MonoCheck,
     dim: f32,
     never: AtomicBool,
+    measures: Measures,
     block: Vec<f32>,
     other: Vec<f32>,
     sent: Vec<i16>,
@@ -321,12 +392,14 @@ impl Bench {
     fn take(&mut self, order: Order) {
         match order {
             Order::Open { source, start, turn } => {
-                self.now = Some(Deck::new(source, start, 0.0, turn, self.rate));
+                self.now = Some(Deck::new(source, start, 0.0, turn, self.rate, self.measures.clone()));
                 (self.next, self.leaving, self.change, self.tempo) = (None, None, None, None);
                 self.mono = MonoCheck::default();
             }
             Order::Next(next) => {
-                self.next = next.map(|(source, fade, turn)| Deck::new(source, 0.0, fade, turn, self.rate));
+                self.next = next.map(|(source, fade, turn)| {
+                    Deck::new(source, 0.0, fade, turn, self.rate, self.measures.clone())
+                });
             }
             Order::Seek(to) => {
                 (self.leaving, self.tempo) = (None, None);
@@ -345,6 +418,11 @@ impl Bench {
                     for track in &change.tracks {
                         track.feed.seek(change.at);
                     }
+                }
+            }
+            Order::Level(turn, loudness) => {
+                for deck in self.now.iter_mut().chain(&mut self.next).filter(|deck| deck.turn == turn) {
+                    deck.known = Some(loudness);
                 }
             }
             Order::Parts(parts) => {
@@ -382,8 +460,8 @@ impl Bench {
     }
 
     /// How much a title is turned up or down to be as loud as the others, never so far that it clips.
-    fn gain(&self, about: Option<&About>) -> f32 {
-        let Some(loudness) = about.map(|about| about.loudness) else { return 1.0 };
+    fn gain(&self, loudness: Option<Loudness>) -> f32 {
+        let Some(loudness) = loudness else { return 1.0 };
         let (db, peak) = match self.settings.leveling {
             Leveling::Off => return 1.0,
             Leveling::Track => (loudness.track_db.or(loudness.album_db), loudness.track_peak.or(loudness.album_peak)),
@@ -444,7 +522,7 @@ impl Bench {
         let Some(now) = &self.now else { return Did::Idle };
         let turn = now.turn;
         let about = now.tracks.first().and_then(|track| track.feed.about());
-        let gain = self.gain(about.as_ref());
+        let gain = self.gain(now.loudness());
 
         // The next one comes in over the end of this one.
         let left = about.as_ref().and_then(|about| about.duration).map(|duration| duration - now.at);
@@ -547,10 +625,23 @@ impl Bench {
     /// Adds a title's next frames to a block.
     fn draw(&mut self, deck: &mut Deck, block: &mut [f32], n: usize, gain: f32) {
         let several = deck.tracks.iter().any(|track| track.role == Role::Voice);
+        // A file that says nothing of its loudness is measured while it plays, for the next time.
+        if deck.meter.is_none()
+            && self.settings.leveling != Leveling::Off
+            && deck.known.is_none()
+            && let Some(about) = deck.tracks.first().and_then(|track| track.feed.about())
+            && about.loudness.track_db.is_none()
+            && about.loudness.album_db.is_none()
+        {
+            deck.meter = Meter::new(self.rate, about.duration);
+        }
         for track in &mut deck.tracks {
             let mut sound = std::mem::take(&mut self.other);
             sound.clear();
             if let Took::Frames(got) = track.feed.take(n, &mut sound) {
+                if let Some(meter) = deck.meter.as_mut().filter(|_| track.name.is_empty()) {
+                    meter.hear(&sound);
+                }
                 match track.role {
                     Role::Voice => {
                         if self.voice.as_ref().is_none_or(|chain| !chain.is(&self.settings.voice)) {
@@ -595,8 +686,7 @@ impl Bench {
     /// Lets the title before go on under this one, as loud together as either alone.
     fn fade(&mut self, block: &mut [f32], n: usize) {
         let Some(mut leaving) = self.leaving.take() else { return };
-        let about = leaving.deck.tracks.first().and_then(|track| track.feed.about());
-        let gain = self.gain(about.as_ref());
+        let gain = self.gain(leaving.deck.loudness());
         let mut old = vec![0.0f32; n * 2];
         for track in &mut leaving.deck.tracks {
             let mut sound = Vec::new();
