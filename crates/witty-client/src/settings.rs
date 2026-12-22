@@ -18,6 +18,7 @@ use witty_scene::Scene;
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
+use crate::first::{self, First};
 use crate::habits::{Habits, Subtitles};
 use crate::looks::{self, Appearance, Sample, Scope, Trial};
 use crate::modform::SWATCHES;
@@ -50,6 +51,9 @@ pub enum Page {
     Device,
     /// The look and the theme.
     Look,
+    /// The first time somebody uses the app: which look, and then which theme.
+    FirstLook,
+    FirstTheme,
     /// What the app does while watching.
     Playing,
     /// Who signs in how, for an administrator.
@@ -68,6 +72,8 @@ impl Page {
             Self::Network => "Network",
             Self::Device => "This device",
             Self::Look => "Look and theme",
+            Self::FirstLook => "Choose a layout",
+            Self::FirstTheme => "Choose colours",
             Self::Playing => "While watching",
             Self::Household => "Signing in and kids",
             Self::About => "About and licences",
@@ -176,6 +182,11 @@ pub enum Press {
     WearLook,
     /// Goes back to the look and theme that are worn.
     LeaveLook,
+    // The first time.
+    FirstLook(String),
+    FirstTheme(String),
+    FirstNext,
+    FirstUse,
     // While watching.
     Speed(f64),
     StepBack(f64),
@@ -320,6 +331,17 @@ pub enum Item {
     Name(Box<ServerName>),
     /// A screen, made small, and what it is of.
     Sample(Arc<Scene>, String),
+    /// Choices with a picture each, side by side.
+    Cards(Vec<Card>),
+}
+
+/// A choice with a picture: a screen made small, once it's there.
+pub struct Card {
+    pub words: String,
+    pub detail: String,
+    pub scene: Option<Arc<Scene>>,
+    pub chosen: bool,
+    pub press: Press,
 }
 
 /// Something on a page to press or type into, in the order the page has them.
@@ -355,6 +377,8 @@ pub enum Effect {
     Habits(Habits),
     SignOut,
     ChooseServer,
+    /// Settings are done with: back to the page under them.
+    Leave,
     /// Open the open-source credits, over the settings.
     Credits,
     /// Open the screen that approves another device's sign-in.
@@ -449,6 +473,8 @@ pub struct View {
     look_on: Option<Option<FormFactor>>,
     /// The look and theme that are tried on, and not chosen yet.
     pub trying: Option<Trying>,
+    /// What is picked the first time, while that is being asked.
+    pub first: Option<First>,
     /// The colours of the surfaces the name sits on, with their names, for the check of what can be read.
     surfaces_of: Vec<(&'static str, [u8; 3])>,
     pub note: Option<Note>,
@@ -476,6 +502,7 @@ impl View {
             look_for: PersonalFor::Me,
             look_on: None,
             trying: None,
+            first: None,
             surfaces_of: Vec::new(),
             note: None,
             busy: 1,
@@ -483,6 +510,30 @@ impl View {
             fresh: true,
         };
         (view, Op::Me)
+    }
+
+    /// The first time somebody uses the app here: the look, then the theme.
+    pub fn first(first: First) -> (Self, Effect) {
+        let page = if first::picks_look(&first.there.list) { Page::FirstLook } else { Page::FirstTheme };
+        let (view, _) = Self::open(false);
+        let view = Self { page, first: Some(first), busy: 0, ..view };
+        let effect = view.next_drawing();
+        (view, effect)
+    }
+
+    /// Asks for the next drawing of the first-time page, if there's one that isn't there.
+    fn next_drawing(&self) -> Effect {
+        let next = self.first.as_ref().and_then(|first| first.next(self.page == Page::FirstTheme));
+        next.map_or(Effect::None, |trial| Effect::Run(Op::Sample(trial)))
+    }
+
+    /// What the button at the foot says.
+    pub fn leaving(&self) -> &'static str {
+        match (self.deeper(), &self.first) {
+            (true, _) => "Back",
+            (false, Some(_)) => "Follow the server",
+            (false, None) => "Done",
+        }
     }
 
     /// Whether there's a page to go back to.
@@ -623,6 +674,8 @@ impl View {
             Page::Network => self.network_page(),
             Page::Device => self.device_page(cx),
             Page::Look => self.look_page(cx),
+            Page::FirstLook => self.first_look_page(cx),
+            Page::FirstTheme => self.first_theme_page(),
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::About => about_page(cx),
@@ -1079,6 +1132,47 @@ impl View {
         Scope { whose: self.look_for, device: self.look_on.unwrap_or(Some(cx.form)) }
     }
 
+    fn first_look_page(&self, cx: &Context<'_>) -> Vec<Item> {
+        let Some(first) = &self.first else { return Vec::new() };
+        let mut items = Vec::new();
+        if !cx.who.is_empty() {
+            items.push(Item::Heading(format!("Welcome, {}", cx.who)));
+        }
+        let detail = "Each look is a layout of its own: the menu, Home and the cards, drawn as they are on this device. \
+            You can change it any time in Settings.";
+        items.push(Item::Text(detail.into(), Tone::Quiet));
+        let looks = first.there.list.looks.iter().filter(|info| info.allowed);
+        let cards = looks.map(|info| Card {
+            words: info.name.clone(),
+            detail: info.tagline.clone(),
+            scene: first.of_look(&info.id),
+            chosen: info.id == first.look,
+            press: Press::FirstLook(info.id.clone()),
+        });
+        items.push(Item::Cards(cards.collect()));
+        let on = if first.picks_theme() { ("Next", Press::FirstNext) } else { ("Use this", Press::FirstUse) };
+        items.push(Item::Chips(vec![Chip::new(on.0, on.1).main().works(self.busy == 0)]));
+        items
+    }
+
+    fn first_theme_page(&self) -> Vec<Item> {
+        let Some(first) = &self.first else { return Vec::new() };
+        let detail = "The colours. Any theme goes with any look: here is yours in each.";
+        let worn = first.worn();
+        let cards = first.there.themes.iter().map(|theme| Card {
+            words: theme.name.clone(),
+            detail: if theme.scheme == "light" { "Light" } else { "Dark" }.into(),
+            scene: first.of_theme(&theme.id),
+            chosen: worn.as_ref() == Some(&theme.id),
+            press: Press::FirstTheme(theme.id.clone()),
+        });
+        vec![
+            Item::Text(detail.into(), Tone::Quiet),
+            Item::Cards(cards.collect()),
+            Item::Chips(vec![Chip::new("Use this", Press::FirstUse).main().works(self.busy == 0)]),
+        ]
+    }
+
     /// The looks and the themes to choose from, whom for and on what.
     fn look_page(&self, cx: &Context<'_>) -> Vec<Item> {
         let Some(there) = &self.appearance else {
@@ -1279,6 +1373,24 @@ impl View {
                 return self.run(Op::ChooseLook(trying.trial.choice.clone()));
             }
             Press::LeaveLook => self.trying = None,
+            Press::FirstLook(look) => {
+                if let Some(first) = &mut self.first {
+                    first.pick_look(look);
+                }
+            }
+            Press::FirstTheme(theme) => {
+                if let Some(first) = &mut self.first {
+                    first.pick_theme(theme);
+                }
+            }
+            Press::FirstNext => {
+                _ = self.go(Page::FirstTheme);
+                return self.next_drawing();
+            }
+            Press::FirstUse => {
+                let Some(first) = &self.first else { return Effect::None };
+                return self.run(Op::ChooseLook(first.picked()));
+            }
             Press::ResetLook => return self.run(Op::ResetLook(self.look_scope(cx))),
             Press::Speed(speed) => return Effect::Habits(Habits { speed, ..cx.habits.clone() }),
             Press::StepBack(back) => return Effect::Habits(Habits { back, ..cx.habits.clone() }),
@@ -1484,7 +1596,10 @@ impl View {
     pub fn settled(&mut self, settled: Settled) -> Effect {
         match settled {
             Settled::Op(op, result) => {
-                self.busy = self.busy.saturating_sub(1);
+                // The drawings of the first time come by themselves: nothing waits for them.
+                if self.first.is_none() || !matches!(op, Op::Sample(_)) {
+                    self.busy = self.busy.saturating_sub(1);
+                }
                 self.answered(op, result)
             }
             Settled::Confirmed(then, result) => {
@@ -1527,6 +1642,20 @@ impl View {
     }
 
     fn answered(&mut self, op: Op, result: Result<Answer, Refused>) -> Effect {
+        if let Some(first) = &mut self.first {
+            match (&op, &result) {
+                (Op::Sample(trial), _) => {
+                    let sample = match result {
+                        Ok(Answer::Sample(sample)) => Some(sample),
+                        _ => None,
+                    };
+                    first.came(trial.choice.clone(), sample);
+                    return self.next_drawing();
+                }
+                (Op::ChooseLook(_), Ok(_)) => return Effect::Leave,
+                _ => {}
+            }
+        }
         let answer = match result {
             Ok(answer) => answer,
             Err(Refused::Confirm) => {
@@ -1634,6 +1763,7 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
         match item {
             Item::Row { press, .. } | Item::Switch { press, .. } => out.push(Act::Press(press.clone())),
             Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
+            Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),
             Item::Field { field, .. } => out.push(Act::Field(*field)),
             _ => {}

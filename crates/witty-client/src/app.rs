@@ -95,6 +95,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// The looks and themes there are, for somebody who may be new here.
+    Newcomer(Result<crate::ops::Answer, Refused>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
@@ -598,6 +600,10 @@ pub struct Client {
     frame_new: bool,
     /// They have to be asked for again, and the shape of window they were asked for.
     frame_stale: bool,
+    /// Whether it was found out, since the sign-in, if there is a look and theme to ask for.
+    newcomer_checked: bool,
+    /// What there is to choose from, for somebody new, until Home is on the screen.
+    welcome: Option<Box<crate::looks::Appearance>>,
     frame_form: Option<FormFactor>,
     /// Focus is in the frame, and where what has it is on the screen.
     in_frame: bool,
@@ -727,6 +733,8 @@ impl Client {
             chrome: None,
             frame_new: false,
             frame_stale: false,
+            newcomer_checked: false,
+            welcome: None,
             frame_form: None,
             in_frame: false,
             focus_rect: Rect::default(),
@@ -1025,6 +1033,7 @@ impl Client {
         self.after_sign_in(&api);
         self.api = Some(api);
         self.frame_stale = true;
+        (self.newcomer_checked, self.welcome) = (false, None);
         self.trail.clear();
         // Where this device says it opens, when the app can open it.
         let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
@@ -2666,6 +2675,7 @@ impl Client {
             | Done::Queued(..)
             | Done::Others(_)
             | Done::Advanced(_)
+            | Done::Newcomer(_)
                 if self.api.is_none() =>
             {
                 return;
@@ -2744,6 +2754,7 @@ impl Client {
                 }
             }
             Done::Pref(settled) => return self.settled(settled, ask),
+            Done::Newcomer(result) => self.newcomer(result),
             Done::Restarted(done) => return self.restarted(done, ask),
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
@@ -2769,7 +2780,10 @@ impl Client {
                     return;
                 }
                 match menu {
-                    Ok(menu) => self.menu = Some(*menu),
+                    Ok(menu) => {
+                        self.menu = Some(*menu);
+                        self.look_for_newcomer();
+                    }
                     Err(problem) => log::warn!("No menu: {problem}"),
                 }
                 match *server {
@@ -3728,6 +3742,7 @@ impl App for Client {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
+        self.welcome_newcomer(ask);
         // A server that was heard, or let go of, changes the list.
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();

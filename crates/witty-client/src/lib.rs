@@ -18,6 +18,7 @@ mod discover;
 mod downloads;
 mod engine;
 mod events;
+mod first;
 mod frame;
 mod habits;
 mod here;

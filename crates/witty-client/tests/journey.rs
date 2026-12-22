@@ -326,6 +326,10 @@ impl Person {
             if there(&self.scene) {
                 return;
             }
+            // A real server's test accounts are new to it, and most journeys aren't about that.
+            if real().is_some() && words(&self.scene).contains(&"Follow the server") {
+                self.press("Follow the server");
+            }
             assert!(Instant::now() < end, "never saw {what}, only {:?}", words(&self.scene));
             let _ = self.woken.recv_timeout(Duration::from_millis(100));
             self.app.wake(&mut Ask::default());
@@ -626,6 +630,59 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     sam.until("the house theme", |scene| {
         scene.background != dawn && !words(scene).contains(&"Use the server's choice")
     });
+}
+
+#[test]
+fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
+    mock_only!();
+    let dawn = Rgba([0xfd, 0xf6, 0xee, 0xff]);
+    let chosen = |scene: &Scene| -> Vec<String> {
+        let nodes = scene.nodes.iter().filter_map(|node| node.access.as_ref());
+        nodes.filter(|access| access.checked == Some(Checked::Yes)).map(|access| access.label.clone()).collect()
+    };
+    let mut sam = Person::new();
+    sam.view = DESKTOP;
+    sam.server().newcomer(true);
+    sam.server().look("classic");
+    sam.signs_in_as(NAME);
+    sam.until("the looks", |scene| words(scene).contains(&"Choose a layout"));
+    assert!(chosen(&sam.scene)[0].starts_with("classic."), "{:?}", chosen(&sam.scene));
+    // Every look is drawn: its Home has the same made-up titles in it.
+    let pictures = |scene: &Scene| {
+        scene.nodes.iter().filter(|node| matches!(&node.paint, Paint::Text { text, .. } if text == "Films")).count()
+    };
+    sam.until("a drawing of each look", |scene| pictures(scene) >= 4);
+    sam.press("rail. ");
+    assert!(chosen(&sam.scene)[0].starts_with("rail."));
+    sam.press("Next");
+    sam.until("the themes", |scene| words(scene).contains(&"Choose colours"));
+    assert_eq!(chosen(&sam.scene), ["House. Dark"]);
+    sam.until("the look in the light theme", |scene| {
+        scene.nodes.iter().any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
+    });
+    // Back is the looks again, with the same one picked.
+    sam.back();
+    assert!(chosen(&sam.scene)[0].starts_with("rail."));
+    sam.press("Next");
+    sam.press("Dawn. Light");
+    sam.press("Use this");
+    sam.until("Home in both", |scene| home(scene) && scene.background == dawn);
+    let sent = sam.server().sent();
+    let choice = sent.iter().rev().find(|sent| sent.contains("/api/v2/looks/current")).expect("a choice was sent");
+    assert!(choice.contains(r#""look":"rail""#) && choice.contains(r#""theme":"dawn""#), "{choice}");
+
+    // Somebody who leaves it to the server isn't asked again on this device either.
+    let mut robin = Person::new();
+    robin.server().newcomer(true);
+    robin.signs_in_as(NAME);
+    robin.until("the looks", |scene| words(scene).contains(&"Choose a layout"));
+    robin.press("Follow the server");
+    robin.until("Home", home);
+    robin.settles();
+    robin.restart();
+    robin.until("Home", home);
+    robin.settles();
+    assert!(!words(&robin.scene).contains(&"Choose a layout"));
 }
 
 /// Where Home is scrolled.
