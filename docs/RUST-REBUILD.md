@@ -33,7 +33,7 @@ and Kotlin apps. For the owner, and for the sessions building the client, the se
 
 | Question | Decision |
 |---|---|
-| UI toolkit | **No widget framework.** A thin shell of our own on `winit` (windows and input), `vello_hybrid` on `wgpu` (drawing with the GPU), `vello_cpu` (drawing without one), `parley` (text) and AccessKit (screen readers) |
+| UI toolkit | **No widget framework.** A thin shell of our own on `winit` (windows and input), `vello_gpu` on `wgpu` (drawing with the GPU), `vello_cpu` (drawing without one), `parley` (text) and AccessKit (screen readers) |
 | Who lays pages out | The SDUI SDK's `witty-screens` crate makes a *scene*: positioned boxes, text, pictures, focus and accessibility. The app paints it. The app's own screens make the same kind of scene |
 | Playback | **One engine everywhere:** WittyMediaPlayer's `wmp-media` (FFmpeg, LGPL build, bundled). The client draws the picture, its controls and the subtitles, so every platform looks the same. See [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18) |
 | Networking | `witty-client-api`, generated from the server's OpenAPI, over HTTPS or peer to peer |
@@ -73,12 +73,12 @@ on the screen, which AccessKit does. Any full toolkit would bring a second layou
 use, on the weakest devices we support. Our shell is a few thousand lines that we own.
 
 **What it costs.** We build text fields, scrolling physics and animation ourselves. And the foundations are young:
-`vello_hybrid` 0.2 calls itself slightly less mature than its CPU sibling, and `winit` 0.31 is a beta (the one with tvOS).
+`vello_gpu` (called `vello_hybrid` until 0.3) calls itself slightly less mature than its CPU sibling, and `winit` 0.31 is a beta (the one with tvOS).
 Both are pinned, and [Risks](#risks) has the ways out.
 
 ### Drawing without a GPU
 
-`vello_hybrid` needs OpenGL ES 3, Vulkan, Metal or Direct3D 12. Some old PCs have no working driver, and the cheapest old
+`vello_gpu` needs OpenGL ES 3, Vulkan, Metal or Direct3D 12. Some old PCs have no working driver, and the cheapest old
 TV sticks have GPUs that stop at OpenGL ES 2. There the app draws with `vello_cpu`, through the **same painting
 function**, so the picture is the same. Tests draw this way too.
 
@@ -973,7 +973,7 @@ C4, C5 and C6 can run at the same time, one session each.
 
 | Risk | What we do |
 |---|---|
-| `vello_hybrid` is young, and some failures panic | Pinned. The canvas between it and our painter is ten operations, so another renderer is a one-file change. `vello_cpu` is the fallback at run time |
+| `vello_gpu` is young, and some failures panic | Pinned. The canvas between it and our painter is ten operations, so another renderer is a one-file change. `vello_cpu` is the fallback at run time |
 | `winit` 0.31 is a beta | Pinned exactly. Only `witty-shell` uses it |
 | Transparent layering over video differs by system | Tried early on each. The fallback copies frames |
 | tvOS accessibility has no adapter | Worked on in C0 to C2, not at the end |

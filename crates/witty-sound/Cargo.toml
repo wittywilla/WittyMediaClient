@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 biquad = "0.6"
 ffmpeg-next = { version = "9.1", default-features = false, features = ["codec", "format", "software-resampling", "filter"] }
-freeverb = "0.1"
+freeverb = "0.2"
 log.workspace = true
 url = "2"
 witty-player.workspace = true

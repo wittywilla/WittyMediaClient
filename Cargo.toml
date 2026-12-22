@@ -7,7 +7,7 @@ exclude = ["vendor"]
 [workspace.package]
 version = "0.10.0-alpha"
 edition = "2024"
-rust-version = "1.96"
+rust-version = "1.100"
 license = "GPL-3.0-only"
 repository = "https://github.com/wittywilla/WittyMediaClient"
 publish = false
@@ -35,12 +35,12 @@ witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
 
-# The drawing stack. vello_hybrid, vello_cpu and wgpu have to move together: both Vello crates must share one
-# vello_common, and wgpu must be the version vello_hybrid draws with.
-vello_hybrid = { version = "0.2", default-features = false, features = ["wgpu", "text"] }
-vello_common = { version = "0.2", default-features = false }
-vello_cpu = { version = "0.2", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
-wgpu = { version = "29", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
+# The drawing stack. vello_gpu (vello_hybrid until 0.3), vello_cpu and wgpu have to move together: both Vello crates must
+# share one vello_common, and wgpu must be the version vello_gpu draws with.
+vello_gpu = { version = "0.5", default-features = false, features = ["wgpu", "text"] }
+vello_common = { version = "0.5", default-features = false }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "png", "u8_pipeline"] }
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles", "dx12"] }
 parley = "0.14"
 winit = "=0.31.0-beta.5"
 accesskit = "0.25"
