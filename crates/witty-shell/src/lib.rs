@@ -6,12 +6,21 @@
 mod access;
 #[cfg(target_os = "android")]
 mod activity;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod apple_pads;
+#[cfg(target_os = "android")]
+mod android_pads;
 mod clock;
 mod comfort;
 mod draw;
 mod drops;
 mod geometry;
+mod hands;
+#[cfg(any(target_os = "android", test))]
+mod key_pads;
 mod keys;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+mod power;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
 mod opening;
@@ -36,6 +45,7 @@ pub use access::{announcer, said, tree, unnamed};
 pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
+pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
 pub use keys::{Key, NamedKey};
 pub use opening::{address, arguments, on_open, opened};
 pub use raw_window_handle::RawWindowHandle;
@@ -183,6 +193,8 @@ pub struct Ask {
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
     pub(crate) press: Vec<NamedKey>,
+    pub(crate) rumble: Vec<Rumble>,
+    pub(crate) sense: Option<Sense>,
     pub(crate) keyboard: bool,
     pub(crate) front: bool,
     pub(crate) shown: Option<bool>,
@@ -236,6 +248,16 @@ impl Ask {
     /// focus once the app is done.
     pub fn press(&mut self, key: NamedKey) {
         self.press.push(key);
+    }
+
+    /// Says what is wanted of controllers besides their buttons, until it is said again. Only some systems can.
+    pub fn sense(&mut self, sense: Sense) {
+        self.sense = Some(sense);
+    }
+
+    /// Shakes a controller, where the system can.
+    pub fn rumble(&mut self, rumble: Rumble) {
+        self.rumble.push(rumble);
     }
 
     /// Brings up the system's own keyboard, which may listen too, for the field [`App::types_into`] names. Does nothing
@@ -408,6 +430,17 @@ pub trait App {
 
     /// Returns whether the app took it. What it doesn't take, the shell may use.
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool;
+
+    /// Whether a game is played now, which takes keys, fingers and controllers as they are ([`App::played`]).
+    fn plays(&self) -> bool {
+        false
+    }
+
+    /// Something the hands did, while [`App::plays`]. `true` when the app took it; otherwise it is what it is everywhere
+    /// else.
+    fn played(&mut self, _input: Input, _ask: &mut Ask) -> bool {
+        false
+    }
 
     /// Whether [`Event::Back`] would do something now. When it wouldn't, Back leaves the app, as the system wants.
     fn goes_back(&self) -> bool;

@@ -20,6 +20,8 @@ pub use playing::{
     FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod games;
+pub mod music;
 pub mod reaching;
 pub mod search;
 pub mod television;
@@ -103,6 +105,8 @@ pub const BAR_NEXT: &str = "bar/next";
 pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
 pub const BAR_CONTINUE: &str = "bar/continue";
+pub const BAR_QUIETER: &str = "bar/quieter";
+pub const BAR_LOUDER: &str = "bar/louder";
 
 /// One line of the sign-in form.
 pub struct Field<'a> {
@@ -3219,6 +3223,8 @@ pub struct Bar<'a> {
     pub subtitle: Option<&'a str>,
     /// The address of its picture.
     pub picture: Option<&'a str>,
+    /// Whether it has buttons for the volume, where there is room.
+    pub volume: bool,
 }
 
 /// How much of the foot of the window the bar takes, with its margin.
@@ -3312,6 +3318,10 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
             }
             buttons.push((BAR_OPEN, "Open", "Back to the player", Action::App(BAR_OPEN), false, false));
             buttons.push((BAR_STOP, "Stop", "Stop", Action::App(BAR_STOP), false, false));
+            if bar.volume && rect.w > size * 38.0 {
+                buttons.push((BAR_QUIETER, "Vol −", "Volume down", Action::App(BAR_QUIETER), false, false));
+                buttons.push((BAR_LOUDER, "Vol +", "Volume up", Action::App(BAR_LOUDER), false, false));
+            }
         }
         BarKind::Continue { .. } => {
             buttons.push((BAR_CONTINUE, "Continue", "Continue", Action::App(BAR_CONTINUE), true, false));
