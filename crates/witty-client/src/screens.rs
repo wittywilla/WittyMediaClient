@@ -17,12 +17,15 @@ pub mod playing;
 mod video;
 pub(crate) use video::marks;
 pub use playing::{
-    FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
+    FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
+    PAD_CARD, ROTATE, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
+pub mod face;
 pub mod games;
 pub mod music;
+pub mod pairing;
 pub mod reaching;
 pub mod search;
 pub mod television;
@@ -228,7 +231,7 @@ struct Entry<'a> {
 }
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
-    let mut form = entry_top(viewport, theme, text, page);
+    let mut form = entry_top(viewport, theme, text, page, None);
     entry_buttons(&mut form, theme, page.buttons);
     form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
     form.scene
@@ -255,21 +258,47 @@ fn entry_top<'a>(
     theme: &Theme,
     text: &'a mut dyn TextMeasure,
     page: &Entry<'_>,
+    server: Option<face::At<'_>>,
 ) -> Form<'a> {
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    // A wide window has the connect screen in two: what it is about on the left, what to do on the right.
+    let wide = page.scene == "Connect" && viewport.size.0 >= size * 56.0 && viewport.size.0 >= viewport.size.1 * 1.35;
+    let (x, width) = column(viewport, size * if wide { 56.0 } else { 26.0 });
+    let gutter = size * 4.0;
+    let part = if wide { (width - gutter) / 2.0 } else { width };
+    let mut form =
+        Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width: part, y: 0.0, order: 0, size };
     reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
+    let top = form.y;
+    if wide {
+        form.y = (viewport.size.1 * 0.25).max(top);
+    }
 
+    if let Some(server) = server {
+        server.draw(&mut form, theme);
+    }
     form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
     form.y += size * 1.2;
     if let Some(intro) = page.intro {
         form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
         form.y += size * 1.2;
     }
+    let problem = |form: &mut Form<'_>| {
+        if let Some(problem) = page.problem {
+            form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+            form.y += size * 0.8;
+        }
+    };
+    let (x, width) = if wide {
+        problem(&mut form);
+        (form.x, form.y) = (x + part + gutter, top);
+        (form.x, part)
+    } else {
+        (x, part)
+    };
     for field in page.fields {
         let label = TextStyle::new(size * 0.85, theme.text_secondary);
         let label_height = size * 1.2;
@@ -324,9 +353,8 @@ fn entry_top<'a>(
         form.y += rect.h + size;
     }
 
-    if let Some(problem) = page.problem {
-        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
-        form.y += size * 0.8;
+    if !wide {
+        problem(&mut form);
     }
     form
 }
@@ -339,6 +367,8 @@ pub fn connect(
     problem: Option<&str>,
     busy: bool,
     known: bool,
+    server: Option<face::At<'_>>,
+    logs: bool,
 ) -> Scene {
     let words = if busy { "Connecting…" } else { "Sign in" };
     let mut buttons = vec![
@@ -352,11 +382,15 @@ pub fn connect(
     // For a server that is somewhere else: a television has no way to type an invite.
     buttons.push((AWAY_CODE, "Show a code for a server away from here", false, !busy));
     buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
+    // What to look in when connecting doesn't work, where the system can show it.
+    if logs {
+        buttons.push((reaching::LOGS, "Open logs folder", false, true));
+    }
     // In the footer, as on every sign-in screen: what the app is built from.
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: Some(INVITES), fields, problem, buttons: &buttons };
-    let mut form = entry_top(viewport, theme, text, &page);
+    let mut form = entry_top(viewport, theme, text, &page, server);
     let foot = form.y;
     // In a wide window what is pressed stands beside what is typed.
     let both = codes::is_wide(viewport).then(|| {
@@ -397,6 +431,7 @@ pub struct Who<'a> {
 pub struct WhoPage<'a> {
     pub problem: Option<&'a str>,
     pub busy: bool,
+    pub server: Option<face::At<'a>>,
     /// Signed in already, and moving to another profile: no other account, no other server.
     pub switching: bool,
     /// Signing out is offered, which a profile kept on its device doesn't.
@@ -411,12 +446,15 @@ pub fn who(
     profiles: &[Who<'_>],
     page: &WhoPage<'_>,
 ) -> Scene {
-    let WhoPage { problem, busy, switching, sign_out } = *page;
+    let WhoPage { problem, busy, server, switching, sign_out } = *page;
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
     reaching::glow(&mut form.scene, theme);
     form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
+    if let Some(server) = server {
+        server.draw(&mut form, theme);
+    }
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
     form.y += size * 0.8;
     if let Some(problem) = problem {
@@ -547,11 +585,12 @@ pub struct Secret<'a> {
     pub secrecy: Secrecy,
     pub problem: Option<&'a str>,
     pub busy: bool,
+    pub server: Option<face::At<'a>>,
 }
 
 /// The password a profile asks for, or the parents' PIN to leave one that wants it.
 pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ask: &Secret<'_>) -> Scene {
-    let Secret { name, pin, value, secrecy, problem, busy } = *ask;
+    let Secret { name, pin, value, secrecy, problem, busy, server } = *ask;
     let fields = [Field { key: "password", label: if pin { "Parents' PIN" } else { "Password" }, value, secrecy }];
     let words = if busy { "Checking…" } else { "Continue" };
     let mut buttons = vec![(ENTER, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
@@ -562,75 +601,15 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
     let intro = if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" };
     let page =
         Entry { scene: "Secret", title: &title, intro: Some(intro), fields: &fields, problem, buttons: &buttons };
-    entry(viewport, theme, text, &page)
+    let mut form = entry_top(viewport, theme, text, &page, server);
+    entry_buttons(&mut form, theme, page.buttons);
+    form.scene.default_focus = Some(NodeId::of("password"));
+    form.scene
 }
 
-/// The code another device signs this one in with.
 /// One letter at a time, or a screen reader tries to say it as a word.
 fn spelled(code: &str) -> String {
     code.chars().filter(|char| *char != '-').map(String::from).collect::<Vec<_>>().join(" ")
-}
-
-/// The code to approve on another device, and the PIN that changes while it waits.
-pub fn pair(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    code: &str,
-    pin: Option<&str>,
-    link: &str,
-) -> Scene {
-    let size = base(viewport);
-    let (x, width) = column(viewport, size * 40.0);
-    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
-    reaching::glow(&mut form.scene, theme);
-    // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
-    let beside = width >= size * 30.0;
-    form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);
-    form.line("title", "Sign in with a code", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
-    form.y += size;
-    let words = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
-    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(6), Role::Text);
-    form.y += size * 1.5;
-    let side = if beside { size * 12.0 } else { (size * 10.0).min(width) };
-    let left = if beside { x + width - side } else { x + (width - side) / 2.0 };
-    let square = Rect::new(left, form.y, side, side);
-    let node = form.scene.push("pair-code", square, None, Paint::Code { text: link.to_owned() });
-    node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
-    if beside {
-        form.width = width - side - size * 2.0;
-    } else {
-        form.y += side + size;
-    }
-    form.line("code", code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
-    if let Some(node) = form.scene.nodes.last_mut() {
-        node.access = Some(Access::new(Role::Text, spelled(code)));
-    }
-    if let Some(pin) = pin {
-        form.y += size;
-        form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
-        if let Some(node) = form.scene.nodes.last_mut() {
-            // Said again each time it changes.
-            node.access = Some(Access::new(Role::Status, format!("PIN {}", spelled(pin))));
-        }
-        let words = "The PIN changes every 30 seconds.";
-        form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
-    }
-    if beside {
-        form.width = width;
-        form.y = form.y.max(square.bottom());
-    }
-    form.y += size * 1.5;
-    form.line(
-        "wait",
-        "This screen goes on by itself.",
-        TextStyle::new(size * 0.9, theme.text_secondary).lines(2),
-        Role::Text,
-    );
-    form.y += size * 1.5;
-    form.button(CANCEL, "Cancel", (theme.card, theme.text), true);
-    form.scene.default_focus = Some(NodeId::of(CANCEL));
-    form.scene
 }
 
 /// A few words in the middle of the screen, with a way back when there's somewhere to go, and a way to try again.
@@ -904,6 +883,8 @@ pub struct Sheet<'a> {
     pub tab: Tab,
     pub tabs: &'a [Tab],
     pub rows: &'a [Row],
+    /// The choices stand as tiles, two across where there is room: tracks, and scenes with their pictures.
+    pub grid: bool,
     pub coming: Option<Coming<'a>>,
     /// How far the list is scrolled. `None` for the first time, which shows what's chosen.
     pub scrolled: Option<f32>,
@@ -911,6 +892,8 @@ pub struct Sheet<'a> {
 
 /// What plays next, counting down.
 pub struct NextCard<'a> {
+    /// Why it is offered, when it is only a suggestion and nothing plays by itself.
+    pub because: Option<&'a str>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Seconds until it starts by itself. `None` once the person has stopped it from doing so.
@@ -1345,7 +1328,20 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let mut edge = right;
     let hush = if playing.view.hushed { ("Sound on", "Turn the sound on") } else { ("Mute", "Turn the sound off") };
     let full = if playing.view.full { ("Window", "Leave the full screen") } else { ("Full screen", "Full screen") };
-    let ends = [(playing::FULL, full, 7.5, 12, playing.view.can_full), (playing::HUSH, hush, 6.5, 11, true)];
+    let view = &playing.view;
+    let film = !playing.music;
+    let mut ends = vec![(playing::FULL, full, 7.5, 12, view.can_full), (playing::HUSH, hush, 6.5, 11, true)];
+    // A button of its own for each list, as far as the row has room; the settings have them all.
+    ends.extend([
+        (playing::ROTATE, ("Rotate", "Turn the picture on its side, or back"), 6.0, 13, film && view.turns),
+        (playing::OPEN_SUBTITLES, ("Subtitles", "Choose subtitles"), 7.0, 14, film),
+        (playing::OPEN_AUDIO, ("Sound", "Choose the sound track"), 5.5, 15, film),
+        (playing::OPEN_SPEED, ("Speed", "Choose the speed"), 5.5, 16, film),
+        (playing::OPEN_QUALITY, ("Quality", "Choose the quality"), 6.0, 17, film && view.served),
+        (playing::OPEN_SCENES, ("Scenes", "Choose a scene"), 6.0, 18, film && view.scenes),
+        (playing::OPEN_INFO, ("Info", "How this is playing"), 4.5, 19, film),
+        (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film),
+    ]);
     for (key, (words, spoken), wide, order, there) in ends {
         let wide = size * wide;
         if there && edge - wide > at {
@@ -1494,11 +1490,12 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
     // Told in steps of five, so that a screen reader isn't told every second.
     let said = card.seconds.map(|seconds| seconds.div_ceil(5) * 5);
+    let label = card.because.unwrap_or("Up next");
     let spoken = match (card.subtitle, said) {
-        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Next episode in {secs} seconds", card.title),
-        (None, Some(secs)) => format!("Up next: {}. Next episode in {secs} seconds", card.title),
-        (Some(sub), None) => format!("Up next: {}, {sub}", card.title),
-        (None, None) => format!("Up next: {}", card.title),
+        (Some(sub), Some(secs)) => format!("{label}: {}, {sub}. Next episode in {secs} seconds", card.title),
+        (None, Some(secs)) => format!("{label}: {}. Next episode in {secs} seconds", card.title),
+        (Some(sub), None) => format!("{label}: {}, {sub}", card.title),
+        (None, None) => format!("{label}: {}", card.title),
     };
     let node = scene.push("next-up", rect, None, paint);
     node.access = Some(Access::new(Role::Status, spoken));
@@ -1508,7 +1505,7 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
         "next-up/label",
         Rect::new(x, rect.y + size * 0.7, w, size * 1.1),
         None,
-        Paint::Text { text: "Up next".into(), style: small },
+        Paint::Text { text: label.to_owned(), style: small },
     );
     let title = TextStyle::new(size, WHITE).bold();
     scene.push(
@@ -1534,11 +1531,13 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let each = (w - size * 0.6) / 2.0;
     let y = rect.bottom() - size * 3.6;
     let group = Some("player/next-up".to_owned());
+    let play = if card.because.is_some() { "Play" } else { "Play now" };
+    let (leave, stay) = if card.because.is_some() { ("Dismiss", "Dismiss") } else { ("Cancel", "Cancel, and stay here") };
     let now = Pill {
         off: false,
         key: NEXT_NOW,
-        words: "Play now",
-        spoken: "Play now",
+        words: play,
+        spoken: play,
         rect: Rect::new(x, y, each, size * 2.8),
         action: Action::App(NEXT_NOW),
         fill: theme.accent,
@@ -1549,8 +1548,8 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let cancel = Pill {
         off: false,
         key: NEXT_CANCEL,
-        words: "Cancel",
-        spoken: "Cancel, and stay here",
+        words: leave,
+        spoken: stay,
         rect: Rect::new(x + each + size * 0.6, y, each, size * 2.8),
         action: Action::App(NEXT_CANCEL),
         fill: black(150),
@@ -1605,7 +1604,7 @@ pub(crate) fn list_panel(
     scrolled: Option<f32>,
     close: &'static str,
 ) {
-    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled };
+    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false };
     list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
 }
 
@@ -1693,12 +1692,33 @@ fn list_sheet(
     let pitch = row_h + between;
     // A line of words alone may be long: it takes two lines of room.
     let tall_text = |row: &Row| row.look == Look::Text && row.detail.is_none() && row.label.chars().count() > 30;
-    let heights: Vec<f32> = rows.iter().map(|row| if tall_text(row) { size * 4.4 } else { row_h }).collect();
-    let mut tops = Vec::with_capacity(rows.len());
-    let mut at_y = 0.0_f32;
-    for height in &heights {
-        tops.push(at_y);
-        at_y += height + between;
+    let across = if sheet.grid && list.w >= size * 18.0 { 2 } else { 1 };
+    let tile_w = (list.w - between) / 2.0;
+    // Where each line stands: its left edge, top, width and height. Tiles share a line; anything else has its own.
+    let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
+    let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
+    for row in rows {
+        let tile = across > 1 && row.look == Look::Radio;
+        if !tile && column > 0 {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+        let high = match () {
+            () if tall_text(row) => size * 4.4,
+            () if tile && row.picture.is_some() => tile_w * 9.0 / 16.0 + size * 2.4,
+            () => row_h,
+        };
+        let (left, wide) = if tile { (column as f32 * (tile_w + between), tile_w) } else { (0.0, list.w) };
+        places.push((left, at_y, wide, high));
+        line_h = line_h.max(high);
+        column += 1;
+        if !tile || column == across {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+    }
+    if column > 0 {
+        at_y += line_h + between;
     }
     let content = at_y.max(list.h.min(pitch));
     let most = (content - list.h).max(0.0);
@@ -1708,7 +1728,8 @@ fn list_sheet(
         .position(|row| row.chosen && row.look != Look::Text)
         .or_else(|| rows.iter().position(|row| row.works))
         .unwrap_or(0);
-    let offset = sheet.scrolled.unwrap_or((tops.get(chosen).copied().unwrap_or(0.0) - pitch).max(0.0)).clamp(0.0, most);
+    let chosen_top = places.get(chosen).map_or(0.0, |place| place.1);
+    let offset = sheet.scrolled.unwrap_or((chosen_top - pitch).max(0.0)).clamp(0.0, most);
     scene.scrollers.push(Scroller {
         id: NodeId::of("sheet/list"),
         parent: None,
@@ -1732,7 +1753,8 @@ fn list_sheet(
     let group = choices(scene, "sheet/choices", list, None, named.map_or(sheet.tab.label(), |(name, _)| name));
     let mut order = 10_u32;
     for (at, row) in rows.iter().enumerate() {
-        let rect = Rect::new(0.0, tops[at], list.w, heights[at]);
+        let (left, top, wide, high) = places[at];
+        let rect = Rect::new(left, top, wide, high);
         if row.look == Look::Text {
             // Words only: nothing to press, and read out where they stand.
             let spoken = match &row.detail {
@@ -1795,6 +1817,24 @@ fn list_sheet(
         };
         node.access = Some(access.disabled(!row.works).at(at + 1, rows.len()));
         let style = TextStyle::new(size, color).bold();
+        let tile = across > 1 && row.look == Look::Radio;
+        if tile && let Some(url) = &row.picture {
+            // The picture, with what it is and when under it.
+            let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
+            let edge = size * 0.3;
+            let inside = Rect::new(rect.x + edge, rect.y + edge, rect.w - edge * 2.0, rect.h - size * 2.2 - edge);
+            scene.push(&format!("{}/picture", names[at]), inside, scroller, paint);
+            let line = Rect::new(rect.x + size * 0.5, rect.bottom() - size * 1.7, rect.w - size, size * 1.3);
+            let label = Rect::new(line.x, line.y, line.w * 0.6, line.h);
+            scene.push(&format!("{}/label", names[at]), label, scroller, Paint::Text { text: row.label.clone(), style });
+            if let Some(detail) = &row.detail {
+                let mut style = TextStyle::new(size * 0.8, color);
+                style.align = Align::Right;
+                let inside = Rect::new(line.x + line.w * 0.6, line.y, line.w * 0.4, line.h);
+                scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
+            }
+            continue;
+        }
         let before = if let Some(url) = &row.picture {
             let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
             let wide = (row_h - size * 0.4) * 16.0 / 9.0;
@@ -3170,16 +3210,40 @@ fn remove_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE, MOST_SERVERS)
 }
 
-/// One server on the list: its name, and a line under it.
+/// Something short that a server's card says of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tag {
+    InUse,
+    LastUsed,
+    Private,
+    Stale,
+}
+
+impl Tag {
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::InUse => "In use",
+            Self::LastUsed => "Last used",
+            Self::Private => "Private connection",
+            Self::Stale => "Not reached lately",
+        }
+    }
+}
+
+/// The mark of a server that was found on the network: Wi-Fi, on the catalogue's grid.
+const WIFI: &str = "outline:M12 21a2 2 0 1 0 0-4a2 2 0 1 0 0 4zM7.05 14.05l1.42 1.42a5 5 0 0 1 7.06 0l1.42-1.42a7 7 0 0 0-9.9 0zM3.51 10.51l1.42 1.42a10 10 0 0 1 14.14 0l1.42-1.42a12 12 0 0 0-16.98 0zM0 7l1.41 1.41a15 15 0 0 1 21.18 0L24 7a17 17 0 0 0-24 0z";
+
+/// One server on the list: how it looks, a line under its name, and what else is to be known of it.
 pub struct Card {
-    pub name: String,
+    pub face: face::Face,
     pub line: String,
-    /// Not reached for long.
-    pub stale: bool,
+    pub tags: Vec<Tag>,
+    /// It was heard on the network, and not used before.
+    pub found: bool,
+    /// It is being asked whether it is there, and which dot of the ring is lit then.
+    pub asked: Option<usize>,
     /// It didn't answer when it was asked just now.
     pub lost: bool,
-    /// Where its logo is among the pictures, when this device has it.
-    pub logo: Option<String>,
 }
 
 /// What the list of servers shows.
@@ -3196,6 +3260,8 @@ pub struct Servers<'a> {
     /// What was just taken off the list, said with a button to put it back.
     pub undo: Option<&'a str>,
     pub search: Search,
+    /// The server chosen last, by its place among those used before: a remote starts there.
+    pub chosen: Option<usize>,
 }
 
 /// How looking for servers on the network goes.
@@ -3204,7 +3270,12 @@ pub enum Search {
     Looking,
     /// Long enough for every server to have answered. The list says so when there is none.
     Looked,
+    /// The system doesn't let the app look, as the person hasn't allowed it.
+    Denied,
 }
+
+/// What to do when the system doesn't let the app look for servers.
+const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 
 /// What to do when no server is found.
 const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
@@ -3231,7 +3302,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         Rect::new(x, below, width, (viewport.size.1 - viewport.insets.bottom - below - size - room).max(size * 8.0));
     let scroller = Some(scene.scrollers.len());
     // Where things go is worked out before the scroller is made, as its content is as tall as all of them.
-    let (card_h, button_h, gap) = (size * 4.4, size * 2.8, size * 0.6);
+    let (card_h, tags_h, button_h, gap) = (size * 4.4, size * 1.8, size * 2.8, size * 0.6);
     enum Item<'a> {
         Heading(&'static str),
         /// Words under a heading, with what they are to a screen reader and how tall they are.
@@ -3261,6 +3332,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         };
         match page.search {
             Search::Looking => note("Looking for servers…", Role::Status),
+            Search::Denied => note(NOT_ALLOWED, Role::Status),
             Search::Looked => {
                 note(if page.saved.is_empty() { "No servers found" } else { "No other servers found" }, Role::Status);
                 note(TO_TRY, Role::Text);
@@ -3297,7 +3369,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let height_of = |item: &Item<'_>| match item {
         Item::Heading(_) => heading_h + gap * 0.5,
         Item::Note(_, _, height) => height + gap,
-        Item::Card(..) => card_h + gap,
+        Item::Card(_, card) => card_h + if card.tags.is_empty() { gap } else { gap + tags_h },
         Item::Remove(..) | Item::Button(..) => button_h + gap,
     };
     let content: f32 = items.iter().map(height_of).sum();
@@ -3332,7 +3404,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
             }
             Item::Card(key, card) => {
                 order += 1;
-                let rect = Rect::new(0.0, y, width, card_h);
+                let rect = Rect::new(0.0, y, width, step - gap);
                 let paint =
                     Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
                 let node = scene.push(key, rect, scroller, paint);
@@ -3344,46 +3416,62 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     (true, false) => format!("Not answering. {}", card.line),
                     (false, _) => card.line.clone(),
                 };
-                let spoken =
-                    if line_words.is_empty() { card.name.clone() } else { format!("{}, {}", card.name, line_words) };
+                let mut spoken = card.face.name.clone();
+                let more = card.tags.iter().map(|tag| tag.words());
+                for words in std::iter::once(line_words.as_str()).filter(|words| !words.is_empty()).chain(more) {
+                    spoken.push_str(", ");
+                    spoken.push_str(words);
+                }
                 node.access = Some(Access::new(Role::Button, spoken));
                 let side = size * 2.8;
-                let mark = Rect::new(rect.x + size, rect.y + (rect.h - side) / 2.0, side, side);
-                match &card.logo {
-                    Some(url) => {
-                        let paint = Paint::Image {
-                            url: url.clone(),
-                            fill: false,
-                            radius: side * 0.2,
-                            placeholder: theme.border,
-                        };
-                        scene.push(&format!("{key}/mark"), mark, scroller, paint);
-                    }
-                    None => {
-                        let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.2, border: None };
-                        scene.push(&format!("{key}/mark"), mark, scroller, paint);
-                        let initial =
-                            card.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
-                        let letter = Rect::new(mark.x, mark.y + side * 0.2, side, side * 0.6);
-                        let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
-                        let paint = Paint::Text { text: initial.unwrap_or_default(), style };
-                        scene.push(&format!("{key}/initial"), letter, scroller, paint);
-                    }
-                }
+                let mark = Rect::new(rect.x + size, rect.y + (card_h - side) / 2.0, side, side);
+                card.face.badge(&mut scene, theme, &format!("{key}/mark"), mark, scroller);
                 let at = mark.right() + size * 0.8;
-                let name = Rect::new(at, rect.y + size * 0.6, rect.right() - at - size, size * 1.4);
-                let style = TextStyle::new(size, theme.text).bold();
-                scene.push(&format!("{key}/name"), name, scroller, Paint::Text { text: card.name.clone(), style });
-                let line = Rect::new(name.x, name.bottom() + size * 0.1, name.w, size * 1.2);
-                let colour = if card.stale || card.lost { theme.danger } else { theme.text_secondary };
+                let ring = size * 1.4;
+                let room = rect.right() - at - size - if card.asked.is_some() { ring + size * 0.5 } else { 0.0 };
+                let name = Rect::new(at, rect.y + size * 0.6, room, size * 1.4);
+                let look = (size, theme.text, false);
+                card.face.draw_name(&mut scene, text, &format!("{key}/name"), name, scroller, look);
+                if let Some(lit) = card.asked {
+                    let place = Rect::new(rect.right() - size - ring, rect.y + (card_h - ring) / 2.0, ring, ring);
+                    reaching::ring(&mut scene, &format!("{key}/ring"), place, scroller, theme.text, lit);
+                }
+                let mut line = Rect::new(name.x, name.bottom() + size * 0.1, name.w, size * 1.2);
+                if card.found {
+                    let icon = Rect::new(line.x, line.y + size * 0.05, size, size);
+                    let paint = Paint::Icon { name: WIFI.into(), color: theme.text_secondary };
+                    scene.push(&format!("{key}/wifi"), icon, scroller, paint);
+                    (line.x, line.w) = (line.x + size * 1.4, line.w - size * 1.4);
+                }
+                let colour = if card.lost { theme.danger } else { theme.text_secondary };
                 let style = TextStyle::new(size * 0.8, colour);
                 scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
+                let (mut x, tag_y) = (at, rect.y + card_h - size * 0.5);
+                for (number, tag) in card.tags.iter().enumerate() {
+                    let (fill, ink) = match tag {
+                        Tag::InUse | Tag::LastUsed => (theme.accent, theme.on_accent),
+                        Tag::Private => (theme.border, theme.text),
+                        Tag::Stale => (theme.border, theme.danger),
+                    };
+                    let style = TextStyle::new(size * 0.75, ink).bold().centered();
+                    let wide = text.measure(tag.words(), &style, width).width + size * 1.2;
+                    if x + wide > rect.right() - size * 0.5 {
+                        break;
+                    }
+                    let pill = Rect::new(x, tag_y, wide, size * 1.4);
+                    let paint = Paint::Box { fill: Fill::Solid(fill), radius: pill.h / 2.0, border: None };
+                    scene.push(&format!("{key}/tag/{number}"), pill, scroller, paint);
+                    let inside = Rect::new(pill.x, pill.y + size * 0.2, pill.w, size);
+                    let paint = Paint::Text { text: tag.words().to_owned(), style };
+                    scene.push(&format!("{key}/tag/{number}/words"), inside, scroller, paint);
+                    x += wide + size * 0.4;
+                }
             }
             Item::Remove(key, card) => {
                 order += 1;
                 let rect = Rect::new(0.0, y, width, button_h);
                 let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
-                let words = format!("Remove {}", card.name);
+                let words = format!("Remove {}", card.face.name);
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
                 node.action = Some(Action::App(key));
@@ -3408,7 +3496,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         }
         y += step;
     }
-    scene.default_focus = scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id);
+    let chosen = page.chosen.filter(|at| *at < page.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
+    scene.default_focus =
+        chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
     if let Some(words) = page.undo {
         let bar = Rect::new(x, viewport.size.1 - viewport.insets.bottom - size * 4.0, width, size * 3.4);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };

@@ -9,9 +9,15 @@ use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use serde_json::{Map, Value};
 use ureq::http::Request;
+use witty_client_api::types::{
+    GetModuleSettingsQuery, ModuleSettingsChange, ModuleSettingsScope, SaveModuleSettingsQuery,
+};
 use witty_webview::{Problem, Reply, is_binary_type};
 
 use super::{Api, Failed, encode};
+
+/// A view's settings are the person's own.
+const PERSON: ModuleSettingsScope = ModuleSettingsScope::Person;
 
 /// The views of every module that is on, as `GET /api/v2/views` lists them (the contract's `listViews`).
 #[derive(Debug, Clone, Default, serde::Deserialize)]
@@ -184,22 +190,6 @@ impl Api {
         })
     }
 
-    /// Sends a picture the person chose as a logo and answers its reference, which a view keeps. (The contract has no
-    /// upload route yet: this is the hand-written `POST /api/v2/logos`, answering `{ref}`, until core sends one.)
-    pub fn upload_logo(&self, kind: &str, data: Vec<u8>) -> Result<Option<String>, Problem> {
-        let request = Request::builder().method("POST").uri("/api/v2/logos").header("Content-Type", kind);
-        let bytes = match self.exchange_raw(request, Bytes::from(data)) {
-            Ok(bytes) => bytes,
-            // A server with no logos yet: nothing was chosen, as the contract has it until there are.
-            Err(failed) if failed.status == 404 => return Ok(None),
-            Err(failed) => return Err(problem(failed)),
-        };
-        serde_json::from_slice::<Value>(&bytes)
-            .ok()
-            .and_then(|answer| answer.get("ref").and_then(Value::as_str).map(|reference| Some(reference.to_owned())))
-            .ok_or_else(unreadable)
-    }
-
     /// One call of the view bridge that the server answers, made for the person looking, on the contract's own routes:
     /// the module's route for `call`, a signed address for `socket`, `media` and `image`, the person's storage and
     /// settings.
@@ -333,19 +323,15 @@ impl Api {
                 let keys = json_of(&bytes)?.get("keys").cloned().unwrap_or_else(|| serde_json::json!([]));
                 Ok(Reply::Json(serde_json::json!({"keys": keys})))
             }
-            "settings.get" | "settings.save" => {
-                let address = route("/settings?scope=person");
-                let (request, body) = if method == "settings.get" {
-                    (Request::get(address), Bytes::new())
-                } else {
-                    let values = params.get("values").cloned().unwrap_or_else(|| serde_json::json!({}));
-                    let request =
-                        Request::builder().method("PUT").uri(address).header("Content-Type", "application/json");
-                    (request, Bytes::from(serde_json::json!({"values": values}).to_string()))
-                };
-                let bytes = self.exchange_raw(request, body).map_err(problem)?;
-                let values = json_of(&bytes)?.get("values").cloned().unwrap_or_else(|| serde_json::json!({}));
+            "settings.get" => {
+                let values = self.view_settings(module)?;
                 Ok(Reply::Json(serde_json::json!({"values": values})))
+            }
+            "settings.save" => {
+                let values = params.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
+                let (query, body) = (SaveModuleSettingsQuery { scope: PERSON }, ModuleSettingsChange { values });
+                let kept = self.attempt(async |client| client.save_module_settings(module, &query, &body).await);
+                Ok(Reply::Json(serde_json::json!({"values": kept.map_err(problem)?.values})))
             }
             _ => Err(Problem::new(404, "WM5002", "No such call.")),
         }
@@ -353,18 +339,9 @@ impl Api {
 
     /// The person's own settings of a module, as `on('settings')` gives them to its views.
     pub fn view_settings(&self, module: &str) -> Result<Map<String, Value>, Problem> {
-        let address = module_route(module, "/settings?scope=person");
-        let bytes = self.exchange_raw(Request::get(address), Bytes::new()).map_err(problem)?;
-        let answer: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
-        answer.get("values").and_then(Value::as_object).cloned().ok_or_else(unreadable)
-    }
-
-    /// Keeps some of the person's own settings of a module; the others stay as they are.
-    pub fn keep_view_settings(&self, module: &str, values: Map<String, Value>) -> Result<(), Problem> {
-        let address = module_route(module, "/settings?scope=person");
-        let request = Request::builder().method("PUT").uri(address).header("Content-Type", "application/json");
-        let body = Bytes::from(serde_json::json!({"values": values}).to_string());
-        self.exchange_raw(request, body).map(drop).map_err(problem)
+        let query = GetModuleSettingsQuery { scope: PERSON };
+        let answer = self.attempt(async |client| client.get_module_settings(module, &query).await);
+        Ok(answer.map_err(problem)?.values)
     }
 
     /// A signed address for the view's frame, made whole: a socket's as `ws:` or `wss:`.

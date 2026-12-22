@@ -33,6 +33,13 @@ pub struct Picture {
     pub three_d: ThreeD,
     /// How much later the subtitles show than the track says, in milliseconds. Less than nothing is earlier.
     pub delay: i32,
+    /// How long the controls stay once nobody uses them, in seconds. 0: until they are put away.
+    pub hide_after: u16,
+    /// The seek bar shows, and the scenes' marks on it.
+    pub seek_bar: bool,
+    pub marks: bool,
+    /// The on-screen remote is a strip above the seek bar, and doesn't float.
+    pub strip: bool,
 }
 
 impl Default for Picture {
@@ -45,7 +52,18 @@ impl Default for Picture {
             quality: Quality::Auto,
             three_d: ThreeD::Stored,
             delay: 0,
+            hide_after: 4,
+            seek_bar: true,
+            marks: true,
+            strip: false,
         }
+    }
+}
+
+impl Picture {
+    /// How long the controls stay. A year is as good as for ever.
+    pub const fn stay(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(if self.hide_after == 0 { 365 * 86_400 } else { self.hide_after as u64 })
     }
 }
 
@@ -60,6 +78,10 @@ pub struct Own {
     pub quality: Option<Quality>,
     pub three_d: Option<ThreeD>,
     pub delay: Option<i32>,
+    pub hide_after: Option<u16>,
+    pub seek_bar: Option<bool>,
+    pub marks: Option<bool>,
+    pub strip: Option<bool>,
 }
 
 impl Own {
@@ -76,6 +98,10 @@ impl Own {
             quality: self.quality.unwrap_or(base.quality),
             three_d: self.three_d.unwrap_or(base.three_d),
             delay: self.delay.unwrap_or(base.delay),
+            hide_after: self.hide_after.unwrap_or(base.hide_after),
+            seek_bar: self.seek_bar.unwrap_or(base.seek_bar),
+            marks: self.marks.unwrap_or(base.marks),
+            strip: self.strip.unwrap_or(base.strip),
         }
     }
 }
@@ -100,6 +126,10 @@ pub enum Change {
     Quality(Quality),
     ThreeD(ThreeD),
     Delay(i32),
+    HideAfter(u16),
+    SeekBar(bool),
+    Marks(bool),
+    Strip(bool),
 }
 
 /// How the server is asked to send titles to this device.
@@ -134,20 +164,23 @@ pub struct Pad {
     pub size: u16,
     /// 0 is solid, 2 the most see-through.
     pub clear: u8,
+    /// Drawn as a strip: what [`Picture::strip`] says of the title that plays.
+    #[serde(skip)]
+    pub strip: bool,
     /// Its middle, as parts of the window. `None` is its own place at the right.
     pub at: Option<(f32, f32)>,
 }
 
 impl Default for Pad {
     fn default() -> Self {
-        Self { size: 100, clear: 0, at: None }
+        Self { size: 100, clear: 0, strip: false, at: None }
     }
 }
 
 /// The sizes of the remote.
 pub const PAD_SIZES: [u16; 5] = [60, 80, 100, 130, 160];
 /// How long the controls stay, in seconds. 0: until they are put away.
-pub const HIDES: [u16; 6] = [2, 4, 6, 10, 20, 0];
+pub const HIDES: [u16; 7] = [2, 4, 5, 6, 10, 20, 0];
 /// The most subtitles are moved by, in milliseconds.
 pub const MOST_DELAY: i32 = 60_000;
 
@@ -164,16 +197,13 @@ pub struct Kept {
     pub auto_drop: bool,
     /// Back from a film keeps it playing in the corner, where it stops by default.
     pub corner_on_back: bool,
-    /// How long the controls stay once nobody uses them, in seconds. 0: until they are put away.
-    pub hide_after: u16,
-    /// The seek bar shows, and the scenes' marks on it.
-    pub seek_bar: bool,
-    pub marks: bool,
     /// How titles are sent to this device, and whether it times its connection before it asks.
     pub streaming: Streaming,
     pub measure: bool,
     /// A film's sound goes on when the app is out of sight.
     pub background: bool,
+    /// On a computer: a film pauses when its window can't be seen.
+    pub pause_hidden: bool,
     /// A film goes on in a small window of the system's when the app is left.
     pub small_on_leave: bool,
     /// A phone is turned on its side for a film.
@@ -192,12 +222,10 @@ impl Default for Kept {
             filters: Filters::default(),
             auto_drop: true,
             corner_on_back: false,
-            hide_after: 4,
-            seek_bar: true,
-            marks: true,
             streaming: Streaming::Server,
             measure: false,
             background: false,
+            pause_hidden: false,
             small_on_leave: true,
             turn: true,
             pad: Pad::default(),
@@ -214,11 +242,6 @@ impl Kept {
     }
 
     /// Whether the title has choices of its own.
-    /// How long the controls stay. A year is as good as for ever.
-    pub const fn stay(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(if self.hide_after == 0 { 365 * 86_400 } else { self.hide_after as u64 })
-    }
-
     pub fn has_own(&self, item: &str) -> bool {
         self.titles.iter().any(|(title, own)| title == item && !own.is_empty())
     }
@@ -242,6 +265,12 @@ impl Kept {
                     Change::Quality(_) => own.quality = Some(mine.quality).filter(|quality| *quality != device.quality),
                     Change::ThreeD(_) => own.three_d = Some(mine.three_d).filter(|mode| *mode != device.three_d),
                     Change::Delay(_) => own.delay = Some(mine.delay).filter(|delay| *delay != device.delay),
+                    Change::HideAfter(_) => {
+                        own.hide_after = Some(mine.hide_after).filter(|after| *after != device.hide_after);
+                    }
+                    Change::SeekBar(_) => own.seek_bar = Some(mine.seek_bar).filter(|on| *on != device.seek_bar),
+                    Change::Marks(_) => own.marks = Some(mine.marks).filter(|on| *on != device.marks),
+                    Change::Strip(_) => own.strip = Some(mine.strip).filter(|on| *on != device.strip),
                 }
                 if !own.is_empty() {
                     self.titles.push((item.to_owned(), own));
@@ -263,6 +292,10 @@ impl Kept {
             Change::Quality(quality) => picture.quality = quality,
             Change::ThreeD(mode) => picture.three_d = mode,
             Change::Delay(delay) => picture.delay = delay.clamp(-MOST_DELAY, MOST_DELAY),
+            Change::HideAfter(seconds) => picture.hide_after = seconds,
+            Change::SeekBar(on) => picture.seek_bar = on,
+            Change::Marks(on) => picture.marks = on,
+            Change::Strip(on) => picture.strip = on,
         }
     }
 
@@ -274,13 +307,14 @@ impl Kept {
     /// Whatever the file said, held to what the controls can do.
     fn sane(mut self) -> Self {
         self.device.zoom = held(self.device.zoom);
+        if !HIDES.contains(&self.device.hide_after) {
+            self.device.hide_after = 4;
+        }
         for (_, own) in &mut self.titles {
             own.zoom = own.zoom.map(held);
+            own.hide_after = own.hide_after.filter(|seconds| HIDES.contains(seconds));
         }
         self.filters.from = self.filters.from.clamp(1, 3);
-        if !HIDES.contains(&self.hide_after) {
-            self.hide_after = 4;
-        }
         self.pad.size = PAD_SIZES.iter().copied().min_by_key(|size| size.abs_diff(self.pad.size)).unwrap_or(100);
         self.pad.clear = self.pad.clear.min(2);
         self.pad.at = self.pad.at.filter(|(x, y)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y));

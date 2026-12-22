@@ -50,12 +50,12 @@ const NO_GPU: &str = "This device has no graphics card the visualizer can draw w
 /// The person's visualizer settings, from the module's settings for this account. If they can't be had, the core's
 /// defaults: being on the music screen is asking for the visualizer, so it is on.
 fn settings(api: &Api) -> Settings {
-    let mut settings = match api.view_settings(MODULE) {
+    let mut settings = match api.own_settings(MODULE) {
         Ok(values) => Loose::deserialize(serde_json::Value::Object(values))
             .map(|values| Settings::from_loose(&values))
             .unwrap_or_default(),
         Err(why) => {
-            log::info!("The visualizer's settings can't be read: {}", why.title);
+            log::info!("The visualizer's settings can't be read: {why}");
             Settings::default()
         }
     };
@@ -92,12 +92,12 @@ pub fn keep(api: &Api, before: &Settings, after: &Settings) -> Result<(), String
         _ => serde_json::Map::new(),
     };
     let before = rows(before);
-    let mut changed = rows(after);
-    changed.retain(|key, value| before.get(key) != Some(value));
-    if changed.is_empty() {
-        return Ok(());
+    for (key, value) in &rows(after) {
+        if before.get(key) != Some(value) {
+            api.keep_setting(MODULE, "profile", key, value)?;
+        }
     }
-    api.keep_view_settings(MODULE, changed).map_err(|why| why.title)
+    Ok(())
 }
 
 /// What a wake found.

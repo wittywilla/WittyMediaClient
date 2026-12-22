@@ -53,10 +53,12 @@ impl Mine {
     /// The same as the limits an account has, for whatever goes by those.
     pub fn as_limits(&self) -> Limits {
         let off = FEATURES.iter().filter(|(name, _)| !self.may(name)).map(|(_, feature)| feature.clone()).collect();
+        // `liveTv` says either kind of channel is allowed. Which one, where the server says; where it doesn't, both.
         let tv = self.may("liveTv");
+        let kind = |name: &str| tv && self.features.get(name).is_none_or(|on| on.as_bool() == Some(true));
         Limits {
             off: Some(off),
-            channels: Some(ChannelLimit { library: tv, tuner: tv }),
+            channels: Some(ChannelLimit { library: kind("libraryChannels"), tuner: kind("tunerChannels") }),
             kept_on_device: Some(self.pin_to_leave()),
             ..Limits::default()
         }
@@ -82,6 +84,27 @@ mod tests {
         assert!(off.contains(&LimitFeature::Sharing) && off.contains(&LimitFeature::Away));
         assert_eq!(limits.channels, Some(ChannelLimit { library: false, tuner: false }));
         assert_eq!(limits.kept_on_device, Some(true));
+    }
+
+    #[test]
+    fn each_kind_of_channel_is_allowed_by_its_own_word_and_neither_without_live_tv() {
+        let channels = |features: &str| {
+            let answer = format!(r#"{{"features":{features}}}"#);
+            Mine::read(answer.as_bytes()).unwrap().as_limits().channels.unwrap()
+        };
+        let both = ChannelLimit { library: true, tuner: true };
+        assert_eq!(channels(r#"{"liveTv":true}"#), both, "a server that says no more allows both");
+        assert_eq!(
+            channels(r#"{"liveTv":true,"libraryChannels":true,"tunerChannels":false}"#),
+            ChannelLimit { library: true, tuner: false }
+        );
+        assert_eq!(
+            channels(r#"{"liveTv":true,"tunerChannels":"yes"}"#),
+            ChannelLimit { library: true, tuner: false }
+        );
+        for none in [r#"{}"#, r#"{"tunerChannels":true}"#, r#"{"liveTv":false,"libraryChannels":true}"#] {
+            assert_eq!(channels(none), ChannelLimit { library: false, tuner: false }, "{none}");
+        }
     }
 
     #[test]

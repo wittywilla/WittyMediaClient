@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
+    AccountInput, ExtraTime, ExtraTimeRequest, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
     ScreenTime, SearchItemsQuery,
 };
 
@@ -78,6 +78,9 @@ impl Api {
                     said(UNREAD)
                 })
             }
+            Ask::ClearHistory(None) => {
+                self.attempt_within(LIMIT, async |client| client.clear_watch_history().await).map(|()| Told::Done)
+            }
             Ask::ClearHistory(whose) => {
                 self.within(LIMIT, "DELETE", &history::Want::path(whose.as_deref()), None).map(|_| Told::Done)
             }
@@ -103,6 +106,7 @@ impl Api {
 
     /// What this account may do. An answer that can't be read is none, so nothing is allowed by it.
     pub(super) fn mine(&self) -> Result<Mine, Failed> {
+        // Read as it was sent: the pinned `MyFeatures` has no `tunerChannels` or `libraryChannels` yet.
         let answer = self.within(LIMIT, "GET", "/api/v2/me/limits", None)?;
         Mine::read(&answer).ok_or_else(|| said(UNREAD))
     }
@@ -118,10 +122,10 @@ impl Api {
         let (name, password, code) = match parent {
             Parent::Account { name, password, code } => (name, password, code),
             Parent::Pin(pin) => {
-                let answer = self.within(LIMIT, "POST", "/api/v2/me/screen-time/extra", Some(&extra(minutes, pin)))?;
-                return serde_json::from_slice(&answer)
-                    .map(|time| Told::ScreenTime(Box::new(time)))
-                    .map_err(|_| said(UNREAD));
+                let body = extra(minutes, pin);
+                return self
+                    .attempt_within(LIMIT, async |client| client.ask_for_extra_time(&body).await)
+                    .map(|time| Told::ScreenTime(Box::new(time)));
             }
         };
         let mut beside = self.beside();
@@ -202,8 +206,9 @@ impl Api {
 const UNREAD: &str = "The server's answer can't be read. The server or this app may need an update.";
 
 /// What a parent's yes with the PIN is sent as.
-fn extra(minutes: i32, pin: &witty_client_api::Secret) -> serde_json::Value {
-    serde_json::json!({ "minutes": minutes.clamp(1, 240), "parentsPin": pin.expose() })
+fn extra(minutes: i32, pin: &witty_client_api::Secret) -> ExtraTimeRequest {
+    let parents_pin = Some(pin.clone());
+    ExtraTimeRequest { minutes: minutes.clamp(1, 240), parents_pin, name: None, password: None, code: None }
 }
 
 /// Something that went wrong, in words of the app's own.
@@ -234,7 +239,7 @@ mod tests {
 
     #[test]
     fn the_parents_pin_goes_under_its_own_name_with_minutes_the_server_takes() {
-        let sent = |minutes| super::extra(minutes, &Secret::new("2468"));
+        let sent = |minutes| serde_json::to_value(super::extra(minutes, &Secret::new("2468"))).unwrap();
         assert_eq!(sent(30), serde_json::json!({"minutes": 30, "parentsPin": "2468"}));
         assert_eq!(sent(900)["minutes"], 240);
         assert_eq!(sent(0)["minutes"], 1);

@@ -39,6 +39,8 @@
     <application
         android:hasCode="true"
         android:label="WittyMediaClient"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security"
         android:allowBackup="false"
@@ -82,5 +84,11 @@
             android:authorities="com.wittywilla.wittymediaclient.next.shelf"
             android:exported="true"
             android:grantUriPermissions="false" />
+        <!-- One file handed to another app, which may read it because it was given its address. -->
+        <provider
+            android:name="com.wittywilla.wittymediaclient.next.Shared"
+            android:authorities="com.wittywilla.wittymediaclient.next.shared"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

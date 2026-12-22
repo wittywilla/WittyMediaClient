@@ -40,6 +40,8 @@ pub struct Prefs {
     pub play_on_bar: Option<bool>,
     /// Games are played on the app's own screen, not in the module's view. `None`: the view, where there is one.
     pub own_games: Option<bool>,
+    /// A controller's confirm and back the other way round.
+    pub swapped: Option<bool>,
     /// The letters the app is set in. `None`: the theme's.
     pub letters: Option<Letters>,
     /// The language of the app's own words, as a tag. `None`: the system's.
@@ -97,6 +99,7 @@ impl Prefs {
             steered: get("othersPlayHere").and_then(Value::as_bool),
             play_on_bar: get("playOnWithControls").and_then(Value::as_bool),
             own_games: get("ownGames").and_then(Value::as_bool),
+            swapped: get("swapConfirm").and_then(Value::as_bool),
             letters: get("letters")
                 .and_then(Value::as_str)
                 .and_then(|key| Letters::ALL.into_iter().find(|set| set.key() == key)),
@@ -120,6 +123,7 @@ impl Prefs {
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
             ("playOnWithControls", self.play_on_bar.map_or(Value::Null, Value::from)),
             ("ownGames", self.own_games.map_or(Value::Null, Value::from)),
+            ("swapConfirm", self.swapped.map_or(Value::Null, Value::from)),
             ("letters", self.letters.map_or(Value::Null, |set| Value::from(set.key()))),
             ("language", self.language.clone().map_or(Value::Null, Value::from)),
         ];

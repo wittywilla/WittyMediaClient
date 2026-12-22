@@ -124,6 +124,10 @@ pub enum Do {
     /// Shows only what the connecting steps wrote, or everything.
     Connecting(bool),
     CheckAgain,
+    /// Whether the check's page shows everything the report says.
+    Details(bool),
+    /// Goes to the list of servers, from a check that says this one can't be reached.
+    ChooseServer,
     Copy(What),
     /// Shares it where the system does, and saves it in the app's own folder where it doesn't.
     Share(What),

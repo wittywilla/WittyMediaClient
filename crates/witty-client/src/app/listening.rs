@@ -349,7 +349,7 @@ fn answered<T>(result: Result<T, String>) -> Reply<T> {
 }
 
 /// Writes the moving picture where the engine can open it. The file goes when it is no longer wanted.
-fn on_disk(bytes: &[u8]) -> Result<tempfile::TempPath, String> {
+pub(super) fn on_disk(bytes: &[u8]) -> Result<tempfile::TempPath, String> {
     let mut file = tempfile::Builder::new()
         .prefix("witty-clip")
         .suffix(".mp4")
@@ -602,6 +602,11 @@ impl Client {
             let words = api.lyrics(&item, fetch, again);
             Done::Listening(Box::new(Arrived::Lyrics(item, words)))
         });
+    }
+
+    /// Whether the words are being sung along to.
+    pub(super) fn karaoke_on(&self) -> bool {
+        self.listening.on && self.listening.face == Face::Karaoke
     }
 
     /// Asks how a song's separate parts are doing, while karaoke is on. `poll` asks again.

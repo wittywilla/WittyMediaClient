@@ -21,7 +21,6 @@ use witty_webview::{
 };
 
 use crate::api::{Api, Operation, ViewInfo};
-use crate::picker;
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
@@ -170,6 +169,8 @@ pub enum Outcome {
         dialog: bool,
     },
     /// It couldn't be opened, in words.
+    /// A film of the server's own page started, or stopped.
+    Media(bool),
     Failed {
         key: String,
         words: String,
@@ -192,6 +193,11 @@ pub enum Outcome {
     Notify {
         text: String,
         tone: String,
+    },
+    /// Focus reached an edge of the view, and goes on into the app.
+    Edge {
+        key: String,
+        way: String,
     },
     /// Its page said it wants to be this tall, which only matters inside a page.
     Resize {
@@ -226,18 +232,12 @@ enum News {
     Gone(String),
 }
 
-/// What a view that asked for a picture is told: its name, the call's number and the answer.
-type Chosen = (String, u64, Result<Reply, Problem>);
-
 /// The views of the app.
 pub struct Views {
     host: Box<dyn Host>,
     live: HashMap<String, Live>,
     arrived: Receiver<Fetched>,
     tell: Sender<Fetched>,
-    /// Answers to views that waited for the person to choose a picture.
-    chosen: Receiver<Chosen>,
-    choose: Sender<Chosen>,
     news: Receiver<News>,
     tell_news: Sender<News>,
     waker: Waker,
@@ -268,7 +268,6 @@ impl Backend for Server {
 impl Views {
     pub fn new(waker: &Waker) -> Self {
         let (tell, arrived) = channel();
-        let (choose, chosen) = channel();
         let (tell_news, news) = channel();
         let wake = waker.clone();
         Self {
@@ -276,8 +275,6 @@ impl Views {
             live: HashMap::new(),
             arrived,
             tell,
-            chosen,
-            choose,
             news,
             tell_news,
             waker: waker.clone(),
@@ -425,6 +422,11 @@ impl Views {
         self.host.focus(key, into);
     }
 
+    /// An arrow or OK for the view that has focus.
+    pub fn nav(&mut self, key: &str, way: &str) {
+        self.host.nav(key, way);
+    }
+
     /// Where a view goes, in points from the window's top left corner; none hides it.
     pub fn place(&mut self, key: &str, at: Option<Bounds>) {
         self.host.place(key, at);
@@ -468,11 +470,6 @@ impl Views {
                 continue;
             }
             self.opened(fetched, &mut outcomes);
-        }
-        while let Ok((key, id, answer)) = self.chosen.try_recv() {
-            if self.live.contains_key(&key) {
-                self.host.answer(&key, id, answer);
-            }
         }
         while let Ok(news) = self.news.try_recv() {
             match news {
@@ -558,11 +555,16 @@ impl Views {
                 }
             }
             Event::Control(_) => {}
+            Event::Media(on) => {
+                if key == PAGE {
+                    outcomes.push(Outcome::Media(on));
+                }
+            }
+            Event::Edge(way) => outcomes.push(Outcome::Edge { key, way }),
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
-                if let Some(answer) = self.wanted(&key, id, wants, context) {
-                    self.host.answer(&key, id, answer);
-                }
+                let answer = wanted(wants, context);
+                self.host.answer(&key, id, answer);
             }
         }
     }
@@ -576,49 +578,24 @@ impl Views {
             Effect::Resize(height) => Outcome::Resize { key, height },
         });
     }
+}
 
-    /// What the app answers a view that asks it something. A file goes to the person's downloads, a logo is chosen
-    /// with the system's own picker ([`crate::picker`]), and a device for casting isn't offered yet: nothing chosen.
-    /// `None`: the answer comes later, through [`Views::pump`].
-    fn wanted(&mut self, key: &str, id: u64, wants: Wants, context: &Context) -> Option<Result<Reply, Problem>> {
-        match wants {
-            Wants::Cast { .. } => Some(Ok(Reply::Json(serde_json::json!({"cancelled": true})))),
-            Wants::PickImage { .. } => {
-                self.pick_image(key.to_owned(), id, context.api.clone());
-                None
+/// What the app answers a view that asks it something. A file goes to the person's downloads. A device for
+/// casting isn't offered: nothing chosen. A logo isn't either: the server has no route that keeps a view's own
+/// picture, so the view hears that nothing was chosen (the bridge's `null`).
+fn wanted(wants: Wants, context: &Context) -> Result<Reply, Problem> {
+    match wants {
+        Wants::Cast { .. } => Ok(Reply::Json(serde_json::json!({"cancelled": true}))),
+        Wants::PickImage { .. } => Ok(Reply::Json(Value::Null)),
+        Wants::Save { name, data, .. } => {
+            let saved = save_folder(context.folder.as_deref())
+                .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
+                .and_then(|folder| save_file(&folder, &name, &data));
+            if let Err(error) = &saved {
+                log::warn!("A file a view made couldn't be saved: {error}");
             }
-            Wants::Save { name, data, .. } => {
-                let saved = save_folder(context.folder.as_deref())
-                    .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
-                    .and_then(|folder| save_file(&folder, &name, &data));
-                if let Err(error) = &saved {
-                    log::warn!("A file a view made couldn't be saved: {error}");
-                }
-                Some(Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()}))))
-            }
+            Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()})))
         }
-    }
-
-    /// Has the person choose a picture, sends it to the server as a logo and answers the view with its reference, or
-    /// with nothing when nothing was chosen, as the contract allows. The upload is on a thread of its own.
-    fn pick_image(&mut self, key: String, id: u64, api: Api) {
-        let (tell, waker) = (self.choose.clone(), self.waker.clone());
-        picker::pick(Box::new(move |picked| {
-            let answer = move || {
-                let answer = match picked {
-                    Some((kind, data)) => api.upload_logo(kind, data).map(|reference| {
-                        Reply::Json(reference.map_or(Value::Null, |reference| serde_json::json!({"ref": reference})))
-                    }),
-                    None => Ok(Reply::Json(Value::Null)),
-                };
-                if tell.send((key, id, answer)).is_ok() {
-                    waker.wake();
-                }
-            };
-            if let Err(error) = std::thread::Builder::new().name("witty-view-logo".into()).spawn(answer) {
-                log::warn!("A chosen picture couldn't be sent: {error}");
-            }
-        }));
     }
 }
 
@@ -759,14 +736,11 @@ pub fn dialog(
 pub const OPEN_BROWSER: &str = "view/browser";
 
 /// Whether this system has a browser to hand a page to. A phone or desktop does; a television shows a code instead.
-pub const CAN_OPEN_BROWSER: bool = cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"));
+pub const CAN_OPEN_BROWSER: bool = !cfg!(target_os = "tvos");
 
 /// Opens an address in the system's browser.
 pub fn open_in_browser(url: &str) -> Result<(), String> {
-    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-    return open::that_detached(url).map_err(|error| format!("The browser couldn't be opened: {error}"));
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
-    Err(format!("This device has no browser to open {url} in."))
+    witty_shell::system::open_link(url).map_err(|error| format!("The browser couldn't be opened: {error}"))
 }
 
 /// The bar over a view, with Back and its name, and while it opens, a word in its place. A page of the server has
@@ -864,11 +838,20 @@ fn bar(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, within: Rec
 
 /// What a page of the server that can't be shown here says: where it is, as a code to scan with a phone, and where a
 /// browser is to be had, a button that opens it there.
-pub fn handoff(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, url: &str, browser: bool) -> Scene {
+pub fn handoff(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    url: &str,
+    browser: bool,
+    said: Option<&str>,
+) -> Scene {
     let mut scene = screen(viewport, theme, text, "Open this on another device", false, browser);
     let size = if viewport.tv { 26.0_f32 } else { 18.0 };
     let top = viewport.insets.top + BAR + size;
-    let words = if viewport.tv {
+    let words = if let Some(said) = said {
+        said
+    } else if viewport.tv {
         "This can't be shown on this screen. Scan the code with your phone to open it there."
     } else {
         "This can't be shown here. Open it in your browser, or scan the code with your phone."

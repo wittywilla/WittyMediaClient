@@ -32,10 +32,10 @@ witty-webview-system = { path = "crates/witty-webview-system" }
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "757b9e3b4da5c2e74aa0521a0e726f5793bb5886" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "42fbb3e17a0c961648f9b12a74a5085d5fffd2f3" }
 # The server's own node for private connections from away, which is the device's too.
-wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9" }
-wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9" }
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "42fbb3e17a0c961648f9b12a74a5085d5fffd2f3" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "42fbb3e17a0c961648f9b12a74a5085d5fffd2f3" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
 

@@ -17,6 +17,8 @@ pub struct Prefs {
     pub tray: bool,
     /// Closing the window leaves the app in the tray, so that downloads and music go on.
     pub stay: bool,
+    /// The system's title bar rather than the app's own.
+    pub system_bar: bool,
 }
 
 impl Prefs {
@@ -45,6 +47,7 @@ impl Prefs {
             size: self.size.filter(|(w, h)| (100.0..=32_768.0).contains(w) && (100.0..=32_768.0).contains(h)),
             position: self.position,
             fullscreen: self.fullscreen,
+            own_frame: !self.system_bar && cfg!(any(windows, target_os = "macos", target_os = "linux")),
             ..Options::default()
         }
     }

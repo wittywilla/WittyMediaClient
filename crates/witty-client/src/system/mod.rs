@@ -18,6 +18,10 @@ mod apple;
 mod apple_now;
 #[cfg(target_os = "tvos")]
 mod apple_shelf;
+#[cfg(target_os = "tvos")]
+mod display;
+#[cfg(target_os = "ios")]
+mod pip;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod computer;
 #[cfg(target_os = "macos")]
@@ -30,6 +34,7 @@ mod tray;
 #[path = "tray_unix.rs"]
 mod tray;
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -51,6 +56,52 @@ pub struct Now {
     pub next: bool,
     /// It has a picture that moves.
     pub film: bool,
+}
+
+/// A film's frame rate and range, for a screen that can be set to them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Format {
+    pub rate: f32,
+    pub range: Range,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Range {
+    #[default]
+    Sdr,
+    Pq,
+    Hlg,
+}
+
+/// Whether this system has a call to set the screen to a film's frame rate and range.
+pub const fn matches_display() -> bool {
+    cfg!(any(target_os = "android", target_os = "tvos"))
+}
+
+/// Whether the last film's frame rate was taken by the screen, for "How this is playing".
+static SCREEN: AtomicU8 = AtomicU8::new(0);
+
+pub fn screen_was_set(taken: Option<bool>) {
+    SCREEN.store(taken.map_or(0, |taken| if taken { 1 } else { 2 }), Ordering::Relaxed);
+}
+
+/// What is said of the screen, plainly: whether it was set to the film, and when it can't be.
+pub fn screen_words() -> &'static str {
+    match SCREEN.load(Ordering::Relaxed) {
+        _ if !matches_display() => "Its frame rate can't be set to the film's on this device",
+        1 => "Set to the film's frame rate",
+        2 => "It can't be set to the film's frame rate, or the system's settings don't allow it",
+        _ => "Not set to the film's frame rate yet",
+    }
+}
+
+/// The frame rate films have that is nearest what was counted, when one is near.
+pub fn standard_rate(counted: f64) -> Option<f32> {
+    [24000.0 / 1001.0, 24.0, 25.0, 30000.0 / 1001.0, 30.0, 50.0, 60000.0 / 1001.0, 60.0]
+        .into_iter()
+        .min_by(|a: &f64, b: &f64| (a - counted).abs().total_cmp(&(b - counted).abs()))
+        .filter(|rate| (rate - counted).abs() < rate * 0.03)
+        .map(|rate| rate as f32)
 }
 
 /// What the system said.
@@ -76,6 +127,8 @@ pub enum Heard {
     Open(String),
     /// Picture in picture began, or ended.
     Small(bool),
+    /// A call or an alarm took the sound, or gave it back.
+    Interrupted(bool),
     /// The Guide key of a television's remote.
     Guide,
     /// Larger words, smaller, or 0 for the size the system has.
@@ -86,6 +139,8 @@ pub enum Heard {
     Go(&'static str),
     /// The list of servers to choose from.
     Servers,
+    /// What is on the clipboard goes into the field.
+    Paste,
 }
 
 /// What this system can do.
@@ -102,6 +157,8 @@ pub struct Has {
     pub hides: bool,
     /// Rows of titles on the system's home screen.
     pub shelf: bool,
+    /// A window whose title bar the app can draw itself.
+    pub frame: bool,
 }
 
 pub trait System {
@@ -116,11 +173,31 @@ pub trait System {
     /// Keeps the device awake, and its screen on when `screen`.
     fn awake(&mut self, _on: bool, _screen: bool) {}
 
+    /// Takes a phone's status and navigation bars away, or puts them back. A swipe shows them for a moment.
+    fn bars_hidden(&mut self, _on: bool) {}
+
     /// Holds a phone on its side, or lets it turn as it is held.
     fn sideways(&mut self, _on: bool) {}
 
     /// Whether a film may go on in a small window when the app is left, and the shape of its picture.
     fn small_when_left(&mut self, _shape: Option<(u32, u32)>) {}
+
+    /// Whether the film will be in a small window of the system's once the app is left, so it goes on.
+    fn goes_small(&self) -> bool {
+        false
+    }
+
+    /// Whether the system wants each picture of the film, for a small window of its own that the app feeds.
+    fn wants_pictures(&self) -> bool {
+        false
+    }
+
+    fn picture(&mut self, _picture: &witty_paint::Video<'_>) {}
+
+    /// Sets the screen to a film's frame rate and range, or back with nothing. `false` where it can't.
+    fn match_display(&mut self, _format: Option<Format>) -> bool {
+        false
+    }
 
     /// Shows an icon in the tray, or takes it away. Whether it is there now.
     fn tray(&mut self, _on: bool) -> bool {

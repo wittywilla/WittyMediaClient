@@ -5,13 +5,14 @@
 use std::io::Read;
 use std::time::Duration;
 
-use bytes::Bytes;
-use serde::Deserialize;
-use ureq::http::Request;
 use witty_client_api::Secret;
-use witty_client_api::types::{Account, Role, InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
+use witty_client_api::types::{
+    Account, DeviceInvite, IdentityChallenge, InviteCode, InviteProof, InviteQuestion, NewDeviceInvite, PairingAnswer,
+    PairingCode, PairingRequest, Role,
+};
 
 use super::{Api, Failed, LARGEST};
+use crate::connect::prove::{Keys, Nonce};
 use crate::connect::reach::{self, Seen, Trouble};
 use crate::connect::trust::{self, Offered, Proof};
 use crate::device;
@@ -19,25 +20,20 @@ use crate::device;
 /// How long a server has to say what it is before it counts as not answering.
 const PROBE: Duration = Duration::from_secs(6);
 
-/// The server's answer to a challenge, as `POST /api/v2/identity` gives it.
-#[derive(Deserialize)]
-struct Signed {
-    #[serde(rename = "serverId")]
-    server_id: String,
-    #[serde(rename = "publicKey")]
-    public_key: String,
-    #[serde(default)]
-    fingerprint: String,
-    signature: String,
-}
+/// The largest logo a server may send, in bytes.
+const LARGEST_LOGO: u64 = 256 * 1024;
 
 /// What came of typing a code a server gave.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Redeemed {
     /// This device is signed in.
     SignedIn,
-    /// Not a code that works: wrong, used, or older than ten minutes.
+    /// Not a code of this server: wrong, used, or older than ten minutes.
     Wrong,
+    /// The server made this code, and it was used or ended before this device could.
+    Used,
+    /// The server says it made this code and couldn't prove it. Nothing was given to it.
+    Lies,
     /// Too many wrong codes: wait.
     Slow,
     Said(String),
@@ -105,12 +101,10 @@ impl Api {
     /// to that server.
     pub fn challenge(&self, id: &str) -> Result<Offered, String> {
         let nonce = trust::nonce();
-        let body = serde_json::json!({ "nonce": nonce });
-        let bytes = self.send_open("POST", "/api/v2/identity", &body).map_err(|failed| failed.words)?;
-        let said: Signed = serde_json::from_slice(&bytes).map_err(|error| {
-            log::warn!("An identity answer that can't be read: {error}");
-            "The server's proof of who it is can't be read.".to_owned()
-        })?;
+        // A sign-in only means something to the server that gave it: the question carries none.
+        let held = Self { token: None::<Secret>, ..self.clone() };
+        let body = IdentityChallenge { nonce: nonce.clone() };
+        let said = held.call(async |client| client.prove_identity(&body).await)?;
         let proof = Proof {
             server_id: said.server_id,
             key: said.public_key.clone(),
@@ -121,12 +115,6 @@ impl Api {
             return Err("The server couldn't prove it holds the key it showed. Nothing was sent to it.".into());
         }
         Ok(Offered { fingerprint: said.fingerprint, key: said.public_key })
-    }
-
-    /// A call with a JSON body and no sign-in.
-    fn send_open(&self, method: &str, path: &str, body: &serde_json::Value) -> Result<Bytes, Failed> {
-        let request = Request::builder().method(method).uri(path).header("Content-Type", "application/json");
-        self.exchange_open(request, Bytes::from(body.to_string()))
     }
 
     /// Signs in with a code someone made for this device.
@@ -147,6 +135,62 @@ impl Api {
         }
     }
 
+    /// Whether this server made a code, which it has to prove. It isn't told the code, nor anything that proves that this
+    /// device knows it.
+    pub fn made(&self, keys: &Keys, id: &str) -> Result<(), Redeemed> {
+        self.asked_of(keys, id).map(drop)
+    }
+
+    /// The server's random bytes, once it proved that it made the code, and the ones it was asked with.
+    fn asked_of(&self, keys: &Keys, id: &str) -> Result<(Nonce, String), Redeemed> {
+        let nonce = Nonce::new().ok_or_else(|| Redeemed::Said("This device can't make a safe question.".into()))?;
+        let body = InviteQuestion { find: keys.find(), nonce: nonce.hex() };
+        // Nothing of a sign-in from before goes along.
+        let open = Self { token: None, ..self.clone() };
+        let answer = open.attempt(async |client| client.challenge_invite(&body).await);
+        let answer = answer.map_err(|failed| redeem_failed(&failed))?;
+        if answer.server_id != id || !keys.server_proves(&nonce, &answer.nonce, id, &answer.proof) {
+            log::warn!("{} said it made a code and couldn't prove it", self.server());
+            return Err(Redeemed::Lies);
+        }
+        Ok((nonce, answer.nonce))
+    }
+
+    /// Signs in by proving to the server that this device knows a code it made. The server proves it first, and the code
+    /// itself isn't sent.
+    pub fn prove(&mut self, code: &str, tv: bool) -> Redeemed {
+        // Who the server is was checked just before: without that nothing is proved to it.
+        let Some(id) = self.identity().map(|(id, _)| id.clone()).filter(|id| !id.is_empty()) else {
+            return Redeemed::Lies;
+        };
+        let Some(keys) = Keys::of(code) else { return Redeemed::Wrong };
+        let (nonce, server_nonce) = match self.asked_of(&keys, &id) {
+            Ok(asked) => asked,
+            Err(why) => return why,
+        };
+        let Some(proof) = keys.device_proof(&nonce, &server_nonce, &id) else { return Redeemed::Lies };
+        let body = InviteProof {
+            find: keys.find(),
+            nonce: nonce.hex(),
+            server_nonce,
+            proof,
+            device: device::name().to_owned(),
+            platform: device::platform(tv).to_owned(),
+        };
+        self.token = None;
+        match self.attempt(async |client| client.answer_invite(&body).await) {
+            Ok(signed_in) => {
+                self.keep(signed_in);
+                Redeemed::SignedIn
+            }
+            // It knew the code a moment ago.
+            Err(failed) => match redeem_failed(&failed) {
+                Redeemed::Wrong => Redeemed::Used,
+                other => other,
+            },
+        }
+    }
+
     /// The accounts another device can be signed in as from here: this person's own, and the kids' and guest accounts they
     /// look after. The server answers with only those, and with everyone to an administrator, who still can't let a
     /// device in as another adult.
@@ -161,9 +205,22 @@ impl Api {
     }
 
     /// Makes a code that signs another device in as this account, or as `whom` it looks after.
-    pub fn make_code(&self, whom: Option<String>) -> Result<String, Answered> {
+    pub fn make_code(&self, whom: Option<String>) -> Result<DeviceInvite, Answered> {
         let made = self.attempt(async |client| client.invite_device(&NewDeviceInvite { account_id: whom }).await);
-        made.map(|invite| invite.code).map_err(|failed| refused(&failed))
+        made.map_err(|failed| refused(&failed))
+    }
+
+    /// Which device a code made here signed in, once one did. `Err(true)` when the code is over with no device.
+    pub fn code_used(&self, invite: &str) -> Result<Option<String>, bool> {
+        let state = self.attempt(async |client| client.get_device_invite(invite).await);
+        state.map(|state| state.used_by).map_err(|failed| failed.status == 404)
+    }
+
+    /// Takes a code made here back, so that nobody can use it any more.
+    pub fn cancel_code(&self, invite: &str) {
+        if let Err(why) = self.call(async |client| client.cancel_device_invite(invite).await) {
+            log::info!("A code wasn't taken back, and ends by itself: {why}");
+        }
     }
 
     /// Which device is showing a code, before approving it.
@@ -207,20 +264,16 @@ impl Api {
                 answer
                     .body_mut()
                     .as_reader()
-                    .take(LARGEST)
+                    .take(LARGEST_LOGO + 1)
                     .read_to_end(&mut bytes)
                     .map_err(|error| error.to_string())?;
+                if bytes.len() as u64 > LARGEST_LOGO {
+                    return Err("The server's logo is larger than 256 KB.".to_owned());
+                }
                 Ok(Logo::New(bytes, tag))
             }
             other => Err(format!("The server's logo answered {other}.")),
         }
-    }
-
-    /// The code someone typed can only be used once, and a sign-in only means something to this server: this one
-    /// carries no token.
-    fn exchange_open(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
-        let held = Self { token: None::<Secret>, ..self.clone() };
-        held.exchange_raw(request, body)
     }
 }
 
