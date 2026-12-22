@@ -1,0 +1,2346 @@
+//! Music, books and podcasts in the app: which engine plays them, how one title goes into the next, the words, karaoke,
+//! the sleep timer and everything the full player's panels choose. What each of those decides is in `crate::music`;
+//! this puts it to the engine and the server. The screen itself is `crate::screens::music`.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use witty_client_api::types::RepeatMode;
+use witty_sound::{BANDS, Parts, Sound};
+use witty_visualizer::core::cycle::CYCLE_CHOICES;
+use witty_visualizer::core::settings::{Calm, Colour};
+
+use super::*;
+use crate::engine::State as Going;
+use crate::api::music::{Claimed, Known};
+use crate::music::karaoke::{self, Levels};
+use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
+use crate::music::sleep::{self, Sleep};
+use crate::music::sound::{self as tone, Level};
+use crate::music::voice;
+use crate::screens::music::{self as drawn, Behind, Chip, Following, Item, Kind as Look, Listening, Middle, Pressed};
+
+/// Shuffled play from a page: the list goes to the queue in another order. Not a command of the server's.
+const SHUFFLED: &str = witty_page::SHUFFLED;
+/// What this device keeps about listening, in `device.json`.
+const KEPT: &str = "listening";
+/// How long before a title ends the next one is asked for, beside the time the two are heard together.
+const AHEAD: f64 = 25.0;
+/// A song counts as listened to after this long.
+const COUNTS: f64 = 5.0;
+/// The largest moving picture that is fetched.
+const CLIP: u64 = 64 << 20;
+/// How long something said stays over the buttons.
+const SAID: Duration = Duration::from_secs(5);
+/// How long the words stay where someone scrolled them, before they follow the song again.
+const HELD: Duration = Duration::from_secs(6);
+/// How far the buttons go in a book or a podcast.
+const BACK: f64 = 15.0;
+const ON: f64 = 30.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Face {
+    #[default]
+    Cover,
+    Lyrics,
+    /// For this song only: another starts with its words and its singer.
+    #[serde(skip)]
+    Karaoke,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Backdrop {
+    Cover,
+    Clip,
+    #[default]
+    Visualizer,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Kept {
+    sound: tone::Sound,
+    face: Face,
+    backdrop: Backdrop,
+    levels: Levels,
+    voice: Vec<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Panel {
+    Queue,
+    Sleep,
+    Speed,
+    Sound,
+    Equalizer,
+    Backdrop,
+    Effects,
+    Chapters,
+    More,
+    Mix,
+    Voice,
+    VoiceMore,
+    Playlists,
+    SaveQueue,
+    Words,
+    Versions,
+    Edit,
+    Tap,
+    About,
+}
+
+/// What a level in a panel moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Knob {
+    Volume,
+    Band(usize),
+    Preamp,
+    Speed,
+    Key,
+    Voice,
+    Music,
+    Track,
+    Effect(usize),
+    Offset,
+    Intensity,
+    Sensitivity,
+    Pace,
+}
+
+/// What a line of a panel does.
+#[derive(Clone, Debug, PartialEq)]
+enum Do {
+    Nothing,
+    Open(Panel),
+    Knob(Knob),
+    Field(usize),
+    Entry(usize),
+    Seek(f64),
+    Shuffle,
+    Repeat,
+    ClearComing,
+    StopAll,
+    MakeList(bool),
+    AddTo(String),
+    Preset(&'static str),
+    Equalizer,
+    Level(Level),
+    Gapless,
+    Fade(f64),
+    FadeAlbums,
+    Speed(f64),
+    SleepOff,
+    SleepIn(u64),
+    SleepTitle,
+    SleepChapter,
+    Behind(Backdrop),
+    Effect(String),
+    EffectNext,
+    Cycle(u32),
+    Random,
+    Favourite,
+    FavouritesOnly,
+    Calm(Calm),
+    Colour(Colour),
+    Cut(usize),
+    Sing,
+    Guide,
+    MixReset,
+    VoicePreset(usize),
+    Like,
+    Station,
+    AllMusic,
+    Go(String),
+    PlayOn,
+    Fullscreen,
+    Video(String, bool),
+    Songs(String),
+    ReadWords,
+    LookAgain,
+    NoWords,
+    DropWords,
+    FindWords,
+    Use(usize),
+    SaveEdit,
+    AddLine,
+    TapNow,
+    TapUndo,
+    TapAgain,
+    TapSave,
+}
+
+/// The title that is to follow, with its sound already on its way.
+struct Ahead {
+    /// The entries of the queue it goes from and to.
+    from: String,
+    to: String,
+    item: String,
+    named: Named,
+    playback: Box<Playback>,
+    /// How the engine knows it.
+    turn: u64,
+}
+
+/// How long the title that plays was listened to.
+struct Heard {
+    item: String,
+    seconds: f64,
+    last: Option<Instant>,
+    position: f64,
+    duration: Option<f64>,
+}
+
+/// What came back for something asked.
+#[derive(Default)]
+enum Reply<T> {
+    #[default]
+    No,
+    Asked,
+    Here(T),
+    Failed(String),
+}
+
+/// What is known of the title that plays. All of it goes when another one starts.
+#[derive(Default)]
+struct About {
+    item: String,
+    known: Option<Known>,
+    lyrics: Reply<Lyrics>,
+    karaoke: Reply<karaoke::Status>,
+    /// The parts the engine was given, by the version of them.
+    parts: Option<String>,
+    poll: Option<Instant>,
+    /// Without separate parts: how much of the voice is taken out of the middle.
+    cut: usize,
+    key: i32,
+    clip: Reply<Option<tempfile::TempPath>>,
+    clip_plays: bool,
+    versions: Reply<Vec<Match>>,
+    /// It was asked for again after it failed.
+    again: bool,
+    /// The next one was asked for.
+    asked: Option<String>,
+}
+
+pub(super) struct State {
+    sound: Option<Sound>,
+    /// The engine that isn't in use: the one with pictures while music plays, and the other way round.
+    spare: Option<Box<dyn Engine>>,
+    on: bool,
+    kept: Kept,
+    levels: Levels,
+    voice: voice::Values,
+    face: Face,
+    panels: Vec<Panel>,
+    lines: Vec<Do>,
+    /// Where the panel's list and the words were scrolled to when they were drawn.
+    panel_at: Option<f32>,
+    words_at: Option<f32>,
+    words_held: Option<(f32, Instant)>,
+    /// What is typed: a name, words to look for, or the lines of a song.
+    typed: Vec<String>,
+    tapping: Tapping,
+    sleep: Sleep,
+    dim: f32,
+    going: bool,
+    about: About,
+    ahead: Option<Ahead>,
+    heard: Option<Heard>,
+    lists: Reply<Vec<(String, String)>>,
+    said: Option<(String, Instant)>,
+    look: Option<Instant>,
+    /// Where a title that is about to start goes first.
+    place: Option<(String, f64)>,
+}
+
+/// Something about listening came back.
+pub(super) enum Arrived {
+    Known(String, Result<Known, String>),
+    Lyrics(String, Result<Lyrics, String>),
+    WordsKept(String, Result<(), String>, &'static str),
+    Versions(String, Result<Vec<Match>, String>),
+    Karaoke(String, Result<karaoke::Status, String>),
+    Clip(String, Result<Option<tempfile::TempPath>, String>),
+    Ahead { from: String, to: String, item: String, named: Named, result: Result<Box<Playback>, String> },
+    Claimed(Result<Claimed, String>),
+    Again { item: String, at: f64, named: Named, result: Result<Box<Playback>, String> },
+    Lists(Result<Vec<(String, String)>, String>),
+    Liked(String, bool, Result<(), String>),
+    /// Titles to make the queue of, and whether in another order.
+    Songs(Result<Vec<String>, String>, bool, Then),
+    Said(Result<String, String>),
+}
+
+impl State {
+    pub(super) fn new(here: &Here) -> Self {
+        let mut kept: Kept = here
+            .get(HERE, KEPT)
+            .and_then(|kept| serde_json::from_value(kept.clone()).ok())
+            .unwrap_or_default();
+        kept.sound = kept.sound.sane();
+        Self {
+            sound: None,
+            spare: None,
+            on: false,
+            levels: kept.levels.sane(),
+            voice: voice::sane(&kept.voice),
+            face: kept.face,
+            kept,
+            panels: Vec::new(),
+            lines: Vec::new(),
+            panel_at: None,
+            words_at: None,
+            words_held: None,
+            typed: Vec::new(),
+            tapping: Tapping::default(),
+            sleep: Sleep::Off,
+            dim: 1.0,
+            going: false,
+            about: About::default(),
+            ahead: None,
+            heard: None,
+            lists: Reply::No,
+            said: None,
+            look: None,
+            place: None,
+        }
+    }
+
+    /// Whether the visualizer is wanted behind the player.
+    pub(super) fn visualizes(&self) -> bool {
+        self.kept.backdrop == Backdrop::Visualizer
+    }
+
+    /// The sound itself, while it is what plays.
+    pub(super) fn sound(&self) -> Option<Sound> {
+        self.sound.clone().filter(|_| self.on)
+    }
+
+    fn spoken(&self) -> bool {
+        self.about.known.as_ref().is_some_and(|known| known.spoken)
+    }
+
+    /// The engine that shows the moving picture, while it does.
+    pub(super) fn clip(&mut self) -> Option<&mut Box<dyn Engine>> {
+        self.spare.as_mut().filter(|_| self.about.clip_plays)
+    }
+
+    fn volume(&self) -> f64 {
+        self.sound.as_ref().map_or(1.0, Sound::volume)
+    }
+}
+
+fn answered<T>(result: Result<T, String>) -> Reply<T> {
+    match result {
+        Ok(here) => Reply::Here(here),
+        Err(why) => Reply::Failed(why),
+    }
+}
+
+/// Writes the moving picture where the engine can open it. The file goes when it is no longer wanted.
+fn on_disk(bytes: &[u8]) -> Result<tempfile::TempPath, String> {
+    let mut file = tempfile::Builder::new()
+        .prefix("witty-clip")
+        .suffix(".mp4")
+        .tempfile()
+        .map_err(|error| error.to_string())?;
+    std::io::Write::write_all(&mut file, bytes).map_err(|error| error.to_string())?;
+    Ok(file.into_temp_path())
+}
+
+fn file_url(path: &Path) -> Option<String> {
+    url::Url::from_file_path(path).ok().map(String::from)
+}
+
+impl Client {
+    /// Gives music, books and podcasts an engine of their own.
+    pub fn set_sound(&mut self, sound: Sound) {
+        sound.set_volume(self.listening.kept.sound.volume);
+        sound.mute(self.muted);
+        let waker = self.waker.clone();
+        sound.wake_with(Box::new(move || waker.wake()));
+        self.listening.spare = Some(Box::new(crate::engine::Heard(sound.clone())));
+        self.listening.sound = Some(sound);
+    }
+
+    /// Puts the right engine in place for what is about to play.
+    pub(super) fn hear_engine(&mut self, sound: bool) {
+        if self.listening.on == sound || self.listening.sound.is_none() {
+            return;
+        }
+        self.hear_clip_off();
+        if let Some(player) = &mut self.player {
+            player.stop();
+        }
+        std::mem::swap(&mut self.player, &mut self.listening.spare);
+        self.listening.on = sound;
+    }
+
+    /// Nothing plays any more, or something else does.
+    pub(super) fn hear_ended(&mut self) {
+        self.hear_left();
+        self.hear_forget_ahead();
+        self.hear_engine(false);
+        self.listening.about = About::default();
+        self.listening.panels.clear();
+        (self.listening.look, self.listening.sleep) = (None, Sleep::Off);
+        self.hear_dim(1.0);
+    }
+
+    fn hear_keep(&mut self) {
+        let state = &mut self.listening;
+        state.kept.levels = state.levels;
+        state.kept.voice = state.voice.to_vec();
+        match serde_json::to_value(&state.kept) {
+            Ok(kept) => self.here.set(self.folder.as_deref(), HERE, KEPT, kept),
+            Err(error) => log::warn!("The sound settings weren't kept: {error}"),
+        }
+    }
+
+    /// Puts every sound setting to the engine.
+    fn hear_apply(&mut self) {
+        let state = &self.listening;
+        let Some(sound) = &state.sound else { return };
+        let karaoke = state.face == Face::Karaoke;
+        let playing = matches!(sound.parts_now(), Parts::Coming | Parts::Playing);
+        let gains = match &state.about.karaoke {
+            Reply::Here(status) if karaoke && status.is_ready() => status.gains(&state.levels),
+            _ => Default::default(),
+        };
+        let cut = if karaoke && !playing { karaoke::CUTS[state.about.cut.min(2)].0 } else { 0.0 };
+        let voice = if karaoke { voice::wanted(&state.voice) } else { witty_sound::Voice::default() };
+        sound.change(|settings| {
+            settings.equalizer = state.kept.sound.equalizer();
+            settings.leveling = state.kept.sound.level.wanted();
+            settings.key = f64::from(state.about.key);
+            settings.parts = gains;
+            settings.voice_cut = cut;
+            settings.voice = voice;
+        });
+    }
+
+    fn hear_dim(&mut self, dim: f32) {
+        if (self.listening.dim - dim).abs() > 0.001 {
+            self.listening.dim = dim;
+            if let Some(sound) = &self.listening.sound {
+                sound.change(|settings| settings.dim = dim);
+            }
+        }
+    }
+
+    /// Tells someone, on the player or over the page.
+    fn hear_say(&mut self, words: impl Into<String>, bad: bool, ask: &mut Ask) {
+        let words = words.into();
+        ask.announce(words.clone());
+        if matches!(self.screen, Screen::Player) {
+            self.listening.said = Some((words, Instant::now() + SAID));
+        } else {
+            self.toast = Some((words, bad, Instant::now() + TOAST));
+        }
+        ask.refresh();
+    }
+
+    /// A title has started, of whatever kind.
+    pub(super) fn hear_started(&mut self) {
+        self.hear_left();
+        self.hear_forget_ahead();
+        let Some(film) = &self.film else { return self.hear_ended() };
+        let (item, audio) = (film.item.clone(), film.audio_only);
+        // Where it was to start, when a song and its video were lined up or it is played again.
+        let place = self.listening.place.take().filter(|(of, _)| *of == item).map(|(_, at)| at);
+        if let Some(at) = place {
+            self.seek_seconds(at);
+        }
+        if audio {
+            self.hear_new(item);
+        }
+    }
+
+    /// Another title is heard from now on.
+    fn hear_new(&mut self, item: String) {
+        let again = self.listening.about.item == item && self.listening.about.again;
+        self.hear_clip_off();
+        let duration = self.film.as_ref().and_then(|film| film.duration);
+        let state = &mut self.listening;
+        state.heard = Some(Heard { item: item.clone(), seconds: 0.0, last: None, position: 0.0, duration });
+        if state.face == Face::Karaoke {
+            if let Some(sound) = &state.sound {
+                sound.parts(None);
+            }
+        }
+        state.about = About { item: item.clone(), again, ..About::default() };
+        state.panels.retain(|panel| {
+            !matches!(panel, Panel::Chapters | Panel::Words | Panel::Versions | Panel::Edit | Panel::Tap | Panel::About)
+        });
+        (state.words_held, state.look) = (None, Some(Instant::now()));
+        if matches!(state.sleep, Sleep::Chapter(_)) {
+            state.sleep = Sleep::Off;
+        }
+        let speed = state.kept.sound.speed(false);
+        self.hear_pace(speed);
+        self.hear_apply();
+        if let Some(api) = self.api.clone() {
+            self.work.start(move || {
+                let known = api.about(&item);
+                Done::Listening(Box::new(Arrived::Known(item, known)))
+            });
+        }
+        self.hear_words();
+        self.hear_karaoke(false);
+        self.hear_clip_fetch();
+    }
+
+    /// How fast it plays from now on.
+    fn hear_pace(&mut self, speed: f64) {
+        if let (true, Some(player), Some(film)) = (self.listening.on, &mut self.player, &mut self.film) {
+            player.set_speed(speed);
+            film.speed = speed;
+        }
+    }
+
+    /// A speed was chosen. `false` when it isn't for something that is only heard.
+    pub(super) fn hear_speed(&mut self, speed: f64, ask: &mut Ask) -> bool {
+        if !self.listening.on {
+            return false;
+        }
+        let speed = speed.clamp(0.5, 3.0);
+        let spoken = self.listening.spoken();
+        let sound = &mut self.listening.kept.sound;
+        *(if spoken { &mut sound.book_speed } else { &mut sound.music_speed }) = speed;
+        self.hear_pace(speed);
+        self.hear_keep();
+        ask.announce(screens::speed_words(speed));
+        ask.refresh();
+        true
+    }
+
+    /// Tells the server how long the title that is over was listened to.
+    fn hear_left(&mut self) {
+        let Some(heard) = self.listening.heard.take() else { return };
+        if heard.seconds < COUNTS || self.listening.spoken() {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let completed = heard.duration.is_some_and(|all| heard.position >= all - 6.0);
+        self.work.start(move || {
+            if let Err(error) = api.listened(&heard.item, heard.seconds, completed) {
+                log::info!("The server didn't hear what was listened to: {error}");
+            }
+            Done::Saved
+        });
+    }
+
+    /// Asks for the words when they are on the screen.
+    fn hear_words(&mut self) {
+        let about = &self.listening.about;
+        let wanted = self.listening.face != Face::Cover && matches!(about.lyrics, Reply::No) && !about.item.is_empty();
+        if wanted {
+            self.hear_ask_words(true, false);
+        }
+    }
+
+    fn hear_ask_words(&mut self, fetch: bool, again: bool) {
+        let Some(api) = self.api.clone() else {
+            self.listening.about.lyrics = Reply::Failed("The words come from the server, which isn't there.".into());
+            return;
+        };
+        self.listening.about.lyrics = Reply::Asked;
+        let item = self.listening.about.item.clone();
+        self.work.start(move || {
+            let words = api.lyrics(&item, fetch, again);
+            Done::Listening(Box::new(Arrived::Lyrics(item, words)))
+        });
+    }
+
+    /// Asks how a song's separate parts are doing, while karaoke is on. `poll` asks again.
+    fn hear_karaoke(&mut self, poll: bool) {
+        let about = &mut self.listening.about;
+        let wanted = self.listening.face == Face::Karaoke && (poll || matches!(about.karaoke, Reply::No));
+        let Some(api) = self.api.clone().filter(|_| wanted && !about.item.is_empty()) else { return };
+        if !poll {
+            about.karaoke = Reply::Asked;
+        }
+        about.poll = None;
+        let item = about.item.clone();
+        self.work.start(move || {
+            let status = api.karaoke(&item, !poll);
+            Done::Listening(Box::new(Arrived::Karaoke(item, status)))
+        });
+    }
+
+    fn hear_karaoke_here(&mut self, result: Result<karaoke::Status, String>) {
+        if self.listening.face != Face::Karaoke {
+            self.listening.about.karaoke = Reply::No;
+            return;
+        }
+        if let (Ok(status), Some(api), Some(sound)) = (&result, &self.api, &self.listening.sound) {
+            let waits = status.state == "preparing" || status.improving;
+            let after = Duration::from_secs_f64(status.poll_seconds.clamp(2.0, 60.0));
+            self.listening.about.poll = waits.then(|| Instant::now() + after);
+            let version = format!("{}/{}", status.version, status.quality);
+            if status.is_ready() && self.listening.about.parts.as_ref() != Some(&version) {
+                let item = &self.listening.about.item;
+                let parts = status
+                    .played()
+                    .into_iter()
+                    .map(|(stem, role)| witty_sound::Part {
+                        name: stem.name.clone(),
+                        role,
+                        source: api.stem(item, &stem.name),
+                    })
+                    .collect();
+                sound.parts(Some(parts));
+                self.listening.about.parts = Some(version);
+            }
+        }
+        self.listening.about.karaoke = answered(result);
+        self.hear_apply();
+    }
+
+    fn hear_face(&mut self, face: Face, ask: &mut Ask) {
+        let before = std::mem::replace(&mut self.listening.face, face);
+        if before == face {
+            return;
+        }
+        if before == Face::Karaoke {
+            if let Some(sound) = &self.listening.sound {
+                sound.parts(None);
+            }
+            let about = &mut self.listening.about;
+            (about.karaoke, about.parts, about.poll) = (Reply::No, None, None);
+        }
+        if face != Face::Karaoke {
+            self.listening.kept.face = face;
+            self.hear_keep();
+        } else {
+            self.listening.levels.sing = true;
+        }
+        self.listening.words_held = None;
+        self.hear_words();
+        self.hear_karaoke(false);
+        self.hear_apply();
+        self.listening.look = Some(Instant::now());
+        ask.announce(match face {
+            Face::Cover => "Cover",
+            Face::Lyrics => "Lyrics",
+            Face::Karaoke => "Karaoke",
+        });
+    }
+
+    /// Why the moving picture can't show here, when it can't.
+    fn hear_clip_not(&self) -> Option<&'static str> {
+        if self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion) {
+            Some("Off, because this device asks for less motion")
+        } else if !self.api.as_ref().is_some_and(|api| address::at_home(api.server())) {
+            Some("Only on the server's own network, because it is a video")
+        } else {
+            None
+        }
+    }
+
+    fn hear_clip_fetch(&mut self) {
+        let wanted = self.listening.kept.backdrop == Backdrop::Clip && self.hear_clip_not().is_none();
+        let about = &mut self.listening.about;
+        if !wanted || !matches!(about.clip, Reply::No) || about.item.is_empty() {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        about.clip = Reply::Asked;
+        let item = about.item.clone();
+        self.work.start(move || {
+            let clip = api.canvas(&item, CLIP).and_then(|bytes| bytes.map(|bytes| on_disk(&bytes)).transpose());
+            Done::Listening(Box::new(Arrived::Clip(item, clip)))
+        });
+    }
+
+    fn hear_clip_off(&mut self) {
+        if std::mem::take(&mut self.listening.about.clip_plays)
+            && let Some(engine) = &mut self.listening.spare
+        {
+            engine.stop();
+        }
+    }
+
+    /// Starts, repeats and stops the moving picture, and says whether there is a new one of it to draw.
+    fn hear_clip_run(&mut self) -> bool {
+        let shown = matches!(self.screen, Screen::Player)
+            && self.listening.on
+            && self.listening.kept.backdrop == Backdrop::Clip
+            && self.hear_clip_not().is_none();
+        if !shown {
+            self.hear_clip_off();
+            return false;
+        }
+        let state = &mut self.listening;
+        let (Reply::Here(Some(path)), Some(engine)) = (&state.about.clip, &mut state.spare) else { return false };
+        if !state.about.clip_plays {
+            let Some(url) = file_url(path) else { return false };
+            // It has no sound to be heard: the song is what is listened to.
+            engine.mute(true);
+            engine.set_speed(1.0);
+            if let Err(why) = engine.open(&url, 0.0) {
+                log::warn!("The moving picture couldn't be shown: {why}");
+                state.about.clip = Reply::Here(None);
+                return false;
+            }
+            engine.mute(true);
+            state.about.clip_plays = true;
+            return true;
+        }
+        match engine.status().state {
+            Going::Ended => {
+                engine.seek(0.0);
+                engine.play();
+            }
+            Going::Failed => {
+                engine.stop();
+                (state.about.clip, state.about.clip_plays) = (Reply::Here(None), false);
+                return true;
+            }
+            _ => {}
+        }
+        engine.waiting()
+    }
+
+    /// The entry that follows the one that plays without anyone doing anything, when it can go on without a gap.
+    fn hear_after(&self) -> Option<(&QueueEntry, &QueueEntry)> {
+        let state = &self.listening;
+        let (film, queue) = (self.film.as_ref()?, self.queue.as_ref()?);
+        let sound = &state.kept.sound;
+        // A book or a podcast is over when it is over, and its place is kept until then.
+        if !state.on
+            || state.spoken()
+            || film.advancing
+            || film.local.is_some()
+            || film.up == Up::Cancelled
+            || queue.repeat == RepeatMode::One
+            || state.sleep == Sleep::Title
+            || !(sound.gapless || sound.crossfade > 0.0)
+            || !queue::is_playing(queue, &film.item)
+        {
+            return None;
+        }
+        let at = queue::current_index(queue)?;
+        let next = queue.items.get(at + 1).filter(|next| !next.has_video)?;
+        Some((&queue.items[at], next))
+    }
+
+    /// Lets go of the title that was to follow.
+    fn hear_forget_ahead(&mut self) {
+        self.listening.about.asked = None;
+        let Some(ahead) = self.listening.ahead.take() else { return };
+        if let Some(sound) = &self.listening.sound {
+            sound.prepare(None);
+        }
+        self.hear_end_playing(ahead.playback.id);
+    }
+
+    fn hear_end_playing(&self, playback: String) {
+        let Some(api) = self.api.clone().filter(|_| !playback.is_empty()) else { return };
+        self.work.start(move || {
+            if let Err(error) = api.stop(&playback) {
+                log::warn!("The server didn't hear that the title is over: {error}");
+            }
+            Done::Saved
+        });
+    }
+
+    /// Asks for the next title shortly before this one ends, and drops it when something else is to follow after all.
+    fn hear_ahead(&mut self) {
+        let next = self.hear_after().map(|(from, to)| {
+            (from.entry_id.clone(), to.entry_id.clone(), to.item_id.clone(), Named::of(to), from.picture == to.picture)
+        });
+        if let Some(ahead) = &self.listening.ahead
+            && next.as_ref().is_none_or(|next| next.1 != ahead.to || next.0 != ahead.from)
+        {
+            self.hear_forget_ahead();
+        }
+        let (Some((from, to, item, named, album)), Some(film)) = (next, &self.film) else { return };
+        let Some(all) = film.status.duration.or(film.duration) else { return };
+        let left = (all - film.status.position) / film.speed.max(0.1);
+        let about = &mut self.listening.about;
+        if left > AHEAD + self.listening.kept.sound.fade(album) || about.asked.as_ref() == Some(&to) {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        about.asked = Some(to.clone());
+        let want = Session::request(self.viewing.of(&item), &self.viewing);
+        self.work.start(move || {
+            let result = api.play(&item, false, want, None).map(Box::new);
+            Done::Listening(Box::new(Arrived::Ahead { from, to, item, named, result }))
+        });
+    }
+
+    /// The sound went on into the next title by itself. The film becomes that one, and the queue is moved on: by this
+    /// device, or not at all when another one of the same sign-in was first.
+    fn hear_moved_on(&mut self) {
+        let Some(ahead) = self.listening.ahead.take() else { return };
+        // It was heard to its end.
+        if let Some(heard) = &mut self.listening.heard {
+            heard.position = heard.duration.unwrap_or(heard.position);
+        }
+        self.hear_left();
+        let Some(film) = &mut self.film else { return };
+        let old = std::mem::replace(&mut film.playback, ahead.playback.id.clone());
+        let done = (film.item.clone(), film.status.duration.or(film.duration));
+        let playback = *ahead.playback;
+        film.view = Session::open(&playback, &self.viewing, &ahead.item, false);
+        film.item = ahead.item.clone();
+        film.url = playback.url.expose().to_owned();
+        (film.audio, film.subtitles) = (playback.audio_tracks, playback.subtitle_tracks);
+        film.duration = playback.runtime_ms.map(|all| all as f64 / 1000.0);
+        (film.title, film.subtitle, film.picture) = (ahead.named.title, ahead.named.subtitle, ahead.named.picture);
+        (film.next, film.up, film.view_at, film.saved) = (playback.next, Up::Waiting, None, Instant::now());
+        film.next_tick = Instant::now() + TICK;
+        if let Some(player) = &self.player {
+            film.status = player.status();
+        }
+        self.hear_end_playing(old);
+        let version = self.queue.as_ref().map_or(0, |queue| queue.version);
+        if let Some(queue) = &mut self.queue {
+            queue.current = Some(ahead.to.clone());
+        }
+        if let Some(api) = self.api.clone() {
+            self.work.start(move || {
+                // The place in what is over is its end, so that the server knows it was heard.
+                if let Some(all) = done.1
+                    && let Err(error) = api.progress(&done.0, all)
+                {
+                    log::warn!("The end of a song wasn't saved: {error}");
+                }
+                Done::Listening(Box::new(Arrived::Claimed(api.move_on(&ahead.from, &ahead.to, version))))
+            });
+        }
+        self.hear_new(ahead.item);
+        // The visualizer listens to the sound itself, which goes on.
+    }
+
+    /// It is over: whether that is the end of listening, as the sleep timer says.
+    pub(super) fn hear_finished(&mut self) -> bool {
+        if !self.listening.on || self.listening.sleep != Sleep::Title {
+            return false;
+        }
+        self.listening.sleep = Sleep::Off;
+        self.stop_film();
+        true
+    }
+
+    /// It couldn't be played. Once, the server is asked to convert it instead, from where it was.
+    pub(super) fn hear_failed(&mut self) -> bool {
+        let Some(film) = &self.film else { return false };
+        // What is kept on this device has nothing to be converted.
+        if self.listening.on && film.local.is_some() {
+            self.listening.about.again = true;
+        }
+        if !self.listening.on {
+            return false;
+        }
+        if std::mem::replace(&mut self.listening.about.again, true) {
+            self.stop_film();
+            self.screen = Screen::Message("This title couldn't be played. The server's log may say why.".into());
+            return true;
+        }
+        let Some(api) = self.api.clone() else { return false };
+        let (item, at) = (film.item.clone(), film.status.position);
+        let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
+        log::warn!("A title failed at {at:.0} s and is asked for again");
+        let mut want = Session::request(self.viewing.of(&item), &self.viewing);
+        want.quality = crate::video::quality::Quality::P480;
+        self.work.start(move || {
+            let result = api.play(&item, true, want, Some((at * 1000.0) as i64)).map(Box::new);
+            Done::Listening(Box::new(Arrived::Again { item, at, named, result }))
+        });
+        true
+    }
+
+    pub(super) fn hear_arrived(&mut self, arrived: Arrived, ask: &mut Ask) {
+        let now = self.listening.about.item.clone();
+        match arrived {
+            Arrived::Known(item, Ok(known)) if item == now => self.hear_known(known, ask),
+            Arrived::Known(_, Err(why)) => log::info!("Nothing more is known of what plays: {why}"),
+            Arrived::Lyrics(item, result) if item == now => {
+                self.listening.about.lyrics = answered(result);
+                self.listening.look = Some(Instant::now());
+            }
+            Arrived::WordsKept(item, result, words) => {
+                let bad = result.is_err();
+                if item == now && !bad {
+                    self.listening.panels.clear();
+                    self.hear_ask_words(false, false);
+                }
+                self.hear_say(result.err().unwrap_or_else(|| words.to_owned()), bad, ask);
+            }
+            Arrived::Versions(item, result) if item == now => {
+                let found = answered(result);
+                ask.announce(match &found {
+                    Reply::Here(all) if all.is_empty() => "Nothing was found".to_owned(),
+                    Reply::Here(all) => format!("{} found", all.len()),
+                    Reply::Failed(why) => why.clone(),
+                    _ => String::new(),
+                });
+                self.listening.about.versions = found;
+            }
+            Arrived::Karaoke(item, result) if item == now => self.hear_karaoke_here(result),
+            Arrived::Clip(item, result) if item == now => {
+                self.listening.about.clip = match result {
+                    Ok(clip) => Reply::Here(clip),
+                    Err(why) => {
+                        log::info!("No moving picture: {why}");
+                        Reply::Here(None)
+                    }
+                };
+            }
+            Arrived::Ahead { from, to, item, named, result } => return self.hear_ahead_here(from, to, item, named, result),
+            Arrived::Claimed(Ok(Claimed::Ours(queue))) => self.take_queue(*queue),
+            Arrived::Claimed(Ok(Claimed::Theirs(queue))) => {
+                // Two devices of one sign-in came to the end together. The other one goes on with the queue.
+                self.take_queue(*queue);
+                self.stop_film();
+                self.hear_say("Another of your devices went on with the queue, so it stopped here.", false, ask);
+            }
+            Arrived::Claimed(Err(why)) => {
+                log::warn!("The queue wasn't moved on: {why}");
+                self.pull_queue();
+            }
+            Arrived::Again { item, at, named, result } => {
+                if item != now {
+                    if let Ok(playback) = result {
+                        self.hear_end_playing(playback.id);
+                    }
+                    return;
+                }
+                match result {
+                    Ok(playback) => {
+                        if playback.position_ms == 0 {
+                            self.listening.place = Some((item.clone(), at));
+                        }
+                        self.start(item, *playback, named, false);
+                    }
+                    Err(why) => {
+                        self.stop_film();
+                        self.screen = Screen::Message(why);
+                    }
+                }
+            }
+            Arrived::Lists(result) => self.listening.lists = answered(result),
+            Arrived::Liked(item, liked, result) => {
+                let bad = result.is_err();
+                if let Some(known) = self.listening.about.known.as_mut().filter(|_| bad && item == now) {
+                    known.liked = !liked;
+                }
+                let words = if liked { "Added to liked songs" } else { "Removed from liked songs" };
+                self.hear_say(result.err().unwrap_or_else(|| words.to_owned()), bad, ask);
+            }
+            Arrived::Songs(Ok(items), shuffle, then) => {
+                self.listening.panels.clear();
+                self.edit_queue(Edit::Start { items, start: 0, shuffle }, then);
+                if then == Then::Nothing {
+                    self.hear_say("Songs like this one come after it.", false, ask);
+                }
+            }
+            Arrived::Songs(Err(why), ..) => self.hear_say(why, true, ask),
+            Arrived::Said(result) => {
+                let bad = result.is_err();
+                let (Ok(words) | Err(words)) = result;
+                self.hear_say(words, bad, ask);
+            }
+            // About a title that isn't the one that plays any more.
+            _ => return,
+        }
+        ask.refresh();
+    }
+
+    fn hear_ahead_here(
+        &mut self,
+        from: String,
+        to: String,
+        item: String,
+        named: Named,
+        result: Result<Box<Playback>, String>,
+    ) {
+        let playback = match result {
+            Ok(playback) => playback,
+            // The end of this one asks once more, and says what is wrong if it still is.
+            Err(why) => return log::info!("The next title couldn't be had early: {why}"),
+        };
+        let still = self
+            .hear_after()
+            .filter(|(now, next)| now.entry_id == from && next.entry_id == to)
+            .map(|(now, next)| now.picture == next.picture);
+        let turn = still.filter(|_| !playback.has_video && playback.route.is_none()).and_then(|album| {
+            let fade = self.listening.kept.sound.fade(album);
+            self.listening.sound.as_ref()?.prepare(Some((playback.url.expose().into(), fade)))
+        });
+        match turn {
+            Some(turn) => self.listening.ahead = Some(Ahead { from, to, item, named, playback, turn }),
+            None => self.hear_end_playing(playback.id.clone()),
+        }
+    }
+
+    fn hear_known(&mut self, known: Known, ask: &mut Ask) {
+        let (spoken, place) = (known.spoken, known.place);
+        self.listening.about.known = Some(known);
+        if !spoken {
+            return;
+        }
+        let speed = self.listening.kept.sound.speed(true);
+        self.hear_pace(speed);
+        if self.listening.face != Face::Cover {
+            self.listening.face = Face::Cover;
+            self.hear_apply();
+        }
+        // A song of the queue starts at its start, but a book goes on where it was left.
+        let started = self.film.as_ref().is_some_and(|film| film.status.position < 8.0);
+        if let Some(at) = place.filter(|at| started && *at > 30.0) {
+            self.seek_seconds(at);
+            let words = format!("From where you left off, at {}. More has Start over.", screens::clock(at));
+            self.hear_say(words, false, ask);
+        }
+    }
+
+    /// The chapters there are, by the server or in the file, with their names.
+    fn hear_chapters(&self) -> Vec<(String, f64)> {
+        let Some(film) = &self.film else { return Vec::new() };
+        let served = &film.view.served.scenes;
+        if !served.is_empty() {
+            return served.iter().enumerate().map(|(at, scene)| (scene.words(at), scene.start)).collect();
+        }
+        let own = self.player.as_ref().filter(|_| self.listening.on).map(|player| player.chapters()).unwrap_or_default();
+        let name = |at: usize, title: Option<String>| {
+            title.filter(|title| !title.trim().is_empty()).unwrap_or_else(|| format!("Chapter {}", at + 1))
+        };
+        own.into_iter().enumerate().map(|(at, chapter)| (name(at, chapter.title), chapter.start)).collect()
+    }
+
+    /// To the next chapter, or to the start of this one and then the one before.
+    fn hear_chapter(&mut self, on: bool, ask: &mut Ask) {
+        let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
+        let chapters = self.hear_chapters();
+        let to = if on {
+            chapters.iter().find(|(_, start)| *start > position + 0.5)
+        } else {
+            chapters.iter().rev().find(|(_, start)| *start < position - 3.0).or(chapters.first())
+        };
+        match to.cloned() {
+            Some((name, start)) => {
+                self.seek_seconds(start);
+                ask.announce(name);
+            }
+            None => ask.announce("No chapter after this one"),
+        }
+    }
+
+    /// Looks at the sound: how long it was listened to, what follows, whether it is time to sleep.
+    pub(super) fn hear_wake(&mut self, ask: &mut Ask) {
+        if !self.listening.on || self.film.is_none() {
+            return;
+        }
+        if self.hear_clip_run() {
+            ask.redraw();
+        }
+        let turn = self.listening.sound.as_ref().map_or(0, Sound::turn);
+        if self.listening.ahead.as_ref().is_some_and(|ahead| ahead.turn == turn) {
+            self.hear_moved_on();
+            ask.refresh();
+        }
+        let now = Instant::now();
+        // It was paused, or went on: what is looked at next isn't what it was.
+        let going = self.film.as_ref().is_some_and(|film| film.status.state == Going::Playing);
+        let turned = std::mem::replace(&mut self.listening.going, going) != going;
+        if !turned && self.listening.look.is_some_and(|look| look > now) {
+            return;
+        }
+        let on_player = matches!(self.screen, Screen::Player);
+        let Some((film, player)) = self.film.as_mut().zip(self.player.as_ref()) else { return };
+        let status = player.status();
+        if status.state == Going::Playing {
+            film.status = status;
+        }
+        let (position, duration) = (film.status.position, film.status.duration.or(film.duration));
+        let (speed, playing) = (film.speed, status.state == Going::Playing);
+        if let Some(heard) = &mut self.listening.heard {
+            if let Some(last) = heard.last.filter(|_| playing) {
+                heard.seconds += now.duration_since(last).as_secs_f64();
+            }
+            heard.last = playing.then_some(now);
+            (heard.position, heard.duration) = (position, duration.or(heard.duration));
+        }
+        if self.listening.said.as_ref().is_some_and(|(_, until)| *until <= now) {
+            self.listening.said = None;
+        }
+        if self.listening.words_held.is_some_and(|(_, until)| until <= now) {
+            self.listening.words_held = None;
+        }
+        // The volume can be changed from anywhere, and is kept.
+        let volume = self.listening.volume();
+        if (volume - self.listening.kept.sound.volume).abs() > 0.001 {
+            self.listening.kept.sound.volume = volume;
+            self.hear_keep();
+        }
+        if self.listening.about.poll.is_some_and(|poll| poll <= now) {
+            self.hear_karaoke(true);
+        }
+        let sleep = self.listening.sleep;
+        let left = sleep.left(position, duration, speed);
+        self.hear_dim(sleep.loud(left));
+        if matches!(sleep, Sleep::At(..) | Sleep::Chapter(_)) && left.is_some_and(|left| left <= 0.0) {
+            self.listening.sleep = Sleep::Off;
+            if let Some(player) = self.player.as_mut().filter(|_| playing) {
+                player.pause();
+            }
+            self.hear_dim(1.0);
+            self.save();
+            self.hear_say("The sleep timer paused it. Good night.", false, ask);
+        }
+        if playing {
+            self.hear_ahead();
+        }
+        self.listening.look = Some(now + self.hear_next_look(on_player, playing, position, duration, speed, left));
+        if on_player {
+            ask.refresh();
+        }
+    }
+
+    /// How long nothing changes that has to be looked at.
+    fn hear_next_look(
+        &self,
+        on_player: bool,
+        playing: bool,
+        position: f64,
+        duration: Option<f64>,
+        speed: f64,
+        sleep: Option<f64>,
+    ) -> Duration {
+        let state = &self.listening;
+        let mut wait = if on_player { 1.0 } else { 10.0_f64 };
+        if !playing {
+            wait = if on_player { 2.0 } else { 30.0 };
+        }
+        // It gets quieter over the last seconds.
+        if let Some(sleep) = sleep.filter(|_| state.sleep != Sleep::Title) {
+            wait = wait.min(if sleep < 13.0 { 0.25 } else { sleep - 12.0 });
+        }
+        if let Some(poll) = state.about.poll {
+            wait = wait.min(poll.saturating_duration_since(Instant::now()).as_secs_f64());
+        }
+        if playing && let Some(all) = duration {
+            let ahead = (all - position) / speed.max(0.1) - AHEAD - state.kept.sound.crossfade;
+            if ahead > 0.0 {
+                wait = wait.min(ahead);
+            }
+        }
+        if playing
+            && on_player
+            && state.panels.is_empty()
+            && let Reply::Here(lyrics) = &state.about.lyrics
+            && lyrics.synced
+        {
+            match state.face {
+                Face::Karaoke => wait = wait.min(0.08),
+                Face::Lyrics => {
+                    let next = lyrics.next_in(position).map_or(1.0, |next| next / speed.max(0.1));
+                    wait = wait.min(next + 0.02);
+                }
+                Face::Cover => {}
+            }
+        }
+        Duration::from_secs_f64(wait.max(0.05))
+    }
+
+    pub(super) fn hear_alarm(&self) -> Option<Instant> {
+        self.listening.look.filter(|_| self.listening.on)
+    }
+
+    /// The sheet of a film was asked for: music has panels of its own.
+    pub(super) fn hear_sheet(&mut self, tab: Tab) -> bool {
+        if !self.film.as_ref().is_some_and(|film| film.audio_only) {
+            return false;
+        }
+        self.hear_open(match tab {
+            Tab::Queue => Panel::Queue,
+            Tab::Audio => Panel::Sound,
+            Tab::Speed => Panel::Speed,
+            Tab::Subtitles => Panel::Words,
+            Tab::More => Panel::More,
+        });
+        true
+    }
+
+    fn hear_open(&mut self, panel: Panel) {
+        self.listening.panel_at = None;
+        if self.listening.panels.last() != Some(&panel) {
+            self.listening.panels.push(panel);
+        }
+        match panel {
+            Panel::Playlists => {
+                if let Some(api) = self.api.clone() {
+                    self.listening.lists = Reply::Asked;
+                    self.work.start(move || Done::Listening(Box::new(Arrived::Lists(api.playlists()))));
+                }
+                self.listening.typed = vec![String::new()];
+            }
+            Panel::SaveQueue | Panel::Versions => self.listening.typed = vec![String::new()],
+            Panel::Edit => {
+                let text = match &self.listening.about.lyrics {
+                    Reply::Here(lyrics) => lyrics.text(),
+                    _ => String::new(),
+                };
+                self.listening.typed = text.lines().map(str::to_owned).collect();
+                if self.listening.typed.is_empty() {
+                    self.listening.typed.push(String::new());
+                }
+            }
+            Panel::Tap => {
+                let text = match &self.listening.about.lyrics {
+                    Reply::Here(lyrics) => lyrics.text(),
+                    _ => String::new(),
+                };
+                self.listening.tapping = Tapping::new(&text);
+            }
+            Panel::Words if matches!(self.listening.about.lyrics, Reply::No) => self.hear_ask_words(true, false),
+            _ => {}
+        }
+    }
+
+    /// Back closes a panel first.
+    pub(super) fn hear_back(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Player) || !self.film.as_ref().is_some_and(|film| film.audio_only) {
+            return false;
+        }
+        self.listening.panel_at = None;
+        self.listening.panels.pop().is_some()
+    }
+
+    /// Typing in a panel, and the arrows while one is open. `true` when it was for here.
+    pub(super) fn hear_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        let audio = self.film.as_ref().is_some_and(|film| film.audio_only);
+        if !matches!(self.screen, Screen::Player) || !audio || self.listening.panels.is_empty() {
+            return false;
+        }
+        match event {
+            // They would move the song, which can't be seen under the panel.
+            Event::Left | Event::Right | Event::Up | Event::Down => true,
+            Event::Type(node, words) => {
+                let Some(at) = self.hear_field(*node) else { return false };
+                let Some(field) = self.listening.typed.get_mut(at) else { return false };
+                field.push_str(words);
+                ask.refresh();
+                true
+            }
+            Event::Erase(node) => {
+                let Some(at) = self.hear_field(*node) else { return false };
+                let Some(field) = self.listening.typed.get_mut(at) else { return false };
+                // A line of a song with nothing left in it goes.
+                if field.pop().is_none() && self.listening.panels.last() == Some(&Panel::Edit) && at > 0 {
+                    self.listening.typed.remove(at);
+                    if let Some(line) = self.listening.lines.iter().position(|each| *each == Do::Field(at - 1)) {
+                        ask.focus(NodeId::of(drawn::do_name(line)));
+                    }
+                }
+                ask.refresh();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn hear_field(&self, node: NodeId) -> Option<usize> {
+        self.listening.lines.iter().enumerate().find_map(|(at, does)| match does {
+            Do::Field(field) if NodeId::of(drawn::do_name(at)) == node => Some(*field),
+            _ => None,
+        })
+    }
+
+    /// How far the buttons go back and on.
+    pub(super) fn hear_steps(&self) -> (f64, f64) {
+        if self.listening.spoken() { (BACK, ON) } else { (self.habits.back, self.habits.forward) }
+    }
+
+    /// Something was pressed. `false` when it isn't from here.
+    pub(super) fn hear_act(&mut self, action: &Action, ask: &mut Ask) -> bool {
+        match action {
+            Action::Command { op, params, .. } if op == SHUFFLED => {
+                let items: Vec<String> = serde_json::from_str(params).unwrap_or_default();
+                if !items.is_empty() {
+                    self.edit_queue(Edit::Start { items, start: 0, shuffle: true }, Then::Play { resume: false });
+                }
+                return true;
+            }
+            Action::App(name @ (screens::BAR_QUIETER | screens::BAR_LOUDER)) => {
+                let louder = *name == screens::BAR_LOUDER;
+                self.player_command(if louder { Command::VolumeUp } else { Command::VolumeDown }, ask);
+                self.listening.look = Some(Instant::now());
+                ask.refresh();
+                return true;
+            }
+            _ => {}
+        }
+        let Action::App(name) = action else { return false };
+        if !matches!(self.screen, Screen::Player) || !self.film.as_ref().is_some_and(|film| film.audio_only) {
+            return false;
+        }
+        match *name {
+            drawn::COLLAPSE => drop(self.back()),
+            drawn::FACE_ART => self.hear_face(Face::Cover, ask),
+            drawn::FACE_LYRICS => self.hear_face(Face::Lyrics, ask),
+            drawn::FACE_KARAOKE => self.hear_face(Face::Karaoke, ask),
+            drawn::LIKE => self.hear_do(Do::Like, ask),
+            drawn::SING => self.hear_do(Do::Sing, ask),
+            drawn::QUEUE => self.hear_open(Panel::Queue),
+            drawn::SLEEP => self.hear_open(Panel::Sleep),
+            drawn::SPEED => self.hear_open(Panel::Speed),
+            drawn::SOUND => self.hear_open(Panel::Sound),
+            drawn::BACKDROP => self.hear_open(Panel::Backdrop),
+            drawn::CHAPTERS => self.hear_open(Panel::Chapters),
+            drawn::MORE => self.hear_open(Panel::More),
+            drawn::MIX => self.hear_open(Panel::Mix),
+            drawn::CHAPTER_BACK | drawn::CHAPTER_ON => self.hear_chapter(*name == drawn::CHAPTER_ON, ask),
+            drawn::PANEL_CLOSE => drop(self.hear_back()),
+            REWIND if self.listening.spoken() => self.step(-BACK),
+            FORWARD if self.listening.spoken() => self.step(ON),
+            other => {
+                let Some(pressed) = drawn::pressed(other) else { return false };
+                let does = |at: usize| self.listening.lines.get(at).cloned().unwrap_or(Do::Nothing);
+                match pressed {
+                    Pressed::Words(at) => {
+                        let to = match &self.listening.about.lyrics {
+                            Reply::Here(lyrics) => lyrics.second(at),
+                            _ => None,
+                        };
+                        if let Some(to) = to {
+                            self.seek_seconds(to);
+                            self.listening.words_held = None;
+                        }
+                    }
+                    Pressed::Line(at) => {
+                        let does = does(at);
+                        self.hear_do(does, ask);
+                    }
+                    Pressed::Less(at) | Pressed::Plus(at) => {
+                        let by = if matches!(pressed, Pressed::Plus(_)) { 1 } else { -1 };
+                        match does(at) {
+                            Do::Knob(knob) => self.hear_turn(knob, by, ask),
+                            Do::Entry(entry) => {
+                                let button = if by < 0 { EntryButton::Up } else { EntryButton::Down };
+                                self.entry_pressed(button, entry, ask);
+                            }
+                            _ => {}
+                        }
+                    }
+                    Pressed::Drop(at) => {
+                        if let Do::Entry(entry) = does(at) {
+                            self.entry_pressed(EntryButton::Remove, entry, ask);
+                        }
+                    }
+                }
+            }
+        }
+        self.listening.look = Some(Instant::now());
+        ask.refresh();
+        true
+    }
+
+    /// A level went a step up or down.
+    fn hear_turn(&mut self, knob: Knob, by: i32, ask: &mut Ask) {
+        let step = by as f32;
+        let state = &mut self.listening;
+        match knob {
+            Knob::Volume => {
+                let command = if by > 0 { Command::VolumeUp } else { Command::VolumeDown };
+                self.player_command(command, ask);
+                return;
+            }
+            Knob::Speed => {
+                let now = self.film.as_ref().map_or(1.0, |film| film.speed);
+                let to = ((now * 20.0).round() + f64::from(by)) / 20.0;
+                self.hear_speed(to, ask);
+                return;
+            }
+            Knob::Offset => return self.hear_nudge(by, ask),
+            Knob::Intensity | Knob::Sensitivity | Knob::Pace => {
+                let by = f64::from(by) * 0.1;
+                self.hear_visualizer(|settings| match knob {
+                    Knob::Intensity => settings.intensity = (settings.intensity + by).clamp(0.3, 1.5),
+                    Knob::Sensitivity => settings.sensitivity = (settings.sensitivity + by).clamp(0.25, 2.0),
+                    _ => settings.speed = (settings.speed + by).clamp(0.5, 2.0),
+                });
+                return;
+            }
+            Knob::Band(at) => state.kept.sound.band(at, step),
+            Knob::Preamp => {
+                state.kept.sound.preamp = (state.kept.sound.preamp + step).clamp(-12.0, 12.0);
+                state.kept.sound.eq_on = true;
+            }
+            Knob::Key => {
+                state.about.key = (state.about.key + by).clamp(-12, 12);
+                ask.announce(karaoke::key_words(state.about.key));
+            }
+            Knob::Voice => {
+                (state.levels.voice, state.levels.sing) = (karaoke::stepped(state.levels.voice, by), false);
+            }
+            Knob::Music => state.levels.music = karaoke::stepped(state.levels.music, by),
+            Knob::Track => state.levels.track = karaoke::stepped(state.levels.track, by),
+            Knob::Effect(at) => {
+                voice::step(&mut state.voice, at, by);
+                ask.announce(voice::words(at, state.voice[at]));
+            }
+        }
+        self.hear_apply();
+        self.hear_keep();
+    }
+
+    /// The words go sooner or later, for this person.
+    fn hear_nudge(&mut self, by: i32, ask: &mut Ask) {
+        let Reply::Here(lyrics) = &mut self.listening.about.lyrics else { return };
+        let to = if by == 0 { 0 } else { (lyrics.offset_ms + i64::from(by) * NUDGE).clamp(-FURTHEST, FURTHEST) };
+        lyrics.offset_ms = to;
+        ask.announce(lyrics::offset_words(to));
+        let (Some(api), item) = (self.api.clone(), self.listening.about.item.clone()) else { return };
+        self.work.start(move || match api.move_lyrics(&item, (to != 0).then_some(to)) {
+            Ok(()) => Done::Saved,
+            Err(why) => Done::Listening(Box::new(Arrived::Said(Err(why)))),
+        });
+    }
+
+    fn hear_visualizer(&mut self, change: impl FnOnce(&mut Settings)) {
+        let before = self.show.as_ref().map_or_else(|| self.visualizer_settings.clone(), |show| show.settings().clone());
+        let mut after = before.clone();
+        change(&mut after);
+        if after == before {
+            return;
+        }
+        self.visualizer_settings = after.clone();
+        if let Some(show) = &mut self.show {
+            show.set_settings(after.clone());
+        }
+        let Some(api) = self.api.clone() else { return };
+        self.work.start(move || match visualizer::keep(&api, &before, &after) {
+            Ok(()) => Done::Saved,
+            Err(why) => Done::Listening(Box::new(Arrived::Said(Err(why)))),
+        });
+    }
+
+    fn hear_like(&mut self) {
+        let item = self.listening.about.item.clone();
+        let (Some(api), Some(known)) = (self.api.clone(), self.listening.about.known.as_mut()) else { return };
+        known.liked = !known.liked;
+        let liked = known.liked;
+        self.work.start(move || {
+            let result = api.like(&item, liked);
+            Done::Listening(Box::new(Arrived::Liked(item, liked, result)))
+        });
+    }
+
+    fn hear_keep_words(&mut self, words: serde_json::Value, said: &'static str) {
+        let Some(api) = self.api.clone() else { return };
+        let item = self.listening.about.item.clone();
+        self.work.start(move || {
+            let result = api.keep_lyrics(&item, &words);
+            Done::Listening(Box::new(Arrived::WordsKept(item, result, said)))
+        });
+    }
+
+    /// What a line of a panel does.
+    fn hear_do(&mut self, does: Do, ask: &mut Ask) {
+        let item = self.listening.about.item.clone();
+        let api = self.api.clone();
+        let state = &mut self.listening;
+        match does {
+            Do::Nothing | Do::Knob(_) => {}
+            Do::Open(panel) => self.hear_open(panel),
+            Do::Field(at) => match self.listening.panels.last() {
+                // Return goes on to a new line, or does what the field is for.
+                Some(Panel::Edit) => {
+                    self.listening.typed.insert((at + 1).min(self.listening.typed.len()), String::new());
+                    if let Some(line) = self.listening.lines.iter().position(|each| *each == Do::Field(at)) {
+                        ask.focus(NodeId::of(drawn::do_name(line + 1)));
+                    }
+                }
+                Some(Panel::Versions) => self.hear_do(Do::FindWords, ask),
+                Some(Panel::Playlists) => self.hear_do(Do::MakeList(false), ask),
+                Some(Panel::SaveQueue) => self.hear_do(Do::MakeList(true), ask),
+                _ => {}
+            },
+            Do::Entry(at) => self.entry_pressed(EntryButton::Play, at, ask),
+            Do::Seek(to) => {
+                self.seek_seconds(to);
+                self.listening.panels.clear();
+            }
+            Do::Shuffle => self.act(Action::App(SHUFFLE), ask),
+            Do::Repeat => self.act(Action::App(REPEAT), ask),
+            Do::ClearComing => {
+                if let Some(queue) = &self.queue
+                    && let Some(at) = queue::current_index(queue)
+                {
+                    let items = queue.items[..=at].iter().map(|entry| entry.item_id.clone()).collect();
+                    self.edit_queue(Edit::Start { items, start: at, shuffle: false }, Then::Nothing);
+                    ask.announce("Nothing comes after this one now");
+                }
+            }
+            Do::StopAll => {
+                let entries: Vec<String> =
+                    self.queue.iter().flat_map(|queue| &queue.items).map(|entry| entry.entry_id.clone()).collect();
+                self.stop_film();
+                for entry in entries {
+                    self.edit_queue(Edit::Remove { entry }, Then::Nothing);
+                }
+            }
+            Do::MakeList(whole) => {
+                let name = state.typed.first().map(|name| name.trim().to_owned()).unwrap_or_default();
+                if name.is_empty() {
+                    return self.hear_say("Give the playlist a name first.", true, ask);
+                }
+                let items = match (&self.queue, whole) {
+                    (Some(queue), true) => queue.items.iter().map(|entry| entry.item_id.clone()).collect(),
+                    _ => vec![item],
+                };
+                self.listening.panels.clear();
+                let Some(api) = api else { return };
+                self.work.start(move || {
+                    let made = api.new_playlist(&name, items).map(|()| format!("Kept in {name}"));
+                    Done::Listening(Box::new(Arrived::Said(made)))
+                });
+            }
+            Do::AddTo(list) => {
+                let name = match &state.lists {
+                    Reply::Here(lists) => lists.iter().find(|(id, _)| *id == list).map(|(_, name)| name.clone()),
+                    _ => None,
+                };
+                state.panels.clear();
+                let (Some(api), Some(name)) = (api, name) else { return };
+                self.work.start(move || {
+                    let added = api.add_to_playlist(&list, vec![item]).map(|()| format!("Added to {name}"));
+                    Done::Listening(Box::new(Arrived::Said(added)))
+                });
+            }
+            Do::Preset(id) => {
+                state.kept.sound.preset(id);
+                self.hear_settled();
+            }
+            Do::Equalizer => {
+                state.kept.sound.eq_on = !state.kept.sound.eq_on;
+                self.hear_settled();
+            }
+            Do::Level(level) => {
+                state.kept.sound.level = level;
+                self.hear_settled();
+            }
+            Do::Gapless => {
+                state.kept.sound.gapless = !state.kept.sound.gapless;
+                self.hear_settled();
+            }
+            Do::Fade(seconds) => {
+                state.kept.sound.crossfade = seconds;
+                self.hear_settled();
+            }
+            Do::FadeAlbums => {
+                state.kept.sound.crossfade_albums = !state.kept.sound.crossfade_albums;
+                self.hear_settled();
+            }
+            Do::Speed(speed) => drop(self.hear_speed(speed, ask)),
+            Do::SleepOff => self.hear_sleep(Sleep::Off, ask),
+            Do::SleepIn(minutes) => self.hear_sleep(Sleep::minutes(minutes), ask),
+            Do::SleepTitle => self.hear_sleep(Sleep::Title, ask),
+            Do::SleepChapter => {
+                let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
+                let next = self.hear_chapters().into_iter().map(|(_, start)| start).find(|start| *start > position + 1.0);
+                self.hear_sleep(next.map_or(Sleep::Title, Sleep::Chapter), ask);
+            }
+            Do::Behind(backdrop) => {
+                state.kept.backdrop = backdrop;
+                self.hear_keep();
+                if backdrop == Backdrop::Visualizer {
+                    if let Some(film) = &mut self.film {
+                        film.declined = false;
+                    }
+                    self.show_if_music();
+                } else {
+                    self.show = None;
+                }
+                self.hear_clip_fetch();
+            }
+            Do::Effect(id) => self.hear_visualizer(|settings| (settings.effect, settings.cycle_sec) = (Some(id), 0)),
+            Do::EffectNext => {
+                if let Some(show) = &mut self.show {
+                    show.next();
+                }
+            }
+            Do::Cycle(seconds) => self.hear_visualizer(|settings| settings.cycle_sec = seconds),
+            Do::Random => self.hear_visualizer(|settings| settings.random = !settings.random),
+            Do::Favourite => {
+                let Some(now) = self.show.as_ref().map(|show| show.effect().to_owned()) else { return };
+                self.hear_visualizer(|settings| match settings.favourites.iter().position(|id| *id == now) {
+                    Some(at) => drop(settings.favourites.remove(at)),
+                    None => settings.favourites.push(now),
+                });
+            }
+            Do::FavouritesOnly => {
+                self.hear_visualizer(|settings| settings.favourites_only = !settings.favourites_only);
+            }
+            Do::Calm(calm) => self.hear_visualizer(|settings| settings.calm = calm),
+            Do::Colour(colour) => self.hear_visualizer(|settings| settings.colour = colour),
+            Do::Cut(at) => {
+                state.about.cut = at;
+                self.hear_apply();
+            }
+            Do::Sing => {
+                state.levels.sing = !state.levels.sing;
+                if matches!(state.about.karaoke, Reply::Here(ref status) if status.is_ready()) {
+                    if !state.levels.sing && state.levels.voice < 0.05 {
+                        state.levels.voice = 1.0;
+                    }
+                } else {
+                    state.about.cut = if state.about.cut == 0 { 2 } else { 0 };
+                }
+                ask.announce(if state.levels.sing { "You sing" } else { "With the singer" });
+                self.hear_apply();
+            }
+            Do::Guide => {
+                state.levels.toggle_guide();
+                self.hear_settled();
+            }
+            Do::MixReset => {
+                (state.levels, state.about.key, state.voice) = (Levels::default(), 0, voice::off());
+                state.levels.sing = false;
+                self.hear_settled();
+            }
+            Do::VoicePreset(at) => {
+                state.voice = voice::PRESETS[at.min(voice::PRESETS.len() - 1)].1;
+                self.hear_settled();
+            }
+            Do::Like => self.hear_like(),
+            Do::Station => {
+                let (Some(api), Some(known)) = (api, state.about.known.clone()) else { return };
+                ask.announce("Looking for songs like this one…");
+                self.work.start(move || {
+                    let songs = api.station(&item, &known);
+                    Done::Listening(Box::new(Arrived::Songs(songs, false, Then::Nothing)))
+                });
+            }
+            Do::AllMusic => {
+                let Some(api) = api else { return };
+                self.work.start(move || {
+                    let then = Then::Play { resume: false };
+                    Done::Listening(Box::new(Arrived::Songs(api.all_music(), true, then)))
+                });
+            }
+            Do::Go(to) => {
+                state.panels.clear();
+                self.settle();
+                self.go(&to);
+            }
+            Do::PlayOn => {
+                state.panels.clear();
+                let handed = self.handed();
+                self.open_remote(handed);
+            }
+            Do::Fullscreen => drop(self.player_command(Command::Fullscreen, ask)),
+            Do::Video(video, here) => {
+                let at = self.film.as_ref().map_or(0.0, |film| film.status.position);
+                let sync = state.about.known.as_ref().and_then(|known| known.video.as_ref()?.1).unwrap_or(0);
+                let place = here.then(|| (video.clone(), (at + sync as f64 / 1000.0).max(0.0)));
+                state.place = place;
+                state.panels.clear();
+                self.play(video, false, None);
+            }
+            Do::Songs(song) => self.play(song, false, None),
+            Do::ReadWords => self.hear_face(Face::Lyrics, ask),
+            Do::LookAgain => {
+                self.hear_ask_words(true, true);
+                self.hear_back();
+            }
+            Do::NoWords => self.hear_keep_words(serde_json::json!({"instrumental": true}), "Marked as having no words"),
+            Do::DropWords => {
+                let Some(api) = api else { return };
+                self.work.start(move || {
+                    let result = api.drop_lyrics(&item);
+                    Done::Listening(Box::new(Arrived::WordsKept(item, result, "Your own words were taken away")))
+                });
+            }
+            Do::FindWords => {
+                let Some(api) = api else { return };
+                let words = state.typed.first().cloned().unwrap_or_default();
+                state.about.versions = Reply::Asked;
+                self.work.start(move || {
+                    let found = api.find_lyrics(&item, &words);
+                    Done::Listening(Box::new(Arrived::Versions(item, found)))
+                });
+            }
+            Do::Use(at) => {
+                let Reply::Here(found) = &state.about.versions else { return };
+                let Some(chosen) = found.get(at) else { return };
+                let words = serde_json::json!({"provider": chosen.provider, "id": chosen.id});
+                self.hear_keep_words(words, "The song has these words now");
+            }
+            Do::AddLine => state.typed.push(String::new()),
+            Do::SaveEdit => {
+                let text = state.typed.join("\n");
+                if text.trim().is_empty() {
+                    return self.hear_say("There are no words to save.", true, ask);
+                }
+                self.hear_keep_words(serde_json::json!({"text": text}), "Lyrics saved on the server");
+            }
+            Do::TapNow => {
+                let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
+                self.listening.tapping.tap(position);
+            }
+            Do::TapUndo => drop(state.tapping.times.pop()),
+            Do::TapAgain => {
+                state.tapping.times.clear();
+                self.seek_seconds(0.0);
+            }
+            Do::TapSave => {
+                let text = state.tapping.text();
+                self.hear_keep_words(serde_json::json!({"text": text}), "Timing saved");
+            }
+        }
+    }
+
+    /// A sound setting was changed: it is heard and kept. What was to follow is made ready again with it.
+    fn hear_settled(&mut self) {
+        self.hear_apply();
+        self.hear_keep();
+        self.hear_forget_ahead();
+    }
+
+    fn hear_sleep(&mut self, sleep: Sleep, ask: &mut Ask) {
+        self.listening.sleep = sleep;
+        self.listening.panels.clear();
+        self.hear_dim(1.0);
+        let words = match sleep {
+            Sleep::Off => "The sleep timer is off".to_owned(),
+            Sleep::At(_, minutes) => format!("It pauses in {minutes} minutes"),
+            Sleep::Title => "It stops after this one".to_owned(),
+            Sleep::Chapter(_) => "It pauses at the end of this chapter".to_owned(),
+        };
+        self.hear_say(words, false, ask);
+    }
+}
+
+type Lines = Vec<(Item, Do)>;
+
+/// Where a level is between its ends.
+fn part(value: f32, low: f32, high: f32) -> f32 {
+    ((value - low) / (high - low)).clamp(0.0, 1.0)
+}
+
+/// Making the lines of a panel.
+fn add(lines: &mut Lines, look: Look, label: impl Into<String>, does: Do) {
+    lines.push((Item::new(look, label), does));
+}
+
+fn with(lines: &mut Lines, look: Look, label: impl Into<String>, detail: impl Into<String>, does: Do) {
+    lines.push((Item::new(look, label).detail(detail), does));
+}
+
+impl Client {
+    fn hear_lines(&self, panel: Panel) -> (&'static str, Lines) {
+        let mut lines = Lines::new();
+        let state = &self.listening;
+        let sound = &state.kept.sound;
+        let spoken = state.spoken();
+        let known = state.about.known.as_ref();
+        let out = &mut lines;
+        let title = match panel {
+            Panel::Queue => {
+                self.hear_queue_lines(out);
+                "Queue"
+            }
+            Panel::Sleep => {
+                let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
+                let duration = self.film.as_ref().and_then(|film| film.status.duration.or(film.duration));
+                let speed = self.film.as_ref().map_or(1.0, |film| film.speed);
+                if state.sleep != Sleep::Off {
+                    let left = state.sleep.words(state.sleep.left(position, duration, speed), spoken);
+                    with(out, Look::Button, "Turn it off", left, Do::SleepOff);
+                }
+                for minutes in sleep::MINUTES {
+                    let on = matches!(state.sleep, Sleep::At(_, set) if set == minutes);
+                    let words = if minutes == 60 { "In 1 hour".to_owned() } else { format!("In {minutes} minutes") };
+                    add(out, Look::Choice(on), words, Do::SleepIn(minutes));
+                }
+                if self.hear_chapters().len() > 1 {
+                    let on = matches!(state.sleep, Sleep::Chapter(_));
+                    add(out, Look::Choice(on), "At the end of this chapter", Do::SleepChapter);
+                }
+                let words = if spoken { "After this one" } else { "After this song" };
+                add(out, Look::Choice(state.sleep == Sleep::Title), words, Do::SleepTitle);
+                "Sleep timer"
+            }
+            Panel::Speed => {
+                let now = self.film.as_ref().map_or(1.0, |film| film.speed);
+                let words = screens::speed_words(now);
+                with(out, Look::Level(part(now as f32, 0.5, 3.0)), "Speed", words, Do::Knob(Knob::Speed));
+                for speed in tone::SPEEDS {
+                    let on = (now - speed).abs() < 0.01;
+                    add(out, Look::Choice(on), screens::speed_words(speed), Do::Speed(speed));
+                }
+                let words = "Voices keep their pitch. Music and books each keep a speed of their own.";
+                add(out, Look::Words, words, Do::Nothing);
+                "Playback speed"
+            }
+            Panel::Sound => {
+                self.hear_sound_lines(out);
+                "Sound"
+            }
+            Panel::Equalizer => {
+                add(out, Look::Switch(sound.eq_on), "Use the equalizer", Do::Equalizer);
+                let gain = |value: f32| Look::Level(part(value, -12.0, 12.0));
+                let words = tone::decibels(sound.preamp);
+                with(out, gain(sound.preamp), "Overall level", words, Do::Knob(Knob::Preamp));
+                for (at, (band, value)) in BANDS.iter().zip(sound.eq_gains).enumerate() {
+                    with(out, gain(value), tone::hertz(*band), tone::decibels(value), Do::Knob(Knob::Band(at)));
+                }
+                add(out, Look::Heading, format!("Presets: {}", sound.preset_name()), Do::Nothing);
+                for (id, name, _) in tone::PRESETS {
+                    add(out, Look::Choice(sound.eq_on && sound.eq_preset == id), name, Do::Preset(id));
+                }
+                "Equalizer"
+            }
+            Panel::Backdrop => {
+                self.hear_backdrop_lines(out);
+                "Behind the player"
+            }
+            Panel::Effects => {
+                let settings = self.show.as_ref().map_or(&self.visualizer_settings, Show::settings);
+                let now = self.show.as_ref().map(Show::effect).or(settings.effect.as_deref()).unwrap_or_default();
+                for effect in self.pack.iter().flat_map(|pack| &pack.effects) {
+                    let loved = settings.favourites.contains(&effect.id);
+                    let mut line = Item::new(Look::Choice(effect.id == now), effect.name.clone());
+                    line.detail = loved.then(|| "Favourite".to_owned());
+                    out.push((line, Do::Effect(effect.id.clone())));
+                }
+                "Visualizer styles"
+            }
+            Panel::Chapters => {
+                let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
+                let chapters = self.hear_chapters();
+                let now = chapters.iter().rposition(|(_, start)| *start <= position + 0.01);
+                for (at, (name, start)) in chapters.into_iter().enumerate() {
+                    with(out, Look::Choice(now == Some(at)), name, screens::clock(start), Do::Seek(start));
+                }
+                "Chapters"
+            }
+            Panel::More => {
+                self.hear_more_lines(out);
+                "More"
+            }
+            Panel::Mix => {
+                self.hear_mix_lines(out);
+                "Karaoke"
+            }
+            Panel::Voice => {
+                add(out, Look::Words, "How the singer sounds. For songs with separate parts.", Do::Nothing);
+                for (at, (name, values)) in voice::PRESETS.iter().enumerate() {
+                    add(out, Look::Choice(*values == state.voice), *name, Do::VoicePreset(at));
+                }
+                with(out, Look::Button, "Advanced", voice::preset_name(&state.voice), Do::Open(Panel::VoiceMore));
+                "Voice"
+            }
+            Panel::VoiceMore => {
+                let mut group = "";
+                for (at, control) in voice::CONTROLS.iter().enumerate() {
+                    if control.group != group {
+                        group = control.group;
+                        add(out, Look::Heading, group, Do::Nothing);
+                    }
+                    let value = state.voice[at];
+                    let look = Look::Level(part(value, control.min, control.max));
+                    with(out, look, control.label, voice::words(at, value), Do::Knob(Knob::Effect(at)));
+                    add(out, Look::Words, control.help, Do::Nothing);
+                }
+                add(out, Look::Button, "As recorded", Do::VoicePreset(0));
+                "Voice, advanced"
+            }
+            Panel::Playlists => {
+                match &state.lists {
+                    Reply::Here(lists) => {
+                        for (id, name) in lists {
+                            add(out, Look::Button, name.clone(), Do::AddTo(id.clone()));
+                        }
+                    }
+                    Reply::Failed(why) => add(out, Look::Words, why.clone(), Do::Nothing),
+                    _ => add(out, Look::Words, "Loading…", Do::Nothing),
+                }
+                let name = state.typed.first().cloned().unwrap_or_default();
+                with(out, Look::Field, "New playlist", name, Do::Field(0));
+                add(out, Look::Button, "Make it, with this song in it", Do::MakeList(false));
+                "Add to a playlist"
+            }
+            Panel::SaveQueue => {
+                let name = state.typed.first().cloned().unwrap_or_default();
+                with(out, Look::Field, "Name", name, Do::Field(0));
+                add(out, Look::Button, "Save", Do::MakeList(true));
+                "Save the queue as a playlist"
+            }
+            Panel::Words => {
+                self.hear_words_lines(out);
+                "Lyrics"
+            }
+            Panel::Versions => {
+                let words = state.typed.first().cloned().unwrap_or_default();
+                with(out, Look::Field, "Search under another name", words, Do::Field(0));
+                add(out, Look::Button, "Search for lyrics", Do::FindWords);
+                match &state.about.versions {
+                    Reply::Here(found) if found.is_empty() => add(out, Look::Words, "Nothing was found.", Do::Nothing),
+                    Reply::Here(found) => {
+                        for (at, found) in found.iter().enumerate() {
+                            let kind = match (found.instrumental, found.synced) {
+                                (true, _) => "No words",
+                                (_, true) => "Timed",
+                                _ => "Words only",
+                            };
+                            let long = found.duration_ms.map(|ms| screens::clock(ms as f64 / 1000.0));
+                            let parts = [Some(found.artist.clone()), found.album.clone(), long, Some(kind.into())];
+                            let detail: Vec<String> = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect();
+                            with(out, Look::Button, found.title.clone(), detail.join(" · "), Do::Use(at));
+                        }
+                    }
+                    Reply::Failed(why) => add(out, Look::Words, why.clone(), Do::Nothing),
+                    Reply::Asked => add(out, Look::Words, "Searching…", Do::Nothing),
+                    Reply::No => {}
+                }
+                "Other versions"
+            }
+            Panel::Edit => {
+                add(out, Look::Button, "Save", Do::SaveEdit);
+                for (at, line) in state.typed.iter().enumerate() {
+                    with(out, Look::Field, format!("Line {}", at + 1), line.clone(), Do::Field(at));
+                }
+                add(out, Look::Button, "Add a line", Do::AddLine);
+                "Edit the lyrics"
+            }
+            Panel::Tap => {
+                let tapping = &state.tapping;
+                let (done, all) = (tapping.times.len(), tapping.lines.len());
+                if all == 0 {
+                    add(out, Look::Words, "Add the words under Edit first.", Do::Nothing);
+                } else if tapping.is_done() {
+                    add(out, Look::Button, "Save", Do::TapSave);
+                } else {
+                    with(out, Look::Button, "This line starts now", format!("{} of {all}", done + 1), Do::TapNow);
+                    add(out, Look::Heading, tapping.lines[done].clone(), Do::Nothing);
+                    if let Some(next) = tapping.lines.get(done + 1) {
+                        add(out, Look::Words, format!("Then: {next}"), Do::Nothing);
+                    }
+                }
+                if done > 0 {
+                    add(out, Look::Button, "Undo the last one", Do::TapUndo);
+                }
+                if all > 0 {
+                    add(out, Look::Button, "Start again", Do::TapAgain);
+                }
+                "Tap along"
+            }
+            Panel::About => {
+                let about = known.and_then(|known| known.about.clone());
+                add(out, Look::Words, about.unwrap_or_else(|| "The server has nothing about them.".into()), Do::Nothing);
+                "About the artist"
+            }
+        };
+        (title, lines)
+    }
+
+    fn hear_queue_lines(&self, out: &mut Lines) {
+        let playing = self.film.as_ref().map(|film| film.item.as_str()).unwrap_or_default();
+        let Some(queue) = self.queue.as_ref().filter(|queue| queue::is_playing(queue, playing)) else {
+            add(out, Look::Words, "This one plays by itself. Play an album or a list to have a queue.", Do::Nothing);
+            return;
+        };
+        let now = queue::current_index(queue).unwrap_or(0);
+        let coming = queue.items.len().saturating_sub(now + 1);
+        let words = if coming == 0 { "Nothing comes after this one".to_owned() } else { format!("{coming} to come") };
+        add(out, Look::Words, words, Do::Nothing);
+        if let Some(note) = &self.queue_note {
+            add(out, Look::Words, note.clone(), Do::Nothing);
+        }
+        add(out, Look::Switch(queue.shuffle), "Shuffle", Do::Shuffle);
+        let repeat = match queue.repeat {
+            RepeatMode::All => "The whole queue",
+            RepeatMode::One => "This one",
+            _ => "Off",
+        };
+        with(out, Look::Button, "Repeat", repeat, Do::Repeat);
+        for (at, entry) in queue.items.iter().enumerate() {
+            let look = Look::Entry { now: at == now, up: at > 0, down: at + 1 < queue.items.len() };
+            let mut line = Item::new(look, entry.title.clone());
+            line.detail = entry.subtitle.clone().filter(|sub| !sub.is_empty());
+            out.push((line, Do::Entry(at)));
+        }
+        if coming > 0 {
+            add(out, Look::Button, "Clear what's to come", Do::ClearComing);
+        }
+        add(out, Look::Button, "Save the queue as a playlist", Do::Open(Panel::SaveQueue));
+        add(out, Look::Button, "Stop and clear the queue", Do::StopAll);
+    }
+
+    fn hear_sound_lines(&self, out: &mut Lines) {
+        let sound = &self.listening.kept.sound;
+        let volume = self.listening.volume();
+        let words = format!("{}%", (volume * 100.0).round());
+        with(out, Look::Level(volume as f32), "Volume", words, Do::Knob(Knob::Volume));
+        let words = if sound.eq_on { sound.preset_name() } else { "Off" };
+        with(out, Look::Button, "Equalizer", words, Do::Open(Panel::Equalizer));
+        let key = self.listening.about.key;
+        let look = Look::Level(part(key as f32, -12.0, 12.0));
+        with(out, look, "Key, for this song", karaoke::key_words(key), Do::Knob(Knob::Key));
+        add(out, Look::Heading, "Volume leveling", Do::Nothing);
+        for level in Level::ALL {
+            add(out, Look::Choice(sound.level == level), level.words(), Do::Level(level));
+        }
+        add(out, Look::Heading, "From one song to the next", Do::Nothing);
+        add(out, Look::Switch(sound.gapless), "No gaps", Do::Gapless);
+        add(out, Look::Heading, "Crossfade", Do::Nothing);
+        for seconds in tone::FADES {
+            let on = (sound.crossfade - seconds).abs() < 0.01;
+            add(out, Look::Choice(on), tone::fade_words(seconds), Do::Fade(seconds));
+        }
+        add(out, Look::Switch(sound.crossfade_albums), "Also within an album", Do::FadeAlbums);
+    }
+
+    fn hear_backdrop_lines(&self, out: &mut Lines) {
+        let now = self.listening.kept.backdrop;
+        add(out, Look::Choice(now == Backdrop::Cover), "Album art", Do::Behind(Backdrop::Cover));
+        match self.hear_clip_not() {
+            Some(why) => with(out, Look::Words, format!("Moving artwork. {why}."), "", Do::Nothing),
+            None => {
+                let none = now == Backdrop::Clip && matches!(self.listening.about.clip, Reply::Here(None));
+                let mut line = Item::new(Look::Choice(now == Backdrop::Clip), "Moving artwork");
+                line.detail = none.then(|| "This song has none, so its cover shows".to_owned());
+                out.push((line, Do::Behind(Backdrop::Clip)));
+            }
+        }
+        if self.pack.is_none() {
+            add(out, Look::Words, "The visualizer isn't on this server.", Do::Nothing);
+            return;
+        }
+        add(out, Look::Choice(now == Backdrop::Visualizer), "Visualizer", Do::Behind(Backdrop::Visualizer));
+        if now != Backdrop::Visualizer {
+            return;
+        }
+        let settings = self.show.as_ref().map_or(&self.visualizer_settings, Show::settings);
+        let shown = self.show.as_ref().map(Show::effect);
+        let name = self.pack.iter().flat_map(|pack| &pack.effects).find(|each| Some(each.id.as_str()) == shown);
+        add(out, Look::Heading, "Visualizer", Do::Nothing);
+        let name = name.map(|effect| effect.name.clone()).unwrap_or_default();
+        with(out, Look::Button, "Style", name, Do::Open(Panel::Effects));
+        add(out, Look::Button, "Next style", Do::EffectNext);
+        let loved = shown.is_some_and(|shown| settings.favourites.iter().any(|id| id == shown));
+        add(out, Look::Switch(loved), "This style is a favourite", Do::Favourite);
+        add(out, Look::Switch(settings.favourites_only), "Only favourites", Do::FavouritesOnly);
+        add(out, Look::Switch(settings.random), "In any order", Do::Random);
+        let percent = |value: f64| format!("{}%", (value * 100.0).round());
+        let level = |value: f64, low: f32, high: f32| Look::Level(part(value as f32, low, high));
+        let (intensity, pace, hears) = (settings.intensity, settings.speed, settings.sensitivity);
+        with(out, level(intensity, 0.3, 1.5), "Intensity", percent(intensity), Do::Knob(Knob::Intensity));
+        with(out, level(pace, 0.5, 2.0), "Speed", percent(pace), Do::Knob(Knob::Pace));
+        with(out, level(hears, 0.25, 2.0), "Sensitivity", percent(hears), Do::Knob(Knob::Sensitivity));
+        add(out, Look::Heading, "Style changes by itself", Do::Nothing);
+        for seconds in CYCLE_CHOICES {
+            let words = match seconds {
+                0 => "Off".to_owned(),
+                60 => "Every minute".to_owned(),
+                seconds if seconds % 60 == 0 => format!("Every {} minutes", seconds / 60),
+                seconds => format!("Every {seconds} seconds"),
+            };
+            add(out, Look::Choice(settings.cycle_sec == seconds), words, Do::Cycle(seconds));
+        }
+        add(out, Look::Heading, "Calm mode", Do::Nothing);
+        for (calm, words) in [(Calm::Device, "As this device is set"), (Calm::On, "On"), (Calm::Off, "Off")] {
+            add(out, Look::Choice(settings.calm == calm), words, Do::Calm(calm));
+        }
+        add(out, Look::Heading, "Colours", Do::Nothing);
+        for (colour, words) in [(Colour::Effect, "The style's own"), (Colour::Theme, "The theme's")] {
+            add(out, Look::Choice(settings.colour == colour), words, Do::Colour(colour));
+        }
+    }
+
+    fn hear_more_lines(&self, out: &mut Lines) {
+        let known = self.listening.about.known.as_ref();
+        let spoken = self.listening.spoken();
+        add(out, Look::Button, "Start over", Do::Seek(0.0));
+        if let Some(known) = known {
+            let to = |id: &str| Do::Go(format!("/item/{id}"));
+            if let Some((id, name)) = &known.album {
+                let words = if spoken { "Go to book" } else { "Go to album" };
+                with(out, Look::Button, words, name.clone(), to(id));
+            }
+            if let Some((id, name)) = &known.artist {
+                let words = if spoken { "Go to author" } else { "Go to artist" };
+                with(out, Look::Button, words, name.clone(), to(id));
+            }
+            if known.about.is_some() {
+                add(out, Look::Button, "About the artist", Do::Open(Panel::About));
+            }
+            if let Some((video, sync)) = &known.video {
+                add(out, Look::Button, "Watch the video", Do::Video(video.clone(), false));
+                if sync.is_some() {
+                    add(out, Look::Button, "Watch the video, from here", Do::Video(video.clone(), true));
+                }
+            }
+            if let Some(song) = &known.song {
+                add(out, Look::Button, "Play the song", Do::Songs(song.clone()));
+            }
+        }
+        if self.api.is_some() {
+            if !spoken {
+                let liked = known.is_some_and(|known| known.liked);
+                let words = if liked { "Remove from liked songs" } else { "Add to liked songs" };
+                add(out, Look::Button, words, Do::Like);
+                add(out, Look::Button, "Add to a playlist", Do::Open(Panel::Playlists));
+                add(out, Look::Button, "Start a station from this song", Do::Station);
+                add(out, Look::Button, "Lyrics", Do::Open(Panel::Words));
+                add(out, Look::Button, "Play all my music", Do::AllMusic);
+            }
+            let item = &self.listening.about.item;
+            add(out, Look::Button, "Download", Do::Go(format!("native:download/{item}")));
+            add(out, Look::Button, "Play on another device", Do::PlayOn);
+        }
+        add(out, Look::Button, "Full screen", Do::Fullscreen);
+    }
+
+    fn hear_mix_lines(&self, out: &mut Lines) {
+        let state = &self.listening;
+        let (levels, about) = (&state.levels, &state.about);
+        let parts = state.sound.as_ref().map(Sound::parts_now).unwrap_or_default();
+        let ready = matches!(&about.karaoke, Reply::Here(status) if status.is_ready());
+        let broken = matches!(parts, Parts::Failed(_));
+        add(out, Look::Words, self.hear_karaoke_words(), Do::Nothing);
+        if ready && !broken {
+            add(out, Look::Switch(levels.sing), "Sing: the voice is off", Do::Sing);
+            add(out, Look::Switch(levels.guided()), "Keep the singer quietly, as a guide", Do::Guide);
+            let voice = if levels.sing { 0.0 } else { levels.voice };
+            for (label, value, knob) in [
+                ("Voice", voice, Knob::Voice),
+                ("Background music", levels.music, Knob::Music),
+                ("Track", levels.track, Knob::Track),
+            ] {
+                with(out, Look::Level(value), label, karaoke::percent(value), Do::Knob(knob));
+            }
+            with(out, Look::Button, "Voice", voice::preset_name(&state.voice), Do::Open(Panel::Voice));
+        } else {
+            for (at, (_, words)) in karaoke::CUTS.iter().enumerate() {
+                add(out, Look::Choice(about.cut == at), *words, Do::Cut(at));
+            }
+            if about.cut > 0 && state.sound.as_ref().and_then(Sound::is_mono) == Some(true) {
+                add(out, Look::Words, karaoke::MONO, Do::Nothing);
+            }
+        }
+        let look = Look::Level(part(about.key as f32, -12.0, 12.0));
+        with(out, look, "Key", karaoke::key_words(about.key), Do::Knob(Knob::Key));
+        if let Reply::Here(lyrics) = &about.lyrics
+            && lyrics.synced
+        {
+            self.hear_offset_line(out, lyrics);
+        }
+        add(out, Look::Button, "Reset every level", Do::MixReset);
+    }
+
+    fn hear_offset_line(&self, out: &mut Lines, lyrics: &Lyrics) {
+        let at = part(lyrics.offset_ms as f32, -(FURTHEST as f32), FURTHEST as f32);
+        let words = lyrics::offset_words(lyrics.offset_ms);
+        with(out, Look::Level(at), "Words sooner or later", words, Do::Knob(Knob::Offset));
+    }
+
+    fn hear_words_lines(&self, out: &mut Lines) {
+        add(out, Look::Button, "Show the lyrics", Do::ReadWords);
+        match &self.listening.about.lyrics {
+            Reply::Here(lyrics) => {
+                let kind = match (lyrics.instrumental, lyrics.is_empty(), lyrics.synced) {
+                    (true, ..) => "This song has no words",
+                    (_, true, _) => "No lyrics were found",
+                    (.., true) => "Timed",
+                    _ => "Words only",
+                };
+                let credit = lyrics.credit_name.clone().unwrap_or_else(|| lyrics.source.clone());
+                let words = if credit.is_empty() { kind.to_owned() } else { format!("{kind}. From {credit}.") };
+                add(out, Look::Words, words, Do::Nothing);
+                if lyrics.synced {
+                    self.hear_offset_line(out, lyrics);
+                }
+                if lyrics.online {
+                    add(out, Look::Button, "Look online again", Do::LookAgain);
+                } else if lyrics.is_empty() {
+                    add(out, Look::Words, "Looking online for lyrics is off on this server.", Do::Nothing);
+                }
+                if lyrics.can_edit {
+                    add(out, Look::Button, "Other versions", Do::Open(Panel::Versions));
+                    add(out, Look::Button, "Edit", Do::Open(Panel::Edit));
+                    add(out, Look::Button, "Tap along", Do::Open(Panel::Tap));
+                    add(out, Look::Button, "This song has no words", Do::NoWords);
+                    add(out, Look::Button, "Use the file's own words again", Do::DropWords);
+                }
+            }
+            Reply::Failed(why) => {
+                add(out, Look::Words, why.clone(), Do::Nothing);
+                add(out, Look::Button, "Try again", Do::LookAgain);
+            }
+            _ => add(out, Look::Words, "Loading…", Do::Nothing),
+        }
+    }
+
+    /// How karaoke is doing, in words.
+    fn hear_karaoke_words(&self) -> String {
+        let state = &self.listening;
+        if matches!(state.sound.as_ref().map(Sound::parts_now), Some(Parts::Failed(_))) {
+            return karaoke::BROKEN.to_owned();
+        }
+        match &state.about.karaoke {
+            Reply::Here(status) => status.words(),
+            Reply::Failed(why) => why.clone(),
+            _ => "Looking for the song's separate parts…".to_owned(),
+        }
+    }
+
+    fn hear_chips(&self) -> Vec<Chip> {
+        let state = &self.listening;
+        let spoken = state.spoken();
+        let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
+        let mut chips = Vec::new();
+        if !spoken {
+            chips.push(chip(drawn::FACE_ART, "Cover", Some(state.face == Face::Cover)));
+            chips.push(chip(drawn::FACE_LYRICS, "Lyrics", Some(state.face == Face::Lyrics)));
+            chips.push(chip(drawn::FACE_KARAOKE, "Karaoke", Some(state.face == Face::Karaoke)));
+        }
+        if state.face == Face::Karaoke {
+            let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
+            let on = if ready { state.levels.sing } else { state.about.cut > 0 };
+            let spoken = Some("Sing: take the singer out, or put them back".to_owned());
+            chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on) });
+            chips.push(chip(drawn::MIX, "Mix", None));
+        }
+        if let Some(known) = state.about.known.as_ref().filter(|_| !spoken) {
+            let (words, said) =
+                if known.liked { ("Liked", "Remove from liked songs") } else { ("Like", "Add to liked songs") };
+            chips.push(Chip {
+                name: drawn::LIKE,
+                words: words.into(),
+                spoken: Some(said.into()),
+                on: Some(known.liked),
+            });
+        }
+        if self.hear_chapters().len() > 1 {
+            if spoken {
+                chips.push(chip(drawn::CHAPTER_BACK, "Chapter back", None));
+                chips.push(chip(drawn::CHAPTER_ON, "Next chapter", None));
+            }
+            chips.push(chip(drawn::CHAPTERS, "Chapters", None));
+        }
+        chips.push(chip(drawn::QUEUE, "Queue", None));
+        let film = self.film.as_ref();
+        let speed = film.map_or(1.0, |film| film.speed);
+        let sleep = match (state.sleep, film) {
+            (Sleep::Off, _) | (_, None) => "Sleep".to_owned(),
+            (sleep, Some(film)) => {
+                let left = sleep.left(film.status.position, film.status.duration.or(film.duration), speed);
+                format!("Sleep: {}", sleep.words(left, spoken))
+            }
+        };
+        chips.push(chip(drawn::SLEEP, &sleep, Some(state.sleep != Sleep::Off)));
+        let words = if (speed - 1.0).abs() < 0.01 { "Speed".to_owned() } else { screens::speed_words(speed) };
+        chips.push(chip(drawn::SPEED, &words, None));
+        chips.push(chip(drawn::SOUND, "Sound", None));
+        chips.push(chip(drawn::BACKDROP, "Background", None));
+        chips.push(chip(drawn::MORE, "More", None));
+        chips
+    }
+
+    /// The full player of something that is only heard.
+    pub(super) fn hear_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        // Where the lists were scrolled to is only in the scene on the screen.
+        if let Some(before) = before.filter(|before| before.id == NodeId::of(drawn::SCENE)) {
+            let at = |name: &str| before.scrollers.iter().find(|list| list.id == NodeId::of(name)).map(|list| list.offset);
+            if self.listening.panel_at.is_some() {
+                self.listening.panel_at = at("hear/panel/list");
+            }
+            if let (Some(now), Some(drawn)) = (at("hear/lyrics"), self.listening.words_at)
+                && (now - drawn).abs() > 1.0
+            {
+                self.listening.words_held = Some((now, Instant::now() + HELD));
+            } else if let (Some(now), Some((held, _))) = (at("hear/lyrics"), &mut self.listening.words_held) {
+                *held = now;
+            }
+        }
+        let panel = self.listening.panels.last().copied();
+        let (heading, lines) = panel.map(|panel| self.hear_lines(panel)).unwrap_or_default();
+        let (items, does): (Vec<Item>, Vec<Do>) = lines.into_iter().unzip();
+        self.listening.lines = does;
+        let chips = self.hear_chips();
+        let chapters = self.hear_chapters();
+        let state = &self.listening;
+        let Some(film) = &self.film else {
+            return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                screens::message(viewport, theme, text, "Loading…", false, false)
+            });
+        };
+        let position = film.status.position;
+        let duration = film.status.duration.or(film.duration);
+        let small = || film.picture.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
+        let cover = state.about.known.as_ref().and_then(|known| known.cover.clone()).or_else(small);
+        let slot = self.show.as_ref().map(Show::slot);
+        let behind = match (state.about.clip_plays, &slot) {
+            (true, _) => Behind::Video,
+            (_, Some(slot)) => Behind::View(slot.clone()),
+            _ => Behind::Cover,
+        };
+        let mut note = state.said.as_ref().map(|(words, _)| words.clone());
+        if note.is_none() && state.face == Face::Karaoke {
+            note = Some(self.hear_karaoke_words());
+        }
+        let middle = match (state.face, &state.about.lyrics) {
+            (Face::Cover, _) => Middle::Cover,
+            (_, Reply::Here(lyrics)) if lyrics.instrumental => Middle::Note("This song has no words."),
+            (_, Reply::Here(lyrics)) if lyrics.is_empty() => {
+                Middle::Note("No lyrics were found for this song. More, Lyrics has what can be done.")
+            }
+            (face, Reply::Here(lyrics)) => Middle::Words(Following {
+                lyrics,
+                ms: lyrics.at(position),
+                karaoke: face == Face::Karaoke,
+                scrolled: state.words_held.map(|(at, _)| at),
+            }),
+            (_, Reply::Failed(why)) => Middle::Note(why),
+            _ => Middle::Note("Looking for the words…"),
+        };
+        let ticks: Vec<f32> = duration
+            .filter(|all| *all > 0.0)
+            .map(|all| chapters.iter().skip(1).map(|(_, start)| (start / all) as f32).collect())
+            .unwrap_or_default();
+        let chapter = chapters.iter().rev().find(|(_, start)| *start <= position + 0.01).map(|(name, _)| name.as_str());
+        let queue = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item));
+        let shown = Listening {
+            title: if film.title.is_empty() { "Playing" } else { &film.title },
+            line: film.subtitle.as_deref(),
+            cover: cover.as_deref(),
+            behind,
+            middle,
+            loading: film.status.state == Going::Loading,
+            paused: film.status.state == Going::Paused,
+            position,
+            duration,
+            ticks: &ticks,
+            chapter,
+            spoken: state.spoken(),
+            shuffle: queue.map(|queue| queue.shuffle),
+            repeat: queue.map(|queue| queue::repeat_words(queue.repeat)),
+            steps: queue.map(queue::steps),
+            chips: &chips,
+            note: note.as_deref(),
+            panel: panel.map(|panel| drawn::Panel {
+                title: heading,
+                inner: state.panels.len() > 1,
+                items: &items,
+                scrolled: state.panel_at,
+                first: (panel == Panel::Tap).then_some(0),
+            }),
+            notice: slot.is_some() && !self.notice_read(),
+        };
+        let scene =
+            screens::own(&viewport.comfort, &self.theme, text, |theme, text| drawn::scene(viewport, theme, text, &shown));
+        let at = |name: &str| scene.scrollers.iter().find(|list| list.id == NodeId::of(name)).map(|list| list.offset);
+        (self.listening.panel_at, self.listening.words_at) = (at("hear/panel/list"), at("hear/lyrics"));
+        scene
+    }
+}

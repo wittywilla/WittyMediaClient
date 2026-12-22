@@ -12,8 +12,9 @@ use witty_screens::ServerName;
 use witty_shell::Viewport;
 
 use crate::brand;
-use crate::screens::{Chip as Button, Typed, base, chip, choices, column, numbered, sample, typed};
-use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tone};
+use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, sample, typed};
+use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tile, Tone};
+use crate::words::tr;
 
 /// What a button or line is named, with its place among the page's.
 pub const ACT: &str = "pref/";
@@ -56,6 +57,7 @@ fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
 }
 
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
+    let title = tr(show.title);
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
     let mut scene = Scene::new(show.title, viewport.size, theme);
@@ -63,12 +65,20 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     let mut y = viewport.insets.top + size;
 
     let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
-    let height = text.measure(show.title, &style, width).height;
-    let paint = Paint::Text { text: show.title.into(), style };
+    let height = text.measure(&title, &style, width).height;
+    let paint = Paint::Text { text: title.clone(), style };
     let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
-    let mut access = Access::new(Role::Heading, show.title);
+    let mut access = Access::new(Role::Heading, title);
     access.level = 1;
     node.access = Some(access);
+    // How far along the app is, at the end of the title's line, as it is at the foot of the server's pages.
+    if let Some(word) = crate::built::stage(crate::built::VERSION) {
+        let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);
+        let style = TextStyle { align: witty_scene::Align::Right, ..style };
+        let at = Rect::new(x + width - size * 7.0, y + size * 0.5, size * 7.0, size);
+        let paint = Paint::Text { text: word.into(), style };
+        scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
+    }
     y += height + size * 0.8;
 
     let bar_y = viewport.size.1 - viewport.insets.bottom - size - chip_h;
@@ -86,7 +96,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         let node = scene.push("pref/note", Rect::new(x, foot, width, height), None, paint);
         node.access = Some(Access::new(if alert { Role::Alert } else { Role::Status }, words));
     }
-    let back = show.leaving;
+    let back = &*tr(show.leaving);
     let focus = Focus { order: 1_000_000, group: Some("pref/bar".into()) };
     let button = Button {
         key: BACK,
@@ -130,8 +140,22 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         names: show.names,
         groups: 0,
         shape: viewport.size.1 / viewport.size.0.max(1.0),
+        tv: viewport.tv,
     };
     for (at, item) in show.items.iter().enumerate() {
+        let is_tile = |item: Option<&Item>| matches!(item, Some(Item::Tile(_)));
+        if let Item::Tile(tile) = item {
+            // Lines that follow each other stand on one card.
+            if at == 0 || !is_tile(show.items.get(at - 1)) {
+                let together = show.items[at..].iter().map_while(|item| match item {
+                    Item::Tile(tile) => Some(tile),
+                    _ => None,
+                });
+                laid.card(at, &together.collect::<Vec<_>>());
+            }
+            laid.tile(at, tile, is_tile(show.items.get(at + 1)));
+            continue;
+        }
         laid.item(at, item);
     }
     let (content, first) = (laid.top + size, laid.first);
@@ -160,6 +184,8 @@ struct Laying<'a> {
     groups: usize,
     /// How tall the window is for its width.
     shape: f32,
+    /// A television: long words take focus, as that is what scrolls to them.
+    tv: bool,
 }
 
 impl Laying<'_> {
@@ -185,6 +211,12 @@ impl Laying<'_> {
         let mut access = Access::new(role, words);
         access.level = level;
         node.access = Some(access);
+        if self.tv && role == Role::Text {
+            let focus = self.focus(None);
+            if let Some(node) = self.scene.nodes.last_mut() {
+                node.focus = Some(focus);
+            }
+        }
         height
     }
 
@@ -192,6 +224,7 @@ impl Laying<'_> {
         let size = self.size;
         match item {
             Item::Heading(words) => {
+                let words = &tr(words);
                 self.heading.clone_from(words);
                 if at > 0 {
                     self.top += size * 0.9;
@@ -200,6 +233,7 @@ impl Laying<'_> {
                 self.top += self.words(&format!("pref/item/{at}"), words, style, Role::Heading, 2) + size * 0.4;
             }
             Item::Text(words, tone) => {
+                let words = &tr(words);
                 let ink = match tone {
                     Tone::Plain => self.theme.text,
                     Tone::Quiet => self.theme.text_secondary,
@@ -225,6 +259,8 @@ impl Laying<'_> {
                     }
                 }
             }
+            // Drawn by the page, which knows its neighbours.
+            Item::Tile(_) => {}
             Item::Avatar(avatar, whose) => {
                 let side = size * 6.0;
                 let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
@@ -259,6 +295,20 @@ impl Laying<'_> {
                 }
                 self.top += size * 0.3;
             }
+            Item::Progress(percent, what) => {
+                let bar = Rect::new(0.0, self.top, self.width, size * 0.5);
+                let paint = |fill| Paint::Box { fill: Fill::Solid(fill), radius: size * 0.25, border: None };
+                let node = self.scene.push(&format!("pref/item/{at}"), bar, self.scroller, paint(self.theme.border));
+                let mut access = Access::new(Role::Progress, what.clone());
+                access.value = percent.map(|percent| format!("{percent}%"));
+                access.range = percent.map(|now| witty_scene::Range { now: now.into(), min: 0.0, max: 100.0, step: None });
+                node.access = Some(access);
+                if let Some(percent) = percent {
+                    let done = Rect { w: self.width * (*percent).clamp(0, 100) as f32 / 100.0, ..bar };
+                    self.scene.push(&format!("pref/item/{at}/done"), done, self.scroller, paint(self.theme.accent));
+                }
+                self.top += size * 1.1;
+            }
             Item::Name(server) => self.name(at, server),
             Item::Cards(cards) => self.cards(at, cards),
             Item::Sample(small, label) => {
@@ -272,12 +322,111 @@ impl Laying<'_> {
         }
     }
 
+    fn tile_height(&self, tile: &Tile) -> f32 {
+        self.size * if tile.detail.is_empty() { 3.2 } else { 4.2 }
+    }
+
+    /// The card under lines that belong together.
+    fn card(&mut self, at: usize, tiles: &[&Tile]) {
+        let height = tiles.iter().map(|tile| self.tile_height(tile)).sum();
+        let paint = Paint::Box {
+            fill: Fill::Solid(self.theme.card),
+            radius: self.size * 0.8,
+            border: Some((1.0, self.theme.border)),
+        };
+        self.scene.push(&format!("pref/card/{at}"), Rect::new(0.0, self.top, self.width, height), self.scroller, paint);
+    }
+
+    fn tile(&mut self, at: usize, tile: &Tile, more: bool) {
+        let (size, height) = (self.size, self.tile_height(tile));
+        let label = tr(&tile.label);
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let key = if tile.press.is_some() { self.take() } else { None };
+        let mut spoken = label.clone();
+        for more in [&tile.detail, &tile.value] {
+            if !more.is_empty() {
+                spoken = format!("{spoken}, {more}");
+            }
+        }
+        if tile.here {
+            spoken = format!("{spoken}, {}", tr("This device"));
+        }
+        let name = format!("pref/item/{at}");
+        let clear = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: size * 0.8, border: None };
+        let focus = key.map(|_| self.focus(None));
+        let node = self.scene.push(key.unwrap_or(&name), rect, self.scroller, clear);
+        node.focus = focus;
+        node.action = key.map(Action::App);
+        node.access = Some(Access::new(if key.is_some() { Role::Button } else { Role::Text }, spoken));
+
+        let (pad, side) = (size * 0.8, size * 1.8);
+        let square = Rect::new(pad, self.top + (height - side) / 2.0, side, side);
+        let tint = colour_of(&tile.tint).unwrap_or(if tile.danger { self.theme.danger } else { self.theme.accent });
+        let paint = Paint::Box { fill: Fill::Solid(tint), radius: size * 0.45, border: None };
+        self.scene.push(&format!("{name}/tint"), square, self.scroller, paint);
+        let inner = Rect::new(square.x + side * 0.2, square.y + side * 0.2, side * 0.6, side * 0.6);
+        let paint = Paint::Icon { name: tile.icon.clone(), color: Rgba([255; 4]) };
+        self.scene.push(&format!("{name}/icon"), inner, self.scroller, paint);
+
+        let left = square.right() + pad;
+        let ink = if tile.danger { self.theme.danger } else { self.theme.text };
+        let style = TextStyle::new(size, ink).bold().lines(1);
+        let end = self.width - pad - if key.is_some() { size * 1.1 } else { 0.0 };
+        let room = (end - left).max(size * 4.0);
+        // Its own name comes first: what it holds gets what is left.
+        let label_w = self.text.measure(&label, &style, 10_000.0).width.min(room);
+        let line = size * 1.35;
+        let top = self.top + if tile.detail.is_empty() { (height - line) / 2.0 } else { size * 0.75 };
+        let paint = Paint::Text { text: label, style };
+        self.scene.push(&format!("{name}/label"), Rect::new(left, top, label_w + 2.0, line), self.scroller, paint);
+        if !tile.detail.is_empty() {
+            let style = TextStyle::new(size * 0.85, self.theme.text_secondary).lines(1);
+            let paint = Paint::Text { text: tile.detail.clone(), style };
+            let under = Rect::new(left, top + line + size * 0.1, room, size * 1.2);
+            self.scene.push(&format!("{name}/detail"), under, self.scroller, paint);
+        }
+        let mut right = end;
+        if tile.here {
+            let words = tr("This device");
+            let style = TextStyle::new(size * 0.75, self.theme.on_accent).bold().lines(1).centered();
+            let wide = self.text.measure(&words, &style, 10_000.0).width + size * 0.9;
+            let badge = Rect::new(right - wide, self.top + (height - size * 1.3) / 2.0, wide, size * 1.3);
+            let paint = Paint::Box { fill: Fill::Solid(self.theme.accent), radius: size * 0.65, border: None };
+            self.scene.push(&format!("{name}/here"), badge, self.scroller, paint);
+            let words_at = Rect { y: badge.y + size * 0.16, h: size, ..badge };
+            let paint = Paint::Text { text: words, style };
+            self.scene.push(&format!("{name}/here/words"), words_at, self.scroller, paint);
+            right = badge.x - size * 0.4;
+        }
+        let free = right - left - label_w - pad;
+        if !tile.value.is_empty() && free > size * 2.0 {
+            let style = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+            let style = TextStyle { align: witty_scene::Align::Right, ..style };
+            let value = Rect::new(right - free, self.top + (height - size * 1.2) / 2.0, free, size * 1.3);
+            let paint = Paint::Text { text: tile.value.clone(), style };
+            self.scene.push(&format!("{name}/value"), value, self.scroller, paint);
+        }
+        if key.is_some() {
+            let arrow = Rect::new(self.width - pad - size * 0.9, self.top + (height - size * 0.9) / 2.0, size * 0.9, size * 0.9);
+            let color = self.theme.text_secondary;
+            let paint = Paint::Icon { name: "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z".into(), color };
+            self.scene.push(&format!("{name}/more"), arrow, self.scroller, paint);
+        }
+        if more {
+            let rule = Rect::new(left, self.top + height - 1.0, self.width - left, 1.0);
+            let paint = Paint::Box { fill: Fill::Solid(self.theme.border), radius: 0.0, border: None };
+            self.scene.push(&format!("{name}/rule"), rule, self.scroller, paint);
+        }
+        self.top += height + if more { 0.0 } else { size * 0.6 };
+    }
+
     fn switch(&mut self, at: usize, label: &str, on: bool, works: bool) {
         let _ = works;
         self.row(at, label, if on { "On" } else { "Off" }, Some(on));
     }
 
     fn row(&mut self, at: usize, label: &str, value: &str, state: Option<bool>) {
+        let label = &*tr(label);
         let size = self.size;
         let Some(key) = self.take() else { return };
         let height = size * 3.0;
@@ -337,13 +486,14 @@ impl Laying<'_> {
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         for chip_of in chips {
+            let words = tr(&chip_of.words);
             let swatch = if !chip_of.swatches.is_empty() || chip_of.shape.is_some() {
                 size * (1.76 + 0.7 * chip_of.swatches.len().saturating_sub(1) as f32)
             } else {
                 0.0
             };
             let wanted =
-                (wide(self.text, &chip_of.words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
+                (wide(self.text, &words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
             if left > 0.0 && left + wanted > self.width {
                 left = 0.0;
                 line += 1;
@@ -361,8 +511,8 @@ impl Laying<'_> {
             };
             let button = Button {
                 key,
-                words: &chip_of.words,
-                spoken: chip_of.spoken.clone(),
+                words: &words,
+                spoken: tr(&chip_of.spoken),
                 rect,
                 works: chip_of.works,
                 chosen: chip_of.radio.then_some(chip_of.chosen),

@@ -30,6 +30,7 @@ use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
+pub mod music;
 mod livetv;
 mod notes;
 mod ops;
@@ -40,6 +41,7 @@ mod photos;
 mod playing;
 mod queue;
 mod search;
+mod tasks;
 mod remote;
 mod views;
 mod television;

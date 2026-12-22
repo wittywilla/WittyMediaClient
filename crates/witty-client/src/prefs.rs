@@ -29,6 +29,44 @@ pub struct Prefs {
     pub tv: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
     pub steered: Option<bool>,
+    /// The letters the app is set in. `None`: the theme's.
+    pub letters: Option<Letters>,
+    /// The language of the app's own words, as a tag. `None`: the system's.
+    pub language: Option<String>,
+}
+
+/// The sets of typefaces there are to choose from, all of them in the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Letters {
+    System,
+    Rounded,
+    Humanist,
+    Serif,
+    Mono,
+}
+
+impl Letters {
+    pub const ALL: [Self; 5] = [Self::System, Self::Rounded, Self::Humanist, Self::Serif, Self::Mono];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::Rounded => "Rounded",
+            Self::Humanist => "Humanist",
+            Self::Serif => "Serif",
+            Self::Mono => "Mono",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Rounded => "rounded",
+            Self::Humanist => "humanist",
+            Self::Serif => "serif",
+            Self::Mono => "mono",
+        }
+    }
 }
 
 impl Prefs {
@@ -42,6 +80,10 @@ impl Prefs {
             bold: get("boldText").and_then(Value::as_bool),
             tv: get("tvMode").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
+            letters: get("letters")
+                .and_then(Value::as_str)
+                .and_then(|key| Letters::ALL.into_iter().find(|set| set.key() == key)),
+            language: get("language").and_then(Value::as_str).map(str::to_owned),
         }
     }
 
@@ -55,6 +97,8 @@ impl Prefs {
             ("boldText", self.bold.map_or(Value::Null, Value::from)),
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
+            ("letters", self.letters.map_or(Value::Null, |set| Value::from(set.key()))),
+            ("language", self.language.clone().map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {

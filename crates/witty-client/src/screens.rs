@@ -21,6 +21,7 @@ pub use playing::{
 };
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
+pub mod music;
 pub mod reaching;
 pub mod search;
 pub mod television;
@@ -106,6 +107,8 @@ pub const BAR_NEXT: &str = "bar/next";
 pub const BAR_OPEN: &str = "bar/open";
 pub const BAR_STOP: &str = "bar/stop";
 pub const BAR_CONTINUE: &str = "bar/continue";
+pub const BAR_QUIETER: &str = "bar/quieter";
+pub const BAR_LOUDER: &str = "bar/louder";
 
 /// One line of the sign-in form.
 pub struct Field<'a> {
@@ -700,6 +703,9 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 }
 
 /// A few words over the page for a moment, for what a command said: it isn't focused, and a screen reader hears it.
+/// Closes the notice at the foot of the screen.
+pub const CLOSE_TOAST: &str = "toast/close";
+
 pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
@@ -709,7 +715,16 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
     scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
-    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 2.0, rect.h - size * 1.6);
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
+    let side = size * 2.6;
+    let corner = Rect::new(rect.right() - side - size * 0.5, rect.y + (rect.h - side) / 2.0, side, side);
+    let clear = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: side / 2.0, border: None };
+    let node = scene.push(CLOSE_TOAST, corner, None, clear);
+    node.focus = Some(Focus { order: u32::MAX, group: None });
+    node.action = Some(Action::App(CLOSE_TOAST));
+    node.access = Some(Access::new(Role::Button, "Close this notice"));
+    let cross = Rect::new(corner.x + side * 0.3, corner.y + side * 0.3, side * 0.4, side * 0.4);
+    scene.push("toast/cross", cross, None, Paint::Icon { name: "close".into(), color: theme.text_secondary });
     scene.push("toast/words", inside, None, Paint::Text { text: words.into(), style });
 }
 
@@ -3219,6 +3234,8 @@ pub struct Bar<'a> {
     pub subtitle: Option<&'a str>,
     /// The address of its picture.
     pub picture: Option<&'a str>,
+    /// Whether it has buttons for the volume, where there is room.
+    pub volume: bool,
 }
 
 /// How much of the foot of the window the bar takes, with its margin.
@@ -3312,6 +3329,10 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
             }
             buttons.push((BAR_OPEN, "Open", "Back to the player", Action::App(BAR_OPEN), false, false));
             buttons.push((BAR_STOP, "Stop", "Stop", Action::App(BAR_STOP), false, false));
+            if bar.volume && rect.w > size * 38.0 {
+                buttons.push((BAR_QUIETER, "Vol −", "Volume down", Action::App(BAR_QUIETER), false, false));
+                buttons.push((BAR_LOUDER, "Vol +", "Volume up", Action::App(BAR_LOUDER), false, false));
+            }
         }
         BarKind::Continue { .. } => {
             buttons.push((BAR_CONTINUE, "Continue", "Continue", Action::App(BAR_CONTINUE), true, false));

@@ -197,7 +197,8 @@ mod platform {
     }
 
     pub fn pasted() -> Option<String> {
-        UIPasteboard::generalPasteboard().string().map(|words| words.to_string())
+        // SAFETY: the system's own board, which gives a string or nothing.
+        unsafe { UIPasteboard::generalPasteboard().string() }.map(|words| words.to_string())
     }
 
     pub fn open_link(url: &str) -> Result<(), String> {
