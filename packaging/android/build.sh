@@ -1,6 +1,9 @@
 #!/bin/bash
-# Builds WittyMediaClient.apk, with no Gradle: build.sh [arm64-v8a|armeabi-v7a|x86_64 ...]
-# It's signed with Android's debug key. The store's key comes later; see docs/RUST-REBUILD.md.
+# Builds WittyMediaClient.apk, with no Gradle: build.sh [arm64-v8a|armeabi-v7a|x86_64 ...] (all three if none is named).
+# With more than one, there is also a WittyMediaClient-<kind>.apk for each: a third of the size for a device that is
+# known. javac, d8 and apksigner need Java 17 or newer on the PATH.
+# It is signed with a debug key (Android's own, or the one $WITTY_DEBUG_KEY names, made there if it is missing). The
+# store's key comes later; see docs/RUST-REBUILD.md.
 # FFmpeg is built for each kind of device by scripts/ffmpeg.sh (LGPL only, with MediaCodec), kept in
 # $WITTY_FFMPEG (default ~/.witty-ffmpeg), and its libraries go in the package beside the app's.
 set -euo pipefail
@@ -15,7 +18,8 @@ out=$target_dir/android
 rm -rf "$out"
 mkdir -p "$out/apk"
 
-for abi in "${@:-arm64-v8a}"; do
+[ $# -gt 0 ] || set -- arm64-v8a armeabi-v7a x86_64
+for abi in "$@"; do
 	case $abi in
 	arm64-v8a) target=aarch64-linux-android clang=aarch64-linux-android26-clang ;;
 	armeabi-v7a) target=armv7-linux-androideabi clang=armv7a-linux-androideabi26-clang ;;
@@ -27,7 +31,7 @@ for abi in "${@:-arm64-v8a}"; do
 	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
 	# The library, and (for the emulator's check) the program that plays a clip with no window.
 	env "CC_$name=$bin/$clang" "AR_$name=$bin/llvm-ar" "$linker=$bin/$clang" FFMPEG_DIR="$ffmpeg" \
-		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384" \
+		SYSROOT="$(dirname "$bin")/sysroot" RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe" \
 		cargo build --release --target "$target" --lib --bin witty-client -p witty-client
 	mkdir -p "$out/apk/lib/$abi" "$out/$abi"
 	cp "$target_dir/$target/release/libwitty_client.so" "$ffmpeg"/lib/lib*.so "$out/apk/lib/$abi/"
@@ -44,14 +48,23 @@ javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -
 "$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
 "$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
 	--version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
-# Stored, not squeezed, so the system can run the library straight from the file.
-(cd "$out/apk" && zip -q -0 -r ../bare.apk lib && zip -q ../bare.apk classes.dex)
-"$tools/zipalign" -f -P 16 4 "$out/bare.apk" "$out/WittyMediaClient.apk"
-key=$HOME/.android/debug.keystore
+key=${WITTY_DEBUG_KEY:-$HOME/.android/debug.keystore}
 if [ ! -f "$key" ]; then
 	mkdir -p "$(dirname "$key")"
 	keytool -genkeypair -keystore "$key" -storepass android -alias androiddebugkey -keypass android \
 		-keyalg RSA -validity 10000 -dname "CN=Android Debug"
 fi
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/WittyMediaClient.apk"
-ls -lh "$out/WittyMediaClient.apk"
+# package <name of the apk> <folder under lib/>: the code and resources with those libraries, aligned and signed.
+package() {
+	cp "$out/bare.apk" "$out/part.apk"
+	# Stored, not squeezed, so the system can run the libraries straight from the file.
+	(cd "$out/apk" && zip -q -0 -r ../part.apk "$2" && zip -q ../part.apk classes.dex)
+	"$tools/zipalign" -f -P 16 4 "$out/part.apk" "$out/$1.apk"
+	"$tools/apksigner" sign --ks "$key" --ks-pass pass:android "$out/$1.apk"
+	rm "$out/part.apk"
+	ls -lh "$out/$1.apk"
+}
+package WittyMediaClient lib
+if [ $# -gt 1 ]; then
+	for abi in "$@"; do package "WittyMediaClient-$abi" "lib/$abi"; done
+fi
