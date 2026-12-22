@@ -18,7 +18,7 @@ use serde_json::{Map, Value};
 use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::{RawWindowHandle, Viewport, Waker};
 use witty_webview::{
-    Backend, Bounds, Device, Display, Effect, Event, Host, Open, Params, Person, Problem, Reply, Tokens, Wants, WebHost,
+    Backend, Bounds, Device, Display, Effect, Event, Host, Open, Params, Person, Problem, Reply, Tokens, Wants,
 };
 
 use crate::api::{Api, Operation, ReaderOpen, ViewInfo};
@@ -26,6 +26,13 @@ use crate::picker;
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+use witty_webview::Library as SystemHost;
+#[cfg(any(target_os = "android", target_os = "tvos"))]
+use witty_webview::WebHost as SystemHost;
+#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android", target_os = "tvos")))]
+use witty_webview_system::WebHost as SystemHost;
 
 /// How tall the bar over a view is, in points: Back, and what the view is called.
 pub const BAR: f32 = 56.0;
@@ -238,7 +245,7 @@ impl Views {
         let (tell_news, news) = channel();
         let wake = waker.clone();
         Self {
-            host: Box::new(WebHost::new(Arc::new(move || wake.wake()))),
+            host: Box::new(SystemHost::new(Arc::new(move || wake.wake()))),
             live: HashMap::new(),
             arrived,
             tell,

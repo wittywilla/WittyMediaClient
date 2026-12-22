@@ -81,5 +81,9 @@ qrcodegen = "1.8"
 accesskit.workspace = true
 witty-mock-server.workspace = true
 
+# The system's web view. Linux and FreeBSD open theirs as a library when it is needed, and it isn't linked.
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
+witty-webview-system.workspace = true
+
 [lints]
 workspace = true

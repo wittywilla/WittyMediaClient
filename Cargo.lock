@@ -7086,6 +7086,7 @@ dependencies = [
  "witty-shell",
  "witty-visualizer",
  "witty-webview",
+ "witty-webview-system",
 ]
 
 [[package]]
@@ -7261,13 +7262,34 @@ name = "witty-webview"
 version = "0.10.0-alpha"
 dependencies = [
  "base64 0.22.1",
- "gilrs",
- "gtk",
  "jni 0.22.5",
+ "libloading",
  "log",
  "ndk-context",
  "raw-window-handle",
  "serde_json",
+]
+
+[[package]]
+name = "witty-webview-gtk"
+version = "0.10.0-alpha"
+dependencies = [
+ "log",
+ "raw-window-handle",
+ "witty-webview",
+ "witty-webview-system",
+]
+
+[[package]]
+name = "witty-webview-system"
+version = "0.10.0-alpha"
+dependencies = [
+ "gilrs",
+ "gtk",
+ "log",
+ "raw-window-handle",
+ "serde_json",
+ "witty-webview",
  "wry",
 ]
 

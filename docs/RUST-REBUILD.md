@@ -1138,6 +1138,11 @@ and the mock follow its contract; the hand-written routes of the first draft are
   `moduleSettings` reads the person's settings again and the views hear `on('settings')`.
 - Until core has them: a logo upload answered 404 is "nothing chosen" (`pickImage` answers `null`, after the picker has
   been up), and a reader call answered 404 or 501 is WM4015.
+- On Linux and FreeBSD the web view is a library of its own, `libwitty_webview_gtk.so` (`witty-webview-gtk`), which the app
+  opens with the first view (`witty_webview::Library`). Linked in, WebKitGTK brought 135 libraries and 33 MB to every
+  start, and the app didn't start where there was no WebKitGTK. Both must come from one build (`cargo build -p witty-client
+  -p witty-webview-gtk`): the app refuses a library of another. A package puts it beside the app or in
+  `lib/wittymediaclient`. The host of every other system is in `witty-webview-system`.
 - Not done from the contract: a view's `fallback` page is not shown where web views can't be (a television says so
   instead), because the app has no route to a module's page yet; and Play doesn't yet open a module's player for the
   kinds its `players` claim.

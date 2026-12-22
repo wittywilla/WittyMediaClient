@@ -22,10 +22,10 @@ use wry::{NewWindowResponse, PermissionResponse, WebView, WebViewBuilder};
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 use crate::pads::{self, Pads};
-use crate::runtime::{Backend, Event, Files, Open, Runtime, Served, Surface, Waker};
-use crate::serve::{Origins, SHELL_SCHEME, VIEW_SCHEME};
-use crate::session::Control;
-use crate::{Bounds, Problem, Reply};
+use witty_webview::runtime::{Backend, Event, Files, Open, Runtime, Served, Surface, Waker};
+use witty_webview::serve::{Origins, SHELL_SCHEME, VIEW_SCHEME};
+use witty_webview::session::Control;
+use witty_webview::{Bounds, Problem, Reply};
 
 /// How often the host asks to be woken while a view is open on a system whose web view needs the app to run its loop.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -409,7 +409,7 @@ impl WebHost {
         }
     }
 
-    pub fn restyle(&mut self, theme: &crate::Theme) {
+    pub fn restyle(&mut self, theme: &witty_webview::Theme) {
         for shown in self.shown.values_mut() {
             if let Kind::View(runtime) = &mut shown.kind {
                 let _ = runtime.restyle(theme.clone());
@@ -485,7 +485,7 @@ impl WebHost {
             gtk::init().map_err(|error| format!("The system's web view can't start: {error}"))?;
             self.gtk = true;
         }
-        let nonce = crate::runtime::unguessable();
+        let nonce = witty_webview::runtime::unguessable();
         let (told, heard) = channel();
         let wake = self.wake.clone();
         let origin = server.trim_end_matches('/').to_owned();
