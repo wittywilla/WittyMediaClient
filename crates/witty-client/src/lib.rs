@@ -39,6 +39,7 @@ mod servers;
 mod settings;
 mod settings_screens;
 mod tracks;
+mod typefaces;
 mod vault;
 mod video;
 mod visualizer;

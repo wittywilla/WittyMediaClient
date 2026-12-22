@@ -3,18 +3,56 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use parley::fontique::Blob;
+use parley::fontique::{Blob, FontInfoOverride};
 use parley::{
     Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight,
     StyleProperty,
 };
-use witty_scene::{Align, TextMeasure, TextSize, TextStyle};
+use witty_scene::{Align, Family, TextMeasure, TextSize, TextStyle};
 
 /// The app brings its own letters, so text is the same width on every platform. The system's fonts are only for
 /// scripts these don't have.
-const FAMILY: &str = "Inter";
-/// WittyScreens' own Inter, with a weight axis from 100 to 900: the same letters in every app and in a browser.
-const FONTS: [&[u8]; 1] = [witty_screens_assets::INTER];
+const INTER: &str = "Inter";
+const NARROW: &str = "Witty Narrow";
+const MONO: &str = "Witty Mono";
+const SERIF: &str = "Witty Serif";
+/// WittyScreens' own letters, the same in every app and in a browser: Inter has a weight axis from 100 to 900, and the
+/// others are a guide's.
+const FONTS: [(&str, &[u8]); 5] = [
+    (INTER, witty_screens_assets::INTER),
+    (NARROW, witty_screens_assets::NARROW),
+    (NARROW, witty_screens_assets::NARROW_BOLD),
+    (MONO, witty_screens_assets::MONO),
+    (SERIF, witty_screens_assets::SERIF),
+];
+
+/// One face of a family that a theme brings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Face {
+    pub family: String,
+    /// 100 to 900. `None`: what the file says.
+    pub weight: Option<u16>,
+    pub italic: bool,
+    /// An OpenType or TrueType font.
+    pub data: Arc<Vec<u8>>,
+}
+
+/// The families a theme sets text in, best first, and the faces it brings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Typefaces {
+    pub display: Vec<String>,
+    pub body: Vec<String>,
+    pub mono: Vec<String>,
+    pub faces: Vec<Face>,
+}
+
+/// What each of a theme's kinds of text is set in now.
+#[derive(Debug, PartialEq)]
+struct Worn {
+    display: String,
+    body: String,
+    mono: String,
+}
 
 /// Layouts kept before the oldest half goes. A busy screen has a few hundred.
 const KEEP: usize = 2048;
@@ -26,6 +64,7 @@ struct Key {
     line: u32,
     weight: u16,
     italic: bool,
+    family: Family,
     align: Align,
     lines: usize,
     width: u32,
@@ -36,19 +75,71 @@ pub struct Text {
     layouts: LayoutContext<()>,
     done: HashMap<Key, (u64, Arc<Layout<()>>)>,
     uses: u64,
+    worn: Worn,
+}
+
+/// Adds the app's own letters, by the names they go by here.
+fn own(fonts: &mut FontContext) {
+    for (family, font) in FONTS {
+        let named = FontInfoOverride { family_name: Some(family), ..FontInfoOverride::default() };
+        fonts.collection.register_fonts(Blob::new(Arc::new(font)), Some(named));
+    }
 }
 
 impl Default for Text {
     fn default() -> Self {
         let mut fonts = FontContext::new();
-        for font in FONTS {
-            fonts.collection.register_fonts(Blob::new(Arc::new(font)), None);
-        }
-        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0 }
+        own(&mut fonts);
+        let worn = Worn { display: INTER.into(), body: INTER.into(), mono: MONO.into() };
+        Self { fonts, layouts: LayoutContext::new(), done: HashMap::new(), uses: 0, worn }
     }
 }
 
 impl Text {
+    /// Sets text in a theme's typefaces from now on. What was laid out before has to be laid out again.
+    ///
+    /// Of the families a theme names, only those it brings and the app's own are used, and the general ones for the app's
+    /// own of that kind: a system's fonts are other ones on each system, and the app looks the same on all of them.
+    pub fn wear(&mut self, faces: &Typefaces) {
+        self.done.clear();
+        self.fonts.collection.clear();
+        own(&mut self.fonts);
+        let mut brought: Vec<&str> = Vec::new();
+        for face in &faces.faces {
+            let named = FontInfoOverride {
+                family_name: Some(&face.family),
+                weight: face.weight.map(|weight| FontWeight::new(weight.into())),
+                style: face.italic.then_some(FontStyle::Italic),
+                ..FontInfoOverride::default()
+            };
+            let data: Arc<Vec<u8>> = face.data.clone();
+            // A theme may not stand in for the app's own letters: what isn't the theme's is set in those.
+            let taken = FONTS.iter().any(|(family, _)| family.eq_ignore_ascii_case(&face.family));
+            if !taken && !self.fonts.collection.register_fonts(Blob::new(data), Some(named)).is_empty() {
+                brought.push(&face.family);
+            }
+        }
+        let first = |families: &[String], otherwise: &str| {
+            let known = families.iter().find_map(|family| {
+                if let Some(brought) = brought.iter().find(|brought| brought.eq_ignore_ascii_case(family)) {
+                    return Some(*brought);
+                }
+                if let Some((own, _)) = FONTS.iter().find(|(own, _)| own.eq_ignore_ascii_case(family)) {
+                    return Some(*own);
+                }
+                match family.as_str() {
+                    "serif" | "ui-serif" => Some(SERIF),
+                    "monospace" | "ui-monospace" => Some(MONO),
+                    "sans-serif" | "system-ui" | "ui-sans-serif" => Some(INTER),
+                    _ => None,
+                }
+            });
+            known.unwrap_or(otherwise).to_owned()
+        };
+        let body = first(&faces.body, INTER);
+        self.worn = Worn { display: first(&faces.display, &body), mono: first(&faces.mono, MONO), body };
+    }
+
     /// Text broken into lines no wider than `max_width`, ending in an ellipsis when there is more than fits.
     pub fn layout(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Arc<Layout<()>> {
         let key = Key {
@@ -57,6 +148,7 @@ impl Text {
             line: style.line.to_bits(),
             weight: style.weight,
             italic: style.italic,
+            family: style.family,
             align: style.align,
             lines: style.max_lines,
             width: max_width.to_bits(),
@@ -82,9 +174,16 @@ impl Text {
     }
 
     fn shape(&mut self, text: &str, style: &TextStyle, max_width: f32) -> Layout<()> {
+        let family = match style.family {
+            Family::Body => &self.worn.body,
+            Family::Display => &self.worn.display,
+            Family::Mono => &self.worn.mono,
+            Family::Narrow => NARROW,
+            Family::Serif => SERIF,
+        };
         let mut builder = self.layouts.ranged_builder(&mut self.fonts, text, 1.0, false);
         builder.push_default(StyleProperty::FontSize(style.size));
-        builder.push_default(FontFamily::named(FAMILY));
+        builder.push_default(FontFamily::named(family));
         builder.push_default(if style.line > 0.0 {
             LineHeight::Absolute(style.line)
         } else {
@@ -163,5 +262,37 @@ mod tests {
         assert_eq!(first(style), Some(0.0));
         assert!(first(style.centered()).unwrap() > 100.0);
         assert_eq!(text.measure("", &style, 100.0).width, 0.0);
+    }
+
+    #[test]
+    fn each_family_has_letters_of_its_own_and_a_themes_are_worn_until_the_next_one() {
+        let mut text = Text::default();
+        let style = |family| TextStyle { family, ..TextStyle::new(16.0, Rgba([255; 4])) };
+        let mut wide = |text: &mut Text, family| text.measure("Illuminating", &style(family), 1000.0).width;
+        let all = [Family::Body, Family::Narrow, Family::Mono, Family::Serif].map(|family| wide(&mut text, family));
+        let [body, narrow, mono, serif] = all;
+        assert!(narrow < body && mono > body && serif != body, "{all:?}");
+        assert_eq!(wide(&mut text, Family::Display), body);
+
+        let face = |family: &str, data: &[u8]| Face {
+            family: family.into(),
+            weight: None,
+            italic: false,
+            data: Arc::new(data.to_vec()),
+        };
+        text.wear(&Typefaces {
+            display: vec!["Sky".into(), "Inter".into()],
+            body: vec!["Never Heard Of".into(), "serif".into()],
+            mono: Vec::new(),
+            faces: vec![
+                face("Sky", witty_screens_assets::MONO),
+                face("Inter", witty_screens_assets::MONO),
+                face("Broken", b"no font"),
+            ],
+        });
+        assert_eq!(wide(&mut text, Family::Display), mono);
+        assert_eq!(wide(&mut text, Family::Body), serif);
+        text.wear(&Typefaces { body: vec!["Inter".into()], ..Typefaces::default() });
+        assert_eq!((wide(&mut text, Family::Display), wide(&mut text, Family::Body)), (body, body));
     }
 }

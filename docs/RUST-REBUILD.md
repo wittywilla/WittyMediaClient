@@ -547,8 +547,11 @@ Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Ever
   page made small (`Scene::embed`), as this window would have it. Nothing is chosen until Use this is pressed. Somebody
   who never chose is asked once on each device, after their first Home (`first.rs`): every look drawn as this window would
   have it, then the picked look in every theme. What an administrator requires isn't asked, and the choice counts on every
-  device. The
-  typefaces a theme brings are not loaded yet.
+  device. A theme's
+  typefaces are fetched with it, unpacked from WOFF or WOFF2 (`wuff`), and worn by all text (`typefaces.rs`,
+  `witty_text::Text::wear`). Of the families a theme names only those it brings and the app's own are used, since a system's
+  are other ones on each system. A guide's narrow, mono and serif letters are WittyScreens' own. A preview is set in the
+  typefaces that are worn, not in those of the theme it shows; and the app starts in its own until the server has answered.
 
 ### Downloads and offline
 

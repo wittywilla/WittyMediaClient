@@ -11,7 +11,9 @@ use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
-use witty_scene::{Access, Action, Checked, Direction, Fill, Insets, NodeId, Paint, Rgba, Role, Scene};
+use witty_scene::{
+    Access, Action, Checked, Direction, Family, Fill, Insets, NodeId, Paint, Rgba, Role, Scene, TextMeasure, TextStyle,
+};
 use witty_shell::{App, Ask, Event, Key, RawWindowHandle, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
@@ -683,6 +685,30 @@ fn somebody_new_picks_a_look_and_a_theme_from_drawings_of_them_once() {
     robin.until("Home", home);
     robin.settles();
     assert!(!words(&robin.scene).contains(&"Choose a layout"));
+}
+
+#[test]
+fn a_theme_with_typefaces_of_its_own_sets_the_text_in_them() {
+    mock_only!();
+    let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
+    let wide = |text: &mut Text, family| {
+        let style = TextStyle { family, ..TextStyle::new(16.0, Rgba([0, 0, 0, 0xff])) };
+        text.measure("Illuminating", &style, 1000.0).width
+    };
+    let [house, serif] = [Family::Body, Family::Serif].map(|family| wide(&mut sam.text, family));
+    assert_ne!(house, serif);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the themes", |scene| words(scene).contains(&"Forest, dark"));
+    sam.press("Forest, dark");
+    sam.until("the preview", |scene| words(scene).contains(&"Use this"));
+    sam.press("Use this");
+    sam.until("the theme", |scene| scene.background == Rgba([0x0c, 0x1a, 0x12, 0xff]));
+    // Its own letters are the made-up server's serif ones, sent as WOFF2.
+    assert!(sam.server().seen().iter().any(|path| path.contains("/themes/forest/file")));
+    assert_eq!(wide(&mut sam.text, Family::Body), serif);
+    assert_eq!(wide(&mut sam.text, Family::Display), serif);
 }
 
 /// Where Home is scrolled.

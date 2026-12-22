@@ -44,6 +44,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+# A theme's typefaces come as WOFF and WOFF2.
+wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
 keyring = "4"
@@ -85,6 +87,7 @@ serde_json.workspace = true
 store = []
 
 [dev-dependencies]
+witty-screens-assets.workspace = true
 qrcodegen = "1.8"
 accesskit.workspace = true
 witty-mock-server.workspace = true

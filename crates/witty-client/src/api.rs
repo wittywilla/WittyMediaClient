@@ -11,8 +11,8 @@ use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
 use witty_client_api::types::{
-    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, Limits,
-    ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery,
+    Limits, ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
     PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role,
     SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
@@ -382,11 +382,19 @@ impl Api {
 
     /// The theme in force for this person on this kind of device, as its `theme.json`, where `look` is the look the menu
     /// was drawn with.
-    pub fn theme(&self, look: &str, form: FormFactor) -> Result<String, String> {
+    pub fn theme(&self, look: &str, form: FormFactor) -> Result<(String, String), String> {
         let list = self.call(async |client| client.list_looks().await)?;
         let id = crate::looks::theme(&list, look, form).ok_or("The server named no theme.")?;
         let path = self.call(async |client| client.get_theme_tokens_path(&id))?;
-        String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())
+        let json = String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())?;
+        Ok((id, json))
+    }
+
+    /// A file of a theme's package.
+    pub fn theme_file(&self, theme: &str, name: &str) -> Result<Vec<u8>, String> {
+        let query = GetThemeFileQuery { name: name.to_owned() };
+        let path = self.call(async |client| client.get_theme_file_path(theme, &query))?;
+        Ok(self.read(&path)?.to_vec())
     }
 
     /// A look and theme on a made-up Home, as the server draws it for a window of this size.

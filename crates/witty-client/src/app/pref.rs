@@ -369,10 +369,11 @@ impl Client {
             && let Some(sample) = &trying.sample
             && trying.drawn.as_ref().is_none_or(|(size, _)| *size != viewport.size)
         {
-            trying.drawn = Some((viewport.size, Arc::new(draw_sample(sample, viewport, &self.server, text))));
+            trying.drawn =
+                Some((viewport.size, Arc::new(draw_sample(sample, (viewport, self.letters), &self.server, text))));
         }
         if let Some(first) = &mut view.first {
-            first.draw(|sample| draw_sample(sample, viewport, &self.server, text));
+            first.draw(|sample| draw_sample(sample, (viewport, self.letters), &self.server, text));
         }
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
@@ -436,11 +437,11 @@ fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])>
 /// A made-up Home with its menu, as this window would show it.
 fn draw_sample(
     sample: &crate::looks::Sample,
-    viewport: &Viewport,
+    (viewport, letters): (&Viewport, u64),
     server: &witty_screens::ServerName,
     text: &mut witty_paint::Text,
 ) -> Scene {
-    let here = super::space(viewport);
+    let here = super::space(viewport, letters);
     let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
     let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
     let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
@@ -546,7 +547,7 @@ mod tests {
             let mut client = client(prefs);
             drawn(&mut client, system);
             let viewport = client.viewport.expect("the window was drawn");
-            (viewport.comfort.reduce_motion, super::super::space(&viewport).reduce_motion)
+            (viewport.comfort.reduce_motion, super::super::space(&viewport, 0).reduce_motion)
         };
         assert_eq!(calm(Prefs::default(), Comfort::USUAL), (false, false));
         assert_eq!(calm(Prefs { motion: Some(true), ..Prefs::default() }, Comfort::USUAL), (true, true));

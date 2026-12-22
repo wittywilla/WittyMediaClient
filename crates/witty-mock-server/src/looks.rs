@@ -40,6 +40,12 @@ fn tokens((id, name, scheme, bg, accent): (&str, &str, &str, &str, &str)) -> Val
         theme["colors"]["fg"] = json!("#1c1410");
         theme["colors"]["fg2"] = json!("#51443b");
     }
+    if id == "forest" {
+        // It brings letters of its own.
+        theme["type"]["display"] = json!(["Forest Letters", "serif"]);
+        theme["type"]["body"] = json!(["Forest Letters", "serif"]);
+        theme["fonts"] = json!([{"family": "Forest Letters", "file": "fonts/forest.woff2"}]);
+    }
     theme
 }
 
@@ -112,6 +118,10 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
                 })
                 .collect();
             say(request, 200, &json!({"themes": themes}));
+        }
+        ("GET", "/api/v2/themes/forest/file") if query.contains("forest.woff2") => {
+            let [.., (_, _, letters)] = witty_screens_assets::GUIDE_WOFF2;
+            reply(request, 200, "application/octet-stream", letters.to_vec());
         }
         ("GET", _) => match THEMES.iter().find(|theme| path.strip_prefix("/api/v2/themes/") == Some(theme.0)) {
             Some(theme) => say(request, 200, &tokens(*theme)),

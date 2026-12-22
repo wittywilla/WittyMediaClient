@@ -137,6 +137,22 @@ pub enum Align {
     Right,
 }
 
+/// Which letters a text is set in. What each one is, is the theme's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Family {
+    /// What is read.
+    #[default]
+    Body,
+    /// Headings.
+    Display,
+    /// Narrow letters, for more on a line: a guide's.
+    Narrow,
+    /// Letters all as wide as each other.
+    Mono,
+    /// Letters as a newspaper sets them.
+    Serif,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextStyle {
     pub size: f32,
@@ -146,6 +162,7 @@ pub struct TextStyle {
     pub weight: u16,
     /// Leaning letters.
     pub italic: bool,
+    pub family: Family,
     pub color: Rgba,
     pub align: Align,
     /// Text past this many lines is cut, with an ellipsis.
@@ -154,7 +171,16 @@ pub struct TextStyle {
 
 impl TextStyle {
     pub const fn new(size: f32, color: Rgba) -> Self {
-        Self { size, line: 0.0, weight: 400, italic: false, color, align: Align::Start, max_lines: 1 }
+        Self {
+            size,
+            line: 0.0,
+            weight: 400,
+            italic: false,
+            family: Family::Body,
+            color,
+            align: Align::Start,
+            max_lines: 1,
+        }
     }
 
     pub const fn bold(mut self) -> Self {
