@@ -213,6 +213,8 @@ pub struct Defaults {
 pub struct Kept {
     pub keyboard: Option<KeyMap>,
     pub touch: Layouts,
+    /// What the person arranged by the shape of the device, as the module keeps it.
+    pub layouts: BTreeMap<String, Value>,
 }
 
 /// The console has a touch screen, or a pointer that is aimed.
@@ -347,6 +349,8 @@ pub struct Want {
     /// Another person's game that runs, to take a seat in.
     pub join: Option<String>,
     pub invite: Option<String>,
+    /// A code someone typed, to join the game it was made for. Never from an address.
+    pub code: Option<String>,
     /// The standalone emulator that is to play it.
     pub emulator: Option<String>,
 }
@@ -370,6 +374,7 @@ impl Want {
             slot: words("slot").and_then(|slot| slot.parse().ok()),
             join: words("join"),
             invite: words("invite"),
+            code: None,
             emulator: words("emulator"),
         })
     }
