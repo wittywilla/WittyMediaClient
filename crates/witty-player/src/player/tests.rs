@@ -105,3 +105,17 @@ fn what_cannot_be_played_says_why() {
     assert!(player.snapshot().error.unwrap().contains("404"));
     assert!(player.open("not an address", 0.0).is_err());
 }
+
+// Was: a server that went away mid-film looked like the film's end, and what comes next played.
+#[test]
+fn a_film_whose_server_goes_away_has_failed_and_not_ended() {
+    let server = Server::start(true);
+    let half = std::fs::read(clip()).unwrap().len() / 2;
+    server.gone_from.store(half, std::sync::atomic::Ordering::Relaxed);
+    let (mut player, woken) = player();
+    player.open(&server.url("clip.mkv"), 0.0).unwrap();
+    assert!(until(&woken, || matches!(player.status().state, State::Failed | State::Ended)));
+    let now = player.snapshot();
+    assert_eq!(now.state, State::Failed, "{now:?}");
+    assert!(now.error.is_some(), "{now:?}");
+}

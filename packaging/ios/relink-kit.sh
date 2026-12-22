@@ -15,8 +15,10 @@ out="$target_dir/$target/release/relink-kit"
 rm -rf "$out"
 mkdir -p "$out"
 # The same code as the app, as one static library. FFmpeg is linked `static:-bundle` on these systems, so it isn't in it.
-notes=$(cargo rustc --locked --release -p witty-client --lib --target "$target" --crate-type staticlib -- --print native-static-libs 2>&1 \
-	| tee /dev/stderr | sed -n 's/.*native-static-libs: //p' | tail -n 1)
+# Without colour, and with any colour codes taken out: where cargo colours its notes (CARGO_TERM_COLOR=always, as CI
+# sets), the code that ends the colour is stuck to the last library's name, and the linker looks for a library of that name.
+notes=$(cargo rustc --color never --locked --release -p witty-client --lib --target "$target" --crate-type staticlib -- --print native-static-libs 2>&1 \
+	| tee /dev/stderr | sed "s/$(printf '\033')\[[0-9;]*m//g" | sed -n 's/.*native-static-libs: //p' | tail -n 1)
 cp "$target_dir/$target/release/libwitty_client.a" "$out/"
 case $target in
 *tvos-sim) sdk=appletvsimulator triple=arm64-apple-tvos16.0-simulator ;;

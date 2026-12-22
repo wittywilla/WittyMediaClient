@@ -203,10 +203,11 @@ on it, set by the coordinator:
 | FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |
 | Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
-*State on 2026-12-22:* every row's job has passed but the Apple ones. The app builds and links for Apple TV with this engine;
-linking it again from its relink kit failed there (the system's libraries weren't found), and the fix (`-isysroot` in
-`relink-kit.sh`) hasn't run yet. Nothing has played on an iPhone, iPad, Apple TV, their simulators or macOS with this engine
-in CI yet: no macOS machine was free for those jobs.
+*State on 2026-12-22:* every row's job has passed but the Apple ones. The app builds and links for iPhone and Apple TV with
+this engine; linking it again from its relink kit failed there. The cause was cargo's coloured output: the code that ends
+the colour was stuck to the last library's name (`-lm`), so the linker looked for a library called that. `relink-kit.sh`
+now asks cargo for no colour and takes any codes out. Nothing has played on an iPhone, iPad, Apple TV or their simulators
+with this engine in CI yet.
 
 **How it is split.**
 
@@ -222,6 +223,10 @@ in CI yet: no macOS machine was free for those jobs.
    `file` protocol). The client feeds it bytes instead (`MediaSource::Stream`), so the player keeps its guarantee and the
    client keeps one HTTP stack (ureq and rustls, as its API calls). A file is read by one open response, with short gaps
    forward read through and anything else asked for again from there.
+   A connection that breaks is asked for again from where it stopped, three times with a longer wait each time (a part
+   of HLS likewise); an answer that asking again won't change (a 404) is not. The engine takes any read that failed
+   for the end of the film, so a source that gives up keeps why (`remote::Trouble`), and `Player` says Failed, not
+   Ended, when the engine ends after that: a server that went away mid-film must not start what comes next.
 2. **HLS is read by the client.** The server converts into fragmented-MP4 HLS (a VOD playlist written ahead, or one that
    grows). `Hls` hands the engine the init segment and then the segments in turn as one stream, holding one segment at a
    time; seeking back into what was read fetches that piece again. A far seek opens a new stream from the segment the

@@ -9,9 +9,13 @@
 //!   [`Hls`] from the segment it falls in (see `Player::seek`), so nothing past what was read has to be known in bytes.
 //!
 //! Both are lazy: nothing is asked of the server until the engine first reads, which is on its own thread.
+//!
+//! A connection that breaks is asked for again from where it stopped, a few times ([`AGAIN`]). When that doesn't bring
+//! the film back the source gives up and keeps why ([`Trouble`]): the engine takes any read that failed for the end of
+//! the film, and the player has to know that it wasn't.
 
 use std::io::{self, Read, Seek, SeekFrom};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use ureq::Agent;
@@ -26,6 +30,14 @@ const SKIP: u64 = 512 * 1024;
 const LARGEST_SEGMENT: u64 = 1 << 30;
 /// How long a playlist that is still growing may keep the next segment waiting.
 const GROWING_WAIT: Duration = Duration::from_secs(90);
+/// How long is waited before a broken connection is asked for again, each time that it is.
+const AGAIN: [Duration; 3] = if cfg!(test) {
+    [Duration::from_millis(20); 3]
+} else {
+    [Duration::from_millis(500), Duration::from_secs(2), Duration::from_secs(5)]
+};
+/// An answer the server would give again however often it was asked.
+const FINAL: io::ErrorKind = io::ErrorKind::InvalidInput;
 
 /// What the engine's HTTP is made with: the same TLS as the client's own calls.
 pub fn agent() -> Agent {
@@ -44,6 +56,34 @@ pub fn agent() -> Agent {
 
 fn failed(what: impl std::fmt::Display) -> io::Error {
     io::Error::other(what.to_string())
+}
+
+/// The error of an answer that isn't the film. A server that is busy or starting (a 5xx, or 429) may do better when it
+/// is asked again; any other answer is [`FINAL`].
+fn refused(status: u16, what: &str) -> io::Error {
+    let kind = if status >= 500 || status == 429 { io::ErrorKind::Other } else { FINAL };
+    io::Error::new(kind, format!("The server answered {status} for {what}."))
+}
+
+/// Why a source gave up, for the player to read. Without it a server that went away mid-film would look like a film
+/// that was over, and what comes next would play.
+#[derive(Clone, Debug, Default)]
+pub struct Trouble(Arc<Mutex<Option<String>>>);
+
+impl Trouble {
+    fn say(&self, why: &io::Error) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("The film stopped coming: {why}"));
+    }
+
+    /// A read worked: whatever went wrong before is over.
+    fn clear(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    /// What went wrong, when the last read gave up.
+    pub fn said(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
 }
 
 /// Whether an answer is a playlist: by its type, or, for a server that doesn't say, by its name.
@@ -67,11 +107,27 @@ pub struct Ranged {
     past_end: bool,
     /// What the server said the file is, on its first answer.
     kind: Option<String>,
+    trouble: Trouble,
 }
 
 impl Ranged {
     pub fn new(agent: Agent, url: &str) -> Self {
-        Self { agent, url: url.to_owned(), at: 0, len: None, body: None, ranges: true, past_end: false, kind: None }
+        Self {
+            agent,
+            url: url.to_owned(),
+            at: 0,
+            len: None,
+            body: None,
+            ranges: true,
+            past_end: false,
+            kind: None,
+            trouble: Trouble::default(),
+        }
+    }
+
+    /// Where this file says why it gave up, which stays readable after the engine has the file.
+    pub fn trouble(&self) -> Trouble {
+        self.trouble.clone()
     }
 
     /// How long the file is, once the server has said.
@@ -120,9 +176,24 @@ impl Ranged {
                 self.body = Some(body);
             }
             416 => self.past_end = true,
-            status => return Err(failed(format!("The server answered {status} for the film."))),
+            status => return Err(refused(status, "the film")),
         }
         Ok(())
+    }
+
+    /// One read from the answer in hand, asking for one first when there is none. Nothing read is the end of the file
+    /// only where the file ends: an answer that stops short of that is a broken one.
+    fn read_once(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.body.is_none() {
+            self.connect()?;
+        }
+        let Some(body) = &mut self.body else { return Ok(0) };
+        let read = body.read(out)?;
+        if read == 0 && self.len.is_some_and(|len| self.at < len) {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "The server stopped in the middle of the film."));
+        }
+        self.at += read as u64;
+        Ok(read)
     }
 }
 
@@ -131,13 +202,28 @@ impl Read for Ranged {
         if out.is_empty() || self.past_end || self.len.is_some_and(|len| self.at >= len) {
             return Ok(0);
         }
-        if self.body.is_none() {
-            self.connect()?;
+        let mut waits = AGAIN.iter();
+        loop {
+            let error = match self.read_once(out) {
+                Ok(read) => {
+                    self.trouble.clear();
+                    return Ok(read);
+                }
+                Err(error) => error,
+            };
+            // The answer in hand is no use any more: the next is asked for from where this one stopped.
+            self.body = None;
+            match waits.next().filter(|_| error.kind() != FINAL) {
+                Some(wait) => {
+                    log::warn!("The film's connection broke ({error}): asking again.");
+                    std::thread::sleep(*wait);
+                }
+                None => {
+                    self.trouble.say(&error);
+                    return Err(error);
+                }
+            }
         }
-        let Some(body) = &mut self.body else { return Ok(0) };
-        let read = body.read(out)?;
-        self.at += read as u64;
-        Ok(read)
     }
 }
 
@@ -268,6 +354,16 @@ fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("The film's playlist stopped coming: {error}."))
 }
 
+/// One part of the server's HLS, whole.
+fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
+    let answer = agent.get(url.as_str()).call().map_err(failed)?;
+    let status = answer.status().as_u16();
+    if status != 200 {
+        return Err(refused(status, "a part of the film"));
+    }
+    answer.into_body().into_with_config().limit(LARGEST_SEGMENT).read_to_vec().map_err(failed)
+}
+
 /// Which piece of the stream: the init segment, or a media segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Piece {
@@ -290,6 +386,7 @@ pub struct Hls {
     at: u64,
     /// The stream has no more.
     done: bool,
+    trouble: Trouble,
 }
 
 impl Hls {
@@ -306,7 +403,13 @@ impl Hls {
             held_piece: None,
             at: 0,
             done: false,
+            trouble: Trouble::default(),
         }
+    }
+
+    /// Where this stream says why it gave up, which stays readable after the engine has the stream.
+    pub fn trouble(&self) -> Trouble {
+        self.trouble.clone()
     }
 
     /// Where the stream starts, in seconds of the title.
@@ -323,8 +426,18 @@ impl Hls {
         }
     }
 
-    /// Fetches a piece, waiting a while for a playlist that is still growing. `None` past the end.
+    /// Fetches a piece, waiting a while for a playlist that is still growing. `None` past the end. What goes wrong for
+    /// good is kept for the player.
     fn fetch(&mut self, piece: Piece) -> io::Result<Option<Vec<u8>>> {
+        let fetched = self.fetch_piece(piece);
+        match &fetched {
+            Ok(_) => self.trouble.clear(),
+            Err(error) => self.trouble.say(error),
+        }
+        fetched
+    }
+
+    fn fetch_piece(&mut self, piece: Piece) -> io::Result<Option<Vec<u8>>> {
         let url = match piece {
             Piece::Init => self.playlist.init.clone(),
             Piece::Media(at) => {
@@ -342,12 +455,16 @@ impl Hls {
             }
         };
         let Some(url) = url else { return Ok(None) };
-        let answer = self.agent.get(url.as_str()).call().map_err(failed)?;
-        if answer.status() != 200 {
-            return Err(failed(format!("The server answered {} for a part of the film.", answer.status().as_u16())));
+        let mut waits = AGAIN.iter();
+        loop {
+            let error = match part(&self.agent, &url) {
+                Ok(bytes) => return Ok(Some(bytes)),
+                Err(error) => error,
+            };
+            let Some(wait) = waits.next().filter(|_| error.kind() != FINAL) else { return Err(error) };
+            log::warn!("A part of the film didn't come ({error}): asking again.");
+            std::thread::sleep(*wait);
         }
-        let bytes = answer.into_body().into_with_config().limit(LARGEST_SEGMENT).read_to_vec().map_err(failed)?;
-        Ok(Some(bytes))
     }
 
     /// Holds the next piece after the one in hand. `false` at the end.

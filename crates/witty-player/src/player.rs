@@ -37,6 +37,8 @@ struct Opened {
     hls: Option<Arc<Playlist>>,
     /// Where the stream the engine has starts, in seconds of the title.
     base: f64,
+    /// Where what the engine reads says why it gave up. The engine takes a read that failed for the end of the film.
+    trouble: Option<remote::Trouble>,
 }
 
 /// What the engine's threads reach.
@@ -171,10 +173,14 @@ impl Player {
                 }
                 opened.asking = false;
                 match answer {
-                    Ok(Asked::File(file)) => engine.open_with(stream(file, name(&url)), options(start)),
+                    Ok(Asked::File(file)) => {
+                        opened.trouble = Some(file.trouble());
+                        engine.open_with(stream(file, name(&url)), options(start));
+                    }
                     Ok(Asked::Hls(playlist)) => {
                         let playlist = Arc::new(playlist);
                         let hls = Hls::new(agent, playlist.clone(), start);
+                        opened.trouble = Some(hls.trouble());
                         opened.base = hls.starts_at();
                         opened.hls = Some(playlist);
                         engine.open_with(stream(hls, "film.mp4".into()), options(start - opened.base));
@@ -236,6 +242,7 @@ impl Player {
             return;
         }
         opened.base = hls.starts_at();
+        opened.trouble = Some(hls.trouble());
         let base = opened.base;
         drop(opened);
         engine.open_with(stream(hls, "film.mp4".into()), options(seconds - base));
@@ -288,7 +295,13 @@ impl Player {
         } else if opened.asking {
             State::Loading
         } else {
-            state(&engine.status())
+            match state(&engine.status()) {
+                // The engine ends a film whose source failed, having played what it had: that isn't the film's end.
+                State::Ended if opened.trouble.as_ref().is_some_and(|trouble| trouble.said().is_some()) => {
+                    State::Failed
+                }
+                state => state,
+            }
         };
         Status { position: engine.position() + opened.base, duration, state }
     }
@@ -306,7 +319,12 @@ impl Player {
         } else if !now.stalled {
             self.was_stalled.store(false, Ordering::Relaxed);
         }
-        let error = lock(&self.shared.opened).error.clone().or(now.error);
+        let error = {
+            let opened = lock(&self.shared.opened);
+            let broke =
+                opened.trouble.as_ref().filter(|_| status.state == State::Failed).and_then(remote::Trouble::said);
+            opened.error.clone().or(now.error).or(broke)
+        };
         let tracks = |list: &[wmp_media::TrackInfo], current: i32| {
             list.iter()
                 .filter(|track| !track.external)
