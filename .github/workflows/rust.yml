@@ -58,9 +58,10 @@ jobs:
         shell: cmd
         run: echo C:\Program Files\Git\bin>>"%GITHUB_PATH%"
       # So the player's test plays a test pattern for real. Windows and macOS have none here, and that test says so.
-      - name: libmpv
+      # And what the web view and the controllers build against (our own machine has them).
+      - name: libmpv, WebKitGTK and udev
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2 libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libmpv2 libwebkit2gtk-4.1-dev libudev-dev
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --check
@@ -102,7 +103,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2 libudev-dev
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libmpv2 libwebkit2gtk-4.1-dev libudev-dev
       - run: cargo build --locked --release -p witty-client -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:
@@ -154,7 +155,13 @@ jobs:
       - name: Rust, on our own machine
         if: runner.os == 'Linux' && runner.environment == 'self-hosted'
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      # Checked from Linux for now: it needs no FreeBSD machine, and finds what doesn't compile.
-      - run: |
+      - name: WebKitGTK and udev
+        if: runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev
+      # Checked from Linux for now: it needs no FreeBSD machine, and finds what doesn't compile. The web view's and the
+      # controllers' libraries are asked about through this machine's own pkg-config: a check links nothing.
+      - env:
+          PKG_CONFIG_ALLOW_CROSS: 1
+        run: |
           rustup target add x86_64-unknown-freebsd
           cargo check --locked -p witty-client --target x86_64-unknown-freebsd

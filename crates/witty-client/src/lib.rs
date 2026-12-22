@@ -22,7 +22,10 @@ mod here;
 mod keep;
 mod languages;
 mod modform;
+mod modview;
 mod ops;
+mod photo;
+mod picker;
 mod prefs;
 mod queue;
 mod range;
@@ -86,4 +89,67 @@ fn android_main(android: witty_shell::AndroidApp) {
         log::error!("{error}");
     }
     diagnostics::flush();
+}
+
+/// What the Java class that holds the module views calls (`packaging/android/java/.../Views.java`). They are here, in
+/// the library the system loads, so that it finds them by name.
+#[cfg(target_os = "android")]
+mod views_java {
+    use jni::EnvUnowned;
+    use jni::errors::LogErrorAndDefault;
+    use jni::objects::{JByteArray, JClass, JString};
+    use jni::sys::{jboolean, jlong};
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Views_heard<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        id: jlong,
+        message: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            witty_webview::android::heard(id, message.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Views_back<'local>(
+        _: EnvUnowned<'local>,
+        _: JClass<'local>,
+        id: jlong,
+    ) {
+        witty_webview::android::back(id);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Views_serve<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        id: jlong,
+        shell: jboolean,
+        path: JString<'local>,
+    ) -> JByteArray<'local> {
+        env.with_env(|env| -> jni::errors::Result<JByteArray<'local>> {
+            let served = witty_webview::android::serve(id, u8::from(shell) != 0, &path.try_to_string(env)?);
+            env.byte_array_from_slice(&served)
+        })
+        .resolve::<LogErrorAndDefault>()
+    }
+
+    /// What the chooser of a picture says (`PickImage.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_PickImage_picked<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        kind: JString<'local>,
+        data: JByteArray<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::picker::picked(&kind.try_to_string(env)?, env.convert_byte_array(&data)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
 }

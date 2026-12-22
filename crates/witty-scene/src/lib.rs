@@ -234,6 +234,10 @@ pub enum Paint {
     },
 }
 
+/// What the name of a slot starts with when the app puts a view of the system's in the window there, rather than
+/// drawing a picture: a module's web view, which sits over the window where the slot is.
+pub const NATIVE: &str = "native:";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Focus {
     /// Its place in reading order.

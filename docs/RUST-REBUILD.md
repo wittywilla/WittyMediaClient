@@ -1061,3 +1061,112 @@ Where it lives: `connect/` (rules with no screen: `reach`, `backoff`, `trust`, `
 - **The list of servers** has a logo (fetched only when the server's mark is a picture, from `GET /api/v2/server/logo` with `If-None-Match`, kept in the server's folder) or the first letter, says "Not answering" for a server that doesn't answer and asks again with the same waits while the list is open, and has "Remove all servers". A removal comes off the list at once and is kept for 10 s ("Undo"); `removing.json` makes it stand if the app stops first.
 
 **Routes the server must have** (the pinned contract has none of them, so they are written by hand): `POST /api/v2/identity`, `POST /api/v2/pairings/redeem {code, device, platform}` answering the sign-in (problem codes `wrong_code`, `expired`, `used`, `too_many_tries`), `GET /api/v2/server/logo`, and `fingerprint` in `GET /api/v2/server`. The rotating PIN of secure pairing needs a route as well.
+
+## Module views
+
+A module's own view (a static web app the module ships) runs in the system's web view. Apple TV has none and says so.
+The code is the crate `witty-webview` (the host and the bridge) and `witty-client`'s `modview.rs`, `app/modules.rs`,
+`app/photos.rs`, `photo.rs` and `api/views.rs`.
+
+**Web view.** [`wry`](https://crates.io/crates/wry) 0.58 (MIT/Apache-2.0) as a child of the app's own window: WKWebView
+on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux and FreeBSD. Not Electron, and the window stays winit's. Why
+`wry` and not our own: three system web views have three sets of rules, and `wry` is what Tauri ships on all of them.
+- **X11** holds the view as a child window (`build_as_child`). **Wayland** can't (a client can't place a foreign
+  child surface), so each view gets a GTK toplevel of its own, built with `build_gtk`, maximised and shown while the app
+  would show the view; closing it is Back, and Escape in the page is too. A view in a slot of a page therefore covers
+  the page on Wayland instead of sitting in it. GTK has to be started (`gtk::init`) and its loop pumped, so while a
+  view is open `due()` asks for a wake every 16 ms; with none open the app is idle as before.
+- **Android** (`android.rs`): `jni` 0.22 (MIT/Apache-2.0) and the class `packaging/android/java/.../Views.java`, which
+  `packaging/android/build.sh` compiles with `javac` and `d8` into the APK's `classes.dex` (the manifest says
+  `hasCode="true"`). A `WebView` is added as a child of the activity's content (`addContentView`). Page, bridge, IPC
+  (`window.ipc.postMessage` is a `@JavascriptInterface`), content rules and lockdown are `runtime`/`serve`/`page`
+  again: `shouldInterceptRequest` asks Rust for the files of the two custom origins (`http://witty-host.app`,
+  `http://witty-view.app`), every other navigation is refused, no windows, files, geolocation or permissions. Pages of
+  the server carry the sign-in as a header and save through `DownloadManager`. The three functions Java calls back
+  (`heard`, `serve`, `back`) are exported from `witty-client`'s library. Android phones send `moduleViews`; Android TV
+  does not, and shows the hand-off. Built by CI's `android` job; nothing compiles it on the PC.
+- The iOS child web view is in `wry`'s `wkwebview` and is compiled on the Mac; nothing here checks it.
+
+**The page and the frame.** The bridge (WittyModule `docs/VIEWS.md`, `schemas/7/view-bridge.json`) wants a view with an
+opaque origin, no token, and a `MessagePort`. So the web view's page is a *shell* (custom protocol `witty-host`) that
+holds one `sandbox="allow-scripts"` frame (no `allow-same-origin`) with the view's own page (custom protocol
+`witty-view`), and offers the frame a `MessageChannel` (`{witty: 7}` with port2, re-offered every 200 ms up to 50 times
+until the view says `hello`). The shell relays between the port and `window.ipc`. Every message to Rust starts with a
+nonce that only the shell knows, so a view can't forge the shell's messages (it can't reach `window.ipc` at all). The
+sign-in never reaches the page: the view's files and every bridge call are made by the app, on its own threads, with
+the sign-in.
+- **Files** are fetched by the app with `GET /api/v2/modules/{module}/views/{view}/{path}` and served from Rust memory.
+  This is a choice against loading the signed `files` URL in the frame: the page never sees a token, there is nothing
+  to re-sign before it lapses, and the content rules stay ours. They are `default-src 'none'`; scripts, styles and fonts
+  from the view itself; images and media from the view, `{server}/api/v2/modules/{module}/` and
+  `{server}/api/v2/items/`, `data:` and `blob:`; sockets to `ws(s)://{server}/api/v2/modules/{module}/` (a reader
+  also `/api/reader/`); `frame-ancestors` the shell; no `unsafe-eval`; `nosniff`, `no-store`. A path with `..`,
+  backslash, NUL or a control character is refused, also percent-encoded.
+- **Back keys.** Escape, GoBack, BrowserBack, XF86Back and Alt+Left in the view post to the shell, which tells the app.
+  The app sends the view `back` and waits 1 s; a view that doesn't answer true is left. Remote and keyboard focus go to
+  the web view when it is ready (`focus()`), and the bar over it is the app's own scene with Back, so a screen reader
+  and the focus order still reach it.
+- **Binary**: an `ArrayBuffer` or `Blob` in a call or save is sent as base64 with its length (64 MB cap, as the
+  contract); bytes the server answers are turned back into an `ArrayBuffer` in the shell.
+- **Limits** are the contract's (params 4 and 16 KB, close result 64 KB, settings 64 KB, a message 128 MB at most);
+  each is a unit test of `wire.rs` or `session.rs`. At most 16 server calls are in flight for a view; the 17th is
+  answered WM5010.
+- **Theme and colours.** Design tokens from the app's own theme (`modview::look`), dark by the background's luminance;
+  `theme.changed` goes to open views when the look changes (the owner's coloured server name is in the theme, so it
+  stays).
+- **Nothing leaves.** The navigation handler allows only the shell, the view's origin and `about:blank`; new windows,
+  permissions and downloads are refused; developer tools are off. `open-url` is the view's `navigate` and `play`, which
+  the app acts on; an address is never opened by the view.
+
+**The server's view host** (WittyMediaServer #1191, `docs/plans/VIEW-HOST.md`, `api/client/modules.yaml`). The client
+and the mock follow its contract; the hand-written routes of the first draft are gone.
+- Descriptions come from `GET /api/v2/views` (`listViews`); there is no per-view route. `players` says which views keep
+  playing and `readers` which read a book.
+- `call` goes to the module's own route (the method, path and query come from the view's listed operations, with
+  `{name}` parts filled from the call; bytes go as `{"$bytes": base64}`); `socket`, `media` and `image` ask
+  `POST .../views/{view}/sign {kind}` for a URL (a socket's lasts 60 s and works once); `storage` is the module's
+  storage routes (64 KiB a value, 1 MiB a person and module), `settings` the module's settings with `scope=person`.
+  `hello.person.id` is a string.
+- Hand-written, to be replaced when the shared `witty-client-api` pin has them: all of the above (`api/views.rs` makes
+  the calls by hand, to exactly the contract's shapes, over `exchange_raw`), plus three the contract does not have:
+  `GET /api/v2/items/{id}/reader` and `POST .../reader/bridge` (the book reader, until core sends the readers' paths),
+  `GET /api/v2/items/{id}/neighbours?in=library|album` answering `{previous?, next?}` (shaped as a source so the
+  photos library can build a `neighbours` source), and `POST /api/v2/logos` answering `{ref}` for a chosen picture.
+- The contract has no `keepsPlaying` flag, no `images` hosts per view and no item picture route: a view keeps playing
+  if it is in the module's `players`; pictures come from the signed `image` URL or the item's route.
+- Events: `module` reads `listViews` again for that module's open views and closes those no longer listed;
+  `moduleSettings` reads the person's settings again and the views hear `on('settings')`.
+- Until core has them: a logo upload answered 404 is "nothing chosen" (`pickImage` answers `null`, after the picker has
+  been up), and a reader call answered 404 or 501 is WM4015.
+- Not done from the contract: a view's `fallback` page is not shown where web views can't be (a television says so
+  instead), because the app has no route to a module's page yet; and Play doesn't yet open a module's player for the
+  kinds its `players` claim.
+
+**Native pieces.**
+- **A view in a page** (`NativeView`): `witty_page::paint` places `Paint::View` as the slot `native:<view>?library=<id>`;
+  the shell tells the app each frame where such slots are (`App::placed`, drawn only while there is one or was), and
+  `Client::modules_placed` opens a web view per slot, puts it at the slot's rect cut to what is visible, and closes
+  it when the page is gone. A page shows the view like any content: it is sized and focused with it.
+- **The corner**: a view the module lists as a player moves its web view into the corner card
+  (`modules_corner`); Open moves it back, Close closes it.
+- **Photos** (`/photo/<item>`): `photo.rs` draws (the picture, a bar, the info panel), `app/photos.rs` runs it. The
+  picture is asked at screen size (`?w=&h=`, 2x when zoomed past 1.5x, at most 3840) and decoded once; Left and Right
+  fall through the focus walk (the picture is the last stop and has none beside it), so they and the Siri Remote's
+  arrows reach the neighbours; touch swipes come from the shell (`App::dragged`). The slideshow is one due time.
+- **Web games and pages** (`/web/<path>`): controllers (`pads.rs`, `gilrs` 0.11, MIT/Apache-2.0, a `navigator.getGamepads`
+  shim, polled only while a page is open: 16 ms with a pad, 1 s looking for one), downloads, and, with no web view,
+  a QR code (`witty-paint`'s `qrcodegen`) plus "Open in browser" (`open` 5, MIT) on computers.
+- **What the app answers itself**: `save` writes to the downloads folder under the name given and never over a file
+  (`name (1).ext`); `pickImage` asks the system for a picture (`picker.rs`: `rfd` 0.18, MIT, on computers; `PHPicker`
+  through `objc2-photos-ui` on iOS; on Android the system's chooser from `PickImage.java`, a see-through activity of its
+  own because only an activity is told what another chose) and uploads it off the window's thread, so the view is
+  answered when the person has chosen; `cast` answers `{cancelled: true}`.
+- **Tested without a window**: `witty_webview::Host` is what the app asks of a web view; the journeys stand in for it
+  and check that a page's view is opened, placed, focused, moved to the corner and closed.
+
+**Not done.** `cast` has no picker: it belongs to the casting work. A TV's remote can't reach a web view in a page slot
+on Android TV (it sends no `moduleViews`).
+
+**Checked where.** Clippy and tests run on Linux, Windows and FreeBSD, and the `android` job builds the app. macOS
+and iOS are only compiled and tested by CI's `apple` and macOS jobs; nothing has been tried on an iPhone, an iPad or
+an Android device.
