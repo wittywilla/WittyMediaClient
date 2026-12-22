@@ -28,6 +28,9 @@ pub struct Note {
     pub body: String,
     #[serde(default)]
     pub read: bool,
+    /// The page it is about, as a route of the server's.
+    #[serde(default)]
+    pub route: Option<String>,
 }
 
 /// What `GET /me/notifications` answers.
@@ -194,7 +197,7 @@ mod tests {
     use super::*;
 
     fn list(ids: &[(i64, bool)]) -> List {
-        let note = |&(id, read): &(i64, bool)| Note { id, title: format!("Note {id}"), body: String::new(), read };
+        let note = |&(id, read): &(i64, bool)| Note { id, title: format!("Note {id}"), body: String::new(), read, route: None };
         List { notes: ids.iter().map(note).collect(), unread: 1 }
     }
 

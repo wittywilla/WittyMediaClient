@@ -1,0 +1,196 @@
+//! The boxes a code is typed in, one for each letter or digit, and the page that asks for the six digits of an
+//! authenticator app with a pad of digits under it. The boxes are one field, so that a keyboard, a paste and a screen
+//! reader's typing all reach them. Also how the sign-in page lies: in one column, or in two where the window is wide.
+
+use std::sync::OnceLock;
+
+use witty_scene::{Access, Action, Fill, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
+use witty_shell::Viewport;
+
+use super::reaching::{buttons, form, heading, paragraph, problem};
+use super::{CANCEL, CODE, Form, VERIFY, base, numbered};
+
+/// The digits of an authenticator app's code.
+pub const DIGITS: usize = 6;
+pub const DIGIT: &str = "digit/";
+pub const DIGIT_ERASE: &str = "digit/erase";
+/// Changes between the six digits and a recovery code, which is longer.
+pub const OTHER_WAY: &str = "code/other-way";
+
+fn digit_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, DIGIT, 10)
+}
+
+/// A row of boxes for a code.
+pub(super) struct Boxes<'a> {
+    pub key: &'static str,
+    pub label: &'a str,
+    pub filled: &'a [Option<char>],
+    /// What a screen reader hears of them.
+    pub spoken: &'a str,
+    /// How many stand together, with a dash after them.
+    pub group: usize,
+    /// How far to the side they are just now, in parts of a box: a wrong code shakes them.
+    pub aside: f32,
+}
+
+/// Draws the boxes across the column, and takes the first place in the order of focus.
+pub(super) fn boxes(form: &mut Form<'_>, theme: &Theme, view: &Boxes<'_>) {
+    let size = form.size;
+    let count = view.filled.len().max(1);
+    let dashes = (count - 1) / view.group.max(1);
+    // A dash takes half the room of a box.
+    let across = (form.width / (count as f32 + dashes as f32 * 0.5)).min(size * 3.2);
+    let gap = across * 0.14;
+    let box_w = across - gap;
+    let row_w = across * (count as f32 + dashes as f32 * 0.5) - gap;
+    let left = form.x + (form.width - row_w) / 2.0 + view.aside * box_w;
+    let field = Rect::new(left - gap, form.y - gap, row_w + gap * 2.0, box_w * 1.3 + gap * 2.0);
+    let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: gap * 2.0, border: None };
+    let focus = form.focus();
+    let node = form.scene.push(view.key, field, None, paint);
+    node.focus = focus;
+    node.action = Some(Action::App(view.key));
+    node.access = Some(Access::new(Role::TextField, view.label).value(view.spoken));
+    for (at, letter) in view.filled.iter().enumerate() {
+        let before = at / view.group.max(1);
+        let x = left + (at as f32 + before as f32 * 0.5) * across;
+        if before > 0 && at % view.group == 0 {
+            let dash = Rect::new(x - across * 0.4, form.y + box_w * 0.62, across * 0.2, size * 0.16);
+            let paint = Paint::Box { fill: Fill::Solid(theme.text_secondary), radius: size * 0.08, border: None };
+            form.scene.push(&format!("box/{at}/dash"), dash, None, paint);
+        }
+        let rect = Rect::new(x, form.y, box_w, box_w * 1.3);
+        let border = if letter.is_some() { theme.accent } else { theme.border };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((2.0, border)) };
+        form.scene.push(&format!("box/{at}"), rect, None, paint);
+        if let Some(letter) = letter {
+            let inside = Rect::new(rect.x, rect.y + box_w * 0.25, rect.w, box_w * 0.8);
+            let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
+            form.scene.push(&format!("box/{at}/digit"), inside, None, Paint::Text { text: letter.to_string(), style });
+        }
+    }
+    form.y += box_w * 1.3 + size;
+}
+
+/// What the page that asks for an authenticator app's code shows.
+pub struct TwoFactor<'a> {
+    pub value: &'a str,
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+    pub aside: f32,
+}
+
+/// The second step for an account that signs in with a code from an authenticator app: six boxes, and digits to press for
+/// a remote. The code is sent with its last digit.
+pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &TwoFactor<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Code", 26.0);
+    let size = form.size;
+    heading(&mut form, theme, "Two-factor sign-in");
+    paragraph(&mut form, theme, "intro", "Enter the six digits from your authenticator app.");
+    let mut letters = view.value.chars();
+    let filled: Vec<Option<char>> = (0..DIGITS).map(|_| letters.next()).collect();
+    let typed = view.value.chars().count();
+    let spoken = if typed == 0 {
+        format!("empty, {DIGITS} digits to type")
+    } else {
+        format!("{}, {typed} of {DIGITS}", view.value.chars().map(String::from).collect::<Vec<_>>().join(" "))
+    };
+    let row = Boxes { key: CODE, label: "Code", filled: &filled, spoken: &spoken, group: 3, aside: view.aside };
+    boxes(&mut form, theme, &row);
+    if view.busy {
+        let style = TextStyle::new(size, theme.text_secondary).centered();
+        form.line("checking", "Checking…", style, Role::Status);
+        form.y += size * 0.8;
+    }
+    problem(&mut form, theme, view.problem);
+    let (key_h, gap) = (size * 2.8, size * 0.4);
+    let key = (form.width / 3.0).min(size * 6.0);
+    let left = form.x + (form.width - key * 3.0) / 2.0;
+    let digits = (1..10).chain([0]).map(|digit| (digit_names()[digit], digit.to_string()));
+    for (at, (name, label)) in digits.chain([(DIGIT_ERASE, "Erase".to_owned())]).enumerate() {
+        // 0 stands in the middle under 8, and Erase beside it.
+        let place = if at < 9 { at } else { at + 1 };
+        let (column, row) = ((place % 3) as f32, (place / 3) as f32);
+        let rect = Rect::new(left + column * key + gap / 2.0, form.y + row * (key_h + gap), key - gap, key_h);
+        let focus = form.focus();
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.7, border: None };
+        let node = form.scene.push(name, rect, None, paint);
+        node.focus = focus;
+        node.action = (!view.busy).then_some(Action::App(name));
+        node.access = Some(Access::new(Role::Button, label.as_str()));
+        let inside = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
+        let style = TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        form.scene.push(&format!("{name}/label"), inside, None, Paint::Text { text: label, style });
+    }
+    form.y += 4.0 * (key_h + gap) + size * 0.6;
+    let list = [(OTHER_WAY, "Use a recovery code", false, !view.busy), (CANCEL, "Cancel", false, !view.busy)];
+    buttons(&mut form, theme, &list);
+    form.scene.default_focus = Some(NodeId::of(CODE));
+    form.scene
+}
+
+/// The same step with one of the longer codes that were written down when it was turned on.
+pub fn recovery(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &TwoFactor<'_>) -> Scene {
+    let fields = [super::Field { key: CODE, label: "Recovery code", value: view.value, secrecy: super::Secrecy::Open }];
+    let words = if view.busy { "Checking…" } else { "Sign in" };
+    let page = super::Entry {
+        scene: "Recovery code",
+        title: "Two-factor sign-in",
+        intro: Some("Enter one of the recovery codes you kept. Each works once."),
+        fields: &fields,
+        problem: view.problem,
+        buttons: &[
+            (VERIFY, words, true, !view.busy),
+            (OTHER_WAY, "Use the authenticator app", false, !view.busy),
+            (CANCEL, "Cancel", false, !view.busy),
+        ],
+    };
+    super::entry(viewport, theme, text, &page)
+}
+
+/// Whether a window is wide enough for two columns of a sign-in page side by side.
+pub fn is_wide(viewport: &Viewport) -> bool {
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    free >= base(viewport) * 60.0 && viewport.size.0 > viewport.size.1
+}
+
+/// Moves what is drawn so far to the left half, and goes on at its top in the right half. Returns the left edge and the
+/// width of both together, for what goes under them.
+pub(super) fn beside(form: &mut Form<'_>, top: f32) -> (f32, f32) {
+    let gap = form.size * 4.0;
+    let aside = (form.width + gap) / 2.0;
+    for node in &mut form.scene.nodes {
+        node.rect.x -= aside;
+    }
+    let both = (form.x - aside, form.width * 2.0 + gap);
+    form.x += aside;
+    form.y = top;
+    both
+}
+
+/// The brand's picture across the window, under a veil of the theme's background so that the words still read. The veil
+/// is thicker on the left, where the words are.
+pub fn backdrop(scene: &mut Scene, viewport: &Viewport, theme: &Theme, url: &str) {
+    let all = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+    let paint = Paint::Image { url: url.to_owned(), fill: true, radius: 0.0, placeholder: theme.background };
+    scene.push("backdrop", all, None, paint);
+    let Rgba([r, g, b, _]) = theme.background;
+    let veil = Fill::Horizontal(Rgba([r, g, b, 214]), Rgba([r, g, b, 150]));
+    scene.push("backdrop/veil", all, None, Paint::Box { fill: veil, radius: 0.0, border: None });
+}
+
+/// A soft light behind a sign-in page, in the theme's own accent: circles that each add a little.
+pub fn glow(scene: &mut Scene, viewport: &Viewport, theme: &Theme) {
+    let (width, height) = viewport.size;
+    let widest = width.max(height) * 0.62;
+    let Rgba([r, g, b, _]) = theme.accent;
+    const RINGS: usize = 12;
+    for ring in 0..RINGS {
+        let across = widest * (1.0 - ring as f32 / RINGS as f32);
+        let rect = Rect::new((width - across) / 2.0, -across * 0.55, across, across);
+        let paint = Paint::Box { fill: Fill::Solid(Rgba([r, g, b, 4])), radius: across / 2.0, border: None };
+        scene.push(&format!("glow/{ring}"), rect, None, paint);
+    }
+}

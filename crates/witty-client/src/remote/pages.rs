@@ -99,6 +99,12 @@ pub struct View {
     pub note: Option<Note>,
     /// What the entries of a queue are called, as far as is known.
     pub titles: BTreeMap<String, String>,
+    /// The picture of what the open device plays, once the server said which: the title's id and the address.
+    pub picture: Option<(String, Option<String>)>,
+    /// The bar that is held, and the number it would be let go at.
+    pub held: Option<(Bar, f64)>,
+    /// It has a touch screen in hand, so there is a surface to swipe on.
+    pub touch: bool,
     pub scrolled: Option<f32>,
     pub fresh: bool,
     /// What is on the screen to press: devices come and go, and a press is about what was seen.
@@ -246,10 +252,15 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
     let state = &device.state;
     let ask = |command: Command| Do::Send(device.id.clone(), command);
     let plain = |words: &str, kind: &str| chip(words, ask(Command::new(kind)));
-    let mut out = vec![Item::Text(doing(device), Tone::Plain)];
+    let held = |bar: Bar| view.held.filter(|(held, _)| *held == bar).map(|(_, to)| to);
+    let mut out = Vec::new();
+    if let (Some((_, Some(url))), false) = (&view.picture, device.hidden || state.status == Status::Idle) {
+        out.push(Item::Picture(url.clone()));
+    }
+    out.push(Item::Text(doing(device), Tone::Plain));
     let length = state.duration_sec.unwrap_or(0.0);
     if can.seek {
-        let place = place_now(device, now);
+        let place = held(Bar::Place).unwrap_or_else(|| place_now(device, now));
         let value = format!("{} of {}", clock(place), clock(length));
         if length > 0.0 {
             let range = Range { step: Some(10.0), ..Range::new(0.0, length, place.clamp(0.0, length)) };
@@ -278,7 +289,8 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
     }
     if can.volume {
         let level = state.volume.unwrap_or(0.0);
-        let muted = state.muted.unwrap_or(false);
+        let level = held(Bar::Volume).map_or(level, |to| to / 100.0);
+        let muted = state.muted.unwrap_or(false) && held(Bar::Volume).is_none();
         let value = if muted { "Sound is off".to_owned() } else { format!("{}%", (level * 100.0).round()) };
         let range = Range { step: Some(10.0), ..Range::percent((level * 100.0).round()) };
         let press = Press::Remote(Do::Slide(device.id.clone(), Bar::Volume, range));
@@ -361,6 +373,9 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
             chip(words, ask(Command { key: Some(key.to_owned()), ..Command::new("navigate") }))
         };
         out.push(Item::Heading("Keys".into()));
+        if view.touch {
+            out.push(Item::Pad);
+        }
         out.push(Item::Chips(vec![
             key("Up", "up"),
             key("Down", "down"),
@@ -370,6 +385,7 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
             key("Back", "back"),
             key("Home", "home"),
             key("Menu", "menu"),
+            key("Play or pause", "playpause"),
         ]));
     }
     // The longest part comes last, so that nothing is pushed off the end of the page.

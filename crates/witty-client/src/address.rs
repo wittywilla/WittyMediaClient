@@ -31,6 +31,11 @@ impl std::fmt::Display for Wrong {
     }
 }
 
+/// An address as a person reads it: without the scheme.
+pub fn host_of(url: &str) -> String {
+    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
+}
+
 /// The address to use for what someone typed.
 pub fn normalise(typed: &str) -> Result<String, Wrong> {
     let typed = typed.trim();

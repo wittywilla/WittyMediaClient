@@ -78,6 +78,26 @@ pub fn of(theme: &str, file: impl Fn(&str) -> Result<Vec<u8>, String>) -> Typefa
     Typefaces { faces: faces.collect(), display: kinds.display, body: kinds.body, mono: kinds.mono }
 }
 
+/// The set somebody chose for this device instead of the theme's. It is in the app, so it needs no server and looks the
+/// same on every system.
+pub fn chosen(set: crate::prefs::Letters) -> Typefaces {
+    use crate::prefs::Letters;
+    let brought = |family: &str, file: &'static [u8]| Typefaces {
+        faces: vec![Face { family: family.into(), weight: None, italic: false, data: Arc::new(file.to_vec()) }],
+        display: vec![family.into()],
+        body: vec![family.into()],
+        ..Typefaces::default()
+    };
+    let own = |kind: &str| Typefaces { display: vec![kind.into()], body: vec![kind.into()], ..Typefaces::default() };
+    match set {
+        Letters::System => Typefaces::default(),
+        Letters::Rounded => brought("Nunito", include_bytes!("../assets/fonts/Nunito-Variable.ttf")),
+        Letters::Humanist => brought("Source Sans 3", include_bytes!("../assets/fonts/SourceSans3-Variable.ttf")),
+        Letters::Serif => own("serif"),
+        Letters::Mono => own("monospace"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

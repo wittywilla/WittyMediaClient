@@ -9,7 +9,8 @@ use serde::Deserialize;
 use crate::vault::Vault;
 
 /// What the app writes at the top of its folder. A file that is written whole beside itself first has a `.part` too.
-const FILES: [&str; 7] = [
+const FILES: [&str; 8] = [
+    crate::vault::sealed::KEY,
     "servers.json",
     "trusted.json",
     "device.json",
