@@ -3709,9 +3709,13 @@ impl App for Client {
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                 };
-                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
-                })
+                });
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                scene
             }
             Screen::Customise(view) => {
                 // Where the list was scrolled to is only in the scene on the screen.

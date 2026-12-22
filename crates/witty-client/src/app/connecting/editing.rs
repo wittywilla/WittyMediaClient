@@ -148,6 +148,8 @@ impl Client {
         match &mut self.screen {
             Screen::Enter(entering) => entering.problem = Some(words.into()),
             Screen::Scan(scanning) => scanning.other = Some(words.into()),
+            // The list of servers has no line for it, so it is said over the list.
+            Screen::Servers(_) => self.toast = Some((words.to_owned(), true, Instant::now() + TOAST)),
             _ => {}
         }
         ask.announce(words);
