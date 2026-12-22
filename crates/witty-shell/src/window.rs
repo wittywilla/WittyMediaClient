@@ -205,6 +205,7 @@ struct Shell {
     /// How tall the app's title bar was when the screen was last laid out.
     title_bar: f32,
     /// The edge of a window without the system's frame that the pointer is over.
+    #[cfg_attr(any(target_os = "ios", target_os = "tvos"), expect(dead_code, reason = "a phone's window has no edges"))]
     edge: Option<winit::window::ResizeDirection>,
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pads: crate::pads::Pads,
@@ -1854,6 +1855,7 @@ fn pressed_by(button: &ButtonSource) -> Option<u64> {
 }
 
 /// What a double click of the title bar does.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 enum DoubleClick {
     Zoom,
     #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
@@ -1863,6 +1865,7 @@ enum DoubleClick {
 }
 
 /// A Mac does what its System Settings say; others maximise, or restore.
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
 fn double_click() -> DoubleClick {
     #[cfg(target_os = "macos")]
     {
