@@ -12,7 +12,8 @@ use witty_client_api::types::{
 };
 use witty_screens::Personal;
 
-use super::{Api, Failed, encode};
+use super::{Api, Failed, Window, encode};
+use crate::router::Target;
 
 /// How long sending a file may take.
 const SENDING: Duration = Duration::from_secs(60 * 60);
@@ -32,6 +33,11 @@ pub fn filter_of(query: &[(String, String)]) -> ViewFilter {
 }
 
 impl Api {
+    /// A page as the server has it now, never a copy kept here.
+    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
+        self.try_screen(target, window).map_err(|failed| failed.words)
+    }
+
     /// A page whose address says more than what it is about: its tab, its filters, its search. They are sent as
     /// `params.query`, which the generated types don't have yet.
     pub(super) fn screen_with(
