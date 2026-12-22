@@ -93,9 +93,6 @@ pub enum Pick {
     /// A key of the player, done from its line in the list of keys.
     Do(shortcuts::Command),
     Sleep(Sleep),
-    HideAfter(u16),
-    SeekBar(bool),
-    Marks(bool),
     Streaming(Streaming),
     Measure(bool),
     Background(bool),
@@ -127,6 +124,12 @@ impl Line {
 
     fn switch(label: impl Into<String>, on: bool, pick: Pick) -> Self {
         Self { label: label.into(), detail: None, kind: Body::Switch(on), pick: Some(pick), picture: None }
+    }
+
+    /// What is playing, as words at the head of a page.
+    pub fn title(title: &str, under: Option<&str>) -> Self {
+        let title = if title.is_empty() { "Playing" } else { title };
+        Self::text(title, under.filter(|under| !under.is_empty()).map(str::to_owned))
     }
 
     fn text(label: impl Into<String>, detail: Option<String>) -> Self {
@@ -301,8 +304,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 out.push(Line::text("This title has no scenes marked.", None));
             }
             for (at, scene) in ctx.session.served.scenes.iter().enumerate() {
-                let line =
-                    Line::radio(scene.words(at), here == Some(at), Pick::Seek(scene.start)).with(clock(scene.start));
+                let playing = here == Some(at);
+                let when = if playing { "Playing now".to_owned() } else { clock(scene.start) };
+                let line = Line::radio(scene.words(at), playing, Pick::Seek(scene.start)).with(when);
                 out.push(Line { picture: scene.picture.clone(), ..line });
             }
         }
@@ -468,13 +472,18 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
         }
         Page::Controls => {
             let kept = ctx.kept;
+            out.push(scope_line(ctx));
             out.push(heading("Hide the controls after"));
             out.extend(HIDES.iter().map(|seconds| {
                 let words = if *seconds == 0 { "Never".to_owned() } else { format!("{seconds} seconds") };
-                Line::radio(words, kept.hide_after == *seconds, Pick::HideAfter(*seconds))
+                Line::radio(words, mine.hide_after == *seconds, Pick::Change(Change::HideAfter(*seconds)))
             }));
-            out.push(Line::switch("Show the seek bar", kept.seek_bar, Pick::SeekBar(!kept.seek_bar)));
-            out.push(Line::switch("Mark the scenes on it", kept.marks, Pick::Marks(!kept.marks)));
+            out.push(Line::switch("Show the seek bar", mine.seek_bar, Pick::Change(Change::SeekBar(!mine.seek_bar))));
+            out.push(Line::switch("Mark the scenes on it", mine.marks, Pick::Change(Change::Marks(!mine.marks))));
+            out.push(heading("Style of the on-screen remote"));
+            for (words, strip) in [("Floating", false), ("A strip above the seek bar", true)] {
+                out.push(Line::radio(words, mine.strip == strip, Pick::Change(Change::Strip(strip))));
+            }
             out.push(heading("Size of the on-screen remote"));
             out.extend(
                 PAD_SIZES

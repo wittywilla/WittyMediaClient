@@ -1,27 +1,25 @@
 //! What music asks of the server beside playing: words, karaoke's parts, the moving picture, likes, playlists, and
-//! what follows a song. Lyrics, karaoke and the moving picture are asked for by their address, into this app's own
-//! types.
+//! what follows a song. The server's answers about words and karaoke are put into this app's own types.
 
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 use witty_client_api::types::{
     CollectionInput, CollectionKind, CollectionPreviewInput, CollectionRule, CollectionTitles,
     GetPictureQuery, Item, ItemKind, LibraryKind, ListItemsQuery, MusicLinks, Queue, Reaction,
     SetQueueCurrentQuery, ViewEvent,
 };
 use witty_client_api::types::QueueCurrentInput;
+use witty_client_api::types::{
+    GetLyricsQuery, KaraokePrepare, KaraokeState, LyricsChoice, LyricsOffset, LyricsSearch,
+};
 use witty_player::remote;
 
 use super::{Api, Failed};
-use crate::music::karaoke::Status;
-use crate::music::lyrics::{Lyrics, Match};
+use crate::music::karaoke::{Status, Stem};
+use crate::music::lyrics::{Line, Lyrics, Match, Word};
 
 /// How many titles are asked for at a time, and at the most for "play all my music".
 const PAGE: i32 = 200;
 const MOST: usize = 2000;
-/// The most songs a station starts with, and the fewest that make one.
-const STATION: usize = 50;
-const STATION_LEAST: usize = 5;
 
 /// What the player wants to know of the title that plays, beside its name.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,16 +39,13 @@ pub struct Known {
     pub video: Option<(String, Option<i64>)>,
     /// The song that goes with a music video.
     pub song: Option<String>,
-    /// A few words about who made it.
+    /// A few words about who made it, and their picture.
     pub about: Option<String>,
-}
-
-/// The moving picture behind a title.
-#[derive(Clone, Debug, Default, serde::Deserialize)]
-#[serde(default, rename_all = "camelCase")]
-struct Canvas {
-    available: bool,
-    size_bytes: Option<u64>,
+    pub photo: Option<String>,
+    /// The chapters of this book that were heard to their end, when the one that plays is one of them.
+    pub finished: Vec<String>,
+    /// The fastest the server lets anyone play.
+    pub max_speed: Option<f64>,
 }
 
 /// How another entry was made the queue's current one.
@@ -61,73 +56,128 @@ pub enum Claimed {
     Theirs(Box<Queue>),
 }
 
-fn read_json<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
-    serde_json::from_slice(bytes).map_err(|error| format!("The server's answer can't be read: {error}."))
+fn lyrics_of(answer: witty_client_api::types::Lyrics) -> Lyrics {
+    let line = |line: witty_client_api::types::LyricsLine| Line {
+        at_ms: line.at_ms as f64,
+        end_ms: line.end_ms.map(|ms| ms as f64),
+        text: line.text,
+        words: line.words.into_iter().map(|word| Word { at_ms: word.at_ms as f64, text: word.text }).collect(),
+    };
+    Lyrics {
+        source: answer.source,
+        credit_name: answer.credit_name,
+        synced: answer.synced,
+        lines: answer.lines.into_iter().map(line).collect(),
+        plain: answer.plain,
+        instrumental: answer.instrumental,
+        offset_ms: answer.offset_ms,
+        online: answer.online,
+        can_edit: answer.can_edit,
+        tried: answer.tried,
+        failed: answer.failed,
+    }
+}
+
+fn karaoke_of(answer: KaraokeState) -> Status {
+    Status {
+        state: answer.state,
+        quality: answer.quality,
+        mix: answer.mix,
+        stems: answer.stems.into_iter().map(|part| Stem { name: part.name, role: part.role, mime: part.mime }).collect(),
+        version: answer.version,
+        improving: answer.improving,
+        progress: answer.progress.map(f64::from),
+        can_improve: answer.can_improve,
+        message: answer.message,
+        poll_seconds: f64::from(answer.poll_seconds),
+    }
 }
 
 impl Api {
-    fn get_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
-        read_json(&self.read(path)?)
-    }
-
-    fn lyrics_path(item: &str) -> String {
-        format!("/api/v2/music/lyrics/{}", super::encode(item))
-    }
-
     /// A song's words. `fetch` lets the server look for them online when it has none, and `again` even if it did.
     pub fn lyrics(&self, item: &str, fetch: bool, again: bool) -> Result<Lyrics, String> {
-        self.get_json(&format!("{}?fetch={fetch}&again={again}", Self::lyrics_path(item)))
+        let query = GetLyricsQuery { fetch: Some(fetch), again: Some(again) };
+        self.call(async |client| client.get_lyrics(item, &query).await).map(lyrics_of)
     }
 
     /// Keeps words for a song: typed (`text`), marked as having none (`instrumental`), or one of those found.
     pub fn keep_lyrics(&self, item: &str, words: &Value) -> Result<(), String> {
-        self.send_json("PUT", &Self::lyrics_path(item), words).map(drop)
+        let body: LyricsChoice = serde_json::from_value(words.clone()).map_err(|error| error.to_string())?;
+        self.call(async |client| client.save_lyrics(item, &body).await)
     }
 
     /// Takes back the words kept here, so that the file's own are used again.
     pub fn drop_lyrics(&self, item: &str) -> Result<(), String> {
-        self.send_json("DELETE", &Self::lyrics_path(item), &json!({})).map(drop)
+        self.call(async |client| client.forget_lyrics(item).await)
     }
 
     /// Moves the words against the song, for this person. `None` puts them back.
     pub fn move_lyrics(&self, item: &str, ms: Option<i64>) -> Result<(), String> {
-        let path = format!("{}/offset", Self::lyrics_path(item));
-        self.send_json("PUT", &path, &json!({ "offsetMs": ms })).map(drop)
+        let body = LyricsOffset { offset_ms: ms, shared: None };
+        self.call(async |client| client.set_lyrics_offset(item, &body).await)
     }
 
     pub fn find_lyrics(&self, item: &str, words: &str) -> Result<Vec<Match>, String> {
-        #[derive(serde::Deserialize)]
-        struct Found {
-            results: Vec<Match>,
-        }
-        let body = if words.trim().is_empty() { json!({}) } else { json!({ "q": words.trim() }) };
-        let bytes = self.send_json("POST", &format!("{}/search", Self::lyrics_path(item)), &body)?;
-        read_json::<Found>(&bytes).map(|found| found.results)
+        let words = words.trim();
+        let body = LyricsSearch { q: (!words.is_empty()).then(|| words.to_owned()) };
+        let found = self.call(async |client| client.search_lyrics(item, &body).await)?;
+        let of = |found: witty_client_api::types::LyricsResult| Match {
+            provider: found.provider,
+            id: found.id,
+            title: found.title,
+            artist: found.artist,
+            album: found.album,
+            duration_ms: found.duration_ms,
+            synced: found.synced,
+            instrumental: found.instrumental,
+        };
+        Ok(found.results.into_iter().map(of).collect())
+    }
+
+    /// How loud the server found a song to be, for levelling one whose file says nothing. `None` when it doesn't know,
+    /// or the title is no song.
+    pub fn loudness(&self, item: &str) -> Option<witty_sound::Loudness> {
+        let found = self.call(async |client| client.get_song_loudness(item).await).ok()?;
+        let number = |value: Option<f64>| value.map(|value| value as f32);
+        let known = found.track_gain_db.is_some() || found.album_gain_db.is_some();
+        known.then(|| witty_sound::Loudness {
+            track_db: number(found.track_gain_db),
+            album_db: number(found.album_gain_db),
+            track_peak: number(found.track_peak),
+            album_peak: number(found.album_peak),
+        })
     }
 
     /// A song's separate parts: how they are doing, or `make` to have them made.
     pub fn karaoke(&self, item: &str, make: bool) -> Result<Status, String> {
-        let path = format!("/api/v2/items/{}/karaoke", super::encode(item));
-        if make { read_json(&self.send_json("POST", &path, &json!({ "quick": true }))?) } else { self.get_json(&path) }
+        let answer = if make {
+            let body = KaraokePrepare { quick: Some(true) };
+            self.call(async |client| client.prepare_karaoke(item, &body).await)
+        } else {
+            self.call(async |client| client.get_karaoke(item).await)
+        };
+        answer.map(karaoke_of)
     }
 
     /// Where a part is. It takes the sign-in, which goes in the request and never in the address.
     pub fn stem(&self, item: &str, stem: &str) -> witty_sound::Source {
-        let path = format!("/api/v2/items/{}/stems/{}", super::encode(item), super::encode(stem));
+        // It fails only for a name that is no name, and then nothing is there to play.
+        let path = self.call(async |client| client.play_stem_path(item, stem)).unwrap_or_default();
         witty_sound::Source { url: self.url(&path), token: self.token().map(|token| token.expose().to_owned()) }
     }
 
     /// The moving picture behind a title, fetched whole: it is short, and it plays over and over. `None` when there is
     /// none, or it is larger than `most` bytes.
     pub fn canvas(&self, item: &str, most: u64) -> Result<Option<Vec<u8>>, String> {
-        let path = format!("/api/v2/items/{}/canvas", super::encode(item));
-        let canvas: Canvas = self.get_json(&path)?;
-        if !canvas.available || canvas.size_bytes.is_some_and(|size| size > most) {
+        let canvas = self.call(async |client| client.get_canvas(item).await)?;
+        let large = canvas.size_bytes.is_some_and(|size| u64::try_from(size).is_ok_and(|size| size > most));
+        if !canvas.available || large {
             return Ok(None);
         }
+        let path = self.call(async |client| client.get_canvas_file_path(item))?;
         let mut agent = remote::Ranged::new(
             self.token().map_or_else(remote::agent, |token| remote::agent_as(token.expose())),
-            &self.url(&format!("{path}/file")),
+            &self.url(&path),
         );
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut std::io::Read::take(&mut agent, most), &mut bytes)
@@ -142,6 +192,7 @@ impl Api {
             let parent = item.parent_id.clone()?;
             self.call(async |client| client.get_item(&parent).await).ok()
         };
+        let watched = own.progress.as_ref().is_some_and(|progress| progress.watched);
         let place = own.progress.as_ref().filter(|progress| !progress.watched && progress.position_ms > 0);
         let place = place.map(|progress| progress.position_ms as f64 / 1000.0);
         let mut known = Known { place, genres: own.genres.clone().unwrap_or_default(), ..Known::default() };
@@ -159,6 +210,10 @@ impl Api {
                 ItemKind::Artist => {
                     known.about = item.overview.clone().filter(|words| !words.trim().is_empty());
                     known.artist = Some(named);
+                    let small = GetPictureQuery { w: Some(600), h: Some(600), strict: None };
+                    let face = item.pictures.as_ref().and_then(|pictures| pictures.poster.clone());
+                    known.photo =
+                        face.and_then(|id| self.call(async |client| client.get_picture_path(&id, &small)).ok());
                     break;
                 }
                 _ if known.album.is_none() => known.album = Some(named),
@@ -175,6 +230,31 @@ impl Api {
         let large = GetPictureQuery { w: Some(1200), h: Some(1200), strict: None };
         known.cover =
             picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &large)).ok());
+        // A server that says nothing of it leaves it to the app.
+        known.max_speed = self
+            .call(async |client| client.get_app_choices().await)
+            .ok()
+            .map(|choices| f64::from(choices.max_speed_percent) / 100.0)
+            .filter(|fastest| *fastest >= 1.0);
+        if known.spoken && watched && let Some(book) = own.parent_id.clone() {
+            let query = ListItemsQuery {
+                module: None,
+                module_kind: None,
+                library: None,
+                kind: None,
+                parent: Some(book),
+                search: None,
+                sort: None,
+                descending: None,
+                limit: Some(PAGE),
+                cursor: None,
+            };
+            let chapters = self.call(async |client| client.list_items(&query).await);
+            known.finished = chapters.map_or_else(|_| Vec::new(), |page| {
+                let done = |item: &Item| item.progress.as_ref().is_some_and(|progress| progress.watched);
+                page.items.into_iter().filter(done).map(|item| item.id).collect()
+            });
+        }
         if !known.spoken {
             known.liked = self.is_liked(item, &own.title);
             if let Ok(links) = self.music_links(item) {
@@ -265,33 +345,35 @@ impl Api {
         Err("The queue is being changed on another device.".to_owned())
     }
 
-    /// Songs like one: by the same artist and of the same kinds, in any order, with that one first.
-    pub fn station(&self, item: &str, known: &Known) -> Result<Vec<String>, String> {
-        let music = || CollectionRule {
-            library_types: Some(vec!["music".to_owned()]),
-            sort: Some("random".to_owned()),
-            limit: Some(STATION as i32),
-            ..no_rule()
-        };
-        let mut found = Vec::new();
-        if let Some((_, artist)) = &known.artist {
-            found.extend(self.fitting(CollectionRule { artist: Some(artist.clone()), ..music() })?);
-        }
-        if !known.genres.is_empty() {
-            found.extend(self.fitting(CollectionRule { genres: Some(known.genres.clone()), ..music() })?);
-        }
-        let mut songs = vec![item.to_owned()];
-        // One of the artist's and one of the kind's in turn would sound alike for long, so they are mixed.
-        found.sort_by_key(|item| std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), &item.id));
-        for song in found.into_iter().filter(|item| item.kind == ItemKind::Track) {
-            if !songs.contains(&song.id) && songs.len() < STATION {
-                songs.push(song.id);
+    /// The song a station is made from: this one, or one of an artist's or an album's.
+    pub(super) fn station_song(&self, item: &str) -> Result<String, String> {
+        let mut found = self.call(async |client| client.get_item(item).await)?;
+        // An artist holds albums, and an album songs.
+        for _ in 0..3 {
+            if found.kind == ItemKind::Track {
+                return Ok(found.id);
             }
+            let query = ListItemsQuery {
+                library: None,
+                kind: None,
+                module: None,
+                module_kind: None,
+                parent: Some(found.id),
+                search: None,
+                sort: None,
+                descending: None,
+                limit: Some(PAGE),
+                cursor: None,
+            };
+            let mut under = self.call(async |client| client.list_items(&query).await)?.items;
+            under.retain(|item| matches!(item.kind, ItemKind::Track | ItemKind::Album));
+            if under.is_empty() {
+                break;
+            }
+            let chance = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), item);
+            found = under.swap_remove((chance % under.len() as u64) as usize);
         }
-        if songs.len() < STATION_LEAST {
-            return Err("There isn't enough here yet to make a station from this song.".to_owned());
-        }
-        Ok(songs)
+        Err("There is no song here to make a station from.".to_owned())
     }
 
     /// Every artist of every music library, which stand for all their songs.

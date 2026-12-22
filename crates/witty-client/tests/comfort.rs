@@ -6,13 +6,26 @@ use witty_paint::Text;
 use witty_scene::{Insets, Paint, Scene};
 use witty_shell::{App, Comfort, Viewport, Waker, tree, unnamed};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 fn view(comfort: Comfort) -> Viewport {
     Viewport { size: (393.0, 852.0), scale: 1.0, insets: Insets::default(), tv: false, comfort }
 }
 
 fn sign_in(comfort: Comfort) -> Scene {
     let mut app = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
-    app.scene(&view(comfort), None, &mut Text::default())
+    read(&mut app, &view(comfort), None, &mut Text::default())
 }
 
 /// The biggest letters on a screen, which are its title's.

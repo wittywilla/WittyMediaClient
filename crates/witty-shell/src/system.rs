@@ -27,6 +27,17 @@ pub const fn can_share() -> bool {
     cfg!(any(target_os = "android", target_os = "ios"))
 }
 
+/// Starts a screen of another app that is installed, with words for it. Only Android lets one app do that.
+pub fn open_app(package: &str, activity: &str, extras: &[(&str, &str)]) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    return platform::open_app(package, activity, extras);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (package, activity, extras);
+        Err("This system has no way to start another app like that.".into())
+    }
+}
+
 /// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
 pub const fn can_show_folder() -> bool {
     !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
@@ -39,6 +50,15 @@ mod platform {
 
     /// Kept for as long as the app runs: on X11 the words are served by the program that copied them.
     static BOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+
+    pub fn paste() -> Result<String, String> {
+        let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if board.is_none() {
+            *board = Some(arboard::Clipboard::new().map_err(|error| error.to_string())?);
+        }
+        let Some(board) = board.as_mut() else { return Err("no clipboard".into()) };
+        board.get_text().map_err(|error| error.to_string())
+    }
 
     pub fn copy(words: &str) -> Result<(), String> {
         let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -85,7 +105,7 @@ mod platform {
         *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
     }
 
-    fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
+    pub fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
         let app = APP.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or("The app has no window yet.")?;
         crate::activity::with_java(&app, work).map_err(|error| error.to_string())
     }
@@ -100,6 +120,23 @@ mod platform {
             let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
             let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Landroid/net/Uri;)V");
             let intent = env.new_object(class, sig, &[(&action).into(), (&uri).into()])?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
+        })
+    }
+
+    pub fn open_app(package: &str, activity_class: &str, extras: &[(&str, &str)]) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let intent = env.new_object(class, jni_sig!(jni = jni, "()V"), &[])?;
+            let (package, name) = (env.new_string(package)?, env.new_string(activity_class)?);
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "setClassName"), sig, &[(&package).into(), (&name).into()])?;
+            for (key, value) in extras {
+                let (key, value) = (env.new_string(key)?, env.new_string(value)?);
+                let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+                env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&key).into(), (&value).into()])?;
+            }
             let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
             env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
         })
@@ -177,7 +214,7 @@ mod platform {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) use platform::started;
+pub(crate) use platform::{started, with_activity};
 
 #[cfg(target_os = "ios")]
 mod platform {
@@ -233,6 +270,29 @@ mod platform {
         Ok(())
     }
 
+    #[allow(deprecated, reason = "the key window is the one the share sheet comes up over")]
+    pub fn share_file(file: &Path) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("The share sheet is used from the main thread.")?;
+        let path = file.to_str().ok_or("That file's place can't be told.")?;
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let items: Retained<NSArray<NSURL>> = NSArray::from_slice(&[&*url]);
+        // SAFETY: an array of addresses is an array of objects.
+        let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
+        // SAFETY: the items are file addresses, which the sheet takes, and there are no activities of the app's own.
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
+        let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
+        let root = window.rootViewController().ok_or("There is no screen to share from.")?;
+        if let Some(popover) = sheet.popoverPresentationController()
+            && let Some(view) = root.view()
+        {
+            popover.setSourceView(Some(&view));
+            popover.setSourceRect(view.bounds());
+        }
+        root.presentViewController_animated_completion(&sheet, true, None);
+        Ok(())
+    }
+
     pub fn show_folder(_: &Path) -> Result<(), String> {
         Err("The app's folder is its own: nothing else can open it.".into())
     }
@@ -272,6 +332,14 @@ pub fn open_link(url: &str) -> Result<(), String> {
     platform::open_link(url)
 }
 
+/// What is on the clipboard, on a computer. A phone's keyboard pastes by itself.
+pub fn paste() -> Result<String, String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    return platform::paste();
+    #[cfg(any(target_os = "android", target_os = "ios", target_os = "tvos"))]
+    Err("The system's keyboard pastes here.".into())
+}
+
 /// Puts words on the clipboard.
 pub fn copy(words: &str) -> Result<(), String> {
     platform::copy(words)
@@ -290,4 +358,10 @@ pub fn share(title: &str, words: &str) -> Result<(), String> {
 /// Shows a folder in the file manager.
 pub fn show_folder(folder: &Path) -> Result<(), String> {
     platform::show_folder(folder)
+}
+
+/// Hands a file of the app's to the system's share sheet.
+#[cfg(target_os = "ios")]
+pub fn share_file(file: &Path) -> Result<(), String> {
+    platform::share_file(file)
 }

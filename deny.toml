@@ -49,6 +49,7 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
     "https://github.com/wittywilla/WittyModule",
+    "https://github.com/wittywilla/WittyMediaSDK",
     "https://github.com/wittywilla/WittyMediaServer",
     "https://github.com/wittywilla/WittyMediaPlayer",
     # Sound: cpal's own repository, at one commit, until a release has its OSS output (FreeBSD).

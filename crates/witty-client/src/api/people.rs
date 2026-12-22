@@ -1,21 +1,20 @@
 //! The calls of the pages about people: profiles, their limits and time, and the devices signed in.
 
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, Item, ItemKind, Limits, ListItemsQuery, NewAccount, PasswordReset, PictureChoice,
-    ScreenTime, SearchItemsQuery,
+    AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetActivityQuery, GetWatchHistoryQuery, Item,
+    ItemKind, LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime,
+    SearchItemsQuery, WatchHistoryEntry,
 };
 
 use super::{Api, Failed, SignIn};
+use crate::people::history;
 use crate::people::limits::Named;
-use crate::people::{Ask, Choices, Parent, Told};
+use crate::people::mine::Mine;
+use crate::people::{Ask, Choices, Parent, Told, report, switches};
 
-/// How many titles of a library are looked at for the genres there are, and how many of each page.
-const LOOKED_AT: usize = 1000;
-const PAGE: i32 = 200;
-/// How long the server has to answer about more time.
+/// How long the server has to answer a call that the generated ones don't have yet.
 const LIMIT: Duration = Duration::from_secs(20);
 /// How many titles a search for one to name in limits shows.
 const FOUND: i32 = 20;
@@ -63,6 +62,22 @@ impl Api {
                 self.attempt(async |client| client.search_items(&query).await)
                     .map(|page| Told::Found(page.items.iter().filter_map(named_as).collect()))
             }
+            Ask::Switches(id) => self.module_switches("GET", id, None),
+            Ask::SetSwitches(id, sent) => {
+                let mut answer = Err(said("There was nothing to save."));
+                for some in sent.chunks(switches::MOST_AT_ONCE) {
+                    let some: Vec<_> = some.iter().map(|(id, off)| serde_json::json!({"id": id, "off": off})).collect();
+                    let body = serde_json::json!({ "switches": some });
+                    answer = Ok(self.module_switches("PUT", id, Some(&body))?);
+                }
+                answer
+            }
+            Ask::Activity(id) => {
+                let query = GetActivityQuery { days: Some(report::DAYS) };
+                self.attempt(async |client| client.get_activity(id, &query).await)
+                    .map(|activity| Told::Activity(Box::new(activity)))
+            }
+            Ask::ClearActivity(id) => self.attempt(async |client| client.clear_activity(id).await).map(|()| Told::Done),
             Ask::ScreenTime(id) => self
                 .attempt(async |client| client.get_screen_time(id).await)
                 .map(|time| Told::ScreenTime(Box::new(time))),
@@ -72,6 +87,18 @@ impl Api {
                     .map(|time| Told::ScreenTime(Box::new(time)))
             }
             Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
+            Ask::Mine => self.mine().map(Told::Mine),
+            Ask::History(want) => self.history(want).map(Told::History),
+            Ask::ClearHistory(None) => {
+                self.attempt_within(LIMIT, async |client| client.clear_watch_history().await).map(|()| Told::Done)
+            }
+            Ask::ClearHistory(Some(id)) => {
+                self.attempt_within(LIMIT, async |client| client.clear_account_history(id).await).map(|()| Told::Done)
+            }
+            Ask::LeaveByPin(pin) => {
+                let body = LeaveProfile { parents_pin: pin.clone() };
+                self.attempt_within(LIMIT, async |client| client.leave_kept_profile(&body).await).map(|()| Told::Done)
+            }
             Ask::Sessions => {
                 self.attempt(async |client| client.list_sessions().await).map(|list| Told::Sessions(list.sessions))
             }
@@ -88,6 +115,51 @@ impl Api {
         }
     }
 
+    /// What the modules may do for one account, read or saved.
+    fn module_switches(&self, method: &str, id: &str, body: Option<&serde_json::Value>) -> Result<Told, Failed> {
+        let path = format!("/api/v2/accounts/{id}/module-switches");
+        let answer = self.within(LIMIT, method, &path, body).map_err(|mut failed| {
+            if let Some(words) = switches::refusal(failed.status, &failed.code) {
+                failed.words = words.to_owned();
+            }
+            failed
+        })?;
+        serde_json::from_slice::<switches::Answer>(&answer).map(|read| Told::Switches(Box::new(read))).map_err(|error| {
+            log::warn!("The module switches can't be read: {error}");
+            said(UNREAD)
+        })
+    }
+
+    /// Some of what was watched: one's own, or that of a profile this person looks after.
+    fn history(&self, want: &history::Want) -> Result<history::Part, Failed> {
+        let (days, cursor, limit) = (Some(want.days), want.cursor.clone(), Some(50));
+        let found = match &want.whose {
+            None => {
+                let query = GetWatchHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_watch_history(&query).await)?
+            }
+            Some(id) => {
+                let query = GetAccountHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_account_history(id, &query).await)?
+            }
+        };
+        let entry = |one: WatchHistoryEntry| history::Entry {
+            day: one.day,
+            item_id: one.item_id,
+            title: one.title,
+            show: one.show,
+            seconds: one.seconds,
+        };
+        Ok(history::Part { entries: found.entries.into_iter().map(entry).collect(), next: found.next })
+    }
+
+    /// What this account may do. An answer that can't be read is none, so nothing is allowed by it.
+    pub(super) fn mine(&self) -> Result<Mine, Failed> {
+        // Read as it was sent: the pinned `MyFeatures` has no `tunerChannels` or `libraryChannels` yet.
+        let answer = self.within(LIMIT, "GET", "/api/v2/me/limits", None)?;
+        Mine::read(&answer).ok_or_else(|| said(UNREAD))
+    }
+
     /// How an account's own time stands.
     pub fn screen_time(&self, id: &str) -> Result<ScreenTime, String> {
         self.call(async |client| client.get_screen_time(id).await)
@@ -99,19 +171,10 @@ impl Api {
         let (name, password, code) = match parent {
             Parent::Account { name, password, code } => (name, password, code),
             Parent::Pin(pin) => {
-                // `POST /api/v2/me/screen-time/extra`: more time for the account that asks, with the parents' PIN.
-                let body = serde_json::json!({ "minutes": minutes, "pin": pin.expose() });
-                let answer = self.within(LIMIT, "POST", "/api/v2/me/screen-time/extra", Some(&body)).map_err(|failed| {
-                    if matches!(failed.status, 404 | 405 | 501) {
-                        let words = "This server can't take the PIN for more time yet. Use a parent's name and password.";
-                        Failed { words: words.into(), ..failed }
-                    } else {
-                        failed
-                    }
-                })?;
-                return serde_json::from_slice(&answer).map(|time| Told::ScreenTime(Box::new(time))).map_err(|_| said(
-                    "The server's answer can't be read. The server or this app may need an update.",
-                ));
+                let body = extra(minutes, pin);
+                return self
+                    .attempt_within(LIMIT, async |client| client.ask_for_extra_time(&body).await)
+                    .map(|time| Told::ScreenTime(Box::new(time)));
             }
         };
         let mut beside = self.beside();
@@ -158,29 +221,12 @@ impl Api {
         Err(said(&words))
     }
 
-    /// What limits can name. The server has no list of genres, so they are those of the first titles of each library.
+    /// What limits can name. The genres are by the names the server compares with.
     fn choices(&self, named: &[(Named, String)]) -> Result<Choices, Failed> {
         let libraries = self.attempt(async |client| client.list_libraries().await)?.libraries;
         let collections = self.attempt(async |client| client.list_collections().await)?.collections;
-        let mut genres = BTreeSet::new();
-        for library in &libraries {
-            let (mut seen, mut cursor) = (0, None);
-            loop {
-                let query = ListItemsQuery {
-                    library: Some(library.id.clone()),
-                    limit: Some(PAGE),
-                    cursor: cursor.take(),
-                    ..ListItemsQuery::default()
-                };
-                let Ok(page) = self.attempt(async |client| client.list_items(&query).await) else { break };
-                seen += page.items.len();
-                genres.extend(page.items.into_iter().filter_map(|item| item.genres).flatten());
-                cursor = page.next_cursor;
-                if cursor.is_none() || seen >= LOOKED_AT {
-                    break;
-                }
-            }
-        }
+        let query = ListGenresQuery::default();
+        let genres = self.attempt_within(LIMIT, async |client| client.list_genres(&query).await)?.genres;
         // A title that isn't there any more keeps its place in the limits, and the page says so.
         let titles = named
             .iter()
@@ -192,10 +238,18 @@ impl Api {
         Ok(Choices {
             libraries: libraries.into_iter().map(|library| (library.id, library.name)).collect(),
             collections: collections.into_iter().map(|collection| (collection.id, collection.name)).collect(),
-            genres: genres.into_iter().collect(),
+            genres: genres.into_iter().map(|genre| genre.name).collect(),
             titles,
         })
     }
+}
+
+const UNREAD: &str = "The server's answer can't be read. The server or this app may need an update.";
+
+/// What a parent's yes with the PIN is sent as.
+fn extra(minutes: i32, pin: &witty_client_api::Secret) -> ExtraTimeRequest {
+    let parents_pin = Some(pin.clone());
+    ExtraTimeRequest { minutes: minutes.clamp(1, 240), parents_pin, name: None, password: None, code: None }
 }
 
 /// Something that went wrong, in words of the app's own.
@@ -218,4 +272,17 @@ fn named_as(item: &Item) -> Option<(Named, String, String)> {
         _ => Named::Title,
     };
     Some((named, item.id.clone(), called(item)))
+}
+
+#[cfg(test)]
+mod tests {
+    use witty_client_api::Secret;
+
+    #[test]
+    fn the_parents_pin_goes_under_its_own_name_with_minutes_the_server_takes() {
+        let sent = |minutes| serde_json::to_value(super::extra(minutes, &Secret::new("2468"))).unwrap();
+        assert_eq!(sent(30), serde_json::json!({"minutes": 30, "parentsPin": "2468"}));
+        assert_eq!(sent(900)["minutes"], 240);
+        assert_eq!(sent(0)["minutes"], 1);
+    }
 }

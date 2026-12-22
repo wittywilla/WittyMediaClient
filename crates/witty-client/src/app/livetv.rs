@@ -14,15 +14,14 @@ use crate::engine::{Cue, Kind, LiveStart, State};
 use crate::livetv::guard::{self, Do};
 use crate::livetv::watch::{self, EDGE, KEEP, Land, PADDING, Panel, Place, TWICE, Watch, When, Wish};
 use crate::livetv::{
-    Allowed, DIAL, GUIDE, Guide, MODULE, Recording, Refusal, Reminder, SKIP, Timeline, Tuned, WATCH, beside,
-    dial, dialled, seconds, watch_route,
+    Allowed, DIAL, Guide, MODULE, Recording, Refusal, Reminder, SKIP, Timeline, Tuned, beside,
+    dial, dialled, seconds,
 };
+use crate::modroutes::Role;
 use crate::screens::{self, Look, Row, livetv as draw};
 use crate::system::Heard;
 use crate::tracks;
 
-/// The page of the module's settings that is about the guide.
-const GUIDE_SETTINGS: &str = "wittytv-guide";
 const SIZES: [i64; 5] = [220, 320, 460, 640, 880];
 /// How long the list of channels is good for, and how far ahead it goes.
 const LISTED: Duration = Duration::from_secs(300);
@@ -103,20 +102,31 @@ impl Client {
 
     /// Opens a route that is live TV's own. `false` when it isn't.
     pub(super) fn live_route(&mut self, to: &str) -> bool {
-        if let Some((key, from, until)) = watch_route(to) {
+        // The player is there when the server lists it: a module that is off, or not this person's, plays nothing.
+        let watch = match to.strip_prefix("native:livePlayer/") {
+            Some(about) => {
+                let (key, query) = about.split_once('?').unwrap_or((about, ""));
+                let at = self.routes.player(MODULE, key);
+                at.and_then(|at| self.routes.watch(MODULE, &format!("{at}?{query}")))
+            }
+            None => self.routes.watch(MODULE, to),
+        };
+        if let Some((key, from, until)) = watch {
             let when = from.map_or(When::Now, |from| When::Past { from, to: until });
             self.live_watch(&key, when, Place::Full);
             return true;
         }
-        if to.strip_prefix("/settings/") == Some(GUIDE_SETTINGS) {
-            self.open_settings(MODULE, GUIDE_SETTINGS);
+        if let Some(page) = guide_settings(to) {
+            self.open_settings(MODULE, page);
             return true;
         }
-        if to == "/tv/guide" {
-            self.go(GUIDE);
+        if to == "native:guide" {
+            if let Some(guide) = self.routes.address(MODULE, Role::Home) {
+                self.go(&guide);
+            }
             return true;
         }
-        let tv = to == GUIDE || to.starts_with("/tv/") || to.starts_with("/tv?");
+        let tv = self.routes.find(to).is_some_and(|found| found.module == MODULE);
         if tv && self.live.allowed.is_some_and(|allowed| !allowed.any()) {
             self.screen = Screen::Message("Live TV isn't turned on for this profile.".into());
             return true;
@@ -302,7 +312,8 @@ impl Client {
             return;
         }
         // The guide shows the channel that was watched, in its middle.
-        self.live.land = Some(Land { channel: format!("{WATCH}{}", watch.key), at: seconds() as i64, from: None });
+        let row = self.routes.player(MODULE, &watch.key);
+        self.live.land = row.map(|channel| Land { channel, at: seconds() as i64, from: None });
         self.live.over = None;
         if watch.refusal.is_none() && previews && watch.when == When::Now {
             watch.place = Place::Preview;
@@ -910,7 +921,9 @@ impl Client {
                 _ => {
                     self.live_back();
                     self.live_back();
-                    return self.go("/tv/recordings");
+                    // Where the server doesn't say which page that is, the guide has the way to it.
+                    let to = self.routes.address(MODULE, Role::Recordings);
+                    return self.go(&to.unwrap_or_else(|| "native:guide".to_owned()));
                 }
             }
         } else {
@@ -1397,8 +1410,8 @@ impl Client {
         // Its box is empty while something else plays in the corner, which has the engine.
         if let Some(preview) = preview.filter(|_| self.film.is_none() && self.disc.is_none() && !self.live_in_corner()) {
             let watch = self.live.watch.as_ref().filter(|watch| watch.place == Place::Preview);
-            let on = watch.is_some_and(|watch| preview.keep || preview.route == format!("{WATCH}{}", watch.key));
-            let name = watch_route(&preview.route).and_then(|(key, ..)| self.live.channel(&key));
+            let on = watch.is_some_and(|watch| preview.keep || self.routes.watch(MODULE, &preview.route).is_some_and(|(key, ..)| key == watch.key));
+            let name = self.routes.watch(MODULE, &preview.route).and_then(|(key, ..)| self.live.channel(&key));
             let name = name.map_or("this channel", |channel| channel.name.as_str());
             let words = watch.and_then(|watch| watch.refusal.as_ref()).map(Refusal::heading).unwrap_or_default();
             let (rect, controls, scroller) = if preview.corner {
@@ -1463,7 +1476,7 @@ impl Client {
             }
             return;
         };
-        let Some((key, ..)) = watch_route(&preview.route) else { return };
+        let Some((key, ..)) = self.routes.watch(MODULE, &preview.route) else { return };
         if self.live.over.as_ref().is_none_or(|(over, _)| *over != key) {
             self.live.over = Some((key.clone(), now + Duration::from_millis(preview.settle_ms)));
         }
@@ -1619,7 +1632,10 @@ impl Client {
                 NamedKey::Red => self.live_shift(Shift::By(-DAY)),
                 NamedKey::Green => self.live_shift(Shift::By(DAY)),
                 NamedKey::Yellow => self.live_next_set(1),
-                NamedKey::Blue => self.go("/tv/search"),
+                NamedKey::Blue => match self.routes.address(MODULE, Role::Search) {
+                    Some(search) => self.go(&search),
+                    None => return false,
+                },
                 NamedKey::MediaRewind => self.live_shift(Shift::By(-STEP * 4)),
                 NamedKey::MediaFastForward => self.live_shift(Shift::By(STEP * 4)),
                 NamedKey::Info => {
@@ -1688,7 +1704,7 @@ impl Client {
         if matches!(self.screen, Screen::Page) && self.page().is_some_and(|page| page.grid().is_some()) {
             return;
         }
-        self.go(GUIDE);
+        self.go("native:guide");
     }
 
     fn live_key(&mut self, event: &Event, ask: &mut Ask) -> bool {
@@ -1958,7 +1974,7 @@ impl Client {
     fn live_setting(&mut self, key: &'static str, value: serde_json::Value) {
         let Some(api) = self.api.clone() else { return };
         self.work.start(move || {
-            let kept = api.keep_setting(MODULE, GUIDE_SETTINGS, "profile", key, &value);
+            let kept = api.keep_setting(MODULE, "profile", key, &value);
             let (words, bad) = kept.err().map(|problem| (problem, true)).unwrap_or_default();
             Done::Live(Box::new(Arrived::Said(words, bad)))
         });
@@ -1993,4 +2009,11 @@ impl Client {
             self.waker.wake();
         }
     }
+}
+
+/// A settings page of the TV module's, which the app shows itself.
+fn guide_settings(to: &str) -> Option<&str> {
+    let page = to.strip_prefix("/settings/")?;
+    let own = page.strip_prefix(MODULE).is_some_and(|rest| rest.starts_with('-'));
+    (own && !page.contains(['/', '?'])).then_some(page)
 }

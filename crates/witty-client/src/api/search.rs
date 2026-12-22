@@ -28,6 +28,13 @@ impl Api {
         Ok((Found { hits, total: usize::try_from(page.total).unwrap_or(0), next: page.next_cursor }, learnt))
     }
 
+    /// The server's short legal notice of this kind, as every client shows it.
+    pub fn legal_notice(&self, kind: &str) -> Result<String, String> {
+        let all = self.call(async |client| client.get_legal_notices().await)?;
+        let words = all.notices.into_iter().find(|notice| notice.kind == kind).map(|notice| notice.text);
+        words.filter(|words| !words.is_empty()).ok_or_else(|| "The server has no such notice.".to_owned())
+    }
+
     /// What each library holds. Titles are grouped by their own kind when that can't be had, and a library the server
     /// doesn't list is remembered as that, so it isn't asked about with every search.
     fn kinds(&self, items: &[Item]) -> Kinds {

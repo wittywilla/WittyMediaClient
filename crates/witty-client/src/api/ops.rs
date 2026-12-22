@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use witty_client_api::Secret;
-use witty_client_api::types::{Confirmation, PasswordChange, PortChange, ResetLookQuery, TwoFactorCode};
+use witty_client_api::types::{
+    Confirmation, PasswordChange, PortChange, RecoveryCodes, RecoveryCodesRequest, ResetLookQuery, TwoFactorCode,
+};
 
 use super::{Api, Failed};
 use crate::looks::Appearance;
@@ -12,6 +14,7 @@ use crate::ops::{Answer, Op, Refused, Why};
 
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
 const WAIT_FOR_SERVER: u32 = 90;
+const LIMIT: Duration = Duration::from_secs(20);
 
 impl Api {
     /// Does one thing the settings screens ask. A server that wants the password again says so, and nothing was done.
@@ -21,6 +24,7 @@ impl Api {
             Op::People(ask) => self.people(ask).map(Answer::People),
             Op::NoteChoices => self.note_choices().map(Answer::NoteChoices),
             Op::SetNoteChoices(choices) => self.set_note_choices(choices).map(|()| Answer::Done),
+            Op::Notes(ask) => self.change_notes(ask).map(Answer::Notes),
             Op::Style(ask) => self.style(ask).map(Answer::Style),
             Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
@@ -32,6 +36,7 @@ impl Api {
             Op::TurnOffTwoFactor => {
                 self.attempt(async |client| client.turn_off_two_factor().await).map(|()| Answer::Done)
             }
+            Op::NewCodes { password, code } => self.new_codes(password, code).map(Answer::Codes),
             Op::ChangePassword { current, new } => {
                 let body = PasswordChange { current: current.clone(), new: new.clone() };
                 self.attempt(async |client| client.change_my_password(&body).await).map(|()| Answer::Done)
@@ -73,6 +78,12 @@ impl Api {
                 Refused::Words(failed.words)
             }
         })
+    }
+
+    /// New recovery codes. They are told once, and never logged or kept.
+    fn new_codes(&self, password: &Secret, code: &Secret) -> Result<RecoveryCodes, Failed> {
+        let body = RecoveryCodesRequest { password: Some(password.clone()), code: Some(code.expose().to_owned()) };
+        self.attempt_within(LIMIT, async |client| client.renew_recovery_codes(&body).await)
     }
 
     /// Gives the server the password again (and a code, for an account that has them), for what it wants confirmed.

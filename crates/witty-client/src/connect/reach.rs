@@ -13,7 +13,7 @@ pub const API_MAJOR: u32 = 2;
 const PRODUCT: &str = "WittyMediaServer";
 
 /// What a server says it is. The first thing an app asks, with no sign-in.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Seen {
     /// Stays the same for as long as the server keeps its data.
     pub id: String,
@@ -25,6 +25,8 @@ pub struct Seen {
     pub api: String,
     /// Which version of its logo the server has, if it has one: it changes when the logo does.
     pub logo: Option<String>,
+    /// Its name in the colours its owner gave it, and its mark.
+    pub look: Option<witty_screens::ServerName>,
 }
 
 /// What is wrong with a server's certificate.
@@ -265,6 +267,9 @@ pub fn judge(status: u16, body: &[u8]) -> Result<Seen, Trouble> {
                 logo: text(info, "logo")
                     .filter(|logo| !logo.is_empty())
                     .or_else(|| (info["mark"]["kind"] == "image").then(String::new)),
+                look: serde_json::from_value::<witty_client_api::types::ServerInfo>(info.clone())
+                    .ok()
+                    .map(|info| crate::frame::server_name(&info)),
             };
             if seen.fingerprint.is_empty() {
                 return Err(Trouble::NotAServer);

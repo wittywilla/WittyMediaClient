@@ -68,6 +68,8 @@ pub struct View<'a> {
     pub party: Option<usize>,
     /// What plays can go on on another device.
     pub elsewhere: bool,
+    /// It stands with the controls rather than at the top.
+    pub elsewhere_low: bool,
     /// The film's own remote, while it is up.
     pub pad: Option<crate::video::viewing::Pad>,
     /// It stopped by itself.
@@ -82,6 +84,10 @@ pub struct View<'a> {
     pub full: bool,
     /// The window can have the whole screen, or give it back.
     pub can_full: bool,
+    /// The device turns, the title has scenes, and the server sends it (so its quality can be asked for).
+    pub turns: bool,
+    pub scenes: bool,
+    pub served: bool,
     /// The title isn't one of a queue, though something follows it.
     pub no_queue: bool,
     /// The seek bar was turned off.
@@ -124,6 +130,9 @@ pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
             focus: focus(11),
         };
         pill(scene, size, button);
+        // Said when it comes up, as it goes away again by itself.
+        scene.push("player/prompt/said", Rect::default(), None, Paint::None).access =
+            Some(Access::new(Role::Status, format!("{words} is offered")));
         if !controls {
             scene.default_focus = Some(NodeId::of(SKIP));
         }

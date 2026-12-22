@@ -3,6 +3,8 @@
 
 #![cfg(not(any(target_os = "tvos", target_os = "android")))]
 
+#[cfg(target_os = "ios")]
+mod battery;
 mod native;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod pads;
@@ -46,6 +48,10 @@ impl Host for WebHost {
 
     fn focus(&mut self, key: &str, into: bool) {
         WebHost::focus(self, key, into);
+    }
+
+    fn nav(&mut self, key: &str, way: &str) {
+        WebHost::nav(self, key, way);
     }
 
     fn pump(&mut self, now: Instant) -> Vec<(String, Event)> {

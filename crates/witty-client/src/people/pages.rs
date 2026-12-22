@@ -42,8 +42,34 @@ impl Room {
             Page::List => self.list(),
             Page::New => self.new_page(idle),
             Page::Devices => self.devices(idle),
+            Page::Report => {
+                let (report, failed) = match &self.report {
+                    Read::Waiting => (None, None),
+                    Read::Failed(words) => (None, Some(words.as_str())),
+                    Read::Here(report) => (Some(report), None),
+                };
+                let mut items: Vec<Item> = self.time.as_ref().into_iter().flat_map(today).map(quiet).collect();
+                items.extend(super::report::items(report, failed, self.report_clears, idle));
+                items
+            }
             Page::Over => self.over(),
             Page::Parent => self.parent(idle),
+            Page::LeaveByPin => vec![
+                quiet("This profile is kept on this device. A parent lets it go with the PIN."),
+                self.line(Line::ParentPin, "Parents' PIN"),
+                Item::Chips(vec![
+                    chip("Leave this profile", Do::LeaveByPin).danger().works(idle),
+                    chip("Switch profile", Do::SwitchProfile),
+                ]),
+            ],
+            Page::History => {
+                let (part, failed) = match &self.watched {
+                    Read::Waiting => (None, None),
+                    Read::Failed(words) => (None, Some(words.as_str())),
+                    Read::Here(part) => (Some(part), None),
+                };
+                super::history::items(part, failed, self.days, self.clears, idle)
+            }
             _ => {
                 let Some(person) = self.person() else { return vec![quiet("This profile isn't there any more.")] };
                 match page {
@@ -87,12 +113,14 @@ impl Room {
         let mut items = vec![
             heading("How much more, today"),
             Item::Chips(minutes.collect()),
-            heading("A parent says yes with"),
-            Item::Chips(vec![
+        ];
+        if self.mine.parents_pin_set {
+            items.push(heading("A parent says yes with"));
+            items.push(Item::Chips(vec![
                 chip("Name and password", Do::ByPin(false)).chosen(!self.by_pin),
                 chip("The parents' PIN", Do::ByPin(true)).chosen(self.by_pin),
-            ]),
-        ];
+            ]));
+        }
         if self.by_pin {
             items.push(self.line(Line::ParentPin, "Parents' PIN"));
         } else {
@@ -183,10 +211,13 @@ impl Room {
         if self.looks_after() {
             items.push(row("Name", avatar::called(person), Page::Names));
         }
-        items.push(row("Picture", "", Page::Picture));
+        if !mine || self.mine.may("editProfile") {
+            items.push(row("Picture", "", Page::Picture));
+        }
         if mine {
             items.push(Item::Row { label: "Password".into(), value: String::new(), press: Press::Open(crate::settings::Page::Password) });
             items.push(row("Devices signed in", "", Page::Devices));
+            items.push(row("History", "", Page::History));
             if let Some(time) = self.time.as_ref().filter(|time| super::over::limited(time)) {
                 items.push(heading("Screen time"));
                 items.extend(today(time).into_iter().map(quiet));
@@ -210,13 +241,17 @@ impl Room {
                     items.push(row("What they see", draft.sees(), Page::Sees));
                     items.push(row("What they can do", draft.does(), Page::Does));
                     items.push(row("Screen time", draft.when(), Page::Time));
-                    if draft.changed() {
+                    if draft.changed() || self.switches.here().is_some_and(|set| set.changed()) {
                         items.push(Item::Text("There are changes that aren't saved.".into(), Tone::Bad));
                     }
-                    items.push(save(draft, idle));
+                    items.push(save(draft, idle, self.switches_changed()));
                 }
             }
         }
+        if person.role != Role::Admin {
+            items.push(row("Report", "", Page::Report));
+        }
+        items.push(row("History", "", Page::History));
         let mut last = Vec::new();
         if self.admin && person.two_factor && person.role != Role::Admin {
             last.push(chip("Turn off their two-step sign-in", Do::ResetTwoStep).works(idle));
@@ -319,13 +354,47 @@ impl Room {
             Page::Libraries => self.libraries(draft),
             Page::Genres => self.genres(draft),
             Page::Titles => self.titles(draft, idle),
-            Page::Does => does(draft),
+            Page::Does => {
+                let mut items = does(draft);
+                items.extend(self.module_switches(draft));
+                items
+            }
             _ => self.time_page(draft, idle),
         };
         if let Some(words) = draft.problem() {
             items.push(Item::Text(words.into(), Tone::Bad));
         }
-        items.push(save(draft, idle));
+        items.push(save(draft, idle, self.switches_changed()));
+        items
+    }
+
+    fn switches_changed(&self) -> bool {
+        self.switches.here().is_some_and(|set| set.changed())
+    }
+
+    /// A section for each module that has switches. Ones that couldn't be read say so, and nothing of them is changed.
+    fn module_switches(&self, draft: &Draft) -> Vec<Item> {
+        let set = match &self.switches {
+            Read::Waiting => return vec![heading("Modules"), quiet("Loading…")],
+            Read::Failed(words) => {
+                let words = format!("What the modules may do couldn't be read, so it isn't changed. {words}");
+                return vec![heading("Modules"), Item::Text(words, Tone::Bad)];
+            }
+            Read::Here(set) => set,
+        };
+        set.show();
+        let mut items = Vec::new();
+        for module in set.modules.iter().filter(|module| !module.switches.is_empty()) {
+            items.push(heading(&module.name));
+            if !module.enabled {
+                items.push(quiet("This module is turned off on the server."));
+            }
+            for one in &module.switches {
+                let label = if one.new { format!("{} · New", one.label) } else { one.label.clone() };
+                let works = module.enabled && !draft.newer();
+                items.push(switch(&label, !set.off(one), works, Do::Module(one.id.clone())));
+            }
+        }
         items
     }
 
@@ -503,11 +572,11 @@ impl Room {
     }
 }
 
-fn save(draft: &Draft, idle: bool) -> Item {
+fn save(draft: &Draft, idle: bool, switched: bool) -> Item {
     // What is typed and not in the limits yet (the tags) is saved with them, so Save always works.
     Item::Chips(vec![
         chip("Save the limits", Do::SaveLimits).main().works(idle && draft.problem().is_none()),
-        chip("Undo changes", Do::UndoLimits).works(draft.changed()),
+        chip("Undo changes", Do::UndoLimits).works(draft.changed() || switched),
     ])
 }
 

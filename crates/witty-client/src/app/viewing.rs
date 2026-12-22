@@ -18,6 +18,8 @@ pub(super) struct Replay {
     pub(super) item: String,
     pub(super) want: Request,
     pub(super) corner: bool,
+    /// What to say once it comes, when it was asked for by itself.
+    pub(super) note: Option<String>,
 }
 
 /// What the engine says now: the place as this client last read it, with what is loaded and how often it waited.
@@ -56,7 +58,13 @@ pub(super) fn more_rows(
         sleep,
         now: Instant::now(),
     };
-    pages::lines(film.view.page, &ctx)
+    let mut lines = pages::lines(film.view.page, &ctx);
+    if film.view.page == pages::Page::Info {
+        // What this is, under the way back: the title, and the show, episode or year under it.
+        let named = pages::Line::title(&film.title, film.subtitle.as_deref());
+        lines.insert(lines.len().min(1), named);
+    }
+    lines
         .into_iter()
         .map(|line| {
             let (look, chosen) = match line.kind {
@@ -182,6 +190,7 @@ impl Client {
         self.apply_picture();
         if let Some(film) = &mut self.film {
             let picture = self.viewing.of(&film.item);
+            film.view.stay = picture.stay();
             if let Some(wanted) = film.view.replay(picture, &self.viewing) {
                 film.view.guard.choose(picture.quality, film.status.position);
                 self.replay(wanted, ask);
@@ -216,13 +225,57 @@ impl Client {
         let item = film.item.clone();
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         film.view.asked = want;
-        self.replaying =
-            Some(Replay { item: item.clone(), want, corner: film.view.corner });
+        self.replaying = Some(Replay { item: item.clone(), want, corner: film.view.corner, note: None });
         ask.announce("Asking the server again…");
         self.work.start(move || {
             let playback = api.play(&item, true, want, Some(at)).map(|playback| (playback, named));
             Done::Replayed(item, playback)
         });
+    }
+
+    /// Asks again by itself, and says why once the new playing comes.
+    pub(super) fn replay_saying(&mut self, want: Request, words: String) {
+        let mut quiet = Ask::default();
+        self.replay(want, &mut quiet);
+        if let Some(replay) = &mut self.replaying {
+            replay.note = Some(words);
+        }
+    }
+
+    /// Whether Escape is to shrink the film instead of closing it: a keyboard is in hand, and it isn't a television.
+    pub(super) fn escapes_to_corner(&self) -> bool {
+        let film = self.film.as_ref().is_some_and(|film| {
+            !film.audio_only && film.view.over.is_none() && film.view.trouble.is_none() && !film.view.remote
+        });
+        film && !self.tv && self.television.hand == witty_shell::Hand::Keyboard
+    }
+
+    /// Near the end of a film with nothing after it, asks what else there is to watch, and says when to look if that is
+    /// still to come.
+    fn suggest(&mut self) -> Option<Duration> {
+        let api = self.api.clone()?;
+        let together = self.in_party();
+        let film = self.film.as_mut()?;
+        let all = film.status.duration.or(film.duration).filter(|all| *all > 120.0)?;
+        if film.view.suggested || together || film.local.is_some() || film.next.is_some() || film.item.is_empty() {
+            return None;
+        }
+        if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
+            || film.status.state != State::Playing
+        {
+            return None;
+        }
+        let left = all - film.status.position;
+        if left > video::OFFER_BEFORE_END {
+            return Some(Duration::from_secs_f64((left - video::OFFER_BEFORE_END) / film.speed.max(0.1) + 0.05));
+        }
+        film.view.suggested = true;
+        let item = film.item.clone();
+        self.work.start(move || {
+            let after = api.after(&item);
+            Done::Playing(playing::Got::Suggest(item, after))
+        });
+        None
     }
 
     /// The server answered the question asked again.
@@ -247,6 +300,7 @@ impl Client {
         }
         film.view.resume_at(replay.want, 0.0);
         film.view.corner = replay.corner;
+        film.view.note = replay.note.map(|words| (words, Instant::now() + Duration::from_secs(8)));
         replay.corner
     }
 
@@ -277,6 +331,9 @@ impl Client {
                 wait = Some(wait.map_or(soon, |wait| wait.min(soon)));
             }
         }
+        let suggest = self.suggest();
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let wait = [wait, suggest].into_iter().flatten().min();
         film.view_at = wait.map(|wait| now + wait);
         let engine = player.as_mut();
         // In a watch party a scene is only skipped for everyone, but what a filter hides is hidden here all the same.
@@ -291,10 +348,10 @@ impl Client {
         // The picture kept stopping: a smaller one is asked for.
         if features.buffered && self.viewing.auto_drop && playing && engine.changed() {
             let stalls = engine.snapshot().stalls;
-            if let Move::To(lower) = film.view.guard.look(stalls, position) {
-                let want = Request { quality: lower, ..film.view.asked };
-                let mut quiet = Ask::default();
-                self.replay(want, &mut quiet);
+            if let Move::To(to) = film.view.guard.look(stalls, position) {
+                let words = format!("The picture kept stopping. Now at {}.", to.words());
+                let want = Request { quality: to, ..film.view.asked };
+                self.replay_saying(want, words);
             }
         }
     }
@@ -390,8 +447,8 @@ impl Client {
         }
         match command {
             Command::PlayPause => self.play_pause(),
-            Command::Back => self.step(-self.habits.back),
-            Command::Forward => self.step(self.habits.forward),
+            Command::Back => self.key_step(false),
+            Command::Forward => self.key_step(true),
             Command::Tenth(tenth) => {
                 let Some(all) = duration else { return true };
                 self.seek_seconds(all * f64::from(tenth) / 10.0);

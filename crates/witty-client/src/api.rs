@@ -21,6 +21,7 @@ use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
 pub use views::{Operation, ViewInfo};
+pub use modroutes::ModuleRoutes;
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -34,10 +35,12 @@ mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
+mod modroutes;
 mod notes;
 mod ops;
 mod party;
 mod drawn;
+pub mod extras;
 pub mod pages;
 mod people;
 mod style;
@@ -48,6 +51,7 @@ mod reading;
 mod search;
 mod tasks;
 mod sharing;
+mod sheets;
 mod remote;
 mod views;
 mod television;
@@ -57,6 +61,7 @@ pub use drawn::filter_of;
 pub use connect::{Answered, Logo, Redeemed};
 pub use reading::{Closed, level};
 pub use sharing::What;
+pub use sheets::Loaded;
 pub use livetv::Set;
 pub use search::Kinds;
 
@@ -242,6 +247,28 @@ impl Api {
         pollster::block_on(work(client)).map_err(|error| self.failed(error))
     }
 
+    /// [`Api::attempt`] with a time limit of its own. A call that runs out of it is [`OUT_OF_TIME`].
+    pub(crate) fn attempt_within<A>(
+        &self,
+        limit: Duration,
+        work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>,
+    ) -> Result<A, Failed> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), limit: Some(limit) });
+        let client = match &self.token {
+            Some(token) => client.with_token(token.clone()),
+            None => client,
+        };
+        pollster::block_on(work(client)).map_err(|error| {
+            let late = matches!(&error, Error::Transport(why)
+                if matches!(why.downcast_ref::<ureq::Error>(), Some(ureq::Error::Timeout(_))));
+            let mut failed = self.failed(error);
+            if late {
+                failed.code = OUT_OF_TIME.into();
+            }
+            failed
+        })
+    }
+
     fn failed(&self, error: Error) -> Failed {
         match error {
             Error::Problem(problem) => {
@@ -344,21 +371,18 @@ impl Api {
     }
 
     /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
-    /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
+    /// and not to sign out. Not knowing counts as yes, but for a grown-up.
     pub fn kept_on_device(&self) -> bool {
-        self.limits()
-            .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
-            .is_ok_and(|limits| limits.kept_on_device == Some(true))
+        !self.grown_up()
+            && self
+                .limits()
+                .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
+                .map_or(true, |limits| limits.kept_on_device != Some(false))
     }
 
-    /// What this account is limited to: `getLimits` for the account `getMe` names, which is asked once for the id when
-    /// the sign-in has not said it yet.
+    /// What this account is limited to, by what `GET /me/limits` says that it may do.
     pub(crate) fn limits(&self) -> Result<Limits, Failed> {
-        let account = match &self.account {
-            Some(account) => account.clone(),
-            None => self.attempt(async |client| client.get_me().await)?.id,
-        };
-        self.attempt(async |client| client.get_limits(&account).await)
+        self.mine().map(|mine| mine.as_limits())
     }
 
     /// Ends this sign-in on the server.
@@ -406,9 +430,9 @@ impl Api {
     }
 
     /// Whether the code was approved. If so, this is signed in now; if not, the PIN to show beside the code, if any.
-    pub fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), String> {
+    pub(crate) fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), Failed> {
         let body = PairingClaim { secret: pairing.secret.clone() };
-        let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
+        let state = self.attempt(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
         self.role = signed_in.as_ref().map(|signed_in| signed_in.account.role);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
@@ -708,29 +732,6 @@ impl Api {
         self.call(async |client| client.save_progress(item, &body).await)
     }
 
-    /// A module's settings page, and what it holds for this account: the server's values and the account's own. Values
-    /// that belong to the device aren't the server's, and secrets are never sent.
-    pub fn module_settings(&self, module: &str, page: &str) -> Result<Loaded, String> {
-        let bytes = self.read(&format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)))?;
-        serde_json::from_slice(&bytes).map_err(|error| {
-            log::warn!("A settings page that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
-    }
-
-    /// Keeps one value of the server's or of this account's. A device's values are never sent: they have no call.
-    pub fn keep_setting(
-        &self,
-        module: &str,
-        page: &str,
-        scope: &str,
-        key: &str,
-        value: &serde_json::Value,
-    ) -> Result<(), String> {
-        let body = serde_json::json!({"scope": scope, "values": {key: value}});
-        self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
-    }
-
     /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
     pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
         let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()), hidden: None, discs: None };
@@ -775,8 +776,8 @@ impl Api {
         Ok(bytes)
     }
 
-    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). The pinned
-    /// `witty-client-api` has no call for it yet, so it is carried by hand, with the body the contract describes. The status
+    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). It is carried
+    /// by hand, as the generated call doesn't give the wait, with the body the contract describes. The status
     /// it answered with, and the wait a 429 asked for (`Retry-After`, in seconds).
     pub(crate) fn post_client_log(
         &self,
@@ -806,14 +807,6 @@ impl Api {
     pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
-}
-
-/// What a module's settings page came with.
-#[derive(serde::Deserialize)]
-pub struct Loaded {
-    pub page: witty_screens::SettingsPage,
-    #[serde(default)]
-    pub values: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.

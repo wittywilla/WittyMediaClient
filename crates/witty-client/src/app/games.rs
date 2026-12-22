@@ -2,7 +2,7 @@
 //! `crate::games`.
 
 use super::*;
-use crate::games::play::{Change, Game, Next};
+use crate::games::play::{Change, Game, Next, Stage};
 use crate::games::wire::Want as WantGame;
 use crate::screens::games as drawn;
 
@@ -14,16 +14,37 @@ impl Client {
             self.screen = Screen::Message("This link doesn’t say which game to play.".into());
             return;
         };
+        self.clear_for_game();
+        let device = self.game_device();
+        self.show_game(Game::open(api, want, device, &self.waker, self.muted));
+    }
+
+    /// Plays a game from someone's own PC: always on the app's own screen, which shows what can be done about it here.
+    pub(super) fn play_pc(&mut self, item: String, name: String) {
+        let Some(api) = self.api.clone() else { return };
+        self.clear_for_game();
+        let device = self.game_device();
+        let web = self.can_show_views() && self.prefs.own_games != Some(true);
+        self.show_game(Game::open_pc(api, item, name, device, &self.waker, self.muted, web));
+    }
+
+    fn clear_for_game(&mut self) {
         self.stop_film();
         self.end_disc(false);
         self.end_game();
-        let device = match self.viewport.as_ref().map(form_for) {
+    }
+
+    fn game_device(&self) -> &'static str {
+        match self.viewport.as_ref().map(form_for) {
             Some(FormFactor::Tv) => "tv",
             Some(FormFactor::Phone) => "phone",
             Some(FormFactor::Desktop) => "desktop",
             _ => "tablet",
-        };
-        self.game = Some(Box::new(Game::open(api, want, device, &self.waker, self.muted)));
+        }
+    }
+
+    fn show_game(&mut self, game: Game) {
+        self.game = Some(Box::new(game));
         self.screen = Screen::Game;
         self.waker.wake();
     }
@@ -62,7 +83,12 @@ impl Client {
             serial: picture.serial,
             // The scene's place for it has the right shape already.
             placement: witty_paint::Placement {
-                source: drawn::shown_part(&game.values),
+                // With effects the shader cuts the edges off itself.
+                source: match game.effects {
+                    Some(_) => [0.0, 0.0, 1.0, 1.0],
+                    None => drawn::shown_part(&game.values),
+                },
+                effects: game.effects,
                 fit: witty_paint::Fit::Stretch,
                 ..witty_paint::Placement::default()
             },
@@ -99,14 +125,20 @@ impl Client {
             drawn::NAME => {}
             drawn::LEAVE => self.end_game(),
             drawn::SETTINGS_OF => {
+                let page = match &game.stage {
+                    Stage::Trouble(problem) => problem.page.clone(),
+                    _ => None,
+                };
                 self.end_game();
-                self.go("/settings");
+                self.go(page.as_deref().unwrap_or("/settings"));
                 ask.refresh();
                 return true;
             }
             _ => {
                 if let Some(at) = screens::numbered_by(name, drawn::TILE) {
                     game.press_tile(at);
+                } else if let Some(at) = screens::numbered_by(name, drawn::WAY) {
+                    game.choose(at);
                 } else if let Some(id) = screens::numbered_by(name, drawn::PRESS) {
                     game.tap(id as u8);
                 } else if let Some(at) = screens::numbered_by(name, drawn::EDIT) {
@@ -123,6 +155,7 @@ impl Client {
                         Some("Hide") => game.edit_by(Change::Hide),
                         Some("Reset") => game.edit_done(true),
                         Some("Done") => game.edit_done(false),
+                        Some("Face together") => game.edit_by(Change::Together),
                         _ => _ = game.back(),
                     }
                 } else {
@@ -189,11 +222,22 @@ impl Client {
             ask.refresh();
         }
         let (mut to, mut leaves) = (None, false);
+        let (mut view, mut links) = (None, Vec::new());
         for next in game.take_next() {
             match next {
+                Next::Module(to) => view = Some(to),
+                Next::Link(url) => links.push(url),
                 Next::Say(words, _) => ask.announce(words),
                 Next::Leave(page) => (to, leaves) = (page, true),
             }
+        }
+        for url in links {
+            ask.open_link(&url);
+        }
+        if let Some(want) = view.as_deref().and_then(crate::modview::route) {
+            self.end_game();
+            self.open_module(want);
+            ask.refresh();
         }
         if leaves {
             // It is ended already: nothing is left to say to the module.

@@ -21,7 +21,10 @@ pub const CLOSE_LIST: &str = "tv/close";
 /// The lines of the TV menu.
 pub const CHANGE: &str = "tv/change-server";
 pub const SERVERS: &str = "tv/manage-servers";
+/// Stopping the connection from away from home, or connecting again.
+pub const AWAY_TURN: &str = "tv/away-turn";
 pub const QUIT: &str = "tv/quit";
+pub const AWAY: &str = "tv/away";
 /// A line of a list, by its number.
 pub const PICK: &str = "tv/pick/";
 /// A key of the keyboard, by its number, and those that aren't letters.
@@ -267,9 +270,39 @@ pub const fn keyboard_hint(hand: Hand) -> Option<&'static str> {
     }
 }
 
+/// Across a room quiet text is made stronger, and what shades a picture under words is made deeper.
+pub fn at_a_distance(scene: &mut Scene, theme: &Theme) {
+    let between = |from: Rgba, to: Rgba| {
+        Rgba(std::array::from_fn(|at| ((u16::from(from.0[at]) + u16::from(to.0[at])) / 2) as u8))
+    };
+    let deeper = |colour: &mut Rgba| {
+        if colour.0[3] > 0 && colour.0[3] < 245 {
+            colour.0[3] = (u16::from(colour.0[3]) * 5 / 4).min(245) as u8;
+        }
+    };
+    for node in &mut scene.nodes {
+        match &mut node.paint {
+            Paint::Text { style, .. } if style.color == theme.text_secondary => {
+                style.color = between(theme.text_secondary, theme.text);
+            }
+            Paint::Box { fill: Fill::Vertical(a, b) | Fill::Horizontal(a, b), .. } if a.0[3] != b.0[3] => {
+                deeper(a);
+                deeper(b);
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The keys and what they do, in a strip at the foot of the screen.
 pub fn legend(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, hand: Hand) {
-    let keys = legend_of(hand);
+    let mut keys = legend_of(hand).to_vec();
+    // The person turned the two round.
+    if witty_shell::confirm_swapped() && matches!(hand, Hand::Pad(_)) && keys.len() > 1 {
+        let first = keys[0].0;
+        keys[0].0 = keys[1].0;
+        keys[1].0 = first;
+    }
     if keys.is_empty() {
         return;
     }

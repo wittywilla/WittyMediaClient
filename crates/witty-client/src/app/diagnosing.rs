@@ -43,7 +43,10 @@ impl Client {
             looking.view.go(page);
         } else {
             let under = std::mem::replace(&mut self.screen, Screen::Loading);
-            self.screen = Screen::Diagnostics(Box::new(Looking { view: View::new(page), under }));
+            // A television has nobody beside it to open them for.
+            let mut view = View::new(page);
+            view.details = self.tv;
+            self.screen = Screen::Diagnostics(Box::new(Looking { view, under }));
         }
         self.diag_load();
     }
@@ -58,7 +61,11 @@ impl Client {
         };
         if !matches!(
             self.screen,
-            Screen::Connect { .. } | Screen::Page | Screen::Diagnostics(_) | Screen::Preferences(_)
+            Screen::Connect { .. }
+                | Screen::Page
+                | Screen::Failed
+                | Screen::Diagnostics(_)
+                | Screen::Preferences(_)
         ) {
             return true;
         }
@@ -122,6 +129,12 @@ impl Client {
             can_folder: outside.can_show_folder(),
             crashes: &found,
             has_folder: self.folder.is_some(),
+            hands: match self.viewport.as_ref().map(form_for) {
+                Some(FormFactor::Tv) => pages::Hands::Remote,
+                Some(FormFactor::Phone | FormFactor::Tablet) => pages::Hands::Touch,
+                _ => pages::Hands::Keys,
+            },
+            details: view.details,
         };
         let report =
             view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());
@@ -166,7 +179,17 @@ impl Client {
             }
             return;
         }
+        if what == Do::ChooseServer {
+            return self.choose_server();
+        }
         let said = match what {
+            Do::ChooseServer => None,
+            Do::Details(shown) => {
+                if let Screen::Diagnostics(looking) = &mut self.screen {
+                    looking.view.details = shown;
+                }
+                None
+            }
             Do::Show(page) => {
                 if let Screen::Diagnostics(looking) = &mut self.screen {
                     looking.view.go(page);

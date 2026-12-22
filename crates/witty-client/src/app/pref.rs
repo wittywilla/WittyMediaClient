@@ -12,6 +12,7 @@ use witty_shell::{Ask, Key, Viewport};
 
 use super::leaving::Then;
 use super::{Client, Done, Screen};
+use crate::modroutes::Routes;
 use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
@@ -36,11 +37,11 @@ pub enum Restarted {
 }
 
 /// The places the main menu goes to, as a route and its name, for the page that chooses where the app opens.
-pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
+pub fn destinations(menu: Option<&Menu>, modules: &Routes) -> Vec<(String, String)> {
     let Some(menu) = menu else { return Vec::new() };
     menu.items
         .iter()
-        .filter(|entry| entry.kind != "native" && router::resolve(&entry.route).is_some())
+        .filter(|entry| entry.kind != "native" && router::resolve(modules, &entry.route).is_some())
         .map(|entry| (entry.route.clone(), entry.label.clone()))
         .collect()
 }
@@ -136,7 +137,7 @@ impl Client {
             return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -203,7 +204,7 @@ impl Client {
     /// Typed into a line of the settings, or the last letter of it taken away. `false` when it isn't a line.
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -270,6 +271,7 @@ impl Client {
             Effect::Tasks(what) => self.doing_do(what, ask),
             Effect::Notes(what) => self.notes_do(&what),
             Effect::SignOut => self.ask_to_leave(Then::Out, ask),
+            Effect::Left(then) => self.let_go_by_pin(then, ask),
             Effect::Leave => self.settle(),
             Effect::ChooseServer => self.ask_to_leave(Then::Other, ask),
             Effect::SignedOutEverywhere => self.sign_out(),
@@ -285,6 +287,7 @@ impl Client {
                     ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
                 }
             }
+            Effect::OpenLink(link) => ask.open_link(link),
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
@@ -302,7 +305,7 @@ impl Client {
     }
 
     /// Opens a page of the server from the settings, which are there again on the way back.
-    fn visit(&mut self, route: &str) {
+    pub(super) fn visit(&mut self, route: &str) {
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();
@@ -423,6 +426,7 @@ impl Client {
             crate::words::speak(prefs.language.as_deref());
         }
         prefs.store(&mut self.here, self.folder.as_deref());
+        witty_shell::swap_confirm(prefs.swapped == Some(true));
         self.prefs = prefs;
         let now = self.tv_mode();
         if now != before {
@@ -537,7 +541,7 @@ impl Client {
         if let Some(first) = &mut view.first {
             first.draw(|sample| draw_sample(sample, (viewport, self.letters), &self.server, text));
         }
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -632,7 +636,7 @@ mod tests {
 
     #[test]
     fn the_settings_name_a_place_of_the_menu_only_when_the_app_can_open_it() {
-        assert!(destinations(None).is_empty());
+        assert!(destinations(None, &Default::default()).is_empty());
     }
 
     use witty_paint::Text;

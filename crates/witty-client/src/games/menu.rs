@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::keys::{SELECT, START};
 use super::link::Line;
-use super::play::{Game, Page, Sure};
+use super::play::{Apart, Game, Page, Sure};
 
 /// What a tile does.
 #[derive(Clone, Debug, PartialEq)]
@@ -25,6 +25,8 @@ pub enum Do {
     Keep(&'static str, serde_json::Value),
     Line(Option<Line>),
     Disc(usize),
+    /// The two screens change places, or are laid out this way.
+    Screens(Option<String>),
     NewSave,
     SaveIn(i64),
     LoadNow(i64),
@@ -186,7 +188,9 @@ impl Game {
             Page::Picture => with_back(title("Picture and sound", self.picture_tiles())),
             Page::Players => {
                 let code = &self.table.code;
-                let note = if self.seat.is_some() {
+                let note = if self.apart.is_some() {
+                    "Pick up another controller to play together here.".to_owned()
+                } else if self.seat.is_some() {
                     "You play in someone else’s game.".to_owned()
                 } else if code.is_empty() {
                     "Pick up another controller to play together here, or let others join from their own device.".into()
@@ -211,7 +215,31 @@ impl Game {
         }
     }
 
+    /// The menu of a PC's game or an emulator's: no console's saves or states.
+    fn apart_tiles(&self) -> Vec<Tile> {
+        let pc = matches!(self.apart, Some(Apart::Pc(_)));
+        let mut tiles = vec![tile("Resume", Do::Resume)];
+        tiles.push(tile("Press Back", Do::Press(SELECT)));
+        tiles.push(tile("Press Start", Do::Press(START)));
+        tiles.push(tile("Players", Do::Open(Page::Players)).detail("Controllers"));
+        let shown = self.touch_shown();
+        tiles.push(tile(if shown { "Hide touch controls" } else { "Show touch controls" }, Do::Touch));
+        tiles.push(tile("Arrange touch controls", Do::Arrange));
+        tiles.push(tile("Picture and sound", Do::Open(Page::Picture)));
+        tiles.push(tile("Connection numbers", Do::Numbers).on(self.numbers));
+        if pc {
+            tiles.push(tile("Leave", Do::Quit(false)).detail("The game keeps running on the PC"));
+            tiles.push(tile("End the game", Do::Open(Page::Sure(Sure::End))).detail("Closes it on the PC").danger());
+        } else {
+            tiles.push(tile("Stop the game", Do::Open(Page::Sure(Sure::End))).danger());
+        }
+        tiles
+    }
+
     fn main_tiles(&self) -> Vec<Tile> {
+        if self.apart.is_some() {
+            return self.apart_tiles();
+        }
         let own = self.seat.is_none();
         let mut tiles = vec![tile("Resume", Do::Resume)];
         if own {
@@ -239,6 +267,19 @@ impl Game {
             let shown = self.touch_shown();
             tiles.push(tile(if shown { "Hide touch controls" } else { "Show touch controls" }, Do::Touch));
             tiles.push(tile("Arrange touch controls", Do::Arrange));
+        }
+        if let Some(screens) = self.session.screens.as_ref().filter(|_| own) {
+            tiles.push(tile("Swap screens", Do::Screens(None)).on(screens.swapped));
+            for layout in &screens.layouts {
+                let words = match layout.as_str() {
+                    "stacked" => "One screen above the other",
+                    "side" => "Screens side by side",
+                    "big" => "One screen large",
+                    "single" => "One screen only",
+                    _ => continue,
+                };
+                tiles.push(tile(words, Do::Screens(Some(layout.clone()))).on(*layout == screens.layout));
+            }
         }
         tiles.push(tile("Picture and sound", Do::Open(Page::Picture)));
         tiles.push(tile("Connection", Do::Open(Page::Connection)));
@@ -313,7 +354,7 @@ impl Game {
             let detail = if own { format!("{what} · take out of the game") } else { what };
             tiles.push(tile(holder.name.clone(), Do::Free(at)).detail(detail).works(own));
         }
-        if own {
+        if own && self.apart.is_none() {
             tiles.push(tile("Let others join", Do::Code).detail("Makes a code"));
             for (at, friend) in self.friends.iter().enumerate().take(24) {
                 let state = match friend.state.as_str() {
@@ -352,6 +393,11 @@ impl Game {
                 format!("Load “{}”?", named(slot)),
                 "Where you are now is kept as “Before the last load”.",
                 "Load",
+            ),
+            Sure::End => (
+                "Close the game?".to_owned(),
+                "Whatever it hasn’t saved itself is lost.",
+                "Close the game",
             ),
             Sure::Delete(slot) => (format!("Delete “{}”?", named(slot)), "It can’t be brought back.", "Delete"),
         };
@@ -395,6 +441,7 @@ impl Game {
             Do::Keep(key, to) => self.keep(key, to),
             Do::Line(line) => self.choose_line(line),
             Do::Disc(disc) => self.change_disc(disc),
+            Do::Screens(layout) => self.screens(layout.as_deref()),
             Do::NewSave => self.new_save(),
             Do::SaveIn(slot) => self.save_in(slot),
             Do::LoadNow(slot) => self.load_now(slot),

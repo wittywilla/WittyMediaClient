@@ -3,8 +3,11 @@
     package="com.wittywilla.wittymediaclient.next">
     <!-- build.sh gives the versionCode and versionName, from the build's version. -->
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A server at home: from Android 17 the local network is asked for. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- A game shakes the controller in the hand. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Saving a file from a game page goes to Downloads; from Android 10 on that needs no permission. -->
@@ -14,6 +17,14 @@
     <!-- What is new, once somebody turns it on in the settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Searching by voice, asked for when its button is pressed. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
     <!-- What plays goes on with the app out of sight, with the system's card about it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -30,6 +41,8 @@
     <application
         android:hasCode="true"
         android:label="WittyMediaClient"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security"
         android:allowBackup="false"
@@ -73,5 +86,11 @@
             android:authorities="com.wittywilla.wittymediaclient.next.shelf"
             android:exported="true"
             android:grantUriPermissions="false" />
+        <!-- One file handed to another app, which may read it because it was given its address. -->
+        <provider
+            android:name="com.wittywilla.wittymediaclient.next.Shared"
+            android:authorities="com.wittywilla.wittymediaclient.next.shared"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

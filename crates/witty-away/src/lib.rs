@@ -82,6 +82,15 @@ impl Path {
     }
 }
 
+/// The most a connection through a relay carries. Nothing that isn't said is limited here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Limits {
+    pub kbps: Option<u32>,
+    /// The tallest picture, in lines.
+    pub height: Option<u32>,
+}
+
 /// The server's answer to an invite or a code.
 #[derive(Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -117,6 +126,9 @@ pub enum Heard {
         path: Path,
         #[serde(default)]
         error: String,
+        /// What a relay allows, when the node knows and says.
+        #[serde(default, rename = "relayLimits")]
+        limits: Option<Limits>,
     },
     /// Where the server can be found, to keep for the next time.
     Addrs {
@@ -248,7 +260,7 @@ mod tests {
         );
         assert_eq!(
             read(r#"{"type":"state","path":"relayed"}"#),
-            Heard::State { path: Path::Relayed, error: String::new() }
+            Heard::State { path: Path::Relayed, error: String::new(), limits: None }
         );
         let Heard::Enrol(answer) = read(r#"{"type":"enrol","ok":false,"reason":"expired","addrs":[],"relayReady":false}"#)
         else {

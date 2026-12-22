@@ -22,6 +22,6 @@ for lib in "$app"/Contents/MacOS/*.dylib; do codesign --force --sign - "$lib"; d
 codesign --force --sign - "$app"
 cp "packaging/macos/Uninstall WittyMediaClient.command" "$work/image/"
 ln -s /Applications "$work/image/Applications"
-image="$out/wittymediaclient-$APP_VERSION_SHOWN-macos-$(uname -m).dmg"
+image="$out/wittymediaclient-$APP_VERSION-macos-$(uname -m).dmg"
 hdiutil create -volname WittyMediaClient -srcfolder "$work/image" -ov -format UDZO "$image"
 echo "$image"

@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use super::*;
 use crate::system::links::{self, Link};
 use crate::system::prefs::Prefs as OwnPrefs;
-use crate::system::{self, Heard, Inbox, Now, Shelf, System};
+use crate::system::{self, Format, Heard, Inbox, Now, Shelf, System};
 use witty_shell::{Key, NamedKey, system as around};
 
 /// The page of what this device does with the app.
@@ -15,6 +15,8 @@ pub(super) const ROUTE: &str = "native:this-app";
 const CLOSE_PAGE: &str = "own/close";
 /// The clock went on this much further than the app did: the device slept.
 const SLEPT: Duration = Duration::from_secs(45);
+/// A computer is held awake this long after playing stops.
+const AWAKE_AFTER: Duration = Duration::from_secs(30);
 /// How often a television's home screen gets new rows.
 const SHELF_EVERY: Duration = Duration::from_secs(900);
 /// No more links than this are opened outside the app in half a minute, whatever a page asks.
@@ -32,10 +34,18 @@ pub(super) struct Own {
     last_art: Option<PathBuf>,
     /// The film goes on in a small window of the system's.
     pub small: bool,
+    /// A call or an alarm paused what was playing.
+    interrupted: bool,
+    /// What was counted of the film to find its frame rate: pictures and where it was.
+    counted: Option<(i64, f64)>,
+    /// What the screen was set to for this film.
+    matched: Option<Format>,
+    /// The app is out of sight.
+    away: bool,
     /// The same on a computer: the app's own window, small and over the others.
     pub floating: bool,
-    /// The film was paused because the app went out of sight.
-    paused: bool,
+    /// Until when the device is still held awake after what played stopped.
+    awake_until: Option<Instant>,
     /// Whether this film is held on its side, when that was chosen for it alone.
     turned: Option<bool>,
     clock: Option<(SystemTime, Instant)>,
@@ -56,8 +66,12 @@ impl Own {
             art: None,
             last_art: None,
             small: false,
+            interrupted: false,
+            counted: None,
+            matched: None,
+            away: false,
             floating: false,
-            paused: false,
+            awake_until: None,
             turned: None,
             clock: None,
             waiting: None,
@@ -65,6 +79,11 @@ impl Own {
             shelf_due: None,
             shelved: false,
         }
+    }
+
+    /// Whether this device can be held on its side.
+    pub(super) fn turns(&self) -> bool {
+        self.system.has().turns
     }
 
     pub(super) fn attach(&mut self, window: RawWindowHandle) {
@@ -87,12 +106,10 @@ fn place(named: &str) -> Option<String> {
     let place = match named {
         "/you" | "/profiles" => "native:profiles",
         "/pair" | "native:pair" => "native:approve",
-        "native:guide" => "/tv/guide",
         "native:collections" => "/collections",
         _ => {
             let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
             let at = match screen {
-                "livePlayer" => "/tv/watch/",
                 "reader" => "/read/",
                 "game" => "/game/",
                 _ => return None,
@@ -110,12 +127,19 @@ enum Line {
     Tray,
     Stay,
     Background,
+    Hidden,
     Small,
     Turn,
     Words,
+    SystemBar,
 }
 
 impl Client {
+    /// Whether the system puts the app away when it is left, as a phone does.
+    pub(super) fn hides(&self) -> bool {
+        self.own.system.has().hides
+    }
+
     fn own_lines(&self) -> Vec<(Row, Line)> {
         let has = self.own.system.has();
         let switch = |label: &str, chosen: bool| Row {
@@ -139,9 +163,17 @@ impl Client {
             let words = "A film's sound goes on when the app is out of sight";
             lines.push((switch(words, self.viewing.background), Line::Background));
         }
+        if !has.hides {
+            let words = "A film pauses when the window is out of sight";
+            lines.push((switch(words, self.viewing.pause_hidden), Line::Hidden));
+        }
         if has.small {
             let words = "Picture in picture when the app is left";
             lines.push((switch(words, self.viewing.small_on_leave), Line::Small));
+        }
+        if has.frame {
+            let words = "The system's title bar, from the next start";
+            lines.push((switch(words, self.own.prefs.system_bar), Line::SystemBar));
         }
         if has.turns {
             lines.push((switch("Turn on its side for a film", self.viewing.turn), Line::Turn));
@@ -192,9 +224,11 @@ impl Client {
             }
             Line::Stay => self.own.prefs.stay = on,
             Line::Background => self.viewing.background = on,
+            Line::Hidden => self.viewing.pause_hidden = on,
             Line::Small => self.viewing.small_on_leave = on,
             Line::Turn => self.viewing.turn = on,
             Line::Words => {}
+            Line::SystemBar => self.own.prefs.system_bar = on,
         }
         self.own.prefs.save(self.folder.as_deref());
         self.viewing_changed(ask);
@@ -230,7 +264,7 @@ impl Client {
     }
 
     pub(super) fn system_alarm(&self) -> Option<Instant> {
-        self.own.shelf_due.filter(|_| self.api.is_some())
+        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until].into_iter().flatten().min()
     }
 
     /// Whether the device slept since the last look. What it was doing is taken up again then.
@@ -248,6 +282,8 @@ impl Client {
     /// The device woke, or the app came back on the screen: what the network took away is asked for again.
     fn awake_again(&mut self) {
         self.mend_now();
+        // The way in from away is looked at again: the network may not be the one it was.
+        self.away_lost();
         if let Some(offline) = &mut self.offline {
             offline.next_try = Instant::now();
         }
@@ -276,10 +312,24 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
-            Heard::Guide => self.go("/tv/guide"),
+            Heard::Interrupted(true) => {
+                self.own.interrupted = matches!(state, Some(State::Playing | State::Loading));
+                if self.own.interrupted {
+                    self.play_pause();
+                }
+            }
+            // It goes on only if it was playing and can be seen or heard by choice.
+            Heard::Interrupted(false) => {
+                let seen = !self.own.away || self.own.small || self.viewing.background;
+                if std::mem::take(&mut self.own.interrupted) && seen && state == Some(State::Paused) {
+                    self.play_pause();
+                }
+            }
+            Heard::Guide => self.go("native:guide"),
             Heard::Words(by) => self.size_words(by, ask),
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
+            Heard::Paste => ask.paste(),
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();
@@ -303,7 +353,8 @@ impl Client {
             Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_file(&path),
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }
     }
@@ -354,6 +405,7 @@ impl Client {
             stereo3d: None,
             route: None,
             chapters: Vec::new(),
+            source: None,
         };
         self.start(String::new(), playback, Named { title, ..Named::default() }, true);
         if let Some(film) = &mut self.film {
@@ -404,11 +456,23 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
-        // The screen mustn't go dark under a game, nor on a phone or a tablet under a page that a module draws.
-        let game = matches!(self.screen, Screen::Game) || self.own.system.has().turns && self.modules.any();
-        self.own.system.awake(going || disc || game, film && going || disc || game);
+        // The screen mustn't go dark under a game or live TV, nor on a phone or a tablet under a page a module draws.
+        let game = matches!(self.screen, Screen::Game) || self.own.system.has().hides && self.modules.any();
+        let live = matches!(self.screen, Screen::Live)
+            && self.live.watch.as_ref().is_some_and(|watch| watch.status.state == State::Playing);
+        let other = disc || game || live;
+        // A computer isn't put to sleep for half a minute after what played stopped: the next may be a moment away.
+        let linger = !self.own.system.has().hides;
+        if going && linger {
+            self.own.awake_until = Some(now + AWAKE_AFTER);
+        }
+        self.own.awake_until = self.own.awake_until.filter(|until| *until > now);
+        let held = self.own.awake_until.is_some();
+        self.own.system.awake(going || held || other, film && going || other);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
-        let turns = film && on_player && self.viewing.turn;
+        // A tablet is wide enough held upright: only a phone turns by itself.
+        let tablet = self.playing.window.0.min(self.playing.window.1) >= 600.0;
+        let turns = film && on_player && self.viewing.turn && !tablet;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
         // A tall picture has its place on a phone held upright.
         let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
@@ -416,11 +480,58 @@ impl Client {
             self.own.turned = None;
         }
         self.own.system.sideways(self.own.turned.unwrap_or(turns && !tall));
+        // A film with nothing over it, and karaoke, have the whole screen.
+        let bare = self.only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
+        self.own.system.bars_hidden(bare);
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
+        // A small window that the app feeds gets each picture, on screen or not.
+        if film && on_player && self.own.system.wants_pictures()
+            && let Some(frame) = self.player.as_mut().and_then(|player| player.frame())
+        {
+            self.own.system.picture(&frame);
+        }
+        self.match_screen(film && on_player && going);
         // The small window is only for a film.
         if !(film && on_player) {
             self.own.floating = false;
+        }
+    }
+
+    /// Sets the screen to the film's frame rate and range, once enough of it has gone by to count its pictures, and
+    /// back when the film is left.
+    fn match_screen(&mut self, watching: bool) {
+        if !system::matches_display() {
+            return;
+        }
+        if self.film.is_none() {
+            self.own.counted = None;
+            if self.own.matched.take().is_some() {
+                self.own.system.match_display(None);
+                system::screen_was_set(None);
+            }
+            return;
+        }
+        if !watching || self.own.matched.is_some() {
+            return;
+        }
+        let Some(player) = &self.player else { return };
+        let (Some(stats), position) = (player.stats(), player.status().position) else { return };
+        let pictures = stats.shown + stats.dropped;
+        let Some((first, from)) = self.own.counted else {
+            self.own.counted = Some((pictures, position));
+            return;
+        };
+        let (gone, more) = (position - from, pictures - first);
+        // A jump starts the count again.
+        if gone < 0.0 || gone > 20.0 {
+            self.own.counted = Some((pictures, position));
+        } else if gone >= 4.0
+            && let Some(rate) = system::standard_rate(more as f64 / gone)
+        {
+            let format = Format { rate, range: player.range() };
+            system::screen_was_set(Some(self.own.system.match_display(Some(format))));
+            self.own.matched = Some(format);
         }
     }
 
@@ -447,21 +558,22 @@ impl Client {
         }
     }
 
-    /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small.
+    /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small, and
+    /// goes on again only when the person asks. A computer's window that can't be seen plays on unless that was chosen.
     pub(super) fn out_of_sight(&mut self, away: bool) {
-        if !self.own.system.has().hides {
+        let hides = self.own.system.has().hides;
+        if !hides && !self.viewing.pause_hidden {
             return;
         }
         let state = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
+        self.own.away = away;
         if away {
-            if state == Some(State::Playing) && !self.viewing.background && !self.own.small {
-                self.own.paused = true;
+            let goes_small = hides && self.viewing.small_on_leave && self.own.system.goes_small();
+            let plays_on = hides && self.viewing.background;
+            if state == Some(State::Playing) && !plays_on && !self.own.small && !goes_small {
                 self.play_pause();
             }
-        } else {
-            if std::mem::take(&mut self.own.paused) && state == Some(State::Paused) {
-                self.play_pause();
-            }
+        } else if hides {
             self.awake_again();
         }
     }
@@ -573,6 +685,7 @@ impl Client {
         }
         self.own.shelf_due = Some(now + SHELF_EVERY);
         let Some(folder) = self.folder.clone() else { return };
+        self.own.system.shelf_pictures(&folder.join("shelf"));
         self.work.start(move || Done::Playing(playing::Got::Shelf(api.shelf(&folder))));
     }
 

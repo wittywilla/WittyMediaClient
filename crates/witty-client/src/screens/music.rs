@@ -1,10 +1,15 @@
 //! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
 //! the song, the buttons, and one panel at a time for everything there is to choose.
 
+use std::cell::RefCell;
+
+use witty_visualizer::core::look::Frame;
+
 use super::*;
 use crate::music::karaoke::MONO;
 use crate::music::lyrics::Lyrics;
 use crate::queue::Steps;
+use crate::visualizer::Show;
 
 pub const SCENE: &str = "Listening";
 /// Back to the page, with the sound going on in the bar.
@@ -129,6 +134,8 @@ pub struct Chip {
 pub enum Kind {
     Heading,
     Words,
+    /// A picture, by its address, which is the label.
+    Picture,
     /// Goes on to another panel, or does something.
     Button,
     Switch(bool),
@@ -188,8 +195,13 @@ pub struct Listening<'a> {
     pub chips: &'a [Chip],
     pub note: Option<&'a str>,
     pub panel: Option<Panel<'a>>,
-    /// The note about flashing has to be read first.
-    pub notice: bool,
+}
+
+/// The visualizer behind it all, whose controls are drawn over the player.
+pub struct Visual<'a> {
+    pub show: &'a mut Show,
+    /// How far its open sheet is scrolled.
+    pub scrolled: f32,
 }
 
 fn blend(from: Rgba, to: Rgba, part: f32) -> Rgba {
@@ -202,7 +214,13 @@ fn words_wide(words: &str) -> f32 {
     words.chars().count() as f32 * 0.6 + 2.0
 }
 
-pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now: &Listening<'_>) -> Scene {
+pub fn scene(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    now: &Listening<'_>,
+    visual: Option<Visual<'_>>,
+) -> Scene {
     let (width, height) = viewport.size;
     let size = base(viewport);
     let mut scene = Scene::new(SCENE, viewport.size, theme);
@@ -222,10 +240,6 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now
             scene.push("behind", everything, None, paint);
         }
         (Behind::Cover, None) => {}
-    }
-    if now.notice {
-        flash_notice(&mut scene, viewport, theme, size);
-        return scene;
     }
     // Dark enough over any picture for the words to be read.
     let dark = match (&now.behind, &now.middle) {
@@ -267,6 +281,23 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now
             Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+    if let Some(Visual { show, scrolled }) = visual {
+        // The controls stand between the buttons at the top and the title; a card or a sheet may have it all.
+        let foot = if now.note.is_some() { foot - size * 2.2 } else { foot };
+        let insets = if show.modal() {
+            [inset.top, inset.right, inset.bottom, inset.left]
+        } else {
+            [room.y, inset.right, (height - foot).max(0.0), inset.left]
+        };
+        let frame = Frame { width, height, unit: size, insets, rtl: false };
+        let words = RefCell::new(&mut *text);
+        let view = show.lay(frame, &|words_of, points, bold| {
+            let style = TextStyle::new(points, WHITE);
+            let style = if bold { style.bold() } else { style };
+            words.borrow_mut().measure(&words_of.text(), &style, f32::MAX).width
+        });
+        crate::screens::visualizer::draw(&mut scene, theme, text, view, size, scrolled);
+    }
     if let Some(shown) = &now.panel {
         panel(&mut scene, viewport, theme, size, shown);
     }
@@ -313,7 +344,9 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     }
     let y = match now.behind {
         Behind::Cover => room.y + (room.h - side) / 2.0,
-        _ => room.bottom() - side,
+        // The visualizer's bar stands at the foot of the room.
+        Behind::View(_) => room.y,
+        Behind::Video => room.bottom() - side,
     };
     let x = match now.behind {
         Behind::Cover => room.x + (room.w - side) / 2.0,
@@ -619,6 +652,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
     let dim = Paint::Box { fill: Fill::Solid(black(130)), radius: 0.0, border: None };
     let node = scene.push("hear/outside", Rect::new(0.0, 0.0, width, height), None, dim);
     node.action = Some(Action::App(PANEL_CLOSE));
+    node.access = Some(Access::new(Role::Button, "Close"));
     let wide = (size * 28.0).min(width - inset.left - inset.right - size);
     let card = Rect::new(
         width - inset.right - size * 0.5 - wide,
@@ -669,6 +703,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
                     item.label.lines().map(|line| (line.chars().count() as f32 / letters).ceil().max(1.0)).sum();
                 size * (lines * 1.3 + 0.5)
             }
+            Kind::Picture => area.w.min(size * 16.0),
             Kind::Level(_) => size * 4.4,
             Kind::Field => size * 4.0,
             Kind::Entry { .. } => size * 5.6,
@@ -686,7 +721,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
             at
         })
         .collect();
-    let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words);
+    let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words | Kind::Picture);
     let chosen = panel.first.or_else(|| {
         panel.items.iter().position(|item| matches!(item.kind, Kind::Choice(true) | Kind::Entry { now: true, .. }))
     });
@@ -732,6 +767,13 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
             let mut access = Access::new(Role::Heading, item.label.as_str());
             access.level = 3;
             scene.push(name, rect, scroller, Paint::None).access = Some(access);
+        }
+        Kind::Picture => {
+            let side = rect.h.min(rect.w);
+            let at = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y, side, side);
+            let paint =
+                Paint::Image { url: item.label.clone(), fill: true, radius: size * 0.6, placeholder: theme.card };
+            scene.push(name, at, scroller, paint).access = Some(Access::new(Role::Image, "The artist"));
         }
         Kind::Words => {
             let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(200);

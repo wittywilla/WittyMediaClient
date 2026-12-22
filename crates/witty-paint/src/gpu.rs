@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use vello_common::TextureId;
 use vello_cpu::Pixmap;
-use vello_hybrid::{RenderSettings, RenderSize, RenderTargetConfig, Renderer, Resources, TextureBindings};
+use vello_gpu::{
+    AtlasConfig, MemorySettings, RenderOptions, RenderSettings, RenderTarget, RenderTargetConfig, Renderer, Resources,
+    TextureBindings,
+};
 use wgpu::{
     CommandEncoder, Device, Extent3d, Queue, TexelCopyBufferLayout, Texture, TextureDescriptor, TextureDimension,
     TextureFormat, TextureUsages, TextureView, TextureViewDescriptor,
@@ -26,7 +29,7 @@ pub struct Handles {
 pub struct Gpu {
     renderer: Renderer,
     resources: Resources,
-    context: Option<vello_hybrid::Scene>,
+    context: Option<vello_gpu::Scene>,
     uploaded: HashMap<String, Uploaded>,
     video: Option<Film>,
     /// The subtitles that are pictures on the screen now, by their keys: each one is sent once, and let go when it goes.
@@ -45,11 +48,14 @@ struct Film {
     texture: Texture,
     width: u32,
     height: u32,
+    /// The size of the frames it is made from.
+    frame: (u32, u32),
     serial: u64,
     /// What the frames are turned into colour from, when they aren't plain RGBA.
     source: Option<Source>,
     /// The two eyes it mixes, if any: a change converts the frame again, even when it is paused.
     anaglyph: Option<crate::Eyes>,
+    effects: Option<crate::Effects>,
 }
 
 /// A picture the GPU has.
@@ -60,12 +66,14 @@ pub struct Uploaded {
 }
 
 impl Gpu {
-    pub fn new(device: &Device, format: TextureFormat, width: u32, height: u32) -> Self {
-        let mut settings = RenderSettings::default();
+    pub fn new(device: &Device, queue: &Queue, format: TextureFormat, width: u32, height: u32) -> Self {
         // Only letters go in here. The default takes 64 MB at once; this takes 4 MB, and more only if it fills up.
-        settings.memory_settings.image_atlas_config.atlas_size = (1024, 1024);
-        let target = RenderTargetConfig { format, width, height };
-        let (renderer, resources) = Renderer::new_with(device, &target, settings);
+        let glyphs = AtlasConfig { atlas_size: (1024, 1024), ..AtlasConfig::default() };
+        let memory = MemorySettings { glyph_atlas_config: glyphs, ..MemorySettings::default() };
+        let settings = RenderSettings::default().with_memory_settings(memory);
+        let side = |length: u32| u16::try_from(length).unwrap_or(u16::MAX);
+        let target = RenderTargetConfig { format, width: side(width), height: side(height) };
+        let (renderer, resources) = Renderer::new_with(device, queue, &target, settings);
         Self {
             renderer,
             resources,
@@ -106,7 +114,7 @@ impl Gpu {
                 context.reset();
                 context
             }
-            other => other.insert(vello_hybrid::Scene::new(width, height)),
+            other => other.insert(vello_gpu::Scene::new(width, height)),
         };
         let film = self.video.as_ref().map(|film| (film.id, film.width as u16, film.height as u16));
         let mut canvas = canvas::Hybrid {
@@ -119,10 +127,16 @@ impl Gpu {
         };
         paint(&mut canvas, scene, scale, marks, text, pictures, video, views);
 
-        let size = RenderSize { width: width.into(), height: height.into() };
         let context = self.context.as_ref().expect("made above");
         self.renderer
-            .render(context, &mut self.resources, device, queue, encoder, &size, view, &self.bindings)
+            .render(
+                context,
+                &mut self.resources,
+                encoder,
+                RenderTarget { view, depth_view: None },
+                &self.bindings,
+                RenderOptions::default(),
+            )
             .map_err(|error| format!("The screen couldn't be drawn: {error}"))?;
         Ok(more)
     }
@@ -166,10 +180,16 @@ impl Gpu {
             }
             return;
         };
+        let effects = video.placement.effects;
+        // With effects the picture is made at the size it has on the screen, not at the frame's.
+        let (width, height) = effects.map_or((video.width, video.height), |e| {
+            (e.out[0].clamp(1, limit.min(4096)), e.out[1].clamp(1, limit.min(4096)))
+        });
         let convert = Layout::needs_conversion(&video);
         let layout = Layout::of(&video);
         let same = |film: &Film| {
-            (film.width, film.height) == (video.width, video.height)
+            (film.width, film.height) == (width, height)
+                && film.frame == (video.width, video.height)
                 && film.source.as_ref().map(Source::layout) == convert.then_some(layout)
                 && film.anaglyph == video.placement.anaglyph
         };
@@ -179,7 +199,7 @@ impl Gpu {
             }
             self.next += 1;
             let id = TextureId(self.next);
-            let texture = create(device, video.width, video.height, convert);
+            let texture = create(device, width, height, convert);
             self.bindings.insert(id, texture.create_view(&TextureViewDescriptor::default()));
             let source = convert.then(|| {
                 let converter = self.converter.get_or_insert_with(|| Converter::new(device));
@@ -188,12 +208,18 @@ impl Gpu {
             self.video = Some(Film {
                 id,
                 texture,
-                width: video.width,
-                height: video.height,
+                width,
+                height,
+                frame: (video.width, video.height),
                 serial: 0,
                 source,
                 anaglyph: video.placement.anaglyph,
+                effects,
             });
+        }
+        // Effects that were changed are drawn again, also while the game stands still.
+        if let Some(film) = self.video.as_mut().filter(|film| film.effects != effects) {
+            (film.effects, film.serial) = (effects, 0);
         }
         // The same serial but another colour description (HDR on or off) is a different picture, so the app changes it
         // with the serial. A frame is only written when the serial moves.

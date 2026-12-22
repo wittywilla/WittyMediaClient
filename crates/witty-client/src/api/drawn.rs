@@ -8,12 +8,12 @@ use serde_json::{Map, Value};
 use ureq::http::Request;
 use witty_client_api::types::{
     EpisodeLayout, EpisodeLayoutChoice, GetMenuPersonalQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery,
-    SaveMenuPersonalQuery, SavedView, SavedViewChange, SavedViewInput, SettingsChange, UpdateStatus, UploadMade,
-    ViewFilter,
+    SaveMenuPersonalQuery, SavedView, SavedViewChange, SavedViewInput, SettingsChange, UpdateStatus, UploadForCommandQuery,
+    UploadMade, ViewFilter,
 };
 use witty_screens::Personal;
 
-use super::{Api, Window, encode};
+use super::{Api, Window};
 use crate::router::Target;
 
 /// How long sending a file may take.
@@ -42,7 +42,8 @@ impl Api {
     /// Sends a file for a command: `action` is its page and the name the page gives it, `accept` the types it takes.
     /// What comes back is what the command names it by. The file goes as it is, so this is not a generated call.
     pub fn upload(&self, action: &str, accept: &[String], data: Vec<u8>) -> Result<String, String> {
-        let path = format!("/api/v2/uploads?action={}", encode(action));
+        let query = UploadForCommandQuery { action: action.to_owned() };
+        let path = self.call(async |client| client.upload_for_command_path(&query))?;
         let request = Request::builder().method("POST").uri(path).header("Content-Type", content_type(accept, &data));
         let sent = self.exchange_by(Some(SENDING), request, Bytes::from(data)).map_err(|failed| match failed.status {
             403 => "This page no longer offers that. Open it again.".to_owned(),

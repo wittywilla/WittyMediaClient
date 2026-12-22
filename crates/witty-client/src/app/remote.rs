@@ -622,6 +622,15 @@ impl Client {
     }
 
     /// The remote is told that a title plays once its player is here, not when it was asked for.
+    /// What the sign-in screen says when the server ended the sign-in: what it cut off, when that was the remote.
+    pub(super) fn signed_out_words(&self) -> &'static str {
+        if matches!(self.screen, Screen::Remote(_)) {
+            "Sign in again to use remote control."
+        } else {
+            "You were signed out. Sign in again."
+        }
+    }
+
     fn remote_opened(&mut self, now: Instant) {
         let Some(opening) = &self.remote.opening else { return };
         let result = if self.playing_item() == Some(opening.item.as_str()) {
@@ -823,6 +832,8 @@ impl Client {
             failed: self.remote.failed.as_deref(),
             now: now_ms() + self.remote.ahead,
             target: self.remote_target(),
+            low: self.prefs.play_on_bar == Some(true),
+            hides: self.hides(),
         };
         let touch = !viewport.tv && cfg!(any(target_os = "android", target_os = "ios"));
         let Screen::Remote(over) = &mut self.screen else { unreachable!("only asked for while it is open") };
@@ -989,6 +1000,10 @@ impl Client {
                 self.prefs.steered = (!on).then_some(false);
                 self.prefs.store(&mut self.here, self.folder.as_deref());
                 self.remote_keep();
+            }
+            Asked::PlaceButton(low) => {
+                self.prefs.play_on_bar = low.then_some(true);
+                self.prefs.store(&mut self.here, self.folder.as_deref());
             }
             Asked::Open(id) => {
                 if let Screen::Remote(over) = &mut self.screen {

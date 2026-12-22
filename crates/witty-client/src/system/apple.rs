@@ -10,7 +10,11 @@ use souvlaki::{
     MediaControlEvent, MediaControls, MediaMetadata, MediaPlayback, MediaPosition, PlatformConfig, SeekDirection,
 };
 
+#[cfg(target_os = "tvos")]
+use super::Format;
 use super::{Has, Now, System};
+#[cfg(target_os = "ios")]
+use raw_window_handle::RawWindowHandle;
 #[cfg(target_os = "ios")]
 use super::{Heard, Inbox};
 
@@ -21,8 +25,17 @@ pub struct Phone {
     #[cfg(target_os = "ios")]
     said: Option<Now>,
     awake: bool,
+    /// The app's view, under which the small window's picture lies.
+    #[cfg(target_os = "ios")]
+    view: Option<std::ptr::NonNull<std::ffi::c_void>>,
+    #[cfg(target_os = "ios")]
+    pip: Option<super::pip::Pip>,
+    #[cfg(target_os = "ios")]
+    interruptions: bool,
     #[cfg(target_os = "tvos")]
     listens: bool,
+    #[cfg(target_os = "tvos")]
+    pictures: Option<std::path::PathBuf>,
 }
 
 #[cfg(target_os = "ios")]
@@ -41,6 +54,42 @@ fn heard(event: MediaControlEvent) -> Option<Heard> {
         MediaControlEvent::SetPosition(MediaPosition(at)) => Heard::Seek(at.as_secs_f64()),
         _ => return None,
     })
+}
+
+/// Says when a call or an alarm takes the sound, and when it gives it back.
+#[cfg(target_os = "ios")]
+fn hear_interruptions() {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::msg_send;
+    use objc2_foundation::NSString;
+    let Some(centre) = AnyClass::get(c"NSNotificationCenter") else { return };
+    let heard = block2::RcBlock::new(|note: std::ptr::NonNull<AnyObject>| {
+        // SAFETY: the notification the system gives, whose `userInfo` says which way the sound went.
+        let kind: usize = unsafe {
+            let info: Option<Retained<AnyObject>> = msg_send![note.as_ref(), userInfo];
+            let Some(info) = info else { return };
+            let key = NSString::from_str("AVAudioSessionInterruptionTypeKey");
+            let number: Option<Retained<AnyObject>> = msg_send![&*info, objectForKey: &*key];
+            let Some(number) = number else { return };
+            msg_send![&*number, unsignedIntegerValue]
+        };
+        // 1 is began, 0 ended.
+        Inbox::shared().put(Heard::Interrupted(kind == 1));
+    });
+    let name = NSString::from_str("AVAudioSessionInterruptionNotification");
+    // SAFETY: the centre's own methods; what it gives back is kept by it for as long as the app runs.
+    unsafe {
+        let centre: Retained<AnyObject> = msg_send![centre, defaultCenter];
+        let watched: Retained<AnyObject> = msg_send![
+            &*centre,
+            addObserverForName: &*name,
+            object: None::<&AnyObject>,
+            queue: None::<&AnyObject>,
+            usingBlock: &*heard,
+        ];
+        std::mem::forget(watched);
+    }
 }
 
 /// Sound that goes on with the app out of sight and the ringer off, as a player's does.
@@ -66,11 +115,72 @@ fn sound(on: bool) {
 
 impl System for Phone {
     fn has(&self) -> Has {
-        Has { hides: true, ..Has::default() }
+        #[cfg(target_os = "ios")]
+        let small = super::pip::supported();
+        #[cfg(not(target_os = "ios"))]
+        let small = false;
+        Has { hides: true, small, shelf: cfg!(target_os = "tvos"), ..Has::default() }
+    }
+
+    #[cfg(target_os = "tvos")]
+    fn shelf_pictures(&mut self, folder: &std::path::Path) {
+        self.pictures = Some(folder.to_path_buf());
+    }
+
+    #[cfg(target_os = "tvos")]
+    fn shelf(&mut self, rows: &[super::Shelf]) {
+        super::apple_shelf::put(self.pictures.as_deref(), rows);
+    }
+
+    #[cfg(target_os = "ios")]
+    fn attach(&mut self, window: RawWindowHandle) {
+        if let RawWindowHandle::UiKit(handle) = window {
+            self.view = Some(handle.ui_view);
+        }
+        if !std::mem::replace(&mut self.interruptions, true) {
+            hear_interruptions();
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn small_when_left(&mut self, shape: Option<(u32, u32)>) {
+        match (shape, &self.pip) {
+            (Some(_), None) => {
+                self.pip = self.view.and_then(|view| super::pip::Pip::new(view.as_ptr()));
+            }
+            // One that shows now stays until it is closed.
+            (None, Some(_)) if !super::pip::Pip::active() => self.pip = None,
+            _ => {}
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn goes_small(&self) -> bool {
+        self.pip.is_some()
+    }
+
+    #[cfg(target_os = "ios")]
+    fn wants_pictures(&self) -> bool {
+        self.pip.is_some()
+    }
+
+    #[cfg(target_os = "ios")]
+    fn picture(&mut self, picture: &witty_paint::Video<'_>) {
+        if let Some(pip) = &mut self.pip {
+            pip.show(picture);
+        }
+    }
+
+    #[cfg(target_os = "tvos")]
+    fn match_display(&mut self, format: Option<Format>) -> bool {
+        super::display::match_to(format)
     }
 
     #[cfg(target_os = "ios")]
     fn now(&mut self, now: Option<&Now>) {
+        if let (Some(pip), Some(now)) = (&self.pip, now) {
+            pip.playing(now.playing);
+        }
         let Some(now) = now else {
             if self.said.take().is_some() {
                 self.controls = None;

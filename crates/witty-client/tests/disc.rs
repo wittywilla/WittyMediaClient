@@ -14,6 +14,19 @@ use witty_paint::Text;
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Role, Scene};
 use witty_shell::{App, Ask, Event, Key, NamedKey, Viewport, Waker};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 #[derive(Default)]
 struct Told {
     status: Status,
@@ -135,7 +148,7 @@ impl Person {
         let second = beside.clone();
         app.set_player_maker(move || Ok(Box::new(second.clone())));
         let (mut text, view) = (Text::default(), view(size));
-        let scene = app.scene(&view, None, &mut text);
+        let scene = read(&mut app, &view, None, &mut text);
         let mut sam =
             Self { app, mock, player, beside, woken, text, scene, view, folder, focus: None, said: Vec::new() };
         let address = sam.mock.url();
@@ -167,7 +180,7 @@ impl Person {
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        self.scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
         if self.focus.is_none_or(|id| self.scene.node(id).is_none_or(|node| node.focus.is_none())) {
             self.focus = self.scene.default_focus;
         }

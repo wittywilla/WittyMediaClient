@@ -8,6 +8,7 @@ use super::*;
 use crate::api::Kinds;
 use crate::screens::search as drawn;
 use crate::search::{Found, Search, Wanted};
+use witty_shell::speech::{self, Spoken};
 
 /// Every search in the trail, and what this account searched for lately.
 #[derive(Default)]
@@ -25,6 +26,11 @@ pub(super) struct State {
     drawn: Option<u64>,
     /// Counts the sign-ins, so that an answer for one never lands in the next.
     session: u64,
+    /// The server's legal notice for results, once it came.
+    notice: Option<String>,
+    /// Listening to somebody, and the number of this time, so that an earlier one is no longer heeded.
+    listening: bool,
+    heard: u64,
 }
 
 /// Something about searching came back.
@@ -41,11 +47,15 @@ pub(super) enum Arrived {
     Recent(u64, Result<Vec<String>, String>),
     /// Searches were forgotten, or not.
     Forgotten(u64, Result<(), String>),
+    /// The legal notice for results.
+    Notice(u64, Result<String, String>),
+    /// What the system heard somebody say, for this time of listening.
+    Spoke(u64, Spoken),
 }
 
 /// What a route searches for, when it opens Search: nothing for one that doesn't say.
 fn searched(route: &str) -> Option<String> {
-    let target = router::resolve(route).filter(|target| target.page == "search")?;
+    let target = router::resolve(&Default::default(), route).filter(|target| target.page == "search")?;
     Some(target.params.into_iter().find(|(name, _)| *name == "q").map(|(_, words)| words).unwrap_or_default())
 }
 
@@ -104,7 +114,63 @@ impl Client {
 
     /// Signed out: nothing of what was searched for stays.
     pub(super) fn end_searches(&mut self) {
-        self.search = State { session: self.search.session + 1, ..State::default() };
+        self.stop_listening();
+        let heard = self.search.heard + 1;
+        self.search = State { session: self.search.session + 1, heard, ..State::default() };
+    }
+
+    fn stop_listening(&mut self) {
+        if self.search.listening
+            && let Some(speech) = speech::system()
+        {
+            speech.stop();
+        }
+    }
+
+    /// The button: starts listening, or stops. The system asks for the microphone the first time.
+    fn listen(&mut self, ask: &mut Ask) {
+        if self.search.listening {
+            return self.stop_listening();
+        }
+        let Some(speech) = speech::system() else { return };
+        self.search.heard += 1;
+        let (tell, waker, heard) = (self.work.sender(), self.waker.clone(), self.search.heard);
+        let report = Arc::new(move |spoken| {
+            if tell.send(Done::Search(Box::new(Arrived::Spoke(heard, spoken)))).is_ok() {
+                waker.wake();
+            }
+        });
+        self.search.note = None;
+        match speech.start(report) {
+            Ok(()) => {
+                self.search.listening = true;
+                ask.announce("Listening");
+            }
+            Err(why) => self.search.note = Some(why),
+        }
+    }
+
+    fn spoke(&mut self, spoken: Spoken, ask: &mut Ask) {
+        match spoken {
+            Spoken::Words { words, done } => {
+                if let Some(search) = self.search_shown() {
+                    let now = Instant::now();
+                    if done {
+                        search.set(&words, now);
+                        ask.announce(words);
+                    } else {
+                        search.replace(&words, now);
+                    }
+                }
+                self.search_due();
+            }
+            Spoken::Stopped => self.search.listening = false,
+            Spoken::Failed(why) => {
+                self.search.listening = false;
+                ask.announce(why.clone());
+                self.search.note = Some(why);
+            }
+        }
     }
 
     /// A controller is in use, which can't type: the keyboard on the screen comes.
@@ -217,6 +283,7 @@ impl Client {
                     }
                 }
                 drawn::KEYBOARD => self.search_by_buttons(),
+                drawn::VOICE => self.listen(ask),
                 drawn::AGAIN => {
                     let wanted = self.search_shown().and_then(Search::again);
                     self.ask_search(wanted);
@@ -313,6 +380,12 @@ impl Client {
                 self.search.note = Some(format!("Your recent searches aren't here. {problem}"));
             }
             Arrived::Forgotten(_, Ok(())) => return,
+            Arrived::Notice(of, _) if of != session => return,
+            Arrived::Notice(_, Ok(notice)) => self.search.notice = Some(notice),
+            // An older server has none to show.
+            Arrived::Notice(_, Err(problem)) => log::info!("No notice for search results: {problem}"),
+            Arrived::Spoke(heard, _) if heard != self.search.heard => return,
+            Arrived::Spoke(_, spoken) => self.spoke(spoken, ask),
             Arrived::Forgotten(_, Err(problem)) => {
                 // What is on the screen is what the server has, so those that weren't forgotten come back.
                 self.search.recent_stale = true;
@@ -348,6 +421,9 @@ impl Client {
         if before.id != NodeId::of(drawn::TITLE) {
             return;
         }
+        if !matches!(self.screen, Screen::Search) {
+            self.stop_listening();
+        }
         let drawn = self.search.drawn;
         let search = self.search.open.iter_mut().find(|(place, _)| Some(*place) == drawn).map(|(_, search)| search);
         let offset = before.scrollers.first().map(|list| list.offset);
@@ -363,15 +439,26 @@ impl Client {
             let session = self.search.session;
             self.work.start(move || Done::Search(Box::new(Arrived::Recent(session, api.recent_searches()))));
         }
+        if self.search.notice.is_none()
+            && let Some(api) = self.api.clone()
+        {
+            let session = self.search.session;
+            self.work.start(move || Done::Search(Box::new(Arrived::Notice(session, api.legal_notice("searchResults")))));
+            // Asked once; an empty one is not shown.
+            self.search.notice = Some(String::new());
+        }
         let rtl = space(viewport, self.letters).right_to_left;
         let theme = self.theme.clone();
         let (recent, note) = (self.search.recent.clone(), self.search.note.clone());
+        let notice = self.search.notice.clone().filter(|notice| !notice.is_empty());
+        let voice = speech::system().map(|_| self.search.listening);
         self.search.drawn = self.trail.iter().rev().find(|entry| entry.is_search()).map(|entry| entry.id);
         let Some(search) = self.searching() else {
             unreachable!("Search is on the screen only while it is in the trail");
         };
         search.fresh = false;
-        let page = drawn::Page { search, recent: &recent, note: note.as_deref(), rtl };
+        let page =
+            drawn::Page { search, recent: &recent, note: note.as_deref(), rtl, voice, notice: notice.as_deref() };
         screens::own(&viewport.comfort, &theme, text, |theme, text| drawn::scene(viewport, theme, text, &page))
     }
 }

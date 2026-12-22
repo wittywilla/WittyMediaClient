@@ -248,6 +248,12 @@ impl Search {
         self.changed(now + WAIT);
     }
 
+    /// The field holds these words instead, searched for once they stay as they are: what is being said aloud.
+    pub fn replace(&mut self, words: &str, now: Instant) {
+        self.words.clear();
+        self.type_in(words, now);
+    }
+
     pub fn erase(&mut self, now: Instant) {
         self.words.pop();
         self.changed(now + WAIT);
