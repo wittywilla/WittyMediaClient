@@ -90,12 +90,17 @@ macro_rules! canvas {
                 let glyphs =
                     run.positioned_glyphs().map(|glyph| Glyph { id: glyph.id, x: x + glyph.x, y: y + glyph.y });
                 let coords: Vec<i16> = font.normalized_coords().iter().map(|coord| coord.to_bits()).collect();
-                self.context
+                let mut letters = self
+                    .context
                     .glyph_run(self.resources, font.font())
                     .font_size(font.font_size())
                     .normalized_coords(&coords)
-                    .hint(false)
-                    .fill_glyphs(glyphs);
+                    .hint(false);
+                // The typeface has no leaning letters of its own, so they are leaned here.
+                if let Some(angle) = font.synthesis().skew() {
+                    letters = letters.glyph_transform(Affine::skew(f64::from(angle).to_radians().tan(), 0.0));
+                }
+                letters.fill_glyphs(glyphs);
             }
         }
     };

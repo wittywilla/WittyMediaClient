@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod account;
 mod connect;
+mod disc;
 pub use connect::{Challenge, DEVICE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
@@ -97,6 +98,8 @@ struct State {
     menu_downloads: AtomicBool,
     /// The play queue of each sign-in.
     queues: Mutex<queue::Queues>,
+    /// What the made-up disc says, and what was asked of it.
+    disc: disc::Kept,
 }
 
 impl State {
@@ -928,6 +931,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
+        _ if disc::handles(path) => disc::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
         _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {

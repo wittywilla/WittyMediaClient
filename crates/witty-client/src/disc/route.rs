@@ -124,9 +124,13 @@ mod tests {
         let Found::Disc(route) = parse("/play/disc/wittydvd/films%2Fdisc%20one?mode=menu") else { panic!() };
         assert_eq!((route.module.as_str(), route.item.as_str()), ("wittydvd", "films/disc one"));
         assert_eq!(route.query.start, menu("root", None));
-        for bad in
-            ["/play/disc/../settings/7", "/play/disc/WittyDVD/7", "/play/disc/-x/7", "/play/disc/wittydvd/", "/play/disc/x"]
-        {
+        for bad in [
+            "/play/disc/../settings/7",
+            "/play/disc/WittyDVD/7",
+            "/play/disc/-x/7",
+            "/play/disc/wittydvd/",
+            "/play/disc/x",
+        ] {
             assert_eq!(parse(bad), Found::Wrong, "{bad}");
         }
         assert_eq!(parse("/item/7"), Found::Other);

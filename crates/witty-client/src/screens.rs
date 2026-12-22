@@ -12,6 +12,7 @@ use witty_shell::{Comfort, Viewport};
 use crate::customise::{Customise, Density, Line, Size};
 
 mod video;
+pub(crate) use video::marks;
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod reaching;
 
@@ -735,11 +736,11 @@ pub fn speed_words(speed: f64) -> String {
     if (speed - 1.0).abs() < 0.01 { "Normal".into() } else { format!("{speed}×") }
 }
 
-fn black(opacity: u8) -> Rgba {
+pub(crate) const fn black(opacity: u8) -> Rgba {
     Rgba([0, 0, 0, opacity])
 }
 
-const WHITE: Rgba = Rgba([255; 4]);
+pub(crate) const WHITE: Rgba = Rgba([255; 4]);
 
 /// The first time: the visualizer's effects are limited so they can't flash fast, but someone who is sensitive to
 /// flashing should be asked before anything moves.
@@ -796,20 +797,20 @@ fn flash_notice(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32
 }
 
 /// A pill with words in it, which is how every button over the picture looks.
-struct Pill<'a> {
+pub(crate) struct Pill<'a> {
     /// Drawn dimmed, and does nothing.
-    off: bool,
-    key: &'a str,
-    words: &'a str,
-    spoken: &'a str,
-    rect: Rect,
-    action: Action,
-    fill: Rgba,
-    color: Rgba,
-    focus: Option<Focus>,
+    pub off: bool,
+    pub key: &'a str,
+    pub words: &'a str,
+    pub spoken: &'a str,
+    pub rect: Rect,
+    pub action: Action,
+    pub fill: Rgba,
+    pub color: Rgba,
+    pub focus: Option<Focus>,
 }
 
-fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
+pub(crate) fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
     let Pill { off, key, words, spoken, rect, action, fill, color, focus } = pill;
     let (fill, color) = if off { (fill.with_opacity(0.5), color.with_opacity(0.5)) } else { (fill, color) };
     let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
@@ -1207,7 +1208,7 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
 }
 
 /// The bar, a knob on it, and a hundred parts to press, because a press says only what it hit.
-fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: (String, Range), size: f32) {
+pub(crate) fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: (String, Range), size: f32) {
     let (said, range) = said;
     let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
     scene.push("track", track, None, line(WHITE.with_opacity(0.35)));
@@ -1235,6 +1236,38 @@ fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32, said: (Str
 
 /// Up next, audio, subtitles and speed, in a panel down the right, with the film still going behind it.
 fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sheet: &Sheet<'_>) {
+    list_sheet(scene, viewport, theme, size, sheet, None);
+}
+
+/// A panel of one list, with a heading and a button that puts it away. Its lines are the choices of [`choose_name`].
+pub(crate) fn list_panel(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    heading: &str,
+    rows: &[Row],
+    scrolled: Option<f32>,
+    close: &'static str,
+) {
+    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled };
+    list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
+}
+
+/// The name of the line in this place of a list.
+pub(crate) fn choose_name(at: usize) -> Option<&'static str> {
+    choose_names().get(at).copied()
+}
+
+/// `named`: the heading and the button that closes it, for a list with no tabs.
+fn list_sheet(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    size: f32,
+    sheet: &Sheet<'_>,
+    named: Option<(&str, &'static str)>,
+) {
+    let name = named.map_or("Playback settings", |(name, _)| name);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let margin = size;
@@ -1248,16 +1281,35 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push("sheet", panel, None, paint);
     node.action = Some(Action::App(SHEET));
-    node.access = Some(Access::new(Role::Group, "Playback settings"));
+    node.access = Some(Access::new(Role::Group, name));
 
     let pad = size;
     let inner = Rect::new(panel.x + pad, panel.y + pad, panel.w - pad * 2.0, panel.h - pad * 2.0);
     // Tabs share the width, in a row that left and right move along.
     let tab_h = size * 2.8;
+    if let Some((heading, close)) = named {
+        let wide = size * 6.0;
+        let style = TextStyle::new(size * 1.15, theme.text).bold();
+        let rect = Rect::new(inner.x, inner.y + (tab_h - size * 1.5) / 2.0, inner.w - wide - size, size * 1.5);
+        scene.push("sheet/heading", rect, None, Paint::Text { text: heading.into(), style }).access =
+            Some(Access::new(Role::Heading, heading));
+        let button = Pill {
+            off: false,
+            key: close,
+            words: "Close",
+            spoken: "Close",
+            rect: Rect::new(inner.right() - wide, inner.y, wide, tab_h),
+            action: Action::App(close),
+            fill: theme.background,
+            color: theme.text,
+            focus: Some(Focus { order: 1, group: Some("sheet/tabs".into()) }),
+        };
+        pill(scene, size, button);
+    }
     let count = sheet.tabs.len().max(1);
     let each = (inner.w - size * 0.5 * (count - 1) as f32) / count as f32;
     let strip = scene.push("sheet/tabs", Rect::new(inner.x, inner.y, inner.w, tab_h), None, Paint::None);
-    strip.access = Some(Access::new(Role::TabList, "Playback settings"));
+    strip.access = named.is_none().then(|| Access::new(Role::TabList, name));
     let strip = strip.id;
     let tab_text = if count > 3 { size * 0.75 } else { size * 0.95 };
     for (at, tab) in sheet.tabs.iter().enumerate() {
@@ -1321,7 +1373,7 @@ fn settings(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, sh
             Some(Access::new(Role::Text, words));
     }
     let names = choose_names();
-    let group = choices(scene, "sheet/choices", list, None, sheet.tab.label());
+    let group = choices(scene, "sheet/choices", list, None, named.map_or(sheet.tab.label(), |(name, _)| name));
     let mut order = 10_u32;
     for (at, row) in rows.iter().enumerate() {
         let rect = Rect::new(0.0, tops[at], list.w, heights[at]);

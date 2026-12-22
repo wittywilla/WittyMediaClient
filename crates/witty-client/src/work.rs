@@ -13,14 +13,20 @@ const THREADS: usize = 3;
 pub struct Work<T> {
     jobs: Sender<Job<T>>,
     done: Receiver<T>,
+    results: Sender<T>,
 }
 
 impl<T: Send + 'static> Work<T> {
     pub fn new(waker: &Waker) -> Self {
+        Self::with(waker, THREADS)
+    }
+
+    /// With this many threads: one does the jobs in order.
+    pub fn with(waker: &Waker, threads: usize) -> Self {
         let (jobs, queue) = channel::<Job<T>>();
         let (results, done) = channel();
         let queue = Arc::new(Mutex::new(queue));
-        for _ in 0..THREADS {
+        for _ in 0..threads {
             let (queue, results, waker) = (queue.clone(), results.clone(), waker.clone());
             std::thread::spawn(move || {
                 loop {
@@ -33,7 +39,12 @@ impl<T: Send + 'static> Work<T> {
                 }
             });
         }
-        Self { jobs, done }
+        Self { jobs, done, results }
+    }
+
+    /// For a thread of its own that has more than one thing to say. It wakes the window itself.
+    pub fn sender(&self) -> Sender<T> {
+        self.results.clone()
     }
 
     pub fn start(&self, job: impl FnOnce() -> T + Send + 'static) {

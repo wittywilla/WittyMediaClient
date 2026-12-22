@@ -266,7 +266,8 @@ mod tests {
     #[test]
     fn a_key_with_nothing_to_do_is_dimmed_and_the_rest_work() {
         let film = Now { has_menus: true, playing: true, audio: 2, subtitles: 1, angles: 1, ..Now::default() };
-        for key in [Key::Audio, Key::Subtitle, Key::Play, Key::Stop, Key::TopMenu, Key::Menu, Key::Eject, Key::Digit(3)] {
+        for key in [Key::Audio, Key::Subtitle, Key::Play, Key::Stop, Key::TopMenu, Key::Menu, Key::Eject, Key::Digit(3)]
+        {
             assert!(works(key, &film), "{key:?}");
         }
         for key in [Key::Angle, Key::Up, Key::Enter, Key::Red] {

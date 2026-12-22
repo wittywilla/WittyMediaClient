@@ -67,7 +67,8 @@ pub fn frame_point(x: f32, y: f32, picture: Rect) -> Option<(i64, i64)> {
     if picture.w <= 0.0 || picture.h <= 0.0 || !picture.contains(x, y) {
         return None;
     }
-    let place = |at: f32, from: f32, long: f32, all: f32| ((at - from) / long * all).floor().clamp(0.0, all - 1.0) as i64;
+    let place =
+        |at: f32, from: f32, long: f32, all: f32| ((at - from) / long * all).floor().clamp(0.0, all - 1.0) as i64;
     Some((place(x, picture.x, picture.w, FRAME.0), place(y, picture.y, picture.h, FRAME.1)))
 }
 
@@ -343,7 +344,8 @@ mod tests {
 
     #[test]
     fn sounds_are_named_by_language_purpose_codec_and_channels() {
-        let track = Track { language: "en".into(), codec: "ac3".into(), channels: 6, purpose: "Commentary".into(), n: 0 };
+        let track =
+            Track { language: "en".into(), codec: "ac3".into(), channels: 6, purpose: "Commentary".into(), n: 0 };
         assert_eq!(track_words(&track), "English · Commentary");
         assert_eq!(sound_words(&track), "AC3 · 5.1");
         assert_eq!(track_words(&Track { n: 2, ..Track::default() }), "Track 3");
