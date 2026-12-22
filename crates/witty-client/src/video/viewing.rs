@@ -31,6 +31,8 @@ pub struct Picture {
     pub look: SubtitleLook,
     pub quality: Quality,
     pub three_d: ThreeD,
+    /// How much later the subtitles show than the track says, in milliseconds. Less than nothing is earlier.
+    pub delay: i32,
 }
 
 impl Default for Picture {
@@ -42,6 +44,7 @@ impl Default for Picture {
             look: SubtitleLook::default(),
             quality: Quality::Auto,
             three_d: ThreeD::Stored,
+            delay: 0,
         }
     }
 }
@@ -56,6 +59,7 @@ pub struct Own {
     pub look: Option<SubtitleLook>,
     pub quality: Option<Quality>,
     pub three_d: Option<ThreeD>,
+    pub delay: Option<i32>,
 }
 
 impl Own {
@@ -71,6 +75,7 @@ impl Own {
             look: self.look.unwrap_or(base.look),
             quality: self.quality.unwrap_or(base.quality),
             three_d: self.three_d.unwrap_or(base.three_d),
+            delay: self.delay.unwrap_or(base.delay),
         }
     }
 }
@@ -94,7 +99,57 @@ pub enum Change {
     Color(SubtitleColor),
     Quality(Quality),
     ThreeD(ThreeD),
+    Delay(i32),
 }
+
+/// How the server is asked to send titles to this device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Streaming {
+    /// As the server thinks best.
+    #[default]
+    Server,
+    Standard,
+    /// Smooth playing on a poor connection before anything else.
+    Robust,
+}
+
+impl Streaming {
+    pub const ALL: [Self; 3] = [Self::Server, Self::Standard, Self::Robust];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Server => "The server's choice",
+            Self::Standard => "Standard",
+            Self::Robust => "Robust: smooth on a poor connection",
+        }
+    }
+}
+
+/// The on-screen remote: how big it is, how much of the picture shows through it, and where it was put.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pad {
+    /// Percent of its usual size.
+    pub size: u16,
+    /// 0 is solid, 2 the most see-through.
+    pub clear: u8,
+    /// Its middle, as parts of the window. `None` is its own place at the right.
+    pub at: Option<(f32, f32)>,
+}
+
+impl Default for Pad {
+    fn default() -> Self {
+        Self { size: 100, clear: 0, at: None }
+    }
+}
+
+/// The sizes of the remote.
+pub const PAD_SIZES: [u16; 5] = [60, 80, 100, 130, 160];
+/// How long the controls stay, in seconds. 0: until they are put away.
+pub const HIDES: [u16; 6] = [2, 4, 6, 10, 20, 0];
+/// The most subtitles are moved by, in milliseconds.
+pub const MOST_DELAY: i32 = 60_000;
 
 /// Everything kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -109,6 +164,21 @@ pub struct Kept {
     pub auto_drop: bool,
     /// Back from a film keeps it playing in the corner, where it stops by default.
     pub corner_on_back: bool,
+    /// How long the controls stay once nobody uses them, in seconds. 0: until they are put away.
+    pub hide_after: u16,
+    /// The seek bar shows, and the scenes' marks on it.
+    pub seek_bar: bool,
+    pub marks: bool,
+    /// How titles are sent to this device, and whether it times its connection before it asks.
+    pub streaming: Streaming,
+    pub measure: bool,
+    /// A film's sound goes on when the app is out of sight.
+    pub background: bool,
+    /// A film goes on in a small window of the system's when the app is left.
+    pub small_on_leave: bool,
+    /// A phone is turned on its side for a film.
+    pub turn: bool,
+    pub pad: Pad,
     /// What it likes of discs, which have choices of their own.
     pub discs: Discs,
 }
@@ -122,6 +192,15 @@ impl Default for Kept {
             filters: Filters::default(),
             auto_drop: true,
             corner_on_back: false,
+            hide_after: 4,
+            seek_bar: true,
+            marks: true,
+            streaming: Streaming::Server,
+            measure: false,
+            background: false,
+            small_on_leave: true,
+            turn: true,
+            pad: Pad::default(),
             discs: Discs::default(),
         }
     }
@@ -135,6 +214,11 @@ impl Kept {
     }
 
     /// Whether the title has choices of its own.
+    /// How long the controls stay. A year is as good as for ever.
+    pub const fn stay(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(if self.hide_after == 0 { 365 * 86_400 } else { self.hide_after as u64 })
+    }
+
     pub fn has_own(&self, item: &str) -> bool {
         self.titles.iter().any(|(title, own)| title == item && !own.is_empty())
     }
@@ -157,6 +241,7 @@ impl Kept {
                     }
                     Change::Quality(_) => own.quality = Some(mine.quality).filter(|quality| *quality != device.quality),
                     Change::ThreeD(_) => own.three_d = Some(mine.three_d).filter(|mode| *mode != device.three_d),
+                    Change::Delay(_) => own.delay = Some(mine.delay).filter(|delay| *delay != device.delay),
                 }
                 if !own.is_empty() {
                     self.titles.push((item.to_owned(), own));
@@ -177,6 +262,7 @@ impl Kept {
             Change::Color(color) => picture.look.color = color,
             Change::Quality(quality) => picture.quality = quality,
             Change::ThreeD(mode) => picture.three_d = mode,
+            Change::Delay(delay) => picture.delay = delay.clamp(-MOST_DELAY, MOST_DELAY),
         }
     }
 
@@ -192,6 +278,12 @@ impl Kept {
             own.zoom = own.zoom.map(held);
         }
         self.filters.from = self.filters.from.clamp(1, 3);
+        if !HIDES.contains(&self.hide_after) {
+            self.hide_after = 4;
+        }
+        self.pad.size = PAD_SIZES.iter().copied().min_by_key(|size| size.abs_diff(self.pad.size)).unwrap_or(100);
+        self.pad.clear = self.pad.clear.min(2);
+        self.pad.at = self.pad.at.filter(|(x, y)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y));
         self.titles.truncate(TITLES);
         self.discs.sane();
         self

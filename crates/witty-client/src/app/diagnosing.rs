@@ -157,6 +157,9 @@ impl Client {
 
     /// Does what a button of the diagnostics asked.
     pub(super) fn diagnose(&mut self, what: Do, ask: &mut Ask) {
+        if what == Do::ThisApp {
+            return self.go(super::system::ROUTE);
+        }
         if !matches!(self.screen, Screen::Diagnostics(_)) {
             if let Do::Show(page) = what {
                 self.open_diagnostics(page);
@@ -171,6 +174,7 @@ impl Client {
                 self.diag_load();
                 None
             }
+            Do::ThisApp => None,
             Do::Refresh => {
                 self.diag_load();
                 Some(("Read again.".to_owned(), false))

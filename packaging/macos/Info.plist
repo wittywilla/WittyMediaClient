@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>com.wittywilla.wittymediaclient</string>
+	<key>CFBundleName</key><string>WittyMediaClient</string>
+	<key>CFBundleExecutable</key><string>witty-client</string>
+	<key>CFBundleIconFile</key><string>icon</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>LSMinimumSystemVersion</key><string>12.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>Copyright 2026 WittyWilla and contributors</string>
+	<key>NSLocalNetworkUsageDescription</key><string>To find and reach your WittyMediaServer at home.</string>
+	<key>NSCameraUsageDescription</key><string>To scan the code that signs you in.</string>
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>com.wittywilla.wittymediaclient</string>
+		<key>CFBundleURLSchemes</key><array><string>wittymedia</string><string>wms</string></array>
+	</dict></array>
+	<key>CFBundleDocumentTypes</key>
+	<array><dict>
+		<key>CFBundleTypeName</key><string>Film or music</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<!-- Offered, and never taken from the app that opens them now. -->
+		<key>LSHandlerRank</key><string>Alternate</string>
+		<key>LSItemContentTypes</key>
+		<array><string>public.movie</string><string>public.audio</string><string>org.matroska.mkv</string></array>
+	</dict></array>
+</dict>
+</plist>
