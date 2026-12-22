@@ -83,7 +83,7 @@ impl Set {
 }
 
 /// What the server's refusal means, in words. `None`: its own.
-pub fn refusal(status: u16, code: &str) -> Option<&'static str> {
+pub fn refusal(status: i32, code: &str) -> Option<&'static str> {
     match status {
         // The password asked for again is asked for by the settings, not said here.
         403 if code == "confirm_needed" => None,
