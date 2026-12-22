@@ -4034,6 +4034,8 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::FilesOver(_) => {}
+            Event::FilesDropped(paths) => self.open_files(paths, ask),
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
