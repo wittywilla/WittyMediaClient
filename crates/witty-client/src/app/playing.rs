@@ -13,6 +13,8 @@ use witty_client_api::types::{PlaybackWork, ScreenTime};
 
 /// How often the server is asked how it keeps up.
 const ASK_WORK: Duration = Duration::from_secs(20);
+/// How often the mark of a skip is drawn while it is up.
+const MARK_FRAME: Duration = Duration::from_millis(16);
 /// Two taps closer than this are one.
 const DOUBLE: Duration = Duration::from_millis(320);
 /// Steps by a key closer than this are a key held, or pressed again and again.
@@ -57,6 +59,10 @@ pub(super) struct Watch {
     pub track: Rect,
     /// Where the last tap on the picture was.
     tapped: Option<(Instant, f32)>,
+    /// A mouse has moved over the window and no finger has been felt since, so a press is a click.
+    mouse: bool,
+    /// When to draw the mark of a skip again.
+    mark_due: Option<Instant>,
     /// The last step by a key: when, which way, and how many came in a row.
     stepped: Option<(Instant, bool, u32)>,
     /// The languages of this device.
@@ -75,6 +81,8 @@ impl Watch {
             counted: None,
             track: Rect::default(),
             tapped: None,
+            mouse: false,
+            mark_due: None,
             stepped: None,
             language: sys_locale::get_locale(),
             window: (0.0, 0.0),
@@ -405,6 +413,12 @@ impl Client {
     /// Everything here that goes by the clock, looked at whenever the window wakes.
     pub(super) fn playing_wake(&mut self, ask: &mut Ask) {
         let now = Instant::now();
+        // The mark of a skip moves; one more drawing after it has gone takes it away.
+        if self.playing.mark_due.is_some_and(|due| due <= now) {
+            let up = self.film.as_ref().is_some_and(|film| film.taps.mark(now).is_some());
+            self.playing.mark_due = up.then(|| now + MARK_FRAME);
+            ask.refresh();
+        }
         let Some(film) = &mut self.film else {
             self.playing.mending = Mending::default();
             (self.playing.counted, self.playing.work_due) = (None, None);
@@ -519,6 +533,7 @@ impl Client {
         let counting = film.filter(|film| film.status.state == State::Playing);
         [
             self.playing.sleep.at(),
+            self.playing.mark_due,
             film.and(self.playing.mending.due),
             film.and_then(|film| film.view.waiting).map(|since| since + STALLED_FOR),
             // The last seconds of a day's screen time are counted closely.
@@ -730,11 +745,21 @@ impl Client {
         self.step(if on { by } else { -by });
     }
 
-    /// A tap on the picture. The second of two at a side steps that way, and in the middle takes the whole screen.
-    pub(super) fn picture_tapped(&mut self, id: NodeId, x: f32, ask: &mut Ask) -> bool {
+    /// A tap on the picture. A finger's second of two at a side skips ([`screens::skip_mark`]); a mouse's steps that
+    /// way, and in the middle takes the whole screen.
+    pub(super) fn picture_tapped(&mut self, id: NodeId, (x, y): (f32, f32), ask: &mut Ask) -> bool {
         let film = self.film.as_ref().is_some_and(|film| film.sheet.is_none() && !film.audio_only);
-        if id != NodeId::of("picture") || !matches!(self.screen, Screen::Player) || !film {
+        if !matches!(self.screen, Screen::Player) || !film {
             return false;
+        }
+        // Controls a finger has just brought up let its second tap through to the picture.
+        let through = !self.playing.mouse
+            && self.film.as_ref().is_some_and(|film| film.taps.lets_through(Instant::now()));
+        if id != NodeId::of("picture") && !through {
+            return false;
+        }
+        if !self.playing.mouse {
+            return self.finger_tapped((x, y), ask);
         }
         let now = Instant::now();
         let second = self
@@ -756,8 +781,43 @@ impl Client {
         true
     }
 
+    /// A finger's or a pen's tap, at a point of the window.
+    fn finger_tapped(&mut self, (x, y): (f32, f32), ask: &mut Ask) -> bool {
+        use screens::skip_mark::Step;
+        let Some(viewport) = self.viewport else { return false };
+        let at = (x / viewport.size.0.max(1.0), y / viewport.size.1.max(1.0));
+        let rtl = space(&viewport, 0).right_to_left;
+        let Some(film) = &mut self.film else { return false };
+        let now = Instant::now();
+        let paused = film.status.state == State::Paused;
+        match film.taps.tap(now, at, rtl, paused, film.controls_until.is_none()) {
+            Step::Nothing => {}
+            Step::ToggleControls => self.acted(Action::App("controls"), ask),
+            Step::Skip { seconds, hide_controls, .. } => {
+                // A step brings the controls up, so they are put back.
+                let was = film.controls_until;
+                self.step(f64::from(seconds));
+                if let Some(film) = &mut self.film {
+                    film.controls_until = if hide_controls { None } else { was };
+                }
+                self.playing.mark_due = Some(now + MARK_FRAME);
+            }
+        }
+        ask.refresh();
+        true
+    }
+
+    /// A mouse never says how hard it presses.
+    pub(super) fn force_felt(&mut self, force: Option<f32>) {
+        if force.is_some() {
+            self.playing.mouse = false;
+        }
+    }
+
     /// The mouse moved: the controls come, and stay while it does.
     pub(super) fn mouse_moved(&mut self, ask: &mut Ask) {
+        // A finger never stirs the pointer.
+        self.playing.mouse = true;
         if !matches!(self.screen, Screen::Player) {
             return;
         }
