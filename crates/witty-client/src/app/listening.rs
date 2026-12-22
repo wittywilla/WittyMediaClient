@@ -16,6 +16,7 @@ use crate::api::music::{Claimed, Known};
 use crate::music::karaoke::{self, Levels};
 use crate::music::lyrics::{self, FURTHEST, Lyrics, Match, NUDGE, Tapping};
 use crate::music::sleep::{self, Sleep};
+use crate::system::conditions::{self, Conditions as _};
 use crate::music::sound::{self as tone, Level};
 use crate::music::voice;
 use crate::screens::music::{self as drawn, Behind, Chip, Following, Item, Kind as Look, Listening, Middle, Pressed};
@@ -28,6 +29,12 @@ const KEPT: &str = "listening";
 const AHEAD: f64 = 25.0;
 /// A song counts as listened to after this long.
 const COUNTS: f64 = 5.0;
+/// Where this device keeps how loud the songs it measured are.
+const LOUDNESS: &str = "loudness";
+/// The fastest it plays, when the server says nothing lower.
+const FASTEST: f64 = 3.0;
+/// How often the battery, the connection and the memory are asked after while a moving picture plays.
+const CONDITIONS: Duration = Duration::from_secs(30);
 /// The largest moving picture that is fetched.
 const CLIP: u64 = 64 << 20;
 /// How long something said stays over the buttons.
@@ -255,6 +262,11 @@ pub(super) struct State {
     look: Option<Instant>,
     /// Where a title that is about to start goes first.
     place: Option<(String, f64)>,
+    /// What the device said of itself, and when it was asked.
+    conditions: conditions::State,
+    asked_conditions: Option<Instant>,
+    /// Which title each of the sound's last turns was, for what is measured of them.
+    turns: Vec<(u64, String)>,
 }
 
 /// Something about listening came back.
@@ -273,6 +285,7 @@ pub(super) enum Arrived {
     /// Titles to make the queue of, and whether in another order.
     Songs(Result<Vec<String>, String>, bool, Then),
     Said(Result<String, String>),
+    Conditions(conditions::State),
 }
 
 impl State {
@@ -307,6 +320,9 @@ impl State {
             said: None,
             look: None,
             place: None,
+            conditions: conditions::State::default(),
+            asked_conditions: None,
+            turns: Vec::new(),
         }
     }
 
@@ -382,6 +398,7 @@ impl Client {
 
     /// Nothing plays any more, or something else does.
     pub(super) fn hear_ended(&mut self) {
+        self.hear_measured();
         self.hear_left();
         self.hear_forget_ahead();
         self.hear_engine(false);
@@ -460,10 +477,50 @@ impl Client {
         }
     }
 
+    fn hear_fastest(&self) -> f64 {
+        self.listening.about.known.as_ref().and_then(|known| known.max_speed).map_or(FASTEST, |most| most.min(FASTEST))
+    }
+
+    /// Asks the device how its battery, connection and memory are.
+    fn hear_conditions(&mut self) {
+        self.listening.asked_conditions = Some(Instant::now());
+        self.work.start(|| Done::Listening(Box::new(Arrived::Conditions(conditions::here().read()))));
+    }
+
+    /// Keeps what was measured of the titles that were heard.
+    fn hear_measured(&mut self) {
+        let Some(sound) = &self.listening.sound else { return };
+        for (turn, loudness) in sound.measured() {
+            let found = self.listening.turns.iter().find(|(one, _)| *one == turn);
+            if let (Some((_, item)), Some(db), Some(peak)) = (found, loudness.track_db, loudness.track_peak) {
+                self.here.set(self.folder.as_deref(), LOUDNESS, item, serde_json::json!([db, peak]));
+            }
+        }
+    }
+
+    /// Tells the sound how loud this title was found to be before.
+    fn hear_level(&self, item: &str, turn: u64) {
+        let kept = self.here.get(LOUDNESS, item).and_then(|kept| serde_json::from_value::<[f32; 2]>(kept.clone()).ok());
+        if let (Some([db, peak]), Some(sound)) = (kept, &self.listening.sound) {
+            let loudness =
+                witty_sound::Loudness { track_db: Some(db), track_peak: Some(peak), ..Default::default() };
+            sound.level_by(turn, loudness);
+        }
+    }
+
     /// Another title is heard from now on.
     fn hear_new(&mut self, item: String) {
         let again = self.listening.about.item == item && self.listening.about.again;
         self.hear_clip_off();
+        self.hear_measured();
+        if let Some(turn) = self.listening.sound.as_ref().map(Sound::turn) {
+            self.listening.turns.retain(|(one, _)| *one != turn);
+            self.listening.turns.push((turn, item.clone()));
+            let over = self.listening.turns.len().saturating_sub(8);
+            self.listening.turns.drain(..over);
+            self.hear_level(&item, turn);
+        }
+        self.hear_conditions();
         let duration = self.film.as_ref().and_then(|film| film.duration);
         let state = &mut self.listening;
         state.heard = Some(Heard { item: item.clone(), seconds: 0.0, last: None, position: 0.0, duration });
@@ -507,7 +564,7 @@ impl Client {
         if !self.listening.on {
             return false;
         }
-        let speed = speed.clamp(0.5, 3.0);
+        let speed = speed.clamp(0.5, self.hear_fastest());
         let spoken = self.listening.spoken();
         let sound = &mut self.listening.kept.sound;
         *(if spoken { &mut sound.book_speed } else { &mut sound.music_speed }) = speed;
@@ -636,9 +693,10 @@ impl Client {
         if self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion) {
             Some("Off, because this device asks for less motion")
         } else if !self.api.as_ref().is_some_and(|api| address::at_home(api.server())) {
+            // Away, the connection is taken to be counted whatever the device says or doesn't.
             Some("Only on the server's own network, because it is a video")
         } else {
-            None
+            self.listening.conditions.holds_back()
         }
     }
 
@@ -929,6 +987,10 @@ impl Client {
                     Err(why) => self.troubled(Some(why)),
                 }
             }
+            Arrived::Conditions(said) => {
+                self.listening.conditions = said;
+                self.hear_clip_fetch();
+            }
             Arrived::Lists(result) => self.listening.lists = answered(result),
             Arrived::Liked(item, liked, result) => {
                 let bad = result.is_err();
@@ -979,18 +1041,37 @@ impl Client {
             self.listening.sound.as_ref()?.prepare(Some((playback.url.expose().into(), fade)))
         });
         match turn {
-            Some(turn) => self.listening.ahead = Some(Ahead { from, to, item, named, playback, turn }),
+            Some(turn) => {
+                self.hear_level(&item, turn);
+                self.listening.ahead = Some(Ahead { from, to, item, named, playback, turn });
+            }
             None => self.hear_end_playing(playback.id.clone()),
         }
     }
 
     fn hear_known(&mut self, known: Known, ask: &mut Ask) {
         let (spoken, place) = (known.spoken, known.place);
+        let finished = known.finished.clone();
         self.listening.about.known = Some(known);
+        // A kept speed may be over what this server allows.
+        let fastest = self.hear_fastest();
+        if self.film.as_ref().is_some_and(|film| film.speed > fastest) {
+            self.hear_pace(fastest);
+        }
+        // Playing a book from its first chapter goes to the first one that isn't finished.
+        if let Some(queue) = self.queue.as_ref().filter(|_| spoken && !finished.is_empty())
+            && queue::current_index(queue) == Some(0)
+            && let Some(at) = queue.items.iter().position(|entry| !finished.contains(&entry.item_id))
+            && at > 0
+        {
+            self.entry_pressed(EntryButton::Play, at, ask);
+            self.hear_say("From the first chapter you haven't finished.", false, ask);
+            return;
+        }
         if !spoken {
             return;
         }
-        let speed = self.listening.kept.sound.speed(true);
+        let speed = self.listening.kept.sound.speed(true).min(fastest);
         self.hear_pace(speed);
         if self.listening.face != Face::Cover {
             self.listening.face = Face::Cover;
@@ -1044,6 +1125,11 @@ impl Client {
         }
         if self.hear_clip_run() {
             ask.redraw();
+        }
+        self.hear_measured();
+        if self.listening.about.clip_plays && self.listening.asked_conditions.is_none_or(|at| at.elapsed() >= CONDITIONS)
+        {
+            self.hear_conditions();
         }
         let turn = self.listening.sound.as_ref().map_or(0, Sound::turn);
         if self.listening.ahead.as_ref().is_some_and(|ahead| ahead.turn == turn) {
@@ -1179,6 +1265,7 @@ impl Client {
             self.listening.panels.push(panel);
         }
         match panel {
+            Panel::Backdrop => self.hear_conditions(),
             Panel::Playlists => {
                 if let Some(api) = self.api.clone() {
                     self.listening.lists = Reply::Asked;
@@ -1778,7 +1865,7 @@ impl Client {
                 let now = self.film.as_ref().map_or(1.0, |film| film.speed);
                 let words = screens::speed_words(now);
                 with(out, Look::Level(part(now as f32, 0.5, 3.0)), "Speed", words, Do::Knob(Knob::Speed));
-                for speed in tone::SPEEDS {
+                for speed in tone::SPEEDS.into_iter().filter(|speed| *speed <= self.hear_fastest()) {
                     let on = (now - speed).abs() < 0.01;
                     add(out, Look::Choice(on), screens::speed_words(speed), Do::Speed(speed));
                 }
@@ -1941,6 +2028,9 @@ impl Client {
             }
             Panel::About => {
                 let about = known.and_then(|known| known.about.clone());
+                if let Some(photo) = known.and_then(|known| known.photo.clone()) {
+                    add(out, Look::Picture, photo, Do::Nothing);
+                }
                 add(out, Look::Words, about.unwrap_or_else(|| "The server has nothing about them.".into()), Do::Nothing);
                 "About the artist"
             }
@@ -2076,7 +2166,7 @@ impl Client {
                 let words = if spoken { "Go to author" } else { "Go to artist" };
                 with(out, Look::Button, words, name.clone(), to(id));
             }
-            if known.about.is_some() {
+            if known.about.is_some() || known.photo.is_some() {
                 add(out, Look::Button, "About the artist", Do::Open(Panel::About));
             }
             if let Some((video, sync)) = &known.video {
@@ -2101,7 +2191,9 @@ impl Client {
             }
             let item = &self.listening.about.item;
             add(out, Look::Button, "Download", Do::Go(format!("native:download/{item}")));
-            add(out, Look::Button, "Play on another device", Do::PlayOn);
+            if self.remote.offered() {
+                add(out, Look::Button, "Play on another device", Do::PlayOn);
+            }
         }
         add(out, Look::Button, "Full screen", Do::Fullscreen);
     }

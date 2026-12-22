@@ -52,7 +52,7 @@ impl Client {
         }
         if self.shows.server {
             for note in fresh {
-                system::show(&note.title, &note.body, Some(note.route.as_deref().unwrap_or("/notifications")));
+                system::show(&note.title, note.body.as_deref().unwrap_or_default(), Some(note.page().unwrap_or("/notifications")));
             }
         }
     }
@@ -62,7 +62,21 @@ impl Client {
         let now = match *what {
             Do::Server(server) => Shows { server, ..self.shows },
             Do::Downloads(downloads) => Shows { downloads, ..self.shows },
-            Do::Kind(..) => return,
+            Do::Open(id, ref page) => {
+                if let Some(api) = self.api.clone() {
+                    self.work.start(move || {
+                        api.note_read(id);
+                        Done::Saved
+                    });
+                }
+                self.notes.unread = (self.notes.unread - 1).max(0);
+                if let Some(page) = page.clone() {
+                    self.visit(&page);
+                }
+                return;
+            }
+            // The page itself does these.
+            _ => return,
         };
         if now != Shows::default() && self.shows == Shows::default() {
             system::ask();

@@ -80,6 +80,7 @@ pub fn placement(picture: Picture, three_d: ThreeD, size: (u32, u32), sample: (u
         },
         zoom: f32::from(picture.zoom.max(1)) / 100.0,
         anaglyph,
+        effects: None,
     }
 }
 

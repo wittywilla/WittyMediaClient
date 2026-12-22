@@ -133,6 +133,14 @@ fn flag(what: &str, on: bool) {
     });
 }
 
+/// What the system says of battery, data and memory, as bits. `None` when it can't be asked.
+pub fn conditions() -> Option<i32> {
+    with_java(|env, activity, class| {
+        let args = [JValue::Object(activity)];
+        env.call_static_method(class, jni_str!("conditions"), jni_sig!("(Landroid/app/Activity;)I"), &args)?.i()
+    })
+}
+
 /// What `Playing.java` heard, by its names, with a place in milliseconds for those that have one.
 pub fn heard(what: &str, value: i64) {
     let heard = match what {

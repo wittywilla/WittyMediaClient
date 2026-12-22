@@ -5,6 +5,8 @@
 pub mod keys;
 pub mod link;
 pub mod menu;
+pub mod moonlight;
+pub mod pc;
 pub mod play;
 pub mod touch;
 pub mod wire;

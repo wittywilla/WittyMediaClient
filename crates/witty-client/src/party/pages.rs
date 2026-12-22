@@ -7,6 +7,7 @@ use witty_client_api::types::{DiscKind, ItemSourceKind};
 
 use super::wire::{Command, Doing, Info, Member, Policy, Room};
 use crate::settings::{Act, Chip, Field, Item, Note, Press, Tone};
+use crate::system::links::percent;
 
 /// The longest link of an invitation that is taken.
 pub const LONGEST_LINK: usize = 512;
@@ -136,7 +137,8 @@ impl View {
     /// Takes what was typed of a code: letters and digits, large, and no more than a code has. A link that is pasted is
     /// kept as it is.
     pub fn typed(&mut self, words: &str) {
-        if words.contains(SECRET) || self.secret().is_some() {
+        // Only a link has a slash; a code never does.
+        if words.contains('/') || self.code.contains('/') {
             self.code.push_str(words.trim());
             self.code = self.code.chars().take(LONGEST_LINK).collect();
             return;
@@ -146,26 +148,51 @@ impl View {
     }
 
     /// The secret in the link that was pasted.
-    pub fn secret(&self) -> Option<&str> {
+    pub fn secret(&self) -> Option<String> {
         secret_of(&self.code)
+    }
+
+    /// The party's code: what was typed, or the one in a link that was pasted.
+    pub fn party_code(&self) -> Option<String> {
+        if self.code.contains('/') {
+            return code_of(&self.code);
+        }
+        (self.code.chars().count() == self.length).then(|| self.code.clone())
     }
 
     /// Whether there is a whole code or a link to join by.
     pub fn ready(&self) -> bool {
-        self.secret().is_some() || self.code.chars().count() == self.length
+        self.secret().is_some() || self.party_code().is_some()
     }
 }
 
-/// The secret in an invitation's link.
-pub fn secret_of(link: &str) -> Option<&str> {
-    let (_, after) = link.split_once(SECRET)?;
-    let secret = after.split(['&', '#']).next().unwrap_or_default().trim();
-    (!secret.is_empty()).then_some(secret)
+/// The secret of an invitation's link. It is only ever in the part after `#`, which no server is sent and no log keeps.
+pub fn secret_of(link: &str) -> Option<String> {
+    let (_, fragment) = link.split_once('#')?;
+    let secret = fragment.split('&').find_map(|part| part.strip_prefix(SECRET))?.trim();
+    percent(secret).filter(|secret| !secret.is_empty())
 }
 
-/// The link of an invitation on this server.
-pub fn link_of(server: &str, secret: &str) -> String {
-    format!("{}/party?{SECRET}{secret}", server.trim_end_matches('/'))
+/// The party's code in a link to it, `…/party/<code>`.
+pub fn code_of(link: &str) -> Option<String> {
+    let path = link.split(['?', '#']).next()?;
+    let (_, after) = path.rsplit_once("/party/")?;
+    let code = after.trim_end_matches('/');
+    (!code.is_empty() && code.len() <= 16 && code.chars().all(|letter| letter.is_ascii_alphanumeric()))
+        .then(|| code.to_ascii_uppercase())
+}
+
+/// The link of a personal invitation to this party on this server.
+pub fn link_of(server: &str, code: &str, secret: &str) -> String {
+    let mut safe = String::new();
+    for byte in secret.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            safe.push(char::from(byte));
+        } else {
+            safe.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    format!("{}/party/{code}#{SECRET}{safe}", server.trim_end_matches('/'))
 }
 
 /// A code in two halves, which is how people read one out.
@@ -323,9 +350,17 @@ fn outside(view: &View, info: &Info, cx: &Cx<'_>) -> Vec<Item> {
     let offered = view.offered.as_ref().map(|offered| (offered.name.as_str(), offered.music));
     match offered.or(cx.here) {
         _ if !info.can_start => out.push(quiet("This profile can't start a watch party right now.")),
-        None if cx.disc => out.push(quiet(
-            "A disc plays here, and a party can't follow one. To start a party, play a film, an episode or music.",
-        )),
+        None if cx.disc => {
+            out.push(quiet(
+                "A disc plays here, and a party can't follow one. To start a party, play a film, an episode or music.",
+            ));
+            // What does work: the disc itself can go on on another of this person's devices.
+            if cx.elsewhere {
+                out.push(Item::Chips(vec![
+                    chip("Play on…", Do::Elsewhere).spoken("Play the disc on another device"),
+                ]));
+            }
+        }
         None => out.push(quiet("To start one, play something first, then come back here.")),
         Some((name, music)) => {
             let kind = if music { "Start a listening party" } else { "Start a watch party" };
@@ -600,9 +635,13 @@ mod tests {
     #[test]
     fn a_link_is_kept_whole_and_its_secret_found() {
         let mut view = View::new();
-        view.typed(&link_of("https://home.example/", "s3cr-et_X"));
-        assert_eq!((view.code.as_str(), view.secret()), ("https://home.example/party?invite=s3cr-et_X", Some("s3cr-et_X")));
-        assert_eq!(secret_of("https://home.example/party?invite="), None);
+        view.typed(&link_of("https://home.example/", "ABC234", "s3cr/et X"));
+        assert_eq!(view.code, "https://home.example/party/ABC234#invite=s3cr%2Fet%20X");
+        assert_eq!((view.party_code().as_deref(), view.secret().as_deref()), (Some("ABC234"), Some("s3cr/et X")));
+        assert_eq!(code_of("https://home.example/party"), None);
+        assert_eq!(secret_of("https://home.example/party/ABC234#invite="), None);
+        // Never from the query, which a server's log keeps.
+        assert_eq!(secret_of("https://home.example/party/ABC234?invite=x"), None);
     }
 
     #[test]

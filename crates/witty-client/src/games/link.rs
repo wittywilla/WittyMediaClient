@@ -130,39 +130,49 @@ impl Link {
             Ok(limits) => may_play(Ok(limits.off.as_deref()))?,
             Err(failed) => may_play(Err(&failed.words))?,
         }
+        let link = Self::player(api, device)?;
+        let admin = link.api.admin();
+        let item: Item = link.get(&format!("/games/{}", encode(&want.item))).map_err(|no| Problem::of(&no, admin, ""))?;
+        let console = if item.console_name.is_empty() { item.console.clone() } else { item.console_name.clone() };
+        let refused = |no: Refused| {
+            let mut problem = Problem::of(&no, admin, &console);
+            // The page that installs the very core that is missing.
+            if problem.settings && no.body.get("needCore").and_then(Value::as_bool) == Some(true) {
+                problem.page = Some(link.core_page(&item.console, &console));
+            }
+            problem
+        };
+        // How the game is held is asked for first: the settings say how the sound is to start.
+        let values = link.values(&item.console, &want.item).unwrap_or_default();
+        let (session, seat) = match (&want.invite, &want.join) {
+            (Some(invite), _) => {
+                let path = format!("/games/online/invites/{}/accept", encode(invite));
+                let (sid, seat) = link.joined(&path, None).map_err(refused)?;
+                (link.session(&sid).map_err(refused)?, seat)
+            }
+            (None, Some(room)) => {
+                let (sid, seat) = link.joined("/play/join", Some(json!({"room": room}))).map_err(refused)?;
+                (link.session(&sid).map_err(refused)?, seat)
+            }
+            (None, None) => (link.start(want, step).map_err(refused)?, None),
+        };
+        // Whoever left meanwhile doesn't keep a seat.
+        if seat.is_some() && !step(Step::new("Connecting to this device…")) {
+            _ = link.leave_seat(&session.id);
+        }
+        let controls = link.controls(&item.console, &want.item).map_err(refused)?;
+        Ok(Begun { link, item, session, controls, values, seat })
+    }
+
+    /// Finds the module that plays games.
+    fn player(api: Api, device: &'static str) -> Result<Self, Problem> {
         let unreachable = |words: String| Problem::new("Can’t reach the server", words).again();
         let (module, view) = api.player_of(KIND).map_err(unreachable)?.ok_or_else(|| {
             Problem::new("Nothing plays games on this server", "The games module isn’t installed or isn’t running.")
         })?;
         let operations = api.module_view(&module, &view).map_err(unreachable)?.operations;
         let base = format!("/api/v2/modules/{}", encode(&module));
-        let link = Self { api, module, view, operations, base, device };
-        let admin = link.api.admin();
-        let item: Item = link.get(&format!("/games/{}", encode(&want.item))).map_err(|no| Problem::of(&no, admin, ""))?;
-        let console = if item.console_name.is_empty() { item.console.clone() } else { item.console_name.clone() };
-        let refused = |no: Refused| Problem::of(&no, admin, &console);
-        // How the game is held is asked for first: the settings say how the sound is to start.
-        let values = link.values(&item.console, &want.item).unwrap_or_default();
-        let (session, seat) = match (&want.invite, &want.join) {
-            (Some(invite), _) => {
-                let path = format!("/games/online/invites/{}/accept", encode(invite));
-                let taken: Value = link.ask("POST", &path, Some(&json!({})), USUAL).map_err(refused)?;
-                let sid = taken.get("sid").and_then(Value::as_str).unwrap_or_default().to_owned();
-                (link.session(&sid).map_err(refused)?, Some(taken.get("seat").and_then(Value::as_i64).unwrap_or(-1)))
-            }
-            (None, Some(sid)) => {
-                let session = link.session(sid).map_err(refused)?;
-                let own = link.own_seat(sid);
-                (session, Some(own))
-            }
-            (None, None) => (link.start(want, step).map_err(refused)?, None),
-        };
-        // Whoever left meanwhile doesn't keep a seat.
-        if let Some(seat) = seat.filter(|_| !step(Step::new("Connecting to this device…"))) {
-            _ = link.leave_seat(&session.id, seat);
-        }
-        let controls = link.controls(&item.console, &want.item).map_err(refused)?;
-        Ok(Begun { link, item, session, controls, values, seat })
+        Ok(Self { api, module, view, operations, base, device })
     }
 
     fn at(&self, path: &str) -> String {
@@ -323,15 +333,14 @@ impl Link {
         self.ask::<Value>("POST", &format!("/games/online/friends/{id}/invite"), Some(&json!({})), USUAL).map(drop)
     }
 
+    /// The module's page where a console's core is installed.
+    pub fn core_page(&self, console: &str, name: &str) -> String {
+        format!("/page/{}-store-console?item={}&name={}", self.module, encode(console), encode(name))
+    }
+
     /// The module's own pages for games, at one of their tabs.
     pub fn online(&self, tab: &str) -> String {
         format!("/page/{}-online?tab={tab}", self.module)
-    }
-
-    fn own_seat(&self, sid: &str) -> i64 {
-        let name = self.api.name().unwrap_or_default().to_owned();
-        let table = self.table(sid).unwrap_or_default();
-        table.seats.iter().find(|holder| holder.name == name).map_or(-1, |holder| holder.seat)
     }
 
     /// Takes someone out of the game, by the number of their account.
@@ -339,14 +348,57 @@ impl Link {
         self.ask::<Value>("DELETE", &format!("/play/{}/seats/{user}", encode(sid)), None, USUAL).map(drop)
     }
 
-    /// Gives up this person's own seat: the other's game goes on.
-    pub fn leave_seat(&self, sid: &str, seat: i64) -> Result<(), Refused> {
-        let name = self.api.name().unwrap_or_default().to_owned();
-        let table = self.table(sid)?;
-        match table.seats.iter().find(|holder| holder.seat == seat && (seat > 0 || holder.name == name)) {
-            Some(holder) => self.free_seat(sid, holder.user_id),
-            None => Ok(()),
+    /// Takes a seat in another's game: the session, and the seat (`-1` watches). `None` is this person's own game.
+    fn joined(&self, path: &str, body: Option<Value>) -> Result<(String, Option<i64>), Refused> {
+        let answer: Value = self.ask("POST", path, body.as_ref(), USUAL).map_err(|no| {
+            // An older module doesn't have this.
+            if no.words.is_empty() && matches!(no.status, 400 | 404 | 405) {
+                let words = "Joining from this app isn’t offered by this server, or the game has ended.".into();
+                return Refused { words, ..no };
+            }
+            no
+        })?;
+        let sid = answer.get("sid").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let yours = answer.get("yours").and_then(Value::as_bool) == Some(true);
+        let seat = answer.get("seat").and_then(Value::as_i64).unwrap_or(-1);
+        Ok((sid, (!yours).then_some(seat)))
+    }
+
+    /// Gives up this person's own seat: the other's game goes on. Without one there is nothing to give up.
+    pub fn leave_seat(&self, sid: &str) -> Result<(), Refused> {
+        let path = format!("/play/{}/seats/me", encode(sid));
+        match self.ask::<Value>("DELETE", &path, None, USUAL) {
+            Err(no) if no.status != 404 => Err(no),
+            _ => Ok(()),
         }
+    }
+
+    /// Starts the game in a standalone emulator, whose picture is streamed as a console's is.
+    pub fn emulator(api: Api, item: &str, emulator: &str, step: &dyn Fn(Step) -> bool) -> Result<Emulated, Problem> {
+        match api.limits() {
+            Ok(limits) => may_play(Ok(limits.off.as_deref()))?,
+            Err(failed) => may_play(Err(&failed.words))?,
+        }
+        let link = Self::player(api, "desktop")?;
+        let admin = link.api.admin();
+        if !step(Step::new("Starting the emulator…")) {
+            return Err(Problem::new("Cancelled", ""));
+        }
+        let path = format!("/games/{}/play/emulator", encode(item));
+        let body = json!({"emulator": emulator, "device": crate::device::name()});
+        let answer: EmulatorSession =
+            link.ask("POST", &path, Some(&body), STARTING).map_err(|no| Problem::of(&no, admin, ""))?;
+        let emulated = Emulated { link, session: answer };
+        if emulated.session.connect.is_empty() && emulated.session.socket.is_empty() {
+            _ = emulated.stop();
+            let words = "This emulator shows only as a desktop, which the app’s own screen can’t.";
+            return Err(Problem::new("Can’t be played here", words));
+        }
+        if !step(Step::new("Connecting to this device…")) {
+            _ = emulated.stop();
+            return Err(Problem::new("Cancelled", ""));
+        }
+        Ok(emulated)
     }
 
     fn hello(&self, line: Line, showing: &Showing) -> Value {
@@ -380,19 +432,86 @@ impl Link {
             };
             return Ok(Way::Rtc { server, exchange: Box::new(exchange) });
         }
-        let params = json!({"operationId": SOCKET, "path": {"sid": sid}});
+        self.socket(sid, SOCKET, hello)
+    }
+
+    /// The WebSocket of a stream, signed, by the way the server is reached now.
+    fn socket(&self, sid: &str, operation: &str, hello: Value) -> Result<Way, Loss> {
+        let params = json!({"operationId": operation, "path": {"sid": sid}});
         let signed = self
             .api
             .view_ask(&self.module, &self.view, &self.operations, "socket", params.as_object().unwrap_or(&Default::default()))
             .map_err(|problem| Loss::Refused(problem.status as u16, problem.title.clone()))?;
         let Reply::Json(signed) = signed else { return Err(Loss::Unreachable("The address can’t be read.".into())) };
-        let url = signed.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let mut url = signed.get("url").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let mut header = None;
+        // From away the socket goes through the connection this app keeps to the server.
+        if let Some((near, secret)) = witty_player::way::through(&url.replacen("ws", "http", 1)) {
+            url = near.replacen("http", "ws", 1);
+            header = Some((witty_player::way::SECRET, secret));
+        }
         let (host, at) = found(&url)?;
-        Ok(Way::Socket { address: Address { url, host, at }, hello })
+        Ok(Way::Socket { address: Address { url, host, at, header }, hello })
     }
 }
 
-fn lost(refused: Refused) -> Loss {
+/// A game in a standalone emulator: what starts and ends it, and how its stream is reached.
+#[derive(Clone)]
+pub struct Emulated {
+    link: Link,
+    pub session: EmulatorSession,
+}
+
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct EmulatorSession {
+    pub id: String,
+    pub name: String,
+    /// Paths from the server's root.
+    pub connect: String,
+    pub socket: String,
+    pub stop: String,
+    pub pause: String,
+    pub resume: String,
+    pub width: u32,
+    pub height: u32,
+    pub notices: Vec<String>,
+}
+
+impl Emulated {
+    pub fn way(&self, line: Line, showing: &Showing) -> Result<Way, Loss> {
+        let hello = self.link.hello(line, showing);
+        if line == Line::Direct && !self.session.connect.is_empty() {
+            let (_, at) = found(self.link.api.server())?;
+            let server = *at.first().ok_or_else(|| Loss::Unreachable("The server has no address.".into()))?;
+            let (api, path) = (self.link.api.clone(), self.session.connect.clone());
+            let exchange = move |offer: String| {
+                let body = json!({"hello": hello, "offer": offer});
+                let bytes = api.games_call(USUAL, "POST", &path, Some(&body)).map_err(lost)?;
+                let answer: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+                let sdp = answer.get("sdp").and_then(Value::as_str).unwrap_or_default().to_owned();
+                Ok((answer.get("stream").cloned().unwrap_or_default(), sdp))
+            };
+            return Ok(Way::Rtc { server, exchange: Box::new(exchange) });
+        }
+        self.link.socket(&self.session.id, "openDockerSessionSocket", hello)
+    }
+
+    fn tell(&self, method: &str, path: &str) -> Result<(), Refused> {
+        let body = (method == "POST").then(|| json!({}));
+        self.link.api.games_call(STARTING, method, path, body.as_ref()).map(drop)
+    }
+
+    pub fn stop(&self) -> Result<(), Refused> {
+        self.tell("DELETE", &self.session.stop)
+    }
+
+    pub fn pause(&self, on: bool) -> Result<(), Refused> {
+        self.tell("POST", if on { &self.session.pause } else { &self.session.resume })
+    }
+}
+
+pub(super) fn lost(refused: Refused) -> Loss {
     match refused.status {
         0 => Loss::Unreachable(refused.words),
         404 | 410 => Loss::Gone,
@@ -401,7 +520,7 @@ fn lost(refused: Refused) -> Loss {
 }
 
 /// Where an address leads. What isn't encrypted only goes to the home network, by the same rule as every other call.
-fn found(url: &str) -> Result<(String, Vec<SocketAddr>), Loss> {
+pub(super) fn found(url: &str) -> Result<(String, Vec<SocketAddr>), Loss> {
     let no = |words: String| Loss::Unreachable(words);
     let url = Url::parse(url).map_err(|error| no(error.to_string()))?;
     let host = url.host().ok_or_else(|| no("The address names no server.".into()))?;

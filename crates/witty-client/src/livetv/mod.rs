@@ -4,7 +4,6 @@
 //! is, when the picture gets smaller or larger, and what may be watched at all.
 
 pub mod guard;
-pub mod routes;
 pub mod watch;
 
 #[cfg(test)]
@@ -16,11 +15,6 @@ use witty_client_api::types::{LimitFeature, Limits};
 
 /// The module that has the channels.
 pub const MODULE: &str = "wittytv";
-/// The route that watches a channel, which no page answers.
-pub const WATCH: &str = "/tv/watch/";
-/// The guide.
-pub const GUIDE: &str = "/tv";
-
 /// How long after the last digit a number is taken.
 pub const DIAL: std::time::Duration = std::time::Duration::from_millis(1300);
 /// The most digits a number has.
@@ -468,22 +462,4 @@ pub fn seconds() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |time| time.as_secs_f64())
-}
-
-/// A route that watches a channel: the channel's key, and the times of a programme from its start.
-pub fn watch_route(route: &str) -> Option<(String, Option<i64>, Option<i64>)> {
-    let rest = route.strip_prefix(WATCH)?;
-    let (key, query) = rest.split_once('?').unwrap_or((rest, ""));
-    if key.is_empty() || key.contains('/') {
-        return None;
-    }
-    let time = |name: &str| {
-        query
-            .split('&')
-            .filter_map(|pair| pair.split_once('='))
-            .find(|(key, _)| *key == name)
-            .and_then(|(_, value)| value.parse::<i64>().ok())
-            .filter(|time| *time > 0)
-    };
-    Some((key.to_owned(), time("from"), time("to")))
 }

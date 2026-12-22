@@ -2,68 +2,69 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use witty_client_api::Secret;
+use witty_client_api::types::{GetP2pQuery, ListP2pDevicesQuery, P2pDeviceNew, P2pInviteRequest, P2pJoinRequest};
 
-use super::{Api, Failed, encode};
-use crate::away::wire::{Device, Devices, Info, Invite, Joining};
+use super::{Api, Failed};
+use crate::away::wire::{Device, Info, Invite, Joining};
 
-const BASE: &str = "/api/v2/p2p";
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Who an invite is for and what proves that it may be made: for a device that signs in as an administrator, the
 /// administrator's password again, and the code of two-step sign-in.
-#[derive(Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Default)]
 pub(crate) struct Proof {
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub password: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
     pub two_factor_code: String,
     /// The code a television shows.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
 
-fn unreadable(error: impl std::fmt::Display) -> Failed {
-    log::warn!("An answer about private connections that can't be read: {error}");
-    let words = "The server's answer can't be read. The server or this app may need an update.".into();
-    Failed { words, status: 0, code: String::new(), field: None, current: None }
+/// A box left empty is left out of the request.
+fn filled(words: &str) -> Option<String> {
+    (!words.is_empty()).then(|| words.to_owned())
 }
 
 impl Api {
-    fn roaming<T: DeserializeOwned>(&self, method: &str, path: &str, body: Option<&Value>) -> Result<T, Failed> {
-        let answer = self.within(PATIENCE, method, &format!("{BASE}{path}"), body)?;
-        serde_json::from_slice(&answer).map_err(unreadable)
-    }
-
     pub(crate) fn away_info(&self, device: &str) -> Result<Info, Failed> {
-        let query = if device.is_empty() { String::new() } else { format!("?device={}", encode(device)) };
-        self.roaming("GET", &query, None)
+        let query = GetP2pQuery { device: filled(device) };
+        self.attempt_within(PATIENCE, async |client| client.get_p2p(&query).await)
     }
 
     pub(crate) fn away_devices(&self) -> Result<Vec<Device>, Failed> {
-        self.roaming::<Devices>("GET", "/devices", None).map(|list| list.devices)
+        let query = ListP2pDevicesQuery { all: None };
+        let list = self.attempt_within(PATIENCE, async |client| client.list_p2p_devices(&query).await);
+        list.map(|list| list.devices)
     }
 
     /// Puts this device on the list, under the profile it is signed in as.
     pub(crate) fn add_away_device(&self, id: &str, name: &str, platform: &str) -> Result<Device, Failed> {
-        self.roaming("POST", "/devices", Some(&json!({"id": id, "name": name, "platform": platform})))
+        let body = P2pDeviceNew { id: id.to_owned(), name: filled(name), platform: filled(platform) };
+        self.attempt_within(PATIENCE, async |client| client.add_p2p_device(&body).await)
     }
 
     pub(crate) fn remove_away_device(&self, id: &str) -> Result<(), Failed> {
-        self.within(PATIENCE, "DELETE", &format!("{BASE}/devices/{}", encode(id)), None).map(drop)
+        self.attempt_within(PATIENCE, async |client| client.remove_p2p_device(id).await)
     }
 
     pub(crate) fn invite_from_away(&self, proof: &Proof) -> Result<Invite, Failed> {
-        self.roaming("POST", "/invite", Some(&serde_json::to_value(proof).map_err(unreadable)?))
+        let body = P2pInviteRequest {
+            user_id: proof.user_id.clone(),
+            password: filled(&proof.password).map(Secret::new),
+            two_factor_code: filled(&proof.two_factor_code),
+        };
+        self.attempt_within(PATIENCE, async |client| client.create_p2p_invite(&body).await)
     }
 
     /// Signs in a television that shows a code.
     pub(crate) fn join_from_away(&self, proof: &Proof) -> Result<Joining, Failed> {
-        self.roaming("POST", "/join", Some(&serde_json::to_value(proof).map_err(unreadable)?))
+        let body = P2pJoinRequest {
+            code: proof.code.clone().unwrap_or_default(),
+            user_id: proof.user_id.clone(),
+            password: filled(&proof.password).map(Secret::new),
+            two_factor_code: filled(&proof.two_factor_code),
+        };
+        self.attempt_within(PATIENCE, async |client| client.join_p2p(&body).await)
     }
 }

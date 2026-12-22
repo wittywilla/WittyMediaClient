@@ -23,6 +23,8 @@ pub struct Phone {
     awake: bool,
     #[cfg(target_os = "tvos")]
     listens: bool,
+    #[cfg(target_os = "tvos")]
+    pictures: Option<std::path::PathBuf>,
 }
 
 #[cfg(target_os = "ios")]
@@ -66,7 +68,17 @@ fn sound(on: bool) {
 
 impl System for Phone {
     fn has(&self) -> Has {
-        Has { hides: true, ..Has::default() }
+        Has { hides: true, shelf: cfg!(target_os = "tvos"), ..Has::default() }
+    }
+
+    #[cfg(target_os = "tvos")]
+    fn shelf_pictures(&mut self, folder: &std::path::Path) {
+        self.pictures = Some(folder.to_path_buf());
+    }
+
+    #[cfg(target_os = "tvos")]
+    fn shelf(&mut self, rows: &[super::Shelf]) {
+        super::apple_shelf::put(self.pictures.as_deref(), rows);
     }
 
     #[cfg(target_os = "ios")]

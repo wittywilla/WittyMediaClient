@@ -25,12 +25,21 @@ pub struct Prefs {
     pub motion: Option<bool>,
     pub contrast: Option<bool>,
     pub bold: Option<bool>,
+    /// Solid panels and fewer effects.
+    pub solid: Option<bool>,
+    /// Captions on whenever there are any, and sound that describes the picture.
+    pub captions: Option<bool>,
+    pub described: Option<bool>,
     /// Whether a computer is laid out as a television.
     pub tv: Option<bool>,
     /// A menu that opens when it is reached stays open.
     pub menu_open: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
     pub steered: Option<bool>,
+    /// Whether the player's Play on… button stands with the controls instead of at the top. `None`: at the top.
+    pub play_on_bar: Option<bool>,
+    /// Games are played on the app's own screen, not in the module's view. `None`: the view, where there is one.
+    pub own_games: Option<bool>,
     /// The letters the app is set in. `None`: the theme's.
     pub letters: Option<Letters>,
     /// The language of the app's own words, as a tag. `None`: the system's.
@@ -80,9 +89,14 @@ impl Prefs {
             motion: get("reduceMotion").and_then(Value::as_bool),
             contrast: get("highContrast").and_then(Value::as_bool),
             bold: get("boldText").and_then(Value::as_bool),
+            solid: get("reduceTransparency").and_then(Value::as_bool),
+            captions: get("captions").and_then(Value::as_bool),
+            described: get("audioDescription").and_then(Value::as_bool),
             tv: get("tvMode").and_then(Value::as_bool),
             menu_open: get("menuOpen").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
+            play_on_bar: get("playOnWithControls").and_then(Value::as_bool),
+            own_games: get("ownGames").and_then(Value::as_bool),
             letters: get("letters")
                 .and_then(Value::as_str)
                 .and_then(|key| Letters::ALL.into_iter().find(|set| set.key() == key)),
@@ -98,9 +112,14 @@ impl Prefs {
             ("reduceMotion", self.motion.map_or(Value::Null, Value::from)),
             ("highContrast", self.contrast.map_or(Value::Null, Value::from)),
             ("boldText", self.bold.map_or(Value::Null, Value::from)),
+            ("reduceTransparency", self.solid.map_or(Value::Null, Value::from)),
+            ("captions", self.captions.map_or(Value::Null, Value::from)),
+            ("audioDescription", self.described.map_or(Value::Null, Value::from)),
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
             ("menuOpen", self.menu_open.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
+            ("playOnWithControls", self.play_on_bar.map_or(Value::Null, Value::from)),
+            ("ownGames", self.own_games.map_or(Value::Null, Value::from)),
             ("letters", self.letters.map_or(Value::Null, |set| Value::from(set.key()))),
             ("language", self.language.clone().map_or(Value::Null, Value::from)),
         ];
@@ -119,6 +138,14 @@ impl Prefs {
             high_contrast: self.contrast.unwrap_or(system.high_contrast),
             bold_text: self.bold.unwrap_or(system.bold_text),
             light: system.light,
+            reduce_transparency: self.solid.unwrap_or(system.reduce_transparency),
+            captions: self.captions.unwrap_or(system.captions),
+            described: self.described.unwrap_or(system.described),
+            caption_scale: system.caption_scale,
+            caption_color: system.caption_color,
+            caption_edge: system.caption_edge,
+            // Choosing the usual contrast here puts the app's own colours back.
+            forced: system.forced.filter(|_| self.contrast != Some(false)),
         }
     }
 
