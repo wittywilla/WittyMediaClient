@@ -16,6 +16,8 @@ pub struct Kept {
     pub server: String,
     pub name: String,
     pub token: String,
+    /// Known to be a grown-up's: a child's or a guest's isn't let go of here without the server.
+    pub grown_up: bool,
 }
 
 /// What the file says: who it is for. The token is not in it.
@@ -23,6 +25,8 @@ pub struct Kept {
 struct Named {
     server: String,
     name: String,
+    #[serde(default)]
+    grown_up: bool,
 }
 
 /// The app's own folder for what it keeps, or none if the system has nowhere to say. `WITTY_DATA` names another, for
@@ -62,14 +66,14 @@ pub fn load(folder: &Path, server: &str) -> Option<Kept> {
     let named: Named =
         serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()?;
     let token = Vault::open(folder).get(&named.server)?;
-    Some(Kept { server: named.server, name: named.name, token })
+    Some(Kept { server: named.server, name: named.name, token, grown_up: named.grown_up })
 }
 
 /// Keeps it: the token in the secret store, and who it is for in a file for only its owner to read where the system has
 /// owners.
 pub fn save(folder: &Path, kept: &Kept) {
     Vault::open(folder).set(&kept.server, &kept.token);
-    let named = Named { server: kept.server.clone(), name: kept.name.clone() };
+    let named = Named { server: kept.server.clone(), name: kept.name.clone(), grown_up: kept.grown_up };
     if let Err(error) = write(&server_folder(folder, &kept.server), &named) {
         log::warn!("The sign-in wasn't kept: {error}");
     }
@@ -166,9 +170,28 @@ pub fn move_server(folder: &Path, from: &str, to: &str) -> bool {
     carried
 }
 
+/// Whether a server may be taken off this device: not while somebody is signed in who isn't known to be a grown-up, who
+/// may be kept here by the parents' PIN.
+pub fn may_go(folder: &Path, server: &str) -> bool {
+    load(folder, server).is_none_or(|kept| kept.grown_up)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_stays_while_a_childs_sign_in_is_kept_for_it() {
+        let folder = std::env::temp_dir().join(format!("witty-keep-child-test-{}", std::process::id()));
+        let kept = |grown_up| Kept { server: "http://made-up".into(), name: "Leo".into(), token: "made-up".into(), grown_up };
+        assert!(may_go(&folder, "http://made-up"), "nobody is signed in");
+        save(&folder, &kept(false));
+        assert!(!may_go(&folder, "http://made-up"));
+        save(&folder, &kept(true));
+        assert!(may_go(&folder, "http://made-up"));
+        forget(&folder, "http://made-up");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     #[test]
     fn a_sign_in_is_never_carried_from_https_to_plain_http() {
@@ -182,7 +205,7 @@ mod tests {
     fn what_is_kept_goes_with_a_server_that_moved() {
         let folder = std::env::temp_dir().join(format!("witty-move-test-{}", std::process::id()));
         let (old, new, plain) = ("http://made-up:1", "https://made-up:2", "http://made-up:3");
-        save(&folder, &Kept { server: old.into(), name: "Sam".into(), token: "made-up-token".into() });
+        save(&folder, &Kept { server: old.into(), name: "Sam".into(), token: "made-up-token".into(), grown_up: true });
         remember(&folder, &Last { server: old.into(), name: "Sam".into() });
         std::fs::write(server_folder(&folder, old).join("logo"), b"made up").unwrap();
         assert!(move_server(&folder, old, new));
@@ -201,7 +224,7 @@ mod tests {
     #[test]
     fn keeps_and_forgets() {
         let folder = std::env::temp_dir().join(format!("witty-keep-test-{}", std::process::id()));
-        let kept = Kept { server: "http://made-up".into(), name: "Sam".into(), token: "made-up-token".into() };
+        let kept = Kept { server: "http://made-up".into(), name: "Sam".into(), token: "made-up-token".into(), grown_up: true };
         save(&folder, &kept);
         assert_eq!(load(&folder, "http://made-up"), Some(kept));
         // Another server's is its own.

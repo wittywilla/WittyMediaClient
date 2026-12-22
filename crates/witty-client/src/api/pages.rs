@@ -1,140 +1,90 @@
-//! What a server's page asks of the server beyond being drawn: a page with its filters, a file to go with a command, a
-//! file to keep, how a section is shown, and the views someone saved of a library.
+//! The last good copy of each page, on the disk, shown when the server doesn't answer. It is the person's own, and goes
+//! when they sign out or another profile takes over.
 
-use std::time::Duration;
+use std::path::{Path, PathBuf};
 
 use bytes::Bytes;
-use serde_json::{Map, Value};
-use ureq::http::Request;
-use witty_client_api::types::{
-    GetMenuPersonalQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery, SaveMenuPersonalQuery, SavedView,
-    SavedViewChange, SavedViewInput, ScreenRequest, UpdateStatus, ViewFilter,
-};
-use witty_screens::Personal;
 
-use super::{Api, encode};
+use super::{Api, Window};
+use crate::keep;
+use crate::router::Target;
 
-/// How long sending a file may take.
-const SENDING: Duration = Duration::from_secs(60 * 60);
+const FOLDER: &str = "pages";
+/// How many are kept. The oldest go.
+const MOST: usize = 80;
 
-/// A filter as a saved view keeps it, from the values of a page's address. What a view can't keep is left out.
-pub fn filter_of(query: &[(String, String)]) -> ViewFilter {
-    let mut kept = Map::new();
-    for (name, value) in query {
-        let mut with = kept.clone();
-        with.insert(name.clone(), value.as_str().into());
-        // The type takes only the names it knows.
-        if serde_json::from_value::<ViewFilter>(Value::Object(with.clone())).is_ok() {
-            kept = with;
+/// The file of a page, in the folder of its server and named by who sees it, what it is about, and for which kind of window.
+fn file(folder: &Path, server: &str, account: &str, target: &Target, window: Window) -> PathBuf {
+    let Target { page, params, query } = target;
+    let named = format!("{account}\n{page}\n{params:?} {query:?}\n{:?} {}", window.form, window.views);
+    // The same way a server's folder gets its name.
+    let name = keep::server_folder(Path::new(""), &named);
+    keep::server_folder(folder, server).join(FOLDER).join(name.file_name().unwrap_or_default()).with_extension("json")
+}
+
+/// Removes every page kept, of every server.
+pub fn forget(folder: &Path) {
+    let Ok(servers) = std::fs::read_dir(folder.join("servers")) else { return };
+    for server in servers.flatten() {
+        if let Err(error) = std::fs::remove_dir_all(server.path().join(FOLDER))
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!("The pages kept weren't deleted: {error}");
         }
     }
-    serde_json::from_value(Value::Object(kept)).unwrap_or_default()
+}
+
+fn save(file: &Path, page: &[u8]) {
+    let Some(folder) = file.parent() else { return };
+    // The same page again costs nothing.
+    if std::fs::read(file).is_ok_and(|kept| kept == page) {
+        return;
+    }
+    // Whole, or not at all: a page cut short would be shown as broken.
+    let half = file.with_extension("new");
+    let done = std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&half, page))
+        .and_then(|()| std::fs::rename(&half, file));
+    if let Err(error) = done {
+        log::info!("A page wasn't kept: {error}");
+        return;
+    }
+    let Ok(all) = std::fs::read_dir(folder) else { return };
+    let mut all: Vec<_> =
+        all.flatten().filter_map(|one| Some((one.metadata().ok()?.modified().ok()?, one.path()))).collect();
+    if all.len() > MOST {
+        all.sort();
+        for (_, old) in &all[..all.len() - MOST] {
+            let _ = std::fs::remove_file(old);
+        }
+    }
 }
 
 impl Api {
-    /// A page whose address says more than what it is about: its tab, its filters, its search. They are sent as
-    /// `params.query`, which the generated types don't have yet.
-    pub(super) fn screen_with(
-        &self,
-        page: &str,
-        body: &ScreenRequest,
-        query: &[(String, String)],
-    ) -> Result<Bytes, String> {
-        let mut body = serde_json::to_value(body).map_err(|error| error.to_string())?;
-        let query: Map<String, Value> = query
-            .iter()
-            .map(|(name, value)| (name.clone(), value.chars().take(300).collect::<String>().into()))
-            .collect();
-        if let Some(body) = body.as_object_mut() {
-            let params = body.entry("params").or_insert_with(|| Value::Object(Map::new()));
-            if let Some(params) = params.as_object_mut() {
-                params.insert("query".into(), Value::Object(query));
+    /// A page, and whether it is the copy kept here because the server didn't answer. A server that answers no is taken at
+    /// its word: what someone may no longer see isn't shown from here either.
+    pub fn screen_or_kept(&self, folder: Option<&Path>, target: &Target, window: Window) -> Result<(Bytes, bool), String> {
+        let file = folder.zip(self.account()).map(|(folder, account)| file(folder, self.server(), account, target, window));
+        match self.try_screen(target, window) {
+            Ok(page) => {
+                if let Some(file) = &file {
+                    save(file, &page);
+                }
+                Ok((page, false))
+            }
+            Err(failed) if failed.status == 0 => match file.and_then(|file| std::fs::read(file).ok()) {
+                Some(page) => Ok((page.into(), true)),
+                None => Err(failed.words),
+            },
+            Err(failed) => {
+                if matches!(failed.status, 401 | 403 | 404)
+                    && let Some(file) = &file
+                {
+                    let _ = std::fs::remove_file(file);
+                }
+                Err(failed.words)
             }
         }
-        self.send_json("POST", &format!("/api/v2/screens/{}", encode(page)), &body)
-    }
-
-    /// Sends a file for a command: `action` is its page and the name the page gives it. What comes back is what the
-    /// command names it by. (The generated client has no such call yet.)
-    pub fn upload(&self, action: &str, data: Vec<u8>) -> Result<String, String> {
-        let path = format!("/api/v2/uploads?action={}", encode(action));
-        let request = Request::builder().method("POST").uri(path).header("Content-Type", "application/octet-stream");
-        let sent = self.exchange_by(Some(SENDING), request, Bytes::from(data)).map_err(|failed| match failed.status {
-            413 => "That file is bigger than the server takes.".to_owned(),
-            404 | 501 => "This server can't take files yet. It may need an update.".to_owned(),
-            _ => failed.words,
-        })?;
-        serde_json::from_slice::<Value>(&sent.0)
-            .ok()
-            .and_then(|answer| answer.get("id").and_then(Value::as_str).map(str::to_owned))
-            .ok_or_else(|| "The server's answer can't be read.".to_owned())
-    }
-
-    /// Keeps how a section of a page is shown: as a grid or as a list.
-    pub fn show_as(&self, page: &str, section: &str, view: &str) -> Result<(), String> {
-        let mut personal = self.personal(page, PersonalFor::Me)?;
-        personal.view.insert(section.to_owned(), view.to_owned());
-        self.arrange(page, PersonalFor::Me, &personal)
-    }
-
-    /// How the menu is arranged for this person, or for everyone.
-    pub fn menu_personal(&self, scope: PersonalFor) -> Result<Personal, String> {
-        let query = GetMenuPersonalQuery { r#for: scope, form_factor: None };
-        let path = self.call(async |client| client.get_menu_personal_path(&query))?;
-        serde_json::from_slice(&self.read(&path)?).map_err(|error| {
-            log::warn!("A menu's arrangement that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
-    }
-
-    pub fn arrange_menu(&self, scope: PersonalFor, personal: &Personal) -> Result<(), String> {
-        let Ok(Value::Object(personal)) = serde_json::to_value(personal) else {
-            return Err("This arrangement can't be sent.".into());
-        };
-        let (query, body) = (SaveMenuPersonalQuery { r#for: scope, form_factor: None }, PersonalChange { personal });
-        self.call(async |client| client.save_menu_personal(&query, &body).await)
-    }
-
-    /// The libraries this person can see, by their ID and name. None when they can't be had: the menu can still be
-    /// arranged.
-    pub fn libraries(&self) -> Vec<(String, String)> {
-        match self.call(async |client| client.list_libraries().await) {
-            Ok(list) => list.libraries.into_iter().map(|library| (library.id, library.name)).collect(),
-            Err(problem) => {
-                log::warn!("The libraries weren't had: {problem}");
-                Vec::new()
-            }
-        }
-    }
-
-    pub fn put_menu_back(&self, scope: PersonalFor) -> Result<(), String> {
-        let query = ResetMenuPersonalQuery { r#for: scope, form_factor: None };
-        self.call(async |client| client.reset_menu_personal(&query).await)
-    }
-
-    /// Whether there is a newer version of the server, and whether it can be installed from here.
-    pub fn newer(&self) -> Result<UpdateStatus, String> {
-        self.call(async |client| client.get_update().await)
-    }
-
-    pub fn update_server(&self) -> Result<(), String> {
-        self.call(async |client| client.apply_update().await).map(drop)
-    }
-
-    pub fn saved_views(&self) -> Result<Vec<SavedView>, String> {
-        self.call(async |client| client.list_saved_views().await).map(|list| list.views)
-    }
-
-    pub fn save_view(&self, view: &SavedViewInput) -> Result<SavedView, String> {
-        self.call(async |client| client.save_view(view).await)
-    }
-
-    pub fn change_view(&self, id: &str, change: &SavedViewChange) -> Result<SavedView, String> {
-        self.call(async |client| client.change_saved_view(id, change).await)
-    }
-
-    pub fn delete_view(&self, id: &str) -> Result<(), String> {
-        self.call(async |client| client.delete_saved_view(id).await)
     }
 }
 
@@ -143,9 +93,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_view_keeps_what_it_knows_and_leaves_out_the_rest() {
-        let query = [("genre", "Made up"), ("tab", "all"), ("sort", "year")].map(|(a, b)| (a.to_owned(), b.to_owned()));
-        let filter = filter_of(&query);
-        assert_eq!((filter.genre.as_deref(), filter.sort.as_deref()), (Some("Made up"), Some("year")));
+    fn what_is_kept_goes_when_someone_signs_out() {
+        let folder = std::env::temp_dir().join(format!("witty-pages-out-{}", std::process::id()));
+        let page = keep::server_folder(&folder, "http://one.test").join(FOLDER).join("a.json");
+        save(&page, b"{}");
+        assert_eq!(std::fs::read(&page).unwrap(), b"{}");
+        forget(&folder);
+        assert!(!page.exists());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn no_more_pages_than_the_most_are_kept() {
+        let folder = std::env::temp_dir().join(format!("witty-pages-most-{}", std::process::id()));
+        for at in 0..MOST + 5 {
+            save(&folder.join(format!("{at}.json")), b"{}");
+        }
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), MOST);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

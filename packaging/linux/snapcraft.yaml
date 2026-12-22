@@ -1,0 +1,32 @@
+# The Snap, from an app that is already built (bash packaging/linux/stage.sh dist packaging/linux/stage). Run snapcraft in
+# a folder where this is snap/snapcraft.yaml and `stage` is beside `snap`.
+name: wittymediaclient
+base: core24
+adopt-info: app
+summary: Connect to your WittyMediaServer
+description: Watch, listen and read what is on a WittyMediaServer that you run yourself.
+grade: stable
+confinement: strict
+license: GPL-3.0-or-later
+apps:
+  wittymediaclient:
+    command: opt/wittymediaclient/witty-client
+    extensions: [gnome]
+    desktop: usr/share/applications/com.wittywilla.wittymediaclient.desktop
+    plugs: [network, network-bind, audio-playback, opengl, joystick, home, removable-media, screen-inhibit-control, password-manager-service]
+    slots: [mpris]
+slots:
+  mpris:
+    interface: mpris
+    name: wittymediaclient
+parts:
+  app:
+    plugin: dump
+    source: stage
+    organize:
+      app: opt/wittymediaclient
+      share: usr/share
+    override-pull: |
+      craftctl default
+      craftctl set version="$(cat version 2>/dev/null || echo 0)"
+    stage-packages: [libasound2t64, libudev1]

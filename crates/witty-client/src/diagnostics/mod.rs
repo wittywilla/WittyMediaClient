@@ -117,6 +117,8 @@ pub enum What {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Do {
     Show(Page),
+    /// What this device does with the app: starting it, the tray, sound out of sight.
+    ThisApp,
     /// Reads the log again.
     Refresh,
     /// Shows only what the connecting steps wrote, or everything.
