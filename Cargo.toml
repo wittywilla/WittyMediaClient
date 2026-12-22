@@ -17,6 +17,7 @@ witty-text = { path = "crates/witty-text" }
 witty-page = { path = "crates/witty-page" }
 witty-shell = { path = "crates/witty-shell" }
 witty-player = { path = "crates/witty-player" }
+witty-sound = { path = "crates/witty-sound" }
 witty-mock-server = { path = "crates/witty-mock-server" }
 witty-visualizer = { path = "crates/witty-visualizer" }
 witty-credits = { path = "crates/witty-credits" }

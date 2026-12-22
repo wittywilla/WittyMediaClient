@@ -61,6 +61,7 @@ mod connecting;
 mod diagnosing;
 mod disc;
 mod keeping;
+mod listening;
 mod livetv;
 mod modules;
 mod gallery;
@@ -203,6 +204,8 @@ enum Done {
     Connect(Box<connecting::Arrived>),
     /// Something about searching came back.
     Search(Box<searching::Arrived>),
+    /// Something about music came back.
+    Listening(Box<listening::Arrived>),
     /// How the screen time of an account stands, or nothing when the server didn't say.
     Time(String, Option<witty_client_api::types::ScreenTime>),
     Saved,
@@ -751,6 +754,8 @@ pub struct Client {
     own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// What is only heard: its engine, words, karaoke, sleep timer and panels.
+    listening: listening::State,
     /// What a remote or a controller needs kept: what is over the screen, and where focus was.
     television: television::State,
     /// The settings that a page was opened from, and how deep the trail was.
@@ -808,6 +813,7 @@ impl Client {
             habits: folder.as_deref().map(habits::load).unwrap_or_default(),
             viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
             prefs: Prefs::load(&here),
+            listening: listening::State::new(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
             connect: connecting::State::new(folder.as_deref()),
@@ -1127,6 +1133,7 @@ impl Client {
         self.diag_signed_in(None);
         self.remote_signed_out();
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
+        self.hear_ended();
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.end_searches();
         self.trail.clear();
@@ -1795,7 +1802,7 @@ impl Client {
         if self.photo_back() {
             return true;
         }
-        if self.tv_part.take().is_some() {
+        if self.hear_back() || self.tv_part.take().is_some() {
             return true;
         }
         if self.connect_back() {
@@ -1946,6 +1953,7 @@ impl Client {
         self.end();
         self.film = None;
         self.show = None;
+        self.hear_ended();
         if matches!(self.screen, Screen::Player) {
             self.settle();
         }
@@ -1980,6 +1988,7 @@ impl Client {
         self.end_disc(false);
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
+        self.hear_engine(!playback.has_video);
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
@@ -2053,6 +2062,7 @@ impl Client {
             }
             self.show_if_music();
         }
+        self.hear_started();
     }
 
     /// Where focus goes from a place on the page, by the page and the frame around it.
@@ -2239,6 +2249,9 @@ impl Client {
 
     /// The title is over: on to what comes next, or the end.
     fn finished(&mut self) {
+        if self.hear_finished() {
+            return;
+        }
         let Some(film) = &mut self.film else { return };
         if film.advancing || film.view.over.is_some() {
             return;
@@ -2346,7 +2359,8 @@ impl Client {
             && film.audio_only
             && !film.declined
             && self.show.is_none()
-            && film.local.is_none()
+            && self.listening.visualizes()
+            && (film.local.is_none() || self.listening.sound().is_some())
         {
             let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
             let accent = Some(visualizer::hex(self.theme.accent));
@@ -2357,6 +2371,7 @@ impl Client {
                 film.url.clone(),
                 calm,
                 accent,
+                self.listening.sound(),
             ));
         }
     }
@@ -2427,10 +2442,12 @@ impl Client {
         if !on_player && film.status.state == State::Paused {
             film.next_tick = now + QUIET;
         }
-        match film.status.state {
+        let (state, saved) = (film.status.state, film.saved);
+        match state {
             State::Ended => self.finished(),
+            State::Failed if self.hear_failed() => {}
             State::Failed => self.troubled(None),
-            State::Playing if film.saved.elapsed() >= SAVE_EVERY => self.save(),
+            State::Playing if saved.elapsed() >= SAVE_EVERY => self.save(),
             _ => {}
         }
     }
@@ -2510,6 +2527,9 @@ impl Client {
     }
 
     fn open_sheet(&mut self, tab: Tab) {
+        if self.hear_sheet(tab) {
+            return;
+        }
         let (Some(film), Some(_)) = (&mut self.film, &self.player) else { return };
         film.view.find.clear();
         film.sheet = Some(Sheet { tab, audio: Vec::new(), subtitles: Vec::new(), scrolled: None, fresh: true });
@@ -2767,6 +2787,7 @@ impl Client {
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
+            Done::Listening(arrived) => return self.hear_arrived(*arrived, ask),
             Done::Television(arrived) => return self.tv_arrived(*arrived, ask),
             Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
             Done::Picture(url, picture) => {
@@ -3123,6 +3144,9 @@ impl App for Client {
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
         let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small || self.live_seen();
+        if let Some(clip) = self.listening.clip().filter(|_| shown) {
+            return (&mut self.artwork.pictures, clip.frame());
+        }
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -3687,6 +3711,7 @@ impl App for Client {
                             title: &bar.title,
                             subtitle: bar.subtitle.as_deref(),
                             picture: bar.picture.as_deref(),
+                            volume: bar.device.is_none(),
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
@@ -3711,6 +3736,13 @@ impl App for Client {
             Screen::Live => self.live_scene(viewport, before),
             Screen::Disc => {
                 let mut scene = self.disc_scene(viewport, before);
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                scene
+            }
+            Screen::Player if self.film.as_ref().is_some_and(|film| film.audio_only) => {
+                let mut scene = self.hear_scene(viewport, before, text);
                 if let Some((words, bad, _)) = &self.toast {
                     screens::toast(&mut scene, viewport, &self.theme, words, *bad);
                 }
@@ -3869,7 +3901,7 @@ impl App for Client {
             ask.refresh();
             return;
         }
-        if self.search_act(&action, ask) || self.tv_act(&action, ask) {
+        if self.search_act(&action, ask) || self.tv_act(&action, ask) || self.hear_act(&action, ask) {
             return;
         }
         match action {
@@ -4073,6 +4105,9 @@ impl App for Client {
         if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
+        if self.hear_event(&event, ask) {
+            return true;
+        }
         let playing = matches!(self.screen, Screen::Player);
         let sheet = playing && self.film.as_ref().is_some_and(|film| film.sheet.is_some());
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
@@ -4132,6 +4167,8 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::FilesOver(_) => {}
+            Event::FilesDropped(paths) => self.open_files(paths, ask),
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
@@ -4277,6 +4314,7 @@ impl App for Client {
         self.connect_wake(ask);
         self.diag_wake(ask);
         self.search_wake(ask);
+        self.hear_wake(ask);
         self.tv_wake(ask);
         self.time_wake();
         self.notes_wake();
@@ -4354,6 +4392,7 @@ impl App for Client {
             .chain(self.reader_alarm())
             .chain(self.live_alarm())
             .chain(self.search_alarm())
+            .chain(self.hear_alarm())
             .chain(self.tv_alarm())
             .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
