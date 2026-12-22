@@ -43,6 +43,8 @@ pub(super) struct State {
 pub(super) enum Arrived {
     /// The items of a section a person asked for by hand: the address, and how it went.
     Items { id: u64, epoch: u32, url: String, result: Result<Box<SectionItems>, String> },
+    /// A live section as it is now, which nobody asked for by hand.
+    Live { id: u64, epoch: u32, result: Result<Box<SectionItems>, String> },
     /// The page again, of which only these sections are taken.
     Sections { id: u64, sections: Vec<String>, result: Result<Box<Document>, String> },
     /// How a section is shown was kept, or not.
@@ -114,6 +116,9 @@ impl Client {
                     ask.announce("Asking again");
                     self.page_again();
                 }
+                // By themselves, so nothing is said.
+                Outcome::Reread(url) => self.reread(url),
+                Outcome::RereadPage => self.page_again(),
                 Outcome::Search(words) if words.is_empty() => self.go("/search"),
                 Outcome::Search(words) => self.go(&format!("/search?q={}", encode(&words))),
                 Outcome::Words { what, words } => self.named(&what, words),
@@ -143,6 +148,17 @@ impl Client {
         self.work.start(move || {
             let items = api.fetch(&url).and_then(|json| witty_page::parse_items(&json));
             Done::Paged(Box::new(Arrived::Items { id, epoch, url, result: items.map(Box::new) }))
+        });
+    }
+
+    /// Asks for a live section again. When it can't be had, what is shown stays until it is next due.
+    fn reread(&mut self, url: String) {
+        let Some(api) = self.api.clone() else { return };
+        let Some(entry) = self.trail.iter().rev().find(|entry| entry.page.is_some()) else { return };
+        let (id, epoch) = (entry.id, entry.epoch);
+        self.work.start(move || {
+            let items = api.fetch(&url).and_then(|json| witty_page::parse_items(&json));
+            Done::Paged(Box::new(Arrived::Live { id, epoch, result: items.map(Box::new) }))
         });
     }
 
@@ -295,6 +311,8 @@ impl Client {
         match arrived {
             Arrived::Covers(came) => self.covers_came(came),
             Arrived::Items { id, epoch, result: Ok(items), .. } => self.items.push((id, epoch, *items)),
+            Arrived::Live { id, epoch, result: Ok(items) } => self.items.push((id, epoch, *items)),
+            Arrived::Live { result: Err(problem), .. } => log::info!("A live section wasn't had: {problem}"),
             Arrived::Items { id, url, result: Err(problem), .. } => {
                 log::warn!("No items at {url}: {problem}");
                 if let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) {
