@@ -835,6 +835,9 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
     if state.marked.load(Ordering::Relaxed) && has_video {
         marked(&mut answer, asked);
     }
+    if let Some(route) = state.disc.route() {
+        (answer["route"], answer["url"], answer["mimeType"]) = (json!(route), json!(""), json!(""));
+    }
     answer
 }
 

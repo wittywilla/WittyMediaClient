@@ -33,7 +33,7 @@ use draw::{Controls, Layer, Press, Timeline, Words};
 use link::{Link, Session};
 use prefs::{Begin, Choices, Discs, RemoteStyle};
 use remote::{Command, Key};
-pub use route::{Found, parse};
+pub use route::{Found, PREFIX as ROUTE, parse};
 use route::{Pick, Route};
 use show::{Order, Show, Tracks, Wants};
 pub use sounds::Maker;
@@ -96,6 +96,8 @@ enum Done {
         poll: Box<Poll>,
         frame: Option<(String, Arc<Pixmap>)>,
     },
+    /// The session is over on the server, in the module's words.
+    Over(String),
     Nothing,
 }
 
@@ -389,7 +391,7 @@ impl Deck {
                 Order::Play | Order::Pause => {}
                 Order::Music(song) => {
                     let url = song.map(|song| self.link.stream(&song.url));
-                    self.sounds.music(url.as_deref(), hands.maker, hands.muted);
+                    self.sounds.music(url.as_deref(), hands.maker, hands.muted, &self.waker);
                 }
                 Order::MusicHeld(held) => self.sounds.hold(held),
                 Order::MusicStep(by) => self.sounds.step(by),
@@ -489,10 +491,13 @@ impl Deck {
             while !over.load(Ordering::Relaxed) {
                 let poll = match link.poll(&sid, since) {
                     Ok(poll) => poll,
-                    Err(error) => {
-                        log::warn!("No word of the disc's programs: {error}");
+                    Err(None) => {
                         std::thread::sleep(POLL_AGAIN);
                         continue;
+                    }
+                    Err(Some(words)) => {
+                        let _ = send.send(Done::Over(words));
+                        return waker.wake();
                     }
                 };
                 since = poll.change;
@@ -546,6 +551,10 @@ impl Deck {
                 self.run(orders, hands, now);
                 self.took(serial, selected, false, now);
             }
+            Done::Over(words) => {
+                self.say = Some(words.clone());
+                self.stage = Stage::Failed(words);
+            }
             Done::Sound(_, None) | Done::Nothing => {}
         }
     }
@@ -553,6 +562,7 @@ impl Deck {
     /// Something came, or it's time. `true` when the screen changes with it.
     pub fn wake(&mut self, hands: &mut Hands<'_>, now: Instant) -> bool {
         self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
+        self.sounds.starts_over(self.show.song_loops());
         let mut changed = false;
         while let Some(done) = self.acts.finished().or_else(|| self.side.finished()) {
             self.finish(done, hands, now);

@@ -522,6 +522,18 @@ fn leaving_ends_the_session_and_stops_the_picture() {
 }
 
 #[test]
+fn playing_a_title_that_is_a_disc_goes_to_the_disc_player() {
+    let mut sam = Person::new();
+    sam.mock.titles_are_discs_at("/play/disc/wittydvd/7?fx=off");
+    sam.mock.disc_answers("open", menu(1));
+    sam.goes("/item/7");
+    sam.until("the title", |sam| sam.shows("Play"));
+    sam.press("Play");
+    sam.until("the disc's menu", |sam| !sam.mock.disc_opened().is_empty() && !sam.pictures().is_empty());
+    assert!(sam.player.told().iter().all(|done| !done.contains("/api/media/film.mp4")), "no film was opened");
+}
+
+#[test]
 fn the_address_says_where_a_disc_starts() {
     let mut sam = Person::new();
     sam.mock.disc_answers("open", film(1));
@@ -847,6 +859,35 @@ fn a_gallerys_song_plays_beside_its_pictures_and_goes_on_from_one_to_the_next() 
     assert_eq!(sam.beside.told().iter().filter(|done| done.contains("/hls/song/")).count(), 1);
     sam.press("Pause");
     assert_eq!(sam.beside.told().last().map(String::as_str), Some("pause"));
+}
+
+#[test]
+fn a_song_the_disc_repeats_starts_over_and_one_it_plays_once_stays_over() {
+    for repeats in [true, false] {
+        let mut sam = Person::new();
+        sam.inserts(json!({"info": info(), "music": stream("song"), "presentation": {"kind": "menu", "serial": 1,
+            "media": {"type": "none", "stillSec": -1}, "music": {"type": "clip", "loop": repeats},
+            "menu": {"width": 1920, "height": 1080, "art": 1, "hasOverlay": true}}}));
+        sam.until("the song", |sam| sam.beside.told().iter().any(|done| done.contains("/hls/song/")));
+        sam.beside.at(180.0, State::Ended);
+        sam.wakes();
+        assert_eq!(sam.beside.told().ends_with(&["seek 0".to_owned(), "play".to_owned()]), repeats, "{repeats}");
+    }
+}
+
+#[test]
+fn a_session_that_ended_on_the_server_is_said_and_not_asked_about_again() {
+    let mut sam = Person::new();
+    sam.inserts(java(1));
+    sam.until("the programs", |sam| sam.shows("Disc's own programs"));
+    sam.mock.disc_is_over("This disc session has ended.");
+    sam.until("the module's words", |sam| sam.shows("This disc session has ended."));
+    // Nobody is left to take this.
+    sam.mock.disc_did(json!({"change": 9, "sounds": [4]}));
+    std::thread::sleep(Duration::from_millis(2500));
+    sam.wakes();
+    assert!(!sam.beside.told().iter().any(|done| done.ends_with("4.wav at 0")));
+    assert!(sam.shows("Try again"));
 }
 
 #[test]
