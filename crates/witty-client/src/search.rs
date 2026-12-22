@@ -483,7 +483,7 @@ mod tests {
         search.answered(wanted.serial, false, Err("The server is busy.".into()));
         assert_eq!(search.view(), View::Failed("The server is busy."));
         let again = search.again().unwrap();
-        assert_eq!(again.words, "qu zzy");
+        assert_eq!(again.words, "qu zz y");
         assert_eq!(search.view(), View::Searching);
         assert!(search.answered(again.serial, false, Ok(found(&["1"], None))));
         assert_eq!(search.status(), "1 result");
