@@ -1728,7 +1728,7 @@ impl Client {
         };
         // It may ask for its sections to be read again faster for a while.
         if let Some(page) = self.page_mut() {
-            page.answered(&answer);
+            page.answered(&answer.rereads());
         }
         for step in answer.steps() {
             match step {
@@ -2957,7 +2957,8 @@ impl Client {
                 match result {
                     Ok(document) => {
                         log::info!("{} is here", entry.route);
-                        entry.again = next_ask(document.meta.refresh_sec);
+                        // What changes by itself is a live section, which the page asks for again.
+                        entry.again = None;
                         entry.by_hand = false;
                         if kept {
                             entry.again = Some((Instant::now() + RETRY_PAGE, RETRY_PAGE));
@@ -4620,12 +4621,6 @@ impl Client {
         self.browse();
         ask.refresh();
     }
-}
-
-/// When a page that came just now is to be asked for again, by what it says. 0: it isn't.
-fn next_ask(refresh_sec: i64) -> Option<(Instant, Duration)> {
-    let every = Duration::from_secs(u64::try_from(refresh_sec).ok().filter(|sec| *sec > 0)?.min(300));
-    Some((Instant::now() + every, every))
 }
 
 /// Milliseconds since 1970.

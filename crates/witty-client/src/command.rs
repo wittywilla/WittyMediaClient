@@ -21,6 +21,11 @@ pub struct Answer {
     pub replace: Vec<Value>,
     /// `true` for the whole page, or the IDs of the sections to ask for again.
     pub refresh: Value,
+    /// Asks for the same again every so many seconds, for what takes a while to be done, and for how many seconds.
+    #[serde(rename = "refreshSec")]
+    pub refresh_sec: i64,
+    #[serde(rename = "refreshForSec")]
+    pub refresh_for_sec: i64,
     /// Where to go on to.
     pub go: Option<witty_screens::Action>,
     /// Closes what the command was run from.
@@ -62,6 +67,16 @@ impl Answer {
             log::warn!("An answer to a command that can't be read: {error}");
             "The server's answer can't be read. The server or this app may need an update.".to_owned()
         })
+    }
+
+    /// What it says of reading the page's sections again for a while, as the page takes it.
+    pub fn rereads(&self) -> witty_screens::Answer {
+        witty_screens::Answer {
+            refresh: Some(self.refresh.clone()).filter(|refresh| !refresh.is_null()),
+            refresh_sec: self.refresh_sec,
+            refresh_for_sec: self.refresh_for_sec,
+            ..witty_screens::Answer::default()
+        }
     }
 
     /// What it asks for, in the order it is carried out.
