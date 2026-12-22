@@ -129,6 +129,15 @@ note = "Finds game controllers on Linux. It is linked to the system's own copy, 
 targets = ["x86_64-unknown-linux-gnu"]
 
 [[native]]
+name = "ALSA library"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/alsa-project/alsa-lib"
+note = "Plays the sound on Linux. It is linked to the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu"]
+
+[[native]]
 name = "GTK 3"
 version = "the system's"
 licence = "LGPL-2.1-or-later"
@@ -167,6 +176,10 @@ targets = ["x86_64-pc-windows-msvc"]
 [[linked]]
 crate = "ffmpeg-sys-next"
 native = "FFmpeg"
+
+[[linked]]
+crate = "alsa-sys"
+native = "ALSA library"
 
 [[linked]]
 crate = "libudev-sys"
