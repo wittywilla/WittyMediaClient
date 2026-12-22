@@ -48,7 +48,7 @@ use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
-    REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    REMOVE, REMOVE_OLD, RENAME, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
 use crate::screens::face::{At, Face};
@@ -3665,6 +3665,10 @@ impl App for Client {
                     ];
                     screens::Card {
                         face: Face::new(saved.shown(), saved.look.as_ref(), logo, &self.page_theme),
+                        own: (!saved.called.trim().is_empty() && !saved.name.trim().is_empty()).then(|| {
+                            Face::new(saved.name.trim().to_owned(), saved.look.as_ref(), None, &self.page_theme)
+                        }),
+                        help: self.connect.fault(&saved.url).map(|trouble| trouble.words(&saved.url).1),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
@@ -3686,6 +3690,8 @@ impl App for Client {
                     .map(|found| screens::Card {
                         // Anyone can announce a name: it is said plainly, with where it is.
                         face: Face::new(found.name.clone(), None, None, &self.page_theme),
+                        own: None,
+                        help: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
                         found: true,
@@ -4672,6 +4678,12 @@ impl Client {
                 let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
                 if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
                     self.ask_to_remove_old(days);
+                }
+            }
+            Action::App(name) if name.starts_with(RENAME) => {
+                let at = screens::numbered_by(name, RENAME).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.rename_server(saved, ask);
                 }
             }
             Action::App(name) if name.starts_with(REMOVE) => {

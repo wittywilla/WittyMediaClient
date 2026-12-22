@@ -96,7 +96,8 @@ impl Client {
             return None;
         }
         let is = |prefix: &str, at: usize| node == NodeId::of(&format!("{prefix}{at}"));
-        let found = self.book.list().iter().enumerate().find(|(at, _)| is(SAVED, *at) || is(REMOVE, *at));
+        let own = |at| is(SAVED, at) || is(RENAME, at) || is(REMOVE, at);
+        let found = self.book.list().iter().enumerate().find(|(at, _)| own(*at));
         found.map(|(_, saved)| saved.clone())
     }
 
