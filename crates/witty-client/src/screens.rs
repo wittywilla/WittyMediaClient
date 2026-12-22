@@ -18,7 +18,7 @@ mod video;
 mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
-    FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
+    VOLUME, VOLUME_STEPS, FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
     PAD_CARD, ROTATE, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
@@ -31,8 +31,10 @@ pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
 pub mod search;
+pub mod skip_mark;
 pub mod television;
 pub mod trouble;
+pub mod player_sheet;
 pub mod visualizer;
 
 pub const CONNECT: &str = "connect";
@@ -899,6 +901,11 @@ pub struct Playing<'a> {
     pub back: f64,
     pub forward: f64,
     pub sheet: Option<Sheet<'a>>,
+    /// The phone's Options sheet is open, and how far its list is scrolled.
+    pub options: Option<Option<f32>>,
+    /// The sound and the subtitles chosen now, for the Options sheet. `None`: not known.
+    pub heard: Option<String>,
+    pub read: Option<String>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Sound alone: the title is drawn in the middle, where a film has its picture.
@@ -911,6 +918,8 @@ pub struct Playing<'a> {
     pub view: View<'a>,
     /// The subtitles' words now, and how the viewer likes them to look.
     pub captions: Captions<'a>,
+    /// What a double tap has just skipped, while that is shown.
+    pub skip: Option<skip_mark::Mark>,
 }
 
 /// Subtitles, drawn by the client over the picture the same way on every platform.
@@ -1037,6 +1046,39 @@ pub(crate) fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
     scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
 }
 
+/// A wide window's own drawing of the quality page and of the track lists. `false` leaves it to the settings sheet.
+fn menu(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    size: f32,
+    playing: &Playing<'_>,
+    sheet: &Sheet<'_>,
+) -> bool {
+    match sheet.tab {
+        // The quality page is known by its sizes.
+        Tab::More => {
+            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps);
+            let Some(chip) = player_bar::quality_chip(viewport, playing) else { return false };
+            if list.iter().filter(|choice| !choice.more).count() < 3 {
+                return false;
+            }
+            player_menus::quality_menu(scene, viewport, theme, size, chip, &list);
+        }
+        Tab::Audio | Tab::Subtitles => {
+            // A long list has a field to search it, which only the sheet draws.
+            let list = player_menus::tiles(sheet.rows);
+            if list.is_empty() || list.len() < sheet.rows.len() {
+                return false;
+            }
+            let title = if sheet.tab == Tab::Audio { "Sound" } else { "Subtitles" };
+            player_menus::tile_picker(scene, viewport, theme, size, title, &list, sheet.scrolled);
+        }
+        Tab::Queue | Tab::Speed => return false,
+    }
+    true
+}
+
 /// The controls over a playing video. The video itself is under the whole window.
 pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scene {
     let (width, height) = viewport.size;
@@ -1052,6 +1094,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);
     if let Some(sheet) = &playing.sheet {
+        if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, size, playing, sheet) {
+            return scene;
+        }
         let dim = Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None };
         let node = scene.push("picture", everything, None, dim);
         node.action = Some(Action::App(CLOSE));
@@ -1059,10 +1104,20 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         settings(&mut scene, viewport, theme, size, sheet);
         return scene;
     }
+    // A film on a phone or a small tablet has the simple bar and its Options sheet.
+    let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
+    if simple && let Some(scrolled) = playing.options {
+        let rows = player_sheet::rows(playing);
+        player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
+        return scene;
+    }
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
+        if let Some(mark) = &playing.skip {
+            skip_mark::draw(&mut scene, viewport, theme, size, mark);
+        }
     }
     // What the player is doing, for those who can't see it: heard when it changes.
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
@@ -1094,6 +1149,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // A video on a wide window has its own layout; music and narrow windows have what follows.
     if !playing.music && player_bar::fits(viewport) {
         player_bar::draw(&mut scene, viewport, theme, size, playing);
+        pad(&mut scene);
+        return scene;
+    }
+    if simple {
+        player_sheet::simple_bar(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }
@@ -3205,6 +3265,8 @@ fn remove_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE, MOST_SERVERS)
 }
 
+pub use crate::servers::Reach;
+
 /// Something short that a server's card says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tag {
@@ -3237,8 +3299,8 @@ pub struct Card {
     pub found: bool,
     /// It is being asked whether it is there, and which dot of the ring is lit then.
     pub asked: Option<usize>,
-    /// It didn't answer when it was asked just now.
-    pub lost: bool,
+    /// Where it is from here.
+    pub reach: Reach,
 }
 
 /// What the list of servers shows.
@@ -3279,10 +3341,9 @@ fn note_style(size: f32, theme: &Theme) -> TextStyle {
     TextStyle::new(size, theme.text_secondary).lines(8)
 }
 
-/// What is said under a server's name: whether it is here, and when it was last used. A server found on the network is
-/// at home by that; one that didn't answer is offline. Nothing else is known of where it is, so nothing is said.
+/// What is said under a server's name: where it is from here, when that is known, and when it was last used.
 fn state_line(card: &Card) -> String {
-    let state = if card.lost { "Offline" } else if card.found { "At home" } else { "" };
+    let state = card.reach.words().unwrap_or("");
     let told = match card.line.strip_prefix("Reached ") {
         Some(when) => format!("Last used {when}"),
         None => card.line.strip_prefix("Found on your network · ").unwrap_or(&card.line).to_owned(),
@@ -3422,7 +3483,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 // Its mark, then its name, and under it where it is and when it was last used.
                 let line_words = state_line(card);
                 let mut spoken = card.face.name.clone();
-                let silent = if card.lost { "Not answering" } else { "" };
+                let silent = if card.reach == Reach::Offline { "Not answering" } else { "" };
                 let more = card.tags.iter().map(|tag| tag.words());
                 for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(more) {
                     spoken.push_str(", ");
@@ -3449,7 +3510,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     scene.push(&format!("{key}/wifi"), icon, scroller, paint);
                     (line.x, line.w) = (line.x + size * 1.4, line.w - size * 1.4);
                 }
-                let colour = if card.lost { theme.danger } else { theme.text_secondary };
+                let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
                 let style = TextStyle::new(size * 0.8, colour);
                 scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
                 let (mut x, tag_y) = (at, rect.y + card_h - size * 0.5);

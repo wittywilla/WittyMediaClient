@@ -2,15 +2,6 @@
 //!
 //! Both take the sheet's own rows ([`Row`]) and answer with the sheet's own names (`choose/N`, [`CLOSE`]), so what the
 //! app already does when one is pressed stays as it is: the sheet is opened as before, and only its drawing changes.
-//!
-//! Hooks, for `player()`, each in place of `settings(..)` and of its dimmed "picture" node (both draw their own cover
-//! behind, which closes; return the scene afterwards). `chip` is the rect of the Quality button.
-//! - Quality (the sheet is on More's Quality page):
-//!   `player_menus::quality_menu(&mut scene, viewport, theme, size, chip, &player_menus::quality_choices(sheet.rows, source_kbps));`
-//! - Sound (`sheet.tab == Tab::Audio`):
-//!   `player_menus::tile_picker(&mut scene, viewport, theme, size, "Sound", &player_menus::tiles(sheet.rows), sheet.scrolled);`
-//! - Subtitles (`sheet.tab == Tab::Subtitles`):
-//!   `player_menus::tile_picker(&mut scene, viewport, theme, size, "Subtitles", &player_menus::tiles(sheet.rows), sheet.scrolled);`
 
 use super::*;
 use crate::video::quality::Quality;
@@ -154,7 +145,6 @@ fn scrolling(scene: &mut Scene, id: &str, view: Rect, content: f32, offset: f32,
 }
 
 /// The quality menu: a small box over its own chip, with the film going on beside it undimmed.
-#[allow(dead_code)]
 pub fn quality_menu(
     scene: &mut Scene,
     viewport: &Viewport,
@@ -270,7 +260,6 @@ fn across(room: f32, size: f32, count: usize) -> (usize, f32) {
 }
 
 /// The big picker for sound tracks and subtitles: large tiles over the dimmed picture, the one in use ticked.
-#[allow(dead_code)]
 pub fn tile_picker(
     scene: &mut Scene,
     viewport: &Viewport,

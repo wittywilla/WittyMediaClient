@@ -480,6 +480,8 @@ struct Film {
     applied: bool,
     speed: f64,
     sheet: Option<Sheet>,
+    /// The phone's Options sheet is open.
+    options: bool,
     /// The server's name for this playing of it, to end it by. Empty for a copy kept on this device.
     playback: String,
     /// The copy on this device it is played from, when it is.
@@ -505,6 +507,8 @@ struct Film {
     view_at: Option<Instant>,
     /// Sound was turned off by hand.
     hushed: bool,
+    /// A finger's taps on the picture, for the double tap that skips.
+    taps: screens::skip_mark::TapRun,
 }
 
 impl Film {
@@ -1944,6 +1948,12 @@ impl Client {
         if self.photo_back() {
             return true;
         }
+        if matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && std::mem::take(&mut film.options)
+        {
+            return true;
+        }
         if self.hear_back() || self.tv_part.take().is_some() {
             return true;
         }
@@ -2192,6 +2202,8 @@ impl Client {
                     view,
                     view_at: None,
                     hushed: false,
+                    taps: Default::default(),
+                    options: false,
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
@@ -3235,7 +3247,7 @@ impl App for Client {
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, (x, y), ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
@@ -3257,6 +3269,10 @@ impl App for Client {
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
+    }
+
+    fn pressed_by(&mut self, force: Option<f32>) {
+        self.force_felt(force);
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -3637,6 +3653,7 @@ impl App for Client {
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let card = |saved: &Saved| {
                     let logo = connecting::logo_peek(&self.artwork, &saved.url);
                     let used = in_use == Some(saved.url.as_str());
@@ -3652,11 +3669,15 @@ impl App for Client {
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        lost: self.connect.is_down(&saved.url),
+                        reach: servers::reach_of(
+                            saved,
+                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
+                            away::has_way(&self.here, &saved.url),
+                            self.connect.is_down(&saved.url),
+                        ),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
-                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
                     .filter(|found| {
@@ -3669,7 +3690,7 @@ impl App for Client {
                         tags: Vec::new(),
                         found: true,
                         asked: None,
-                        lost: false,
+                        reach: screens::Reach::AtHome,
                     })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
@@ -3897,6 +3918,13 @@ impl App for Client {
                 scene
             }
             Screen::Player => {
+                // For the phone's Options sheet; asked before the film is borrowed to be changed.
+                let (mut heard, mut read) = (None, None);
+                if self.film.as_ref().is_some_and(|film| film.options) && self.player.is_some() {
+                    heard = self.audio_choices().into_iter().find(|one| one.chosen).map(|one| one.label);
+                    let subtitles = self.subtitle_choices().into_iter().find(|one| one.chosen);
+                    read = Some(subtitles.map_or_else(|| "Off".to_owned(), |one| one.label));
+                }
                 let queue = self.queue.as_ref();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -3985,9 +4013,35 @@ impl App for Client {
                     full: self.fullscreen,
                     can_full: !viewport.tv,
                     no_queue: queue.is_none(),
+                    method: match film.view.served.method {
+                        _ if film.local.is_some() => None,
+                        video::Method::Direct => Some("Direct play"),
+                        video::Method::Remux => Some("Rewrapped"),
+                        video::Method::Transcode => Some("Transcoding"),
+                        video::Method::Other => None,
+                    },
+                    quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
+                    speed: film.speed,
+                    audio: !film.audio.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
+                    subtitles: !film.subtitles.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
+                    volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
+                    // With no queue, what the server offers next is the show's next episode.
+                    next_episode: queue.map_or(film.next.is_some(), queue::next_is_episode),
+                    source_kbps: film.view.served.source.as_ref()
+                        .and_then(|source| source.bitrate_kbps)
+                        .and_then(|kbps| u32::try_from(kbps).ok()),
                 };
+                let options = film.options.then(|| {
+                    let list = NodeId::of("options/list");
+                    before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
+                });
                 let playing = Playing {
+                    options,
+                    heard,
+                    read,
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
                     position: film.view.held.unwrap_or(film.status.position),
@@ -4016,6 +4070,7 @@ impl App for Client {
                     music: film.audio_only,
                     view,
                     captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
+                    skip: film.taps.mark(Instant::now()),
                     steps: queue.map(queue::steps).or_else(|| {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
@@ -4136,6 +4191,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.
@@ -4432,6 +4489,13 @@ impl Client {
             self.toast = None;
             return ask.refresh();
         }
+        // Any line of the phone's Options sheet, or its Close, puts it away.
+        if let Action::App(name) = &action
+            && ![screens::player_sheet::OPTIONS, screens::player_sheet::OPTIONS_CARD].contains(name)
+            && let Some(film) = &mut self.film
+        {
+            film.options = false;
+        }
         // A button of an entry of the queue.
         if let Action::App(name) = &action
             && let Some((button, at)) = screens::entry_button(name)
@@ -4514,6 +4578,12 @@ impl Client {
             Action::App(REWIND) => self.step(-self.habits.back),
             Action::App(FORWARD) => self.step(self.habits.forward),
             Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(screens::player_sheet::OPTIONS) => {
+                if let Some(film) = &mut self.film {
+                    film.options = true;
+                }
+            }
+            Action::App(screens::player_sheet::OPTIONS_CLOSE | screens::player_sheet::OPTIONS_CARD) => {}
             Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
             Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
             Action::App(NEXT | BAR_NEXT) => self.next_entry(),
@@ -4697,6 +4767,8 @@ mod tests {
             view: Session::plain(),
             view_at: None,
             hushed: false,
+            taps: Default::default(),
+            options: false,
         }
     }
 
