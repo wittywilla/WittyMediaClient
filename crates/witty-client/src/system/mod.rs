@@ -49,6 +49,7 @@ pub struct Now {
 }
 
 /// What the system said.
+#[cfg_attr(not(target_os = "android"), allow(dead_code, reason = "some are heard on a phone alone"))]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
     PlayPause,

@@ -7683,6 +7683,7 @@ dependencies = [
  "getrandom 0.4.4",
  "image",
  "interprocess",
+ "jiff",
  "jni 0.22.5",
  "keepawake",
  "keyring",

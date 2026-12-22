@@ -224,6 +224,7 @@ pub struct Request {
 }
 
 /// How long the controls stay when nobody uses them, unless something else was chosen.
+#[cfg(test)]
 const CONTROLS_STAY: Duration = Duration::from_secs(4);
 
 /// How long what the filters say stays on the screen.

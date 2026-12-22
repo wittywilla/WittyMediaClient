@@ -9,6 +9,7 @@ use witty_scene::{
 };
 use witty_shell::{Comfort, Viewport};
 
+use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
 
 mod playing;
@@ -359,27 +360,15 @@ pub fn code(
     entry(viewport, theme, text, &page)
 }
 
-/// The colour a profile's picture is drawn in.
-pub fn picture_colour(colour: Option<&witty_client_api::types::PictureColour>) -> Rgba {
-    use witty_client_api::types::PictureColour as C;
-    match colour {
-        Some(C::Red) => Rgba([220, 68, 68, 255]),
-        Some(C::Orange) => Rgba([234, 130, 40, 255]),
-        Some(C::Yellow) => Rgba([200, 160, 20, 255]),
-        Some(C::Green) => Rgba([52, 160, 90, 255]),
-        Some(C::Teal) => Rgba([30, 150, 160, 255]),
-        Some(C::Blue) => Rgba([60, 110, 220, 255]),
-        Some(C::Purple) => Rgba([130, 80, 210, 255]),
-        Some(C::Pink) => Rgba([210, 80, 150, 255]),
-        _ => Rgba([100, 110, 130, 255]),
-    }
-}
-
 /// One of the profiles to pick from.
 pub struct Who<'a> {
     pub name: &'a str,
-    /// What the picture stands for, as its colour.
-    pub colour: Rgba,
+    /// The shape somebody chose, or the first letter.
+    pub avatar: Avatar,
+    /// The name to sign in with, where another one is shown.
+    pub signs_in_as: Option<&'a str>,
+    /// Whether it's a Kids or a Guest profile, in a word.
+    pub kind: Option<&'static str>,
     /// Whether it takes a password, and not only a tap.
     pub password: bool,
     /// The profile this device is signed in as now.
@@ -429,12 +418,12 @@ pub fn who(
         let across = avatar + size * 1.5;
         columns = ((grid_width / across).floor() as usize).max(1).min(profiles.len().max(1));
         rows = profiles.len().div_ceil(columns);
-        if rows as f32 * (avatar + size * 3.4) <= room || avatar <= 56.0 {
+        if rows as f32 * (avatar + size * 4.4) <= room || avatar <= 56.0 {
             break;
         }
         avatar -= 8.0;
     }
-    let cell = Rect::new(0.0, 0.0, avatar + size * 1.5, avatar + size * 3.4);
+    let cell = Rect::new(0.0, 0.0, avatar + size * 1.5, avatar + size * 4.4);
     let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
     for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
         let key = format!("{PROFILE}{at}");
@@ -446,29 +435,46 @@ pub fn who(
         node.focus = focus;
         node.action = (!busy).then(|| Action::App(profile_names()[at]));
         let label = match (profile.current, profile.password) {
-            (true, _) => format!("{}, current", profile.name),
+            (true, _) => format!("{}, watching now", profile.name),
             (false, true) => format!("{}, asks for a password", profile.name),
             (false, false) => format!("{}, no password", profile.name),
+        };
+        let label = match (profile.kind, profile.signs_in_as) {
+            (None, None) => label,
+            (kind, handle) => {
+                let more = kind.into_iter().map(|kind| format!("{kind} profile"));
+                let more = more.chain(handle.map(|handle| format!("signs in as {handle}")));
+                format!("{label}, {}", more.collect::<Vec<_>>().join(", "))
+            }
         };
         node.access = Some(Access::new(Role::Button, label));
         let disc = Rect::new(tile.x + (tile.w - avatar) / 2.0, tile.y + size * 0.3, avatar, avatar);
         // The one who is signed in now has a ring round the picture.
         let ring = profile.current.then_some((3.0, theme.accent));
-        let paint = Paint::Box { fill: Fill::Solid(profile.colour), radius: avatar / 2.0, border: ring };
-        form.scene.push(&format!("{key}/picture"), disc, None, paint);
-        let initial = profile.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
-        let letter = Rect::new(disc.x, disc.y + avatar * 0.22, avatar, avatar * 0.56);
-        let style = TextStyle::new(avatar * 0.42, WHITE).bold().centered();
-        form.scene.push(&format!("{key}/initial"), letter, None, Paint::Text { text: initial, style });
+        profile.avatar.draw(&mut form.scene, &format!("{key}/picture"), disc, None, ring);
         let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, size * 1.3);
         let style = TextStyle::new(size, theme.text).bold().centered();
         form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
         let under = Rect::new(tile.x, name.bottom() + size * 0.15, tile.w, size * 1.2);
         if profile.current {
             let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
-            form.scene.push(&format!("{key}/mark"), under, None, Paint::Text { text: "Current".into(), style });
+            form.scene.push(&format!("{key}/mark"), under, None, Paint::Text { text: "Watching now".into(), style });
         } else if profile.password {
             padlock(&mut form.scene, &format!("{key}/lock"), under, theme.text_secondary, size);
+        }
+        // What kind of profile it is, on the edge of the picture; and the name to sign in with, when it's another one.
+        if let Some(kind) = profile.kind {
+            let style = TextStyle::new(size * 0.7, theme.on_accent).bold().centered();
+            let badge = Rect::new(disc.x + (avatar - size * 3.2) / 2.0, disc.bottom() - size * 0.9, size * 3.2, size * 1.2);
+            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: badge.h / 2.0, border: None };
+            form.scene.push(&format!("{key}/kind"), badge, None, paint);
+            let words = Rect::new(badge.x, badge.y + size * 0.12, badge.w, badge.h - size * 0.12);
+            form.scene.push(&format!("{key}/kind/words"), words, None, Paint::Text { text: kind.into(), style });
+        }
+        if let Some(name) = profile.signs_in_as {
+            let style = TextStyle::new(size * 0.75, theme.text_secondary).lines(1).centered();
+            let line = Rect::new(tile.x, under.bottom(), tile.w, size);
+            form.scene.push(&format!("{key}/handle"), line, None, Paint::Text { text: format!("@{name}"), style });
         }
     }
     form.y += rows as f32 * cell.h + size * 0.6;
