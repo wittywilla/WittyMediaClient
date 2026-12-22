@@ -1,0 +1,131 @@
+# What the app bundles or loads that cargo doesn't list: native libraries, fonts, artwork. The build embeds each entry
+# below in the credits of its targets, with the full text of its licence, and fails when one is incomplete.
+# CI also checks `[[linked]]` against the crates of every target that link a native library (cargo's `links`): a new
+# one has to be answered for here before it builds.
+#
+# [[native]]
+#   name, version      what it is, and which version ships
+#   licence            an SPDX expression
+#   texts              the licence's full texts, as files beside this one (licenses/)
+#   source             where its source is: an https address
+#   kind               "library" (the default) or "asset" (a font, artwork)
+#   note               a line about how the app uses it
+#   targets            the targets it is in, from witty_credits::TARGETS; none means all of them
+#
+# [[linked]]
+#   crate              a crate of the build whose manifest has `links`
+#   own = true         the library is the crate's own code, under the crate's licence, which cargo-about credits
+#   native = "name"    or: the [[native]] entry above that gives the library's licence
+#   system = true      or: the library is the operating system's own, which the app uses and does not ship
+#
+# FFmpeg is added here, with each of its enabled external libraries (dav1d and the rest), by the build that bundles it.
+
+[[native]]
+name = "libmpv"
+version = "the system's"
+licence = "LGPL-2.1-or-later OR GPL-2.0-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt", "licenses/GPL-2.0-or-later.txt"]
+source = "https://github.com/mpv-player/mpv"
+note = "Plays the picture and sound on desktop systems. It is loaded from the system when a film plays, and is not part of this app's files; the system's package says which of the two licences its build is under."
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "Material Icons"
+version = "the shapes WittyScreens draws"
+licence = "Apache-2.0"
+texts = ["licenses/Apache-2.0.txt"]
+source = "https://github.com/google/material-design-icons"
+kind = "asset"
+note = "Some of the shapes of the icons the app draws follow Google's Material Icons. WittyScreens' THIRD_PARTY_LICENSES lists them."
+
+[[native]]
+name = "Fontconfig"
+version = "the system's"
+licence = "HPND-sell-variant"
+texts = ["licenses/Fontconfig.txt"]
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig"
+note = "Finds the fonts installed on Linux and FreeBSD. It is loaded from the system when the app starts, not linked, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "libudev"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://github.com/systemd/systemd"
+note = "Finds game controllers on Linux. It is linked to the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu"]
+
+[[native]]
+name = "GTK 3"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://gitlab.gnome.org/GNOME/gtk"
+note = "Draws the window that a module's web view is in, on Linux and FreeBSD. It is the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "ATK"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://gitlab.gnome.org/GNOME/at-spi2-core"
+note = "GTK's accessibility interfaces, from the system."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "WebKitGTK"
+version = "the system's"
+licence = "LGPL-2.1-or-later AND BSD-2-Clause"
+texts = ["licenses/LGPL-2.1-or-later.txt", "licenses/BSD-2-Clause.txt"]
+source = "https://webkitgtk.org"
+note = "Shows a module's web view on Linux and FreeBSD. It is the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "Microsoft Edge WebView2 Loader"
+version = "from webview2-com-sys"
+licence = "BSD-3-Clause"
+texts = ["licenses/WebView2.txt"]
+source = "https://www.nuget.org/packages/Microsoft.Web.WebView2"
+note = "Linked into the Windows app, to start the system's own WebView2 for a module's web view."
+targets = ["x86_64-pc-windows-msvc"]
+
+[[linked]]
+crate = "libudev-sys"
+native = "libudev"
+
+[[linked]]
+crate = "yeslogic-fontconfig-sys"
+native = "Fontconfig"
+
+[[linked]]
+crate = "ring"
+own = true
+
+# Apple's Objective-C runtime, which every app on Apple systems uses and no app ships.
+[[linked]]
+crate = "objc-sys"
+system = true
+
+[[linked]]
+crate = "gtk-sys"
+native = "GTK 3"
+
+[[linked]]
+crate = "gdk-sys"
+native = "GTK 3"
+
+[[linked]]
+crate = "atk-sys"
+native = "ATK"
+
+[[linked]]
+crate = "webkit2gtk-sys"
+native = "WebKitGTK"
+
+# A few lines of Objective-C the crate compiles itself, to catch exceptions.
+[[linked]]
+crate = "objc2-exception-helper"
+own = true

@@ -125,6 +125,8 @@ pub struct Ask {
     pub(crate) announce: Option<String>,
     pub(crate) fullscreen: Option<bool>,
     pub(crate) title: Option<String>,
+    pub(crate) link: Option<String>,
+    pub(crate) copy: Option<String>,
 }
 
 impl Ask {
@@ -160,8 +162,28 @@ impl Ask {
         self.title = Some(title.into());
     }
 
+    /// Opens a web address in the system's browser ([`system::can_open`] says whether there is one).
+    pub fn open_link(&mut self, url: impl Into<String>) {
+        self.link = Some(url.into());
+    }
+
+    /// Puts words on the system's clipboard ([`system::can_copy`] says whether there is one).
+    pub fn copy(&mut self, words: impl Into<String>) {
+        self.copy = Some(words.into());
+    }
+
     pub fn quit(&mut self) {
         self.quit = true;
+    }
+
+    /// The address the app asked to open, which a test of an app can read.
+    pub fn linking(&self) -> Option<&str> {
+        self.link.as_deref()
+    }
+
+    /// The words the app asked to copy, which a test of an app can read.
+    pub fn copying(&self) -> Option<&str> {
+        self.copy.as_deref()
     }
 
     /// What the app asked to have said, which a test of an app can read.

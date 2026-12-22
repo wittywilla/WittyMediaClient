@@ -1,11 +1,16 @@
-//! What a window's app may ask of the system around it: put words on the clipboard, hand them to the share sheet, show a
-//! folder in the file manager. Each is there on the systems that have it, and `can_*` says which, so a screen offers only
-//! buttons that work.
+//! What a window's app may ask of the system around it: open an address in the browser, put words on the clipboard, hand
+//! them to the share sheet, show a folder in the file manager. Each is there on the systems that have it, and `can_*` says
+//! which, so a screen offers only buttons that work.
 //!
 //! Desktop uses `arboard` and `open`, Android its own services through JNI, iPhone and iPad their pasteboard and share sheet.
 //! Apple TV has none of them.
 
 use std::path::Path;
+
+/// Whether there is a browser to open an address in.
+pub const fn can_open() -> bool {
+    !cfg!(target_os = "tvos")
+}
 
 /// Whether words can be put on the clipboard.
 pub const fn can_copy() -> bool {
@@ -39,6 +44,10 @@ mod platform {
         board.set_text(words).map_err(|error| error.to_string())
     }
 
+    pub fn open_link(url: &str) -> Result<(), String> {
+        open::that_detached(url).map_err(|error| error.to_string())
+    }
+
     pub fn share(_: &str, _: &str) -> Result<(), String> {
         Err("This system has no share sheet.".into())
     }
@@ -51,76 +60,76 @@ mod platform {
 #[cfg(target_os = "android")]
 mod platform {
     use std::path::Path;
+    use std::sync::{Mutex, PoisonError};
 
-    use jni::objects::{JObject, JValue};
-    use jni::{JNIEnv, JavaVM};
+    use accesskit_android::jni::{self, Env, errors::Result as Jni, jni_sig, jni_str, objects::JObject};
+    use winit::platform::android::activity::AndroidApp;
 
-    /// Runs something against the activity, on this thread attached to the JVM.
-    fn with_activity(work: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>) -> Result<(), String> {
-        let context = ndk_context::android_context();
-        // SAFETY: the pointers are the JVM and the activity that the activity glue gave to `ndk_context`.
-        let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(|error| error.to_string())?;
-        let mut env = vm.attach_current_thread().map_err(|error| error.to_string())?;
-        // SAFETY: as above; a `JObject` doesn't own what it points at.
-        let activity = unsafe { JObject::from_raw(context.context().cast()) };
-        let result = work(&mut env, &activity);
-        if result.is_err() {
-            let _ = env.exception_clear();
-        }
-        result.map_err(|error| error.to_string())
+    /// The running activity's app. A new one replaces it when Android makes the activity again in the same process.
+    static APP: Mutex<Option<AndroidApp>> = Mutex::new(None);
+
+    pub fn started(app: AndroidApp) {
+        *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
+    }
+
+    fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
+        let app = APP.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or("The app has no window yet.")?;
+        crate::activity::with_java(&app, work).map_err(|error| error.to_string())
+    }
+
+    pub fn open_link(url: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let url = env.new_string(url)?;
+            let class = env.find_class(jni_str!(jni = jni, "android/net/Uri"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Landroid/net/Uri;");
+            let uri = env.call_static_method(class, jni_str!(jni = jni, "parse"), sig, &[(&url).into()])?.l()?;
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Landroid/net/Uri;)V");
+            let intent = env.new_object(class, sig, &[(&action).into(), (&uri).into()])?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
+        })
     }
 
     pub fn copy(words: &str) -> Result<(), String> {
         with_activity(|env, activity| {
             let service = env.new_string("clipboard")?;
-            let manager = env
-                .call_method(
-                    activity,
-                    "getSystemService",
-                    "(Ljava/lang/String;)Ljava/lang/Object;",
-                    &[JValue::from(&service)],
-                )?
-                .l()?;
-            let label = env.new_string("WittyMediaClient")?;
-            let text = env.new_string(words)?;
-            let clip = env
-                .call_static_method(
-                    "android/content/ClipData",
-                    "newPlainText",
-                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;",
-                    &[JValue::from(&label), JValue::from(&text)],
-                )?
-                .l()?;
-            env.call_method(&manager, "setPrimaryClip", "(Landroid/content/ClipData;)V", &[JValue::from(&clip)])?;
-            Ok(())
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let (label, words) = (env.new_string("WittyMediaClient")?, env.new_string(words)?);
+            let class = env.find_class(jni_str!(jni = jni, "android/content/ClipData"))?;
+            let sig =
+                jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+            let name = jni_str!(jni = jni, "newPlainText");
+            let clip = env.call_static_method(class, name, sig, &[(&label).into(), (&words).into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/ClipData;)V");
+            env.call_method(&manager, jni_str!(jni = jni, "setPrimaryClip"), sig, &[(&clip).into()]).map(drop)
         })
     }
 
     pub fn share(title: &str, words: &str) -> Result<(), String> {
         with_activity(|env, activity| {
-            let class = "android/content/Intent";
-            let intent = env.new_object(class, "()V", &[])?;
-            let call = "(Ljava/lang/String;)Landroid/content/Intent;";
             let action = env.new_string("android.intent.action.SEND")?;
-            env.call_method(&intent, "setAction", call, &[JValue::from(&action)])?;
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)V");
+            let intent = env.new_object(class, sig, &[(&action).into()])?;
             let kind = env.new_string("text/plain")?;
-            env.call_method(&intent, "setType", call, &[JValue::from(&kind)])?;
-            let put = "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;";
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "setType"), sig, &[(&kind).into()])?;
             for (name, value) in [("android.intent.extra.TEXT", words), ("android.intent.extra.SUBJECT", title)] {
                 let (name, value) = (env.new_string(name)?, env.new_string(value)?);
-                env.call_method(&intent, "putExtra", put, &[JValue::from(&name), JValue::from(&value)])?;
+                let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+                env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&name).into(), (&value).into()])?;
             }
             let heading = env.new_string(title)?;
-            let chooser = env
-                .call_static_method(
-                    class,
-                    "createChooser",
-                    "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
-                    &[JValue::from(&intent), JValue::from(&heading)],
-                )?
-                .l()?;
-            env.call_method(activity, "startActivity", "(Landroid/content/Intent;)V", &[JValue::from(&chooser)])?;
-            Ok(())
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+            let name = jni_str!(jni = jni, "createChooser");
+            let chooser = env.call_static_method(class, name, sig, &[(&intent).into(), (&heading).into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&chooser).into()]).map(drop)
         })
     }
 
@@ -129,6 +138,9 @@ mod platform {
     }
 }
 
+#[cfg(target_os = "android")]
+pub(crate) use platform::started;
+
 #[cfg(target_os = "ios")]
 mod platform {
     use std::path::Path;
@@ -136,13 +148,22 @@ mod platform {
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2_foundation::{NSArray, NSString};
+    use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL};
     use objc2_ui_kit::{UIActivityViewController, UIApplication, UIPasteboard};
 
     pub fn copy(words: &str) -> Result<(), String> {
         let board = UIPasteboard::generalPasteboard();
         // SAFETY: any string may go on the clipboard.
         unsafe { board.setString(Some(&NSString::from_str(words))) };
+        Ok(())
+    }
+
+    pub fn open_link(url: &str) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("A link is opened from the main thread.")?;
+        let url = NSURL::URLWithString(&NSString::from_str(url)).ok_or("That isn't an address.")?;
+        let app = UIApplication::sharedApplication(mtm);
+        // SAFETY: no options, so none of the wrong kind, and nothing is to be told when it is done.
+        unsafe { app.openURL_options_completionHandler(&url, &NSDictionary::new(), None) };
         Ok(())
     }
 
@@ -178,6 +199,10 @@ mod platform {
 mod platform {
     use std::path::Path;
 
+    pub fn open_link(_: &str) -> Result<(), String> {
+        Err("A television has no browser.".into())
+    }
+
     pub fn copy(_: &str) -> Result<(), String> {
         Err("A television has no clipboard.".into())
     }
@@ -189,6 +214,15 @@ mod platform {
     pub fn show_folder(_: &Path) -> Result<(), String> {
         Err("The app's folder is its own: nothing else can open it.".into())
     }
+}
+
+/// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
+/// that starts a program.
+pub fn open_link(url: &str) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only a web address is opened.".into());
+    }
+    platform::open_link(url)
 }
 
 /// Puts words on the clipboard.

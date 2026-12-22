@@ -32,7 +32,7 @@ const LANGUAGES: [&str; 10] = ["en", "fr", "de", "es", "it", "nl", "pt", "ja", "
 pub const LEAST_PASSWORD: usize = 8;
 const MOST_PASSWORD: usize = 256;
 
-/// The licences, as the app ships them.
+/// The project's own notice: who made it, and its licence. What it is built from is in the credits, which the build makes.
 const NOTICE: &str = include_str!("../../../NOTICE");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +127,8 @@ impl Field {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Press {
     Open(Page),
+    /// The open-source credits screen.
+    Credits,
     ChangePassword,
     TwoStart,
     TwoTurnOn,
@@ -337,6 +339,8 @@ pub enum Effect {
     Habits(Habits),
     SignOut,
     ChooseServer,
+    /// Open the open-source credits, over the settings.
+    Credits,
     /// Open the screen that approves another device's sign-in.
     ApproveDevice,
     /// Something on the help and diagnostics pages, which the app carries out.
@@ -1177,6 +1181,7 @@ impl View {
         self.note = None;
         match press {
             Press::Open(page) => return self.go(page),
+            Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::SignOut => return Effect::SignOut,
             Press::ChooseServer => return Effect::ChooseServer,
@@ -1610,7 +1615,19 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
         Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
         Item::Heading("Licences".into()),
     ];
-    items.extend(NOTICE.split("\n\n").map(|paragraph| Item::Text(paragraph.trim().to_owned(), Tone::Quiet)));
+    // Only the notice's own part: the rest of the file is for the other apps, and this one's list is the credits.
+    let own = NOTICE.split("Third-party components").next().unwrap_or(NOTICE);
+    items.extend(
+        own.split("\n\n")
+            .map(str::trim)
+            .filter(|paragraph| !paragraph.is_empty())
+            .map(|paragraph| Item::Text(paragraph.to_owned(), Tone::Quiet)),
+    );
+    items.push(Item::Row {
+        label: "Open-source credits".into(),
+        value: "Every library this app is built from, and its licence".into(),
+        press: Press::Credits,
+    });
     items
 }
 

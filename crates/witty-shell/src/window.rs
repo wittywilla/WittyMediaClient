@@ -86,6 +86,7 @@ pub fn run(
     #[cfg(target_os = "android")]
     {
         use winit::platform::android::EventLoopBuilderExtAndroid;
+        crate::system::started(android.clone());
         builder.with_android_app(android);
     }
     let event_loop = builder.build().map_err(|error| error.to_string())?;
@@ -289,6 +290,17 @@ impl Shell {
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
+        }
+        if let Some(url) = ask.link
+            && let Err(error) = crate::system::open_link(&url)
+        {
+            log::warn!("The browser wouldn't open {url}: {error}");
+        }
+        if let Some(words) = ask.copy {
+            match crate::system::copy(&words) {
+                Ok(()) => self.say("Copied.".into()),
+                Err(error) => log::warn!("The clipboard wouldn't take the words: {error}"),
+            }
         }
         if ask.quit {
             self.close(event_loop);

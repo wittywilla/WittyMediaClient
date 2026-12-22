@@ -23,6 +23,7 @@ use crate::prefs::Prefs;
 use crate::settings::{Settled, View as Preferences};
 use crate::visualizer::{self, Show};
 
+mod credits;
 mod pref;
 
 use crate::address;
@@ -272,6 +273,8 @@ enum Screen {
     Scan(Box<connecting::Scanning>),
     /// The choice of a size to keep a title at.
     Sizes(Box<dscreen::Choosing>),
+    /// The open-source credits, over the screen they were opened from.
+    Credits(Box<credits::Open>),
     /// Help, the app's log, the connection check and crash reports, over the screen they were opened from.
     Diagnostics(Box<diagnosing::Looking>),
 }
@@ -1615,6 +1618,9 @@ impl Client {
             && film.sheet.take().is_some()
         {
             film.show_controls();
+            return true;
+        }
+        if self.back_in_credits() {
             return true;
         }
         if matches!(self.screen, Screen::Diagnostics(_)) {
@@ -3178,6 +3184,7 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Credits(_) => self.credits_scene(viewport, before, text),
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
@@ -3450,7 +3457,8 @@ impl App for Client {
             }
             Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name)
-                if self.keeping(name, ask)
+                if self.credits_pressed(name, ask)
+                    || self.keeping(name, ask)
                     || self.connecting(name, ask)
                     || self.diagnosing(name, ask)
                     || self.photo_act(name)
@@ -3635,6 +3643,8 @@ impl App for Client {
                 let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
                 self.player_command(command, ask);
             }
+            Event::Type(field, words) if self.typed_in_credits(field, Some(&words)) => {}
+            Event::Erase(field) if self.typed_in_credits(field, None) => {}
             Event::Type(field, words) if self.connect_typing(field, Some(&words)) => {}
             Event::Erase(field) if self.connect_typing(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
@@ -3698,6 +3708,7 @@ impl App for Client {
             | Screen::Settings(_)
             | Screen::Preferences(_)
             | Screen::Sizes(_)
+            | Screen::Credits(_)
             | Screen::Photo(_)
             | Screen::Module(_)
             | Screen::Diagnostics(_) => true,

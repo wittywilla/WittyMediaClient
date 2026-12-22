@@ -2227,6 +2227,9 @@ mod connect_journeys;
 #[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
 
+#[path = "journey/credits_journeys.rs"]
+mod credits_journeys;
+
 // Who's watching, and signing in with a tap.
 
 const WHO: &str = "Who's watching?";

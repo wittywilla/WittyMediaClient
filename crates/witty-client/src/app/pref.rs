@@ -196,6 +196,7 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
+            Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Next => {}
