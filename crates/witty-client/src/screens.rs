@@ -446,7 +446,13 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
 }
 
 /// The code another device signs this one in with.
-pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code: &str) -> Scene {
+/// One letter at a time, or a screen reader tries to say it as a word.
+fn spelled(code: &str) -> String {
+    code.chars().filter(|char| *char != '-').map(String::from).collect::<Vec<_>>().join(" ")
+}
+
+/// The code to approve on another device, and the PIN that changes while it waits.
+pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code: &str, pin: Option<&str>) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 30.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -457,10 +463,17 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code
     form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(5), Role::Text);
     form.y += size * 1.5;
     form.line("code", code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
-    // One letter at a time, or a screen reader tries to say it as a word.
-    let spoken = code.chars().map(String::from).collect::<Vec<_>>().join(" ");
     if let Some(node) = form.scene.nodes.last_mut() {
-        node.access = Some(Access::new(Role::Text, spoken));
+        node.access = Some(Access::new(Role::Text, spelled(code)));
+    }
+    if let Some(pin) = pin {
+        form.y += size;
+        form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
+        if let Some(node) = form.scene.nodes.last_mut() {
+            node.access = Some(Access::new(Role::Text, format!("PIN {}", spelled(pin))));
+        }
+        let words = "The PIN changes every 30 seconds.";
+        form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
     }
     form.y += size * 1.5;
     form.line(

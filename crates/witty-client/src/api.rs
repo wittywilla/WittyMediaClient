@@ -324,15 +324,15 @@ impl Api {
         self.call(async |client| client.start_pairing(&body).await)
     }
 
-    /// Whether the code was approved. If so, this is signed in now.
-    pub fn claim(&mut self, pairing: &Pairing) -> Result<bool, String> {
+    /// Whether the code was approved. If so, this is signed in now; if not, the PIN to show beside the code, if any.
+    pub fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), String> {
         let body = PairingClaim { secret: pairing.secret.clone() };
         let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
         self.admin = signed_in.as_ref().is_some_and(|signed_in| signed_in.account.role == Role::Admin);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
         self.token = signed_in.map(|signed_in| signed_in.token);
-        Ok(self.token.is_some())
+        Ok((self.token.is_some(), state.pin))
     }
 
     /// What is asked of the server for a page or the menu, in this window.
