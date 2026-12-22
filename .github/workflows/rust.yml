@@ -87,6 +87,8 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           rustup target add aarch64-pc-windows-msvc
+          # ring is built with clang for this target; our own machine has it but not on the PATH.
+          export PATH="$PATH:/c/Program Files/LLVM/bin"
           cargo check --locked -p witty-client --target aarch64-pc-windows-msvc
 
   # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.

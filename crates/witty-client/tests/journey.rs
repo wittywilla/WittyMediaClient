@@ -3600,3 +3600,6 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
     assert_eq!(sam.app.corner(), None);
     assert!(web.0.lock().unwrap().closed.contains(&slot));
 }
+
+#[path = "journey/tv_journeys.rs"]
+mod tv_journeys;

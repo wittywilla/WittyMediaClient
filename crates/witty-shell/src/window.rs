@@ -106,6 +106,7 @@ pub fn run(
         hovered: None,
         focused: None,
         tv,
+        is_tv: tv,
         #[cfg(target_os = "android")]
         covered: Default::default(),
         ring: tv,
@@ -156,7 +157,9 @@ struct Shell {
     /// What the mouse is on.
     hovered: Option<NodeId>,
     focused: Option<NodeId>,
+    /// Laid out as a television now, and whether the device is one.
     tv: bool,
+    is_tv: bool,
     /// What the system covers, in pixels.
     #[cfg(target_os = "android")]
     covered: winit::dpi::PhysicalInsets<u32>,
@@ -356,6 +359,7 @@ impl Shell {
     }
 
     fn lay_out(&mut self) {
+        self.tv = self.is_tv || self.app.television();
         let Some(viewport) = self.viewport() else { return };
         let scene = self.app.scene(&viewport, self.scene.as_ref(), &mut self.text);
         let there = |id: &NodeId| scene.node(*id).is_some_and(|node| node.focus.is_some());
