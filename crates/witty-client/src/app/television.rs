@@ -4,11 +4,12 @@
 
 use witty_scene::Scene;
 use witty_screens::{Document, Node};
-use witty_shell::{Ask, Viewport};
+use witty_shell::{App, Ask, Button, Key, NamedKey, Viewport};
 
 use super::{Client, Screen};
 use crate::prefs::Prefs;
-use crate::screens::{self, television};
+use crate::screens::{self, Tab, television};
+use crate::video::shortcuts::Command;
 
 /// The page is shown on a television, and nothing on it can be changed.
 const VIEW: &str = "view";
@@ -48,6 +49,63 @@ impl Client {
     /// Whether this computer is used as a television now.
     pub(super) fn tv_mode(&self) -> bool {
         CHOOSES && self.prefs.tv.unwrap_or_else(made_for_tv)
+    }
+
+    /// Page Up and Page Down, which a controller's bumpers are too, go to the tab before or after this one while the
+    /// menu has focus. Focus goes to that tab.
+    pub(super) fn tab_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
+        let after = match key {
+            Key::Named(NamedKey::PageUp) => false,
+            Key::Named(NamedKey::PageDown) => true,
+            _ => return false,
+        };
+        self.tv && self.in_frame && self.step_tab(after, ask)
+    }
+
+    /// Goes to the tab beside this one, if a page is on the screen. Focus stays in the menu if it was there.
+    fn step_tab(&mut self, after: bool, ask: &mut Ask) -> bool {
+        if !matches!(self.screen, Screen::Page) {
+            return false;
+        }
+        let route = self.trail.last().map(|entry| entry.route.clone());
+        let beside = route.and_then(|route| self.chrome.as_ref()?.beside(&route, after));
+        if let Some((tab, action)) = beside {
+            let in_menu = self.in_frame;
+            self.act(action, ask);
+            if in_menu {
+                ask.focus(tab);
+            }
+        }
+        true
+    }
+
+    /// A button of a game controller. `false` leaves it to the window, which pages with the triggers.
+    pub(super) fn button(&mut self, button: Button, ask: &mut Ask) -> bool {
+        if matches!(self.screen, Screen::Player) && self.film.is_some() {
+            let command = match button {
+                Button::LeftBumper => Command::Back,
+                Button::RightBumper => Command::Forward,
+                Button::LeftTrigger => Command::PreviousScene,
+                Button::RightTrigger => Command::NextScene,
+                Button::Search => Command::Info,
+                Button::Options | Button::Menu => {
+                    self.open_sheet(Tab::Audio);
+                    return true;
+                }
+                Button::RightStick => return true,
+            };
+            return self.player_command(command, ask);
+        }
+        match button {
+            Button::LeftBumper => self.step_tab(false, ask),
+            Button::RightBumper => self.step_tab(true, ask),
+            Button::Search if matches!(self.screen, Screen::Page) => {
+                self.go("/search");
+                true
+            }
+            Button::Options => matches!(self.screen, Screen::Page) && self.customise(),
+            _ => false,
+        }
     }
 
     /// Back, with nowhere left to go: a computer stops being a television. `false` when it wasn't one because

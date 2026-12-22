@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use parley::fontique::Blob;
 use parley::{
-    Alignment, AlignmentOptions, FontContext, FontFamily, FontWeight, Layout, LayoutContext, LineHeight, StyleProperty,
+    Alignment, AlignmentOptions, FontContext, FontFamily, FontStyle, FontWeight, Layout, LayoutContext, LineHeight,
+    StyleProperty,
 };
 use witty_scene::{Align, TextMeasure, TextSize, TextStyle};
 
@@ -24,6 +25,7 @@ struct Key {
     size: u32,
     line: u32,
     weight: u16,
+    italic: bool,
     align: Align,
     lines: usize,
     width: u32,
@@ -54,6 +56,7 @@ impl Text {
             size: style.size.to_bits(),
             line: style.line.to_bits(),
             weight: style.weight,
+            italic: style.italic,
             align: style.align,
             lines: style.max_lines,
             width: max_width.to_bits(),
@@ -88,6 +91,9 @@ impl Text {
             LineHeight::FontSizeRelative(1.3)
         });
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight.into())));
+        if style.italic {
+            builder.push_default(StyleProperty::FontStyle(FontStyle::Italic));
+        }
         let mut layout = builder.build(text);
         // Lines are placed as they're broken, so this has to come first.
         let align = match style.align {

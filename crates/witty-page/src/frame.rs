@@ -340,6 +340,29 @@ impl Chrome {
         self.ids.get(stop).copied()
     }
 
+    /// The tab beside the one for `route`, as the menu lists them: its stop and what choosing it does. `None` at either
+    /// end, where it doesn't go round, and on a page that no tab is for.
+    pub fn beside(&self, route: &str, after: bool) -> Option<(NodeId, Action)> {
+        let tabs = self.asking(|frame, scene| {
+            let tab = |at: usize| {
+                let stop = scene.stops.get(at).filter(|stop| stop.part.is_empty())?;
+                let picked = frame.pick(scene, at, &mut self.state.clone())?;
+                // The profiles and the settings are the app's own screens, not tabs.
+                let Some(Action::Navigate(to)) = action(&picked, "") else { return None };
+                if !to.starts_with('/') {
+                    return None;
+                }
+                Some((at, stop.focus.map(|focus| focus.group.clone()).unwrap_or_default(), to))
+            };
+            (0..scene.stops.len()).filter_map(tab).collect::<Vec<_>>()
+        })?;
+        let (_, group, _) = tabs.iter().find(|(_, _, to)| plain(to) == plain(route))?;
+        let tabs: Vec<_> = tabs.iter().filter(|(_, other, _)| other == group).collect();
+        let here = tabs.iter().position(|(_, _, to)| plain(to) == plain(route))?;
+        let (stop, _, to) = tabs.get(if after { here + 1 } else { here.checked_sub(1)? })?;
+        Some((*self.ids.get(*stop)?, Action::Navigate(to.clone())))
+    }
+
     /// Where focus goes from one of the frame's stops, inside the frame.
     pub fn next(&self, stop: usize, direction: Direction) -> Option<NodeId> {
         let towards = match direction {

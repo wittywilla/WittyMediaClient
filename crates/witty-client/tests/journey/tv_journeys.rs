@@ -1,6 +1,7 @@
 //! TV mode on a computer, and what a page offers on a television.
 
 use super::*;
+use witty_shell::{Button, NamedKey};
 
 fn announced(sam: &mut Person, event: Event) -> bool {
     let mut ask = Ask::default();
@@ -81,4 +82,68 @@ fn a_computer_that_is_not_a_television_shows_every_page_whole() {
     sam.server().libraries_on_tv("desktopOnly");
     sam.press("Films");
     sam.until("the library", |scene| on(scene, "library", "/library/1") && film_one(scene));
+}
+
+/// Page Up or Page Down, and the tab that focus went to.
+fn steps(sam: &mut Person, key: NamedKey) -> Option<NodeId> {
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Key { key: Key::Named(key), ctrl: false, shift: false, alt: false }, &mut ask));
+    sam.look();
+    let to = ask.focusing()?;
+    sam.app.focused(&sam.scene, to);
+    Some(to)
+}
+
+#[test]
+fn page_keys_step_between_the_tabs_while_the_menu_has_focus() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    let page_down = Event::Key { key: Key::Named(NamedKey::PageDown), ctrl: false, shift: false, alt: false };
+    // On the page they are the page's.
+    let at = sam.at();
+    sam.app.focused(&sam.scene, at);
+    assert!(!sam.app.event(page_down, &mut Ask::default()));
+    // Back goes up to the menu, on Home's tab, which is the first: there is none before it.
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Back, &mut ask));
+    let home_tab = ask.focusing().unwrap();
+    sam.app.focused(&sam.scene, home_tab);
+    assert_eq!(steps(&mut sam, NamedKey::PageUp), None);
+    let films = steps(&mut sam, NamedKey::PageDown).expect("a tab after Home");
+    assert!(sam.in_frame(films) && films != home_tab);
+    sam.until("the films", |scene| on(scene, "library", "/library/1"));
+    // Focus stays in the menu, so it goes on from there, and back again.
+    assert_eq!(steps(&mut sam, NamedKey::PageUp), Some(home_tab));
+    sam.until("Home again", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn a_controllers_buttons_step_tabs_search_and_seek() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    let press = |sam: &mut Person, button| {
+        let taken = sam.app.event(Event::Button(button), &mut Ask::default());
+        sam.look();
+        taken
+    };
+    // The bumpers step from the page too, not only from the menu.
+    assert!(press(&mut sam, Button::RightBumper));
+    sam.until("the films", |scene| on(scene, "library", "/library/1"));
+    assert!(press(&mut sam, Button::LeftBumper));
+    sam.until("Home again", |scene| on(scene, "home", "/"));
+    // Paging is the window's.
+    assert!(!press(&mut sam, Button::RightTrigger));
+    assert!(press(&mut sam, Button::Search));
+    // The made-up server has no search page to give.
+    sam.waits_for("asked for the search page", |sam| sam.saw("POST /api/v2/screens/search"));
+    sam.back();
+    sam.until("Home", |scene| on(scene, "home", "/"));
+    // In the player the same buttons are the player's.
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    assert!(press(&mut sam, Button::RightBumper));
+    // Forward goes 30 seconds on, which is the end of this film.
+    assert_eq!(sam.player.status().position, 20.0);
+    assert!(press(&mut sam, Button::Menu));
+    sam.until("the settings sheet", |scene| words(scene).contains(&"Audio"));
 }

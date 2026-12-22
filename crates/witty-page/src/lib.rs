@@ -426,7 +426,15 @@ impl Page {
         node.focus = Some(Focus { order: u32::MAX, group: Some("options".into()) });
         node.action = Some(Action::App(OPTIONS));
         let at = Rect::new(button.x, button.y + (button.h - size * 1.25) / 2.0, button.w, size * 1.25);
-        let label = TextStyle { size, line: 0.0, weight: 600, color: role("text"), align: Align::Center, max_lines: 1 };
+        let label = TextStyle {
+            size,
+            line: 0.0,
+            weight: 600,
+            italic: false,
+            color: role("text"),
+            align: Align::Center,
+            max_lines: 1,
+        };
         let text = scene.push("", at, None, Paint::Text { text: title.to_owned(), style: label });
         text.id = UNNAMED;
     }
@@ -671,6 +679,7 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
         size: style.size,
         line: style.line,
         weight: style.weight,
+        italic: false,
         color: rgba(colour),
         align,
         max_lines: lines as usize,

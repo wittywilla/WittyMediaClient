@@ -47,9 +47,9 @@ webpki-roots = "1"
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
 keyring = "4"
 
-# keyring's own setup covers no iPhone, so there the Keychain's store is named directly.
+# keyring's own store for an iPhone, which keyring itself doesn't reach.
 [target.'cfg(target_os = "ios")'.dependencies]
-keyring-core = "1"
+keyring-core = "1.1"
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 [target.'cfg(unix)'.dependencies]

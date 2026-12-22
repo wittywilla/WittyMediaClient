@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 mod account;
 mod connect;
+mod disc;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
@@ -99,6 +100,8 @@ struct State {
     menu_downloads: AtomicBool,
     /// The play queue of each sign-in.
     queues: Mutex<queue::Queues>,
+    /// What the made-up disc says, and what was asked of it.
+    disc: disc::Kept,
 }
 
 impl State {
@@ -318,6 +321,20 @@ struct Live {
     address: SocketAddr,
 }
 
+/// tiny_http can leave a new connection waiting for a thread of its pool until another connection ends: two that come at
+/// once are both given to the one thread that is free. An app keeps its connections, so that could take half a minute.
+/// A connection that comes and goes makes room for whatever waits.
+fn nudge(server: &Arc<Server>) {
+    let Some(address) = server.server_addr().to_ip() else { return };
+    let server = Arc::downgrade(server);
+    std::thread::spawn(move || {
+        while server.strong_count() > 0 {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = std::net::TcpStream::connect_timeout(&address, Duration::from_millis(250));
+        }
+    });
+}
+
 /// One thread takes the requests that come to a listener, and each is answered on a thread of its own: a request that
 /// never finishes (a body that doesn't come, a stream) holds only its own thread, and can't leave the rest unanswered.
 /// A restart to another port moves the taking to a new listener, and the old one stops.
@@ -328,6 +345,7 @@ fn serve(
     film: &Arc<Option<Vec<u8>>>,
     state: &Arc<State>,
 ) {
+    nudge(&server);
     let (live, seen, film, state) = (live.clone(), seen.clone(), film.clone(), state.clone());
     std::thread::spawn(move || {
         while let Ok(request) = server.recv() {
@@ -880,7 +898,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 return refuse(request, 401, "That name or password isn't right.");
             }
             if name != TWO_FACTOR {
-                return say(request, 200, &signed_in_as(&name));
+                return say(request, 201, &signed_in_as(&name));
             }
             let problem = |status: u16, code: &str, title: &str| {
                 json!({"title": title, "status": status, "code": code, "detail": "A code is needed."})
@@ -894,10 +912,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "application/problem+json",
                     problem(401, "code_needed", "A two-factor code is needed"),
                 ),
-                Some(CODE) => say(request, 200, &signed_in_as(&name)),
+                Some(CODE) => say(request, 201, &signed_in_as(&name)),
                 // A recovery code works once.
                 Some(RECOVERY) if !state.recovery_used.swap(true, Ordering::Relaxed) => {
-                    say(request, 200, &signed_in_as(&name));
+                    say(request, 201, &signed_in_as(&name));
                 }
                 Some(_) => {
                     reply(request, 403, "application/problem+json", problem(403, "code_wrong", "That code isn't right"))
@@ -943,6 +961,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
+        _ if disc::handles(path) => disc::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
         _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {
@@ -968,7 +987,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "detail": "Leaving this profile takes the parents' PIN."});
                 return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
             }
-            say(request, 200, &signed_in_as(&name));
+            say(request, 201, &signed_in_as(&name));
         }
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);

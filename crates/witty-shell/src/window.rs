@@ -11,7 +11,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowAttributes, WindowId};
 use witty_paint::{Marks, Text, Views};
-use witty_scene::{Action, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
+use witty_scene::{Action, Axis, Direction, Insets, Node, NodeId, Paint, Rect, Role, Scene, When};
 
 use crate::access::{Adapter, Request, Requests, announcer, said, tree};
 use crate::comfort::Comfort;
@@ -31,6 +31,9 @@ const TV: f64 = 1080.0;
 const OVERSCAN: (f32, f32) = (80.0, 60.0);
 /// How long to wait for a window that wasn't ready to be drawn in.
 const RETRY: Duration = Duration::from_millis(100);
+
+/// How much of what the screen shows a page key moves it by.
+const PAGE: f32 = 0.85;
 
 /// Wakes the window's thread from any other.
 #[derive(Clone)]
@@ -90,6 +93,8 @@ pub fn run(
         move || proxy.wake_up()
     });
     let shell = Shell {
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        pads: crate::pads::Pads::default(),
         title: title.to_owned(),
         options,
         started: Instant::now(),
@@ -136,6 +141,8 @@ struct Press {
 }
 
 struct Shell {
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    pads: crate::pads::Pads,
     title: String,
     options: Options,
     started: Instant,
@@ -426,8 +433,12 @@ impl Shell {
     }
 
     fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
-        let next = self.next(direction);
         self.ring = true;
+        let kept = self
+            .focused
+            .zip(self.scene.as_ref())
+            .is_some_and(|(from, scene)| scene.node(from).is_some() && self.app.keeps(scene, from, direction));
+        let next = if kept { None } else { self.next(direction) };
         match next {
             Some(id) => self.focus(id),
             None => {
@@ -526,7 +537,50 @@ impl Shell {
                     self.tell(Event::Erase(field), event_loop);
                 }
             }
+            NamedKey::PageUp | NamedKey::PageDown | NamedKey::Home if self.field().is_none() => {
+                let Some(key) = plain else { return };
+                let Modifiers { ctrl, shift, alt } = modifiers;
+                if !self.tell(Event::Key { key, ctrl, shift, alt }, event_loop) {
+                    self.page(match named {
+                        NamedKey::PageUp => -PAGE,
+                        NamedKey::PageDown => PAGE,
+                        _ => f32::NEG_INFINITY,
+                    });
+                }
+            }
             _ => tell(self, plain),
+        }
+    }
+
+    /// Scrolls the screen by a part of what it shows of it, or to its top.
+    fn page(&mut self, by: f32) {
+        let Some(scene) = &mut self.scene else { return };
+        let Some(first) = scene.scrollers.first().filter(|first| first.axis == Axis::Vertical) else { return };
+        let view = first.viewport;
+        let by = if by.is_finite() { view.h * by } else { -first.offset };
+        if scene.scroll_at(view.x + view.w / 2.0, view.y + view.h / 2.0, 0.0, by) {
+            self.layout |= scene.outgrown() | self.app.scrolled(scene);
+            self.redraw();
+        }
+    }
+
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+    fn controllers(&mut self, event_loop: &dyn ActiveEventLoop) {
+        use crate::Button;
+        for press in self.pads.take() {
+            match press {
+                crate::pads::Press::Key(key) => self.key(&Key::Named(key), None, false, event_loop),
+                crate::pads::Press::Button(button) => {
+                    if !self.tell(Event::Button(button), event_loop) {
+                        match button {
+                            Button::LeftTrigger => self.page(-PAGE),
+                            Button::RightTrigger => self.page(PAGE),
+                            Button::RightStick => self.page(f32::NEG_INFINITY),
+                            _ => {}
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -593,6 +647,12 @@ impl Shell {
         self.ring = false;
         if focusable {
             self.focus(id);
+        }
+        let mut ask = Ask::default();
+        let taken = self.app.pointed(id, end_x, end_y, &mut ask);
+        self.after(ask, event_loop);
+        if taken {
+            return;
         }
         // A field's action is for its Return key.
         if let Some(action) = action.filter(|_| !field) {
@@ -772,6 +832,8 @@ impl ApplicationHandler for Shell {
         for key in crate::presses::take() {
             self.key(&Key::Named(key), None, key == NamedKey::ContextMenu, event_loop);
         }
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        self.controllers(event_loop);
         let mut ask = Ask::default();
         self.app.wake(&mut ask);
         self.after(ask, event_loop);
@@ -801,6 +863,8 @@ impl ApplicationHandler for Shell {
                 self.draw();
             }
             WindowEvent::Focused(focused) => {
+                #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+                self.pads.focus(focused, &self.requests.waker);
                 // Coming back from Settings is when what was asked for has changed.
                 if focused {
                     self.comfort(event_loop);

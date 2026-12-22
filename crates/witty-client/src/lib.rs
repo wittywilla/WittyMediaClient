@@ -13,6 +13,7 @@ mod credits_screens;
 mod customise;
 mod device;
 mod diagnostics;
+mod disc;
 mod discover;
 mod downloads;
 mod engine;
@@ -63,7 +64,9 @@ pub fn start() -> Result<(), String> {
     let folder = keep::folder();
     diagnostics::start(folder.as_deref());
     let result = witty_shell::run(TITLE, witty_shell::Options::default(), |waker| {
-        Box::new(Client::new(&waker, witty_player::new(), folder))
+        let mut client = Client::new(&waker, witty_player::new(), folder);
+        client.set_player_maker(witty_player::new);
+        Box::new(client)
     });
     diagnostics::flush();
     result
@@ -76,8 +79,11 @@ fn android_main(android: witty_shell::AndroidApp) {
     let folder = android.internal_data_path();
     diagnostics::start(folder.as_deref());
     let player = witty_player::new(android.clone());
+    let maker = android.clone();
     if let Err(error) = witty_shell::run(TITLE, witty_shell::Options::default(), android, |waker| {
-        Box::new(Client::new(&waker, Ok(player), folder))
+        let mut client = Client::new(&waker, Ok(player), folder);
+        client.set_player_maker(move || Ok(witty_player::new(maker.clone())));
+        Box::new(client)
     }) {
         log::error!("{error}");
     }

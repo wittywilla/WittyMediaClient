@@ -11,6 +11,8 @@ mod comfort;
 mod draw;
 mod geometry;
 mod keys;
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+mod pads;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -70,6 +72,9 @@ pub enum Event {
     SetValue(NodeId, f64),
     Hidden,
     Shown,
+    /// A button of a game controller. The triggers page the screen, and the right stick goes to its top, when the app
+    /// doesn't take them.
+    Button(Button),
     /// A key the shell has no event for. A key held down repeats it. Anything pressed with the platform's command key
     /// (`ctrl` is Control, and on a Mac Command too) always comes here, and so does every key the shell would take for itself when
     /// [`Options::own_keys`] is set. Text for a field with focus is [`Event::Type`] instead.
@@ -79,6 +84,23 @@ pub enum Event {
         shift: bool,
         alt: bool,
     },
+}
+
+/// A button of a game controller that isn't a key of a remote, by what it is for everywhere but in the player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Button {
+    /// The left of the four: what can be done with this.
+    Options,
+    /// The top of the four.
+    Search,
+    LeftBumper,
+    RightBumper,
+    LeftTrigger,
+    RightTrigger,
+    /// Start.
+    Menu,
+    /// The right stick, pressed in.
+    RightStick,
 }
 
 /// What an app may ask of the shell.
@@ -152,6 +174,11 @@ impl Ask {
         self.copy.as_deref()
     }
 
+    /// What the app asked to have said, which a test of an app can read.
+    pub fn announcing(&self) -> Option<&str> {
+        self.announce.as_deref()
+    }
+
     /// Where the app asked focus to go, which a test of an app can read.
     pub fn focusing(&self) -> Option<NodeId> {
         self.focus
@@ -166,6 +193,17 @@ pub trait App {
     /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
     fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {
         None
+    }
+
+    /// Whether an arrow is the app's own at a node, and moves no focus: it comes as [`Event::Left`] and the like.
+    fn keeps(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> bool {
+        false
+    }
+
+    /// Someone clicked or tapped a node at this place, in points of the window. `true` when the app took the press for
+    /// what is there, so the node's action isn't done.
+    fn pointed(&mut self, _id: NodeId, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
     }
 
     /// Focus has moved to a node, however it got there. `true` when the screen changes with it, such as a menu that

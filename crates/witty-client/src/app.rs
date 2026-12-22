@@ -58,6 +58,7 @@ use crate::work::Work;
 
 mod connecting;
 mod diagnosing;
+mod disc;
 mod keeping;
 pub mod television;
 mod viewing;
@@ -238,6 +239,8 @@ enum Screen {
     Message(String),
     /// The player, full screen. What plays is in `Client::film`, which goes on as a bar when this is left.
     Player,
+    /// A disc, full screen. It is in `Client::disc`, which plays on in the corner when this is left.
+    Disc,
     /// Arranging the page that's under it.
     Customise(Box<Customise>),
     /// A module's settings page, over the page that's under it.
@@ -607,6 +610,10 @@ pub struct Client {
     viewing: video::viewing::Kept,
     /// The window fills the screen, which a key asked for.
     fullscreen: bool,
+    /// The disc that plays, on its own screen or in the corner of a page.
+    disc: Option<Box<crate::disc::Deck>>,
+    /// Makes players beside the main one, for a disc's own sounds.
+    maker: Option<crate::disc::Maker>,
     /// What a title asked for again is to come back as.
     replaying: Option<viewing::Replay>,
 }
@@ -693,6 +700,8 @@ impl Client {
             others: Vec::new(),
             bar_nodes: Vec::new(),
             fullscreen: false,
+            disc: None,
+            maker: None,
             replaying: None,
         };
         if let Some(player) = &mut client.player {
@@ -907,6 +916,7 @@ impl Client {
     /// Lets go of everything that belonged to the sign-in that is over.
     fn reset_session(&mut self) {
         self.events = None;
+        self.end_disc(false);
         if let (Some(_), Some(player)) = (&self.film, &mut self.player) {
             player.stop();
         }
@@ -1090,7 +1100,7 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) || self.connect_route(to) || self.diagnostics_route(to) {
+        if self.disc_route(to) || self.keeping_route(to) || self.connect_route(to) || self.diagnostics_route(to) {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1477,6 +1487,10 @@ impl Client {
         if self.connect_back() {
             return true;
         }
+        if matches!(self.screen, Screen::Disc) {
+            self.disc_back();
+            return true;
+        }
         // On what is kept, with no server to go back to, Back leaves the app.
         if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
             return false;
@@ -1625,6 +1639,7 @@ impl Client {
     /// Opens what the server answered. `show` puts the full player up for it: music that goes on from another title
     /// stays where it plays.
     fn start(&mut self, item: String, playback: Playback, named: Named, show: bool) {
+        self.end_disc(false);
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         let opened = match &mut self.player {
@@ -1728,6 +1743,20 @@ impl Client {
                 })
                 .or_else(stay),
         }
+    }
+
+    /// A picture is seen, or soon will be: asks for it when it isn't here.
+    fn fetch_picture(&mut self, url: &str, width: u32, height: u32) {
+        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let url = url.to_owned();
+        self.work.start(move || {
+            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
+            Done::Picture(url, picture)
+        });
     }
 
     /// What the bar over the page is to say, if there is one: what plays, or else what another device plays.
@@ -2684,7 +2713,9 @@ impl App for Client {
     }
 
     fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
-        let playing = matches!(self.screen, Screen::Player);
+        let page = matches!(self.screen, Screen::Page);
+        let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
+        let playing = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
         let video = self.player.as_mut().filter(|_| playing).and_then(|player| player.frame()).map(|frame| Video {
             width: frame.width,
             height: frame.height,
@@ -2703,19 +2734,25 @@ impl App for Client {
     }
 
     fn showing(&mut self, url: &str, width: u32, height: u32) {
-        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
-            return;
-        }
-        let Some(api) = self.api.clone() else { return };
-        let url = url.to_owned();
-        self.work.start(move || {
-            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
-            let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
-            Done::Picture(url, picture)
-        });
+        self.fetch_picture(url, width, height);
+    }
+
+    fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
+        matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
+    }
+
+    fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
+        matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+    }
+
+    fn closing(&mut self, _geometry: &witty_shell::Geometry) {
+        self.end_disc(true);
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if matches!(self.screen, Screen::Disc) {
+            return self.disc_next(scene, from, direction);
+        }
         let page = self.page()?;
         let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
         // Along the buttons of the bar, and up out of it into the page.
@@ -2746,12 +2783,19 @@ impl App for Client {
     }
 
     fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
+        if let (Screen::Disc, Some(deck)) = (&self.screen, &mut self.disc) {
+            deck.hovered(id);
+            return false;
+        }
         let _ = scene;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
         self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
+        if matches!(self.screen, Screen::Disc) {
+            return self.disc_focused(id);
+        }
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -2800,7 +2844,7 @@ impl App for Client {
         }
         self.pull();
         self.pull_frame();
-        let bar = if matches!(self.screen, Screen::Page) { self.bar() } else { None };
+        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() { self.bar() } else { None };
         let frame_space = space(viewport);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -3110,8 +3154,12 @@ impl App for Client {
                         });
                     }
                 }
+                if self.disc_in_corner() {
+                    self.disc_mini(&mut scene, viewport, lift);
+                }
                 scene
             }
+            Screen::Disc => self.disc_scene(viewport, before),
             Screen::Player => {
                 if let Some(player) = &mut self.player {
                     fill(player.as_mut(), viewport);
@@ -3258,6 +3306,7 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name)
                 if self.credits_pressed(name, ask)
                     || self.keeping(name, ask)
@@ -3410,6 +3459,9 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        if self.disc.is_some() && self.disc_event(&event, ask) {
+            return true;
+        }
         let playing = matches!(self.screen, Screen::Player);
         let sheet = playing && self.film.as_ref().is_some_and(|film| film.sheet.is_some());
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
@@ -3455,6 +3507,8 @@ impl App for Client {
                 }
             }
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
+            Event::Button(button) if self.button(button, ask) => {}
+            Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
                 if !self.typed_in_form(field, Some(&words)) {
@@ -3490,6 +3544,7 @@ impl App for Client {
     fn goes_back(&self) -> bool {
         match self.screen {
             Screen::Player
+            | Screen::Disc
             | Screen::Message(_)
             | Screen::Ask(_)
             | Screen::Pair(_)
@@ -3553,6 +3608,7 @@ impl App for Client {
             ask.refresh();
         }
         self.claim();
+        self.disc_wake(ask);
         self.keeping_wake(ask);
         self.connect_wake(ask);
         self.diag_wake(ask);
@@ -3600,6 +3656,7 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.clock_due)
+            .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

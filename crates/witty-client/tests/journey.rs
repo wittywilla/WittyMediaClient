@@ -181,6 +181,10 @@ impl Player for Silent {
         self.note("stop".into(), State::Loading);
     }
 
+    fn frame(&mut self) -> Option<witty_player::Frame<'_>> {
+        Some(witty_player::Frame { width: 1, height: 1, pixels: &[0, 0, 0, 255], serial: 1 })
+    }
+
     fn status(&self) -> Status {
         self.0.lock().unwrap().status
     }
@@ -531,6 +535,23 @@ fn on(scene: &Scene, page: &str, route: &str) -> bool {
 /// Whether some text on the screen has these words in it.
 fn drawn(scene: &Scene, words: &str) -> bool {
     scene.nodes.iter().any(|node| matches!(&node.paint, Paint::Text { text, .. } if text.contains(words)))
+}
+
+#[test]
+fn a_film_kept_in_the_corner_still_shows_its_picture() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    assert!(sam.app.sources().1.is_none(), "nothing plays");
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    assert!(sam.app.sources().1.is_some());
+    let small = Event::Key { key: Key::Char('w'), ctrl: false, shift: false, alt: false };
+    assert!(sam.app.event(small, &mut Ask::default()));
+    sam.until("Home with the film in its corner", |scene| {
+        home(scene) && scene.nodes.iter().any(|node| node.paint == Paint::Video)
+    });
+    assert!(sam.app.sources().1.is_some(), "the corner has a picture to show");
 }
 
 /// Where Home is scrolled.
@@ -1156,7 +1177,7 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
         None,
         Some(serde_json::json!({"name": name, "password": password, "device": "a test"})),
     );
-    assert_eq!(status, 200);
+    assert_eq!(status, 201, "{signed}");
     let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
     let path = "/api/v2/screens/home/personal?for=everyone";
     let (status, said) =

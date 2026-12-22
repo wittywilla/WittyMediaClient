@@ -152,9 +152,8 @@ mod platform {
     use objc2_ui_kit::{UIActivityViewController, UIApplication, UIPasteboard};
 
     pub fn copy(words: &str) -> Result<(), String> {
-        MainThreadMarker::new().ok_or("The clipboard is used from the main thread.")?;
         let board = UIPasteboard::generalPasteboard();
-        // SAFETY: called on the main thread, the only one that uses this pasteboard.
+        // SAFETY: any string may go on the clipboard.
         unsafe { board.setString(Some(&NSString::from_str(words))) };
         Ok(())
     }
@@ -175,7 +174,7 @@ mod platform {
         let items: Retained<NSArray<NSString>> = NSArray::from_slice(&[&*string]);
         // SAFETY: an array of strings is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
-        // SAFETY: the items are strings, which the sheet knows, and there are no activities of our own.
+        // SAFETY: the items are strings, which the sheet takes, and there are no activities of the app's own.
         let sheet =
             unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
