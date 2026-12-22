@@ -1,0 +1,100 @@
+[package]
+name = "witty-client"
+description = "WittyMediaClient: the app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "witty-client"
+
+[lib]
+# A shared library for Android, and an ordinary one for everything else.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bytes = "1"
+pollster = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+witty-client-api.workspace = true
+witty-scene.workspace = true
+witty-screens.workspace = true
+witty-page.workspace = true
+witty-paint.workspace = true
+witty-player.workspace = true
+witty-visualizer.workspace = true
+witty-shell.workspace = true
+witty-credits.workspace = true
+witty-webview.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+log.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+url = "2"
+# What connecting needs: reading a QR code from the camera, proving a server's key, and keeping the sign-in's secret in
+# the system's secret store.
+rqrr = { version = "0.11", default-features = false }
+ed25519-dalek = "2"
+base64 = "0.23"
+getrandom = "0.4"
+# The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
+tracing-appender = "0.2"
+webpki-roots = "1"
+# A theme's typefaces come as WOFF and WOFF2.
+wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+keyring = "4"
+
+# keyring's own store for an iPhone, which keyring itself doesn't reach.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-photos-ui = "0.3"
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
+keyring-core = "1.1"
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+
+# A page of the server that is a game or a player opens in the person's own browser from a button.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+open = "5"
+rfd = "0.18"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Crashes a panic can't see, on the systems that have a window of their own and room for a helper process.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+crash-handler = "0.8"
+minidumper = "0.11"
+
+# The system's photo picker, for a picture a module's view asks for.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22", default-features = false }
+tracing-android = "0.2"
+
+[build-dependencies]
+witty-credits.workspace = true
+serde_json.workspace = true
+
+[features]
+# The build for an app store: only LGPL and permissive code (cargo-deny checks the graph with this on). Nothing differs yet.
+store = []
+
+[dev-dependencies]
+witty-screens-assets.workspace = true
+qrcodegen = "1.8"
+accesskit.workspace = true
+witty-mock-server.workspace = true
+
+# The system's web view. Linux and FreeBSD open theirs as a library when it is needed, and it isn't linked.
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
+witty-webview-system.workspace = true
+
+[lints]
+workspace = true

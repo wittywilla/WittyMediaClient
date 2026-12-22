@@ -25,3 +25,6 @@ desktop/bin/
 apple/Frameworks/
 apple/WittyKit/Tests/WittyKitTests/Fixtures/sdui/
 shared/connect/e2e/test-results/
+
+# Rust
+/target/

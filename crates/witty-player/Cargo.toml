@@ -1,0 +1,20 @@
+[package]
+name = "witty-player"
+description = "The client's side of the one engine: WittyMediaPlayer's wmp-media, fed from the server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+log.workspace = true
+m3u8-rs = "6"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+url = "2"
+wmp-media.workspace = true
+
+[lints]
+workspace = true

@@ -30,6 +30,12 @@ Desktop (Windows, macOS, Linux, FreeBSD)
     THIRD-PARTY-NOTICES.wittyconnect.txt, which ships beside the helper.
     Not in the FreeBSD package yet.
 
+Rust client (crates/)
+  Every library the Rust app is built from, and every native library, font and
+  artwork it carries, is listed with its licence's full text in the app itself:
+  Settings, About and licences, Open-source credits. That list is made from the
+  build for each platform (crates/witty-client/credits), not kept by hand.
+
 Android
   AndroidX: Activity, Core, Lifecycle,
     TvProvider                              Apache-2.0

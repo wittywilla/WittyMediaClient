@@ -1,0 +1,739 @@
+//! The screens of connecting: the steps while a server is being reached, why one can't be used yet, whether it is the
+//! server that was used before, the boxes a code is typed in, approving another device, and the camera that reads a QR
+//! code. They are drawn the same on every device; a remote reaches every button and a screen reader hears each one.
+
+use std::sync::OnceLock;
+
+use witty_scene::{Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure, TextStyle, Theme};
+use witty_shell::Viewport;
+
+use super::{
+    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, numbered,
+};
+use crate::connect::Stage;
+use crate::connect::pad::{self, LENGTH};
+
+pub const CONTINUE: &str = "reach/continue";
+pub const TRUST: &str = "trust/yes";
+pub const FORGET: &str = "trust/forget";
+pub const ENTER_CODE: &str = "reach/enter-code";
+pub const SCAN: &str = "reach/scan";
+pub const CHECK: &str = "reach/check";
+pub const LOGS: &str = "reach/logs";
+pub const BOXES: &str = "code-boxes";
+pub const PAD: &str = "pad/";
+pub const PAD_ERASE: &str = "pad/erase";
+pub const PAD_CLEAR: &str = "pad/clear";
+pub const APPROVE_CODE: &str = "approve-code";
+pub const APPROVE_FIND: &str = "approve/find";
+pub const APPROVE_YES: &str = "approve/yes";
+/// Makes a code to type on another device.
+pub const APPROVE_MAKE: &str = "approve/make";
+/// The PIN the other device shows.
+pub const APPROVE_PIN: &str = "approve-pin";
+pub const APPROVE_NO: &str = "approve/no";
+/// Who the other device is signed in as, by its place among those to choose from.
+pub const APPROVE_WHO: &str = "approve/who/";
+/// Goes to the same place over HTTPS, when plain HTTP would leave the home network.
+pub const SECURE: &str = "reach/secure";
+/// Puts what happened on the clipboard, for whoever helps.
+pub const COPY: &str = "reach/copy";
+/// Says what to do about a password nobody remembers.
+pub const FORGOTTEN: &str = "forgotten";
+/// What can be done with one server of the list, and the question before all of them go.
+pub const ONE_CONNECT: &str = "one-server/connect";
+pub const ONE_REMOVE: &str = "one-server/remove";
+pub const REMOVE_ALL_YES: &str = "remove-all/yes";
+
+/// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
+#[derive(Clone, Copy)]
+pub struct Brand<'a> {
+    pub name: &'a str,
+    /// Where the kept logo is among the pictures (see `Client::showing`).
+    pub logo: Option<&'a str>,
+}
+
+fn pad_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, PAD, pad::KEYS.len())
+}
+
+/// The server's mark above its name, in the middle of the column.
+fn mark(form: &mut Form<'_>, theme: &Theme, brand: &Brand<'_>) {
+    let size = form.size;
+    let side = size * 3.6;
+    let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
+    match brand.logo {
+        Some(url) => {
+            let paint = Paint::Image { url: url.to_owned(), fill: false, radius: side * 0.22, placeholder: theme.card };
+            form.scene.push("mark", rect, None, paint).access =
+                Some(Access::new(Role::Image, format!("{} logo", brand.name)));
+        }
+        None => {
+            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.22, border: None };
+            form.scene.push("mark", rect, None, paint).access = Some(Access::new(Role::Image, brand.name));
+            let initial = brand.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
+            let letter = Rect::new(rect.x, rect.y + side * 0.2, side, side * 0.6);
+            let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
+            form.scene.push("mark/initial", letter, None, Paint::Text { text: initial.unwrap_or_default(), style });
+        }
+    }
+    form.y += side + size * 0.5;
+    let style = TextStyle::new(size * 1.05, theme.text_secondary).centered().lines(2);
+    form.line("mark/name", brand.name, style, Role::Text);
+    form.y += size * 1.2;
+}
+
+/// Where the screen starts, high up so an on-screen keyboard covers less of it.
+fn start(viewport: &Viewport, size: f32, fraction: f32) -> f32 {
+    (viewport.size.1 * fraction).max(viewport.insets.top + size)
+}
+
+pub(super) fn form<'a>(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &'a mut dyn TextMeasure,
+    name: &'static str,
+    wide: f32,
+) -> Form<'a> {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * wide);
+    let mut form = Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    form.y = start(viewport, size, 0.08);
+    form
+}
+
+pub(super) fn heading(form: &mut Form<'_>, theme: &Theme, words: &str) {
+    let size = form.size;
+    form.line("title", words, TextStyle::new(size * 1.6, theme.text).bold().centered().lines(3), Role::Heading);
+    form.y += size * 0.9;
+}
+
+pub(super) fn paragraph(form: &mut Form<'_>, theme: &Theme, key: &str, words: &str) {
+    let size = form.size;
+    form.line(key, words, TextStyle::new(size, theme.text_secondary).centered().lines(8), Role::Text);
+    form.y += size * 0.9;
+}
+
+fn problem(form: &mut Form<'_>, theme: &Theme, words: Option<&str>) {
+    if let Some(words) = words {
+        let size = form.size;
+        form.line("problem", words, TextStyle::new(size * 0.95, theme.danger).centered().lines(5), Role::Alert);
+        form.y += size * 0.8;
+    }
+}
+
+pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
+    for &(key, words, main, works) in list {
+        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        form.button(key, words, colours, works);
+    }
+}
+
+/// What the status screen shows.
+pub struct Status<'a> {
+    pub brand: Brand<'a>,
+    pub server: &'a str,
+    pub what: What<'a>,
+    /// The words of the button that copies what happened, where there is a clipboard.
+    pub copy: Option<&'a str>,
+}
+
+pub enum What<'a> {
+    /// The steps of connecting, and which is being done. `last` is what the last step is called.
+    Steps {
+        stage: Stage,
+        last: &'a str,
+        /// How long it has taken, as a clock shows it and as it is said.
+        elapsed: (&'a str, &'a str),
+        /// It takes longer than it usually does.
+        slow: bool,
+    },
+    Trouble(Trouble<'a>),
+}
+
+pub struct Trouble<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    /// A QR code to show: the server's address, for a phone to open and finish the server's setup with.
+    pub code: Option<&'a str>,
+    /// The words of the button that asks again, when asking again may help.
+    pub again: Option<&'a str>,
+    /// The same address over HTTPS can be tried instead.
+    pub secure: bool,
+    /// The screen asks again by itself, so says so.
+    pub by_itself: bool,
+    /// Something is being asked now.
+    pub busy: bool,
+    /// This device can show the folder the app's log is in.
+    pub can_show_logs: bool,
+}
+
+/// What is said when connecting takes longer than it usually does.
+pub const SLOW: &str = "This is taking longer than usual. The server may be waking up, or the address may be wrong.";
+
+/// The steps while a server is reached, or why it can't be used yet.
+pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Status<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Reaching", 28.0);
+    let size = form.size;
+    mark(&mut form, theme, &view.brand);
+    match &view.what {
+        What::Steps { stage, last, elapsed, slow } => {
+            heading(&mut form, theme, &format!("Connecting to {}", view.brand.name));
+            let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
+            let reaching = format!("Reaching {host}");
+            let steps = [
+                (Stage::Reaching, reaching.as_str()),
+                (Stage::Identity, "Checking it's the server you know"),
+                (Stage::Entering, last),
+            ];
+            for (at, (step, words)) in steps.into_iter().enumerate() {
+                let state = match step.cmp(stage) {
+                    std::cmp::Ordering::Less => "done",
+                    std::cmp::Ordering::Equal => "now",
+                    std::cmp::Ordering::Greater => "waiting",
+                };
+                let row = Rect::new(form.x, form.y, form.width, size * 2.0);
+                let key = format!("step/{at}");
+                let dot = Rect::new(row.x + size * 0.2, row.y + size * 0.55, size * 0.9, size * 0.9);
+                let fill = match state {
+                    "done" => theme.accent,
+                    "now" => theme.text,
+                    _ => theme.border,
+                };
+                let paint = Paint::Box { fill: Fill::Solid(fill), radius: size, border: None };
+                form.scene.push(&format!("{key}/dot"), dot, None, paint);
+                let ink = if state == "waiting" { theme.text_secondary } else { theme.text };
+                let label = Rect::new(row.x + size * 1.8, row.y + size * 0.3, row.w - size * 1.8, size * 1.4);
+                let style = TextStyle::new(size, ink);
+                let node = form.scene.push(&key, label, None, Paint::Text { text: words.to_owned(), style });
+                node.access = Some(Access::new(Role::Status, format!("{words}, {state}")));
+                form.y += size * 2.0;
+            }
+            form.y += size * 0.6;
+            // The time and the note under it have their room from the start, so that nothing moves when they change.
+            let (shown, spoken) = elapsed;
+            let row = Rect::new(form.x, form.y, form.width, size * 1.4);
+            let style = TextStyle::new(size * 0.9, theme.text_secondary).centered();
+            let node = form.scene.push("elapsed", row, None, Paint::Text { text: format!("{shown} so far"), style });
+            node.access = Some(Access::new(Role::Text, format!("{spoken} so far")));
+            form.y += size * 1.8;
+            if *slow {
+                let row = Rect::new(form.x, form.y, form.width, size * 2.8);
+                let paint = Paint::Text { text: SLOW.into(), style: style.lines(2) };
+                form.scene.push("slow", row, None, paint).access = Some(Access::new(Role::Status, SLOW));
+            }
+            form.y += size * 3.6;
+            form.button(CANCEL, "Cancel", (theme.card, theme.text), true);
+            if let Some(words) = view.copy {
+                form.button(COPY, words, (theme.card, theme.text), true);
+            }
+            form.scene.default_focus = Some(NodeId::of(CANCEL));
+        }
+        What::Trouble(trouble) => {
+            heading(&mut form, theme, trouble.title);
+            paragraph(&mut form, theme, "body", trouble.body);
+            if let Some(code) = trouble.code {
+                let side = (size * 11.0).min(form.width);
+                let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
+                let node = form.scene.push("setup-code", rect, None, Paint::Code { text: code.to_owned() });
+                node.access = Some(Access::new(Role::Image, "A QR code with this server's address"));
+                form.y += side + size;
+            }
+            if trouble.by_itself {
+                let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
+                form.line("again", "This screen asks again by itself.", style, Role::Status);
+                form.y += size * 0.9;
+            }
+            let mut list: Vec<(&'static str, &str, bool, bool)> = Vec::new();
+            if let Some(again) = trouble.again {
+                list.push((RETRY, if trouble.busy { "Asking…" } else { again }, true, !trouble.busy));
+            }
+            if trouble.secure {
+                list.push((SECURE, "Use https instead", true, true));
+            }
+            let main = trouble.again.is_none() && !trouble.secure;
+            list.push((CHANGE_SERVER, "Change server", main, true));
+            list.push((CHECK, "Run a connection check", false, true));
+            if trouble.can_show_logs {
+                list.push((LOGS, "Open logs folder", false, true));
+            }
+            if let Some(words) = view.copy {
+                list.push((COPY, words, false, true));
+            }
+            buttons(&mut form, theme, &list);
+            form.scene.default_focus = list.first().map(|(key, ..)| NodeId::of(key));
+        }
+    }
+    form.scene
+}
+
+/// What the screen that asks whether a server is the one to trust shows.
+pub struct Trust<'a> {
+    pub brand: Brand<'a>,
+    pub server: &'a str,
+    pub fingerprint: &'a str,
+    /// The fingerprint it had before, when this is another one.
+    pub was: Option<&'a str>,
+    pub busy: bool,
+}
+
+/// The server's fingerprint, to compare by eye: the first time, or when it isn't the one remembered.
+pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Trust<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Trust", 28.0);
+    let size = form.size;
+    mark(&mut form, theme, &view.brand);
+    let changed = view.was.is_some();
+    let title = if changed { "This isn't the server you used before" } else { "Is this your server?" };
+    heading(&mut form, theme, title);
+    let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
+    let intro = if changed {
+        format!(
+            "Something at {host} answers with another identity than the server remembered there. It may be your server after a reinstall, or a look-alike. Nothing was sent to it."
+        )
+    } else {
+        format!(
+            "This is the first time this device connects to {host}. Compare the fingerprint with the one your server shows (under Sign in a TV, or in its settings). Nothing was sent to it yet."
+        )
+    };
+    paragraph(&mut form, theme, "intro", &intro);
+    let style = TextStyle::new(size * 1.7, theme.text).bold().centered();
+    let spoken: String =
+        view.fingerprint.chars().map(|c| if c == '-' { ", ".to_owned() } else { format!("{c} ") }).collect();
+    form.line("fingerprint", view.fingerprint, style, Role::Text);
+    if let Some(node) = form.scene.nodes.last_mut() {
+        node.access = Some(Access::new(Role::Text, format!("Fingerprint: {spoken}")));
+    }
+    form.y += size * 0.9;
+    if let Some(was) = view.was {
+        let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
+        form.line("was", &format!("It was {was}"), style, Role::Text);
+        form.y += size * 0.9;
+    }
+    let (yes, back) =
+        if changed { ("This is my server, trust it", "Don't connect") } else { ("Trust this server", "Don't connect") };
+    let mut list =
+        vec![(TRUST, if view.busy { "Working…" } else { yes }, !changed, !view.busy), (CANCEL, back, changed, true)];
+    if changed {
+        list.push((FORGET, "Remove this server from this device", false, !view.busy));
+    }
+    buttons(&mut form, theme, &list);
+    form.scene.default_focus = Some(NodeId::of(CANCEL));
+    form.scene
+}
+
+/// What the screen where a code is typed shows.
+pub struct Enter<'a> {
+    pub brand: Brand<'a>,
+    pub boxes: &'a [Option<char>],
+    pub spoken: &'a str,
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+    /// Where the code is tried: the address typed, or "the servers on your network".
+    pub whereto: &'a str,
+}
+
+/// Boxes for the code and a pad of its letters and digits under them, for a remote with no keyboard.
+pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Enter<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Enter", 26.0);
+    let size = form.size;
+    form.y = start(viewport, size, 0.04);
+    mark(&mut form, theme, &view.brand);
+    heading(&mut form, theme, "Enter the code");
+    let intro = format!(
+        "On a device that's signed in, open Settings, Sign in another device, and make a code. It is tried at {}.",
+        view.whereto
+    );
+    paragraph(&mut form, theme, "intro", &intro);
+    // The boxes are one field, so that a keyboard, a paste and a screen reader's typing all reach them.
+    let across = (form.width / LENGTH as f32).min(size * 3.2);
+    let gap = across * 0.14;
+    let box_w = across - gap;
+    let row_w = across * LENGTH as f32 - gap;
+    let left = form.x + (form.width - row_w) / 2.0;
+    let field = Rect::new(left - gap, form.y - gap, row_w + gap * 2.0, box_w * 1.3 + gap * 2.0);
+    let node = form.scene.push(
+        BOXES,
+        field,
+        None,
+        Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: gap * 2.0, border: None },
+    );
+    node.focus = Some(Focus { order: 1, group: None });
+    node.action = Some(Action::App(BOXES));
+    node.access = Some(Access::new(Role::TextField, "Code").value(view.spoken));
+    for (at, digit) in view.boxes.iter().enumerate() {
+        let rect = Rect::new(left + at as f32 * across, form.y, box_w, box_w * 1.3);
+        let border = if digit.is_some() { theme.accent } else { theme.border };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((2.0, border)) };
+        form.scene.push(&format!("box/{at}"), rect, None, paint);
+        if let Some(digit) = digit {
+            let letter = Rect::new(rect.x, rect.y + box_w * 0.25, rect.w, box_w * 0.8);
+            let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
+            form.scene.push(&format!("box/{at}/digit"), letter, None, Paint::Text { text: digit.to_string(), style });
+        }
+    }
+    form.order = 1;
+    form.y += box_w * 1.3 + size * 1.0;
+    problem(&mut form, theme, view.problem);
+    // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
+    let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
+    let key = (form.width / across as f32).min(size * 4.0);
+    let (key_h, gap) = (size * 2.6, size * 0.3);
+    let pad_left = form.x + (form.width - key * across as f32) / 2.0;
+    let half = key * across as f32 / 2.0;
+    let rows = pad::KEYS.len().div_ceil(across);
+    let top = form.y;
+    let mut keys: Vec<(&'static str, String, Rect)> = pad::KEYS
+        .chars()
+        .enumerate()
+        .map(|(at, letter)| {
+            let (column, row) = ((at % across) as f32, (at / across) as f32);
+            let rect = Rect::new(pad_left + column * key + gap / 2.0, top + row * (key_h + gap), key - gap, key_h);
+            (pad_names()[at], letter.to_string(), rect)
+        })
+        .collect();
+    let last = top + rows as f32 * (key_h + gap);
+    for (at, (name, words)) in [(PAD_ERASE, "Erase"), (PAD_CLEAR, "Clear")].into_iter().enumerate() {
+        let rect = Rect::new(pad_left + at as f32 * half + gap / 2.0, last, half - gap, key_h);
+        keys.push((name, words.to_owned(), rect));
+    }
+    for (name, label, rect) in keys {
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.7, border: None };
+        form.order += 1;
+        let node = form.scene.push(name, rect, None, paint);
+        node.focus = Some(Focus { order: form.order, group: None });
+        node.action = (!view.busy).then_some(Action::App(name));
+        node.access = Some(Access::new(Role::Button, label.as_str()));
+        let words = Rect::new(rect.x, rect.y + (key_h - size * 1.4) / 2.0, rect.w, size * 1.4);
+        let style =
+            TextStyle::new(if label.len() == 1 { size * 1.2 } else { size * 0.9 }, theme.text).bold().centered();
+        form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
+    }
+    form.y = last + key_h + size;
+    buttons(&mut form, theme, &[(SCAN, "Scan a QR code instead", false, !view.busy), (CANCEL, "Cancel", false, true)]);
+    form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
+    form.scene
+}
+
+/// Which step approving another device is at.
+pub enum Approving<'a> {
+    /// The code to find is typed or scanned.
+    Code { value: &'a str },
+    /// Who a code to type on another device is for, when there is more than one to choose from.
+    Whose,
+    /// A device that shows that code: to approve or refuse.
+    /// `pin` is what was typed of the PIN it shows, when approving takes that.
+    Found { device: &'a str, platform: &'a str, address: &'a str, pin: Option<&'a str> },
+    /// A code was made, to type on the other device.
+    Made { code: &'a str },
+    /// It was done.
+    Done { approved: bool, device: &'a str },
+}
+
+pub struct Approve<'a> {
+    pub step: Approving<'a>,
+    /// Who the device can be signed in as, in words, and which of them is chosen. One, or none, is no choice.
+    pub whom: &'a [String],
+    pub chosen: usize,
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+}
+
+impl Approve<'_> {
+    /// Who the device is signed in as, in the middle of a sentence.
+    fn who(&self) -> &str {
+        match self.whom.get(self.chosen) {
+            Some(name) if self.chosen > 0 => name,
+            _ => "you",
+        }
+    }
+}
+
+fn who_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, APPROVE_WHO, MOST_ROWS)
+}
+
+/// Who the other device is signed in as: one of several, when there are several.
+fn whom(form: &mut Form<'_>, theme: &Theme, view: &Approve<'_>) {
+    if view.whom.len() < 2 {
+        return;
+    }
+    let size = form.size;
+    let label = "Sign it in as";
+    let row_h = size * 2.8;
+    let high = size * 1.6 + view.whom.len().min(MOST_ROWS) as f32 * (row_h + size * 0.4);
+    let group = Rect::new(form.x, form.y, form.width, high);
+    form.scene.push("whom", group, None, Paint::None).access = Some(Access::new(Role::RadioGroup, label));
+    let style = TextStyle::new(size * 0.85, theme.text_secondary);
+    let line = Rect::new(form.x, form.y, form.width, size * 1.2);
+    form.scene.push("whom/label", line, None, Paint::Text { text: label.into(), style });
+    form.y += size * 1.6;
+    for (at, name) in view.whom.iter().enumerate().take(MOST_ROWS) {
+        let (key, chosen) = (who_names()[at], at == view.chosen);
+        let rect = Rect::new(form.x, form.y, form.width, row_h);
+        let focus = form.focus();
+        let border = if chosen { (2.0, theme.accent) } else { (1.0, theme.border) };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some(border) };
+        let node = form.scene.push(key, rect, None, paint);
+        node.focus = focus;
+        node.action = (!view.busy).then_some(Action::App(key));
+        let access = Access::new(Role::Radio, name.as_str()).checked(chosen).at(at + 1, view.whom.len());
+        node.access = Some(access.inside(NodeId::of("whom")).disabled(view.busy));
+        // A ring, with a dot in it when it is the one: never the colour alone.
+        let side = size * 1.1;
+        let ring = Rect::new(rect.x + size * 0.8, rect.y + (row_h - side) / 2.0, side, side);
+        let ink = if chosen { theme.accent } else { theme.text_secondary };
+        let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: side / 2.0, border: Some((2.0, ink)) };
+        form.scene.push(&format!("{key}/ring"), ring, None, paint);
+        if chosen {
+            let dot = Rect::new(ring.x + side * 0.27, ring.y + side * 0.27, side * 0.46, side * 0.46);
+            let paint = Paint::Box { fill: Fill::Solid(ink), radius: dot.w / 2.0, border: None };
+            form.scene.push(&format!("{key}/dot"), dot, None, paint);
+        }
+        let words = Rect::new(ring.right() + size * 0.8, rect.y + size * 0.75, rect.w - side - size * 2.4, size * 1.3);
+        let paint = Paint::Text { text: name.clone(), style: TextStyle::new(size, theme.text) };
+        form.scene.push(&format!("{key}/name"), words, None, paint);
+        form.y += row_h + size * 0.4;
+    }
+    form.y += size * 0.8;
+}
+
+/// What can be done with one server of the list, opened from its card.
+pub fn one_server(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, name: &str, host: &str) -> Scene {
+    let mut form = form(viewport, theme, text, "One server", 28.0);
+    heading(&mut form, theme, name);
+    if host != name {
+        paragraph(&mut form, theme, "host", host);
+    }
+    let list = [
+        (ONE_CONNECT, "Connect", true, true),
+        (ONE_REMOVE, "Remove this server", false, true),
+        (CANCEL, "Cancel", false, true),
+    ];
+    buttons(&mut form, theme, &list);
+    form.scene.default_focus = Some(NodeId::of(ONE_CONNECT));
+    form.scene
+}
+
+/// Asks before every server goes off the list. Focus starts on the answer that keeps them.
+pub fn remove_all(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, names: &[String]) -> Scene {
+    let mut form = form(viewport, theme, text, "Remove all servers", 28.0);
+    let title = match names.len() {
+        1 => "Remove the only server?".to_owned(),
+        count => format!("Remove all {count} servers?"),
+    };
+    heading(&mut form, theme, &title);
+    let size = form.size;
+    form.line("names", &names.join("\n"), TextStyle::new(size, theme.text).centered().lines(10), Role::Text);
+    form.y += size * 0.9;
+    let words = "This device is signed out of them, and what it downloaded from them is deleted. Nothing on the servers themselves is touched. You can undo it for ten seconds.";
+    paragraph(&mut form, theme, "what", words);
+    buttons(&mut form, theme, &[(CANCEL, "Keep them", true, true), (REMOVE_ALL_YES, "Remove all", false, true)]);
+    form.scene.default_focus = Some(NodeId::of(CANCEL));
+    form.scene
+}
+
+/// What to do about a password nobody remembers. The server has no way to set a new one without someone who may.
+pub fn forgotten(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure) -> Scene {
+    let mut form = form(viewport, theme, text, "Forgotten password", 30.0);
+    heading(&mut form, theme, "Forgotten your password?");
+    let steps = [
+        ("ask", "Ask whoever runs the server. An administrator can give you a new password: they open the server in a browser, then Settings, then Profiles, and choose your profile."),
+        ("kids", "For a kids' or guest profile, the adult who looks after it can do the same."),
+        ("only", "If you are the only administrator, go to the computer the server runs on and run:"),
+    ];
+    for (key, words) in steps {
+        paragraph(&mut form, theme, key, words);
+    }
+    let size = form.size;
+    let command = "wittymediaserver reset-password <your name>";
+    form.line("command", command, TextStyle::new(size, theme.text).bold().centered().lines(3), Role::Text);
+    form.y += size * 0.9;
+    paragraph(&mut form, theme, "code", "Still signed in on another device? There you can sign this one in with a code, with no password.");
+    buttons(&mut form, theme, &[(CANCEL, "Back", true, true)]);
+    form.scene.default_focus = Some(NodeId::of(CANCEL));
+    form.scene
+}
+
+/// Makes a screen that is taller than the window scroll, and keeps it where it was scrolled to while it is the same one.
+pub fn fits(viewport: &Viewport, before: Option<&Scene>, mut scene: Scene) -> Scene {
+    let (width, height) = viewport.size;
+    let foot = scene.nodes.iter().map(|node| node.rect.bottom()).fold(0.0, f32::max);
+    let room = height - viewport.insets.bottom;
+    if !scene.scrollers.is_empty() || foot <= room {
+        return scene;
+    }
+    let margin = base(viewport);
+    let before = before.filter(|before| before.id == scene.id);
+    let was = before.and_then(|before| before.scrollers.first()).map_or(0.0, |scroller| scroller.offset);
+    let content = foot + margin;
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("fits"),
+        parent: None,
+        viewport: Rect::new(0.0, 0.0, width, room),
+        axis: Axis::Vertical,
+        content,
+        offset: was.clamp(0.0, content - room),
+        margin,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    for node in &mut scene.nodes {
+        node.scroller = Some(0);
+    }
+    // A new screen opens where its focus is.
+    if let (None, Some(focus)) = (before, scene.default_focus) {
+        scene.reveal(focus);
+    }
+    scene
+}
+
+/// Approving another device's sign-in from this one: the code it shows, who is asking, then yes or no.
+pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Approve<'_>) -> Scene {
+    match &view.step {
+        Approving::Code { value } => {
+            let fields = [Field { key: APPROVE_CODE, label: "The code it shows", value, secrecy: Secrecy::Open }];
+            let words = if view.busy { "Looking…" } else { "Find the device" };
+            let buttons = [
+                (APPROVE_FIND, words, true, !view.busy),
+                (SCAN, "Scan its QR code", false, !view.busy),
+                (APPROVE_MAKE, "Make a code to type on it", false, !view.busy),
+                (CANCEL, "Cancel", false, true),
+            ];
+            let page = Entry {
+                scene: "Approve",
+                title: "Sign in another device",
+                intro: Some("On the device, choose to show a code. Type it here, or scan the QR code it shows."),
+                fields: &fields,
+                problem: view.problem,
+                buttons: &buttons,
+            };
+            entry(viewport, theme, text, &page)
+        }
+        Approving::Made { code } => {
+            let mut form = form(viewport, theme, text, "Made", 28.0);
+            let size = form.size;
+            heading(&mut form, theme, "Type this on the other device");
+            let how = format!(
+                "On its sign-in screen, choose to enter a code. It works once, for ten minutes, and signs it in as {}.",
+                view.who()
+            );
+            paragraph(&mut form, theme, "how", &how);
+            let style = TextStyle::new(size * 2.4, theme.text).bold().centered();
+            form.line("made-code", code, style, Role::Text);
+            if let Some(node) = form.scene.nodes.last_mut() {
+                node.access = Some(Access::new(Role::Text, super::spelled(code)));
+            }
+            form.y += size * 1.2;
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Whose => {
+            let page = Entry {
+                scene: "Whose",
+                title: "Who is the code for?",
+                intro: Some("The other device is signed in as the profile you choose."),
+                fields: &[],
+                problem: view.problem,
+                buttons: &[],
+            };
+            let mut form = entry_top(viewport, theme, text, &page);
+            whom(&mut form, theme, view);
+            let words = if view.busy { "Working…" } else { "Make the code" };
+            let list = [(APPROVE_MAKE, words, true, !view.busy), (CANCEL, "Cancel", false, true)];
+            buttons(&mut form, theme, &list);
+            form.scene.default_focus = Some(NodeId::of(who_names()[view.chosen.min(MOST_ROWS - 1)]));
+            form.scene
+        }
+        Approving::Found { device, platform, address, pin } => {
+            let fields: Vec<Field<'_>> = pin
+                .iter()
+                .map(|value| Field { key: APPROVE_PIN, label: "The PIN it shows now", value, secrecy: Secrecy::Open })
+                .collect();
+            let title = format!("Sign in {device}?");
+            let mut intro = format!("{platform}, asking from {address}. Only approve a device you are looking at right now.");
+            // Where there is a choice, it says who.
+            if view.whom.len() < 2 {
+                intro.push_str(" Approving signs it in as you.");
+            }
+            let page = Entry {
+                scene: "Approve",
+                title: &title,
+                intro: Some(&intro),
+                fields: &fields,
+                problem: view.problem,
+                buttons: &[],
+            };
+            let mut form = entry_top(viewport, theme, text, &page);
+            whom(&mut form, theme, view);
+            let words = if view.busy { "Working…" } else { "Sign it in" };
+            let list = [(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)];
+            buttons(&mut form, theme, &list);
+            // With nothing to type, nothing is approved by a press too many.
+            form.scene.default_focus = Some(NodeId::of(if pin.is_some() { APPROVE_PIN } else { APPROVE_NO }));
+            form.scene
+        }
+        Approving::Done { approved, device } => {
+            let mut form = form(viewport, theme, text, "Approved", 28.0);
+            let title = if *approved { format!("{device} is signed in") } else { format!("{device} was refused") };
+            heading(&mut form, theme, &title);
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+    }
+}
+
+/// What the camera screen shows.
+pub struct Scan<'a> {
+    /// The picture the camera sees, as a kept picture's address.
+    pub preview: Option<&'a str>,
+    pub state: ScanState<'a>,
+}
+
+pub enum ScanState<'a> {
+    /// Waiting for the answer to the permission question, or for the camera to start.
+    Starting,
+    Looking,
+    /// It can't be used: why, in words.
+    Unavailable(&'a str),
+}
+
+/// A camera that looks for a QR code.
+pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Scan<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Scan", 28.0);
+    let size = form.size;
+    heading(&mut form, theme, "Scan a QR code");
+    let side = (form.width).min(size * 18.0);
+    let frame = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
+    match view.preview {
+        Some(url) => {
+            let paint = Paint::Image { url: url.to_owned(), fill: true, radius: size, placeholder: theme.card };
+            form.scene.push("preview", frame, None, paint).access =
+                Some(Access::new(Role::Image, "What the camera sees"));
+        }
+        None => {
+            let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+            form.scene.push("preview", frame, None, paint);
+        }
+    }
+    // The corners of where to hold the code.
+    let guide = Rect::new(frame.x + side * 0.12, frame.y + side * 0.12, side * 0.76, side * 0.76);
+    let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: size * 0.6, border: Some((3.0, theme.accent)) };
+    form.scene.push("guide", guide, None, paint);
+    form.y += side + size;
+    let words = match view.state {
+        ScanState::Starting => "Starting the camera…".to_owned(),
+        ScanState::Looking => "Point the camera at the QR code on the other device's screen.".to_owned(),
+        ScanState::Unavailable(why) => why.to_owned(),
+    };
+    let role = if matches!(view.state, ScanState::Unavailable(_)) { Role::Alert } else { Role::Status };
+    let ink = if role == Role::Alert { theme.danger } else { theme.text_secondary };
+    form.line("state", &words, TextStyle::new(size, ink).centered().lines(6), role);
+    form.y += size * 1.2;
+    buttons(&mut form, theme, &[(ENTER_CODE, "Type the code instead", false, true), (CANCEL, "Cancel", false, true)]);
+    form.scene.default_focus = Some(NodeId::of(ENTER_CODE));
+    form.scene
+}

@@ -1,0 +1,105 @@
+//! What someone likes while watching, kept between starts beside the sign-in, in a file of its own: the language of the
+//! sound and of the subtitles, how fast, and how far the buttons step. The same on every film, and only on this device.
+
+use std::io::Write;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+const FILE: &str = "playing.json";
+
+/// What happens to subtitles when a film starts.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Subtitles {
+    /// Nothing was ever chosen, so the server's own choice stands.
+    #[default]
+    Server,
+    Off,
+    Language(String),
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Habits {
+    pub audio: Option<String>,
+    pub subtitles: Subtitles,
+    pub speed: f64,
+    /// Seconds the back button goes, and the forward one.
+    pub back: f64,
+    pub forward: f64,
+}
+
+impl Default for Habits {
+    fn default() -> Self {
+        Self { audio: None, subtitles: Subtitles::Server, speed: 1.0, back: 10.0, forward: 30.0 }
+    }
+}
+
+impl Habits {
+    /// Whatever the file said, held to what the controls can do.
+    fn sane(mut self) -> Self {
+        let held =
+            |seconds: f64, normal: f64| if seconds.is_finite() { seconds.clamp(1.0, 600.0).round() } else { normal };
+        self.speed = witty_player::within(self.speed);
+        (self.back, self.forward) = (held(self.back, 10.0), held(self.forward, 30.0));
+        self
+    }
+}
+
+/// What was kept, or the usual for what wasn't or can't be read.
+pub fn load(folder: &Path) -> Habits {
+    let Ok(bytes) = std::fs::read(folder.join(FILE)) else { return Habits::default() };
+    match serde_json::from_slice::<Habits>(&bytes) {
+        Ok(habits) => habits.sane(),
+        Err(error) => {
+            log::warn!("The kept viewing choices can't be read: {error}");
+            Habits::default()
+        }
+    }
+}
+
+pub fn save(folder: &Path, habits: &Habits) {
+    if let Err(error) = write(folder, habits) {
+        log::warn!("The viewing choices weren't kept: {error}");
+    }
+}
+
+fn write(folder: &Path, habits: &Habits) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    // Whole beside it, then moved over, as the sign-in is.
+    let part = folder.join(format!("{FILE}.part"));
+    let mut file = std::fs::File::create(&part)?;
+    file.write_all(&serde_json::to_vec(habits)?)?;
+    file.sync_all()?;
+    std::fs::rename(part, folder.join(FILE))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_what_was_chosen_and_holds_the_rest_to_range() {
+        let folder = std::env::temp_dir().join(format!("witty-habits-test-{}", std::process::id()));
+        assert_eq!(load(&folder), Habits::default());
+        let habits = Habits {
+            audio: Some("fr".into()),
+            subtitles: Subtitles::Language("en".into()),
+            speed: 1.5,
+            back: 5.0,
+            forward: 45.0,
+        };
+        save(&folder, &habits);
+        assert_eq!(load(&folder), habits);
+
+        // A file someone edited badly, or from another version: what's missing is the usual, and nothing breaks.
+        std::fs::write(folder.join(FILE), br#"{"speed": 40, "back": -3, "subtitles": "off"}"#).unwrap();
+        let loaded = load(&folder);
+        assert_eq!((loaded.speed, loaded.back, loaded.forward), (2.0, 1.0, 30.0));
+        assert_eq!(loaded.subtitles, Subtitles::Off);
+        std::fs::write(folder.join(FILE), b"not json").unwrap();
+        assert_eq!(load(&folder), Habits::default());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+}

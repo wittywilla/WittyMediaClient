@@ -1,0 +1,384 @@
+name: rust
+# The Rust app: docs/RUST-REBUILD.md. Every build here is unsigned and only for testing.
+on:
+  pull_request:
+    branches: [nightly, alpha]
+    paths: &paths
+      - 'crates/**'
+      - 'packaging/**'
+      - 'scripts/budgets.py'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'rustfmt.toml'
+      - 'about.toml'
+      - 'deny*.toml'
+      - '.github/workflows/rust.yml'
+      - '.github/actions/ffmpeg/**'
+      - 'scripts/ffmpeg.sh'
+      - 'scripts/bundle-ffmpeg.sh'
+      - 'scripts/clean-check.sh'
+      - 'scripts/linux-baseline.sh'
+  push:
+    branches: [nightly, alpha]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+# Bash everywhere, as naming it turns on `pipefail`: a self-test that fails has to fail its job through `| tee` too.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Tests on every system, and everything clippy knows. The macOS machine also draws each scene with and without its GPU
+  # and compares them. Every system builds the one engine with the FFmpeg the app bundles (scripts/ffmpeg.sh), and its
+  # tests play the made-up clips in crates/witty-player/tests/data, in silence.
+  test:
+    strategy:
+      fail-fast: false
+      # `own` is the owner's machine for that system. A fork's pull request, or SELF_HOSTED not being on, uses GitHub's.
+      # Windows stays on GitHub's: FFmpeg is built there in the MSYS2 its machines come with, and the owner's PC has none.
+      matrix:
+        include:
+          - { os: ubuntu-latest, own: linux-box }
+          - { os: windows-latest, own: "" }
+          - { os: macos-latest, own: "" }
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.own && vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(format('["self-hosted","{0}"]', matrix.own)) || matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+      # What the web view and the controllers build against (our own machine has them).
+      - name: WebKitGTK and udev
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked --workspace
+      # A clean PC has no Visual C++ Redistributable: the app must not import its DLLs (.cargo/config.toml links the C
+      # runtime in).
+      - name: The Windows app needs no Visual C++ Redistributable
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          rustup component add llvm-tools
+          cargo build --locked -p witty-client
+          objdump="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
+          dlls=$("$objdump" -p target/debug/witty-client.exe | grep "DLL Name" | tr 'A-Z' 'a-z')
+          echo "$dlls"
+          if echo "$dlls" | grep -E "vcruntime|msvcp|ucrtbase|api-ms-win-crt-"; then
+            echo "The app imports the C runtime, which a clean PC doesn't have"; exit 1
+          fi
+
+  # A user installs nothing: the release app with its bundled FFmpeg plays a clip on a machine that has no player
+  # (scripts/clean-check.sh): Windows and macOS with only their own libraries loaded; Linux in `clean-linux`.
+  clean:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+      - name: The release app, with FFmpeg beside it
+        shell: bash
+        run: |
+          cargo build --locked --release -p witty-client
+          mkdir -p dist
+          exe=witty-client; [ "$RUNNER_OS" != Windows ] || exe=witty-client.exe
+          cp "target/release/$exe" dist/
+          if [ "$RUNNER_OS" = Windows ]; then rustup component add llvm-tools; fi
+          bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" "dist/$exe"
+      - name: It plays with only what it brings
+        shell: bash
+        run: |
+          # Nothing points at the toolchain's FFmpeg: the app has to find its own.
+          unset LD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH
+          if [ "$RUNNER_OS" = Windows ]; then export PATH="$(echo "$PATH" | tr ':' '\n' | grep -v ffmpeg-min | paste -sd:)"; fi
+          bash scripts/clean-check.sh dist crates/witty-player/tests/data/clip.mkv
+
+  # Linux releases are built in Ubuntu 22.04, the oldest system they are for (scripts/linux-baseline.sh), so they run on
+  # its C library and every newer one; then played in a bare container of that same system, with no player installed.
+  clean-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.witty-baseline/ffmpeg
+          key: witty-baseline-ffmpeg-${{ hashFiles('Cargo.toml', 'scripts/ffmpeg.sh', 'scripts/linux-baseline.sh') }}
+      - name: The release app, built in Ubuntu 22.04
+        run: |
+          bash scripts/linux-baseline.sh dist
+          sudo chown -R "$(id -u)" ~/.witty-baseline dist
+      - name: It plays in a bare Ubuntu 22.04
+        run: CLEAN_IMAGE=ubuntu:22.04 bash scripts/clean-check.sh dist crates/witty-player/tests/data/clip.mkv
+
+  # What the app ships has a licence and its full text, and nothing is under a licence the build's rules refuse
+  # (docs/RUST-REBUILD.md, "Credits"). The build of witty-client itself also fails for a credit with no text.
+  credits:
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust, on our own machine
+        if: runner.environment == 'self-hosted'
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Tools
+        run: |
+          cargo install --locked cargo-about@0.9.3 --features cli
+          cargo install --locked cargo-deny
+      - name: Every crate of every target has a licence and its text, and crates.json is current
+        run: cargo run --locked -p witty-credits -- generate --check
+      - name: Every native library that is linked is answered for in native.toml
+        run: cargo run --locked -p witty-credits -- check-native
+      - name: Licences, desktop (any open-source licence)
+        run: cargo deny --locked --exclude-dev --config deny.toml check licenses sources
+      - name: Licences, store (permissive and LGPL only)
+        run: cargo deny --locked --exclude-dev --features store --config deny-store.toml check licenses sources
+
+  # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
+  budgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+      - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libwebkit2gtk-4.1-dev libudev-dev
+      - run: cargo build --locked --release -p witty-client -p witty-webview-gtk -p witty-mock-server
+      - name: Memory, processor, start and key presses are within their limits
+        env:
+          WITTY_DRAW: memory
+        run: |
+          xvfb-run -s '-screen 0 1366x768x24' sh -c 'openbox & sleep 1; exec taskset -c 0,1 scripts/budgets.py target/release --keys'
+
+  # iPhone, iPad and Apple TV, with FFmpeg linked in (LGPL only, VideoToolbox). Each build makes its relink kit and
+  # links it again; on the simulators both the app and the relinked one play a clip, in silence.
+  apple:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-ios, aarch64-apple-ios-sim, aarch64-apple-tvos, aarch64-apple-tvos-sim]
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add "$TARGET"
+      # The oldest system the app is for, the same as its FFmpeg's: Rust's own default is older, and lacks what the C
+      # compiler expects of the system. Only this target's: the C compiler refuses two of them at once, and with
+      # either set it refuses to build for macOS, so they can't be in .cargo/config.toml.
+      - run: |
+          case $TARGET in *tvos*) echo TVOS_DEPLOYMENT_TARGET=16.0 ;; *) echo IPHONEOS_DEPLOYMENT_TARGET=16.0 ;; esac >> "$GITHUB_ENV"
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: ${{ matrix.target }}
+      - name: The app, and its relink kit linked again
+        run: |
+          cargo build --locked --release -p witty-client --target "$TARGET"
+          packaging/ios/relink-kit.sh "$TARGET"
+          sh "target/$TARGET/release/relink-kit/link.sh" "$FFMPEG_DIR"
+          size=$(stat -f %z "target/$TARGET/release/witty-client")
+          echo "$TARGET: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Plays in the simulator
+        if: endsWith(matrix.target, '-sim')
+        run: |
+          packaging/ios/bundle.sh "$TARGET"
+          case $TARGET in *tvos*) kind="Apple TV" ;; *) kind=iPhone ;; esac
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r in d.values() for x in r if x['name'].startswith('$kind')))")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          clip="$PWD/crates/witty-player/tests/data/clip.mkv"
+          for app in "target/$TARGET/release/witty-client" "target/$TARGET/release/relink-kit/witty-client"; do
+            xcrun simctl spawn "$udid" "$PWD/$app" --selftest-play "$clip" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: relink-kit-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/relink-kit.tar.gz
+
+  # Android: 64-bit and 32-bit ARM and x86-64, each with FFmpeg (LGPL only, MediaCodec) in the package. The x86-64 one
+  # plays a clip in an emulator, in silence. The sizes are a report, not a limit.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm unzip
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.witty-ffmpeg/cross
+          key: witty-ffmpeg-android-${{ hashFiles('Cargo.toml', 'scripts/ffmpeg.sh') }}
+      - name: Each kind of device
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            packaging/android/build.sh $abi
+            size=$(stat -c %s target/android/WittyMediaClient.apk)
+            echo "$abi: $((size / 1000000)) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+            cp -r target/android/$abi "target/android-$abi"
+          done
+          rm -rf ~/.witty-ffmpeg/cross/downloads ~/.witty-ffmpeg/cross/*/src
+      - name: The emulator's processor is allowed to run it
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Plays in the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          # Each line runs in an `sh` of its own, which has no `pipefail`.
+          script: |
+            adb push target/android-x86_64 /data/local/tmp/wmc
+            adb push crates/witty-player/tests/data/clip.mkv /data/local/tmp/wmc/clip.mkv
+            adb shell 'cd /data/local/tmp/wmc && chmod 755 witty-client && LD_LIBRARY_PATH=/data/local/tmp/wmc ./witty-client --selftest-play clip.mkv' > played.txt || { cat played.txt; exit 1; }
+            tee -a "$GITHUB_STEP_SUMMARY" < played.txt
+
+  # FreeBSD: cross-built from Linux against FreeBSD's own base system, with FFmpeg beside it, then played in a FreeBSD
+  # machine in silence. Decoding is in software there (VA-API would need libva bundled).
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup target add x86_64-unknown-freebsd
+          sudo apt-get install -y --no-install-recommends patchelf
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: x86_64-unknown-freebsd
+      # The web view's library (witty-webview-gtk) uses the system's: this machine's pkg-config says which, and FreeBSD's
+      # own packages are what is linked.
+      - name: The app, with FFmpeg beside it
+        env:
+          PKG_CONFIG_ALLOW_CROSS: 1
+        run: |
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev zstd
+          libs="$(bash scripts/freebsd-libs.sh ~/.witty-freebsd-libs)"
+          # Without this machine's own library folder, which the crates ask for: it has Linux's C library.
+          printf '#!/bin/sh\nunset PKG_CONFIG_ALLOW_SYSTEM_LIBS\nexec pkg-config "$@"\n' > ~/pkg-config-freebsd
+          chmod +x ~/pkg-config-freebsd
+          export PKG_CONFIG="$HOME/pkg-config-freebsd"
+          export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
+          cargo build --locked --release -p witty-client -p witty-webview-gtk --target x86_64-unknown-freebsd
+          mkdir -p dist
+          cp target/x86_64-unknown-freebsd/release/{witty-client,libwitty_webview_gtk.so} dist/
+          bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" dist/witty-client
+          cp crates/witty-player/tests/data/clip.mkv dist/
+      - name: Plays on FreeBSD
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
+        with:
+          release: '14.5'
+          usesh: true
+          # The app plays with nothing installed. Its web view then finds all it needs in the system's packages.
+          run: |
+            set -e
+            ldd dist/witty-client
+            dist/witty-client --selftest-play dist/clip.mkv
+            pkg install -y webkit2-gtk_41 libudev-devd libinotify
+            ldd dist/libwitty_webview_gtk.so > web.txt
+            if grep "not found" web.txt; then echo "the web view lacks a library"; exit 1; fi
+
+  # Windows on ARM: FFmpeg cross-built on Linux with llvm-mingw, the app on an x86-64 Windows with MSVC's ARM64 tools,
+  # its libraries checked there, and then played on an ARM64 Windows machine.
+  windows-arm-ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ffmpeg
+        with:
+          target: aarch64-pc-windows-msvc
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-windows-arm64
+          path: ${{ env.FFMPEG_DIR }}
+
+  windows-arm:
+    needs: windows-arm-ffmpeg
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ffmpeg-windows-arm64
+          path: C:/ffmpeg-arm64
+      - name: The app for ARM64, with FFmpeg beside it
+        shell: bash
+        env:
+          FFMPEG_DIR: C:/ffmpeg-arm64
+        run: |
+          rustup target add aarch64-pc-windows-msvc
+          rustup component add llvm-tools
+          cargo build --locked --release -p witty-client --target aarch64-pc-windows-msvc
+          mkdir -p dist
+          cp target/aarch64-pc-windows-msvc/release/witty-client.exe /c/ffmpeg-arm64/bin/*.dll dist/
+          bash scripts/clean-check.sh dist crates/witty-player/tests/data/clip.mkv libraries
+          cp crates/witty-player/tests/data/clip.mkv dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-arm64
+          path: dist
+
+  windows-arm-play:
+    needs: windows-arm
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-arm64
+          path: dist
+      - name: Plays on ARM64 Windows
+        shell: bash
+        run: bash scripts/clean-check.sh dist dist/clip.mkv play | tee -a "$GITHUB_STEP_SUMMARY"

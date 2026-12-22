@@ -1,0 +1,67 @@
+name: FFmpeg for the engine
+description: >-
+  Builds, or takes from the cache, WittyMediaPlayer's own FFmpeg at the commit Cargo.toml pins wmp-media to
+  (scripts/ffmpeg.sh), for this machine or, with `target`, cross-built for another system, and points cargo and the
+  tests at it.
+inputs:
+  target:
+    description: A Rust target to cross-build for (iPhone, iPad, Apple TV, Android, FreeBSD, Windows on ARM); none for this machine.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: The pinned WittyMediaPlayer
+      id: pin
+      shell: bash
+      run: echo "rev=$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+    - name: Our own machine's Rust
+      if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+    # Our own machines have these already, and keep a toolchain folder per runner from one run to the next.
+    - name: Build tools (Linux)
+      if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build nasm pkg-config curl xz-utils \
+          clang lld libclang-dev libasound2-dev unzip
+    - name: Build tools (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install cmake ninja nasm pkg-config xz
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: runner.environment == 'github-hosted'
+      with:
+        path: ${{ runner.os == 'Windows' && 'C:/witty-ffmpeg' || '~/.witty-ffmpeg' }}
+        key: witty-ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target || 'host' }}-${{ steps.pin.outputs.rev }}-${{ hashFiles('scripts/ffmpeg.sh') }}
+    - name: FFmpeg (Linux, macOS)
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      run: |
+        folder="$HOME/.witty-ffmpeg"
+        [ "$RUNNER_ENVIRONMENT" = github-hosted ] || folder="$RUNNER_WORKSPACE/witty-ffmpeg"
+        out="$(bash scripts/ffmpeg.sh "$folder" $TARGET)"
+        dir="$(echo "$out" | tail -n 1)"
+        echo "FFMPEG_DIR=$dir" >> "$GITHUB_ENV"
+        # A cross build's sysroot and linker, for cargo.
+        echo "$out" | sed -n 's/^export //p' >> "$GITHUB_ENV"
+        # What a cross build needn't keep in the cache: the downloads and the unpacked sources.
+        rm -rf "$folder/cross/downloads" "$folder"/cross/*/src
+        if [ -z "$TARGET" ] && [ "$RUNNER_OS" = Linux ]; then echo "LD_LIBRARY_PATH=$dir/lib" >> "$GITHUB_ENV"; fi
+        if [ -z "$TARGET" ] && [ "$RUNNER_OS" = macOS ]; then echo "DYLD_FALLBACK_LIBRARY_PATH=$dir/lib" >> "$GITHUB_ENV"; fi
+    # Built with MinGW in MSYS2 (preinstalled on the runner), as WittyMediaPlayer builds it; the app links it from the
+    # MSVC target through the import libraries scripts/ffmpeg.sh puts in lib/.
+    - name: FFmpeg (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        script="$(cygpath -u '${{ github.workspace }}')/scripts/ffmpeg.sh"
+        MSYSTEM=MINGW64 MSYS2_PATH_TYPE=inherit \
+          C:/msys64/usr/bin/bash.exe -leo pipefail -c "pacman -S --needed --noconfirm git >/dev/null && bash '$script' C:/witty-ffmpeg"
+        echo "FFMPEG_DIR=C:/witty-ffmpeg/ffmpeg-min" >> "$GITHUB_ENV"
+        echo 'C:\witty-ffmpeg\ffmpeg-min\bin' >> "$GITHUB_PATH"
