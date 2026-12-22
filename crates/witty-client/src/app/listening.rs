@@ -1458,6 +1458,7 @@ impl Client {
         }
         match *name {
             drawn::COLLAPSE => drop(self.back()),
+            drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             drawn::FACE_ART => self.hear_face(Face::Cover, ask),
             drawn::FACE_LYRICS => self.hear_face(Face::Lyrics, ask),
             drawn::FACE_KARAOKE => self.hear_face(Face::Karaoke, ask),
@@ -2423,6 +2424,7 @@ impl Client {
             rtl: super::space(viewport, 0).right_to_left,
             turn: hear_turn(viewport, position),
             out,
+            full: (!viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0).then_some(self.fullscreen),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),

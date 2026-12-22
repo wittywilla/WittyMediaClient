@@ -16,6 +16,7 @@ use crate::visualizer::Show;
 pub const SCENE: &str = "Listening";
 /// Back to the page, with the sound going on in the bar.
 pub const COLLAPSE: &str = "hear/collapse";
+pub const FULL: &str = "hear/full";
 pub const FACE_ART: &str = "hear/face/art";
 pub const FACE_LYRICS: &str = "hear/face/lyrics";
 pub const FACE_KARAOKE: &str = "hear/face/karaoke";
@@ -186,6 +187,8 @@ pub struct Listening<'a> {
     pub rtl: bool,
     /// How far round a record is, from 0 to 1.
     pub turn: f32,
+    /// Whether the window fills the screen; none where there is no button for it, as on a television or a phone.
+    pub full: Option<bool>,
     /// How far the record has come out of its sleeve, from 0 to 1.
     pub out: f32,
     pub behind: Behind,
@@ -237,6 +240,8 @@ const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
 const MUTE_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 9.4L16.4 8l2.6 2.6L21.6 8L23 9.4L20.4 12l2.6 2.6l-1.4 1.4l-2.6-2.6l-2.6 2.6l-1.4-1.4l2.6-2.6z";
 const HEART_SHAPE: &str = "M12 21l-8-8a5 5 0 0 1 8-7a5 5 0 0 1 8 7z";
 const MORE_SHAPE: &str = "M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
+const FULL_SHAPE: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
+const WINDOW_SHAPE: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
 const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
 /// An arrow most of the way round, open at the top: anticlockwise for back, clockwise for on.
@@ -504,7 +509,7 @@ pub fn scene(
 }
 
 /// The buttons that stand in the top row beside closing, in this order: volume, like, queue and the rest.
-const TOP: [&str; 4] = [crate::screens::HUSH, LIKE, QUEUE, MORE];
+const TOP: [&str; 5] = [crate::screens::HUSH, LIKE, QUEUE, FULL, MORE];
 
 fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<'_>) {
     let tall = size * 2.6;
@@ -529,6 +534,26 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
     let mut x = free.right() - tall;
     let mut right = 1.0;
     for (at, name) in (0..).zip(TOP.into_iter().rev()) {
+        if name == FULL {
+            let Some(full) = now.full else { continue };
+            x -= tall + size * 0.4;
+            right += 1.0;
+            let (shape, spoken) =
+                if full { (WINDOW_SHAPE, "Leave the full screen") } else { (FULL_SHAPE, "Full screen") };
+            let button = Pill {
+                off: false,
+                key: FULL,
+                words: "",
+                spoken,
+                rect: Rect::new(x, free.y, tall, tall),
+                action: Action::App(FULL),
+                fill: black(150),
+                color: WHITE,
+                focus: Some(Focus { order: 8 - at, group: group() }),
+            };
+            round(scene, button, shape);
+            continue;
+        }
         let Some((chip, shape)) = now.chips.iter().find(|chip| chip.name == name).zip(chip_shape(name)) else {
             continue;
         };
