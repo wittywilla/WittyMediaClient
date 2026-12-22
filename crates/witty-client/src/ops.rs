@@ -6,6 +6,7 @@ use witty_client_api::types::{
 };
 
 use crate::looks::{Appearance, Sample, Scope, Trial};
+use crate::{notes, people, style};
 
 /// One thing asked of the server. Kept whole, so one that the server wants a confirmed password for can be tried again
 /// once the password has been given.
@@ -31,6 +32,15 @@ pub enum Op {
     Sample(Trial),
     /// Puts the look back to what the server has.
     ResetLook(Scope),
+    /// Every other device of this account; this one signs itself out after.
+    SignOutEverywhere,
+    /// Something the pages about people ask.
+    People(people::Ask),
+    /// The kinds a profile is told about.
+    NoteChoices,
+    SetNoteChoices(Vec<notes::Choice>),
+    /// Something the pages about how the app looks ask.
+    Style(style::Ask),
 }
 
 /// What the server answered.
@@ -44,6 +54,10 @@ pub enum Answer {
     Network(Network),
     Looks(Box<Appearance>),
     Sample(Box<Sample>),
+    People(people::Told),
+    Style(style::Told),
+    /// Nothing when the server has no such choices.
+    NoteChoices(Option<Vec<notes::Choice>>),
     Done,
 }
 

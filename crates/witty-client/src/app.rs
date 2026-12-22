@@ -67,6 +67,8 @@ mod photos;
 mod searching;
 mod remote;
 pub mod television;
+mod noting;
+mod timing;
 mod viewing;
 
 /// The place a corner's view is drawn in.
@@ -166,6 +168,10 @@ enum Done {
     Folders(String, Result<FolderListing, String>),
     /// What the app's own settings asked of the server.
     Pref(Settled),
+    /// What the server has to tell the profile this is about.
+    Notes(String, Result<Option<crate::notes::List>, ()>),
+    /// The file a page of the settings asked for.
+    Chosen(crate::style::File, Result<crate::style::Chosen, String>),
     /// The server was told to restart: it's back, or it isn't.
     Restarted(pref::Restarted),
     /// What a title can be kept as, asked for by its number.
@@ -178,6 +184,8 @@ enum Done {
     Connect(Box<connecting::Arrived>),
     /// Something about searching came back.
     Search(Box<searching::Arrived>),
+    /// How the screen time of an account stands, or nothing when the server didn't say.
+    Time(String, Option<witty_client_api::types::ScreenTime>),
     Saved,
 }
 
@@ -704,6 +712,12 @@ pub struct Client {
     replaying: Option<viewing::Replay>,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// The settings that a page was opened from, and how deep the trail was.
+    under: Option<(usize, Box<Preferences>)>,
+    /// The profile's own screen time.
+    time: crate::people::over::Watch,
+    notes: crate::notes::Watch,
+    shows: crate::notes::Shows,
 }
 
 /// The server wasn't there when the app started or came back.
@@ -721,6 +735,7 @@ impl Client {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
+        let shows = crate::notes::Shows::load(&here);
         // The theme worn last, until the server says which it is. The house theme the first time.
         let page_theme = here
             .get(HERE, THEME)
@@ -784,6 +799,10 @@ impl Client {
             focus_rect: Rect::default(),
             clock_due: None,
             toast: None,
+            time: Default::default(),
+            notes: Default::default(),
+            shows,
+            under: None,
             corner: None,
             views: None,
             pack: None,
@@ -1050,6 +1069,8 @@ impl Client {
             player.stop();
         }
         self.offline = None;
+        self.under = None;
+        self.notes = Default::default();
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
@@ -1074,6 +1095,7 @@ impl Client {
             keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
         }
         self.used_before = true;
+        self.notes.look();
         self.remember_server(&api);
         if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
             let last = keep::Last { server: api.server().to_owned(), name: name.to_owned() };
@@ -1085,6 +1107,8 @@ impl Client {
         self.code.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
         self.after_sign_in(&api);
+        self.time = Default::default();
+        self.time.look();
         self.api = Some(api);
         self.frame_stale = true;
         (self.newcomer_checked, self.welcome) = (false, None);
@@ -1420,6 +1444,10 @@ impl Client {
 
     /// Shows what the trail ends in, as after something over it has closed.
     fn settle(&mut self) {
+        if let Some(settings) = self.settings_under() {
+            self.screen = settings;
+            return;
+        }
         self.screen = match self.trail.last() {
             None => Screen::Connect { problem: None, busy: false },
             Some(top) if top.is_search() => Screen::Search,
@@ -2645,6 +2673,7 @@ impl Client {
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
+            Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
             Done::Picture(url, picture) => {
                 if let Some(picture) = picture {
                     self.artwork.arrived(url, picture);
@@ -2875,6 +2904,8 @@ impl Client {
             }
             Done::Pref(settled) => return self.settled(settled, ask),
             Done::Newcomer(result) => self.newcomer(result),
+            Done::Notes(whose, came) => self.notes_came(&whose, came),
+            Done::Chosen(file, chosen) => return self.chosen_file(file, chosen, ask),
             Done::Restarted(done) => return self.restarted(done, ask),
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
@@ -2943,6 +2974,8 @@ impl Client {
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playback(_, Err(problem)) => {
+                // If it's the profile's time that is over, that is said with whom to ask.
+                self.time.refused();
                 // A title that was to follow the one that ended has nothing to follow it with.
                 if self.film.as_ref().is_some_and(|film| film.advancing) {
                     self.stop_film();
@@ -3209,7 +3242,16 @@ impl App for Client {
                     .iter()
                     .map(|profile| screens::Who {
                         name: profile.display_name.as_deref().unwrap_or(&profile.name),
-                        colour: screens::picture_colour(profile.picture.as_ref().map(|picture| &picture.colour)),
+                        avatar: crate::people::avatar::Avatar::new(
+                            profile.display_name.as_deref().unwrap_or(&profile.name),
+                            profile.picture.as_ref(),
+                        ),
+                        signs_in_as: profile.display_name.as_ref().filter(|shown| **shown != profile.name).map(|_| &*profile.name),
+                        kind: match profile.role {
+                            witty_client_api::types::Role::Kids => Some("Kids"),
+                            witty_client_api::types::Role::Guest => Some("Guest"),
+                            _ => None,
+                        },
                         password: profile.needs_password,
                         current: signed_in_as == Some(profile.name.as_str()),
                         last: last == Some(profile.name.as_str()),
@@ -3465,8 +3507,14 @@ impl App for Client {
                 self.modules_corner(corner_at);
                 scene
             }
-            Screen::Disc => self.disc_scene(viewport, before),
             Screen::Live => self.live_scene(viewport, before),
+            Screen::Disc => {
+                let mut scene = self.disc_scene(viewport, before);
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                scene
+            }
             Screen::Player => {
                 let notice_read = self.notice_read();
                 let queue = self.queue.as_ref();
@@ -3918,6 +3966,8 @@ impl App for Client {
                 Heard::Changed => self.changed(),
                 Heard::Rules => {
                     self.changed();
+                    self.time.look();
+                    self.notes.look();
                     self.remote_ask();
                     self.live_rules();
                 }
@@ -3965,6 +4015,8 @@ impl App for Client {
         self.connect_wake(ask);
         self.diag_wake(ask);
         self.search_wake(ask);
+        self.time_wake();
+        self.notes_wake();
         self.remote_wake(ask);
         self.live_wake(ask);
         if !matches!(self.screen, Screen::Player) {
@@ -4033,6 +4085,7 @@ impl App for Client {
             .chain(self.photo_alarm())
             .chain(self.live_alarm())
             .chain(self.search_alarm())
+            .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

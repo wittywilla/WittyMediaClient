@@ -31,7 +31,10 @@ use crate::router::Target;
 
 mod connect;
 mod livetv;
+mod notes;
 mod ops;
+mod people;
+mod style;
 mod photos;
 mod queue;
 mod search;
@@ -163,6 +166,11 @@ impl Api {
     /// The same sign-in, for work that may go on after it ended: being refused then ends nobody's.
     pub fn apart(&self) -> Self {
         Self { ended: Arc::default(), ..self.clone() }
+    }
+
+    /// The same server with nobody signed in, for somebody who signs in beside this one for a moment.
+    pub fn beside(&self) -> Self {
+        Self { token: None, name: None, account: None, admin: false, ..self.apart() }
     }
 
     pub fn server(&self) -> &str {
