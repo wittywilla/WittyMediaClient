@@ -20,6 +20,7 @@ pub use playing::{
     FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod codes;
 pub mod games;
 pub mod music;
 pub mod reaching;
@@ -82,6 +83,8 @@ pub const MOST_SERVERS: usize = 40;
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
+/// `legalConnect` in shared/data/strings.en.json, the same on every client.
+const LEGAL: &str = "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it.";
 /// The buttons of the queue: back an entry, on an entry, and the pill that opens the Up next tab.
 pub const PREVIOUS: &str = "previous";
 pub const NEXT: &str = "next";
@@ -227,8 +230,15 @@ struct Entry<'a> {
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
     let mut form = entry_top(viewport, theme, text, page);
+    entry_buttons(&mut form, theme, page.buttons);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The buttons under such a page's fields.
+fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
     // Two ways to sign in with a code that take the other end of it stand side by side.
-    let mut buttons = page.buttons.iter().peekable();
+    let mut buttons = list.iter().peekable();
     while let Some(&(key, words, main, works)) = buttons.next() {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         match buttons.next_if(|_| key == reaching::ENTER_CODE) {
@@ -238,8 +248,6 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
             None => form.button(key, words, colours, works),
         }
     }
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
 }
 
 /// The title, the fields and the problem of such a page. What goes under them is for the caller.
@@ -348,30 +356,22 @@ pub fn connect(
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: Some(INVITES), fields, problem, buttons: &buttons };
-    entry(viewport, theme, text, &page)
-}
-
-/// The second step for an account that signs in with a code from an authenticator app.
-pub fn code(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    value: &str,
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
-    let fields = [Field { key: CODE, label: "Code", value, secrecy: Secrecy::Open }];
-    let words = if busy { "Checking…" } else { "Sign in" };
-    let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
-    let page = Entry {
-        scene: "Code",
-        title: "Two-factor sign-in",
-        intro: Some("Enter the six digits from your authenticator app, or a recovery code"),
-        fields: &fields,
-        problem,
-        buttons: &buttons,
-    };
-    entry(viewport, theme, text, &page)
+    let mut form = entry_top(viewport, theme, text, &page);
+    let foot = form.y;
+    // In a wide window what is pressed stands beside what is typed.
+    let both = codes::is_wide(viewport).then(|| {
+        let top = form.scene.nodes.first().map_or(form.y, |title| title.rect.y);
+        codes::beside(&mut form, top)
+    });
+    entry_buttons(&mut form, theme, page.buttons);
+    if let Some((x, width)) = both {
+        (form.x, form.width, form.y) = (x, width, form.y.max(foot));
+    }
+    let size = form.size;
+    form.y += size * 0.6;
+    form.line("legal", LEGAL, TextStyle::new(size * 0.8, theme.text_secondary).centered().lines(8), Role::Text);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
 }
 
 /// One of the profiles to pick from.
@@ -706,6 +706,9 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 }
 
 /// A few words over the page for a moment, for what a command said: it isn't focused, and a screen reader hears it.
+/// Closes the notice at the foot of the screen.
+pub const CLOSE_TOAST: &str = "toast/close";
+
 pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str, bad: bool) {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 34.0);
@@ -715,7 +718,16 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
     scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
-    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 2.0, rect.h - size * 1.6);
+    let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
+    let side = size * 2.6;
+    let corner = Rect::new(rect.right() - side - size * 0.5, rect.y + (rect.h - side) / 2.0, side, side);
+    let clear = Paint::Box { fill: Fill::Solid(Rgba::TRANSPARENT), radius: side / 2.0, border: None };
+    let node = scene.push(CLOSE_TOAST, corner, None, clear);
+    node.focus = Some(Focus { order: u32::MAX, group: None });
+    node.action = Some(Action::App(CLOSE_TOAST));
+    node.access = Some(Access::new(Role::Button, "Close this notice"));
+    let cross = Rect::new(corner.x + side * 0.3, corner.y + side * 0.3, side * 0.4, side * 0.4);
+    scene.push("toast/cross", cross, None, Paint::Icon { name: "close".into(), color: theme.text_secondary });
     scene.push("toast/words", inside, None, Paint::Text { text: words.into(), style });
 }
 

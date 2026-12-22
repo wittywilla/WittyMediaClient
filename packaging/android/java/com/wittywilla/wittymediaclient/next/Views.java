@@ -44,6 +44,25 @@ public final class Views {
         activity.runOnUiThread(() -> activity.startActivity(new android.content.Intent(activity, PickImage.class)));
     }
 
+    /** Asks the person for a theme's file, no larger than {@code most}: {@link PickImage} tells Rust what came. */
+    public static void pickTheme(Activity activity, int most) {
+        activity.runOnUiThread(() -> activity.startActivity(
+                new android.content.Intent(activity, PickImage.class).putExtra(PickImage.THEME, most)));
+    }
+
+    /** Turns the camera that reads a QR code on or off: {@link QrCamera} tells Rust what happens. */
+    public static void camera(Activity activity, boolean on) {
+        QrCamera.turn(activity, on);
+    }
+
+    public static byte[] seal(byte[] secret, byte[] server) {
+        return Keeper.seal(secret, server);
+    }
+
+    public static byte[] unseal(byte[] sealed, byte[] server) {
+        return Keeper.unseal(sealed, server);
+    }
+
     /** Asks for leave to show notifications, on the versions of Android that want it asked for. */
     public static void askToNotify(Activity activity) {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
@@ -53,7 +72,7 @@ public final class Views {
     }
 
     /** Shows what is new. The system leaves it out when it was told to. A press on it opens the app. */
-    public static void notify(Activity activity, String title, String body) {
+    public static void notify(Activity activity, String title, String body, String link) {
         android.app.NotificationManager all =
                 (android.app.NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
         android.app.Notification.Builder one;
@@ -66,6 +85,10 @@ public final class Views {
         }
         android.content.Intent open = new android.content.Intent(activity, activity.getClass())
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        // The window reads it as it does any other link. Each has its own, or the system would give all of them the last.
+        if (!link.isEmpty()) {
+            open.setAction(android.content.Intent.ACTION_VIEW).setData(android.net.Uri.parse(link));
+        }
         one.setContentTitle(title)
                 .setContentText(body)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
