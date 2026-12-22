@@ -39,6 +39,8 @@
     <application
         android:hasCode="true"
         android:label="WittyMediaClient"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security"
         android:allowBackup="false"
