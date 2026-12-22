@@ -74,7 +74,7 @@ pub fn draw(
     cover: Option<&str>,
     said: &str,
     look: ArtLook,
-    (rtl, turn): (bool, f32),
+    (rtl, turn, slid): (bool, f32, f32),
 ) {
     let side = art.w.min(art.h);
     let said = Some(Access::new(Role::Image, said));
@@ -82,8 +82,11 @@ pub fn draw(
         ArtLook::Sleeve => {
             // Under the sleeve, so that only its outer half shows.
             let disc = side * DISC;
-            let out = if rtl { art.x } else { art.right() };
-            let at = Rect::new(out - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
+            let edge = if rtl { art.x } else { art.right() };
+            // All the way in it lies under the middle of the sleeve; all the way out, half of it shows.
+            let middle_x = art.x + art.w / 2.0;
+            let center = middle_x + (edge - middle_x) * slid.clamp(0.0, 1.0);
+            let at = Rect::new(center - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
             record(scene, theme, at, cover, side * LABEL, turn);
             scene.push("hear/cover", art, None, picture(theme, cover, side * CORNER)).access = said;
         }

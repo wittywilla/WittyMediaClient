@@ -186,6 +186,8 @@ pub struct Listening<'a> {
     pub rtl: bool,
     /// How far round a record is, from 0 to 1.
     pub turn: f32,
+    /// How far the record has come out of its sleeve, from 0 to 1.
+    pub out: f32,
     pub behind: Behind,
     pub middle: Middle<'a>,
     pub loading: bool,
@@ -584,7 +586,7 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     };
     let rect = Rect::new(x, y, side, side);
     let said = format!("Cover of {}", now.title);
-    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn));
+    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out));
 }
 
 /// A soft shadow under the large art, and under the record where it stands out of its sleeve.
