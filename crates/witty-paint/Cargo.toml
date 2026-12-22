@@ -28,4 +28,5 @@ pollster = "0.4"
 serde_json.workspace = true
 witty-mock-server.workspace = true
 witty-page.workspace = true
+witty-screens-assets.workspace = true
 naga = { version = "29", default-features = false, features = ["wgsl-in"] }

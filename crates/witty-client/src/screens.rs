@@ -138,6 +138,8 @@ struct Form<'a> {
     y: f32,
     order: u32,
     size: f32,
+    /// How round its buttons are, as the theme and the distance to the screen have them.
+    corner: f32,
 }
 
 impl Form<'_> {
@@ -183,7 +185,7 @@ impl Form<'_> {
     ) {
         let size = self.size;
         let rect = Rect::new(x, self.y, width, size * 2.8);
-        let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: self.corner.min(rect.h / 2.0), border: None };
         let node = self.scene.push(key, rect, None, paint);
         node.focus = focus;
         node.action = works.then_some(Action::App(key));
@@ -260,7 +262,8 @@ fn entry_top<'a>(
 ) -> Form<'a> {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
@@ -416,7 +419,8 @@ pub fn who(
     let WhoPage { problem, busy, switching, sign_out } = *page;
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     reaching::glow(&mut form.scene, theme);
     form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
@@ -584,7 +588,8 @@ pub fn pair(
 ) -> Scene {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 40.0);
-    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     reaching::glow(&mut form.scene, theme);
     // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
     let beside = width >= size * 30.0;
@@ -662,7 +667,7 @@ pub fn message(
     for (at, (key, label, action)) in buttons.into_iter().enumerate() {
         let rect =
             Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: theme.button_radius(rect.h, viewport.tv), border: None };
         let node = scene.push(key, rect, None, paint);
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
@@ -696,7 +701,7 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
             Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
         let fill = if at == 0 { theme.accent } else { theme.card };
         let node =
-            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None });
+            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(rect.h, viewport.tv), border: None });
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
         node.access = Some(Access::new(Role::Button, label));

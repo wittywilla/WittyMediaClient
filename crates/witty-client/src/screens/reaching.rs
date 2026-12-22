@@ -117,7 +117,8 @@ pub(super) fn form<'a>(
 ) -> Form<'a> {
     let size = base(viewport);
     let (x, width) = column(viewport, size * wide);
-    let mut form = Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form = Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     form.y = start(viewport, size, 0.08);
     form
 }

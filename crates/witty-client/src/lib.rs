@@ -62,6 +62,8 @@ mod settings_home;
 mod settings_icons;
 mod style;
 mod settings_screens;
+#[cfg(test)]
+mod shots;
 mod tracks;
 mod typefaces;
 mod words;
