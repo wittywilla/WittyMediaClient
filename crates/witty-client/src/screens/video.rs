@@ -179,7 +179,7 @@ fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32) {
 }
 
 /// The marks on the seek bar: a faint stretch for each part the title marks, and a tick where each scene begins.
-pub(super) fn marks(scene: &mut Scene, theme: &Theme, track: Rect, view: &View<'_>) {
+pub(crate) fn marks(scene: &mut Scene, theme: &Theme, track: Rect, view: &View<'_>) {
     for (at, (from, to)) in view.spans.iter().enumerate() {
         let (x, w) = (track.x + track.w * from.clamp(0.0, 1.0), track.w * (to - from).clamp(0.0, 1.0));
         if w > 1.0 {

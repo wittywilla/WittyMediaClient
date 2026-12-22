@@ -597,7 +597,7 @@ pub fn insert(scene: &mut Scene, viewport: &Viewport, theme: &Theme, (heading, d
     let rect = Rect::new(size * 2.0, machine.bottom() + unit * 3.6, width - size * 4.0, size * 1.6);
     let style = TextStyle::new(size * 1.1, WHITE).centered();
     scene.push("disc/insert/words", rect, None, Paint::Text { text: words.clone(), style }).access =
-        Some(Access::new(Role::Status, words));
+        Some(Access::new(Role::Status, &words));
     let skip = Press::new(SKIP_INSERT, "Skip", "Skip the animation").main();
     let wide = skip.wide(size);
     let rect = Rect::new(

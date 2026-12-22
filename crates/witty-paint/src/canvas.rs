@@ -96,9 +96,9 @@ macro_rules! canvas {
                     .font_size(font.font_size())
                     .normalized_coords(&coords)
                     .hint(false);
-                // The typeface has no leaning letters of its own, so they are leaned here.
+                // The typeface has no leaning letters of its own, so they are leaned here (down is positive).
                 if let Some(angle) = font.synthesis().skew() {
-                    letters = letters.glyph_transform(Affine::skew(f64::from(angle).to_radians().tan(), 0.0));
+                    letters = letters.glyph_transform(Affine::skew(-f64::from(angle).to_radians().tan(), 0.0));
                 }
                 letters.fill_glyphs(glyphs);
             }

@@ -143,7 +143,7 @@ impl Show {
     }
 
     /// Seconds into the clip, or since a picture with no clip came up.
-    fn into(&self, status: &Status, now: Instant) -> f64 {
+    fn played(&self, status: &Status, now: Instant) -> f64 {
         if self.has_clip() {
             return status.position;
         }
@@ -155,7 +155,7 @@ impl Show {
         match self.on.kind {
             Kind::Menu => {
                 !self.buttons().is_empty()
-                    && self.menu().is_some_and(|menu| plan::buttons_on(menu, self.into(status, now)))
+                    && self.menu().is_some_and(|menu| plan::buttons_on(menu, self.played(status, now)))
             }
             Kind::Title => self.has_popup() && self.popup_open,
             Kind::Stop => false,
@@ -353,7 +353,7 @@ impl Show {
             orders.push(Order::Send(Act::Tick { position_sec: 0.0 }));
         }
         if let Some((button, at)) = self.forced_action()
-            && self.into(status, now) >= at
+            && self.played(status, now) >= at
         {
             self.forced = true;
             orders.extend(self.press(button, status));
@@ -425,7 +425,7 @@ impl Show {
             places.extend([menu.buttons_from_sec, menu.buttons_until_sec]);
         }
         places.extend(self.forced_action().map(|(_, at)| at));
-        let into = self.into(status, now);
+        let into = self.played(status, now);
         if !clip || status.state == State::Playing {
             let next = places.into_iter().filter(|at| *at > into).min_by(f64::total_cmp);
             dues.extend(next.map(|at| now + seconds(at - into)));
