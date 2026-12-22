@@ -622,6 +622,15 @@ impl Client {
     }
 
     /// The remote is told that a title plays once its player is here, not when it was asked for.
+    /// What the sign-in screen says when the server ended the sign-in: what it cut off, when that was the remote.
+    pub(super) fn signed_out_words(&self) -> &'static str {
+        if matches!(self.screen, Screen::Remote(_)) {
+            "Sign in again to use remote control."
+        } else {
+            "You were signed out. Sign in again."
+        }
+    }
+
     fn remote_opened(&mut self, now: Instant) {
         let Some(opening) = &self.remote.opening else { return };
         let result = if self.playing_item() == Some(opening.item.as_str()) {

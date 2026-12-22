@@ -4257,12 +4257,12 @@ impl App for Client {
                         self.modules.module_changed(&module, true, api);
                     }
                 }
-                Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
+                Heard::SignedOut => self.leave(false, Some(self.signed_out_words().into())),
             }
             ask.refresh();
         }
         if self.api.as_ref().is_some_and(Api::ended) {
-            self.leave(false, Some("You were signed out. Sign in again.".into()));
+            self.leave(false, Some(self.signed_out_words().into()));
             ask.refresh();
         }
         if self.toast.as_ref().is_some_and(|(.., until)| *until <= Instant::now()) {

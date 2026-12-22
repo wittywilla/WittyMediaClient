@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.net.Uri;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.Service;
@@ -68,8 +69,12 @@ public final class Playing extends Service {
             if (session == null) {
                 session = new MediaSession(app, "WittyMediaClient");
                 session.setCallback(new Keys());
-                session.setSessionActivity(PendingIntent.getActivity(app, 0,
-                        app.getPackageManager().getLaunchIntentForPackage(app.getPackageName()), PendingIntent.FLAG_IMMUTABLE));
+                // A press on the notification opens what is playing, by the same link the app takes from anywhere.
+                Intent open = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName())
+                        .setAction(Intent.ACTION_VIEW)
+                        .setData(Uri.parse("wittymedia://route/%2Fnow-playing"))
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                session.setSessionActivity(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE));
             }
             MediaMetadata.Builder told = new MediaMetadata.Builder()
                     .putString(MediaMetadata.METADATA_KEY_TITLE, name)
