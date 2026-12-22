@@ -45,11 +45,17 @@ pub struct Library {
     window: Option<RawWindowHandle>,
     wake: Waker,
     host: Option<Box<dyn Host>>,
+    files: Vec<PathBuf>,
 }
 
 impl Library {
     pub fn new(wake: Waker) -> Self {
-        Self { window: None, wake, host: None }
+        Self { window: None, wake, host: None, files: Self::files() }
+    }
+
+    /// The library is this file, for a test.
+    pub fn at(file: PathBuf, wake: Waker) -> Self {
+        Self { files: vec![file], ..Self::new(wake) }
     }
 
     /// The library is beside the app, or in the folder a package has for it. Nowhere else is looked.
@@ -62,7 +68,7 @@ impl Library {
 
     fn load(&self) -> Result<Box<dyn Host>, String> {
         let not_here = "This app can't show web pages: the part of it that does is missing.";
-        let file = Self::files().into_iter().find(|file| file.is_file()).ok_or(not_here)?;
+        let file = self.files.iter().find(|file| file.is_file()).ok_or(not_here)?;
         let failed = |error: libloading::Error| {
             log::error!("{} can't be opened: {error}", file.display());
             "The system's web view can't open. It needs WebKitGTK 4.1.".to_owned()
@@ -70,7 +76,7 @@ impl Library {
         // SAFETY: the library is the app's own, from its own folder, and runs nothing when it is opened but what the
         // system's libraries do for themselves. `build` is asked for before anything Rust goes between the two.
         unsafe {
-            let library = libloading::Library::new(&file).map_err(failed)?;
+            let library = libloading::Library::new(file).map_err(failed)?;
             let theirs = library.get::<extern "C" fn() -> *const c_char>(b"witty_webview_build\0").map_err(failed)?;
             let theirs = CStr::from_ptr(theirs());
             if theirs != build() {
