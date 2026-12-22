@@ -56,9 +56,9 @@ impl Client {
             return true;
         }
         let Some(want) = modview::route(to) else { return false };
-        // A game is played on the server's own page where this device can't show the view.
+        // Where this device can't show the module's view, the app plays the game itself.
         if want.game && !self.can_show_views() {
-            self.open_web(to);
+            self.play_game(&want);
             return true;
         }
         self.open_module(want);

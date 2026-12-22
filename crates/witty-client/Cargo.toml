@@ -29,6 +29,7 @@ witty-sound.workspace = true
 tempfile = "3"
 witty-visualizer.workspace = true
 witty-shell.workspace = true
+witty-game.workspace = true
 witty-credits.workspace = true
 witty-webview.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

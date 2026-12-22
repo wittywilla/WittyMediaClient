@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# A patched copy of a crate from crates.io; see [patch.crates-io].
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.10.0-alpha"
@@ -17,6 +19,7 @@ witty-text = { path = "crates/witty-text" }
 witty-page = { path = "crates/witty-page" }
 witty-shell = { path = "crates/witty-shell" }
 witty-player = { path = "crates/witty-player" }
+witty-game = { path = "crates/witty-game" }
 witty-sound = { path = "crates/witty-sound" }
 witty-mock-server = { path = "crates/witty-mock-server" }
 witty-visualizer = { path = "crates/witty-visualizer" }
@@ -49,6 +52,11 @@ log = "0.4"
 # it finds changes (its vendor/ffmpeg-sys-next/PATCH.md).
 [patch.crates-io]
 ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
+# str0m's pure-Rust crypto, without the aws-lc C library it pulled in only to make its certificate. The same copy as the
+# games module's own (vendor/str0m-rust-crypto/README.md).
+str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
+# With a game controller's sticks, which winit leaves out on Android (its README.md).
+winit-android = { path = "vendor/winit-android" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
