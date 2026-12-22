@@ -909,7 +909,11 @@ impl Client {
         self.connect.sink = Some(sink);
     }
 
-    fn open_scan(&mut self) {
+    pub(super) fn can_scan(&self) -> bool {
+        self.connect.camera.is_some()
+    }
+
+    pub(super) fn open_scan(&mut self) {
         let state = if self.connect.camera.is_some() {
             Starting::Asking
         } else {
@@ -921,7 +925,7 @@ impl Client {
         }
     }
 
-    fn stop_camera(&mut self) {
+    pub(super) fn stop_camera(&mut self) {
         if let Some(camera) = &mut self.connect.camera {
             camera.stop();
         }
@@ -960,6 +964,12 @@ impl Client {
                         scanning.preview = Some(url);
                     }
                     let text = scan::read(&frame);
+                    if text.as_deref().is_some_and(|text| self.away_scanned(text)) {
+                        ask.refresh();
+                        return;
+                    }
+                    // The screen is taken hold of again: the look above had all of the app.
+                    let Screen::Scan(scanning) = &mut self.screen else { return };
                     if text.as_deref().is_some_and(|text| witty_away::looks_like(text) && self.api.is_none()) {
                         self.stop_camera();
                         self.away_invited(&text.unwrap_or_default());
@@ -1289,6 +1299,9 @@ impl Client {
             _ => return false,
         }
         self.stop_camera();
+        if matches!(self.screen, Screen::Scan(_)) && self.away_scan_left() {
+            return true;
+        }
         if self.api.is_some() {
             self.settle();
         } else if from_trust && !self.book.list().is_empty() {

@@ -1,14 +1,14 @@
-//! The calls about what there is to tell a profile. The server keeps the notifications but has no routes for them in its
-//! contract yet: these are the ones it should have, and a server without them says 404.
+//! The calls about what there is to tell a profile. The generated calls don't have these yet.
 
 use std::time::Duration;
 
 use serde_json::json;
 
 use super::{Api, Failed};
-use crate::notes::{Choice, List};
+use crate::notes::{Ask, Choice, List};
 
 const LIMIT: Duration = Duration::from_secs(20);
+const ALL: &str = "/api/v2/me/notifications";
 const LIST: &str = "/api/v2/me/notifications?limit=20";
 const CHOICES: &str = "/api/v2/me/notifications/choices";
 
@@ -37,6 +37,32 @@ impl Api {
         read(self.within(LIMIT, "GET", LIST, None)).map_err(|failed| {
             log::info!("The notifications couldn't be asked for: {}", failed.words);
         })
+    }
+
+    /// One was opened, so it is read. Not being told so harms nothing: it stays new.
+    pub fn note_read(&self, id: i64) {
+        if let Err(failed) = self.change_notes(&Ask::Read(Some(id))) {
+            log::info!("The server didn't hear that a notification was read: {}", failed.words);
+        }
+    }
+
+    /// Does something about the notifications, and gives them as they are then.
+    pub(super) fn change_notes(&self, ask: &Ask) -> Result<List, Failed> {
+        match ask {
+            Ask::List => {}
+            Ask::Read(id) => {
+                // Without any named, all of them are read.
+                let body = id.map_or_else(|| json!({}), |id| json!({ "ids": [id] }));
+                self.within(LIMIT, "POST", &format!("{ALL}/read"), Some(&body))?;
+            }
+            Ask::Remove(id) => match self.within(LIMIT, "DELETE", &format!("{ALL}/{id}"), None) {
+                // Gone already is removed too.
+                Err(failed) if failed.status == 404 => {}
+                other => drop(other?),
+            },
+            Ask::Clear => drop(self.within(LIMIT, "DELETE", ALL, None)?),
+        }
+        Ok(read(self.within(LIMIT, "GET", LIST, None))?.unwrap_or_default())
     }
 
     pub(super) fn note_choices(&self) -> Result<Option<Vec<Choice>>, Failed> {

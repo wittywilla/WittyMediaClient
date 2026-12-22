@@ -68,6 +68,8 @@ pub struct View<'a> {
     pub party: Option<usize>,
     /// What plays can go on on another device.
     pub elsewhere: bool,
+    /// It stands with the controls rather than at the top.
+    pub elsewhere_low: bool,
     /// The film's own remote, while it is up.
     pub pad: Option<crate::video::viewing::Pad>,
     /// It stopped by itself.
@@ -124,6 +126,9 @@ pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
             focus: focus(11),
         };
         pill(scene, size, button);
+        // Said when it comes up, as it goes away again by itself.
+        scene.push("player/prompt/said", Rect::default(), None, Paint::None).access =
+            Some(Access::new(Role::Status, format!("{words} is offered")));
         if !controls {
             scene.default_focus = Some(NodeId::of(SKIP));
         }

@@ -66,9 +66,20 @@ fn pad_names() -> &'static [&'static str] {
     numbered(&NAMES, PAD, pad::KEYS.len())
 }
 
+/// A soft light in the theme's colour from the top of the screens before anyone is in. It goes under everything.
+pub(super) fn glow(scene: &mut Scene, theme: &Theme) {
+    let mut lit = theme.accent;
+    lit.0[3] = 34;
+    let mut out = theme.accent;
+    out.0[3] = 0;
+    let rect = Rect::new(0.0, 0.0, scene.size.0, scene.size.1 * 0.5);
+    scene.push("glow", rect, None, Paint::Box { fill: Fill::Vertical(lit, out), radius: 0.0, border: None });
+}
+
 /// The server's mark above its name, in the middle of the column.
 fn mark(form: &mut Form<'_>, theme: &Theme, brand: &Brand<'_>) {
     let size = form.size;
+    glow(&mut form.scene, theme);
     let side = size * 3.6;
     let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
     match brand.logo {

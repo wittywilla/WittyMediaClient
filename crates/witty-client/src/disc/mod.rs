@@ -1599,6 +1599,7 @@ impl Deck {
         let shown = self.controls(&choices);
         let picture_node = scene.push(draw::PICTURE, everything, None, Paint::None);
         picture_node.action = Some(Action::App(draw::PICTURE));
+        picture_node.access = Some(Access::new(Role::Button, "Show or hide the controls"));
         let menu = self.show.in_menu(&self.status, now);
         if !menu {
             let words = match (self.show.is_bdj(), self.show.title()) {
