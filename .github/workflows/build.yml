@@ -23,6 +23,7 @@ on:
   push:
     branches: [nightly, alpha]
   pull_request:
+    branches: [nightly, alpha]
   workflow_dispatch:
 
 permissions: {}

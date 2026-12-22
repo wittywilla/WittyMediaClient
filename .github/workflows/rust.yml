@@ -2,6 +2,7 @@ name: rust
 # The Rust app: docs/RUST-REBUILD.md. Every build here is unsigned and only for testing.
 on:
   pull_request:
+    branches: [nightly, alpha]
     paths: &paths
       - 'crates/**'
       - 'packaging/**'
