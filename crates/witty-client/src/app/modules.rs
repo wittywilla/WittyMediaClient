@@ -279,7 +279,8 @@ impl Client {
         let Screen::Module(opened) = &self.screen else {
             return Scene::new("WittyMediaClient", viewport.size, &self.theme);
         };
-        let browser = opened.web.is_some() && modview::CAN_OPEN_BROWSER;
+        // A television shows the code alone, whatever it runs.
+        let browser = opened.web.is_some() && modview::CAN_OPEN_BROWSER && !viewport.tv;
         if let Some(url) = opened.web.as_ref().filter(|_| opened.handoff) {
             return modview::handoff(viewport, &self.theme, text, url, browser);
         }

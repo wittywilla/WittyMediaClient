@@ -337,8 +337,9 @@ impl Views {
     }
 
     pub fn close(&mut self, key: &str) {
-        self.live.remove(key);
-        self.host.close(key);
+        if self.live.remove(key).is_some() {
+            self.host.close(key);
+        }
     }
 
     /// The person went back: the view is asked whether it handled that, and [`Outcome::Closed`] comes if not.
