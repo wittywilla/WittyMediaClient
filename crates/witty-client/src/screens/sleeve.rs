@@ -1,6 +1,6 @@
 //! The looks a song's cover can be shown in, chosen on this device: plain, round, on a record, as a disc, or as the
-//! sleeve of a record that stands half out of its right side. All of them are still pictures, so reduced motion has
-//! nothing to stop.
+//! sleeve of a record that stands half out of its right side (the left where the language reads right to left). A
+//! record turns by the phase it is given, so whoever gives none, or one that stays, shows a still picture.
 
 use super::*;
 use crate::prefs::ArtLook;
@@ -39,9 +39,27 @@ fn circle(fill: Rgba, side: f32, edge: bool) -> Paint {
     Paint::Box { fill: Fill::Solid(fill), radius: side / 2.0, border }
 }
 
-/// A record filling `at`, with the cover small as its label, `label` wide.
-fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label: f32) {
+/// Whether the look has a record that turns.
+pub fn turns(look: ArtLook) -> bool {
+    matches!(look, ArtLook::Sleeve | ArtLook::Record)
+}
+
+/// Two glints across from each other on the grooves, `turn` of the way round from the top: what is seen to move.
+fn glints(scene: &mut Scene, at: Rect, label: f32, turn: f32) {
+    let far = (at.w + label) / 4.0;
+    let dot = at.w * 0.04;
+    for (key, ahead, strength) in [("hear/disc/glint", 0.0, 0.5), ("hear/disc/glint/other", 0.5, 0.25)] {
+        let angle = (turn + ahead) * std::f32::consts::TAU;
+        let (x, y) = (at.x + at.w / 2.0 + far * angle.sin(), at.y + at.h / 2.0 - far * angle.cos());
+        let place = Rect::new(x - dot / 2.0, y - dot / 2.0, dot, dot);
+        scene.push(key, place, None, circle(WHITE.with_opacity(strength), dot, false));
+    }
+}
+
+/// A record filling `at`, with the cover small as its label, `label` wide, turned `turn` of the way round.
+fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label: f32, turn: f32) {
     scene.push("hear/disc", at, None, circle(black(245), at.w, true));
+    glints(scene, at, label, turn);
     scene.push("hear/disc/label", middle(at, label), None, picture(theme, cover, label / 2.0));
     let hole = at.w * HOLE;
     scene.push("hear/disc/hole", middle(at, hole), None, circle(black(255), hole, false));
@@ -49,22 +67,31 @@ fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label
 
 /// Draws the cover into `art` in the look chosen; the picture is `wide(look)` times as wide as `art`, so the one who
 /// places it leaves that room. `said` is what a screen reader hears for it.
-pub fn draw(scene: &mut Scene, theme: &Theme, art: Rect, cover: Option<&str>, said: &str, look: ArtLook) {
+pub fn draw(
+    scene: &mut Scene,
+    theme: &Theme,
+    art: Rect,
+    cover: Option<&str>,
+    said: &str,
+    look: ArtLook,
+    (rtl, turn): (bool, f32),
+) {
     let side = art.w.min(art.h);
     let said = Some(Access::new(Role::Image, said));
     match look {
         ArtLook::Sleeve => {
             // Under the sleeve, so that only its outer half shows.
             let disc = side * DISC;
-            let at = Rect::new(art.right() - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
-            record(scene, theme, at, cover, side * LABEL);
+            let out = if rtl { art.x } else { art.right() };
+            let at = Rect::new(out - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
+            record(scene, theme, at, cover, side * LABEL, turn);
             scene.push("hear/cover", art, None, picture(theme, cover, side * CORNER)).access = said;
         }
         ArtLook::Cover => scene.push("hear/cover", art, None, picture(theme, cover, side * CORNER)).access = said,
         ArtLook::Round => scene.push("hear/cover", art, None, picture(theme, cover, side / 2.0)).access = said,
         ArtLook::Record => {
             scene.push("hear/cover", art, None, circle(black(245), side, true)).access = said;
-            record(scene, theme, art, cover, side * RECORD_LABEL);
+            record(scene, theme, art, cover, side * RECORD_LABEL, turn);
         }
         ArtLook::Disc => {
             scene.push("hear/cover", art, None, picture(theme, cover, side / 2.0)).access = said;

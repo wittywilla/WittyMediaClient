@@ -3884,6 +3884,7 @@ impl App for Client {
                             picture: bar.picture.as_deref(),
                             volume: bar.device.is_none(),
                             done: bar.done,
+                            rtl: space(viewport, 0).right_to_left,
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
