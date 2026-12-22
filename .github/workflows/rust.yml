@@ -101,7 +101,7 @@ jobs:
           persist-credentials: false
       - name: Rust, on our own machine
         if: runner.environment == 'self-hosted'
-        run: echo "/home/witty/.cargo/bin" >> ""
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Tools
         run: |
           cargo install --locked cargo-about@0.9.3 --features cli
