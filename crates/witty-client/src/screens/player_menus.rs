@@ -60,8 +60,9 @@ fn rung(code: &str) -> Option<(u32, u32)> {
     Some((height.parse().ok()?, kbps.parse().ok()?))
 }
 
-/// The menu's lines, from the rows of More's Quality page. `source_kbps` is the file's own data rate, when known.
-pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>) -> Vec<QualityChoice> {
+/// The menu's lines, from the rows of More's Quality page. `source_kbps` is the file's own data rate, when known, and
+/// `ladder` the title's own sizes, whose data rates are said in place of the fixed ones.
+pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>, ladder: &[(u32, u32)]) -> Vec<QualityChoice> {
     let mut list = Vec::new();
     for (at, row) in rows.iter().enumerate() {
         let Some(key) = choose_name(at) else { break };
@@ -69,7 +70,10 @@ pub fn quality_choices(rows: &[Row], source_kbps: Option<u32>) -> Vec<QualityCho
         else {
             continue;
         };
-        let (label, note) = match quality.code().and_then(rung) {
+        let own = quality.code().and_then(rung).map(|(height, fixed)| {
+            (height, ladder.iter().find(|one| one.0 == height).map_or(fixed, |one| one.1))
+        });
+        let (label, note) = match own {
             Some((height, kbps)) => (format!("{height}p"), format!("about {} · {}", rate_words(kbps), hour_words(kbps))),
             None if *quality == Quality::Auto => ("Auto".into(), "Adjusts to your connection and settings".into()),
             None => (
