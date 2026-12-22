@@ -8,6 +8,8 @@ mod access;
 mod activity;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod apple_pads;
+#[cfg(target_os = "android")]
+mod android_pads;
 mod clock;
 mod comfort;
 mod draw;
@@ -16,6 +18,8 @@ mod hands;
 #[cfg(any(target_os = "android", test))]
 mod key_pads;
 mod keys;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+mod power;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]

@@ -99,11 +99,14 @@ pub fn run(
         pads: crate::pads::Pads::default(),
         #[cfg(target_os = "android")]
         key_pads: crate::key_pads::KeyPads::default(),
+        #[cfg(target_os = "android")]
+        pads_told: None,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
+        power_read: None,
         title: title.to_owned(),
         options,
         started: Instant::now(),
@@ -177,12 +180,17 @@ struct Shell {
     pads: crate::pads::Pads,
     #[cfg(target_os = "android")]
     key_pads: crate::key_pads::KeyPads<Option<winit::event::DeviceId>>,
+    /// How many controllers there were when the system was last asked about them, and when that was.
+    #[cfg(target_os = "android")]
+    pads_told: Option<(usize, Instant)>,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
+    /// When the device's battery was last asked after, while a game is played.
+    power_read: Option<Instant>,
     title: String,
     options: Options,
     started: Instant,
@@ -356,6 +364,16 @@ impl Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         for rumble in ask.rumble {
             self.pads.rumble(rumble);
+        }
+        #[cfg(target_os = "android")]
+        for rumble in ask.rumble {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            self.key_pads.each(|device, held| {
+                if let Some(device) = device.filter(|_| held.id == rumble.pad) {
+                    let strength = rumble.strong.max(rumble.weak);
+                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                }
+            });
         }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
@@ -700,6 +718,23 @@ impl Shell {
         taken
     }
 
+    /// Asks Android about its controllers, when there is a new one, and now and then for their batteries.
+    #[cfg(target_os = "android")]
+    fn tell_pads(&mut self, event_loop: &dyn ActiveEventLoop) {
+        use winit::platform::android::ActiveEventLoopExtAndroid;
+        let count = self.key_pads.all().len();
+        let known = |(before, at): (usize, Instant)| before == count && at.elapsed() < Duration::from_secs(60);
+        if self.pads_told.is_some_and(known) {
+            return;
+        }
+        self.pads_told = Some((count, Instant::now()));
+        self.key_pads.each(|device, held| {
+            if let Some(device) = device {
+                crate::android_pads::describe(event_loop.android_app(), device.into_raw(), held);
+            }
+        });
+    }
+
     /// A key, for a game. `true` when it took it. One that goes up is always said, so that nothing stays held.
     fn game_key(
         &mut self,
@@ -722,6 +757,7 @@ impl Shell {
                 _ => None,
             };
             if self.key_pads.key(_device, native, &code, down) {
+                self.tell_pads(event_loop);
                 let held = self.key_pads.all();
                 return self.hand(Hand::Pads(held), event_loop);
             }
@@ -1194,6 +1230,13 @@ impl ApplicationHandler for Shell {
             self.redraw();
         }
         let held = self.press.as_ref().and_then(Press::holds_until);
+        #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+        if self.app.plays() && self.power_read.is_none_or(|read| read.elapsed() > Duration::from_secs(60)) {
+            self.power_read = Some(Instant::now());
+            if let Some((full, charging)) = crate::power::read(event_loop) {
+                self.hand(Hand::Power(full, charging), event_loop);
+            }
+        }
         // The system's controllers are looked at as often as a screen is drawn, and only while a game is played.
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         let held = if self.app.plays() {
@@ -1208,6 +1251,19 @@ impl ApplicationHandler for Shell {
             self.apple_pads.rest();
             held
         };
+        #[cfg(target_os = "android")]
+        {
+            crate::android_pads::listen(self.app.plays());
+            let moved = crate::android_pads::moved();
+            if !moved.is_empty() {
+                for (device, axes) in moved {
+                    self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
+                }
+                self.tell_pads(event_loop);
+                let held = self.key_pads.all();
+                self.hand(Hand::Pads(held), event_loop);
+            }
+        }
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());

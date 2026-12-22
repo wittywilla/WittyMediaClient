@@ -35,7 +35,7 @@ const NOTE: Duration = Duration::from_secs(4);
 /// The players one device can hold.
 const PLAYERS: u8 = 4;
 /// A controller says that its battery is low from here down.
-const LOW: u8 = 15;
+const LOW: u8 = 20;
 
 /// Where it is.
 #[derive(Clone, Debug, PartialEq)]
@@ -165,6 +165,9 @@ pub struct Game {
     screen: (u32, u32),
 
     pads: Vec<Hooked>,
+    /// This device's own battery, and whether it was said to be low.
+    pub power: Option<(u8, bool)>,
+    power_said: bool,
     keyboard: keys::Way,
     keys_down: BTreeSet<String>,
     hot_down: BTreeMap<String, Hot>,
@@ -250,6 +253,8 @@ impl Game {
             numbers: false,
             screen: (1920, 1080),
             pads: Vec::new(),
+            power: None,
+            power_said: false,
             keyboard: keys::Way::default(),
             keys_down: BTreeSet::new(),
             hot_down: BTreeMap::new(),
@@ -762,6 +767,14 @@ impl Game {
                 true
             }
             Hand::Finger { id, x, y, phase } => self.finger(id, x, y, phase),
+            Hand::Power(full, charging) => {
+                self.power = Some((full, charging));
+                if full <= LOW && !charging && !self.power_said {
+                    self.power_said = true;
+                    self.say(format!("This device’s battery is low: {full}%. Plug it in soon."), true);
+                }
+                true
+            }
             Hand::Pads(held) => {
                 self.take_pads(held);
                 true

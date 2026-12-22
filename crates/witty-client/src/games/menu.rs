@@ -135,7 +135,11 @@ impl Game {
             first: 0,
         };
         Some(match page {
-            Page::Main => Sheet { note: "Paused".into(), ..title(self.name(), self.main_tiles()) },
+            Page::Main => {
+                let own = battery(self.power);
+                let note = if own.is_empty() { "Paused".to_owned() } else { format!("Paused · This device: {own}") };
+                Sheet { note, ..title(self.name(), self.main_tiles()) }
+            }
             Page::Load => {
                 let tiles: Vec<Tile> = self
                     .saves

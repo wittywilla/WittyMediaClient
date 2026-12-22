@@ -98,6 +98,12 @@ impl Client {
             drawn::DEFAULTS => game.retry(true),
             drawn::NAME => {}
             drawn::LEAVE => self.end_game(),
+            drawn::SETTINGS_OF => {
+                self.end_game();
+                self.go("/settings");
+                ask.refresh();
+                return true;
+            }
             _ => {
                 if let Some(at) = screens::numbered_by(name, drawn::TILE) {
                     game.press_tile(at);

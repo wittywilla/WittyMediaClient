@@ -54,6 +54,8 @@ ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev 
 # str0m's pure-Rust crypto, without the aws-lc C library it pulled in only to make its certificate. The same copy as the
 # games module's own (vendor/str0m-rust-crypto/README.md).
 str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
+# With a game controller's sticks, which winit leaves out on Android (its README.md).
+winit-android = { path = "vendor/winit-android" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

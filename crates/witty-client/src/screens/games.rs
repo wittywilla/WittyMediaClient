@@ -13,6 +13,7 @@ pub const MENU: &str = "game/menu";
 pub const AGAIN: &str = "game/again";
 pub const DEFAULTS: &str = "game/defaults";
 pub const LEAVE: &str = "game/leave";
+pub const SETTINGS_OF: &str = "game/settings";
 /// Where a save's name is typed.
 pub const NAME: &str = "game/name";
 /// The tiles of the menu, by their place.
@@ -136,6 +137,9 @@ pub fn game(
             }
             if problem.defaults {
                 buttons.push((DEFAULTS, "Start with default settings"));
+            }
+            if problem.settings {
+                buttons.push((SETTINGS_OF, "Open settings"));
             }
             buttons.push((LEAVE, "Back"));
             told(&mut scene, viewport, theme, text, &problem.title, &problem.body, None, &buttons);

@@ -12,6 +12,8 @@ pub enum Hand {
     Finger { id: u64, x: f32, y: f32, phase: Phase },
     /// Every controller there is, as it is held now.
     Pads(Vec<Held>),
+    /// How full this device's own battery is, in percent, and whether it charges. Said once a minute, where it has one.
+    Power(u8, bool),
 }
 
 /// The mouse, among fingers.

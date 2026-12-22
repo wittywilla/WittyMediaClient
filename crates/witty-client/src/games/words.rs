@@ -15,11 +15,13 @@ pub struct Problem {
     pub retry: bool,
     /// Starting with the default settings may help.
     pub defaults: bool,
+    /// This person can put it right in the settings.
+    pub settings: bool,
 }
 
 impl Problem {
     pub fn new(title: impl Into<String>, body: impl Into<String>) -> Self {
-        Self { title: title.into(), body: body.into(), retry: false, defaults: false }
+        Self { title: title.into(), body: body.into(), retry: false, defaults: false, settings: false }
     }
 
     pub fn again(self) -> Self {
@@ -53,10 +55,8 @@ impl Problem {
         }
         if on("needCore") {
             return if admin {
-                Self::new(
-                    format!("Nothing to play {console} games with yet"),
-                    "This server needs a core for this console: a free program that plays its games. It can be installed in Settings.",
-                )
+                let body = "This server needs a core for this console: a free program that plays its games. It can be installed in Settings.";
+                Self { settings: true, ..Self::new(format!("Nothing to play {console} games with yet"), body) }
             } else {
                 Self::new(
                     format!("This server can’t play {console} games yet"),
@@ -71,7 +71,7 @@ impl Problem {
             ("needsGpu", "This game needs a graphics card".into()),
         ] {
             if on(key) {
-                return Self::new(title, words);
+                return Self { settings: admin && key != "needsGpu", ..Self::new(title, words) };
             }
         }
         if on("encrypted") {
