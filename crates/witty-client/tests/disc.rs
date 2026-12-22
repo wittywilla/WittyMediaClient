@@ -850,6 +850,35 @@ fn a_gallerys_song_plays_beside_its_pictures_and_goes_on_from_one_to_the_next() 
 }
 
 #[test]
+fn a_song_the_disc_repeats_starts_over_and_one_it_plays_once_stays_over() {
+    for repeats in [true, false] {
+        let mut sam = Person::new();
+        sam.inserts(json!({"info": info(), "music": stream("song"), "presentation": {"kind": "menu", "serial": 1,
+            "media": {"type": "none", "stillSec": -1}, "music": {"type": "clip", "loop": repeats},
+            "menu": {"width": 1920, "height": 1080, "art": 1, "hasOverlay": true}}}));
+        sam.until("the song", |sam| sam.beside.told().iter().any(|done| done.contains("/hls/song/")));
+        sam.beside.at(180.0, State::Ended);
+        sam.wakes();
+        assert_eq!(sam.beside.told().ends_with(&["seek 0".to_owned(), "play".to_owned()]), repeats, "{repeats}");
+    }
+}
+
+#[test]
+fn a_session_that_ended_on_the_server_is_said_and_not_asked_about_again() {
+    let mut sam = Person::new();
+    sam.inserts(java(1));
+    sam.until("the programs", |sam| sam.shows("Disc's own programs"));
+    sam.mock.disc_is_over("This disc session has ended.");
+    sam.until("the module's words", |sam| sam.shows("This disc session has ended."));
+    // Nobody is left to take this.
+    sam.mock.disc_did(json!({"change": 9, "sounds": [4]}));
+    std::thread::sleep(Duration::from_millis(2500));
+    sam.wakes();
+    assert!(!sam.beside.told().iter().any(|done| done.ends_with("4.wav at 0")));
+    assert!(sam.shows("Try again"));
+}
+
+#[test]
 fn a_disc_that_is_put_in_shows_it_going_in_and_plays_only_after_that() {
     let mut sam = Person::new();
     sam.mock.disc_answers("open", menu(1));

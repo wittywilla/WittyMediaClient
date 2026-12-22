@@ -117,6 +117,9 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
             let until = Instant::now() + HELD;
             loop {
                 if let Some(poll) = kept.polls.lock().unwrap().pop_front() {
+                    if let Some(words) = poll["over"].as_str() {
+                        return problem(request, 404, "DISC410", words);
+                    }
                     return say(request, 200, &poll);
                 }
                 if Instant::now() >= until {
@@ -144,6 +147,11 @@ impl Mock {
     /// The disc's own programs did something.
     pub fn disc_did(&self, poll: Value) {
         self.state.disc.polls.lock().unwrap().push_back(poll);
+    }
+
+    /// The session ended on the server, which it says in these words when it's asked about the disc's programs.
+    pub fn disc_is_over(&self, words: &str) {
+        self.disc_did(json!({"over": words}));
     }
 
     /// The subtitles of every stretch of every film on the disc.

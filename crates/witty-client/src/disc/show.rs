@@ -84,6 +84,7 @@ pub struct Show {
     /// The token of the stream that plays.
     token: Option<String>,
     pub music: Option<Stream>,
+    loops: bool,
     /// Something was shown already.
     begun: bool,
     pub selected: i64,
@@ -177,6 +178,11 @@ impl Show {
         plan::is_locked(self.obey, self.title(), what)
     }
 
+    /// The song beside the picture starts over at its end.
+    pub fn song_loops(&self) -> bool {
+        self.loops
+    }
+
     /// What the remote needs to know.
     pub fn now(&self, status: &Status, now: Instant) -> Now {
         let title = self.title();
@@ -203,6 +209,10 @@ impl Show {
         if song(&answer.music) != song(&self.music) {
             orders.push(Order::Music(answer.music.clone()));
             self.music = answer.music;
+        }
+        // An answer that has the song says how it ends; what the disc's programs did says nothing of it.
+        if on.music.is_some() || self.music.is_none() {
+            self.loops = on.music.as_ref().is_some_and(|song| song.looping);
         }
         // The names belong to a title, and are only said again when they change.
         match (answer.chapter_names, &on.title) {
