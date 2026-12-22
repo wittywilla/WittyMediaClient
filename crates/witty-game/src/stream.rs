@@ -38,6 +38,9 @@ pub enum Way {
     Rtc { server: SocketAddr, exchange: Exchange },
     /// A WebSocket. `hello` is what this device can show and hear.
     Socket { address: Address, hello: Value },
+    /// A game on someone's own PC, over WebRTC: the module relays the PC's stream, and takes the PC's own messages
+    /// ([`crate::input::pc`]) on its data channels.
+    Pc { server: SocketAddr, exchange: Exchange },
 }
 
 /// Why a connection isn't there, or is no more.
@@ -101,6 +104,8 @@ pub(crate) enum Came {
 
 pub(crate) enum Out {
     Input(Vec<u8>),
+    /// Something that mustn't be lost: a key or a mouse button, to a PC.
+    Reliable(Vec<u8>),
     Timing(Vec<u8>),
     Words(String),
     Keyframe,
@@ -123,6 +128,8 @@ enum Said {
     Motion(u8, [f32; 3], [f32; 3]),
     Words(Value),
     Pace(u8),
+    /// A key of a PC's keyboard: its virtual code, down or up, and the modifiers held.
+    Key(u16, bool, u8),
 }
 
 struct Shared {
@@ -213,6 +220,13 @@ impl Stream {
         self.say(Said::Words(words));
     }
 
+    /// A key, to a game on a PC. `code` is the browser's name of the physical key.
+    pub fn key(&self, code: &str, down: bool, mods: u8) -> bool {
+        let Some((key, extended)) = input::pc::virtual_key(code) else { return false };
+        self.say(Said::Key(key, down, mods | if extended { 0x10 } else { 0 }));
+        true
+    }
+
     pub fn pace(&self, mode: u8) {
         self.say(Said::Pace(mode));
     }
@@ -269,9 +283,10 @@ fn play(start: Start, shared: &Shared, says: &Receiver<Said>, wake: &Wake) -> Re
     *shared.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
     let over = || shared.over.load(Ordering::Acquire);
     let until = Instant::now() + start.within;
+    let pc = matches!(start.way, Way::Pc { .. });
     let mut line: Box<dyn Line> = match start.way {
-        Way::Rtc { server, exchange } => {
-            let (peer, stream) = Peer::open(&mut poll, server, exchange)?;
+        Way::Rtc { server, exchange } | Way::Pc { server, exchange } => {
+            let (peer, stream) = Peer::open(&mut poll, server, exchange, pc)?;
             shared.tell(Told::Open(stream));
             wake();
             Box::new(peer)
@@ -304,8 +319,12 @@ fn play(start: Start, shared: &Shared, says: &Receiver<Said>, wake: &Wake) -> Re
         shown: 0,
         stats: Stats::default(),
         late: Late::default(),
+        pc,
+        mouse_down: false,
     };
-    line.send(Out::Timing(input::pace(start.pace)))?;
+    if !pc {
+        line.send(Out::Timing(input::pace(start.pace)))?;
+    }
     let done = game.run(&mut poll, &mut *line, shared, says, wake);
     line.close();
     done
@@ -329,9 +348,21 @@ struct Game {
     shown: u64,
     stats: Stats,
     late: Late,
+    /// The other end is a PC, which has messages of its own.
+    pc: bool,
+    mouse_down: bool,
 }
 
 impl Game {
+    fn pad_message(&self, port: u8, pad: Pad) -> Vec<u8> {
+        if !self.pc {
+            return pad.message(port);
+        }
+        let held = self.held.iter().take(input::pc::PADS).enumerate();
+        let mask = held.fold(0, |mask, (at, pad)| mask | u16::from(pad.is_some()) << at);
+        input::pc::pad(port, mask, pad)
+    }
+
     fn run(
         &mut self,
         poll: &mut Poll,
@@ -378,13 +409,28 @@ impl Game {
     fn say(&mut self, said: Said, line: &mut dyn Line) -> Result<(), Loss> {
         match said {
             Said::Pad(port, pad) => {
+                if self.pc && usize::from(port) >= input::pc::PADS {
+                    return Ok(());
+                }
                 self.held[usize::from(port)] = Some(pad);
-                line.send(Out::Input(pad.message(port)))
+                line.send(Out::Input(self.pad_message(port, pad)))
             }
             Said::Leave(port) => match self.held.get_mut(usize::from(port)).and_then(Option::take) {
-                Some(_) => line.send(Out::Input(Pad::default().message(port))),
+                Some(_) => line.send(Out::Input(self.pad_message(port, Pad::default()))),
                 None => Ok(()),
             },
+            Said::Key(key, down, mods) if self.pc => line.send(Out::Reliable(input::pc::key(key, down, mods))),
+            Said::Pointer(pointer) if self.pc => {
+                // The finger is the PC's mouse.
+                line.send(Out::Input(input::pc::position(pointer)))?;
+                if pointer.pressed != self.mouse_down {
+                    self.mouse_down = pointer.pressed;
+                    line.send(Out::Reliable(input::pc::button(pointer.pressed)))?;
+                }
+                Ok(())
+            }
+            Said::Motion(..) | Said::Words(_) | Said::Pace(_) if self.pc => Ok(()),
+            Said::Key(..) => Ok(()),
             Said::Pointer(pointer) => {
                 self.finger = Some((pointer, LIFTED));
                 self.finger_due = Some(Instant::now() + FINGER);
@@ -471,7 +517,7 @@ impl Game {
             self.beat = now + BEAT;
             for (port, pad) in self.held.iter().enumerate() {
                 if let Some(pad) = pad {
-                    line.send(Out::Input(pad.message(port as u8)))?;
+                    line.send(Out::Input(self.pad_message(port as u8, *pad)))?;
                 }
             }
         }
@@ -490,11 +536,14 @@ impl Game {
         }
         if self.ping <= now {
             self.ping = now + PING;
-            line.send(Out::Timing(input::ping(self.started.elapsed().as_secs_f64() * 1000.0)))?;
+            // A PC has no clock of ours to send back.
+            if !self.pc {
+                line.send(Out::Timing(input::ping(self.started.elapsed().as_secs_f64() * 1000.0)))?;
+            }
         }
         if self.report <= now {
             self.report = now + REPORT;
-            if let Some(late) = self.late.take() {
+            if let Some(late) = self.late.take().filter(|_| !self.pc) {
                 line.send(Out::Words(json!({"type": "report", "delayMs": late.round()}).to_string()))?;
             }
         }

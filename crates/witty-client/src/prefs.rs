@@ -31,6 +31,8 @@ pub struct Prefs {
     pub menu_open: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
     pub steered: Option<bool>,
+    /// Games are played on the app's own screen, not in the module's view. `None`: the view, where there is one.
+    pub own_games: Option<bool>,
 }
 
 impl Prefs {
@@ -45,6 +47,7 @@ impl Prefs {
             tv: get("tvMode").and_then(Value::as_bool),
             menu_open: get("menuOpen").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
+            own_games: get("ownGames").and_then(Value::as_bool),
         }
     }
 
@@ -59,6 +62,7 @@ impl Prefs {
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
             ("menuOpen", self.menu_open.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
+            ("ownGames", self.own_games.map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {

@@ -112,6 +112,8 @@ pub fn run(
         key_pads: crate::key_pads::KeyPads::default(),
         #[cfg(target_os = "android")]
         pads_told: None,
+        #[cfg(target_os = "android")]
+        senses_motion: false,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -204,6 +206,8 @@ struct Shell {
     /// How many controllers there were when the system was last asked about them, and when that was.
     #[cfg(target_os = "android")]
     pads_told: Option<(usize, Instant)>,
+    #[cfg(target_os = "android")]
+    senses_motion: bool,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
@@ -442,10 +446,25 @@ impl Shell {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             self.key_pads.each(|device, held| {
                 if let Some(device) = device.filter(|_| held.id == rumble.pad) {
-                    let strength = rumble.strong.max(rumble.weak);
-                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                    let (app, id) = (event_loop.android_app(), device.into_raw());
+                    crate::android_pads::shake(app, id, rumble.strong, rumble.weak, rumble.ms);
                 }
             });
+        }
+        #[cfg(target_os = "android")]
+        if let Some(sense) = ask.sense {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            if let Some(share) = sense.light {
+                self.key_pads.each(|device, _| {
+                    if let Some(device) = device {
+                        crate::android_pads::light(event_loop.android_app(), device.into_raw(), share);
+                    }
+                });
+            }
+            if self.senses_motion && !sense.motion {
+                crate::android_pads::rest(event_loop.android_app());
+            }
+            self.senses_motion = sense.motion;
         }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
@@ -1699,15 +1718,32 @@ impl ApplicationHandler for Shell {
         {
             crate::android_pads::listen(self.app.plays());
             let moved = crate::android_pads::moved();
-            if !moved.is_empty() {
+            let motion = self.senses_motion && self.app.plays();
+            if !moved.is_empty() || motion {
                 for (device, axes) in moved {
                     self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
                 }
                 self.tell_pads(event_loop);
+                if motion {
+                    use winit::platform::android::ActiveEventLoopExtAndroid;
+                    self.key_pads.each(|device, held| {
+                        if let Some(device) = device {
+                            held.motion = crate::android_pads::motion(event_loop.android_app(), device.into_raw());
+                        }
+                    });
+                }
                 let held = self.key_pads.all();
                 self.play(Input::Pads(held), event_loop);
             }
         }
+        // While movement is read, the sensors are asked as often as the module takes it.
+        #[cfg(target_os = "android")]
+        let held = if self.senses_motion && self.app.plays() {
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            held
+        };
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());
