@@ -248,6 +248,8 @@ struct BarWords {
     picture: Option<String>,
     paused: bool,
     steps: Option<queue::Steps>,
+    /// How far what plays here is, from 0 to 1.
+    done: Option<f32>,
 }
 
 /// What a title is called, and what it is from.
@@ -503,6 +505,8 @@ struct Film {
     view_at: Option<Instant>,
     /// Sound was turned off by hand.
     hushed: bool,
+    /// A finger's taps on the picture, for the double tap that skips.
+    taps: screens::skip_mark::TapRun,
 }
 
 impl Film {
@@ -2190,6 +2194,7 @@ impl Client {
                     view,
                     view_at: None,
                     hushed: false,
+                    taps: Default::default(),
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
@@ -2272,6 +2277,8 @@ impl Client {
                 picture: picture(&film.picture),
                 paused: film.status.state == State::Paused,
                 steps,
+                done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
+                    .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
             });
         }
         let other = self.others.iter().find(|other| other.current.is_some())?;
@@ -2283,6 +2290,7 @@ impl Client {
             picture: picture(&current.picture),
             paused: false,
             steps: None,
+            done: None,
         })
     }
 
@@ -3230,7 +3238,7 @@ impl App for Client {
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, (x, y), ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
@@ -3252,6 +3260,10 @@ impl App for Client {
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
+    }
+
+    fn pressed_by(&mut self, force: Option<f32>) {
+        self.force_felt(force);
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -3632,6 +3644,7 @@ impl App for Client {
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let card = |saved: &Saved| {
                     let logo = connecting::logo_peek(&self.artwork, &saved.url);
                     let used = in_use == Some(saved.url.as_str());
@@ -3647,11 +3660,15 @@ impl App for Client {
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        lost: self.connect.is_down(&saved.url),
+                        reach: servers::reach_of(
+                            saved,
+                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
+                            away::has_way(&self.here, &saved.url),
+                            self.connect.is_down(&saved.url),
+                        ),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
-                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
                     .filter(|found| {
@@ -3664,7 +3681,7 @@ impl App for Client {
                         tags: Vec::new(),
                         found: true,
                         asked: None,
-                        lost: false,
+                        reach: screens::Reach::AtHome,
                     })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
@@ -3847,6 +3864,7 @@ impl App for Client {
                             subtitle: bar.subtitle.as_deref(),
                             picture: bar.picture.as_deref(),
                             volume: bar.device.is_none(),
+                            done: bar.done,
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
@@ -3979,6 +3997,20 @@ impl App for Client {
                     full: self.fullscreen,
                     can_full: !viewport.tv,
                     no_queue: queue.is_none(),
+                    method: match film.view.served.method {
+                        _ if film.local.is_some() => None,
+                        video::Method::Direct => Some("Direct play"),
+                        video::Method::Remux => Some("Rewrapped"),
+                        video::Method::Transcode => Some("Transcoding"),
+                        video::Method::Other => None,
+                    },
+                    quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
+                    speed: film.speed,
+                    audio: !film.audio.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
+                    subtitles: !film.subtitles.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
+                    volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
@@ -4010,6 +4042,7 @@ impl App for Client {
                     music: film.audio_only,
                     view,
                     captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
+                    skip: film.taps.mark(Instant::now()),
                     steps: queue.map(queue::steps).or_else(|| {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
@@ -4130,6 +4163,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.
@@ -4691,6 +4726,7 @@ mod tests {
             view: Session::plain(),
             view_at: None,
             hushed: false,
+            taps: Default::default(),
         }
     }
 

@@ -90,6 +90,16 @@ pub struct View<'a> {
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.
     pub no_queue: bool,
+    /// How it plays, in a word or two. `None`: not said.
+    pub method: Option<&'static str>,
+    /// The size asked for, in a word, and the speed.
+    pub quality: &'static str,
+    pub speed: f64,
+    /// There are sound tracks, and subtitles, to choose from.
+    pub audio: bool,
+    pub subtitles: bool,
+    /// How loud, from 0 to 1.
+    pub volume: f32,
     /// The seek bar was turned off.
     pub no_bar: bool,
 }
