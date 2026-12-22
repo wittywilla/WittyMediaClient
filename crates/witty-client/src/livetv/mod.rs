@@ -4,6 +4,7 @@
 //! is, when the picture gets smaller or larger, and what may be watched at all.
 
 pub mod guard;
+pub mod keys;
 pub mod look;
 pub mod watch;
 
