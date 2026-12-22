@@ -29,19 +29,17 @@ pub const KINDS: [&str; 24] = [
 /// The longest link that is looked at.
 const LONGEST: usize = 2048;
 
+/// Reads a link. Files aren't links: the shell gives those to the app by themselves.
 pub fn read(text: &str) -> Option<Link> {
     let text = text.trim();
     if text.is_empty() || text.len() > LONGEST || text.chars().any(char::is_control) {
         return None;
     }
-    let Ok(url) = Url::parse(text) else { return file(PathBuf::from(text)) };
+    let url = Url::parse(text).ok()?;
     match url.scheme() {
         SCHEME => ours(&url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
-        "file" => file(url.to_file_path().ok()?),
-        // `C:\Films\one.mkv` reads as a link of the scheme `c`.
-        drive if drive.len() == 1 => file(PathBuf::from(text)),
         _ => None,
     }
 }
@@ -117,7 +115,8 @@ mod tests {
     #[test]
     fn a_media_file_is_opened_and_a_pairing_link_goes_to_pairing() {
         #[cfg(unix)]
-        assert_eq!(read("file:///films/one%20two.mkv"), Some(Link::File("/films/one two.mkv".into())));
+        assert_eq!(file("/films/one two.mkv".into()), Some(Link::File("/films/one two.mkv".into())));
+        assert_eq!(read("file:///films/one%20two.mkv"), None);
         assert!(matches!(read("wms://pair?c=123456"), Some(Link::Pair(_))));
     }
 }
