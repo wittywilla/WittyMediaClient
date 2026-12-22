@@ -8,7 +8,7 @@ use serde_json::Value;
 use witty_client_api::types::{ChannelLimit, LimitFeature, Limits};
 
 /// Every feature by the name the server has for it.
-const FEATURES: [(&str, LimitFeature); 10] = [
+const FEATURES: [(&str, LimitFeature); 11] = [
     ("games", LimitFeature::Games),
     ("recordings", LimitFeature::Recordings),
     ("downloads", LimitFeature::Downloads),
@@ -19,6 +19,7 @@ const FEATURES: [(&str, LimitFeature); 10] = [
     ("away", LimitFeature::Away),
     ("editProfile", LimitFeature::EditProfile),
     ("editLayout", LimitFeature::EditLayout),
+    ("activity", LimitFeature::Activity),
 ];
 
 /// The default is what is known before the server has answered: nothing is allowed.
