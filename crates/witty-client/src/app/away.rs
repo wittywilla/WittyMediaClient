@@ -4,6 +4,7 @@
 
 use witty_away::{Heard as Told, Key, Limits, Node, Path, Route};
 use witty_player::way;
+use witty_scene::{Access, Focus, Role, TextStyle};
 
 use super::connecting::Next;
 use super::remote::uncovered;

@@ -965,7 +965,12 @@ impl Client {
                     }
                     let text = scan::read(&frame);
                     if text.as_deref().is_some_and(|text| self.away_scanned(text)) {
-                    } else if text.as_deref().is_some_and(|text| witty_away::looks_like(text) && self.api.is_none()) {
+                        ask.refresh();
+                        return;
+                    }
+                    // The screen is taken hold of again: the look above had all of the app.
+                    let Screen::Scan(scanning) = &mut self.screen else { return };
+                    if text.as_deref().is_some_and(|text| witty_away::looks_like(text) && self.api.is_none()) {
                         self.stop_camera();
                         self.away_invited(&text.unwrap_or_default());
                         return;
