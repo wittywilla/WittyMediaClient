@@ -176,7 +176,7 @@ mod tests {
         let free = serde_json::json!({"allowed": true, "usedSeconds": 0, "extraSeconds": 0});
         assert_eq!(watch.heard(Some(serde_json::from_value(free).unwrap()), true, now), Heard::Nothing);
         assert_eq!(watch.alarm(), None);
-        watch.started();
+        watch.playing(true);
         assert_eq!(watch.alarm(), None);
     }
 

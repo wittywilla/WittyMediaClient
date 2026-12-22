@@ -84,7 +84,7 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             items
         }
         "yours" => vec![
-            row("New for you", String::new(), Press::Route("/notifications".into())),
+            row("New for you", if cx.unread > 0 { cx.unread.to_string() } else { String::new() }, Press::Route("/notifications".into())),
             row("Notifications", String::new(), Press::Open(Page::Notes)),
         ],
         "device" => vec![row("This device", crate::settings::device_summary(cx), Press::Open(Page::Device))],
@@ -151,6 +151,7 @@ mod tests {
             arranged: None,
             shows: Default::default(),
             fingerprint: None,
+            unread: 0,
         };
         let home = Home { account: Some(&account), admin, looks_after: role != "kids" };
         items(&home, &cx)

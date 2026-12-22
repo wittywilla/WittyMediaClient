@@ -70,6 +70,7 @@ impl Prefs {
             reduce_motion: self.motion.unwrap_or(system.reduce_motion),
             high_contrast: self.contrast.unwrap_or(system.high_contrast),
             bold_text: self.bold.unwrap_or(system.bold_text),
+            light: system.light,
         }
     }
 
@@ -97,7 +98,7 @@ mod tests {
         let again = Prefs::load(&Here::load(&folder));
         assert_eq!(again, prefs);
 
-        let system = Comfort { text_scale: 1.1, reduce_motion: false, high_contrast: true, bold_text: false };
+        let system = Comfort { text_scale: 1.1, reduce_motion: false, high_contrast: true, ..Comfort::USUAL };
         let asked = again.comfort(system);
         assert_eq!((asked.text_scale, asked.reduce_motion), (1.5, true));
         // What it says nothing about is the system's.

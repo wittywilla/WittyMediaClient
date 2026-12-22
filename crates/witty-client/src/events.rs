@@ -10,6 +10,8 @@ use witty_shell::Waker;
 use crate::api::{Api, Stream};
 
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
+/// How many times in a row it doesn't answer before that is said: a moment without it is nothing to tell of.
+const LOST_AFTER: u32 = 3;
 const LAST_PAUSE: Duration = Duration::from_secs(30);
 
 /// What the app is told. Only what changes something is sent, and wakes the window.
@@ -29,6 +31,10 @@ pub enum Heard {
     ModuleSettings(String),
     /// A copy kept for offline was made or changed: the downloads waiting for it ask again.
     Offline,
+    /// The server hasn't answered for some seconds.
+    Lost,
+    /// It answers again.
+    Found,
 }
 
 /// The stream, for as long as this is held.
@@ -116,6 +122,7 @@ fn meaning(data: &str) -> Option<Heard> {
 fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
     let mut last = None;
     let mut pause = FIRST_PAUSE;
+    let mut failed = 0;
     loop {
         match api.events(last.as_deref()) {
             Stream::SignedOut => {
@@ -123,9 +130,20 @@ fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
                 waker.wake();
                 return;
             }
-            Stream::Failed(error) => log::debug!("No live updates: {error}"),
+            Stream::Failed(error) => {
+                log::debug!("No live updates: {error}");
+                failed += 1;
+                if failed == LOST_AFTER {
+                    _ = tell.send(Heard::Lost);
+                    waker.wake();
+                }
+            }
             Stream::Open(body) => {
                 log::debug!("Live updates are on");
+                if std::mem::take(&mut failed) >= LOST_AFTER {
+                    _ = tell.send(Heard::Found);
+                    waker.wake();
+                }
                 pause = FIRST_PAUSE;
                 let mut lines = Lines::default();
                 let mut line = String::new();
