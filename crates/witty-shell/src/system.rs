@@ -140,9 +140,9 @@ mod platform {
     use objc2_ui_kit::{UIActivityViewController, UIApplication, UIPasteboard};
 
     pub fn copy(words: &str) -> Result<(), String> {
-        let mtm = MainThreadMarker::new().ok_or("The clipboard is used from the main thread.")?;
-        let board = UIPasteboard::generalPasteboard(mtm);
-        board.setString(Some(&NSString::from_str(words)));
+        let board = UIPasteboard::generalPasteboard();
+        // SAFETY: any string may go on the clipboard.
+        unsafe { board.setString(Some(&NSString::from_str(words))) };
         Ok(())
     }
 
@@ -153,7 +153,9 @@ mod platform {
         let items: Retained<NSArray<NSString>> = NSArray::from_slice(&[&*string]);
         // SAFETY: an array of strings is an array of objects.
         let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
-        let sheet = UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None);
+        // SAFETY: the items are strings, which the sheet takes, and there are no activities of the app's own.
+        let sheet =
+            unsafe { UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None) };
         let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
         let root = window.rootViewController().ok_or("There is no screen to share from.")?;
         // On an iPad the sheet is a popover, which needs somewhere to come from.
