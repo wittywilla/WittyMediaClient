@@ -27,7 +27,6 @@ witty-player.workspace = true
 witty-visualizer.workspace = true
 witty-shell.workspace = true
 witty-webview.workspace = true
-base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -40,6 +39,12 @@ ed25519-dalek = "2"
 base64 = "0.23"
 getrandom = "0.4"
 
+# The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
+tracing-appender = "0.2"
+webpki-roots = "1"
+
 [target.'cfg(not(any(target_os = "android", target_os = "tvos")))'.dependencies]
 keyring = "4"
 
@@ -50,12 +55,6 @@ rfd = "0.18"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-# The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
-tracing = { version = "0.1", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
-tracing-appender = "0.2"
-webpki-roots = "1"
 
 # Crashes a panic can't see, on the systems that have a window of their own and room for a helper process.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
