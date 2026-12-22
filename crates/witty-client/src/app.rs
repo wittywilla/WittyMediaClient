@@ -480,6 +480,8 @@ struct Film {
     applied: bool,
     speed: f64,
     sheet: Option<Sheet>,
+    /// The phone's Options sheet is open.
+    options: bool,
     /// The server's name for this playing of it, to end it by. Empty for a copy kept on this device.
     playback: String,
     /// The copy on this device it is played from, when it is.
@@ -1946,6 +1948,12 @@ impl Client {
         if self.photo_back() {
             return true;
         }
+        if matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && std::mem::take(&mut film.options)
+        {
+            return true;
+        }
         if self.hear_back() || self.tv_part.take().is_some() {
             return true;
         }
@@ -2195,6 +2203,7 @@ impl Client {
                     view_at: None,
                     hushed: false,
                     taps: Default::default(),
+                    options: false,
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
@@ -4013,7 +4022,12 @@ impl App for Client {
                     volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
                 };
+                let options = film.options.then(|| {
+                    let list = NodeId::of("options/list");
+                    before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
+                });
                 let playing = Playing {
+                    options,
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
                     position: film.view.held.unwrap_or(film.status.position),
@@ -4461,6 +4475,13 @@ impl Client {
             self.toast = None;
             return ask.refresh();
         }
+        // Any line of the phone's Options sheet, or its Close, puts it away.
+        if let Action::App(name) = &action
+            && ![screens::player_sheet::OPTIONS, screens::player_sheet::OPTIONS_CARD].contains(name)
+            && let Some(film) = &mut self.film
+        {
+            film.options = false;
+        }
         // A button of an entry of the queue.
         if let Action::App(name) = &action
             && let Some((button, at)) = screens::entry_button(name)
@@ -4543,6 +4564,12 @@ impl Client {
             Action::App(REWIND) => self.step(-self.habits.back),
             Action::App(FORWARD) => self.step(self.habits.forward),
             Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(screens::player_sheet::OPTIONS) => {
+                if let Some(film) = &mut self.film {
+                    film.options = true;
+                }
+            }
+            Action::App(screens::player_sheet::OPTIONS_CLOSE | screens::player_sheet::OPTIONS_CARD) => {}
             Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
             Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
             Action::App(NEXT | BAR_NEXT) => self.next_entry(),
@@ -4727,6 +4754,7 @@ mod tests {
             view_at: None,
             hushed: false,
             taps: Default::default(),
+            options: false,
         }
     }
 
