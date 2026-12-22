@@ -407,10 +407,10 @@ impl Laying<'_> {
                     }
                 }
                 let under = y + picture.1 + pad;
-                let words = Paint::Text { text: card.words.clone(), style: bold.clone() };
+                let words = Paint::Text { text: card.words.clone(), style: bold };
                 self.scene.push(&format!("{key}/label"), Rect::new(x, under, picture.0, words_h), self.scroller, words);
                 if !card.detail.is_empty() {
-                    let words = Paint::Text { text: card.detail.clone(), style: quiet.clone() };
+                    let words = Paint::Text { text: card.detail.clone(), style: quiet };
                     let rect = Rect::new(x, under + words_h, picture.0, detail_h);
                     self.scene.push(&format!("{key}/detail"), rect, self.scroller, words);
                 }

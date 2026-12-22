@@ -45,7 +45,7 @@ impl First {
     pub fn new(there: Appearance, look: &str, form: FormFactor) -> Self {
         let theme = looks::theme(&there.list, look, form);
         let mut first = Self { there, look: look.to_owned(), theme, form, shown: Vec::new() };
-        first.theme = first.theme.take().filter(|theme| first.own().as_deref() != Some(theme));
+        first.theme = first.theme.take().filter(|theme| first.own().as_ref() != Some(theme));
         first
     }
 
