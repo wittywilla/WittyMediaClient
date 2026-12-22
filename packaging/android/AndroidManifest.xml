@@ -9,7 +9,17 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- The camera only reads a QR code to connect or to approve another device; a device with none can type the code. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- What is new, once somebody turns it on in the settings. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- What plays goes on with the app out of sight, with the system's card about it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The rows on a television's home screen. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <!-- One app for phones, tablets and TVs. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -21,12 +31,14 @@
         android:label="WittyMediaClient"
         android:usesCleartextTraffic="true"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/no_backup"
         android:enableOnBackInvokedCallback="false">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="com.wittywilla.wittymediaclient.next.Main"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustNothing">
             <meta-data android:name="android.app.lib_name" android:value="witty_client" />
@@ -35,6 +47,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Links only choose a screen; which ones are followed is in system/links.rs. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="wittymedia" />
+                <data android:scheme="wms" />
+            </intent-filter>
         </activity>
         <!-- Only an activity is told what the system's chooser chose: this one asks and is gone. -->
         <activity
@@ -42,5 +62,14 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.Playing"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+        <provider
+            android:name="com.wittywilla.wittymediaclient.next.ShelfPictures"
+            android:authorities="com.wittywilla.wittymediaclient.next.shelf"
+            android:exported="true"
+            android:grantUriPermissions="false" />
     </application>
 </manifest>

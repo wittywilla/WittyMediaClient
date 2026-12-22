@@ -3,13 +3,6 @@
 use super::*;
 use witty_shell::{Button, NamedKey};
 
-fn announced(sam: &mut Person, event: Event) -> bool {
-    let mut ask = Ask::default();
-    let took = sam.app.event(event, &mut ask);
-    sam.look();
-    took
-}
-
 /// Whether the library's first film is on the screen.
 fn film_one(scene: &Scene) -> bool {
     words(scene).iter().any(|words| words.starts_with("Film 1,"))
@@ -32,7 +25,7 @@ fn a_computer_becomes_a_television_and_stays_one_until_back_leaves_home() {
     sam.view = TV;
     sam.until("a television's Home", |scene| on(scene, "home", "/") && has_frame(scene));
     sam.settles();
-    // Back goes to the menu first, and from there leaves TV mode rather than the app.
+    // Back goes to the menu first, and on its first tab asks what to do rather than leaving the app.
     let at = sam.at();
     sam.app.focused(&sam.scene, at);
     assert!(sam.app.goes_back());
@@ -42,7 +35,15 @@ fn a_computer_becomes_a_television_and_stays_one_until_back_leaves_home() {
     sam.look();
     sam.app.focused(&sam.scene, menu);
     assert!(sam.app.television() && sam.app.goes_back());
-    assert!(announced(&mut sam, Event::Back));
+    sam.back();
+    for line in ["Back to WittyMediaClient", "Change server", "Manage servers", "Leave TV mode", "Quit WittyMediaClient"] {
+        assert!(words(&sam.scene).contains(&line), "{line}");
+    }
+    // Back closes it, and it can be asked for again.
+    sam.back();
+    assert!(!drawn(&sam.scene, "Quit WittyMediaClient"));
+    sam.back();
+    sam.press("Leave TV mode");
     assert!(!sam.app.television());
 }
 
@@ -161,7 +162,13 @@ fn a_controllers_buttons_step_tabs_search_and_seek() {
         sam.look();
         taken
     };
-    // The bumpers step from the page too, not only from the menu.
+    // The bumpers step only from the menu.
+    let at = sam.at();
+    sam.app.focused(&sam.scene, at);
+    assert!(!press(&mut sam, Button::RightBumper));
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Back, &mut ask));
+    sam.app.focused(&sam.scene, ask.focusing().unwrap());
     assert!(press(&mut sam, Button::RightBumper));
     sam.until("the films", |scene| on(scene, "library", "/library/1"));
     assert!(press(&mut sam, Button::LeftBumper));
@@ -182,4 +189,25 @@ fn a_controllers_buttons_step_tabs_search_and_seek() {
     assert_eq!(sam.player.status().position, 20.0);
     assert!(press(&mut sam, Button::Menu));
     sam.until("the settings sheet", |scene| words(scene).contains(&"Audio"));
+}
+
+#[test]
+fn a_field_on_a_television_is_typed_in_with_the_keyboard_on_the_screen() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    sam.app.event(Event::Back, &mut Ask::default());
+    sam.press("Settings");
+    sam.until("the settings", |scene| scene.nodes.iter().any(|node| node.action.is_some()));
+    let field = |scene: &Scene| {
+        let typed = |access: &witty_scene::Access| access.role == Role::TextField;
+        scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(typed)).map(|node| node.id)
+    };
+    let Some(field) = field(&sam.scene) else { return };
+    assert!(sam.app.event(Event::Typing(field), &mut Ask::default()));
+    sam.look();
+    assert_eq!(sam.scene.claim, sam.scene.default_focus);
+    sam.press("q");
+    sam.press("Delete");
+    sam.back();
+    assert!(sam.scene.node(field).is_some_and(|node| node.focus.is_some()));
 }

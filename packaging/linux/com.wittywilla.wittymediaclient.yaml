@@ -1,0 +1,33 @@
+# The Flatpak, from an app that is already built:
+#   bash packaging/linux/stage.sh dist packaging/linux/stage
+#   flatpak-builder --force-clean build-flatpak packaging/linux/com.wittywilla.wittymediaclient.yaml
+app-id: com.wittywilla.wittymediaclient
+runtime: org.gnome.Platform # it has the web view modules' pages are shown in
+runtime-version: "49"
+sdk: org.gnome.Sdk
+command: wittymediaclient
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --share=network
+  - --socket=pulseaudio
+  - --device=all # the graphics card, and game controllers
+  - --filesystem=xdg-videos:ro
+  - --filesystem=xdg-music:ro
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.freedesktop.PowerManagement
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.wittymediaclient
+modules:
+  - name: wittymediaclient
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/wittymediaclient /app/bin
+      - cp -r app/. /app/lib/wittymediaclient/
+      - cp -r share /app/
+      - ln -s ../lib/wittymediaclient/witty-client /app/bin/wittymediaclient
+    sources:
+      - type: dir
+        path: stage

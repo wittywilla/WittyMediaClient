@@ -58,8 +58,26 @@ pub struct View<'a> {
     pub scene: Option<&'a str>,
     /// The on-screen remote is up.
     pub remote: bool,
-    /// The engine can work a disc's menu, so there is a remote to bring up.
+    /// There is a remote to bring up: for a disc's menu, or for a film.
     pub can_remote: bool,
+    /// The film's own remote, while it is up.
+    pub pad: Option<crate::video::viewing::Pad>,
+    /// It stopped by itself.
+    pub stopped: Option<super::playing::Stopped<'a>>,
+    /// It is over, and this is what could be next.
+    pub over: Option<&'a crate::video::Over>,
+    /// It waits for data.
+    pub waiting: bool,
+    /// How much of it is loaded, as a part of the bar.
+    pub buffered: Option<f32>,
+    pub hushed: bool,
+    pub full: bool,
+    /// The window can have the whole screen, or give it back.
+    pub can_full: bool,
+    /// The title isn't one of a queue, though something follows it.
+    pub no_queue: bool,
+    /// The seek bar was turned off.
+    pub no_bar: bool,
 }
 
 /// The skip button, its undo, the note about what the filters did, and the remote. `controls` says whether the buttons
@@ -197,6 +215,8 @@ pub(crate) fn marks(scene: &mut Scene, theme: &Theme, track: Rect, view: &View<'
 /// What the small player in the corner of a page says.
 pub struct Mini<'a> {
     pub title: &'a str,
+    /// The show and the episode, say.
+    pub subtitle: Option<&'a str>,
     pub paused: bool,
 }
 
@@ -211,7 +231,8 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
     let picture_h = wide * 9.0 / 16.0;
     let tall = size * 2.6;
     let pad = size * 0.5;
-    let card_h = picture_h + tall + pad * 3.0;
+    let named = size * if mini.subtitle.is_some() { 2.4 } else { 1.4 };
+    let card_h = picture_h + named + tall + pad * 4.0;
     let card =
         Rect::new(width - inset.right - size - wide, height - inset.bottom - lift - card_h - size * 0.6, wide, card_h);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
@@ -227,7 +248,15 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
         (BAR_OPEN, "Open", "Open the player", false),
         (BAR_STOP, "Stop", "Stop", false),
     ];
-    let row = picture.bottom() + pad;
+    let style = TextStyle::new(size * 0.95, theme.text).bold();
+    let line = Rect::new(picture.x, picture.bottom() + pad, picture.w, size * 1.3);
+    scene.push("mini/title", line, None, Paint::Text { text: mini.title.to_owned(), style });
+    if let Some(subtitle) = mini.subtitle {
+        let style = TextStyle::new(size * 0.8, theme.text_secondary);
+        let line = Rect::new(line.x, line.y + size * 1.3, line.w, size * 1.1);
+        scene.push("mini/subtitle", line, None, Paint::Text { text: subtitle.to_owned(), style });
+    }
+    let row = picture.bottom() + pad * 2.0 + named;
     let each = (picture.w - pad * 2.0) / 3.0;
     let mut ids = Vec::new();
     for (at, (key, words, spoken, main)) in buttons.into_iter().enumerate() {
@@ -323,7 +352,7 @@ mod tests {
     fn the_small_player_has_a_picture_and_three_buttons_inside_the_window() {
         let viewport = viewport();
         let mut scene = Scene::new("Page", viewport.size, &theme());
-        let (picture, ids) = mini(&mut scene, &viewport, &theme(), &Mini { title: "Made-up film", paused: false }, 0.0);
+        let (picture, ids) = mini(&mut scene, &viewport, &theme(), &Mini { title: "Made-up film", subtitle: Some("Part 2"), paused: false }, 0.0);
         assert_eq!(ids.len(), 3);
         assert!(picture.w > 0.0 && picture.right() <= viewport.size.0 && picture.bottom() <= viewport.size.1);
         assert!(scene.nodes.iter().any(|node| node.paint == Paint::Video));
