@@ -19,12 +19,13 @@ witty-shell = { path = "crates/witty-shell" }
 witty-player = { path = "crates/witty-player" }
 witty-mock-server = { path = "crates/witty-mock-server" }
 witty-visualizer = { path = "crates/witty-visualizer" }
+witty-webview = { path = "crates/witty-webview" }
 
 # From the other repositories, at one commit each.
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "03212875a67dd4dcc9e77aafd848c88041a433b8" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "04c6f16eb6621d8104f6a029e827d84de4f18260" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
 

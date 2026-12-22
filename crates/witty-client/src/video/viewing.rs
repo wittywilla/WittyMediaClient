@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use super::filters::Choice as Filters;
 use super::quality::Quality;
 use super::segments::Skips;
+use crate::disc::prefs::Discs;
 use crate::engine::{Aspect, Fit, SubtitleColor, SubtitleLook, SubtitleSize, SubtitleStyle, ThreeD};
 
 const FILE: &str = "viewing.json";
@@ -108,6 +109,8 @@ pub struct Kept {
     pub auto_drop: bool,
     /// Back from a film keeps it playing in the corner, where it stops by default.
     pub corner_on_back: bool,
+    /// What it likes of discs, which have choices of their own.
+    pub discs: Discs,
 }
 
 impl Default for Kept {
@@ -119,6 +122,7 @@ impl Default for Kept {
             filters: Filters::default(),
             auto_drop: true,
             corner_on_back: false,
+            discs: Discs::default(),
         }
     }
 }
@@ -189,6 +193,7 @@ impl Kept {
         }
         self.filters.from = self.filters.from.clamp(1, 3);
         self.titles.truncate(TITLES);
+        self.discs.sane();
         self
     }
 }

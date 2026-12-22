@@ -34,9 +34,14 @@ for abi in "${@:-arm64-v8a}"; do
 	cp "$target_dir/$target/release/witty-client" "$ffmpeg"/lib/lib*.so "$out/$abi/"
 done
 
+# The classes the library calls into (the module views' web views), as the one dex the app has.
+mkdir -p "$out/classes"
+javac -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
+	$(find packaging/android/java -name '*.java')
+"$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 "$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk"
 # Stored, not squeezed, so the system can run the library straight from the file.
-(cd "$out/apk" && zip -q -0 -r ../bare.apk lib)
+(cd "$out/apk" && zip -q -0 -r ../bare.apk lib && zip -q ../bare.apk classes.dex)
 "$tools/zipalign" -f -P 16 4 "$out/bare.apk" "$out/WittyMediaClient.apk"
 key=$HOME/.android/debug.keystore
 if [ ! -f "$key" ]; then

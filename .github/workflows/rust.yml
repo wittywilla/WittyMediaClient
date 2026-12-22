@@ -59,6 +59,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ffmpeg
+      # What the web view and the controllers build against (our own machine has them).
+      - name: WebKitGTK and udev
+        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev
       - name: Formatting
         if: runner.os == 'Linux'
         run: cargo fmt --check
@@ -141,7 +145,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/ffmpeg
-      - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0
+      - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libwebkit2gtk-4.1-dev libudev-dev
       - run: cargo build --locked --release -p witty-client -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:
@@ -252,8 +256,15 @@ jobs:
       - uses: ./.github/actions/ffmpeg
         with:
           target: x86_64-unknown-freebsd
+      # The web view and the controllers use the system's libraries: this machine's pkg-config says which, and FreeBSD's
+      # own packages are what is linked.
       - name: The app, with FFmpeg beside it
+        env:
+          PKG_CONFIG_ALLOW_CROSS: 1
         run: |
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev zstd
+          libs="$(bash scripts/freebsd-libs.sh ~/.witty-freebsd-libs)"
+          export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
           cargo build --locked --release -p witty-client --target x86_64-unknown-freebsd
           mkdir -p dist
           cp target/x86_64-unknown-freebsd/release/witty-client dist/
@@ -264,6 +275,8 @@ jobs:
         with:
           release: '14.5'
           usesh: true
+          # The system's web view and what finds controllers, as a FreeBSD package of the app asks for.
+          prepare: pkg install -y webkit2-gtk_41 libudev-devd libinotify
           run: |
             ldd dist/witty-client
             dist/witty-client --selftest-play dist/clip.mkv

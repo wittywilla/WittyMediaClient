@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 mod account;
 mod connect;
+mod disc;
+pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
@@ -73,6 +75,8 @@ struct State {
     look: Mutex<String>,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
+    /// A module's view that is all of Home, as `<module>.<name>` in a `NativeView` section.
+    view_in_page: Mutex<Option<String>>,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
     dock_side: AtomicBool,
     /// Once set, the sign-in screen lists no profiles.
@@ -99,6 +103,8 @@ struct State {
     menu_downloads: AtomicBool,
     /// The play queue of each sign-in.
     queues: Mutex<queue::Queues>,
+    /// What the made-up disc says, and what was asked of it.
+    disc: disc::Kept,
 }
 
 impl State {
@@ -318,6 +324,20 @@ struct Live {
     address: SocketAddr,
 }
 
+/// tiny_http can leave a new connection waiting for a thread of its pool until another connection ends: two that come at
+/// once are both given to the one thread that is free. An app keeps its connections, so that could take half a minute.
+/// A connection that comes and goes makes room for whatever waits.
+fn nudge(server: &Arc<Server>) {
+    let Some(address) = server.server_addr().to_ip() else { return };
+    let server = Arc::downgrade(server);
+    std::thread::spawn(move || {
+        while server.strong_count() > 0 {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = std::net::TcpStream::connect_timeout(&address, Duration::from_millis(250));
+        }
+    });
+}
+
 /// One thread takes the requests that come to a listener, and each is answered on a thread of its own: a request that
 /// never finishes (a body that doesn't come, a stream) holds only its own thread, and can't leave the rest unanswered.
 /// A restart to another port moves the taking to a new listener, and the old one stops.
@@ -328,6 +348,7 @@ fn serve(
     film: &Arc<Option<Vec<u8>>>,
     state: &Arc<State>,
 ) {
+    nudge(&server);
     let (live, seen, film, state) = (live.clone(), seen.clone(), film.clone(), state.clone());
     std::thread::spawn(move || {
         while let Ok(request) = server.recv() {
@@ -382,6 +403,11 @@ impl Mock {
     /// Gives every page a dock of two buttons, or takes it away again.
     pub fn dock(&self, on: bool) {
         self.state.dock.store(on, Ordering::Relaxed);
+    }
+
+    /// Has Home be a module's view (a `NativeView` of library 1), or not.
+    pub fn view_in_page(&self, view: Option<&str>) {
+        *self.state.view_in_page.lock().unwrap() = view.map(str::to_owned);
     }
 
     /// Has the look put the dock at the side, as a column at the end edge, or at the foot again. Say `send("me")` for apps
@@ -809,6 +835,9 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
     if state.marked.load(Ordering::Relaxed) && has_video {
         marked(&mut answer, asked);
     }
+    if let Some(route) = state.disc.route() {
+        (answer["route"], answer["url"], answer["mimeType"]) = (json!(route), json!(""), json!(""));
+    }
     answer
 }
 
@@ -880,7 +909,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 return refuse(request, 401, "That name or password isn't right.");
             }
             if name != TWO_FACTOR {
-                return say(request, 200, &signed_in_as(&name));
+                return say(request, 201, &signed_in_as(&name));
             }
             let problem = |status: u16, code: &str, title: &str| {
                 json!({"title": title, "status": status, "code": code, "detail": "A code is needed."})
@@ -894,10 +923,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "application/problem+json",
                     problem(401, "code_needed", "A two-factor code is needed"),
                 ),
-                Some(CODE) => say(request, 200, &signed_in_as(&name)),
+                Some(CODE) => say(request, 201, &signed_in_as(&name)),
                 // A recovery code works once.
                 Some(RECOVERY) if !state.recovery_used.swap(true, Ordering::Relaxed) => {
-                    say(request, 200, &signed_in_as(&name));
+                    say(request, 201, &signed_in_as(&name));
                 }
                 Some(_) => {
                     reply(request, 403, "application/problem+json", problem(403, "code_wrong", "That code isn't right"))
@@ -943,7 +972,9 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             None => refuse(request, 404, "There's no film on this test server."),
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
+        _ if disc::handles(path) => disc::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if views::handles(path) => views::answer(request, path, state),
         _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {
             let mut json = account_json(me);
@@ -968,7 +999,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "detail": "Leaving this profile takes the parents' PIN."});
                 return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
             }
-            say(request, 200, &signed_in_as(&name));
+            say(request, 201, &signed_in_as(&name));
         }
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
@@ -1024,6 +1055,13 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 page["layout"]["shell"] = shell(&look, form).unwrap_or_default();
                 if state.dock_side.load(Ordering::Relaxed) {
                     dock_to_side(&mut page["layout"]["shell"]);
+                }
+                if screen == "home"
+                    && let Some(view) = state.view_in_page.lock().unwrap().clone()
+                    && page["root"]["children"].is_array()
+                {
+                    page["root"]["children"] = json!([{"type": "NativeView", "id": "own-view",
+                        "props": {"view": view, "library": "1"}}]);
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {

@@ -56,7 +56,10 @@ use crate::work::Work;
 
 mod connecting;
 mod diagnosing;
+mod disc;
 mod keeping;
+mod modules;
+mod photos;
 pub mod television;
 mod viewing;
 
@@ -149,6 +152,8 @@ enum Done {
     Restarted(pref::Restarted),
     /// What a title can be kept as, asked for by its number.
     Offer(String, Result<Offer, String>),
+    /// A photo, and the two beside it.
+    Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
     Saved,
@@ -236,12 +241,18 @@ enum Screen {
     Message(String),
     /// The player, full screen. What plays is in `Client::film`, which goes on as a bar when this is left.
     Player,
+    /// A disc, full screen. It is in `Client::disc`, which plays on in the corner when this is left.
+    Disc,
     /// Arranging the page that's under it.
     Customise(Box<Customise>),
     /// A module's settings page, over the page that's under it.
     Settings(Box<Form>),
     /// The app's own settings: the account, this device, and for an administrator the server's name and network.
     Preferences(Box<Preferences>),
+    /// A module's own view, or a page of the server's, in the system's web view under a bar.
+    Module(Box<modules::Opened>),
+    /// A photo, full screen: its neighbours are a swipe away.
+    Photo(Box<crate::photo::Photo>),
     /// The servers used before and those found on the network, to choose one from.
     Servers(Choosing),
     /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
@@ -532,6 +543,15 @@ pub struct Client {
     tv: bool,
     /// Where the sign-in is kept, if the system has a place.
     folder: Option<PathBuf>,
+    /// The web views of modules' own views, and what the one on screen was opened as.
+    modules: crate::modview::Views,
+    module_open: Option<crate::modview::Want>,
+    /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
+    slot_failed: HashSet<String>,
+    /// The route each view in a slot was opened on, which opening it from the corner goes back to.
+    slot_routes: std::collections::HashMap<String, String>,
+    /// Where the views in slots are in the window now.
+    placed_rects: Vec<(String, Rect)>,
     /// What this device keeps for modules' settings, which the server never gets.
     here: Here,
     /// What this device says about where the app opens and about comfort.
@@ -601,6 +621,10 @@ pub struct Client {
     viewing: video::viewing::Kept,
     /// The window fills the screen, which a key asked for.
     fullscreen: bool,
+    /// The disc that plays, on its own screen or in the corner of a page.
+    disc: Option<Box<crate::disc::Deck>>,
+    /// Makes players beside the main one, for a disc's own sounds.
+    maker: Option<crate::disc::Maker>,
     /// What a title asked for again is to come back as.
     replaying: Option<viewing::Replay>,
 }
@@ -654,6 +678,11 @@ impl Client {
             offline: None,
             viewport: None,
             tv: false,
+            modules: crate::modview::Views::new(waker),
+            module_open: None,
+            slot_failed: HashSet::new(),
+            slot_routes: std::collections::HashMap::new(),
+            placed_rects: Vec::new(),
             folder,
             events: None,
             waker: waker.clone(),
@@ -687,6 +716,8 @@ impl Client {
             others: Vec::new(),
             bar_nodes: Vec::new(),
             fullscreen: false,
+            disc: None,
+            maker: None,
             replaying: None,
         };
         if let Some(player) = &mut client.player {
@@ -831,6 +862,12 @@ impl Client {
         self.views = Some(host);
     }
 
+    /// Shows modules' views with something other than the system's web view: a test's stand-in, where there is no
+    /// window.
+    pub fn set_web_host(&mut self, host: Box<dyn witty_webview::Host>) {
+        self.modules.set_host(host);
+    }
+
     /// A module's view keeps playing in the corner at the end edge, its page left or about to be. Opening it goes to
     /// `to`, and closing it stops the view. Another view in the corner is stopped. `false`: this platform has no
     /// corner (Apple TV).
@@ -852,25 +889,36 @@ impl Client {
 
     /// Stops the view in the corner, if any, and clears the corner.
     fn stop_corner(&mut self) {
-        Self::stop_view(&mut self.corner, &mut self.views);
+        Self::stop_view(&mut self.corner, &mut self.views, &mut self.modules);
     }
 
-    fn stop_view(corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
-        if let (Some(corner), Some(host)) = (corner.take(), views) {
-            host.stop(&corner.view);
+    fn stop_view(
+        corner: &mut Option<CornerView>,
+        views: &mut Option<Box<dyn ViewHost>>,
+        modules: &mut crate::modview::Views,
+    ) {
+        if let Some(corner) = corner.take() {
+            modules.stop_view(&corner.view);
+            if let Some(host) = views {
+                host.stop(&corner.view);
+            }
         }
     }
 
     /// Takes what the frame says happened to the corner: Close stops its view, and Open or its page coming back leaves
     /// it playing, on its page.
     fn corner_ended(&mut self) {
-        Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+        Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
     }
 
-    fn end_corner(chrome: &mut Option<Chrome>, corner: &mut Option<CornerView>, views: &mut Option<Box<dyn ViewHost>>) {
+    fn end_corner(
+        chrome: &mut Option<Chrome>,
+        corner: &mut Option<CornerView>,
+        (views, modules): (&mut Option<Box<dyn ViewHost>>, &mut crate::modview::Views),
+    ) {
         let Some((_, end)) = chrome.as_mut().and_then(Chrome::take_corner_end) else { return };
         match end {
-            CornerEnd::Closed => Self::stop_view(corner, views),
+            CornerEnd::Closed => Self::stop_view(corner, views, modules),
             CornerEnd::Opened | CornerEnd::Returned => *corner = None,
         }
     }
@@ -901,6 +949,7 @@ impl Client {
     /// Lets go of everything that belonged to the sign-in that is over.
     fn reset_session(&mut self) {
         self.events = None;
+        self.end_disc(false);
         if let (Some(_), Some(player)) = (&self.film, &mut self.player) {
             player.stop();
         }
@@ -1030,7 +1079,12 @@ impl Client {
             return;
         };
         (top.flying, top.form, top.problem) = (true, Some(form), None);
-        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        let window = Window {
+            form,
+            size: viewport.size,
+            scale: viewport.scale,
+            views: !viewport.tv && self.modules.available(),
+        };
         self.work.start(move || {
             let result = api.screen(&target, window).and_then(|page| {
                 witty_page::parse(&page).map_err(|error| {
@@ -1050,7 +1104,12 @@ impl Client {
             return;
         }
         (self.frame_stale, self.frame_form) = (false, Some(form));
-        let window = Window { form, size: viewport.size, scale: viewport.scale };
+        let window = Window {
+            form,
+            size: viewport.size,
+            scale: viewport.scale,
+            views: !viewport.tv && self.modules.available(),
+        };
         self.work.start(move || {
             let menu = api.menu(window).and_then(|json| {
                 parse_menu(&json).map(Box::new).map_err(|error| {
@@ -1084,7 +1143,13 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) || self.connect_route(to) || self.diagnostics_route(to) {
+        if self.disc_route(to)
+            || self.keeping_route(to)
+            || self.connect_route(to)
+            || self.diagnostics_route(to)
+            || self.photo_route(to)
+            || self.module_route(to)
+        {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1468,7 +1533,14 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if matches!(self.screen, Screen::Module(_)) {
+            return self.module_back();
+        }
         if self.connect_back() {
+            return true;
+        }
+        if matches!(self.screen, Screen::Disc) {
+            self.disc_back();
             return true;
         }
         // On what is kept, with no server to go back to, Back leaves the app.
@@ -1538,6 +1610,8 @@ impl Client {
             | Screen::Servers(_)
             | Screen::Downloads(_)
             | Screen::Sizes(_)
+            | Screen::Photo(_)
+            | Screen::Module(_)
             | Screen::Diagnostics(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
@@ -1616,6 +1690,11 @@ impl Client {
     /// Opens what the server answered. `show` puts the full player up for it: music that goes on from another title
     /// stays where it plays.
     fn start(&mut self, item: String, playback: Playback, named: Named, show: bool) {
+        // A disc is played by its module, and the server says where instead of sending a film.
+        if let Some(route) = playback.route.as_deref().filter(|route| route.starts_with(crate::disc::ROUTE)) {
+            return self.go(route);
+        }
+        self.end_disc(false);
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         let opened = match &mut self.player {
@@ -1717,6 +1796,20 @@ impl Client {
                 })
                 .or_else(stay),
         }
+    }
+
+    /// A picture is seen, or soon will be: asks for it when it isn't here.
+    fn fetch_picture(&mut self, url: &str, width: u32, height: u32) {
+        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        let url = url.to_owned();
+        self.work.start(move || {
+            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
+            let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
+            Done::Picture(url, picture)
+        });
     }
 
     /// What the bar over the page is to say, if there is one: what plays, or else what another device plays.
@@ -2635,6 +2728,7 @@ impl Client {
             }
             Done::Visualizer(Err(error)) => log::info!("No visualizer: {error}"),
             Done::Offer(item, result) => self.offer_arrived(&item, result),
+            Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
@@ -2661,13 +2755,19 @@ impl App for Client {
         self.tv_mode()
     }
 
+    fn attach(&mut self, window: RawWindowHandle) {
+        self.modules.attach(window);
+    }
+
     fn pictures(&mut self) -> &mut Pictures {
         &mut self.artwork.pictures
     }
 
     fn sources(&mut self) -> (&mut Pictures, Option<Video<'_>>) {
-        // The picture goes where the scene has its video: the player, or the corner of a page.
-        let shown = matches!(self.screen, Screen::Player) || self.film.as_ref().is_some_and(|film| film.view.corner);
+        // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
+        let page = matches!(self.screen, Screen::Page);
+        let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
+        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -2679,19 +2779,29 @@ impl App for Client {
     }
 
     fn showing(&mut self, url: &str, width: u32, height: u32) {
-        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
-            return;
-        }
-        let Some(api) = self.api.clone() else { return };
-        let url = url.to_owned();
-        self.work.start(move || {
-            let bytes = api.fetch(&url).map_err(|error| log::warn!("No picture: {error}")).ok();
-            let picture = bytes.and_then(|bytes| decode(&bytes, width, height));
-            Done::Picture(url, picture)
-        });
+        self.fetch_picture(url, width, height);
+    }
+
+    fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
+        matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
+    }
+
+    fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
+        matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+    }
+
+    fn closing(&mut self, _geometry: &witty_shell::Geometry) {
+        self.end_disc(true);
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if matches!(self.screen, Screen::Disc) {
+            return self.disc_next(scene, from, direction);
+        }
+        // These cover the page they were opened from: the order of their own stops says where focus goes.
+        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_)) {
+            return None;
+        }
         let page = self.page()?;
         let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
         // Along the buttons of the bar, and up out of it into the page.
@@ -2721,13 +2831,32 @@ impl App for Client {
         matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
     }
 
+    fn placed(&mut self, views: &[witty_shell::Placed]) {
+        self.modules_placed(views);
+    }
+
+    fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
+        let used = self.photo_drag(dx, dy);
+        if used {
+            ask.refresh();
+        }
+        used
+    }
+
     fn hovered(&mut self, scene: &Scene, id: Option<NodeId>) -> bool {
+        if let (Screen::Disc, Some(deck)) = (&self.screen, &mut self.disc) {
+            deck.hovered(id);
+            return false;
+        }
         let _ = scene;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
         self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
+        if matches!(self.screen, Screen::Disc) {
+            return self.disc_focused(id);
+        }
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -2740,6 +2869,7 @@ impl App for Client {
         self.in_frame = stop.is_some();
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
+            self.modules_focused(self.focus_rect);
         }
         if matches!(self.screen, Screen::Page) {
             if stop.is_none()
@@ -2767,7 +2897,10 @@ impl App for Client {
         self.viewport = Some(*viewport);
         self.browse();
         let shown = self.page_theme.clone();
-        self.theme = app_theme(&shown);
+        let before_theme = std::mem::replace(&mut self.theme, app_theme(&shown));
+        if self.theme != before_theme {
+            self.modules_restyle();
+        }
         // Where each page is scrolled is only in the scene that's on the screen, so it's taken before anything changes.
         if let Some(before) = before {
             for page in self.trail.iter_mut().filter_map(|entry| entry.page.as_deref_mut()) {
@@ -2776,7 +2909,7 @@ impl App for Client {
         }
         self.pull();
         self.pull_frame();
-        let bar = if matches!(self.screen, Screen::Page) { self.bar() } else { None };
+        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() { self.bar() } else { None };
         let frame_space = space(viewport);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -2972,6 +3105,8 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Module(_) => self.modules_scene(viewport, text),
+            Screen::Photo(_) => self.photo_scene(viewport, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
                 self.connect_scene(viewport, text)
             }
@@ -3038,14 +3173,16 @@ impl App for Client {
                 if let Some((words, bad, _)) = &self.toast {
                     screens::toast(&mut scene, viewport, &self.theme, words, *bad);
                 }
+                let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
                     chrome.paint(&mut scene, before, text);
-                    if let Some(view) = chrome.corner_view() {
+                    corner_at = chrome.corner_view();
+                    if let Some(view) = corner_at {
                         corner_placeholder(&mut scene, view, &self.theme);
                     }
                 }
                 // Its page came on screen: the view plays there again.
-                Self::end_corner(&mut self.chrome, &mut self.corner, &mut self.views);
+                Self::end_corner(&mut self.chrome, &mut self.corner, (&mut self.views, &mut self.modules));
                 self.bar_nodes = match &bar {
                     Some(_) if corner => match (&self.film, &self.player) {
                         (Some(film), Some(_)) => {
@@ -3078,8 +3215,13 @@ impl App for Client {
                         });
                     }
                 }
+                if self.disc_in_corner() {
+                    self.disc_mini(&mut scene, viewport, lift);
+                }
+                self.modules_corner(corner_at);
                 scene
             }
+            Screen::Disc => self.disc_scene(viewport, before),
             Screen::Player => {
                 let notice_read = self.notice_read();
                 let queue = self.queue.as_ref();
@@ -3220,8 +3362,13 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name)
-                if self.keeping(name, ask) || self.connecting(name, ask) || self.diagnosing(name, ask) => {}
+                if self.keeping(name, ask)
+                    || self.connecting(name, ask)
+                    || self.diagnosing(name, ask)
+                    || self.photo_act(name)
+                    || self.module_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -3369,6 +3516,9 @@ impl App for Client {
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
+        if self.disc.is_some() && self.disc_event(&event, ask) {
+            return true;
+        }
         let playing = matches!(self.screen, Screen::Player);
         let sheet = playing && self.film.as_ref().is_some_and(|film| film.sheet.is_some());
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
@@ -3411,7 +3561,10 @@ impl App for Client {
                     return false;
                 }
             }
+            _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
+            Event::Button(button) if self.button(button, ask) => {}
+            Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {
                 if !self.typed_in_form(field, Some(&words)) {
@@ -3447,6 +3600,7 @@ impl App for Client {
     fn goes_back(&self) -> bool {
         match self.screen {
             Screen::Player
+            | Screen::Disc
             | Screen::Message(_)
             | Screen::Ask(_)
             | Screen::Pair(_)
@@ -3458,6 +3612,8 @@ impl App for Client {
             | Screen::Settings(_)
             | Screen::Preferences(_)
             | Screen::Sizes(_)
+            | Screen::Photo(_)
+            | Screen::Module(_)
             | Screen::Diagnostics(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
@@ -3479,6 +3635,9 @@ impl App for Client {
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();
         }
+        if self.photo_wake(Instant::now()) {
+            ask.refresh();
+        }
         self.browse();
         while let Some(heard) = self.events.as_ref().and_then(Events::heard) {
             match heard {
@@ -3491,6 +3650,17 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Offline => self.downloads.offline_changed(),
+                Heard::Module(module) => {
+                    if let Some(api) = &self.api {
+                        self.modules.module_changed(&module, false, api);
+                    }
+                    self.changed();
+                }
+                Heard::ModuleSettings(module) => {
+                    if let Some(api) = &self.api {
+                        self.modules.module_changed(&module, true, api);
+                    }
+                }
                 Heard::SignedOut => self.leave(false, Some("You were signed out. Sign in again.".into())),
             }
             ask.refresh();
@@ -3509,7 +3679,9 @@ impl App for Client {
             ask.refresh();
         }
         self.claim();
+        self.disc_wake(ask);
         self.keeping_wake(ask);
+        self.modules_wake(ask);
         self.connect_wake(ask);
         self.diag_wake(ask);
         if !matches!(self.screen, Screen::Player) {
@@ -3571,6 +3743,9 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.clock_due)
+            .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
+            .chain(self.modules_alarm())
+            .chain(self.photo_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

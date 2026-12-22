@@ -144,6 +144,8 @@ pub struct TextStyle {
     pub line: f32,
     /// 100 to 900.
     pub weight: u16,
+    /// Leaning letters.
+    pub italic: bool,
     pub color: Rgba,
     pub align: Align,
     /// Text past this many lines is cut, with an ellipsis.
@@ -152,7 +154,7 @@ pub struct TextStyle {
 
 impl TextStyle {
     pub const fn new(size: f32, color: Rgba) -> Self {
-        Self { size, line: 0.0, weight: 400, color, align: Align::Start, max_lines: 1 }
+        Self { size, line: 0.0, weight: 400, italic: false, color, align: Align::Start, max_lines: 1 }
     }
 
     pub const fn bold(mut self) -> Self {
@@ -231,6 +233,10 @@ pub enum Paint {
         slot: String,
     },
 }
+
+/// What the name of a slot starts with when the app puts a view of the system's in the window there, rather than
+/// drawing a picture: a module's web view, which sits over the window where the slot is.
+pub const NATIVE: &str = "native:";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Focus {

@@ -19,10 +19,12 @@ case "$(uname -s)" in
     cp "$CLIP" "$DIR/clip"
     # The bare image of the oldest system the release is for.
     docker run --rm -v "$DIR:/app:ro" "${CLEAN_IMAGE:-ubuntu:22.04}" sh -euc '
-      # The system sound library is all a desktop has to have; nothing that plays.
+      # What a desktop has to have, and the package asks for: the system sound library and its web view (WebKitGTK).
+      # Nothing that plays.
       apt-get update -qq
       apt-get install -y -qq --no-install-recommends libasound2t64 >/dev/null 2>&1 \
         || apt-get install -y -qq --no-install-recommends libasound2 >/dev/null
+      apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libudev1 >/dev/null
       if command -v ffmpeg mpv vlc >/dev/null 2>&1 || ls /usr/lib/*/libavcodec* /usr/lib/*/libmpv* 2>/dev/null; then
         echo "the container has a player"; exit 1
       fi

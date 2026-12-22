@@ -426,7 +426,15 @@ impl Page {
         node.focus = Some(Focus { order: u32::MAX, group: Some("options".into()) });
         node.action = Some(Action::App(OPTIONS));
         let at = Rect::new(button.x, button.y + (button.h - size * 1.25) / 2.0, button.w, size * 1.25);
-        let label = TextStyle { size, line: 0.0, weight: 600, color: role("text"), align: Align::Center, max_lines: 1 };
+        let label = TextStyle {
+            size,
+            line: 0.0,
+            weight: 600,
+            italic: false,
+            color: role("text"),
+            align: Align::Center,
+            max_lines: 1,
+        };
         let text = scene.push("", at, None, Paint::Text { text: title.to_owned(), style: label });
         text.id = UNNAMED;
     }
@@ -560,6 +568,18 @@ fn append(scene: &mut Scene, from: &screens::Scene, how: &How<'_>) {
     }
 }
 
+/// The slot of a view the page puts in its place (a `NativeView`): the app puts the view there.
+fn native_slot(name: &str, library: &str) -> String {
+    format!("{}{name}?library={library}", witty_scene::NATIVE)
+}
+
+/// The view and library a slot of [`native_slot`] names. `None` for any other slot.
+pub fn native_view(slot: &str) -> Option<(&str, &str)> {
+    let rest = slot.strip_prefix(witty_scene::NATIVE)?;
+    let (name, library) = rest.split_once("?library=")?;
+    Some((name, library))
+}
+
 fn paint(paint: &screens::Paint, rtl: bool) -> Option<Paint> {
     Some(match paint {
         screens::Paint::Box { fill, line, thick, corner } => Paint::Box {
@@ -589,8 +609,9 @@ fn paint(paint: &screens::Paint, rtl: bool) -> Option<Paint> {
         }
         screens::Paint::Icon { name, colour } => Paint::Icon { name: (*name).to_owned(), color: rgba(*colour) },
         screens::Paint::Code { value, route: false } => Paint::Code { text: (*value).to_owned() },
-        // A route needs the server's address, which a page doesn't know yet; and nothing draws a module's view.
-        screens::Paint::Code { .. } | screens::Paint::View { .. } => return None,
+        screens::Paint::View { name, library } => Paint::View { slot: native_slot(name, library) },
+        // A route needs the server's address, which a page doesn't know yet.
+        screens::Paint::Code { .. } => return None,
     })
 }
 
@@ -671,6 +692,7 @@ fn text_style(style: &screens::TextStyle, colour: screens::Colour, lines: u32, a
         size: style.size,
         line: style.line,
         weight: style.weight,
+        italic: false,
         color: rgba(colour),
         align,
         max_lines: lines as usize,
@@ -893,6 +915,17 @@ pub fn still(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_native_view_is_a_slot_the_app_can_read_back() {
+        let slot = native_slot("timeline", "photos-1");
+        assert!(slot.starts_with(witty_scene::NATIVE));
+        assert_eq!(native_view(&slot), Some(("timeline", "photos-1")));
+        assert_eq!(native_view("visualizer"), None);
+        assert_eq!(native_view("native:no-library"), None);
+        let painted = paint(&screens::Paint::View { name: "timeline", library: "photos-1" }, false);
+        assert!(matches!(painted, Some(Paint::View { slot: ref at }) if *at == slot));
+    }
 
     #[test]
     fn a_command_keeps_where_it_was_pressed_what_it_declared_and_what_it_asks_first() {

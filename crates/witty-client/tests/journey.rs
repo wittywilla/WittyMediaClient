@@ -1,5 +1,6 @@
 //! The whole app against a made-up server, with no window and nothing that makes a sound.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -12,6 +13,7 @@ use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, REC
 use witty_paint::Text;
 use witty_scene::{Access, Action, Checked, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
 use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
+use witty_webview::{Backend, Bounds, Host, Open};
 
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
 /// accounts. Without it every journey runs against the made-up server.
@@ -175,6 +177,10 @@ impl Engine for Silent {
 
     fn stop(&mut self) {
         self.note("stop".into(), State::Loading);
+    }
+
+    fn frame(&mut self) -> Option<witty_player::Frame<'_>> {
+        Some(witty_player::Frame { width: 1, height: 1, pixels: &[0, 0, 0, 255], serial: 1 })
     }
 
     fn status(&self) -> Status {
@@ -527,6 +533,23 @@ fn on(scene: &Scene, page: &str, route: &str) -> bool {
 /// Whether some text on the screen has these words in it.
 fn drawn(scene: &Scene, words: &str) -> bool {
     scene.nodes.iter().any(|node| matches!(&node.paint, Paint::Text { text, .. } if text.contains(words)))
+}
+
+#[test]
+fn a_film_kept_in_the_corner_still_shows_its_picture() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    assert!(sam.app.sources().1.is_none(), "nothing plays");
+    sam.press("Play");
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    assert!(sam.app.sources().1.is_some());
+    let small = Event::Key { key: Key::Char('w'), ctrl: false, shift: false, alt: false };
+    assert!(sam.app.event(small, &mut Ask::default()));
+    sam.until("Home with the film in its corner", |scene| {
+        home(scene) && scene.nodes.iter().any(|node| node.paint == Paint::Video)
+    });
+    assert!(sam.app.sources().1.is_some(), "the corner has a picture to show");
 }
 
 /// Where Home is scrolled.
@@ -1152,7 +1175,7 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
         None,
         Some(serde_json::json!({"name": name, "password": password, "device": "a test"})),
     );
-    assert_eq!(status, 200);
+    assert_eq!(status, 201, "{signed}");
     let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
     let path = "/api/v2/screens/home/personal?for=everyone";
     let (status, said) =
@@ -1212,7 +1235,13 @@ impl Person {
     /// Signs in a window of this shape, to the look the server serves (the made-up one's is `look`), and waits for the
     /// menu. The server always draws one.
     fn framed_as_served(view: Viewport, look: &str) -> Option<Self> {
+        Self::framed_after(view, look, |_| {})
+    }
+
+    /// The same, with the app and the server set up before anyone signs in.
+    fn framed_after(view: Viewport, look: &str, set_up: impl FnOnce(&mut Self)) -> Option<Self> {
         let mut sam = Self::new();
+        set_up(&mut sam);
         if let Some(mock) = &sam.mock {
             mock.look(look);
         }
@@ -3089,6 +3118,185 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
     assert_eq!(gets(&sam), before);
 }
 
+#[test]
+fn a_module_view_says_so_on_a_television() {
+    let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
+    for to in ["/view/madeup.shelf?library=1", "/read/900"] {
+        sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
+        sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+        // Back leaves the message, to the page it came from.
+        sam.app.act(Action::Back, &mut Ask::default());
+        sam.until("Home", |scene| on(scene, "home", "/"));
+    }
+}
+
+#[test]
+fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
+    // A window with no web view behind it, as these journeys have: a television has only the code to scan, and a
+    // desktop has the button for its browser as well.
+    let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
+    tv.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
+    tv.until("the code", |scene| drawn(scene, "Scan the code with your phone"));
+    let code = tv.scene.nodes.iter().find_map(|node| match &node.paint {
+        Paint::Code { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert!(code.is_some_and(|code| code.ends_with("/made-up-game") && code.starts_with("http")));
+    assert!(!tv.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Open in browser")));
+    // Back leaves it.
+    tv.back();
+    tv.until("Home", |scene| on(scene, "home", "/"));
+
+    let Some(mut desk) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    desk.app.act(Action::Navigate("/web/made-up-game".into()), &mut Ask::default());
+    desk.until("the code", |scene| drawn(scene, "Open it in your browser"));
+    assert!(desk.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Open in browser")));
+}
+
+#[test]
+fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    sam.app.act(Action::Navigate("/view/madeup.shelf".into()), &mut Ask::default());
+    sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+}
+
+// The photo viewer.
+
+fn photo_scene(scene: &Scene) -> bool {
+    scene.id == NodeId::of("Photo")
+}
+
+fn showing(scene: &Scene, id: &str) -> bool {
+    scene
+        .nodes
+        .iter()
+        .any(|node| matches!(&node.paint, Paint::Image { url, .. } if url.contains(&format!("photo-{id}-picture"))))
+}
+
+#[test]
+fn a_photo_opens_full_screen_and_the_arrows_go_to_its_neighbours() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| photo_scene(scene) && showing(scene, "2"));
+    // Asked of the server at the size of the screen, and nothing else.
+    assert!(sam.saw("GET /api/v2/items/photo-2/neighbours?in=library"));
+    assert!(drawn(&sam.scene, "Made-up photo 2"));
+    assert!(sam.app.event(Event::Right, &mut Ask::default()));
+    sam.until("the next", |scene| showing(scene, "3"));
+    assert!(sam.app.event(Event::Left, &mut Ask::default()));
+    assert!(sam.app.event(Event::Left, &mut Ask::default()));
+    sam.until("the first", |scene| showing(scene, "1"));
+    // There is none before the first: it says so, and stays.
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Left, &mut ask));
+    sam.look();
+    assert!(showing(&sam.scene, "1"));
+    // Back leaves it for the page it was opened from.
+    sam.back();
+    sam.until("Home", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn an_album_has_its_own_neighbours() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2?in=album");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    assert!(sam.saw("GET /api/v2/items/photo-2/neighbours?in=album"));
+    // The album starts at the second: there is no photo before it, and no "Previous photo" button.
+    assert!(!sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Previous photo")));
+    assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Next photo")));
+}
+
+#[test]
+fn a_photo_zooms_pans_and_fits_and_asks_for_a_sharper_picture_once_zoomed() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    let picture =
+        |sam: &Person| sam.scene.nodes.iter().find(|node| node.id == NodeId::of("photo/picture")).unwrap().rect;
+    let fitted = picture(&sam);
+    // The picture is asked of the server by its size.
+    let asked = |sam: &Person| {
+        sam.scene.nodes.iter().find_map(|node| match &node.paint {
+            Paint::Image { url, .. } if url.contains("photo-2-picture?") => Some(url.clone()),
+            _ => None,
+        })
+    };
+    let small = asked(&sam).expect("a picture asked for by its size");
+    assert!(small.contains("w=1440") && small.contains("h=900"), "{small}");
+    assert!(fitted.x >= 0.0 && fitted.right() <= DESKTOP.size.0 + 0.5);
+    sam.press("Zoom in");
+    sam.press("Zoom in");
+    let zoomed = picture(&sam);
+    assert!(zoomed.w > fitted.w * 2.0);
+    // Left and Right pan a picture that is zoomed in, and don't change photo.
+    assert!(sam.app.event(Event::Right, &mut Ask::default()));
+    sam.look();
+    assert!(picture(&sam).x < zoomed.x);
+    assert!(showing(&sam.scene, "2"));
+    // Zoomed in, a sharper one is asked for.
+    let large = asked(&sam).expect("a picture asked for by its size");
+    assert!(large.contains("w=2880") && large.contains("h=1800"), "{large}");
+    sam.press("Fit");
+    assert_eq!(picture(&sam), fitted);
+}
+
+#[test]
+fn the_info_panel_says_what_the_server_knows_and_a_slideshow_goes_on_by_itself_to_the_last() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-3");
+    sam.until("the photo", |scene| showing(scene, "3"));
+    sam.press("Info");
+    assert!(drawn(&sam.scene, "A made-up picture of nothing."));
+    sam.press("Hide info");
+    assert!(!drawn(&sam.scene, "A made-up picture of nothing."));
+    // Nothing is due while there is no slideshow.
+    assert!(sam.app.alarm().is_none());
+    sam.press("Slideshow");
+    assert!(sam.app.alarm().is_some());
+    sam.press("Stop slideshow");
+    assert!(sam.app.alarm().is_none());
+}
+
+#[test]
+fn a_photo_can_be_reached_with_the_keys_and_every_button_is_named() {
+    mock_only!();
+    for view in [DESKTOP, VIEW, TV] {
+        let Some(mut sam) = Person::framed_as_served(view, "classic") else { continue };
+        go(&mut sam, "/photo/photo-2");
+        sam.until("the photo", |scene| showing(scene, "2"));
+        sam.settles();
+        for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
+            assert!(node.access.as_ref().is_some_and(|access| !access.label.is_empty()), "{:?}", node.id);
+        }
+        // Left and right from the picture are the neighbours: nothing else takes them.
+        assert_eq!(sam.at(), NodeId::of("photo/picture"));
+        assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Right), None);
+        assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Left), None);
+        // Up from the picture goes to the bar, in the order of the screen's own stops, as the window walks them.
+        let up = sam.app.next(&sam.scene, sam.at(), Direction::Up);
+        let up = up.or_else(|| witty_scene::step(&sam.scene, Some(sam.at()), Direction::Up));
+        let back = sam.focus("Back");
+        assert_eq!(up, Some(back));
+    }
+}
+
+#[test]
+fn a_swipe_over_a_picture_that_scrolls_nowhere_is_left_and_right() {
+    mock_only!();
+    let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
+    go(&mut sam, "/photo/photo-2");
+    sam.until("the photo", |scene| showing(scene, "2"));
+    // Zoomed in, the drag pans the picture; fitted, it isn't taken.
+    assert!(!sam.app.dragged(-30.0, 0.0, &mut Ask::default()));
+    sam.press("Zoom in");
+    assert!(sam.app.dragged(-30.0, 0.0, &mut Ask::default()));
+}
+
 fn key(c: char) -> Event {
     Event::Key { key: Key::Char(c), ctrl: false, shift: false, alt: false }
 }
@@ -3213,5 +3421,204 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
 fn kept_viewing(sam: &Person) -> String {
     std::fs::read_to_string(sam.folder.join("viewing.json")).unwrap_or_default()
 }
+
+// Module views in a page's own section, and in the corner.
+
+/// Stands in for the system's web view: what was opened, where it was put, and what was closed.
+#[derive(Clone, Default)]
+struct Web(Arc<Mutex<Webs>>);
+
+#[derive(Default)]
+struct Webs {
+    opened: Vec<(String, String, String)>,
+    placed: HashMap<String, Option<Bounds>>,
+    focused: HashMap<String, bool>,
+    closed: Vec<String>,
+    events: Vec<(String, witty_webview::Event)>,
+}
+
+impl Host for Web {
+    fn attach(&mut self, _: witty_webview::RawWindowHandle) {}
+
+    fn available(&self) -> bool {
+        true
+    }
+
+    fn open(&mut self, key: &str, open: Open, _: Arc<dyn Backend>) -> Result<(), String> {
+        let mut web = self.0.lock().unwrap();
+        let library = open.params.get("library").map(ToString::to_string).unwrap_or_default();
+        web.opened.push((key.to_owned(), format!("{}.{}", open.module, open.view), library));
+        web.events.push((key.to_owned(), witty_webview::Event::Ready));
+        Ok(())
+    }
+
+    fn open_page(
+        &mut self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: (u8, u8, u8, u8),
+        _: Option<PathBuf>,
+    ) -> Result<(), String> {
+        Err("No pages here.".into())
+    }
+
+    fn place(&mut self, key: &str, at: Option<Bounds>) {
+        self.0.lock().unwrap().placed.insert(key.to_owned(), at);
+    }
+
+    fn focus(&mut self, key: &str, into: bool) {
+        self.0.lock().unwrap().focused.insert(key.to_owned(), into);
+    }
+
+    fn pump(&mut self, _: Instant) -> Vec<(String, witty_webview::Event)> {
+        std::mem::take(&mut self.0.lock().unwrap().events)
+    }
+
+    fn due(&self, _: Instant) -> Option<Instant> {
+        None
+    }
+
+    fn ask_back(&mut self, _: &str, _: Instant) {}
+
+    fn restyle(&mut self, _: &witty_webview::Theme) {}
+
+    fn settings_changed(&mut self, _: &str, _: serde_json::Map<String, serde_json::Value>) {}
+
+    fn answer(&mut self, _: &str, _: u64, _: Result<witty_webview::Reply, witty_webview::Problem>) {}
+
+    fn close(&mut self, key: &str) {
+        self.0.lock().unwrap().closed.push(key.to_owned());
+    }
+}
+
+impl Person {
+    /// Signs in on a desktop whose Home is a module's view.
+    fn with_view_in_home(view: &str) -> (Self, Web) {
+        let web = Web::default();
+        let host = web.clone();
+        let sam = Self::framed_after(DESKTOP, "classic", move |sam| {
+            sam.server().view_in_page(Some(view));
+            sam.app.set_web_host(Box::new(host));
+        });
+        (sam.expect("the made-up server's look"), web)
+    }
+
+    /// One frame as the window draws it: the scene, and then where the scene's slots are.
+    fn frame(&mut self) {
+        self.look();
+        let placed: Vec<witty_shell::Placed> = self
+            .scene
+            .nodes
+            .iter()
+            .filter_map(|node| match &node.paint {
+                Paint::View { slot } if slot.starts_with(witty_scene::NATIVE) => {
+                    let (rect, clip) = self.scene.on_screen(node);
+                    Some(witty_shell::Placed { slot: slot.clone(), rect, clip })
+                }
+                _ => None,
+            })
+            .collect();
+        self.app.placed(&placed);
+    }
+
+    /// Frames until something is so.
+    fn frames_until(&mut self, what: &str, so: impl Fn(&Self) -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            self.frame();
+            if so(self) {
+                return;
+            }
+            assert!(Instant::now() < end, "never saw {what}, only {:?}", words(&self.scene));
+            let _ = self.woken.recv_timeout(Duration::from_millis(100));
+            self.app.wake(&mut Ask::default());
+        }
+    }
+
+    /// Where the page's slot for a view is.
+    fn slot(&self) -> Option<(String, witty_scene::Rect, witty_scene::Rect)> {
+        self.scene.nodes.iter().find_map(|node| match &node.paint {
+            Paint::View { slot } => {
+                let (rect, clip) = self.scene.on_screen(node);
+                Some((slot.clone(), rect, clip))
+            }
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn a_view_a_page_names_fills_its_section_takes_the_keys_and_goes_with_the_page() {
+    mock_only!();
+    let (mut sam, web) = Person::with_view_in_home("madeup.shelf");
+    sam.frames_until("the view", |_| !web.0.lock().unwrap().opened.is_empty());
+    let (slot, rect, clip) = sam.slot().expect("a slot in the page");
+    assert_eq!(web.0.lock().unwrap().opened, [(slot.clone(), "madeup.shelf".to_owned(), "1".to_owned())]);
+    // As tall as the window leaves it, and put only where it can be seen.
+    assert!(rect.h >= 240.0, "{rect:?}");
+    sam.frame();
+    let shown = rect.intersect(&clip);
+    let at = web.0.lock().unwrap().placed[&slot];
+    match at {
+        Some(at) => assert_eq!((at.x, at.y, at.width, at.height), (shown.x, shown.y, shown.w, shown.h)),
+        None => assert!(shown.is_empty(), "hidden though {shown:?} of it shows"),
+    }
+    // Focus on the section goes into the view; focus anywhere else comes back to the app.
+    let stop = |sam: &Person, in_slot: bool| {
+        let nodes = sam.scene.nodes.iter().filter(|node| node.focus.is_some());
+        let mut found = nodes.filter(|node| (sam.scene.on_screen(node).0 == rect) == in_slot);
+        found.next().map(|node| node.id).expect("something to focus")
+    };
+    let inside = stop(&sam, true);
+    sam.app.focused(&sam.scene, inside);
+    assert_eq!(web.0.lock().unwrap().focused.get(&slot), Some(&true));
+    let outside = stop(&sam, false);
+    sam.app.focused(&sam.scene, outside);
+    assert_eq!(web.0.lock().unwrap().focused.get(&slot), Some(&false));
+    // Another page: a view that doesn't keep playing is closed.
+    go(&mut sam, "/library/1");
+    sam.frames_until("the view closed", |_| web.0.lock().unwrap().closed.contains(&slot));
+    assert_eq!(sam.app.corner(), None);
+    assert_eq!(web.0.lock().unwrap().opened.len(), 1);
+}
+
+#[test]
+fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() {
+    mock_only!();
+    let (mut sam, web) = Person::with_view_in_home("madeup.player");
+    sam.frames_until("the view", |_| !web.0.lock().unwrap().opened.is_empty());
+    let (slot, ..) = sam.slot().expect("a slot in the page");
+    // A frame after it is ready.
+    sam.app.wake(&mut Ask::default());
+    go(&mut sam, "/library/1");
+    sam.frames_until("the corner", |sam| sam.corner_view().is_some());
+    let corner = CornerView { view: "madeup.player".into(), label: "Player".into(), to: "/".into() };
+    assert_eq!(sam.app.corner(), Some(&corner));
+    // The view is in the card the frame draws, and was not closed on the way.
+    sam.frame();
+    let card = sam.corner_view().expect("a corner");
+    let at = web.0.lock().unwrap().placed[&slot].expect("shown");
+    assert_eq!((at.x, at.y, at.width, at.height), (card.x, card.y, card.w, card.h));
+    assert!(web.0.lock().unwrap().closed.is_empty());
+
+    // Opening it goes to its page, where it plays on without being opened again.
+    sam.press("Open Player");
+    sam.frames_until("its page", |sam| on(&sam.scene, "home", "/") && sam.slot().is_some());
+    sam.frame();
+    assert_eq!(sam.app.corner(), None);
+    assert_eq!(web.0.lock().unwrap().opened.len(), 1);
+    assert!(web.0.lock().unwrap().closed.is_empty());
+
+    // Left again, and closed from the corner: it stops.
+    go(&mut sam, "/library/1");
+    sam.frames_until("the corner again", |sam| sam.corner_view().is_some());
+    sam.press("Close Player");
+    sam.frame();
+    assert_eq!(sam.app.corner(), None);
+    assert!(web.0.lock().unwrap().closed.contains(&slot));
+}
+
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;

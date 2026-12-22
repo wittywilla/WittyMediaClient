@@ -1,0 +1,246 @@
+//! The picture a person chooses for a module's view (the bridge's `pickImage`): the system's file dialog on a
+//! computer, the photo picker on iOS, and on Android the system's chooser, in a small activity of its own.
+//!
+//! The choice may come later and on another thread: [`pick`] takes what to do with it.
+
+/// The type and bytes of what was chosen. `None` when nothing was, or what was can't be used.
+pub type Picked = Option<(&'static str, Vec<u8>)>;
+
+/// What is done with the choice, once.
+pub type Done = Box<dyn FnOnce(Picked) + Send>;
+
+/// The most a picture may be, so that a wrong pick can't fill the server.
+#[cfg(any(not(target_os = "tvos"), test))]
+pub const LARGEST: usize = 8 * 1024 * 1024;
+
+/// The types the server takes, by the name of the type.
+#[cfg(any(target_os = "android", test))]
+fn kind_of_type(mime: &str) -> Option<&'static str> {
+    ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"].into_iter().find(|kind| *kind == mime)
+}
+
+/// The picture, if it is of a type the server takes and not too big.
+#[cfg(any(not(target_os = "tvos"), test))]
+pub fn usable(kind: Option<&'static str>, data: Vec<u8>) -> Picked {
+    if data.len() > LARGEST {
+        log::warn!("A chosen picture is too big.");
+        return None;
+    }
+    Some((kind?, data)).filter(|(_, data)| !data.is_empty())
+}
+
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub fn pick(done: Done) {
+    done(dialog());
+}
+
+/// The system's file dialog. It runs on the thread that asks, which is the window's: macOS wants it there.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+fn dialog() -> Picked {
+    if cfg!(test) {
+        return None;
+    }
+    let chosen = rfd::FileDialog::new()
+        .set_title("Choose a picture")
+        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "gif", "svg"])
+        .pick_file()?;
+    let kind = kind_of_name(&chosen.to_string_lossy())?;
+    // Before reading: a wrong pick may be a huge file.
+    if std::fs::metadata(&chosen).ok()?.len() > LARGEST as u64 {
+        log::warn!("A chosen picture is too big.");
+        return None;
+    }
+    usable(Some(kind), std::fs::read(&chosen).ok()?)
+}
+
+/// The picture's type, from its file's name.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+fn kind_of_name(name: &str) -> Option<&'static str> {
+    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "svg" => Some("image/svg+xml"),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "android")]
+pub use android::{pick, picked};
+
+#[cfg(target_os = "android")]
+mod android {
+    use std::sync::Mutex;
+
+    use super::{Done, kind_of_type, usable};
+
+    /// Who is waiting for the chooser. One at a time: the chooser is in front of everything.
+    static WAITING: Mutex<Option<Done>> = Mutex::new(None);
+
+    pub fn pick(done: Done) {
+        if let Some(earlier) = WAITING.lock().ok().and_then(|mut waiting| waiting.replace(done)) {
+            earlier(None);
+        }
+        if !witty_webview::android::pick_image() {
+            picked("", Vec::new());
+        }
+    }
+
+    /// What the chooser's activity says: the picture's type and bytes, or nothing.
+    pub fn picked(mime: &str, data: Vec<u8>) {
+        if let Some(done) = WAITING.lock().ok().and_then(|mut waiting| waiting.take()) {
+            done(usable(kind_of_type(mime), data));
+        }
+    }
+}
+
+#[cfg(target_os = "ios")]
+pub use ios::pick;
+
+#[cfg(target_os = "ios")]
+mod ios {
+    use std::cell::RefCell;
+    use std::sync::Mutex;
+
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, extern_class, msg_send};
+    use objc2_foundation::{NSArray, NSData, NSError, NSItemProvider, NSObject, NSObjectProtocol, NSString};
+    use objc2_photos_ui::{
+        PHPickerConfiguration, PHPickerConfigurationAssetRepresentationMode, PHPickerFilter, PHPickerResult,
+        PHPickerViewControllerDelegate,
+    };
+    use objc2_ui_kit::{UIApplication, UIResponder, UIViewController};
+
+    use super::{Done, usable};
+
+    /// The system's names of the types the server takes. A photo kept in another is given as JPEG, which the
+    /// picker is asked for.
+    const TYPES: [(&str, &str); 4] = [
+        ("public.png", "image/png"),
+        ("public.jpeg", "image/jpeg"),
+        ("com.compuserve.gif", "image/gif"),
+        ("org.webmproject.webp", "image/webp"),
+    ];
+
+    extern_class!(
+        /// The picker's own screen, which objc2-photos-ui only has for a Mac.
+        #[unsafe(super(UIViewController, UIResponder, NSObject))]
+        #[thread_kind = MainThreadOnly]
+        struct PHPickerViewController;
+    );
+
+    impl PHPickerViewController {
+        fn new(mtm: MainThreadMarker, configuration: &PHPickerConfiguration) -> Retained<Self> {
+            // SAFETY: the class's own initialiser, which takes a configuration and never gives null.
+            unsafe { msg_send![Self::alloc(mtm), initWithConfiguration: configuration] }
+        }
+
+        fn set_delegate(&self, delegate: &ProtocolObject<dyn PHPickerViewControllerDelegate>) {
+            // SAFETY: the class's own property, kept weakly: `DELEGATE` keeps it.
+            unsafe { msg_send![self, setDelegate: delegate] }
+        }
+    }
+
+    define_class!(
+        // SAFETY: NSObject asks nothing of a subclass, and this one has no `Drop`.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "WittyPickerDelegate"]
+        #[ivars = RefCell<Option<Done>>]
+        struct Delegate;
+
+        unsafe impl NSObjectProtocol for Delegate {}
+
+        unsafe impl PHPickerViewControllerDelegate for Delegate {
+            #[unsafe(method(picker:didFinishPicking:))]
+            fn finished(&self, picker: &PHPickerViewController, results: &NSArray<PHPickerResult>) {
+                picker.dismissViewControllerAnimated_completion(true, None);
+                let Some(done) = self.ivars().borrow_mut().take() else { return };
+                match results.firstObject() {
+                    // SAFETY: a result's provider is there for as long as the result is.
+                    Some(result) => load(&*unsafe { result.itemProvider() }, done),
+                    None => done(None),
+                }
+            }
+        }
+    );
+
+    impl Delegate {
+        fn new(mtm: MainThreadMarker, done: Done) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(RefCell::new(Some(done)));
+            // SAFETY: NSObject's `init` takes nothing and gives the object back.
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    thread_local! {
+        /// The picker keeps its delegate weakly, so it is kept here until the next one.
+        static DELEGATE: RefCell<Option<Retained<Delegate>>> = const { RefCell::new(None) };
+    }
+
+    fn load(provider: &NSItemProvider, done: Done) {
+        let offered = provider.registeredTypeIdentifiers();
+        let found = (0..offered.count()).find_map(|at| {
+            let name = offered.objectAtIndex(at).to_string();
+            TYPES.iter().find(|(system, _)| *system == name)
+        });
+        // Anything else that is a picture is asked for as JPEG.
+        let (system, mime) = found.copied().unwrap_or(TYPES[1]);
+        let done = Mutex::new(Some(done));
+        let handler = RcBlock::new(move |data: *mut NSData, _: *mut NSError| {
+            let Some(done) = done.lock().ok().and_then(|mut done| done.take()) else { return };
+            // SAFETY: the system gives the data, or null, for as long as this runs.
+            let data = unsafe { data.as_ref() }.map(NSData::to_vec);
+            done(data.and_then(|data| usable(Some(mime), data)));
+        });
+        // SAFETY: the handler holds only what may go to another thread.
+        unsafe {
+            provider.loadDataRepresentationForTypeIdentifier_completionHandler(&NSString::from_str(system), &handler);
+        }
+    }
+
+    pub fn pick(done: Done) {
+        let Some(mtm) = MainThreadMarker::new() else { return done(None) };
+        // The app has one window, and the picker is presented over whatever is in front in it.
+        #[allow(deprecated)]
+        let window = UIApplication::sharedApplication(mtm).keyWindow();
+        let Some(mut front) = window.and_then(|window| window.rootViewController()) else { return done(None) };
+        while let Some(over) = front.presentedViewController() {
+            front = over;
+        }
+        let delegate = Delegate::new(mtm, done);
+        // SAFETY: a configuration of images, one at a time, on the main thread.
+        let configuration = unsafe {
+            let configuration = PHPickerConfiguration::new();
+            configuration.setFilter(Some(&PHPickerFilter::imagesFilter()));
+            configuration.setPreferredAssetRepresentationMode(PHPickerConfigurationAssetRepresentationMode::Compatible);
+            configuration
+        };
+        let picker = PHPickerViewController::new(mtm, &configuration);
+        picker.set_delegate(ProtocolObject::from_ref(&*delegate));
+        DELEGATE.with(|kept| kept.replace(Some(delegate)));
+        front.presentViewController_animated_completion(&picker, true, None);
+    }
+}
+
+/// Apple TV has no pictures to choose from.
+#[cfg(target_os = "tvos")]
+pub fn pick(done: Done) {
+    done(None);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_pictures_the_server_takes_and_not_too_big_are_used() {
+        assert_eq!(usable(kind_of_type("image/png"), vec![1]), Some(("image/png", vec![1])));
+        assert_eq!(usable(kind_of_type("image/heic"), vec![1]), None);
+        assert_eq!(usable(kind_of_type("image/png"), Vec::new()), None);
+        assert_eq!(usable(kind_of_type("image/png"), vec![0; LARGEST + 1]), None);
+    }
+}
