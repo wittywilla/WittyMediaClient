@@ -3375,15 +3375,27 @@ fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
 }
 
 #[test]
-fn a_game_is_a_code_for_another_device_on_a_television() {
+fn a_game_is_played_by_the_app_on_a_television_and_what_is_missing_is_said() {
+    mock_only!();
     let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
     tv.app.act(Action::Navigate("/game/7?resume=1".into()), &mut Ask::default());
-    tv.until("the code", |scene| drawn(scene, "Scan the code with your phone"));
-    let code = tv.scene.nodes.iter().find_map(|node| match &node.paint {
-        Paint::Code { text } => Some(text.clone()),
-        _ => None,
-    });
-    assert!(code.is_some_and(|code| code.ends_with("/game/7?resume=1")));
+    tv.until("what is missing", |scene| drawn(scene, "Made-up games need a BIOS file"));
+    assert!(tv.saw("POST /api/v2/modules/madeup/games/7/play"));
+    tv.press("Back");
+    tv.until("the page it came from", |scene| scene.id != NodeId::of("Game"));
+}
+
+#[test]
+fn a_profile_that_may_not_play_games_starts_none() {
+    mock_only!();
+    let Some(mut tv) = Person::framed_as_served(TV, "classic") else { return };
+    tv.server().games_off(true);
+    tv.app.act(Action::Navigate("/game/7".into()), &mut Ask::default());
+    tv.until("that games are off", |scene| drawn(scene, "Games are off"));
+    // Nothing was asked of the module that plays, and there is nothing to try again with.
+    assert!(!tv.saw("POST /api/v2/modules/madeup/games/7/play"));
+    assert!(!tv.saw("POST /api/v2/modules/madeup/games/7/prepare"));
+    assert!(!drawn(&tv.scene, "Try again"));
 }
 
 #[test]

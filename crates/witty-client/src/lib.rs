@@ -22,6 +22,7 @@ mod events;
 mod first;
 mod frame;
 mod gallery;
+mod games;
 mod habits;
 mod here;
 mod keep;
