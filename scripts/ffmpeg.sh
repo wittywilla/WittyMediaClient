@@ -31,7 +31,10 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
 if [ -n "${2:-}" ]; then
-  WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
+  # The system's compiler names the oldest version itself. With these set, the programs FFmpeg runs on the building
+  # machine are built for the device too, and macOS kills them.
+  WMP_TOOLCHAIN="$T/cross" exec env -u IPHONEOS_DEPLOYMENT_TARGET -u TVOS_DEPLOYMENT_TARGET \
+    bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
 # The oldest macOS the app is for (packaging/macos/Info.plist): without it FFmpeg's libraries load only on a system as
