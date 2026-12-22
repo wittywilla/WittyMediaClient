@@ -77,7 +77,7 @@ mod platform {
         *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
     }
 
-    fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
+    pub fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
         let app = APP.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or("The app has no window yet.")?;
         crate::activity::with_java(&app, work).map_err(|error| error.to_string())
     }
@@ -144,7 +144,7 @@ mod platform {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) use platform::started;
+pub(crate) use platform::{started, with_activity};
 
 #[cfg(target_os = "ios")]
 mod platform {

@@ -13,6 +13,10 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSHumanReadableCopyright</key><string>Copyright 2026 WittyWilla and contributors</string>
 	<key>NSLocalNetworkUsageDescription</key><string>To find and reach your WittyMediaServer at home.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>WittyMediaClient uses the microphone only while you search by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>What you say is turned into the words to search for.</string>
 	<key>NSCameraUsageDescription</key><string>To scan the code that signs you in.</string>
 	<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 	<key>CFBundleURLTypes</key>

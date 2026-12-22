@@ -10,6 +10,8 @@ mod activity;
 mod apple_pads;
 #[cfg(target_os = "android")]
 mod android_pads;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod capitals;
 mod clock;
 mod comfort;
 mod draw;
@@ -32,6 +34,7 @@ mod scenes;
 mod links;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod single;
+pub mod speech;
 pub mod system;
 mod window;
 
@@ -469,6 +472,11 @@ pub trait App {
     }
 
     /// Whether [`Event::Back`] would do something now. When it wouldn't, Back leaves the app, as the system wants.
+    /// Whether a field is typed in just as it is: no capitals put in by a phone's keyboard, as for a search.
+    fn plain_typing(&self, _field: NodeId) -> bool {
+        false
+    }
+
     fn goes_back(&self) -> bool;
 
     /// Another thread called [`Waker::wake`], or the time from [`App::alarm`] has come.

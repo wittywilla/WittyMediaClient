@@ -69,6 +69,7 @@ mod arranging;
 mod listening;
 mod livetv;
 mod modules;
+mod homing;
 mod gallery;
 mod party;
 mod paging;
@@ -3182,6 +3183,10 @@ impl App for Client {
 
     fn bare(&self) -> bool {
         self.only_picture()
+    }
+
+    fn plain_typing(&self, field: NodeId) -> bool {
+        field == NodeId::of(crate::screens::search::FIELD)
     }
 
     fn types_into(&self, focused: Option<NodeId>, words: &str) -> Option<NodeId> {
