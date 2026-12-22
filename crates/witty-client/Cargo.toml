@@ -33,6 +33,8 @@ log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 url = "2"
+# The languages this device is set to, to put the tracks in those first.
+sys-locale = "0.3"
 # What connecting needs: reading a QR code from the camera, proving a server's key, and keeping the sign-in's secret in
 # the system's secret store.
 rqrr = { version = "0.11", default-features = false }

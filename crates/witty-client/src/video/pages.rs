@@ -6,7 +6,8 @@ use super::info::{self, Facts};
 use super::quality::Quality;
 use super::segments::{Kind, Skip};
 use super::shortcuts;
-use super::viewing::{Change, Kept, Scope, ZOOMS};
+use super::sleep::{self, Sleep};
+use super::viewing::{Change, HIDES, Kept, MOST_DELAY, PAD_SIZES, Scope, Streaming, ZOOMS};
 use super::{Session, filters};
 use crate::engine::{Aspect, Features, Fit, Snapshot, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
 use crate::screens::clock;
@@ -26,6 +27,14 @@ pub enum Page {
     Info,
     Viewing,
     Shortcuts,
+    Sleep,
+    /// Subtitles earlier or later.
+    Timing,
+    /// Words looked for in the subtitles.
+    Find,
+    Streaming,
+    /// What the controls show, and for how long.
+    Controls,
 }
 
 impl Page {
@@ -42,6 +51,11 @@ impl Page {
             Self::Info => "How this is playing",
             Self::Viewing => "Viewing settings",
             Self::Shortcuts => "Keys",
+            Self::Sleep => "Sleep timer",
+            Self::Timing => "Subtitle timing",
+            Self::Find => "Find in the subtitles",
+            Self::Streaming => "Streaming",
+            Self::Controls => "Controls",
         }
     }
 }
@@ -57,6 +71,8 @@ pub enum Body {
     Link,
     /// Words only.
     Text,
+    /// A field to type in.
+    Field,
 }
 
 /// What pressing a line does.
@@ -76,6 +92,18 @@ pub enum Pick {
     ForgetTitle,
     /// A key of the player, done from its line in the list of keys.
     Do(shortcuts::Command),
+    Sleep(Sleep),
+    HideAfter(u16),
+    SeekBar(bool),
+    Marks(bool),
+    Streaming(Streaming),
+    Measure(bool),
+    Background(bool),
+    SmallOnLeave(bool),
+    Turn(bool),
+    PadSize(u16),
+    PadClear(u8),
+    PadHome,
     /// The other devices, to play this on one of them.
     Elsewhere,
 }
@@ -86,23 +114,30 @@ pub struct Line {
     pub detail: Option<String>,
     pub kind: Body,
     pub pick: Option<Pick>,
+    /// The number of a picture that says more than the words.
+    pub picture: Option<String>,
 }
 
 impl Line {
     fn radio(label: impl Into<String>, on: bool, pick: Pick) -> Self {
-        Self { label: label.into(), detail: None, kind: Body::Radio(on), pick: Some(pick) }
+        Self { label: label.into(), detail: None, kind: Body::Radio(on), pick: Some(pick), picture: None }
     }
 
     fn switch(label: impl Into<String>, on: bool, pick: Pick) -> Self {
-        Self { label: label.into(), detail: None, kind: Body::Switch(on), pick: Some(pick) }
+        Self { label: label.into(), detail: None, kind: Body::Switch(on), pick: Some(pick), picture: None }
     }
 
     fn text(label: impl Into<String>, detail: Option<String>) -> Self {
-        Self { label: label.into(), detail, kind: Body::Text, pick: None }
+        Self { label: label.into(), detail, kind: Body::Text, pick: None, picture: None }
     }
 
     fn link(label: impl Into<String>, detail: Option<String>, page: Page) -> Self {
-        Self { label: label.into(), detail, kind: Body::Link, pick: Some(Pick::Open(page)) }
+        Self { label: label.into(), detail, kind: Body::Link, pick: Some(Pick::Open(page)), picture: None }
+    }
+
+    /// A line that does something, and is neither on nor off.
+    fn does(label: impl Into<String>, detail: Option<String>, pick: Pick) -> Self {
+        Self { label: label.into(), detail, kind: Body::Link, pick: Some(pick), picture: None }
     }
 
     /// The way back, at the head of a page.
@@ -125,6 +160,8 @@ pub struct Ctx<'a> {
     pub features: Features,
     /// The engine's numbers, read only for "How this is playing".
     pub stats: Option<&'a Stats>,
+    pub sleep: Sleep,
+    pub now: std::time::Instant,
 }
 
 pub const fn fit_words(fit: Fit) -> &'static str {
@@ -187,12 +224,7 @@ fn scope_line(ctx: &Ctx<'_>) -> Line {
         Scope::Everything => ("All titles on this device", Scope::ThisTitle),
         Scope::ThisTitle => ("This title only", Scope::Everything),
     };
-    Line {
-        label: "Choices below are for".into(),
-        detail: Some(words.into()),
-        kind: Body::Link,
-        pick: Some(Pick::Scope(next)),
-    }
+    Line::does("Choices below are for", Some(words.into()), Pick::Scope(next))
 }
 
 /// The note under a page for what the engine can't do yet.
@@ -267,9 +299,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 out.push(Line::text("This title has no scenes marked.", None));
             }
             for (at, scene) in ctx.session.served.scenes.iter().enumerate() {
-                out.push(
-                    Line::radio(scene.words(at), here == Some(at), Pick::Seek(scene.start)).with(clock(scene.start)),
-                );
+                let line =
+                    Line::radio(scene.words(at), here == Some(at), Pick::Seek(scene.start)).with(clock(scene.start));
+                out.push(Line { picture: scene.picture.clone(), ..line });
             }
         }
         Page::Skip => {
@@ -283,12 +315,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 if marked {
                     label.push_str(" · in this title");
                 }
-                out.push(Line {
-                    label,
-                    detail: Some(choice.words().into()),
-                    kind: Body::Link,
-                    pick: Some(Pick::Skip(kind, next)),
-                });
+                out.push(Line::does(label, Some(choice.words().into()), Pick::Skip(kind, next)));
             }
         }
         Page::Filters => {
@@ -339,18 +366,14 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 snapshot: ctx.snapshot,
                 features: ctx.features,
                 stats: ctx.stats,
+                work: ctx.session.work.as_ref(),
             };
             out.extend(info::lines(&facts).into_iter().map(|(label, value)| Line::text(label, Some(value))));
         }
         Page::Viewing => {
             out.push(scope_line(ctx));
             if ctx.kept.has_own(ctx.item) {
-                out.push(Line {
-                    label: "Put this title's choices back".into(),
-                    detail: None,
-                    kind: Body::Link,
-                    pick: Some(Pick::ForgetTitle),
-                });
+                out.push(Line::does("Put this title's choices back", None, Pick::ForgetTitle));
             }
             out.push(Line::switch(
                 "Lower the quality by itself when the picture keeps stopping",
@@ -362,6 +385,110 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 ctx.kept.corner_on_back,
                 Pick::CornerOnBack(!ctx.kept.corner_on_back),
             ));
+            let kept = ctx.kept;
+            out.push(Line::switch(
+                "A film's sound goes on when the app is out of sight",
+                kept.background,
+                Pick::Background(!kept.background),
+            ));
+            out.push(Line::switch(
+                "Picture in picture when the app is left",
+                kept.small_on_leave,
+                Pick::SmallOnLeave(!kept.small_on_leave),
+            ));
+            out.push(Line::switch("Turn a phone on its side for a film", kept.turn, Pick::Turn(!kept.turn)));
+        }
+        Page::Sleep => {
+            out.push(Line::text("Playing stops by itself.", None));
+            out.push(Line::radio("Off", ctx.sleep == Sleep::Off, Pick::Sleep(Sleep::Off)));
+            if ctx.sleep.at().is_some() {
+                out.push(Line::text("Stops", Some(ctx.sleep.words(ctx.now))));
+            }
+            out.push(Line::radio("At the end of this title", ctx.sleep == Sleep::End, Pick::Sleep(Sleep::End)));
+            out.extend(sleep::MINUTES.iter().map(|minutes| {
+                Line::does(format!("In {minutes} minutes"), None, Pick::Sleep(Sleep::after(*minutes, ctx.now)))
+            }));
+        }
+        Page::Timing => {
+            out.push(scope_line(ctx));
+            out.push(Line::text("Now", Some(delay_words(mine.delay))));
+            for (words, by) in [
+                ("0.1 s later", 100),
+                ("0.1 s earlier", -100),
+                ("1 s later", 1000),
+                ("1 s earlier", -1000),
+                ("10 s later", 10_000),
+                ("10 s earlier", -10_000),
+            ] {
+                let to = (mine.delay + by).clamp(-MOST_DELAY, MOST_DELAY);
+                out.push(Line::does(words, None, Pick::Change(Change::Delay(to))));
+            }
+            out.push(Line::does("As the film has them", None, Pick::Change(Change::Delay(0))));
+            if ctx.session.beside.is_none() {
+                out.push(Line::text("Subtitles inside a film can be shown later, but not earlier.", None));
+            }
+        }
+        Page::Find => {
+            out.push(Line {
+                label: "Words to look for".into(),
+                detail: Some(ctx.session.find.clone()),
+                kind: Body::Field,
+                pick: None,
+                picture: None,
+            });
+            let delay = i64::from(mine.delay);
+            match ctx.session.beside.as_ref().and_then(|beside| beside.lines.as_ref()) {
+                None => out.push(Line::text(
+                    "Choose subtitles that come beside the film first. Those inside it can't be looked through.",
+                    None,
+                )),
+                Some(_) if ctx.session.find.trim().is_empty() => {}
+                Some(lines) => {
+                    let said = lines.find(&ctx.session.find, delay, MOST_FOUND);
+                    if said.is_empty() {
+                        out.push(Line::text("Nobody says that.", None));
+                    }
+                    out.extend(said.into_iter().map(|(at, words)| Line::does(words, Some(clock(at)), Pick::Seek(at))));
+                }
+            }
+        }
+        Page::Streaming => {
+            out.extend(
+                Streaming::ALL
+                    .iter()
+                    .map(|way| Line::radio(way.words(), ctx.kept.streaming == *way, Pick::Streaming(*way))),
+            );
+            out.push(Line::switch(
+                "Time the connection before a title starts",
+                ctx.kept.measure,
+                Pick::Measure(!ctx.kept.measure),
+            ));
+        }
+        Page::Controls => {
+            let kept = ctx.kept;
+            out.push(heading("Hide the controls after"));
+            out.extend(HIDES.iter().map(|seconds| {
+                let words = if *seconds == 0 { "Never".to_owned() } else { format!("{seconds} seconds") };
+                Line::radio(words, kept.hide_after == *seconds, Pick::HideAfter(*seconds))
+            }));
+            out.push(Line::switch("Show the seek bar", kept.seek_bar, Pick::SeekBar(!kept.seek_bar)));
+            out.push(Line::switch("Mark the scenes on it", kept.marks, Pick::Marks(!kept.marks)));
+            out.push(heading("Size of the on-screen remote"));
+            out.extend(
+                PAD_SIZES
+                    .iter()
+                    .map(|size| Line::radio(format!("{size}%"), kept.pad.size == *size, Pick::PadSize(*size))),
+            );
+            out.push(heading("The remote over the picture"));
+            out.extend(
+                ["Solid", "See-through", "Very see-through"]
+                    .iter()
+                    .zip(0_u8..)
+                    .map(|(words, clear)| Line::radio(*words, kept.pad.clear == clear, Pick::PadClear(clear))),
+            );
+            if kept.pad.at.is_some() {
+                out.push(Line::does("Put the remote back in its place", None, Pick::PadHome));
+            }
         }
         Page::Shortcuts => {
             out.extend(shortcuts::LINES.iter().map(|line| Line {
@@ -369,10 +496,23 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 detail: Some(line.keys.to_owned()),
                 kind: if line.command.is_some() { Body::Link } else { Body::Text },
                 pick: line.command.map(Pick::Do),
+                picture: None,
             }));
         }
     }
     out
+}
+
+/// How many lines of the subtitles are listed at once.
+const MOST_FOUND: usize = 50;
+
+pub fn delay_words(delay: i32) -> String {
+    let seconds = f64::from(delay.abs()) / 1000.0;
+    match delay {
+        0 => "As the film has them".to_owned(),
+        1.. => format!("{seconds:.1} s later"),
+        _ => format!("{seconds:.1} s earlier"),
+    }
 }
 
 /// What the way to other devices is called, in the film's settings and a disc's.
@@ -392,6 +532,8 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
         Some(format!("{} · {}", size_words(mine.look.size), color_words(mine.look.color))),
         Page::Look,
     ));
+    out.push(Line::link(Page::Timing.label(), Some(delay_words(mine.delay)), Page::Timing));
+    out.push(Line::link(Page::Find.label(), None, Page::Find));
     if !session.served.scenes.is_empty() {
         out.push(Line::link(
             Page::Scenes.label(),
@@ -413,7 +555,13 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     if session.served.stereo3d.is_some() {
         out.push(Line::link(Page::ThreeD.label(), Some(mine.three_d.words().to_owned()), Page::ThreeD));
     }
-    out.push(Line { label: ELSEWHERE.into(), detail: None, kind: Body::Link, pick: Some(Pick::Elsewhere) });
+    out.push(Line::link(Page::Sleep.label(), Some(ctx.sleep.words(ctx.now)), Page::Sleep));
+    out.push(Line::does("Sound off or on", None, Pick::Do(shortcuts::Command::Mute)));
+    out.push(Line::does("Full screen", None, Pick::Do(shortcuts::Command::Fullscreen)));
+    out.push(Line::does("Remote on the screen", None, Pick::Do(shortcuts::Command::Remote)));
+    out.push(Line::does(ELSEWHERE, None, Pick::Elsewhere));
+    out.push(Line::link(Page::Streaming.label(), Some(ctx.kept.streaming.words().to_owned()), Page::Streaming));
+    out.push(Line::link(Page::Controls.label(), None, Page::Controls));
     out.push(Line::link(Page::Info.label(), None, Page::Info));
     out.push(Line::link(Page::Viewing.label(), None, Page::Viewing));
     out.push(Line::link(Page::Shortcuts.label(), None, Page::Shortcuts));

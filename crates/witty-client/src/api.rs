@@ -32,6 +32,7 @@ use crate::router::Target;
 mod connect;
 mod ops;
 mod photos;
+mod playing;
 mod queue;
 mod search;
 mod remote;
@@ -606,8 +607,7 @@ impl Api {
         if let Some(at) = at_ms {
             body.position_ms = Some(at.max(0));
         }
-        body.quality = want.quality.code().map(str::to_owned);
-        body.flatten3d = want.flatten.then_some(true);
+        self.wanting(&mut body, want);
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }

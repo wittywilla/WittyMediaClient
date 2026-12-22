@@ -1,0 +1,243 @@
+//! What stands over the picture when it isn't simply going: the note that it waits for data, why it stopped with a way
+//! to try again, what to watch next once it is over, and the on-screen remote for a film. The same everywhere, and
+//! every button can be reached by key, remote and screen reader.
+
+use super::*;
+use crate::video::shortcuts::Command;
+use crate::video::viewing::Pad;
+use crate::video::{Offered, Over};
+
+/// Starts what stopped again.
+pub const TRY_AGAIN: &str = "video/again";
+/// The title from its start, once it is over.
+pub const WATCH_AGAIN: &str = "video/over/again";
+/// The titles offered once it is over, by their place.
+pub const OFFERED: &str = "video/over/title/";
+/// The keys of the on-screen remote, by their place in [`PAD`]. Its card can be held and moved.
+pub const PAD_KEYS: &str = "video/pad/";
+pub const PAD_CARD: &str = "video/pad";
+/// Sound off and on, and the whole screen, along the foot where there is room.
+pub const HUSH: &str = "video/hush";
+pub const FULL: &str = "video/full";
+/// The field for words to look for, in the tracks and in the subtitles.
+pub const FIND: &str = "video/find";
+
+/// What the remote has, in the order it is reached.
+pub const PAD: [(Command, &str, &str); 14] = [
+    (Command::MinuteBack, "−1 min", "Back a minute"),
+    (Command::PlayPause, "Play", "Play or pause"),
+    (Command::MinuteOn, "+1 min", "On a minute"),
+    (Command::Back, "−", "Back a step"),
+    (Command::Stop, "Stop", "Stop"),
+    (Command::Forward, "+", "On a step"),
+    (Command::Audio, "Audio", "The next sound track"),
+    (Command::Subtitles, "Subs", "The next subtitles, then off"),
+    (Command::Scenes, "Scenes", "The scenes"),
+    (Command::VolumeDown, "Vol −", "Quieter"),
+    (Command::Mute, "Mute", "Sound off or on"),
+    (Command::VolumeUp, "Vol +", "Louder"),
+    (Command::Info, "Info", "How this is playing"),
+    (Command::Remote, "Close", "Put the remote away"),
+];
+
+fn pad_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, PAD_KEYS, PAD.len())
+}
+
+fn offered_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, OFFERED, 8)
+}
+
+pub fn pad_command(name: &str) -> Option<Command> {
+    PAD.get(numbered_by(name, PAD_KEYS)?).map(|(command, ..)| *command)
+}
+
+/// Whether a press on this holds the knob of the seek bar.
+pub fn is_seek(id: NodeId) -> bool {
+    id == NodeId::of("seek") || seek_names().iter().any(|name| NodeId::of(name) == id)
+}
+
+/// A title that stopped by itself.
+pub struct Stopped<'a> {
+    pub why: &'a str,
+    pub detail: Option<&'a str>,
+    /// It is being started again without anyone asking.
+    pub trying: bool,
+}
+
+/// The words in the middle while the picture waits for data.
+pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32) {
+    let (width, height) = viewport.size;
+    let rect = Rect::new((width - size * 14.0) / 2.0, height * 0.42, size * 14.0, size * 2.8);
+    let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: rect.h / 2.0, border: None };
+    scene.push("video/waiting", rect, None, paint).access = Some(Access::new(Role::Status, "Waiting for data"));
+    let style = TextStyle::new(size, WHITE).centered();
+    let inside = Rect::new(rect.x, rect.y + size * 0.75, rect.w, size * 1.3);
+    scene.push("video/waiting/words", inside, None, Paint::Text { text: "Waiting for data…".into(), style });
+}
+
+/// Why it stopped, in the middle.
+pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, stopped: &Stopped<'_>) {
+    let (width, height) = viewport.size;
+    let wide = (size * 30.0).min(width - size * 2.0);
+    let high = size * if stopped.trying { 7.6 } else { 12.4 };
+    let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let head = if stopped.trying { "Starting it again…" } else { "This title stopped" };
+    scene.push("video/stopped", card, None, paint).access =
+        Some(Access::new(if stopped.trying { Role::Status } else { Role::Alert }, format!("{head} {}", stopped.why)));
+    let (x, w) = (card.x + size, card.w - size * 2.0);
+    let mut line = |key: &str, y: f32, h: f32, text: &str, style: TextStyle| {
+        scene.push(key, Rect::new(x, card.y + y, w, h), None, Paint::Text { text: text.to_owned(), style });
+    };
+    line("video/stopped/head", size, size * 1.6, head, TextStyle::new(size * 1.2, theme.text).bold());
+    line("video/stopped/why", size * 3.0, size * 2.8, stopped.why, TextStyle::new(size, theme.text).lines(2));
+    if stopped.trying {
+        return;
+    }
+    if let Some(detail) = stopped.detail {
+        let style = TextStyle::new(size * 0.8, theme.text_secondary).lines(2);
+        line("video/stopped/detail", size * 5.9, size * 2.2, detail, style);
+    }
+    let each = (w - size) / 2.0;
+    let y = card.bottom() - size * 3.8;
+    let buttons = [
+        (TRY_AGAIN, "Try again", Action::App(TRY_AGAIN), theme.accent, theme.on_accent),
+        ("video/stopped/back", "Back", Action::Back, theme.background, theme.text),
+    ];
+    for (at, (key, words, action, fill, color)) in buttons.into_iter().enumerate() {
+        let rect = Rect::new(x + at as f32 * (each + size), y, each, size * 2.8);
+        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/stopped".into()) });
+        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+    }
+    scene.default_focus = Some(NodeId::of(TRY_AGAIN));
+}
+
+/// What to watch next, over the picture the title ended with.
+pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, title: &str, over: &Over) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let dim = Paint::Box { fill: Fill::Solid(black(190)), radius: 0.0, border: None };
+    scene.push("video/over", Rect::new(0.0, 0.0, width, height), None, dim);
+    let (left, right) = (inset.left + size * 2.0, width - inset.right - size * 2.0);
+    let top = inset.top + size * 2.0;
+    let head = format!("{title} is over");
+    let style = TextStyle::new(size * 1.6, WHITE).bold();
+    scene
+        .push("video/over/head", Rect::new(left, top, right - left, size * 2.2), None, Paint::Text { text: head.clone(), style })
+        .access = Some(Access::new(Role::Heading, &head));
+    let each = ((right - left - size) / 2.0).min(size * 12.0);
+    let row = top + size * 3.2;
+    let buttons = [
+        (WATCH_AGAIN, "Watch again", Action::App(WATCH_AGAIN), black(150), WHITE),
+        ("video/over/back", "Back", Action::Back, theme.accent, theme.on_accent),
+    ];
+    for (at, (key, words, action, fill, color)) in buttons.into_iter().enumerate() {
+        let rect = Rect::new(left + at as f32 * (each + size), row, each, size * 2.8);
+        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/over/row".into()) });
+        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+    }
+    scene.default_focus = Some(NodeId::of("video/over/back"));
+    if over.next.is_empty() {
+        return;
+    }
+    let y = row + size * 4.6;
+    let because = if over.because.is_empty() { "Watch next" } else { over.because.as_str() };
+    let style = TextStyle::new(size * 1.1, WHITE).bold();
+    scene
+        .push("video/over/because", Rect::new(left, y, right - left, size * 1.5), None, Paint::Text { text: because.into(), style })
+        .access = Some(Access::new(Role::Heading, because));
+    offered(scene, size, Rect::new(left, y + size * 2.2, right - left, height - inset.bottom - size - y - size * 2.2), theme, &over.next);
+}
+
+/// As many of the titles as fit beside each other, with a picture, a name and a year each.
+fn offered(scene: &mut Scene, size: f32, area: Rect, theme: &Theme, next: &[Offered]) {
+    let gap = size;
+    let fit = ((area.w + gap) / (size * 13.0 + gap)).floor().max(2.0) as usize;
+    let count = fit.min(next.len());
+    let wide = ((area.w - gap * (count.max(2) - 1) as f32) / count.max(2) as f32).min(size * 20.0);
+    let picture_h = (wide * 9.0 / 16.0).min((area.h - size * 3.4).max(size * 2.0));
+    for (at, one) in next.iter().take(count).enumerate() {
+        let Some(name) = offered_names().get(at).copied() else { break };
+        let rect = Rect::new(area.x + at as f32 * (wide + gap), area.y, wide, picture_h + size * 3.2);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
+        let node = scene.push(name, rect, None, paint);
+        node.focus = Some(Focus { order: 10 + at as u32, group: Some("video/over/titles".into()) });
+        node.action = Some(Action::App(name));
+        let spoken = one.line.as_ref().map_or_else(|| one.title.clone(), |line| format!("{}, {line}", one.title));
+        node.access = Some(Access::new(Role::Button, format!("Play {spoken}")));
+        if let Some(url) = &one.picture {
+            let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.6, placeholder: theme.border };
+            scene.push(&format!("{name}/picture"), Rect::new(rect.x, rect.y, wide, picture_h), None, paint);
+        }
+        let style = TextStyle::new(size * 0.95, theme.text).bold();
+        let inside = Rect::new(rect.x + size * 0.5, rect.y + picture_h + size * 0.4, wide - size, size * 1.3);
+        scene.push(&format!("{name}/title"), inside, None, Paint::Text { text: one.title.clone(), style });
+        if let Some(line) = &one.line {
+            let style = TextStyle::new(size * 0.8, theme.text_secondary);
+            let inside = Rect::new(inside.x, inside.y + size * 1.4, inside.w, size * 1.1);
+            scene.push(&format!("{name}/line"), inside, None, Paint::Text { text: line.clone(), style });
+        }
+    }
+}
+
+/// The on-screen remote for a film. It stays while the controls go, and can be held by its edge and put elsewhere.
+pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, pad: &Pad, paused: bool) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    let rows = PAD.len().div_ceil(3) as f32;
+    // As big as was chosen, and no bigger than the window has room for.
+    let room = (width - inset.left - inset.right - size).min((height - inset.top - inset.bottom - size) * 0.95);
+    let unit = (size * f32::from(pad.size) / 100.0).min((height - size) / (rows * 3.2 + 2.8)).min(room / 16.4);
+    let (key_w, key_h, gap) = (unit * 4.6, unit * 2.6, unit * 0.6);
+    let edge = unit * 1.1;
+    let (wide, high) = (key_w * 3.0 + gap * 2.0 + edge * 2.0, key_h * rows + gap * (rows - 1.0) + edge * 2.0);
+    let (x, y) = match pad.at {
+        Some((x, y)) => (width * x - wide / 2.0, height * y - high / 2.0),
+        None => (width - inset.right - size * 2.0 - wide, (height - high) / 2.0),
+    };
+    let x = x.clamp(inset.left, (width - inset.right - wide).max(inset.left));
+    let y = y.clamp(inset.top, (height - inset.bottom - high).max(inset.top));
+    let (card_ink, key_ink) = match pad.clear {
+        0 => (225, 255),
+        1 => (120, 170),
+        _ => (40, 90),
+    };
+    let paint = Paint::Box { fill: Fill::Solid(black(card_ink)), radius: unit * 1.4, border: Some((1.0, theme.border)) };
+    let node = scene.push(PAD_CARD, Rect::new(x, y, wide, high), None, paint);
+    node.action = Some(Action::App(PAD_CARD));
+    node.access = Some(Access::new(Role::Group, "Remote"));
+    for (at, (command, words, spoken)) in PAD.iter().enumerate() {
+        let (column, row) = ((at % 3) as f32, (at / 3) as f32);
+        // The last row has two, the second as wide as what is left.
+        let key = pad_names()[at];
+        let last = at + 1 == PAD.len();
+        let rect = Rect::new(
+            x + edge + column * (key_w + gap),
+            y + edge + row * (key_h + gap),
+            if last { key_w * 2.0 + gap } else { key_w },
+            key_h,
+        );
+        let main = *command == Command::PlayPause;
+        let words = if main && !paused { "Pause" } else { words };
+        let (fill, color) = if main {
+            (theme.accent.with_opacity(f32::from(key_ink as u8) / 255.0), theme.on_accent)
+        } else {
+            (Rgba([60, 60, 60, key_ink as u8]), WHITE)
+        };
+        let button = Pill {
+            off: false,
+            key,
+            words,
+            spoken,
+            rect,
+            action: Action::App(key),
+            fill,
+            color,
+            focus: Some(Focus { order: 40 + at as u32, group: Some("player/pad".into()) }),
+        };
+        pill(scene, unit * 0.9, button);
+    }
+}
