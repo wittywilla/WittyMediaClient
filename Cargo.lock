@@ -6150,6 +6150,7 @@ name = "witty-client"
 version = "0.10.0-alpha"
 dependencies = [
  "accesskit",
+ "apple-native-keyring-store",
  "base64",
  "bytes",
  "crash-handler",
@@ -6157,6 +6158,7 @@ dependencies = [
  "getrandom 0.4.4",
  "image",
  "keyring",
+ "keyring-core",
  "libc",
  "log",
  "minidumper",
