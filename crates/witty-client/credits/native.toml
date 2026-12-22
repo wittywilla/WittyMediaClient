@@ -10,7 +10,7 @@
 #   source             where its source is: an https address
 #   kind               "library" (the default) or "asset" (a font, artwork)
 #   note               a line about how the app uses it
-#   targets            the targets it is in, from witty_credits::app::TARGETS; none means all of them
+#   targets            the targets it is in, from witty_app_credits::TARGETS; none means all of them
 #
 # [[linked]]
 #   crate              a crate of the build whose manifest has `links`
