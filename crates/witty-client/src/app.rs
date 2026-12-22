@@ -3973,6 +3973,12 @@ impl App for Client {
             Event::Right if playing && !sheet => self.step(self.habits.forward),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
+            // A television's remote has its own volume keys: these bring the controls, to go along them.
+            Event::Up | Event::Down if playing && !sheet && self.tv => {
+                if let Some(film) = &mut self.film {
+                    film.show_controls();
+                }
+            }
             Event::Up | Event::Down if playing && !sheet => {
                 let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
                 self.player_command(command, ask);
