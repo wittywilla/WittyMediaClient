@@ -166,6 +166,8 @@ pub struct Deck {
     say: Option<String>,
     focus: Option<NodeId>,
     focused: Option<NodeId>,
+    /// The serial of the menu whose buttons are up.
+    menu_up: Option<i64>,
     due: Option<Instant>,
     seen: Seen,
     viewport: Option<Viewport>,
@@ -245,6 +247,7 @@ impl Deck {
             say: None,
             focus: None,
             focused: None,
+            menu_up: None,
             due: Some(now),
             seen: Seen::default(),
             viewport: None,
@@ -579,6 +582,14 @@ impl Deck {
         }
         if self.note.as_ref().is_some_and(|(_, until)| *until <= now) {
             self.note = None;
+        }
+        let up = self.show.in_menu(&self.status, now).then_some(self.show.on.serial);
+        if up != self.menu_up {
+            self.menu_up = up;
+            // Focus goes to a menu that comes up, unless the viewer works it with the remote.
+            if up.is_some() && self.panel.is_none() && !self.remote_has_focus() {
+                self.focus = self.selected_node();
+            }
         }
         let choices = self.choices(hands);
         self.ask_for_subtitles(choices.forced);

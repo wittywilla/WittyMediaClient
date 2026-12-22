@@ -605,6 +605,7 @@ fn what_the_disc_forbids_is_refused_until_its_restrictions_are_switched_off() {
     sam.press("Viewing settings");
     sam.press("Obey the disc's restrictions");
     sam.press("Close");
+    sam.focuses(NodeId::of("disc/picture"));
     sam.arrow(Direction::Right);
     assert!((sam.player.position() - 710.0).abs() < 0.01);
 }
