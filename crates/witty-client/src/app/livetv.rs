@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use witty_page::timegrid::{self, DAY, STEP};
 use witty_scene::{Direction, NodeId, Rect, Scene, TextMeasure};
+use witty_screens::PropsExt as _;
 use witty_shell::{App as _, Ask, Button, Event, Key, NamedKey, Viewport};
 
 use super::{Client, Done, HERE, Screen, TOAST};
@@ -1701,8 +1702,13 @@ impl Client {
                 NamedKey::Red => self.live_shift(Shift::By(-DAY)),
                 NamedKey::Green => self.live_shift(Shift::By(DAY)),
                 NamedKey::Yellow => self.live_next_set(1),
-                NamedKey::Blue => match self.routes.address(MODULE, Role::Search) {
-                    Some(search) => self.go(&search),
+                // Finds a channel, where the guide's page says which page does; else the programmes to come.
+                NamedKey::Blue => match self
+                    .page()
+                    .and_then(|page| finding(&page.document().root))
+                    .or_else(|| self.routes.address(MODULE, Role::Search))
+                {
+                    Some(find) => self.go(&find),
                     None => return false,
                 },
                 NamedKey::MediaRewind => self.live_shift(Shift::By(-STEP * 4)),
@@ -2116,6 +2122,16 @@ impl Client {
             self.waker.wake();
         }
     }
+}
+
+/// Where the guide on a page says its blue key goes, which is where channels are found.
+fn finding(node: &witty_screens::Node) -> Option<String> {
+    if node.component != "TimeGrid" {
+        return node.children.iter().find_map(finding);
+    }
+    let keys = node.props.array("keys").iter().filter_map(serde_json::Value::as_object);
+    let to = keys.filter(|key| key.text("key") == "blue").map(|key| key.text("to")).find(|to| !to.is_empty());
+    to.map(str::to_owned)
 }
 
 /// A settings page of the TV module's, which the app shows itself.
