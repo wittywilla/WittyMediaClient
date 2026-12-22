@@ -203,6 +203,10 @@ on it, set by the coordinator:
 | FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |
 | Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
+*State on 2026-12-22:* every row's job has passed but the Apple ones. The `apple` jobs (iPhone, iPad, Apple TV and their
+simulators, with the relink kit) and macOS' `test` and `clean` haven't run with this engine yet, as no macOS machine was
+free: until they pass, nothing is known to play there.
+
 **How it is split.**
 
 - `witty-player` is the client's side of the engine, and small: `remote` reads what the server sends (a file by HTTP
