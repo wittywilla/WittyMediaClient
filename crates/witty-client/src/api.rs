@@ -36,6 +36,8 @@ const LARGEST: u64 = 24 * 1024 * 1024;
 pub(crate) struct Http {
     agent: Agent,
     server: Arc<str>,
+    /// How long a call may take, when it isn't as long as any other.
+    limit: Option<Duration>,
 }
 
 impl Transport for Http {
@@ -44,7 +46,11 @@ impl Transport for Http {
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
-        let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
+        let mut request = Request::from_parts(parts, &body[..]);
+        if let Some(limit) = self.limit {
+            request = self.agent.configure_request(request).timeout_global(Some(limit)).build();
+        }
+        let answer = self.agent.run(request)?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
         body.into_reader().take(LARGEST).read_to_end(&mut bytes)?;
@@ -74,16 +80,6 @@ pub struct Api {
 /// The code of a call that ran out of its time.
 pub(crate) const OUT_OF_TIME: &str = "timeout";
 
-/// What every connection to the server has in common.
-fn config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
-    Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(8)))
-        // A redirect could take the sign-in somewhere else.
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
-}
-
 /// How long the live stream may be silent. The server sends a line every 30 seconds.
 const SILENCE: Duration = Duration::from_secs(46);
 
@@ -109,6 +105,14 @@ impl Api {
         let tls = rustls::crypto::ring::default_provider();
         // Only the first call can set it, and they'd all set the same one.
         let _ = tls.install_default();
+        let config = || {
+            Agent::config_builder()
+                .timeout_connect(Some(Duration::from_secs(8)))
+                // A redirect could take the sign-in somewhere else.
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
+        };
         let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
         let stream = config().timeout_per_read(Some(SILENCE)).build().into();
         Self {
@@ -166,7 +170,7 @@ impl Api {
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
     pub(crate) fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), limit: None });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -424,17 +428,17 @@ impl Api {
             request = request.header("Content-Type", "application/json");
         }
         let body = body.map(|body| Bytes::from(body.to_string())).unwrap_or_default();
-        self.exchange_by(config().timeout_global(Some(limit)).build().into(), request, body)
+        self.exchange_by(Some(limit), request, body)
     }
 
     /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
     pub(crate) fn exchange_raw(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
-        self.exchange_by(self.agent.clone(), request, body)
+        self.exchange_by(None, request, body)
     }
 
     fn exchange_by(
         &self,
-        agent: Agent,
+        limit: Option<Duration>,
         mut request: ureq::http::request::Builder,
         body: Bytes,
     ) -> Result<Bytes, Failed> {
@@ -449,7 +453,7 @@ impl Api {
             field: None,
             current: None,
         })?;
-        let http = Http { agent, server: self.server.clone() };
+        let http = Http { agent: self.agent.clone(), server: self.server.clone(), limit };
         let answer = pollster::block_on(http.send(request)).map_err(|error| {
             let late = matches!(error, ureq::Error::Timeout(_));
             let mut failed = self.failed(Error::Transport(error.into()));

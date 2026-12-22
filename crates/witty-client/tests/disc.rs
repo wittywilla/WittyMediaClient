@@ -170,7 +170,7 @@ impl Person {
 
     fn look(&mut self) {
         self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
-        if self.focus.is_none_or(|id| self.scene.node(id).is_none()) {
+        if self.focus.is_none_or(|id| self.scene.node(id).is_none_or(|node| node.focus.is_none())) {
             self.focus = self.scene.default_focus;
         }
     }
@@ -743,6 +743,11 @@ fn on_a_small_window_the_remote_is_always_the_card_and_has_every_key() {
     assert!(sam.shows("Disc remote"));
     for key in ["Top menu", "Return", "Camera angle", "Forward 30 seconds", "Stop"] {
         assert!(sam.shows(key), "{key}");
+    }
+    assert!(!sam.shows("Play movie"), "it has the foot of the window to itself");
+    let window = Rect::new(0.0, 0.0, 393.0, 852.0);
+    for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
+        assert!(node.rect.x >= 0.0 && node.rect.right() <= window.w, "{:?} is off the window", node.access);
     }
     sam.press("Down");
     assert_eq!(sam.heard("select", 1)["button"], 2);

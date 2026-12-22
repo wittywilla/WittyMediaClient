@@ -1501,14 +1501,22 @@ impl Deck {
         let as_card = self.only_card() || choices.remote_style == RemoteStyle::Sheet;
         // The subtitles go under the controls, which are only known to cover them once they're drawn.
         let under = scene.nodes.len();
+        let card = remote && as_card;
+        let mut foot = 0.0;
         if shown {
-            floor = self.draw_controls(&mut scene, viewport, theme, &choices, remote && !as_card, now);
+            floor = self.draw_controls(&mut scene, viewport, theme, &choices, remote && !as_card, true, now);
+            foot = everything.h - viewport.insets.bottom - floor;
+            if card && !draw::card_fits(viewport, foot) {
+                // The remote has the foot of a small window to itself: it has all the keys that would stand there.
+                scene.nodes.truncate(under);
+                (floor, foot) = (self.draw_controls(&mut scene, viewport, theme, &choices, false, false, now), 0.0);
+            }
         }
         let over = scene.nodes.split_off(under);
         self.draw_subtitles(&mut scene, picture, floor, &choices);
         scene.nodes.extend(over);
-        if remote && as_card {
-            self.draw_card(&mut scene, viewport, theme, 0.0, now);
+        if card {
+            self.draw_card(&mut scene, viewport, theme, foot, now);
         }
         if let Some((words, _)) = &self.note {
             draw::passing(&mut scene, viewport, theme, words);
@@ -1534,6 +1542,8 @@ impl Deck {
         }
     }
 
+    /// `foot`: whether the timeline and the buttons under the picture are among them.
+    #[expect(clippy::too_many_arguments, reason = "a place, a look and what is wanted of it, used twice")]
     fn draw_controls(
         &self,
         scene: &mut Scene,
@@ -1541,12 +1551,14 @@ impl Deck {
         theme: &Theme,
         choices: &Choices,
         bar: bool,
+        foot: bool,
         now: Instant,
     ) -> f32 {
         let opening = matches!(self.stage, Stage::Opening);
         let menu = self.show.in_menu(&self.status, now);
         let title = self.show.title();
-        let timeline = title.filter(|title| choices.seek_bar && title.duration_sec > 0.0 && !self.show.locked("seek"));
+        let timeline =
+            title.filter(|title| foot && choices.seek_bar && title.duration_sec > 0.0 && !self.show.locked("seek"));
         let chapter = title.and_then(|title| plan::chapter_at(&title.chapters, self.status.position));
         let name = chapter.map(|at| match self.show.chapter_name(at) {
             Some(name) => name.to_owned(),
@@ -1575,8 +1587,9 @@ impl Deck {
                 },
                 scene: name.as_deref(),
             }),
-            foot: if opening { Vec::new() } else { self.foot(now) },
+            foot: if opening || !foot { Vec::new() } else { self.foot(now) },
             hint: match () {
+                () if !foot => "",
                 () if menu => "Arrows / mouse to choose · Enter to select",
                 () if title.is_none() && self.show.menu().is_some_and(|menu| menu.buttons_from_sec > 0.0) => {
                     "Waiting for the menu…"

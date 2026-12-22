@@ -270,12 +270,19 @@ pub fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &C
     let rect = Rect::new(title.x, title.y + size * 1.5, title.w, size * 1.1);
     scene.push("disc/line", rect, None, Paint::Text { text: shown.line.to_owned(), style }).access =
         Some(Access::new(Role::Text, shown.line));
-    let mut x = if beside { edge + gap } else { left };
-    let y = if beside { top } else { top + tall + size * 0.5 };
-    for (at, press) in shown.top.iter().enumerate() {
-        let wide = press.wide(size);
-        draw(scene, theme, size, press, Rect::new(x, y, wide, tall), TOP + 1 + at as u32, "disc/top", false);
-        x += wide + gap;
+    let mut y = top;
+    if beside {
+        let mut x = edge + gap;
+        for (at, press) in shown.top.iter().enumerate() {
+            let wide = press.wide(size);
+            draw(scene, theme, size, press, Rect::new(x, y, wide, tall), TOP + 1 + at as u32, "disc/top", false);
+            x += wide + gap;
+        }
+    } else if !shown.top.is_empty() {
+        let lines = rows(&shown.top, size, right - left).len() as f32;
+        let foot = top + tall + lines * (tall + size * 0.6);
+        flow(scene, theme, size, (left, right), foot, &shown.top, TOP + 1, false);
+        y = foot - tall;
     }
     if let Some(mode) = shown.three_d {
         let y = y + tall + size * 0.5;
@@ -417,6 +424,12 @@ fn stands(second: bool, at: usize) -> (usize, usize) {
         (true, 12) => (0, 5),
         (true, _) => (2, 5),
     }
+}
+
+/// Whether the remote's card stands over this much of the window's foot at its full size.
+pub fn card_fits(viewport: &Viewport, foot: f32) -> bool {
+    let inset = viewport.insets;
+    viewport.size.1 - inset.top - inset.bottom - foot >= base(viewport) * (DOWN as f32 * 3.0 + 1.2 + 1.6 + 2.0)
 }
 
 /// The remote as a card at the side of the window. `keys` are those of the page that is up, and says what they were made
