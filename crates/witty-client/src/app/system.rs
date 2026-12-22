@@ -458,8 +458,7 @@ impl Client {
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
         // The screen mustn't go dark under a game or live TV, nor on a phone or a tablet under a page a module draws.
         let game = matches!(self.screen, Screen::Game) || self.own.system.has().hides && self.modules.any();
-        let live = matches!(self.screen, Screen::Live)
-            && self.live.watch.as_ref().is_some_and(|watch| watch.status.state == State::Playing);
+        let live = self.live_awake();
         let other = disc || game || live;
         // A computer isn't put to sleep for half a minute after what played stopped: the next may be a moment away.
         let linger = !self.own.system.has().hides;

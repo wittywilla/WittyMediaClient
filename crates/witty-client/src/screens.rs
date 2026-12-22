@@ -1042,7 +1042,7 @@ pub(crate) struct Pill<'a> {
 
 pub(crate) fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
     let Pill { off, key, words, spoken, rect, action, fill, color, focus } = pill;
-    let (fill, color) = if off { (fill.with_opacity(0.5), color.with_opacity(0.5)) } else { (fill, color) };
+    let (fill, color) = if off { (fill.with_opacity(0.45), color.with_opacity(0.45)) } else { (fill, color) };
     let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
     let node = scene.push(key, rect, None, paint);
     node.focus = focus;
@@ -2028,7 +2028,7 @@ fn coming_list(scene: &mut Scene, theme: &Theme, size: f32, list: Rect, coming: 
                                 n: u32| {
                 let rect = Rect::new(x, y + (row_h - small) / 2.0, small, small);
                 let (fill, ink) = if off {
-                    (theme.background.with_opacity(0.5), theme.text_secondary.with_opacity(0.5))
+                    (theme.background.with_opacity(0.45), theme.text_secondary.with_opacity(0.45))
                 } else {
                     (theme.background, theme.text)
                 };

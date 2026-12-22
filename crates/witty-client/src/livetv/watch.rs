@@ -255,6 +255,20 @@ impl Watch {
         self.tuned.as_ref().is_some_and(|tuned| tuned.start_over)
     }
 
+    /// What is said between programmes: that the channel is back soon, and what with. `None` while something is on.
+    pub fn between(&self) -> Option<String> {
+        let tuned = self.tuned.as_ref().filter(|_| !self.when.past())?;
+        let at = self.at();
+        let next = tuned.next.as_ref().filter(|next| next.start as f64 > at)?;
+        let slate = tuned
+            .screens
+            .iter()
+            .any(|part| part.screen == "slate" && part.start as f64 <= at && at < part.end as f64);
+        let nothing = tuned.kind == "library" && tuned.now.as_ref().is_none_or(|now| !now.on_at(at));
+        let when = super::wall(next.start).map(|when| format!(" at {when}")).unwrap_or_default();
+        (slate || nothing).then(|| format!("We'll be right back. Next: {}{when}", next.title))
+    }
+
     /// The words about what is next, while they are up.
     pub fn up_next(&self) -> bool {
         let Some(up) = self.tuned.as_ref().and_then(|tuned| tuned.up_next.as_ref()) else { return false };
@@ -348,6 +362,14 @@ pub struct Tv {
     pub recordings: Vec<Recording>,
     pub options: Options,
     pub reminders: Vec<Reminder>,
+    /// The person's settings of the TV module, for the look of what the app draws.
+    pub own: serde_json::Map<String, serde_json::Value>,
+    /// What was typed to find a channel in the list over the picture.
+    pub find: String,
+    /// The TV module's settings are open: what they change is read again when they close.
+    pub settings_open: bool,
+    /// Nothing of the app is seen.
+    pub hidden: bool,
     pub reminded: Option<Instant>,
     pub dismissed: std::collections::HashSet<i64>,
     /// The reminder on the screen.
@@ -422,6 +444,10 @@ impl Tv {
             recordings: Vec::new(),
             options: Options::default(),
             reminders: Vec::new(),
+            own: serde_json::Map::new(),
+            find: String::new(),
+            settings_open: false,
+            hidden: false,
             reminded: None,
             dismissed: std::collections::HashSet::new(),
             card: None,
