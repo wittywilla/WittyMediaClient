@@ -653,6 +653,26 @@ impl Mock {
         self.state.link.set_waits(waits);
     }
 
+    /// Makes the server say it made every code, with a proof that is wrong.
+    pub fn lies_of_codes(&self, lies: bool) {
+        self.state.link.change(|link| link.set_lies_of_code(lies));
+    }
+
+    /// How often it was asked whether a code is its own.
+    pub fn asked_of_codes(&self) -> usize {
+        self.state.link.asked()
+    }
+
+    /// The code made to type on another device was used by this one.
+    pub fn made_code_used_by(&self, device: Option<&str>) {
+        self.state.link.change(|link| link.set_made_used(device));
+    }
+
+    /// Whether the code made to type on another device was taken back.
+    pub fn made_code_taken_back(&self) -> bool {
+        self.state.link.taken_back()
+    }
+
     /// The codes that were redeemed, in order.
     pub fn redeemed(&self) -> Vec<String> {
         self.state.link.redeemed()

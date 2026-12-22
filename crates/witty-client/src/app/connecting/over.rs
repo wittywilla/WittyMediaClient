@@ -34,6 +34,7 @@ impl State {
 
     pub(in crate::app) fn search(&self) -> Search {
         match self.looking {
+            _ if self.denied => Search::Denied,
             Some(since) if since.elapsed() >= LOOK_FOR => Search::Looked,
             _ => Search::Looking,
         }
@@ -60,7 +61,7 @@ impl Client {
     ) -> Option<Scene> {
         let signing_in = matches!(self.screen, Screen::Connect { .. } | Screen::Secret(_));
         let list = matches!(self.screen, Screen::Servers(_));
-        self.connect.shows_secret &= signing_in;
+        self.connect.shows_secret &= signing_in || matches!(self.screen, Screen::Approve(_));
         self.connect.over.take_if(|over| if matches!(over, Over::Forgotten) { !signing_in } else { !list });
         let over = self.connect.over.as_ref()?;
         if let Screen::Servers(choosing) = &mut self.screen {
@@ -163,6 +164,10 @@ impl Client {
     pub(super) fn say_found(&mut self, ask: &mut Ask) {
         if !matches!(self.screen, Screen::Servers(_)) {
             return;
+        }
+        let denied = self.browser.as_ref().is_some_and(Browser::is_denied);
+        if std::mem::replace(&mut self.connect.denied, denied) != denied {
+            ask.refresh();
         }
         let found = self.found_servers();
         let new: Vec<&str> = found

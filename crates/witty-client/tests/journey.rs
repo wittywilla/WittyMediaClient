@@ -2316,6 +2316,18 @@ fn a_wrong_password_says_so_and_keeps_nothing() {
 }
 
 #[test]
+fn a_password_without_a_name_is_not_sent() {
+    mock_only!();
+    let mut sam = Person::new();
+    let address = sam.address();
+    sam.type_in("Server address", &address);
+    sam.type_in("Password", "made-up");
+    sam.press("Sign in");
+    assert!(words(&sam.scene).iter().any(|words| words.starts_with("Type the name")), "{:?}", words(&sam.scene));
+    assert!(!sam.saw("POST /api/v2/sessions"));
+}
+
+#[test]
 fn a_menu_entry_opens_its_page_and_back_comes_to_home_as_it_was_left() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
     let (home_id, offset) = (sam.scene.id, scrolled(&sam.scene));
@@ -2928,6 +2940,9 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
     use_key(&mut sam, "found/0");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    // Which server it is stands over them, in its own colours and with the fingerprint to compare.
+    assert!(sam.scene.node(NodeId::of("server/name/run/0")).is_some());
+    assert!(sam.scene.node(NodeId::of("server/print")).is_some());
     sam.picks(KIDS);
     sam.until("Home", home);
     // It is now one used before.

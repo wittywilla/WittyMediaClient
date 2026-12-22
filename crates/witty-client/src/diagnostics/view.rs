@@ -18,6 +18,8 @@ pub struct View {
     /// The check that is running or ran, and how many changes of it the screen has drawn.
     pub check: Option<Arc<Mutex<Report>>>,
     pub check_seen: u32,
+    /// Everything the check's report says is shown.
+    pub details: bool,
     /// The crash report being read, by its name, with its words.
     pub crash_text: Option<String>,
     pub note: Option<Note>,
@@ -34,6 +36,7 @@ impl View {
             connecting_only: false,
             check: None,
             check_seen: 0,
+            details: false,
             crash_text: None,
             note: None,
             scrolled: None,

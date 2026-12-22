@@ -133,10 +133,10 @@ fn key_name(server: &str) -> String {
     format!("away:{server}")
 }
 
-/// A server's line in the list of servers, with how it is reached when that is from away.
-pub(super) fn line_of(here: &crate::here::Here, server: &str, line: String) -> String {
+/// Whether a server is reached over its private connection from away.
+pub(super) fn is_private(here: &crate::here::Here, server: &str) -> bool {
     let known = here.get(KEPT, server).and_then(|kept| serde_json::from_value::<Known>(kept.clone()).ok());
-    if known.is_some_and(|known| known.on) { format!("{line} · Private connection") } else { line }
+    known.is_some_and(|known| known.on)
 }
 
 impl Client {
@@ -364,6 +364,11 @@ impl Client {
     /// Whether this server proved who it is by the connection itself: nothing else can answer at the other end of it.
     pub(super) fn away_proves(&self, server: &str) -> bool {
         self.away.road.as_ref().is_some_and(|road| road.server == server && road.path.through())
+    }
+
+    /// How this server is being reached from away just now, in words. Nothing when it isn't.
+    pub(super) fn away_says(&self, server: &str) -> Option<&'static str> {
+        self.away.road.as_ref().filter(|road| road.server == server).map(|road| away::words(road.path))
     }
 
     /// The live updates broke more than once: the device may have left home, or changed its network.

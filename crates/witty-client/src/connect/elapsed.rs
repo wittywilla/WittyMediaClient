@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 /// After this many seconds the screen says that it is taking longer than usual. A server at home answers within one.
-pub const SLOW: u64 = 5;
+pub const SLOW: u64 = 10;
 
 /// Counts whole seconds from when connecting started.
 #[derive(Clone, Copy, Debug)]
@@ -16,6 +16,11 @@ pub struct Elapsed {
 impl Elapsed {
     pub fn new(now: Instant) -> Self {
         Self { since: now, shown: 0 }
+    }
+
+    /// When connecting started.
+    pub fn since(&self) -> Instant {
+        self.since
     }
 
     /// Whether the seconds on the screen are other ones now.

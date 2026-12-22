@@ -1,6 +1,6 @@
 //! What the app does to connect: reaching a server and saying why it can't be used yet, checking it is the one that was
 //! used before, typing a code or scanning one, approving another device from this one, asking again by itself with
-//! growing waits, and taking servers off the list with a way back. The screens are `screens::reaching`; the rules are in
+//! longer waits, and taking servers off the list with a way back. The screens are `screens::reaching`; the rules are in
 //! `crate::connect`.
 
 use std::collections::HashMap;
@@ -9,6 +9,7 @@ use witty_client_api::types::{Account, PairingRequest, Role as AccountRole};
 
 use super::*;
 use crate::api::{Answered, Logo, Redeemed};
+use crate::artwork::decode_logo;
 use crate::connect::Stage;
 use crate::connect::backoff::Backoff;
 use crate::connect::camera::{Camera, CameraEvent, CameraSink};
@@ -18,17 +19,23 @@ use crate::connect::pad::Pad;
 use crate::connect::reach::{Seen, Trouble};
 use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
-use crate::screens::reaching::{self, Approving as Step, Brand, ScanState};
+use crate::screens::pairing as pairing_screen;
+use crate::screens::reaching::{self, Approving as Step, ScanState};
 
+pub(super) mod asking;
 mod editing;
+pub(super) mod letting;
 mod moving;
 mod over;
+pub(super) mod pairing;
 mod two_factor;
 
 use over::Over;
 
 /// How long a removal can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(10);
+/// How often it is noted that a kept sign-in is in use.
+const NOTE_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 /// The least time between two pictures from the camera that are looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 /// The side the camera's preview is shrunk to fit.
@@ -44,6 +51,12 @@ const PENDING: &str = "removing.json";
 /// What the card of a server says that can't be taken off the list yet.
 const STAYS: &str = "A child's or guest's profile is signed in here. Switch it or sign it out first";
 
+/// How this device was signed in, said once it is.
+const SIGNED_BY_CODE: &str = "A code signed this device in";
+
+/// What is said of a letter that no code has.
+const NO_SUCH_LETTER: &str = "Codes have no letters I or O and no digits 0 or 1, as they look alike.";
+
 /// What is said of a QR code that is something else.
 const NOT_OURS: &str = "That QR code isn't from a WittyMediaServer. Look for the one under Sign in another device.";
 
@@ -54,18 +67,29 @@ pub(super) enum Next {
     SignIn,
     /// Ask for a code that someone approves.
     Pair,
-    /// Sign in with a code someone read out.
+    /// Sign in with a code someone typed or scanned, by proving to the server that made it that this device knows it.
+    Prove(String),
+    /// Sign in with the code a private connection gave this device alone.
     Redeem(String),
     /// Go on with the sign-in that is kept for this server.
     Resume(String),
 }
 
 impl Next {
+    /// What was read before the server was asked anything, for the first of the steps.
+    fn first_step(&self) -> Option<&'static str> {
+        match self {
+            Self::Prove(_) => Some("Code read"),
+            Self::Redeem(_) => Some("Invite read"),
+            Self::SignIn | Self::Resume(_) | Self::Pair => None,
+        }
+    }
+
     fn last_step(&self) -> &'static str {
         match self {
             Self::SignIn | Self::Resume(_) => "Signing in",
             Self::Pair => "Asking for a code",
-            Self::Redeem(_) => "Checking the code",
+            Self::Prove(_) | Self::Redeem(_) => "Checking the code",
         }
     }
 }
@@ -80,6 +104,8 @@ pub(super) enum Kind {
 pub(super) struct Shown {
     pub(super) server: String,
     kind: Kind,
+    /// How far it got: what was being done when it went wrong.
+    stage: Stage,
     next: Next,
     backoff: Backoff,
     /// When to ask again by itself.
@@ -96,6 +122,7 @@ impl Shown {
         Self {
             server,
             kind: Kind::Steps(stage),
+            stage,
             next,
             backoff: Backoff::default(),
             due: None,
@@ -103,6 +130,11 @@ impl Shown {
             elapsed: Elapsed::new(Instant::now()),
             copied: false,
         }
+    }
+
+    /// The next step has begun.
+    fn step(&mut self, stage: Stage) {
+        (self.stage, self.kind) = (stage, Kind::Steps(stage));
     }
 
     /// Why the server can't be used yet. What was copied is still what the clipboard has when it is the same trouble.
@@ -137,9 +169,12 @@ pub(super) struct Trusting {
 /// The boxes a code is typed in.
 pub(super) struct Entering {
     pad: Pad,
+    /// The server it is likely from, which the screen shows. All of them are asked.
     server: Option<String>,
     problem: Option<String>,
     busy: bool,
+    /// The servers are being asked about the code.
+    asking: Option<asking::Asking>,
 }
 
 /// Approving another device from this one.
@@ -149,7 +184,9 @@ pub(super) struct Approving {
     /// What was typed of the PIN it shows.
     pin: String,
     /// The code made here, to type on the other device.
-    made: Option<String>,
+    made: Option<letting::Made>,
+    /// The server wants the password again first.
+    confirming: Option<letting::Confirming>,
     /// It is being chosen who such a code is for.
     whose: bool,
     /// Who the device can be signed in as: this person first. Empty until the server has said.
@@ -167,6 +204,7 @@ impl Approving {
             found: None,
             pin: String::new(),
             made: None,
+            confirming: None,
             whose: false,
             accounts: Vec::new(),
             chosen: 0,
@@ -240,6 +278,8 @@ pub(super) struct State {
     lost: HashMap<String, Lost>,
     undo: Option<Undo>,
     logos: std::collections::HashSet<String>,
+    /// How each server draws its name, by its address, from those that proved who they are.
+    pub(super) looks: HashMap<String, ServerName>,
     /// Servers that couldn't be taken off the list, for who is signed in there.
     staying: std::collections::HashSet<String>,
     camera: Option<Box<dyn Camera>>,
@@ -251,6 +291,12 @@ pub(super) struct State {
     /// Since when servers are looked for, and what of it was said.
     looking: Option<Instant>,
     said_none: bool,
+    /// The system doesn't let the app look for servers.
+    denied: bool,
+    /// The server of the list that was chosen last: the list opens on it.
+    pub(super) chosen: Option<String>,
+    /// When the kept sign-in was last noted as used.
+    noted: Option<Instant>,
     said_found: std::collections::HashSet<String>,
     /// The profile that was picked, when it was asked for a code.
     picked: Option<Box<Picked>>,
@@ -259,6 +305,9 @@ pub(super) struct State {
     recovery: bool,
     /// When a wrong code began to shake the boxes, and how far they are.
     shook: Option<Instant>,
+    /// When something was last typed in the boxes of a code, and whether the caret was there when they were drawn.
+    typed_at: Option<Instant>,
+    caret_shown: bool,
 }
 
 impl State {
@@ -275,6 +324,16 @@ impl State {
     pub(super) fn fingerprint<'a>(&'a self, book: &Book, server: Option<&str>) -> Option<&'a str> {
         let saved = book.list().iter().find(|saved| Some(saved.url.as_str()) == server)?;
         self.trusted.fingerprint(&saved.id)
+    }
+
+    /// The fingerprint of the server that is being signed in to, once it was trusted.
+    fn print_of(&self, api: &Api) -> Option<String> {
+        self.trusted.fingerprint(&api.identity()?.0).map(str::to_owned)
+    }
+
+    /// Whether a server of the list is being asked just now.
+    pub(super) fn is_asked(&self, server: &str) -> bool {
+        self.lost.get(server).is_some_and(|lost| lost.asking)
     }
 
     /// Whether a server of the list didn't answer when it was last asked.
@@ -331,6 +390,12 @@ pub(super) enum Arrived {
         api: Api,
         result: Redeemed,
     },
+    /// What one server said of a code that was typed.
+    Asked {
+        code: String,
+        server: String,
+        said: asking::Said,
+    },
     Found {
         code: String,
         result: Result<PairingRequest, String>,
@@ -342,7 +407,14 @@ pub(super) enum Arrived {
     /// Who another device can be signed in as.
     Accounts(Result<Vec<Account>, String>),
     /// A code to type on another device, or why there is none.
-    Made(Result<String, Answered>),
+    Made(Result<witty_client_api::types::DeviceInvite, Answered>),
+    /// Whether the password given again was right.
+    Confirmed(Result<(), crate::ops::Why>),
+    /// Which device used a code made here, if one did. `Err(true)` when the server doesn't know the code any more.
+    CodeUsed {
+        id: String,
+        result: Result<Option<String>, bool>,
+    },
     /// Whether the server at the address typed for one of the list is that one, and where it is.
     Edited {
         from: String,
@@ -426,6 +498,7 @@ impl Client {
         shown.busy = false;
         match seen {
             Err(trouble) => {
+                shown.stage = Stage::Reaching;
                 log::info!("{} can't be used yet: {trouble:?}", api.server());
                 shown.due = trouble.is_temporary().then(|| shown.backoff.next(Instant::now()));
                 shown.trouble(trouble);
@@ -437,7 +510,7 @@ impl Client {
                 }
                 shown.backoff.reset();
                 shown.due = None;
-                shown.kind = Kind::Steps(Stage::Identity);
+                shown.step(Stage::Identity);
                 api.known(&seen.id, &seen.name);
                 if seen.logo.is_some() {
                     self.connect.logos.remove(api.server());
@@ -465,6 +538,7 @@ impl Client {
         };
         match self.connect.trusted.check(&seen.id, &offered) {
             Verdict::Same => {
+                self.proved_look(&api, &seen);
                 let to = api.server().to_owned();
                 let carried = self.server_moved(&seen.id, &to);
                 // Its sign-in came along, and nobody typed another: that goes on.
@@ -475,6 +549,7 @@ impl Client {
             // The private connection it was reached by has proved which server it is.
             Verdict::New if self.away_proves(api.server()) => {
                 self.pin(&seen, &offered);
+                self.proved_look(&api, &seen);
                 self.go_on(api, next);
             }
             Verdict::New => {
@@ -490,7 +565,7 @@ impl Client {
     /// The server is the one to use: do what was asked of it.
     fn go_on(&mut self, api: Api, next: Next) {
         if let Screen::Status(shown) = &mut self.screen {
-            shown.kind = Kind::Steps(Stage::Entering);
+            shown.step(Stage::Entering);
         }
         match next {
             Next::SignIn => {
@@ -512,6 +587,14 @@ impl Client {
             Next::Pair => {
                 let tv = self.tv;
                 self.work.start(move || Done::Pairing(api.pair(tv).map(|pairing| (api, pairing))));
+            }
+            Next::Prove(code) => {
+                let tv = self.tv;
+                self.work.start(move || {
+                    let mut api = api;
+                    let result = api.prove(&code, tv);
+                    Done::Connect(Box::new(Arrived::Redeemed { api, result }))
+                });
             }
             Next::Redeem(code) => {
                 let tv = self.tv;
@@ -582,6 +665,7 @@ impl Client {
                 }
             },
             Arrived::Redeemed { api, result } => self.redeemed(api, result, ask),
+            Arrived::Asked { code, server, said } => self.code_heard(&code, server, &said),
             Arrived::Found { code, result } => self.found(&code, result),
             Arrived::Answered { approved, result } => self.answered(approved, result),
             Arrived::Accounts(Ok(accounts)) => {
@@ -592,6 +676,8 @@ impl Client {
             // The device can still be signed in as the person who approves.
             Arrived::Accounts(Err(error)) => log::warn!("Whom this person looks after isn't known: {error}"),
             Arrived::Made(result) => self.made_code(result),
+            Arrived::Confirmed(result) => self.confirmed(result),
+            Arrived::CodeUsed { id, result } => self.code_used(&id, result, ask),
             Arrived::Edited { from, name, result } => self.edited(&from, &name, result, ask),
             Arrived::Listed { server, trouble } => {
                 if let Some(lost) = self.connect.lost.get_mut(&server) {
@@ -622,24 +708,42 @@ impl Client {
 
     fn redeemed(&mut self, api: Api, result: Redeemed, ask: &mut Ask) {
         let (Screen::Status(_) | Screen::Enter(_)) = &self.screen else { return };
-        if matches!(result, Redeemed::Wrong) {
+        if matches!(result, Redeemed::Wrong | Redeemed::Used) {
             self.connect.shook = Some(Instant::now());
         }
         let words = match result {
-            Redeemed::SignedIn => return self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask),
-            Redeemed::Wrong => {
-                "That code doesn't work. Check it, or ask for a new one: each works once, for ten minutes.".to_owned()
+            Redeemed::SignedIn => {
+                self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask);
+                return self.signed_in_by(SIGNED_BY_CODE, ask);
             }
-            Redeemed::Slow => "Too many wrong codes. Wait a few minutes before trying again.".to_owned(),
+            Redeemed::Wrong => format!("That code doesn't work. {}", asking::ASK_FOR_NEW),
+            Redeemed::Used => "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes.".to_owned(),
+            Redeemed::Lies => format!(
+                "{} said it made this code and couldn't prove it. Nothing was given to it.",
+                host_of(api.server())
+            ),
+            Redeemed::Slow => asking::SLOW_DOWN.to_owned(),
             Redeemed::Said(words) => words,
         };
-        let server = api.server().to_owned();
-        self.screen = Screen::Enter(Box::new(Entering {
-            pad: Pad::default(),
-            server: Some(server),
-            problem: Some(words),
-            busy: false,
-        }));
+        self.show_boxes(Some(api.server().to_owned()), Some(words));
+    }
+
+    /// Says how this device was signed in, once it is.
+    pub(super) fn signed_in_by(&mut self, words: &str, ask: &mut Ask) {
+        if self.api.is_none() {
+            return;
+        }
+        ask.announce(words);
+        // What is said of how the sign-in is kept matters more.
+        if self.toast.is_none() {
+            self.toast = Some((words.to_owned(), false, Instant::now() + TOAST));
+        }
+    }
+
+    fn show_boxes(&mut self, server: Option<String>, problem: Option<String>) {
+        self.connect.boxes_opened();
+        let entering = Entering { pad: Pad::default(), server, problem, busy: false, asking: None };
+        self.screen = Screen::Enter(Box::new(entering));
     }
 
     // ---- trusting a server ------------------------------------------------------------------------------------
@@ -648,6 +752,7 @@ impl Client {
         let Screen::Trust(trusting) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
         let Trusting { api, seen, offered, next, .. } = *trusting;
         self.pin(&seen, &offered);
+        self.proved_look(&api, &seen);
         self.screen = Screen::Status(Box::new(Shown::new(api.server().to_owned(), Stage::Entering, next.clone())));
         self.go_on(api, next);
     }
@@ -670,7 +775,7 @@ impl Client {
 
     // ---- typing and scanning a code ---------------------------------------------------------------------------
 
-    /// The server a typed code is tried at: the address typed, the one the network showed, or the one used last.
+    /// The server a code is likely from: the address typed, the one the network showed, or the one used last.
     fn code_target(&self) -> Option<String> {
         address::normalise(&self.address)
             .ok()
@@ -680,10 +785,7 @@ impl Client {
 
     fn open_enter(&mut self, problem: Option<String>) {
         self.stop_camera();
-        let server = self.code_target();
-        let problem = problem
-            .or_else(|| server.is_none().then(|| "Type the server's address first, then enter the code.".to_owned()));
-        self.screen = Screen::Enter(Box::new(Entering { pad: Pad::default(), server, problem, busy: false }));
+        self.show_boxes(self.code_target(), problem);
     }
 
     fn pad_pressed(&mut self, name: &str, ask: &mut Ask) {
@@ -692,6 +794,7 @@ impl Client {
             return;
         }
         entering.problem = None;
+        self.connect.typed_at = Some(Instant::now());
         match name {
             reaching::PAD_ERASE => entering.pad.erase(),
             reaching::PAD_CLEAR => entering.pad.clear(),
@@ -713,10 +816,8 @@ impl Client {
         if !entering.pad.full() || entering.busy {
             return;
         }
-        let Some(server) = entering.server.clone() else { return };
         let code = entering.pad.text().to_owned();
-        entering.busy = true;
-        self.reach(server, Next::Redeem(code));
+        self.ask_everywhere(code);
     }
 
     /// Something was typed in the boxes, or the code to approve.
@@ -737,11 +838,26 @@ impl Client {
         if let Some(taken) = self.code_typing(field, words) {
             return taken;
         }
+        if let Screen::Approve(approving) = &mut self.screen
+            && approving.confirming.is_some()
+        {
+            let Some(value) = approving.confirm_field(field) else { return false };
+            match words {
+                Some(words) => value.push_str(words),
+                None => drop(value.pop()),
+            }
+            return true;
+        }
         match &mut self.screen {
             Screen::Enter(entering) if field == NodeId::of(reaching::BOXES) && !entering.busy => {
                 entering.problem = None;
+                self.connect.typed_at = Some(Instant::now());
                 match words {
-                    Some(words) => drop(entering.pad.paste(words)),
+                    Some(words) => {
+                        if entering.pad.paste(words) == 0 && words.chars().any(char::is_alphanumeric) {
+                            entering.problem = Some(NO_SUCH_LETTER.into());
+                        }
+                    }
                     None => entering.pad.erase(),
                 }
                 self.enter_if_full();
@@ -850,29 +966,16 @@ impl Client {
         self.work.start(move || Done::Connect(Box::new(Arrived::Made(api.make_code(whom)))));
     }
 
-    fn made_code(&mut self, result: Result<String, Answered>) {
-        match result {
-            Ok(code) => {
-                if let Screen::Approve(approving) = &mut self.screen {
-                    approving.busy = false;
-                    approving.made = Some(code);
-                }
-            }
-            Err(why) => self.answered(false, why),
-        }
-    }
-
     fn answered(&mut self, approved: bool, result: Answered) {
         let Screen::Approve(approving) = &mut self.screen else { return };
         approving.busy = false;
-        // The PIN is another one by the time it's typed again.
-        approving.pin.clear();
+        if result != Answered::Confirm {
+            // The PIN is another one by the time it's typed again.
+            approving.pin.clear();
+        }
         match result {
             Answered::Done => approving.done = Some(approved),
-            Answered::Confirm => {
-                approving.problem =
-                    Some("Give your password again first: open Settings, confirm it's you, then come back.".into());
-            }
+            Answered::Confirm => approving.ask_password(letting::Then::Answer(approved)),
             Answered::Said(words) => approving.problem = Some(words),
         }
     }
@@ -1000,13 +1103,16 @@ impl Client {
             }
             return self.open_approve(Some(link.code));
         }
-        let Some(server) = link.server.clone().or_else(|| self.code_target()) else {
-            return self.open_enter(Some(
-                "That code doesn't say which server it is for. Type the server's address first.".into(),
-            ));
+        let Some(server) = link.server else {
+            // A code alone doesn't say which server it is from: all of them are asked, as for one that is typed.
+            self.open_enter(None);
+            if let Screen::Enter(entering) = &mut self.screen {
+                entering.pad.paste(&link.code);
+            }
+            return self.enter_if_full();
         };
         self.address.clone_from(&server);
-        self.reach(server, Next::Redeem(link.code));
+        self.reach(server, Next::Prove(link.code));
     }
 
     // ---- the list of servers: lost contact, logos, removing with a way back -----------------------------------
@@ -1038,12 +1144,6 @@ impl Client {
         }
     }
 
-    /// Where a server's logo is among the pictures, once this device has it.
-    pub(super) fn logo_of(&mut self, server: &str) -> Option<String> {
-        self.logo_wanted(server);
-        logo_peek(&self.artwork, server)
-    }
-
     /// Reads a server's kept logo, once.
     fn logo_wanted(&mut self, server: &str) {
         let Some(folder) = self.folder.clone() else { return };
@@ -1053,7 +1153,7 @@ impl Client {
         let server = server.to_owned();
         self.work.start(move || {
             let file = keep::server_folder(&folder, &server).join("logo");
-            let picture = std::fs::read(file).ok().and_then(|bytes| decode(&bytes, 128, 128));
+            let picture = std::fs::read(file).ok().and_then(|bytes| decode_logo(&bytes, 128));
             Done::Connect(Box::new(Arrived::Logo { server, picture }))
         });
     }
@@ -1063,13 +1163,15 @@ impl Client {
     pub(super) fn fetch_logo(&mut self) {
         let (Some(api), Some(folder)) = (self.api.clone(), self.folder.clone()) else { return };
         let server = api.server().to_owned();
+        // The one that was kept shows until the server has another.
+        self.logo_wanted(&server);
         self.work.start(move || {
             let at = keep::server_folder(&folder, &server);
             let tag_file = at.join("logo.tag");
             let have = std::fs::read_to_string(&tag_file).ok().filter(|tag| !tag.is_empty());
             let picture = match api.logo(have.as_deref()) {
                 Ok(Logo::New(bytes, tag)) => {
-                    let picture = decode(&bytes, 128, 128);
+                    let picture = decode_logo(&bytes, 128);
                     if picture.is_some() {
                         let kept = std::fs::create_dir_all(&at)
                             .and_then(|()| std::fs::write(at.join("logo"), &bytes))
@@ -1207,10 +1309,13 @@ impl Client {
             reaching::FORGET => self.forget_untrusted(),
             reaching::ENTER_CODE => self.open_enter(None),
             reaching::SCAN => self.open_scan(),
+            pairing_screen::AGAIN => self.new_code(),
+            pairing_screen::PASSWORD => self.screen = Screen::Connect { problem: None, busy: false },
             reaching::SECURE => self.try_secure(),
             reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
             reaching::LOGS => self.open_logs_folder(),
+            reaching::BROWSER => self.open_in_browser(ask),
             reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
             reaching::EDIT_SAVE => self.save_edited(ask),
             reaching::PASTE => self.paste_code(ask),
@@ -1218,6 +1323,7 @@ impl Client {
             reaching::APPROVE_YES => self.answer_device(true),
             reaching::APPROVE_NO => self.answer_device(false),
             reaching::APPROVE_MAKE => self.make_code(),
+            reaching::APPROVE_PASSWORD | reaching::APPROVE_TWO | reaching::APPROVE_CONFIRM => self.confirm_letting(),
             reaching::APPROVE_PIN => {}
             reaching::CONTINUE => drop(self.connect_back()),
             screens::UNDO_REMOVE => self.undo_removal(),
@@ -1259,6 +1365,20 @@ impl Client {
         }
     }
 
+    /// Opens the server's own page in the browser, where setting it up or finishing an update is done.
+    fn open_in_browser(&mut self, ask: &mut Ask) {
+        let Screen::Status(shown) = &self.screen else { return };
+        if let Err(why) = witty_shell::system::open_link(&shown.server) {
+            log::warn!("The browser couldn't be opened: {why}");
+            ask.announce("The browser couldn't be opened");
+        }
+    }
+
+    /// Whether whoever is looking asked for less motion.
+    fn stands_still(&self) -> bool {
+        self.viewport.as_ref().is_none_or(|viewport| viewport.comfort.reduce_motion)
+    }
+
     /// Shows the folder the app's log is in, from the screen that says a server can't be used.
     fn open_logs_folder(&mut self) {
         let Some(folder) = self.folder.as_deref() else { return };
@@ -1286,6 +1406,13 @@ impl Client {
         if self.connect.over.take().is_some() {
             return true;
         }
+        // From the password to what it was asked for.
+        if let Screen::Approve(approving) = &mut self.screen
+            && approving.confirming.take().is_some()
+        {
+            (approving.busy, approving.problem) = (false, None);
+            return true;
+        }
         // From who a code is for, to the code.
         if let Screen::Approve(approving) = &mut self.screen
             && approving.made.is_none()
@@ -1293,6 +1420,7 @@ impl Client {
         {
             return true;
         }
+        self.leave_letting();
         let from_trust = matches!(self.screen, Screen::Trust(_));
         match &self.screen {
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Scan(_) | Screen::Approve(_) => {}
@@ -1312,21 +1440,40 @@ impl Client {
         true
     }
 
+    /// A kept sign-in ends when it hasn't been used for long, so its use is noted now and then while the app is open.
+    fn note_use(&mut self, now: Instant) {
+        let (Some(api), Some(folder)) = (&self.api, &self.folder) else {
+            self.connect.noted = None;
+            return;
+        };
+        if self.connect.noted.is_none_or(|noted| now.duration_since(noted) >= NOTE_EVERY) {
+            self.connect.noted = Some(now);
+            keep::used(folder, api.server());
+        }
+    }
+
     /// The camera, the lost servers and the way back are looked after in the window's own time.
     pub(super) fn connect_wake(&mut self, ask: &mut Ask) {
         self.camera_heard(ask);
         self.shaking(ask);
+        self.boxes_wake(ask);
+        self.letting_wake(ask);
         self.listing();
         self.say_found(ask);
         let now = Instant::now();
+        self.note_use(now);
         if self.connect.undo.as_ref().is_some_and(|undo| undo.until <= now) {
             self.finish_removal();
             ask.refresh();
         }
         // A server that isn't ready is asked again by itself, at the moment its wait ends.
+        let still = self.stands_still();
         let Screen::Status(shown) = &mut self.screen else { return };
         // The time on the screen is another one once a second, and only then is it drawn again.
         if matches!(shown.kind, Kind::Steps(_)) {
+            if !still {
+                ask.refresh();
+            }
             let slow = shown.elapsed.slow();
             if shown.elapsed.tick(now) {
                 ask.refresh();
@@ -1347,9 +1494,15 @@ impl Client {
     /// When the app wants to wake for connecting: a server to ask again, the end of the way back.
     pub(super) fn connect_alarm(&self) -> Option<Instant> {
         let status = match &self.screen {
-            Screen::Status(shown) if matches!(shown.kind, Kind::Steps(_)) => Some(shown.elapsed.due()),
+            Screen::Status(shown) if matches!(shown.kind, Kind::Steps(_)) => {
+                Some(if self.stands_still() { shown.elapsed.due() } else { Instant::now() + reaching::TURN })
+            }
             Screen::Status(shown) if !shown.busy => shown.due,
-            Screen::Servers(_) => self.connect.looked_at(),
+            Screen::Servers(_) => {
+                let turns = !self.stands_still() && self.connect.lost.values().any(|lost| lost.asking);
+                let turn = turns.then(|| Instant::now() + reaching::TURN);
+                self.connect.looked_at().into_iter().chain(turn).min()
+            }
             _ => None,
         };
         let lost = matches!(self.screen, Screen::Servers(_))
@@ -1357,7 +1510,14 @@ impl Client {
                 self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min()
             })
             .flatten();
-        status.into_iter().chain(lost).chain(self.connect.shakes()).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
+        status
+            .into_iter()
+            .chain(lost)
+            .chain(self.boxes_alarm())
+            .chain(self.letting_alarm())
+            .chain(self.connect.shakes())
+            .chain(self.connect.undo.as_ref().map(|undo| undo.until))
+            .min()
     }
 
     /// What is on the screen for connecting.
@@ -1374,17 +1534,32 @@ impl Client {
             Screen::Enter(entering) => entering.server.clone(),
             _ => None,
         };
-        let (name, logo) = server.as_deref().map(|server| self.brand_of(server)).unwrap_or_default();
+        if let Some(server) = &server {
+            self.logo_wanted(server);
+        }
+        let mut face = self.face_of(server.as_deref().unwrap_or_default());
+        let name = face.name.clone();
         match &self.screen {
             Screen::Status(shown) => {
                 let server = shown.server.as_str();
-                let brand = Brand { name: &name, logo: logo.as_deref() };
-                let words;
+                let brand = &face;
+                let updated = format!("{name} was just updated");
+                let mut words;
+                let lost;
+                let from_away = self.away_says(server);
+                let steps = reaching::Steps {
+                    first: shown.next.first_step(),
+                    stage: shown.stage,
+                    last: shown.next.last_step(),
+                    server,
+                    secure: from_away.is_some() || server.starts_with("https://"),
+                    failed: matches!(shown.kind, Kind::Trouble(_)),
+                    turn: (!comfort.reduce_motion).then(|| reaching::turn(shown.elapsed.since())),
+                };
                 let (clock, spoken) = (shown.elapsed.words(), shown.elapsed.spoken());
                 let what = match &shown.kind {
-                    Kind::Steps(stage) => reaching::What::Steps {
-                        stage: *stage,
-                        last: shown.next.last_step(),
+                    Kind::Steps(_) => reaching::What::Steps {
+                        from_away,
                         elapsed: (&clock, &spoken),
                         slow: shown.elapsed.slow(),
                     },
@@ -1402,10 +1577,26 @@ impl Client {
                             _ if waits => Some("Check now"),
                             _ => Some("Try again"),
                         };
+                        if *trouble == Trouble::UpdateWaiting {
+                            words.0 = &updated;
+                        }
+                        // One that was used before is only out of sight.
+                        let known = self.book.list().iter().find(|saved| saved.url == server);
+                        lost = known.filter(|_| *trouble == Trouble::Unreachable).map(|saved| {
+                            let when = Some(Book::reached(saved, now())).filter(|when| !when.is_empty());
+                            let when = when.map(|when| format!(" {when}.")).unwrap_or_default();
+                            (
+                                format!("Lost contact with {}", saved.shown()),
+                                format!("Nothing answers at {server}.{when} Check that the server is on, and that this device is on its network. It opens by itself as soon as it answers."),
+                            )
+                        });
+                        let (title, body) =
+                            lost.as_ref().map_or((words.0, words.1.as_str()), |(title, body)| (title.as_str(), body.as_str()));
                         reaching::What::Trouble(reaching::Trouble {
-                            title: words.0,
-                            body: &words.1,
+                            title,
+                            body,
                             code: setup.then_some(server),
+                            browser: setup && witty_shell::system::can_open(),
                             again,
                             secure: *trouble == Trouble::PublicPlain,
                             by_itself: shown.due.is_some(),
@@ -1418,14 +1609,17 @@ impl Client {
                 let copy = crate::diagnostics::outside::get()
                     .can_copy()
                     .then_some(if shown.copied { "Copied" } else { "Copy details" });
-                let view = reaching::Status { brand, server, what, copy };
+                let view = reaching::Status { brand, steps, what, copy };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::status(viewport, theme, text, &view))
             }
             Screen::Trust(trusting) => {
                 let was = trusting.was.as_ref().map(|pin| pin.fingerprint.as_str());
-                let shown = if trusting.seen.name.is_empty() { name.as_str() } else { trusting.seen.name.as_str() };
+                // It isn't trusted yet: its name is said plainly, and its colours and mark aren't shown as if it were.
+                if !trusting.seen.name.is_empty() {
+                    face = Face::new(trusting.seen.name.clone(), None, None, &self.page_theme);
+                }
                 let view = reaching::Trust {
-                    brand: Brand { name: shown, logo: logo.as_deref() },
+                    brand: &face,
                     server: trusting.api.server(),
                     fingerprint: &trusting.offered.fingerprint,
                     was,
@@ -1436,21 +1630,31 @@ impl Client {
             Screen::Enter(entering) => {
                 let boxes = entering.pad.boxes();
                 let spoken = entering.pad.spoken();
-                let whereto = entering.server.as_deref().map_or_else(|| "the server you choose".to_owned(), host_of);
                 let view = reaching::Enter {
-                    brand: Brand { name: &name, logo: logo.as_deref() },
+                    brand: &face,
+                    fingerprint: self.connect.fingerprint(&self.book, server.as_deref()),
                     boxes: &boxes,
                     spoken: &spoken,
                     aside: self.connect.aside(comfort.reduce_motion),
+                    caret: self.connect.caret(comfort.reduce_motion),
                     problem: entering.problem.as_deref(),
                     busy: entering.busy,
-                    whereto: &whereto,
                 };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::enter(viewport, theme, text, &view))
             }
             Screen::Approve(approving) => {
                 let step = match (&approving.done, &approving.found) {
-                    _ if approving.made.is_some() => Step::Made { code: approving.made.as_deref().unwrap_or_default() },
+                    _ if approving.confirming.is_some() => Step::Confirm {
+                        password: approving.confirming.as_ref().map_or("", |confirming| &confirming.password),
+                        secrecy: self.connect.secrecy(),
+                        code: approving.confirming.as_ref().and_then(|confirming| confirming.code.as_deref()),
+                    },
+                    _ if approving.made.is_some() => approving.made.as_ref().map_or(Step::Whose, |made| Step::Made {
+                        code: &made.code,
+                        minutes: made.minutes,
+                        used_by: made.used_by.as_deref(),
+                        over: made.over,
+                    }),
                     (Some(approved), found) => Step::Done {
                         approved: *approved,
                         device: found.as_ref().map_or("The device", |found| found.device.as_str()),
@@ -1486,15 +1690,54 @@ impl Client {
         }
     }
 
-    /// A server's name and logo as the screens of connecting show it.
-    fn brand_of(&mut self, server: &str) -> (String, Option<String>) {
-        let name = self
-            .book
-            .list()
-            .iter()
-            .find(|saved| saved.url == server)
-            .map_or_else(|| host_of(server), Saved::shown);
-        (name, self.logo_of(server))
+    /// How a server looks on the screens of connecting: as it was called here, or as it says itself, or where it is.
+    fn face_of(&self, server: &str) -> Face {
+        let saved = self.book.list().iter().find(|saved| saved.url == server);
+        let look = self.connect.looks.get(server).or_else(|| saved?.look.as_ref());
+        let name = match saved {
+            Some(saved) => saved.shown(),
+            None => {
+                let own = look.map(|look| look.name.trim()).filter(|name| !name.is_empty());
+                own.map_or_else(|| host_of(server), str::to_owned)
+            }
+        };
+        Face::new(name, look, logo_peek(&self.artwork, server), &self.page_theme)
+    }
+
+    /// The server a sign-in screen is about, once this device knows it, with the fingerprint it was trusted with.
+    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>)> {
+        let (server, print) = match &self.screen {
+            Screen::Connect { .. } => {
+                let typed = address::normalise(&self.address).ok()?;
+                if !self.connect.looks.contains_key(&typed) && !self.book.list().iter().any(|saved| saved.url == typed) {
+                    return None;
+                }
+                let print = self.connect.fingerprint(&self.book, Some(typed.as_str())).map(str::to_owned);
+                (typed, print)
+            }
+            Screen::Who { api, .. } => (api.server().to_owned(), self.connect.print_of(api)),
+            Screen::Secret(asking) => (asking.api.server().to_owned(), self.connect.print_of(&asking.api)),
+            _ => return None,
+        };
+        self.logo_wanted(&server);
+        Some((self.face_of(&server), print))
+    }
+
+    /// The server's name as it draws it, from the server itself: the sign-in screens and the list show it from here on.
+    pub(super) fn looks_like(&mut self, server: &str, look: &ServerName) {
+        self.connect.looks.insert(server.to_owned(), look.clone());
+        if self.book.looks(server, look)
+            && let Some(folder) = &self.folder
+        {
+            self.book.save(folder);
+        }
+    }
+
+    /// The same, from what a server said of itself before the sign-in. Only one that proved who it is is taken at its word.
+    fn proved_look(&mut self, api: &Api, seen: &Seen) {
+        if let Some(look) = &seen.look {
+            self.looks_like(api.server(), look);
+        }
     }
 }
 
