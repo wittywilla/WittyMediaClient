@@ -231,6 +231,9 @@ const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
 const MUTE_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 9.4L16.4 8l2.6 2.6L21.6 8L23 9.4L20.4 12l2.6 2.6l-1.4 1.4l-2.6-2.6l-2.6 2.6l-1.4-1.4l2.6-2.6z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
 const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
+/// An arrow most of the way round, open at the top: anticlockwise for back, clockwise for on.
+const BACK_SHAPE: &str = "M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+const ON_SHAPE: &str = "M12 5V1l5 5l-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z";
 
 /// A round button with a shape in it. The words it is given are what a screen reader says.
 fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
@@ -362,6 +365,22 @@ pub(super) fn bar(
         put(scene, key, shape, spoken, right_x + at as f32 * (tall + gap), false, false);
     }
     ids
+}
+
+/// A button that jumps: the arrow round, with the seconds small inside it.
+fn jump(scene: &mut Scene, button: Pill<'_>, shape: &str, seconds: &str) {
+    let Pill { off, key, rect, color, .. } = button;
+    let color = if off { color.with_opacity(0.45) } else { color };
+    round(scene, button, "");
+    scene.nodes.pop();
+    let side = rect.h * 0.66;
+    let inside = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0, side, side);
+    scene.push(&format!("{key}/icon"), inside, None, Paint::Icon { name: format!("outline:{shape}"), color });
+    // The middle of the arrow's circle is a little under the middle of its square.
+    let small = side * 0.27;
+    let at = Rect::new(inside.x, inside.y + side * 13.0 / 24.0 - small * 0.65, side, small * 1.3);
+    let style = TextStyle::new(small, color).bold().centered();
+    scene.push(&format!("{key}/seconds"), at, None, Paint::Text { text: seconds.to_owned(), style });
 }
 
 fn words_wide(words: &str) -> f32 {
@@ -586,8 +605,8 @@ fn controls(
         y += tall + gap;
     }
 
-    // The buttons that move it: a shape, or the seconds that it jumps.
-    let mut buttons: Vec<(&'static str, Result<&str, &str>, &str, bool, bool)> = Vec::new();
+    // The buttons that move it: a shape, or an arrow with the seconds that it jumps.
+    let mut buttons: Vec<(&'static str, Result<&str, (&str, &str)>, &str, bool, bool)> = Vec::new();
     let play = if now.paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
     if let Some(on) = now.shuffle.filter(|_| !now.spoken) {
         let spoken = if on { "Shuffle is on" } else { "Shuffle is off" };
@@ -596,19 +615,19 @@ fn controls(
     if let Some(steps) = now.steps {
         buttons.push((PREVIOUS, Ok(PREVIOUS_SHAPE), "Previous", false, false));
         if now.spoken {
-            buttons.push((REWIND, Err("−15"), "Back 15 seconds", false, false));
+            buttons.push((REWIND, Err((BACK_SHAPE, "15")), "Back 15 seconds", false, false));
         }
         buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         if now.spoken {
-            buttons.push((FORWARD, Err("+30"), "Forward 30 seconds", false, false));
+            buttons.push((FORWARD, Err((ON_SHAPE, "30")), "Forward 30 seconds", false, false));
         }
         buttons.push((NEXT, Ok(NEXT_SHAPE), "Next", false, !steps.next));
     } else {
-        let (back, on) = if now.spoken { ("−15", "Back 15 seconds") } else { ("−10", "Back") };
-        buttons.push((REWIND, Err(back), on, false, false));
+        let (back, on) = if now.spoken { ("15", "Back 15 seconds") } else { ("10", "Back") };
+        buttons.push((REWIND, Err((BACK_SHAPE, back)), on, false, false));
         buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         let on = if now.spoken { "Forward 30 seconds" } else { "Forward" };
-        buttons.push((FORWARD, Err("+30"), on, false, false));
+        buttons.push((FORWARD, Err((ON_SHAPE, "30")), on, false, false));
     }
     if let Some(repeat) = now.repeat.filter(|_| !now.spoken) {
         let (shape, spoken) = match repeat {
@@ -629,7 +648,7 @@ fn controls(
         let button = Pill {
             off,
             key,
-            words: shown.err().unwrap_or_default(),
+            words: "",
             spoken,
             rect: Rect::new(x, row + (big - wide) / 2.0, wide, wide),
             action: Action::App(key),
@@ -639,7 +658,7 @@ fn controls(
         };
         match shown {
             Ok(shape) => round(scene, button, shape),
-            Err(_) => pill(scene, unit, button),
+            Err((shape, seconds)) => jump(scene, button, shape, seconds),
         }
         x += wide + apart;
     }
