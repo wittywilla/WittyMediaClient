@@ -59,6 +59,12 @@ fn glints(scene: &mut Scene, at: Rect, label: f32, turn: f32) {
 /// A record filling `at`, with the cover small as its label, `label` wide, turned `turn` of the way round.
 fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label: f32, turn: f32) {
     scene.push("hear/disc", at, None, circle(black(245), at.w, true));
+    // The grooves: faint rings between the edge and the label.
+    for (step, key) in ["hear/disc/groove/1", "hear/disc/groove/2", "hear/disc/groove/3", "hear/disc/groove/4"].into_iter().enumerate() {
+        let wide = at.w - (at.w - label) * (step + 1) as f32 / 5.0;
+        let ring = Paint::Box { fill: Fill::Solid(black(0)), radius: wide / 2.0, border: Some((1.0, WHITE.with_opacity(0.07))) };
+        scene.push(key, middle(at, wide), None, ring);
+    }
     glints(scene, at, label, turn);
     scene.push("hear/disc/label", middle(at, label), None, picture(theme, cover, label / 2.0));
     let hole = at.w * HOLE;
