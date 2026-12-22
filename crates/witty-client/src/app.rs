@@ -3443,6 +3443,7 @@ impl App for Client {
                 }
             }
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
+            Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Settings(_)) => {

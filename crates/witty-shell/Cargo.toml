@@ -27,6 +27,10 @@ libc = "0.2"
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
 open = "5"
 
+# Game controllers. Linux reads them through libudev, which every desktop has.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+gilrs = "0.11.2"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "0.27.3"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
