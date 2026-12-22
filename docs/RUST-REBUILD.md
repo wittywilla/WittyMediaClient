@@ -89,7 +89,7 @@ witty-client      the app: screens, navigation, sign-in, the queue, settings
   │    └─ witty-paint    scene → pixels, on the GPU or in memory
   ├─ witty-page      page → scene, and a row's items as they're needed
   │    └─ witty-screens  lays pages out (SDUI SDK, from the WittyModule repository)
-  ├─ witty-player    one interface, two engines, subtitles, audio focus
+  ├─ witty-player    the one engine (wmp-media), fed from the server
   └─ witty-client-api  typed calls (from the WittyMediaServer repository)
 witty-text        fonts, and measuring and shaping words
 witty-scene       what a screen is: the types all of the above share
@@ -186,7 +186,7 @@ on it, set by the coordinator:
 
 1. **LGPL only.** The FFmpeg that ships is built LGPL-only (no `--enable-gpl`, no `--enable-nonfree`), by WittyMediaPlayer's
    own scripts (`scripts/ffmpeg-components.sh` there), as shared libraries that sit beside the app and can be replaced.
-   Where FFmpeg will be linked statically (iOS and tvOS), each release also ships what the LGPL asks for relinking.
+   Where FFmpeg is linked statically (iOS and tvOS), each release also ships what the LGPL asks for relinking.
 2. **Everything the licence allows.** Every decoder, demuxer, parser and filter that the build's licence allows is enabled.
    CI prints a size line per platform, as a report only.
 3. **Picture in picture and casting are in the player API**, not in each app, when they come.
@@ -200,15 +200,14 @@ on it, set by the coordinator:
 | Linux | The same, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API where the engine has it | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
 | iPhone, iPad, Apple TV | WittyMediaPlayer's `setup-toolchain-cross.sh`, static, store profile (LGPL only) | VideoToolbox | Core Audio (tvOS too) | `apple`: device and simulator builds; the simulators play a clip, and so does the app linked again from its relink kit |
 | Android (64- and 32-bit ARM, x86-64) | The same, shared libraries in the APK, store profile, built with the NDK | MediaCodec (NDK, buffer output) | AAudio | `android`: the x86-64 build plays a clip in an emulator |
-| FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.3 machine |
+| FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |
 | Windows on ARM | The same, cross-built from Linux with llvm-mingw, bundled | D3D11VA | WASAPI | `windows-arm`: built on x86-64 Windows, its libraries checked, played on an ARM64 Windows machine |
 
 **How it is split.**
 
 - `witty-player` is the client's side of the engine, and small: `remote` reads what the server sends (a file by HTTP
   `Range` requests, `Ranged`; the server's HLS by its playlist, `Hls`, with `m3u8-rs`), and `Player` wraps
-  `wmp_media::Player` and says what plays in the client's words (`Status`, `Snapshot`, `Track`, `Chapter`). Its feature
-  `engine` (on by default) is the only thing that brings FFmpeg in.
+  `wmp_media::Player` and says what plays in the client's words (`Status`, `Snapshot`, `Track`, `Chapter`).
 - `witty-client`'s `engine::Engine` is the one trait the app plays through, and `engine::Wmp` is the engine's. Tests give
   the app engines of their own that play nothing.
 
@@ -260,7 +259,7 @@ on it, set by the coordinator:
 
 **Clean-machine check.** `witty-client --selftest-play <clip>` plays a clip with no window and no sound, and fails unless
 pictures came and the clock ran. CI's `clean` job builds the release app, bundles FFmpeg, and runs it: on Linux in a bare
-container of the build machine's own Ubuntu with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
+Ubuntu 22.04 container with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
 nothing from Homebrew, and on Windows after checking `llvm-objdump` lists only Windows' own DLLs and the bundled ones. The
 clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. A
 Linux program needs a C library at least as new as the one it was built with, so Linux releases are built inside Ubuntu
@@ -318,9 +317,7 @@ file, from a small HTTP server by ranges, and as HLS, and check pictures, tracks
 `Player` also does what the controls need, each method with a default that does nothing, so an engine says only what it
 can: `step` (go on or back by seconds), `tracks` and `select` (sound and subtitles, as the engine numbers them), `speed`
 and `set_speed` (0.5 to 2, held in range by the engine), `volume` and `set_volume` (0 to 1, apart from `mute`) and
-`chapters`. The engine's tracks are `wmp-media`'s stream indexes; choosing one switches its decoder in place, and
-
-`selectTrack` and `PlaybackParams`.
+`chapters`. The engine's tracks are `wmp-media`'s stream indexes; choosing one switches its decoder in place.
 
 **The server names the tracks, the engine switches them.** The playback answer lists the sound and subtitle tracks, with
 language, channels and forced. The app shows those, in words ("English · 5.1"), and matches each to the engine's track
@@ -850,7 +847,7 @@ No app is kept beside its replacement. Each step ends with a deletion.
 | **C0** | Workspace, painter, shell, mock server, CI | Home draws on desktop, Android, iOS and tvOS | |
 | **C1** | Sign-in and pairing, identity, secure storage, finding servers | The connection cases pass; a code signs a TV in | `shared/connect` |
 | **C2** | `witty-screens` and `witty-client-api` in, navigation, libraries, search, settings | The conformance suite passes | The stand-ins in `witty-scene` and `witty-client` |
-| **C3** | The player: both engines, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
+| **C3** | The player: the engine, tracks, subtitles, next episode, live TV, music in the background | The playback journeys pass on each system | |
 | **C4** | Desktop complete: discs, books, photos, module views, packages | At least what the desktop app does today | `desktop/` |
 | **C5** | Android complete: media session, TV launcher, text entry | At least what the Android app does today | `android/`, but for the shim |
 | **C6** | iPhone, iPad, Apple TV complete: Top Shelf, picture in picture, AirPlay | At least what the Apple apps do today | `apple/` |
@@ -910,7 +907,7 @@ Updated 2026-12-18, ahead of the weekly usage reset on Dec 23.
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
   3. The remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current. Settings, downloads, servers and the queue are built (see What's built); the badge's picture waits for the server's upload route.
 - **Plans kept in the repo:** [the parity audit](plans/client-parity-audit.md), [the play queue's contract and next steps](plans/client-queue-contract.md) and [the re-pin notes](plans/client-repin-notes.md).
-- **Done:** WittyMediaPlayer's `wmp-media` is the one engine: see [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18). FFmpeg for iPhone, iPad, Apple TV, Android and FreeBSD is next.
+- **Done:** WittyMediaPlayer's `wmp-media` is the one engine: see [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18). It is on every platform: "What plays where" there says what CI plays.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 
 ## What's built
@@ -974,7 +971,6 @@ The owner's coloured server name stays, on every screen that shows it.
 - **iOS and tvOS 27 close an app that doesn't use scenes**, and winit doesn't. `witty-shell/src/scenes.rs` does it.
 - **Each picture is its own GPU texture.** Vello's shared atlas took 64 MB at a time, and panics when full.
 - **Android skips our drawing over a video** unless a view is there, so an empty one covers it.
-- **No engine yet on iPhone, iPad, Apple TV, Android and FreeBSD**, until FFmpeg is cross-built for them.
 - **NativeActivity handles on-screen keyboards badly.** Only key presses were tried. The system's own field is needed.
 - **winit doesn't say what Android's bars and camera cover.** `witty-shell/src/activity.rs` asks the system.
 - **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.

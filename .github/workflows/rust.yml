@@ -255,7 +255,7 @@ jobs:
       - name: Plays on FreeBSD
         uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
-          release: '14.3'
+          release: '14.5'
           usesh: true
           run: |
             ldd dist/witty-client
