@@ -359,6 +359,14 @@ impl Api {
         answer.get("values").and_then(Value::as_object).cloned().ok_or_else(unreadable)
     }
 
+    /// Keeps some of the person's own settings of a module; the others stay as they are.
+    pub fn keep_view_settings(&self, module: &str, values: Map<String, Value>) -> Result<(), Problem> {
+        let address = module_route(module, "/settings?scope=person");
+        let request = Request::builder().method("PUT").uri(address).header("Content-Type", "application/json");
+        let body = Bytes::from(serde_json::json!({"values": values}).to_string());
+        self.exchange_raw(request, body).map(drop).map_err(problem)
+    }
+
     /// A signed address for the view's frame, made whole: a socket's as `ws:` or `wss:`.
     fn signed(&self, module: &str, view: &str, body: &Value, socket: bool) -> Result<Reply, Problem> {
         let address = module_route(module, &format!("/views/{}/sign", encode(view)));

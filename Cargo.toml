@@ -30,7 +30,7 @@ witty-webview-system = { path = "crates/witty-webview-system" }
 
 # From the other repositories, at one commit each.
 witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
-witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty-visualizer-core = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "757b9e3b4da5c2e74aa0521a0e726f5793bb5886" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9" }
 # The server's own node for private connections from away, which is the device's too.

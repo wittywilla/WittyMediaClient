@@ -11252,9 +11252,10 @@ dependencies = [
 [[package]]
 name = "witty-visualizer-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=1a48f7a96185fcec5dd194e1b4852981763abf12#1a48f7a96185fcec5dd194e1b4852981763abf12"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=757b9e3b4da5c2e74aa0521a0e726f5793bb5886#757b9e3b4da5c2e74aa0521a0e726f5793bb5886"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
