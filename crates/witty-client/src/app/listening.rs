@@ -30,7 +30,7 @@ const COUNTS: f64 = 5.0;
 /// Where this device keeps how loud the songs it measured are.
 const LOUDNESS: &str = "loudness";
 /// The fastest it plays, when the server says nothing lower.
-const FASTEST: f64 = 3.0;
+const FASTEST: f64 = 4.0;
 /// How often the battery, the connection and the memory are asked after while a moving picture plays.
 const CONDITIONS: Duration = Duration::from_secs(30);
 /// The largest moving picture that is fetched.
@@ -562,7 +562,7 @@ impl Client {
         if !self.listening.on {
             return false;
         }
-        let speed = speed.clamp(0.5, self.hear_fastest());
+        let speed = speed.clamp(0.25, self.hear_fastest());
         let spoken = self.listening.spoken();
         let sound = &mut self.listening.kept.sound;
         *(if spoken { &mut sound.book_speed } else { &mut sound.music_speed }) = speed;
