@@ -505,6 +505,8 @@ struct Film {
     view_at: Option<Instant>,
     /// Sound was turned off by hand.
     hushed: bool,
+    /// A finger's taps on the picture, for the double tap that skips.
+    taps: screens::skip_mark::TapRun,
 }
 
 impl Film {
@@ -2192,6 +2194,7 @@ impl Client {
                     view,
                     view_at: None,
                     hushed: false,
+                    taps: Default::default(),
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
@@ -3235,7 +3238,7 @@ impl App for Client {
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, (x, y), ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
@@ -3257,6 +3260,10 @@ impl App for Client {
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
+    }
+
+    fn pressed_by(&mut self, force: Option<f32>) {
+        self.force_felt(force);
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -4035,6 +4042,7 @@ impl App for Client {
                     music: film.audio_only,
                     view,
                     captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
+                    skip: film.taps.mark(Instant::now()),
                     steps: queue.map(queue::steps).or_else(|| {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
@@ -4718,6 +4726,7 @@ mod tests {
             view: Session::plain(),
             view_at: None,
             hushed: false,
+            taps: Default::default(),
         }
     }
 

@@ -31,8 +31,10 @@ pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
 pub mod search;
+pub mod skip_mark;
 pub mod television;
 pub mod trouble;
+pub mod player_sheet;
 pub mod visualizer;
 
 pub const CONNECT: &str = "connect";
@@ -911,6 +913,8 @@ pub struct Playing<'a> {
     pub view: View<'a>,
     /// The subtitles' words now, and how the viewer likes them to look.
     pub captions: Captions<'a>,
+    /// What a double tap has just skipped, while that is shown.
+    pub skip: Option<skip_mark::Mark>,
 }
 
 /// Subtitles, drawn by the client over the picture the same way on every platform.
@@ -1099,6 +1103,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     node.action = Some(Action::App("controls"));
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
+        if let Some(mark) = &playing.skip {
+            skip_mark::draw(&mut scene, viewport, theme, size, mark);
+        }
     }
     // What the player is doing, for those who can't see it: heard when it changes.
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
