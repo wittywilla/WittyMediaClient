@@ -25,7 +25,7 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
         "adult" | "twoStep" => adult,
         "tv" => cx.form == FormFactor::Tv,
         "notTv" => cx.form != FormFactor::Tv,
-        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" => true,
+        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
         "moduleSettings" => adult,
         "games" => home.admin || has("/games"),
         // What a profile may not do isn't told to the app: the server's page says so when it is opened.
@@ -50,6 +50,8 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "remoteControl" => {
             ("Playing on other devices", String::new(), Press::Remote(crate::remote::pages::Do::Show))
         }
+        "watchParty" => ("Watch party", String::new(), Press::Party(crate::party::pages::Do::Show)),
+        "away" => ("Away from home", String::new(), Press::Away(crate::away::pages::Do::Show)),
         // The layout and its colours are on one page.
         "look" => ("Look and theme", String::new(), Press::Open(Page::Look)),
         "playingHere" => {

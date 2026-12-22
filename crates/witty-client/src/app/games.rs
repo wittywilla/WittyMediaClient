@@ -1,0 +1,214 @@
+//! A game in the app: opening one from its route, its screen, and everything the player does to it. The game itself is
+//! `crate::games`.
+
+use super::*;
+use crate::games::play::{Change, Game, Next};
+use crate::games::wire::Want as WantGame;
+use crate::screens::games as drawn;
+
+impl Client {
+    /// Plays a game on the app's own screen: where no web view can show the module's.
+    pub(super) fn play_game(&mut self, want: &crate::modview::Want) {
+        let Some(api) = self.api.clone() else { return };
+        let Some(want) = WantGame::read(&want.params) else {
+            self.screen = Screen::Message("This link doesn’t say which game to play.".into());
+            return;
+        };
+        self.stop_film();
+        self.end_disc(false);
+        self.end_game();
+        let device = match self.viewport.as_ref().map(form_for) {
+            Some(FormFactor::Tv) => "tv",
+            Some(FormFactor::Phone) => "phone",
+            Some(FormFactor::Desktop) => "desktop",
+            _ => "tablet",
+        };
+        self.game = Some(Box::new(Game::open(api, want, device, &self.waker, self.muted)));
+        self.screen = Screen::Game;
+        self.waker.wake();
+    }
+
+    /// Lets go of the game. One that still runs is saved and ended, or its seat given up.
+    pub(super) fn end_game(&mut self) {
+        let Some(mut game) = self.game.take() else { return };
+        game.abandon();
+        if matches!(self.screen, Screen::Game) {
+            self.settle();
+        }
+    }
+
+    pub(super) fn game_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        let Some(game) = &mut self.game else { return Scene::new("Game", viewport.size, &self.theme) };
+        let before = before.filter(|before| before.id == NodeId::of("Game"));
+        screens::own(&viewport.comfort, &self.theme, text, |theme, text| drawn::game(viewport, theme, text, game, before))
+    }
+
+    /// The game's picture, for where the scene has its video.
+    pub(super) fn game_video(game: &Game) -> Option<Video<'_>> {
+        let picture = game.picture.as_deref()?;
+        let pixels = if picture.rgba {
+            witty_paint::Pixels::Rgba(&picture.bytes)
+        } else {
+            let (y, uv) = picture.planes();
+            let stride = picture.width.div_ceil(2) as usize * 2;
+            witty_paint::Pixels::Nv12(witty_paint::Planes { y, y_stride: picture.width as usize, uv, uv_stride: stride })
+        };
+        Some(Video {
+            width: picture.width,
+            height: picture.height,
+            pixels,
+            hdr: None,
+            full_range: picture.full_range,
+            serial: picture.serial,
+            // The scene's place for it has the right shape already.
+            placement: witty_paint::Placement {
+                source: drawn::shown_part(&game.values),
+                fit: witty_paint::Fit::Stretch,
+                ..witty_paint::Placement::default()
+            },
+            subtitles: &[],
+        })
+    }
+
+    pub(super) fn game_plays(&self) -> bool {
+        matches!(self.screen, Screen::Game) && self.game.as_ref().is_some_and(|game| game.takes_hands())
+    }
+
+    pub(super) fn game_hand(&mut self, input: witty_shell::Input, ask: &mut Ask) -> bool {
+        let Some(game) = self.game.as_mut().filter(|_| matches!(self.screen, Screen::Game)) else { return false };
+        // The drawn pad lights up under a finger, and the menu may have opened.
+        let look = |game: &Game| (game.pressed(), game.menu.is_some());
+        let before = look(game);
+        let used = game.input(input);
+        if look(game) != before {
+            ask.refresh();
+        }
+        self.game_asked(ask);
+        used
+    }
+
+    pub(super) fn game_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        if !name.starts_with("game/") || !matches!(self.screen, Screen::Game) {
+            return false;
+        }
+        let Some(game) = &mut self.game else { return false };
+        match name {
+            drawn::MENU => game.open_menu(),
+            drawn::AGAIN => game.retry(false),
+            drawn::DEFAULTS => game.retry(true),
+            drawn::NAME => {}
+            drawn::LEAVE => self.end_game(),
+            drawn::SETTINGS_OF => {
+                self.end_game();
+                self.go("/settings");
+                ask.refresh();
+                return true;
+            }
+            _ => {
+                if let Some(at) = screens::numbered_by(name, drawn::TILE) {
+                    game.press_tile(at);
+                } else if let Some(id) = screens::numbered_by(name, drawn::PRESS) {
+                    game.tap(id as u8);
+                } else if let Some(at) = screens::numbered_by(name, drawn::EDIT) {
+                    match drawn::EDITS.get(at).copied() {
+                        Some("Next button") => game.edit_next(),
+                        Some("Left") => game.edit_by(Change::Move(-1.0, 0.0)),
+                        Some("Right") => game.edit_by(Change::Move(1.0, 0.0)),
+                        Some("Up") => game.edit_by(Change::Move(0.0, -1.0)),
+                        Some("Down") => game.edit_by(Change::Move(0.0, 1.0)),
+                        Some("Smaller") => game.edit_by(Change::Size(1.0 / 1.1)),
+                        Some("Larger") => game.edit_by(Change::Size(1.1)),
+                        Some("Fainter") => game.edit_by(Change::Opacity(-0.1)),
+                        Some("Clearer") => game.edit_by(Change::Opacity(0.1)),
+                        Some("Hide") => game.edit_by(Change::Hide),
+                        Some("Reset") => game.edit_done(true),
+                        Some("Done") => game.edit_done(false),
+                        _ => _ = game.back(),
+                    }
+                } else {
+                    return false;
+                }
+            }
+        }
+        self.game_asked(ask);
+        ask.refresh();
+        true
+    }
+
+    /// `false` leaves the event to the rest of the app, which goes back.
+    pub(super) fn game_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        let Some(game) = &mut self.game else { return false };
+        match event {
+            Event::Hidden | Event::Shown => {
+                game.away(*event == Event::Hidden);
+                return false;
+            }
+            _ if !matches!(self.screen, Screen::Game) => return false,
+            Event::Type(node, words) if *node == NodeId::of(drawn::NAME) => game.type_name(Some(words)),
+            Event::Erase(node) if *node == NodeId::of(drawn::NAME) => game.type_name(None),
+            Event::PlayPause if game.menu.is_some() => game.close_menu(),
+            Event::PlayPause => game.open_menu(),
+            _ => return false,
+        }
+        self.game_asked(ask);
+        ask.refresh();
+        true
+    }
+
+    /// Back from the game's screen: through its menu, and out only when nothing runs.
+    pub(super) fn game_back(&mut self) {
+        if !self.game.as_mut().is_some_and(|game| game.back()) {
+            self.end_game();
+        }
+        self.waker.wake();
+    }
+
+    pub(super) fn game_wake(&mut self, ask: &mut Ask) {
+        let Some(game) = &mut self.game else { return };
+        let (changed, _) = game.wake();
+        if game.take_fresh() {
+            ask.redraw();
+        }
+        if changed {
+            ask.refresh();
+        }
+        self.game_asked(ask);
+    }
+
+    /// What the game asked for while it worked.
+    fn game_asked(&mut self, ask: &mut Ask) {
+        let Some(game) = &mut self.game else { return };
+        for rumble in game.take_rumbles() {
+            ask.rumble(rumble);
+        }
+        if let Some(sense) = game.take_sense() {
+            ask.sense(sense);
+        }
+        if game.turned && game.menu.is_none() {
+            game.turned = false;
+            ask.refresh();
+        }
+        let (mut to, mut leaves) = (None, false);
+        for next in game.take_next() {
+            match next {
+                Next::Say(words, _) => ask.announce(words),
+                Next::Leave(page) => (to, leaves) = (page, true),
+            }
+        }
+        if leaves {
+            // It is ended already: nothing is left to say to the module.
+            self.game = None;
+            if matches!(self.screen, Screen::Game) {
+                self.settle();
+            }
+            // The page it was opened from shows the new save.
+            if let Some(top) = self.trail.last_mut() {
+                top.changed = top.changed.wrapping_add(1);
+            }
+            if let Some(to) = to {
+                self.go(&to);
+            }
+            ask.refresh();
+        }
+    }
+}

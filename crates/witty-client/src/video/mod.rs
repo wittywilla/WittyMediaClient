@@ -170,6 +170,8 @@ pub struct Session {
     pub stay: Duration,
     /// The last place it was seen playing at, which a player that failed no longer knows.
     pub place: f64,
+    /// Whether it is on a screen that turns.
+    pub turns: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -259,6 +261,7 @@ impl Session {
             paused_for_scenes: false,
             stay: kept.stay(),
             place: playback.position_ms as f64 / 1000.0,
+            turns: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -335,6 +338,7 @@ impl Session {
         let Effect { mute, skip_to, note } = self.filterer.at(position, &kept.filters);
         if let Some(to) = skip_to.filter(|to| *to > position) {
             looked.jump = Some(looked.jump.map_or(to, |jump| jump.max(to)));
+            looked.filtered = Some(to);
         }
         if note.is_some() {
             self.note = note.map(|words| (words, now + NOTE_STAYS));
@@ -391,6 +395,8 @@ impl Session {
 pub struct Looked {
     /// Go to this second.
     pub jump: Option<f64>,
+    /// Where a filter goes past something to, whatever else is skipped.
+    pub filtered: Option<f64>,
     /// Sound goes off (`true`) or comes back (`false`).
     pub mute: Option<bool>,
 }
@@ -434,6 +440,7 @@ impl Session {
             paused_for_scenes: false,
             stay: CONTROLS_STAY,
             place: 0.0,
+            turns: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }

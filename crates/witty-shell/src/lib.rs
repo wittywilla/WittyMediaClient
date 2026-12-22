@@ -6,20 +6,32 @@
 mod access;
 #[cfg(target_os = "android")]
 mod activity;
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod apple_pads;
+#[cfg(target_os = "android")]
+mod android_pads;
 mod clock;
 mod comfort;
 mod draw;
 mod drops;
 mod geometry;
+mod hands;
+#[cfg(any(target_os = "android", test))]
+mod key_pads;
 mod keys;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "ios", target_os = "tvos", target_os = "android"))]
+mod power;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 mod pads;
+mod opening;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
 #[cfg(target_os = "macos")]
 mod links;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+mod single;
 pub mod system;
 mod window;
 
@@ -33,8 +45,12 @@ pub use access::{announcer, said, tree, unnamed};
 pub use clock::local_time;
 pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
+pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
 pub use keys::{Key, NamedKey};
+pub use opening::{address, arguments, on_open, opened};
 pub use raw_window_handle::RawWindowHandle;
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub use single::handed_over;
 pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
@@ -103,6 +119,10 @@ pub enum Event {
     FilesLeft,
     /// The files that were over the window were dropped on it. Folders come as themselves, not as what is in them.
     FilesDropped(Vec<PathBuf>),
+    /// The system opened the app with these files or folders: from its file manager, or on the command line it was
+    /// started with. It comes once there is a window, and again whenever more are opened while the app runs, and the
+    /// window comes to the front for an app that takes it. What an app doesn't take goes to [`on_open`].
+    FilesOpened(Vec<PathBuf>),
     /// OK was pressed on this field, which has nothing typed into it yet, on a television or with a controller in hand:
     /// the app may put a keyboard on the screen for it. When it doesn't take it, the system's comes, where it has one.
     Typing(NodeId),
@@ -160,33 +180,6 @@ pub enum Pad {
     Shapes,
 }
 
-/// Who hears of the links and files the system opens the app with, and those that came before anyone did.
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-static OPENED: std::sync::Mutex<(Option<fn(String)>, Vec<String>)> = std::sync::Mutex::new((None, Vec::new()));
-
-/// Says who hears of the links and files the system opens the app with. Elsewhere than on Apple's systems they come as
-/// the program's arguments.
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub fn on_open(hears: fn(String)) {
-    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    opened.0 = Some(hears);
-    let waiting = std::mem::take(&mut opened.1);
-    drop(opened);
-    waiting.into_iter().for_each(hears);
-}
-
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
-pub(crate) fn opened(link: String) {
-    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    match opened.0 {
-        Some(hears) => {
-            drop(opened);
-            hears(link);
-        }
-        None => opened.1.push(link),
-    }
-}
-
 /// What an app may ask of the shell.
 #[derive(Debug, Default)]
 pub struct Ask {
@@ -196,10 +189,13 @@ pub struct Ask {
     pub(crate) focus: Option<NodeId>,
     pub(crate) announce: Option<String>,
     pub(crate) fullscreen: Option<bool>,
+    pub(crate) dark: Option<(bool, [witty_scene::Rgba; 3])>,
     pub(crate) title: Option<String>,
     pub(crate) link: Option<String>,
     pub(crate) copy: Option<String>,
     pub(crate) press: Vec<NamedKey>,
+    pub(crate) rumble: Vec<Rumble>,
+    pub(crate) sense: Option<Sense>,
     pub(crate) keyboard: bool,
     pub(crate) front: bool,
     pub(crate) shown: Option<bool>,
@@ -228,6 +224,12 @@ impl Ask {
         self.announce = Some(words.into());
     }
 
+    /// Draws the window's own title bar dark or light, to go with what is in it, and where the system lets an app say
+    /// so, in these colours: the bar's, its words' and the window's edge.
+    pub fn dark_window(&mut self, dark: bool, colours: [witty_scene::Rgba; 3]) {
+        self.dark = Some((dark, colours));
+    }
+
     /// Makes the window fill the screen it is on, without a border, or puts it back. Does nothing on a phone or TV,
     /// which are always full.
     pub fn fullscreen(&mut self, on: bool) {
@@ -253,6 +255,16 @@ impl Ask {
     /// focus once the app is done.
     pub fn press(&mut self, key: NamedKey) {
         self.press.push(key);
+    }
+
+    /// Says what is wanted of controllers besides their buttons, until it is said again. Only some systems can.
+    pub fn sense(&mut self, sense: Sense) {
+        self.sense = Some(sense);
+    }
+
+    /// Shakes a controller, where the system can.
+    pub fn rumble(&mut self, rumble: Rumble) {
+        self.rumble.push(rumble);
     }
 
     /// Brings up the system's own keyboard, which may listen too, for the field [`App::types_into`] names. Does nothing
@@ -379,6 +391,25 @@ pub trait App {
         false
     }
 
+    /// Two fingers moved apart or together around this place, in points of the window: `by` is how many times as far
+    /// apart they are as at the last call. A trackpad's pinch comes here too, and the wheel with Control held.
+    fn pinched(&mut self, _by: f32, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// The wheel turned over what scrolls nowhere, by this much in points (down and right are more than 0).
+    fn wheeled(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
+        false
+    }
+
+    /// Where a finger is held, or a mouse's right button was pressed: [`Event::Context`] follows for what is there.
+    fn pointing(&mut self, _x: f32, _y: f32) {}
+
+    /// Whether a mouse that is held down and moved drags what is on the screen as a finger does.
+    fn pans(&self) -> bool {
+        false
+    }
+
     /// Someone closes the window. `false`: the app goes on without it, and has asked for it to be hidden.
     fn may_close(&mut self, _ask: &mut Ask) -> bool {
         true
@@ -425,6 +456,17 @@ pub trait App {
 
     /// Returns whether the app took it. What it doesn't take, the shell may use.
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool;
+
+    /// Whether a game is played now, which takes keys, fingers and controllers as they are ([`App::played`]).
+    fn plays(&self) -> bool {
+        false
+    }
+
+    /// Something the hands did, while [`App::plays`]. `true` when the app took it; otherwise it is what it is everywhere
+    /// else.
+    fn played(&mut self, _input: Input, _ask: &mut Ask) -> bool {
+        false
+    }
 
     /// Whether [`Event::Back`] would do something now. When it wouldn't, Back leaves the app, as the system wants.
     fn goes_back(&self) -> bool;

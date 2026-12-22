@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::*;
-use crate::remote::pages::Handed;
 use crate::system::links::{self, Link};
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Heard, Inbox, Now, Shelf, System};
@@ -37,6 +36,8 @@ pub(super) struct Own {
     pub floating: bool,
     /// The film was paused because the app went out of sight.
     paused: bool,
+    /// Whether this film is held on its side, when that was chosen for it alone.
+    turned: Option<bool>,
     clock: Option<(SystemTime, Instant)>,
     /// A link that waits for someone to be signed in.
     waiting: Option<Link>,
@@ -57,6 +58,7 @@ impl Own {
             small: false,
             floating: false,
             paused: false,
+            turned: None,
             clock: None,
             waiting: None,
             opened: Vec::new(),
@@ -219,7 +221,7 @@ impl Client {
         if self.api.is_some()
             && let Some(link) = self.own.waiting.take()
         {
-            self.follow(link);
+            self.follow(link, ask);
             ask.refresh();
         }
         self.notice_sleep();
@@ -269,8 +271,8 @@ impl Client {
             Heard::Previous => self.previous(),
             Heard::Seek(to) => self.seek_seconds(to),
             Heard::Step(by) => self.step(by),
-            Heard::Back => self.step(-self.habits.back),
-            Heard::On => self.step(self.habits.forward),
+            Heard::Back => self.step(-self.hear_steps().0),
+            Heard::On => self.step(self.hear_steps().1),
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
@@ -282,7 +284,7 @@ impl Client {
             Heard::Open(text) => {
                 ask.front();
                 match links::read(&text) {
-                    Some(link) => self.follow(link),
+                    Some(link) => self.follow(link, ask),
                     None if text.is_empty() => {}
                     None => log::info!("The app was opened with something it doesn't open"),
                 }
@@ -291,17 +293,30 @@ impl Client {
     }
 
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
-    fn follow(&mut self, link: Link) {
+    fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {
                     self.scanned(link);
                 }
             }
+            Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_file(&path),
             link if self.api.is_none() => self.own.waiting = Some(link),
             Link::Route(route) => self.go(&route),
             Link::Play(item) => self.play(item, true, None),
+        }
+    }
+
+    /// Files the shell gave the app: the first that plays does.
+    pub(super) fn open_files(&mut self, paths: Vec<PathBuf>, ask: &mut Ask) {
+        match paths.into_iter().find_map(links::file) {
+            Some(link) => self.follow(link, ask),
+            None => {
+                let words = "That isn't a film or music this app plays.".to_owned();
+                ask.announce(words.clone());
+                self.toast = Some((words, true, Instant::now() + TOAST));
+            }
         }
     }
 
@@ -380,6 +395,9 @@ impl Client {
             self.own.system.now(playing.as_ref());
             self.own.told = playing.clone().map(|playing| (playing, now));
         }
+        if let Some(film) = &mut self.film {
+            film.view.turns = self.own.system.has().turns;
+        }
         let on_player = matches!(self.screen, Screen::Player);
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
@@ -390,7 +408,10 @@ impl Client {
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
         // A tall picture has its place on a phone held upright.
         let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
-        self.own.system.sideways(turns && !tall);
+        if !(film && on_player) {
+            self.own.turned = None;
+        }
+        self.own.system.sideways(self.own.turned.unwrap_or(turns && !tall));
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
         // The small window is only for a film.
@@ -441,6 +462,16 @@ impl Client {
         }
     }
 
+    /// Holds this film on its side, or lets it follow how the phone is held.
+    pub(super) fn turn_film(&mut self, ask: &mut Ask) {
+        if !self.own.system.has().turns {
+            return ask.announce("This screen doesn't turn.");
+        }
+        let on = !self.own.turned.unwrap_or(self.viewing.turn);
+        self.own.turned = Some(on);
+        ask.announce(if on { "Held on its side" } else { "Turns as the phone is held" });
+    }
+
     /// The film in a small window over the others, or back.
     pub(super) fn float(&mut self, ask: &mut Ask) {
         if self.own.system.has().hides {
@@ -460,12 +491,6 @@ impl Client {
             self.play(item.to_owned(), !start, None);
         } else if let Some(item) = item("native:share/") {
             self.share(item.to_owned());
-        } else if let Some(item) = item("native:playOn/") {
-            let (item, Some(api)) = (item.to_owned(), self.api.clone()) else { return true };
-            self.work.start(move || {
-                let title = api.title(&item).unwrap_or_default();
-                Done::Playing(playing::Got::PlayOn(Handed { item, title, kind: "video" }))
-            });
         } else if matches!(path, "/now-playing" | "native:nowPlaying") {
             if self.film.is_some() {
                 self.screen = Screen::Player;

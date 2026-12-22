@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# A patched copy of a crate from crates.io; see [patch.crates-io].
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.10.0-alpha"
@@ -17,17 +19,23 @@ witty-text = { path = "crates/witty-text" }
 witty-page = { path = "crates/witty-page" }
 witty-shell = { path = "crates/witty-shell" }
 witty-player = { path = "crates/witty-player" }
+witty-game = { path = "crates/witty-game" }
+witty-sound = { path = "crates/witty-sound" }
 witty-mock-server = { path = "crates/witty-mock-server" }
+witty-away = { path = "crates/witty-away" }
 witty-visualizer = { path = "crates/witty-visualizer" }
 witty-credits = { path = "crates/witty-credits" }
 witty-webview = { path = "crates/witty-webview" }
 witty-webview-system = { path = "crates/witty-webview-system" }
 
 # From the other repositories, at one commit each.
-witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "e727b06f247810a567570a669821976c534dff94" }
-witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "e727b06f247810a567570a669821976c534dff94" }
-witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "e727b06f247810a567570a669821976c534dff94" }
+witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ff17efcb03af7beb35f8d3e29a956bfef7f3290d" }
+# The server's own node for private connections from away, which is the device's too. A later commit than the types'.
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "a5a6a172dc3026263d399c91bb4906476108363b" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "a5a6a172dc3026263d399c91bb4906476108363b" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
 
@@ -48,6 +56,11 @@ log = "0.4"
 # it finds changes (its vendor/ffmpeg-sys-next/PATCH.md).
 [patch.crates-io]
 ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
+# str0m's pure-Rust crypto, without the aws-lc C library it pulled in only to make its certificate. The same copy as the
+# games module's own (vendor/str0m-rust-crypto/README.md).
+str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
+# With a game controller's sticks, which winit leaves out on Android (its README.md).
+winit-android = { path = "vendor/winit-android" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
