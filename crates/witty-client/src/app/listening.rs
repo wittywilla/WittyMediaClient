@@ -2345,6 +2345,7 @@ impl Client {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),
             cover: cover.as_deref(),
+            art: self.prefs.art.unwrap_or_default(),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),
