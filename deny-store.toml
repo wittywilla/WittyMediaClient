@@ -55,7 +55,7 @@ exceptions = [
     { crate = "witty-webview-system", allow = ["GPL-3.0-only"] },
     { crate = "witty-webview-gtk", allow = ["GPL-3.0-only"] },
     { crate = "witty-mock-server", allow = ["GPL-3.0-only"] },
-    { crate = "witty-credits", allow = ["AGPL-3.0-or-later", "GPL-3.0-only"] },
+    { crate = "witty-app-credits", allow = ["GPL-3.0-only"] },
 ]
 
 [sources]

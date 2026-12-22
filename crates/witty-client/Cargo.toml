@@ -31,7 +31,7 @@ tempfile = "3"
 witty-visualizer.workspace = true
 witty-shell.workspace = true
 witty-game.workspace = true
-witty-credits.workspace = true
+witty-app-credits.workspace = true
 witty-webview.workspace = true
 rspolib = "0.2"
 # Draws a server's logo when it is an SVG. Without text, pictures inside it, or compression: a logo needs none of them.
@@ -151,7 +151,7 @@ tracing-android = "0.2"
 ndk-context = "0.1"
 
 [build-dependencies]
-witty-credits.workspace = true
+witty-app-credits.workspace = true
 serde_json.workspace = true
 
 [features]

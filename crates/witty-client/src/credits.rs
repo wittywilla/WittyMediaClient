@@ -1,7 +1,7 @@
 //! The open-source credits screen, without drawing it: what the build embedded for this target, the search, and a licence
 //! text cut into paragraphs. `credits_screens` draws it, and `app::credits` is how the app opens and presses it.
 
-use witty_credits::app::{Bundle, Entry, Kind};
+use witty_app_credits::{Bundle, Entry, Kind};
 
 /// The credits of this target, as the build embedded them.
 static PACKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/credits.bin"));

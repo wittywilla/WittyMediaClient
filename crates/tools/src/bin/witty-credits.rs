@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use witty_credits::app::tool::{Places, run};
+use witty_app_credits::tool::{Places, run};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
