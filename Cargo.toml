@@ -21,20 +21,20 @@ witty-away = { path = "crates/witty-away" }
 # From the other repositories, at one commit each.
 # The building blocks, pages and the visualizer: all of WittyMediaSDK at one commit, or there are two copies of what they
 # share.
-witty-scene = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-paint = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-text = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-page = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-shell = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-visualizer = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-visualizer-core = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-webview = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-webview-system = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-webview-gtk = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
-witty-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV", features = ["app"] }
+witty-scene = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-paint = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-text = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-page = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-shell = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-visualizer = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-visualizer-core = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-webview = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-webview-system = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+web-view = { package = "witty-webview-gtk", git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
+witty-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e", features = ["app"] }
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "cf51621691e08f69189e5ac29be03fcd40671a80" }
 # The server's own node for private connections from away, which is the device's too.
 wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "cf51621691e08f69189e5ac29be03fcd40671a80" }
@@ -62,7 +62,7 @@ ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev 
 # games module's own (vendor/str0m-rust-crypto/README.md).
 str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
 # With a game controller's sticks, which winit leaves out on Android (WittyMediaSDK's vendor/winit-android/README.md).
-winit-android = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "SDKREV" }
+winit-android = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "8cd1d97da209981c8ddb20f22c35af3bb9f2681e" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -15,7 +15,7 @@ test = false
 doctest = false
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-web-view = { package = "witty-webview-gtk", workspace = true }
+web-view.workspace = true
 
 [lints]
 workspace = true
