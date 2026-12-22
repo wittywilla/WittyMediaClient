@@ -587,7 +587,7 @@ fn space(viewport: &Viewport, letters: u64) -> Space {
         size: viewport.size,
         insets: viewport.insets,
         text_scale: viewport.comfort.text_scale,
-        right_to_left: false,
+        right_to_left: crate::words::mirrored(),
         reduce_motion: viewport.comfort.reduce_motion,
         high_contrast: viewport.comfort.high_contrast,
         bold_text: viewport.comfort.bold_text,
