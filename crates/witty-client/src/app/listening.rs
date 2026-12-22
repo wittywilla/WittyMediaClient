@@ -220,6 +220,8 @@ struct About {
     versions: Reply<Vec<Match>>,
     /// It was asked for again after it failed.
     again: bool,
+    /// That is on its way.
+    asking: bool,
     /// The next one was asked for.
     asked: Option<String>,
 }
@@ -830,7 +832,10 @@ impl Client {
 
     /// It couldn't be played. Once, the server is asked to convert it instead, from where it was.
     pub(super) fn hear_failed(&mut self) -> bool {
-        let Some(film) = &self.film else { return false };
+        let Some(film) = &mut self.film else { return false };
+        if self.listening.about.asking {
+            return true;
+        }
         // What is kept on this device has nothing to be converted.
         if self.listening.on && film.local.is_some() {
             self.listening.about.again = true;
@@ -838,10 +843,9 @@ impl Client {
         if !self.listening.on {
             return false;
         }
+        // After that it is started again as any title is, and then the person is asked.
         if std::mem::replace(&mut self.listening.about.again, true) {
-            self.stop_film();
-            self.screen = Screen::Message("This title couldn't be played. The server's log may say why.".into());
-            return true;
+            return false;
         }
         let Some(api) = self.api.clone() else { return false };
         let (item, at) = (film.item.clone(), film.status.position);
@@ -849,6 +853,8 @@ impl Client {
         log::warn!("A title failed at {at:.0} s and is asked for again");
         let mut want = Session::request(self.viewing.of(&item), &self.viewing);
         want.quality = crate::video::quality::Quality::P480;
+        film.view.asked = want;
+        self.listening.about.asking = true;
         self.work.start(move || {
             let result = api.play(&item, true, want, Some((at * 1000.0) as i64)).map(Box::new);
             Done::Listening(Box::new(Arrived::Again { item, at, named, result }))
@@ -912,6 +918,7 @@ impl Client {
                     }
                     return;
                 }
+                self.listening.about.asking = false;
                 match result {
                     Ok(playback) => {
                         if playback.position_ms == 0 {
@@ -919,10 +926,7 @@ impl Client {
                         }
                         self.start(item, *playback, named, false);
                     }
-                    Err(why) => {
-                        self.stop_film();
-                        self.screen = Screen::Message(why);
-                    }
+                    Err(why) => self.troubled(Some(why)),
                 }
             }
             Arrived::Lists(result) => self.listening.lists = answered(result),
@@ -2200,6 +2204,9 @@ impl Client {
         let spoken = state.spoken();
         let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
         let mut chips = Vec::new();
+        if self.film.as_ref().and_then(|film| film.view.trouble.as_ref()).is_some_and(|trouble| !trouble.trying) {
+            chips.push(chip(screens::TRY_AGAIN, "Try again", None));
+        }
         if !spoken {
             chips.push(chip(drawn::FACE_ART, "Cover", Some(state.face == Face::Cover)));
             chips.push(chip(drawn::FACE_LYRICS, "Lyrics", Some(state.face == Face::Lyrics)));
@@ -2286,7 +2293,14 @@ impl Client {
             (_, Some(slot)) => Behind::View(slot.clone()),
             _ => Behind::Cover,
         };
+        let trouble = film.view.trouble.as_ref();
         let mut note = state.said.as_ref().map(|(words, _)| words.clone());
+        if let Some(trouble) = trouble {
+            let then = if trouble.trying { " Trying again…" } else { "" };
+            note = Some(format!("{}{then}", trouble.cause.words()));
+        } else if film.view.waiting.is_some() && note.is_none() {
+            note = Some("Waiting for the server…".to_owned());
+        }
         if note.is_none() && state.face == Face::Karaoke {
             note = Some(self.hear_karaoke_words());
         }
@@ -2317,7 +2331,7 @@ impl Client {
             cover: cover.as_deref(),
             behind,
             middle,
-            loading: film.status.state == Going::Loading,
+            loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),
             paused: film.status.state == Going::Paused,
             position,
             duration,
