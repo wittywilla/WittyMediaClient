@@ -107,6 +107,10 @@ impl Remote {
         }
     }
 
+    pub(super) fn is_away(&self) -> bool {
+        self.away
+    }
+
     fn look_by(&mut self, within: Duration) {
         let by = Instant::now() + within;
         self.look_at = Some(self.look_at.map_or(by, |at| at.min(by)));
@@ -149,6 +153,26 @@ fn chosen(choices: &[Choice]) -> Option<String> {
 /// This device's clock, in milliseconds.
 fn now_ms() -> i64 {
     i64::try_from(now()).unwrap_or(i64::MAX)
+}
+
+/// Takes away what was over a screen. What that screen was for may have come to its end meanwhile.
+pub(super) fn uncovered(app: &mut Client, under: Screen) {
+    match under {
+        // What it was opened over may have come to its end.
+        Screen::Player if app.film.is_none() => app.settle(),
+        Screen::Disc => match &mut app.disc {
+            Some(deck) => {
+                deck.corner = false;
+                app.screen = Screen::Disc;
+            }
+            None => app.settle(),
+        },
+        Screen::Player => {
+            app.screen = Screen::Player;
+            app.show_if_music();
+        }
+        under => app.screen = under,
+    }
 }
 
 impl Client {
@@ -207,7 +231,7 @@ impl Client {
     }
 
     /// What plays here, by its number in the library.
-    fn playing_item(&self) -> Option<&str> {
+    pub(super) fn playing_item(&self) -> Option<&str> {
         match (&self.disc, &self.film) {
             (Some(deck), _) => Some(deck.item()),
             (None, Some(film)) => Some(&film.item),
@@ -216,7 +240,7 @@ impl Client {
     }
 
     /// The queue it plays in here, and where in it. One title is no queue.
-    fn playing_queue(&self) -> Option<(Vec<String>, usize)> {
+    pub(super) fn playing_queue(&self) -> Option<(Vec<String>, usize)> {
         let (queue, item) = (self.queue.as_ref()?, self.playing_item()?);
         let at = queue::current_index(queue).filter(|_| queue::is_playing(queue, item) && queue.items.len() > 1)?;
         let all: Vec<String> = queue.items.iter().map(|entry| entry.item_id.clone()).collect();
@@ -707,22 +731,7 @@ impl Client {
             return;
         }
         let Screen::Remote(over) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
-        match over.under {
-            // What it was opened over may have come to its end.
-            Screen::Player if self.film.is_none() => self.settle(),
-            Screen::Disc => match &mut self.disc {
-                Some(deck) => {
-                    deck.corner = false;
-                    self.screen = Screen::Disc;
-                }
-                None => self.settle(),
-            },
-            Screen::Player => {
-                self.screen = Screen::Player;
-                self.show_if_music();
-            }
-            under => self.screen = under,
-        }
+        uncovered(self, over.under);
     }
 
     /// The others, from the server's stream, while the screen shows them.

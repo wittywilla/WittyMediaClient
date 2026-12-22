@@ -131,6 +131,10 @@ impl Client {
                 let now = self.handed();
                 return self.open_remote(now);
             }
+            Chosen::Party => {
+                film.sheet = None;
+                return self.open_party();
+            }
             Chosen::Do(command) => {
                 self.player_command(command, ask);
                 return;
@@ -229,6 +233,7 @@ impl Client {
     /// how the picture is doing. Sets when to look next.
     pub(super) fn viewing_tick(&mut self, now: Instant) {
         let features = self.engine_features();
+        let together = self.in_party();
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         if film.audio_only {
             return;
@@ -241,6 +246,7 @@ impl Client {
         if let (Some(at), Up::Waiting, Some(next)) = (film.view.served.next_at, film.up, &film.next)
             && next.autoplay
             && playing
+            && !together
         {
             if position >= at {
                 let left = film.status.duration.or(film.duration).map_or(0.0, |all| (all - position).max(0.0));
@@ -252,9 +258,11 @@ impl Client {
         }
         film.view_at = wait.map(|wait| now + wait);
         let engine = player.as_mut();
-        if let Some(to) = looked.jump {
+        // In a watch party a scene is only skipped for everyone, but what a filter hides is hidden here all the same.
+        if let Some(to) = if together { looked.filtered } else { looked.jump } {
             engine.seek(to);
             film.status.position = to;
+            self.party.jumped(to);
         }
         if let Some(mute) = looked.mute {
             engine.mute(self.muted || film.hushed || mute);
@@ -458,6 +466,9 @@ impl Client {
     }
 
     pub(super) fn set_speed(&mut self, speed: f64, ask: &mut Ask) {
+        if self.party_takes(PartyCommand { rate: Some(speed.clamp(0.5, 2.0)), ..PartyCommand::new("rate") }) {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         player.set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);

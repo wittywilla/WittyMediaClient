@@ -95,6 +95,8 @@ pub enum Field {
     MarkText,
     Port,
     Pin,
+    /// A watch party's code.
+    PartyCode,
 }
 
 impl Field {
@@ -116,6 +118,7 @@ impl Field {
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
+            Self::PartyCode => crate::party::pages::CODE,
         }
     }
 
@@ -209,6 +212,7 @@ pub enum Press {
     Diagnostics(crate::diagnostics::Do),
     /// A button of the screen of other devices.
     Remote(crate::remote::pages::Do),
+    Party(crate::party::pages::Do),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -390,6 +394,7 @@ pub enum Effect {
     Diagnostics(crate::diagnostics::Do),
     /// The screen of other devices, which the app opens over the settings.
     Remote(crate::remote::pages::Do),
+    Party(crate::party::pages::Do),
     /// Return in a field with nothing to send: on to the next.
     Next,
 }
@@ -714,6 +719,11 @@ impl View {
                 label: "Playing on other devices".into(),
                 value: String::new(),
                 press: Press::Remote(crate::remote::pages::Do::Show),
+            },
+            Item::Row {
+                label: "Watch party".into(),
+                value: String::new(),
+                press: Press::Party(crate::party::pages::Do::Show),
             },
         ];
         if self.admin {
@@ -1324,6 +1334,7 @@ impl View {
             Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
+            Press::Party(what) => return Effect::Party(what),
             Press::SignOut => return Effect::SignOut,
             Press::ChooseServer => return Effect::ChooseServer,
             Press::ApproveDevice => return Effect::ApproveDevice,

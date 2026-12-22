@@ -78,6 +78,8 @@ pub enum Pick {
     Do(shortcuts::Command),
     /// The other devices, to play this on one of them.
     Elsewhere,
+    /// Watching together with others.
+    Party,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -377,6 +379,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
 
 /// What the way to other devices is called, in the film's settings and a disc's.
 pub const ELSEWHERE: &str = "Play on another device";
+pub const PARTY: &str = "Watch party";
 
 fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     let mine = ctx.kept.of(ctx.item);
@@ -414,6 +417,7 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
         out.push(Line::link(Page::ThreeD.label(), Some(mine.three_d.words().to_owned()), Page::ThreeD));
     }
     out.push(Line { label: ELSEWHERE.into(), detail: None, kind: Body::Link, pick: Some(Pick::Elsewhere) });
+    out.push(Line { label: PARTY.into(), detail: None, kind: Body::Link, pick: Some(Pick::Party) });
     out.push(Line::link(Page::Info.label(), None, Page::Info));
     out.push(Line::link(Page::Viewing.label(), None, Page::Viewing));
     out.push(Line::link(Page::Shortcuts.label(), None, Page::Shortcuts));

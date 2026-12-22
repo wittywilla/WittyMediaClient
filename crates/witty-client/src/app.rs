@@ -41,9 +41,10 @@ use crate::habits::{self, Habits, Subtitles};
 use crate::here::Here;
 use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
+use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
-use crate::screens::{Secrecy, 
+use crate::screens::{
     self, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
@@ -62,6 +63,7 @@ mod diagnosing;
 mod disc;
 mod keeping;
 mod modules;
+mod party;
 mod photos;
 mod searching;
 mod remote;
@@ -171,6 +173,8 @@ enum Done {
     Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something about playing on other devices came back, for the sign-in of this number.
     Remote(u32, Box<remote::Arrived>),
+    /// Something about watch parties came back, for the sign-in of this number.
+    Party(u32, Box<party::Arrived>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
     /// Something about searching came back.
@@ -296,6 +300,8 @@ enum Screen {
     Diagnostics(Box<diagnosing::Looking>),
     /// The other devices, and a remote for one of them, over the screen they were opened from.
     Remote(Box<remote::Over>),
+    /// The watch party, or how to start or join one, over the screen it was opened from.
+    Party(Box<party::Over>),
 }
 
 /// The list of servers, and how it is shown.
@@ -667,6 +673,7 @@ pub struct Client {
     diag: diagnosing::Diag,
     /// Playing on other devices, and theirs here.
     remote: remote::Remote,
+    party: party::Party,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -750,6 +757,7 @@ impl Client {
             connect: connecting::State::new(folder.as_deref()),
             diag: diagnosing::Diag::new(folder.as_deref()),
             remote: remote::Remote::default(),
+            party: party::Party::default(),
             offline: None,
             viewport: None,
             tv: false,
@@ -1043,6 +1051,7 @@ impl Client {
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
+        self.party_signed_out();
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.end_searches();
@@ -1086,6 +1095,7 @@ impl Client {
         self.pull_queue();
         self.pull_others();
         self.remote_ask();
+        self.party_ask();
     }
 
     /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
@@ -1276,6 +1286,7 @@ impl Client {
             || self.connect_route(to)
             || self.diagnostics_route(to)
             || self.remote_route(to)
+            || self.party_route(to)
             || self.photo_route(to)
             || self.module_route(to)
             || self.search_route(to)
@@ -1718,6 +1729,9 @@ impl Client {
         if matches!(self.screen, Screen::Remote(_)) {
             return self.remote_back();
         }
+        if self.leave_party_screen() {
+            return true;
+        }
         // A page of the settings goes back to the one it was opened from.
         if let Screen::Preferences(view) = &mut self.screen
             && view.back()
@@ -1766,7 +1780,8 @@ impl Client {
             | Screen::Photo(_)
             | Screen::Module(_)
             | Screen::Diagnostics(_)
-            | Screen::Remote(_) => {}
+            | Screen::Remote(_)
+            | Screen::Party(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => {
                 self.code.clear();
@@ -1859,7 +1874,8 @@ impl Client {
             Some(player) => {
                 player.mute(self.muted);
                 player.set_speed(self.habits.speed);
-                let at = self.remote.place_of(&item).unwrap_or(playback.position_ms as f64 / 1000.0);
+                let at = self.party.place_of(&item).or_else(|| self.remote.place_of(&item));
+                let at = at.unwrap_or(playback.position_ms as f64 / 1000.0);
                 player.open(playback.url.expose(), at)
             }
             None => Err(self.no_player.clone()),
@@ -2059,6 +2075,10 @@ impl Client {
 
     /// Goes to the next or the previous entry of the queue, which the server works out, and plays it.
     fn advance(&mut self, direction: QueueDirection) {
+        let next = matches!(direction, QueueDirection::Next);
+        if self.party_takes(PartyCommand::new(if next { "next" } else { "previous" })) {
+            return;
+        }
         let Some(api) = self.api.clone() else { return };
         let Some(from) = self.queue.as_ref().and_then(|queue| queue.current.clone()) else { return };
         let advancing = match &mut self.film {
@@ -2112,6 +2132,10 @@ impl Client {
 
     /// The title is over: on to what comes next, or the end.
     fn finished(&mut self) {
+        // The room says what comes next.
+        if self.in_party() {
+            return;
+        }
         let Some(film) = &mut self.film else { return };
         if film.advancing {
             return;
@@ -2140,6 +2164,9 @@ impl Client {
 
     /// "Play now" on the card: what plays next, without waiting.
     fn next_now(&mut self) {
+        if self.party_takes(PartyCommand::new("next")) {
+            return;
+        }
         let Some(film) = &self.film else { return };
         let (item, next) = (film.item.clone(), film.next.clone());
         self.save();
@@ -2336,6 +2363,9 @@ impl Client {
     }
 
     fn play_pause(&mut self) {
+        if self.party_play_pause() {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         match film.status.state {
             State::Paused => player.play(),
@@ -2366,6 +2396,9 @@ impl Client {
 
     /// Goes to a second of the film, kept within it.
     fn seek_seconds(&mut self, to: f64) {
+        if self.party_takes(PartyCommand { position_sec: Some(to.max(0.0)), ..PartyCommand::new("seek") }) {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         let to = to.clamp(0.0, film.status.duration.or(film.duration).unwrap_or(f64::MAX));
         player.seek(to);
@@ -2922,6 +2955,7 @@ impl Client {
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
+            Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
@@ -3330,6 +3364,7 @@ impl App for Client {
             Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
             Screen::Search => self.search_scene(viewport, text),
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
+            Screen::Party(_) => self.party_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3599,6 +3634,7 @@ impl App for Client {
                     || self.connecting(name, ask)
                     || self.diagnosing(name, ask)
                     || self.remote_act(name, ask)
+                    || self.party_act(name, ask)
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
@@ -3751,6 +3787,9 @@ impl App for Client {
         self.remote.stir();
         if matches!(event, Event::Hidden | Event::Shown) {
             self.remote_away(event == Event::Hidden);
+            if event == Event::Shown {
+                self.party_ask();
+            }
         }
         if self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
@@ -3789,6 +3828,8 @@ impl App for Client {
             Event::Erase(field) if self.typed_in_credits(field, None) => {}
             Event::Type(field, words) if self.connect_typing(field, Some(&words)) => {}
             Event::Erase(field) if self.connect_typing(field, None) => {}
+            Event::Type(field, words) if self.party_typed(field, Some(&words)) => {}
+            Event::Erase(field) if self.party_typed(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
                     return false;
@@ -3856,7 +3897,8 @@ impl App for Client {
             | Screen::Photo(_)
             | Screen::Module(_)
             | Screen::Diagnostics(_)
-            | Screen::Remote(_) => true,
+            | Screen::Remote(_)
+            | Screen::Party(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1
@@ -3888,6 +3930,7 @@ impl App for Client {
                 Heard::Rules => {
                     self.changed();
                     self.remote_ask();
+                    self.party_ask();
                 }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
                 Heard::Queue(version) => {
@@ -3934,6 +3977,7 @@ impl App for Client {
         self.diag_wake(ask);
         self.search_wake(ask);
         self.remote_wake(ask);
+        self.party_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -3993,6 +4037,7 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())
+            .chain(self.party_alarm())
             .chain(self.clock_due)
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))

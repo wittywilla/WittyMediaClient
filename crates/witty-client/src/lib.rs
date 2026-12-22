@@ -29,6 +29,7 @@ mod looks;
 mod modform;
 mod modview;
 mod ops;
+mod party;
 mod photo;
 mod picker;
 mod prefs;

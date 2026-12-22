@@ -209,6 +209,7 @@ impl Session {
         let Effect { mute, skip_to, note } = self.filterer.at(position, &kept.filters);
         if let Some(to) = skip_to.filter(|to| *to > position) {
             looked.jump = Some(looked.jump.map_or(to, |jump| jump.max(to)));
+            looked.filtered = Some(to);
         }
         if note.is_some() {
             self.note = note.map(|words| (words, now + NOTE_STAYS));
@@ -265,6 +266,8 @@ impl Session {
 pub struct Looked {
     /// Go to this second.
     pub jump: Option<f64>,
+    /// Where a filter goes past something to, whatever else is skipped.
+    pub filtered: Option<f64>,
     /// Sound goes off (`true`) or comes back (`false`).
     pub mute: Option<bool>,
 }
