@@ -3,6 +3,9 @@
 
 pub mod backoff;
 pub mod camera;
+pub mod details;
+pub mod elapsed;
+pub mod guard;
 pub mod pad;
 pub mod reach;
 pub mod scan;

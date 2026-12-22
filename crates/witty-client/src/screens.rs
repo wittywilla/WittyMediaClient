@@ -52,6 +52,8 @@ pub const PROFILE: &str = "profile/";
 pub const OTHER: &str = "other";
 /// Signs this device out, from the list of profiles.
 pub const SIGN_OUT: &str = "sign-out";
+/// Shows what is typed in the password or PIN field, and hides it again.
+pub const SHOW_SECRET: &str = "show-secret";
 /// Opens the list of servers to choose from.
 pub const CHANGE_SERVER: &str = "change-server";
 /// In that list: a server used before, one found on the network, the button to remove one, and the rest.
@@ -100,7 +102,17 @@ pub struct Field<'a> {
     pub key: &'static str,
     pub label: &'static str,
     pub value: &'a str,
-    pub secret: bool,
+    pub secrecy: Secrecy,
+}
+
+/// Whether what a field holds is on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secrecy {
+    Open,
+    /// Drawn as dots, and a screen reader says only how many. A button beside it shows it.
+    Hidden,
+    /// A secret that the person chose to see, with the button to hide it again.
+    Shown,
 }
 
 struct Form<'a> {
@@ -122,19 +134,48 @@ impl Form<'_> {
         self.y += height;
     }
 
-    fn button(&mut self, key: &'static str, words: &str, (fill, ink): (Rgba, Rgba), works: bool) {
-        let size = self.size;
-        let rect = Rect::new(self.x, self.y, self.width, size * 2.8);
+    fn button(&mut self, key: &'static str, words: &str, colours: (Rgba, Rgba), works: bool) {
         let focus = self.focus();
+        self.button_in(key, words, colours, works, (self.x, self.width), focus);
+        self.y += self.size * 3.6;
+    }
+
+    /// Two buttons side by side, or one under the other where their words don't fit so.
+    fn button_pair(&mut self, colours: (Rgba, Rgba), pair: [(&'static str, &str, bool); 2]) {
+        let gap = self.size * 0.8;
+        let half = (self.width - gap) / 2.0;
+        let style = TextStyle::new(self.size, colours.1).bold();
+        let fits =
+            |form: &mut Self, words: &str| form.text.measure(words, &style, 10_000.0).width <= half - gap * 1.5;
+        if !(fits(self, pair[0].1) && fits(self, pair[1].1)) {
+            return pair.into_iter().for_each(|(key, words, works)| self.button(key, words, colours, works));
+        }
+        for (at, (key, words, works)) in pair.into_iter().enumerate() {
+            let focus = self.focus().map(|focus| Focus { group: Some(pair[0].0.to_owned()), ..focus });
+            self.button_in(key, words, colours, works, (self.x + at as f32 * (half + gap), half), focus);
+        }
+        self.y += self.size * 3.6;
+    }
+
+    fn button_in(
+        &mut self,
+        key: &'static str,
+        words: &str,
+        (fill, ink): (Rgba, Rgba),
+        works: bool,
+        (x, width): (f32, f32),
+        focus: Option<Focus>,
+    ) {
+        let size = self.size;
+        let rect = Rect::new(x, self.y, width, size * 2.8);
         let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
         let node = self.scene.push(key, rect, None, paint);
         node.focus = focus;
         node.action = works.then_some(Action::App(key));
         node.access = Some(Access::new(Role::Button, words));
         let style = TextStyle::new(size, ink).bold().centered();
-        let inside = Rect::new(self.x, rect.y + size * 0.75, self.width, size * 1.3);
+        let inside = Rect::new(x, rect.y + size * 0.75, width, size * 1.3);
         self.scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
-        self.y += rect.h + size * 0.8;
     }
 
     fn focus(&mut self) -> Option<Focus> {
@@ -167,6 +208,29 @@ struct Entry<'a> {
 }
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
+    let mut form = entry_top(viewport, theme, text, page);
+    // Two ways to sign in with a code that take the other end of it stand side by side.
+    let mut buttons = page.buttons.iter().peekable();
+    while let Some(&(key, words, main, works)) = buttons.next() {
+        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        match buttons.next_if(|_| key == reaching::ENTER_CODE) {
+            Some(&(other, others, _, on)) => {
+                form.button_pair(colours, [(key, words, works), (other, others, on)]);
+            }
+            None => form.button(key, words, colours, works),
+        }
+    }
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The title, the fields and the problem of such a page. What goes under them is for the caller.
+fn entry_top<'a>(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &'a mut dyn TextMeasure,
+    page: &Entry<'_>,
+) -> Form<'a> {
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
@@ -192,19 +256,45 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
         );
         form.y += label_height + 4.0;
 
-        let shown = if field.secret { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
-        let rect = Rect::new(x, form.y, width, size * 2.6);
-        let focus = form.focus();
+        let hidden = field.secrecy == Secrecy::Hidden;
+        let shown = if hidden { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
+        let toggle = if field.secrecy == Secrecy::Open { 0.0 } else { size * 4.6 };
+        let gap = if toggle > 0.0 { size * 0.6 } else { 0.0 };
+        let rect = Rect::new(x, form.y, width - toggle - gap, size * 2.6);
+        let mut focus = form.focus();
+        if let Some(focus) = focus.as_mut().filter(|_| toggle > 0.0) {
+            focus.group = Some(field.key.to_owned());
+        }
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.border)) };
         let node = form.scene.push(field.key, rect, None, paint);
         node.focus = focus;
         node.action = Some(Action::App(field.key));
         // A secret field never says what it holds, only how much.
-        let spoken = if field.secret { format!("{} characters", shown.chars().count()) } else { shown.clone() };
+        let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
         node.access = Some(Access::new(Role::TextField, field.label).value(spoken));
-        let inside = Rect::new(x + size * 0.8, form.y + size * 0.65, width - size * 1.6, size * 1.3);
+        let inside = Rect::new(x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
+        if toggle > 0.0 {
+            let words = if hidden { "Show" } else { "Hide" };
+            // "Show password", "Hide parents' PIN".
+            let mut what = field.label.to_owned();
+            if let Some(first) = what.get_mut(..1) {
+                first.make_ascii_lowercase();
+            }
+            let button = Pill {
+                off: false,
+                key: SHOW_SECRET,
+                words,
+                spoken: &format!("{words} {what}"),
+                rect: Rect::new(rect.right() + gap, rect.y, toggle, rect.h),
+                action: Action::App(SHOW_SECRET),
+                fill: theme.card,
+                color: theme.text,
+                focus: form.focus().map(|focus| Focus { group: Some(field.key.to_owned()), ..focus }),
+            };
+            pill(&mut form.scene, size, button);
+        }
         form.y += rect.h + size;
     }
 
@@ -212,12 +302,7 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
         form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
         form.y += size * 0.8;
     }
-    for &(key, words, main, works) in page.buttons {
-        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-        form.button(key, words, colours, works);
-    }
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
+    form
 }
 
 pub fn connect(
@@ -238,6 +323,7 @@ pub fn connect(
     ];
     // Servers used before, and those found on the network, are chosen from a list.
     buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
+    buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
     // In the footer, as on every sign-in screen: what the app is built from.
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
@@ -254,7 +340,7 @@ pub fn code(
     problem: Option<&str>,
     busy: bool,
 ) -> Scene {
-    let fields = [Field { key: CODE, label: "Code", value, secret: false }];
+    let fields = [Field { key: CODE, label: "Code", value, secrecy: Secrecy::Open }];
     let words = if busy { "Checking…" } else { "Sign in" };
     let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
     let page = Entry {
@@ -430,16 +516,20 @@ pub struct Secret<'a> {
     /// The parents' PIN to leave a profile, and not the password of the one that is entered.
     pub pin: bool,
     pub value: &'a str,
+    pub secrecy: Secrecy,
     pub problem: Option<&'a str>,
     pub busy: bool,
 }
 
 /// The password a profile asks for, or the parents' PIN to leave one that wants it.
 pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, ask: &Secret<'_>) -> Scene {
-    let Secret { name, pin, value, problem, busy } = *ask;
-    let fields = [Field { key: "password", label: if pin { "Parents' PIN" } else { "Password" }, value, secret: true }];
+    let Secret { name, pin, value, secrecy, problem, busy } = *ask;
+    let fields = [Field { key: "password", label: if pin { "Parents' PIN" } else { "Password" }, value, secrecy }];
     let words = if busy { "Checking…" } else { "Continue" };
-    let buttons = [(ENTER, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
+    let mut buttons = vec![(ENTER, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
+    if !pin {
+        buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
+    }
     let title = if pin { "Parents' PIN".to_owned() } else { name.to_owned() };
     let intro = if pin { "Leaving this profile takes a parent's PIN" } else { "Type the password to sign in" };
     let page =
@@ -454,16 +544,35 @@ fn spelled(code: &str) -> String {
 }
 
 /// The code to approve on another device, and the PIN that changes while it waits.
-pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code: &str, pin: Option<&str>) -> Scene {
+pub fn pair(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    code: &str,
+    pin: Option<&str>,
+    link: &str,
+) -> Scene {
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 30.0);
+    let (x, width) = column(viewport, size * 40.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
-    form.y = (viewport.size.1 * 0.2).max(viewport.insets.top + size);
+    // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
+    let beside = width >= size * 30.0;
+    form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);
     form.line("title", "Sign in with a code", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
     form.y += size;
-    let words = "On a phone or computer that's signed in, choose to add a device and type this code:";
-    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(5), Role::Text);
+    let words = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
+    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(6), Role::Text);
     form.y += size * 1.5;
+    let side = if beside { size * 12.0 } else { (size * 10.0).min(width) };
+    let left = if beside { x + width - side } else { x + (width - side) / 2.0 };
+    let square = Rect::new(left, form.y, side, side);
+    let node = form.scene.push("pair-code", square, None, Paint::Code { text: link.to_owned() });
+    node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
+    if beside {
+        form.width = width - side - size * 2.0;
+    } else {
+        form.y += side + size;
+    }
     form.line("code", code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
     if let Some(node) = form.scene.nodes.last_mut() {
         node.access = Some(Access::new(Role::Text, spelled(code)));
@@ -476,6 +585,10 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, code
         }
         let words = "The PIN changes every 30 seconds.";
         form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
+    }
+    if beside {
+        form.width = width;
+        form.y = form.y.max(square.bottom());
     }
     form.y += size * 1.5;
     form.line(
@@ -2689,6 +2802,22 @@ pub struct Servers<'a> {
     pub scrolled: Option<f32>,
     /// What was just taken off the list, said with a button to put it back.
     pub undo: Option<&'a str>,
+    pub search: Search,
+}
+
+/// How looking for servers on the network goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Search {
+    Looking,
+    /// Long enough for every server to have answered. The list says so when there is none.
+    Looked,
+}
+
+/// What to do when no server is found.
+const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
+
+fn note_style(size: f32, theme: &Theme) -> TextStyle {
+    TextStyle::new(size, theme.text_secondary).lines(8)
 }
 
 /// Choosing a server: those used before, those found on the network, and typing an address. Everything under the
@@ -2712,6 +2841,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let (card_h, button_h, gap) = (size * 4.4, size * 2.8, size * 0.6);
     enum Item<'a> {
         Heading(&'static str),
+        /// Words under a heading, with what they are to a screen reader and how tall they are.
+        Note(&'static str, Role, f32),
         Card(&'static str, &'a Card),
         Remove(&'static str, &'a Card),
         Button(&'static str, String, bool),
@@ -2728,7 +2859,21 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         }
     }
     let mut heard: Vec<Item<'_>> = Vec::new();
-    if !page.found.is_empty() {
+    if page.found.is_empty() {
+        heard.push(Item::Heading("On your network"));
+        let style = note_style(size, theme);
+        let mut note = |words: &'static str, role: Role| {
+            let height = text.measure(words, &style, width).height;
+            heard.push(Item::Note(words, role, height));
+        };
+        match page.search {
+            Search::Looking => note("Looking for servers…", Role::Status),
+            Search::Looked => {
+                note(if page.saved.is_empty() { "No servers found" } else { "No other servers found" }, Role::Status);
+                note(TO_TRY, Role::Text);
+            }
+        }
+    } else {
         heard.push(Item::Heading("Found on your network"));
         for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
             heard.push(Item::Card(found_names()[at], card));
@@ -2758,6 +2903,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let heading_h = size * 1.4;
     let height_of = |item: &Item<'_>| match item {
         Item::Heading(_) => heading_h + gap * 0.5,
+        Item::Note(_, _, height) => height + gap,
         Item::Card(..) => card_h + gap,
         Item::Remove(..) | Item::Button(..) => button_h + gap,
     };
@@ -2785,6 +2931,11 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 scene
                     .push(&format!("heading/{words}"), rect, scroller, Paint::Text { text: (*words).into(), style })
                     .access = Some(Access::new(Role::Heading, *words));
+            }
+            Item::Note(words, role, height) => {
+                let rect = Rect::new(0.0, y, width, *height);
+                let paint = Paint::Text { text: (*words).into(), style: note_style(size, theme) };
+                scene.push(&format!("note/{words}"), rect, scroller, paint).access = Some(Access::new(*role, *words));
             }
             Item::Card(key, card) => {
                 order += 1;
