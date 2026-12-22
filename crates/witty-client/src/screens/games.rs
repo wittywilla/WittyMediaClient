@@ -353,7 +353,7 @@ fn menu(
     if let Some(words) = &sheet.field {
         let field = Typed {
             key: NAME,
-            label: "Name of the save",
+            label: if sheet.title == "Join a game" { "Code of the game" } else { "Name of the save" },
             shown: words,
             spoken: words.clone(),
             rect: Rect::new(x, y, width.min(size * 30.0), size * 3.0),

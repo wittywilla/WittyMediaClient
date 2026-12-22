@@ -33,6 +33,9 @@ pub enum Do {
     Named,
     NextPlayer(usize),
     Code,
+    Join,
+    SaveCard,
+    ChooseCard,
     Friend(usize),
     Free(usize),
     Leave(&'static str),
@@ -184,6 +187,19 @@ impl Game {
                 let tiles = discs.map(|(disc, name)| tile(name, Do::Disc(disc)).on(disc == at)).collect();
                 Sheet { first: at, ..with_back(title("Change disc", tiles)) }
             }
+            Page::Card => {
+                let mut tiles = vec![tile("Save a copy to this device", Do::SaveCard)];
+                if crate::picker::takes(&[".srm".to_owned()]) {
+                    tiles.push(tile("Put a file in its place", Do::ChooseCard).detail("Closes and restarts the game"));
+                }
+                let note = "What the game itself saved to its cartridge or memory card.";
+                Sheet { note: note.into(), ..with_back(title("The game’s own save", tiles)) }
+            }
+            Page::Code { words } => {
+                let tiles = vec![tile("Join", Do::Join), tile("Cancel", Do::Back)];
+                let note = "Your own game is saved and closed first.";
+                Sheet { note: note.into(), field: Some(words.clone()), ..title("Join a game", tiles) }
+            }
             Page::Connection => with_back(title("Connection", self.connection_tiles())),
             Page::Picture => with_back(title("Picture and sound", self.picture_tiles())),
             Page::Players => {
@@ -284,6 +300,9 @@ impl Game {
         tiles.push(tile("Picture and sound", Do::Open(Page::Picture)));
         tiles.push(tile("Connection", Do::Open(Page::Connection)));
         if own {
+            tiles.push(tile("The game’s own save", Do::Open(Page::Card)).detail("Memory card or cartridge"));
+        }
+        if own {
             tiles.push(tile("Keep a picture", Do::Screenshot).detail("In Memories"));
             tiles.push(tile("Memories", Do::Leave("memories")).detail("Saves the game first"));
             tiles.push(tile("Start over", Do::Open(Page::Sure(Sure::Reset))).danger());
@@ -354,6 +373,10 @@ impl Game {
             let detail = if own { format!("{what} · take out of the game") } else { what };
             tiles.push(tile(holder.name.clone(), Do::Free(at)).detail(detail).works(own));
         }
+        if self.apart.is_none() {
+            let words = String::new();
+            tiles.push(tile("Join with a code", Do::Open(Page::Code { words })).detail("Another person’s game"));
+        }
         if own && self.apart.is_none() {
             tiles.push(tile("Let others join", Do::Code).detail("Makes a code"));
             for (at, friend) in self.friends.iter().enumerate().take(24) {
@@ -393,6 +416,11 @@ impl Game {
                 format!("Load “{}”?", named(slot)),
                 "Where you are now is kept as “Before the last load”.",
                 "Load",
+            ),
+            Sure::Card => (
+                "Replace the game’s own save?".to_owned(),
+                "What the game had saved is lost. The game closes, and starts from its title screen.",
+                "Replace",
             ),
             Sure::End => (
                 "Close the game?".to_owned(),
@@ -448,6 +476,9 @@ impl Game {
             Do::Named => self.named(),
             Do::NextPlayer(at) => self.next_player(at),
             Do::Code => self.make_code(),
+            Do::Join => self.join_by_code(),
+            Do::SaveCard => self.save_card(),
+            Do::ChooseCard => self.choose_card(),
             Do::Friend(at) => self.ask_friend(at),
             Do::Free(at) => self.free_seat(at),
             Do::Leave(tab) => self.leave_to(tab),
