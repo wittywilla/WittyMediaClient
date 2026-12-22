@@ -48,7 +48,7 @@ fn refused_words(one: &RefusedRequest) -> String {
         RefusedKind::Title => format!("Asked for a hidden title: {}", one.title.as_deref().unwrap_or("one that has gone")),
         RefusedKind::Feature => {
             let what = one.feature.as_ref().and_then(|feature| FEATURES.iter().find(|(known, _)| known == feature));
-            format!("Tried something that is turned off: {}", what.map_or("something newer than this app", |(_, words)| words))
+            format!("Tried something that is turned off: {}", what.map_or("something newer than this app", |(_, words)| *words))
         }
         RefusedKind::Time => {
             let why = match one.reason {
