@@ -454,7 +454,12 @@ pub fn scene(
     let foot = controls(&mut scene, theme, text, size, free, now);
     let room = Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0));
     match &now.middle {
-        Middle::Cover => cover(&mut scene, theme, size, room, now),
+        Middle::Cover => {
+            cover(&mut scene, theme, size, room, now);
+            if !viewport.comfort.reduce_transparency {
+                shade_art(&mut scene, size, now.art);
+            }
+        }
         Middle::Note(words) => {
             let style = TextStyle::new(size * 1.1, WHITE).centered().lines(4);
             let rect = Rect::new(room.x, room.y + room.h * 0.35, room.w, size * 6.0);
@@ -580,6 +585,17 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     let rect = Rect::new(x, y, side, side);
     let said = format!("Cover of {}", now.title);
     sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn));
+}
+
+/// A soft shadow under the large art, and under the record where it stands out of its sleeve.
+fn shade_art(scene: &mut Scene, size: f32, look: ArtLook) {
+    let shadow = witty_scene::Shadow { down: size * 0.6, blur: size * 1.8, alpha: 0.45 };
+    let record = (look == ArtLook::Sleeve).then(|| NodeId::of("hear/disc"));
+    for node in &mut scene.nodes {
+        if node.id == NodeId::of("hear/cover") || Some(node.id) == record {
+            node.look.shadow = Some(shadow);
+        }
+    }
 }
 
 /// The buttons under the others that are a shape instead of words.
