@@ -24,7 +24,7 @@ struct Day<'a> {
 
 /// The day something happened, on this device's calendar.
 fn day_of(at: &str, zone: TimeZone) -> String {
-    at.parse::<jiff::Timestamp>().map_or_else(|_| at.to_owned(), |at| at.to_zoned(zone).date().to_string())
+    at.parse::<jiff::Timestamp>().map_or_else(|_| at.to_owned(), |at| at.to_zoned_datetime(zone).date().to_string())
 }
 
 fn by_day(report: &Activity, zone: &TimeZone) -> BTreeMap<String, Vec<usize>> {
