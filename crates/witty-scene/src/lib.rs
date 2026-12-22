@@ -553,6 +553,10 @@ pub struct Scene {
     pub background: Rgba,
     /// The ring around what has focus. `None` when the scene has nodes that show it.
     pub ring: Option<Rgba>,
+    /// It is looked at from across a room: the ring is wider, and further from what it is around.
+    pub far: bool,
+    /// How much larger what has focus is drawn, with everything on it. 1 is as it is.
+    pub lift: f32,
     pub nodes: Vec<Node>,
     pub scrollers: Vec<Scroller>,
     /// Where focus starts.
@@ -570,6 +574,8 @@ impl Scene {
             size,
             background: theme.background,
             ring: Some(theme.focus),
+            far: false,
+            lift: 1.0,
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,

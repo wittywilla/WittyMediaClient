@@ -61,6 +61,8 @@ pub fn only_shown(document: &mut Document, route: &str) {
 
 /// How long the names of the keys stay after something else was taken in hand.
 const LEGEND: Duration = Duration::from_secs(10);
+/// How much larger what has focus is on a television.
+const LIFT: f32 = 1.06;
 /// Whether this app has a menu of its own where Back has nowhere left to go. Apple TV goes to its own home there.
 const MENU: bool = !cfg!(target_os = "tvos");
 
@@ -105,6 +107,8 @@ pub(super) struct State {
     tab: Option<String>,
     /// The address that what is set now was asked for, and the answer.
     asked: Option<String>,
+    /// The place whose libraries were listed because its page couldn't be had.
+    listed: Option<u64>,
     summary: Option<TvSummary>,
     /// The room the note takes over the page on screen, and where that page started without it.
     pub(super) lift: f32,
@@ -166,6 +170,7 @@ impl Client {
 
     /// Goes to a tab, with focus on it in the menu.
     fn go_to_tab(&mut self, tab: &str, ask: &mut Ask) {
+        self.under = None;
         self.go(tab);
         let chrome = self.chrome.as_ref();
         if let Some(stop) = chrome.and_then(|chrome| chrome.stop_for(tab).or_else(|| chrome.enter(self.focus_rect))) {
@@ -177,6 +182,10 @@ impl Client {
     /// menu, along the menu to the first tab, and there it asks what to do. `None` leaves it to [`Client::back`].
     fn tv_back(&mut self, ask: &mut Ask) -> Option<()> {
         if !self.tv || !matches!(self.screen, Screen::Page) || self.withheld().is_some() {
+            return None;
+        }
+        // A page that the settings opened goes back to them.
+        if self.under.is_some() && !self.chrome.as_ref().is_some_and(witty_page::Chrome::list_open) {
             return None;
         }
         if self.page().is_some_and(witty_page::Page::options_open) {
@@ -476,6 +485,20 @@ impl Client {
         true
     }
 
+    /// The page of libraries couldn't be had: the libraries of the menu are listed instead, once.
+    fn list_libraries(&mut self) {
+        let failed = self.trail.last().filter(|top| matches!(self.screen, Screen::Failed) && top.route == "/libraries");
+        let Some(id) = failed.map(|top| top.id).filter(|id| self.television.listed != Some(*id)) else { return };
+        let Some(chrome) = &self.chrome else { return };
+        let libraries = chrome.menu().items.iter().filter(|entry| entry.route.starts_with("/library/"));
+        let lines: Vec<_> =
+            libraries.map(|entry| (entry.label.clone(), Action::Navigate(entry.route.clone()))).collect();
+        if !lines.is_empty() {
+            self.television.listed = Some(id);
+            self.open_list("Libraries".to_owned(), lines);
+        }
+    }
+
     /// The menu's places as a list, for a server that draws no page of them. `false` without a menu.
     fn list_places(&mut self) -> bool {
         let Some(chrome) = &self.chrome else { return false };
@@ -608,6 +631,12 @@ impl Client {
         text: &mut witty_paint::Text,
     ) -> Scene {
         self.keep_to_the_tab();
+        if self.tv {
+            self.list_libraries();
+            scene.far = true;
+            // Growing is movement, which some people ask to be spared.
+            scene.lift = if viewport.comfort.reduce_motion { 1.0 } else { LIFT };
+        }
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
         if self.television.lift > 0.0 && matches!(self.screen, Screen::Page) {
             let route = self.television.asked.clone().unwrap_or_default();
@@ -627,6 +656,7 @@ impl Client {
             match self.screen {
                 Screen::Page if self.opening.is_none() => {
                     self.television.enter = false;
+                    self.under = None;
                     let was = self.television.pages.get(&scene.id).copied();
                     scene.claim = was.filter(|id| scene.node(*id).is_some_and(|node| node.focus.is_some()));
                     scene.claim = scene.claim.or(scene.default_focus);
@@ -684,7 +714,7 @@ impl Client {
 
     /// Notes which tab this is in. On a television a tab is a new start: Back doesn't go through those before it.
     fn keep_to_the_tab(&mut self) {
-        if !self.tv || self.opening.is_some() || !matches!(self.screen, Screen::Page) {
+        if !self.tv || self.opening.is_some() || self.under.is_some() || !matches!(self.screen, Screen::Page) {
             return;
         }
         if let Some(tab) = self.tab_now() {
