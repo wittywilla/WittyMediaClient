@@ -52,6 +52,8 @@ case "$(uname -s)" in
     for f in "$DIR/witty-client.exe" "$DIR"/*.dll; do
       for dll in $("$OBJDUMP" -p "$f" | sed -n 's/.*DLL Name: //p' | tr 'A-Z' 'a-z'); do
         echo "$bundled" | grep -qx "$dll" && continue
+        # Names of Windows' own functions rather than files: the system finds the library behind each (API sets).
+        case "$dll" in api-ms-win-*|ext-ms-win-*) continue ;; esac
         # Only Windows' own: what every Windows has in System32.
         [ -f "/c/Windows/System32/$dll" ] || fail "$(basename "$f") needs $dll, which Windows doesn't have"
         case "$dll" in vcruntime*|msvcp*|libgcc*|libstdc*|libwinpthread*|libc++*|libunwind*) fail "$(basename "$f") needs $dll" ;; esac

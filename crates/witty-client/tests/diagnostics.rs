@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Mutex, Once};
+use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
 
 use witty_client::{Client, Outside};
@@ -69,6 +69,8 @@ struct Person {
     text: Text,
     scene: Scene,
     folder: PathBuf,
+    /// Whom reports go to, and whether they may, is the whole app's, and an app is one per process: the journeys take turns.
+    _alone: MutexGuard<'static, ()>,
 }
 
 impl Drop for Person {
@@ -93,6 +95,8 @@ impl Person {
     fn new() -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         static ONCE: Once = Once::new();
+        static TURN: Mutex<()> = Mutex::new(());
+        let alone = TURN.lock().unwrap_or_else(|failed| failed.into_inner());
         ONCE.call_once(|| witty_client::replace_outside(&LISTENER));
         let folder = std::env::temp_dir().join(format!(
             "witty-diagnostics-journey-{}-{}",
@@ -111,7 +115,7 @@ impl Person {
         let mut app = Client::new(&waker, Err("no player".into()), Some(folder.clone()));
         let mut text = Text::default();
         let scene = app.scene(&VIEW, None, &mut text);
-        Self { app, mock, woken, text, scene, folder }
+        Self { app, mock, woken, text, scene, folder, _alone: alone }
     }
 
     fn look(&mut self) {
