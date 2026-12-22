@@ -6,9 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
-ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | tail -1)}
-tools=$(ls -d "$sdk"/build-tools/* | tail -1)
-platform=$(ls -d "$sdk"/platforms/* | tail -1)
+ndk=${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | sort -V | tail -1)}
+tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+platform=$(ls -d "$sdk"/platforms/* | sort -V | tail -1)
 bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin)
 target_dir=${CARGO_TARGET_DIR:-target}
 out=$target_dir/android
@@ -36,7 +36,7 @@ done
 
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
-javac -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
+javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
 	$(find packaging/android/java -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 # The version's numbers, as the build of the library wrote them.
