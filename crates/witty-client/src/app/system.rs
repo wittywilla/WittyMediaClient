@@ -116,6 +116,11 @@ enum Line {
 }
 
 impl Client {
+    /// Whether the system puts the app away when it is left, as a phone does.
+    pub(super) fn hides(&self) -> bool {
+        self.own.system.has().hides
+    }
+
     fn own_lines(&self) -> Vec<(Row, Line)> {
         let has = self.own.system.has();
         let switch = |label: &str, chosen: bool| Row {

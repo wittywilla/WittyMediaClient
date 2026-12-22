@@ -31,6 +31,8 @@ pub struct Prefs {
     pub menu_open: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
     pub steered: Option<bool>,
+    /// Whether the player's Play on… button stands with the controls instead of at the top. `None`: at the top.
+    pub play_on_bar: Option<bool>,
 }
 
 impl Prefs {
@@ -45,6 +47,7 @@ impl Prefs {
             tv: get("tvMode").and_then(Value::as_bool),
             menu_open: get("menuOpen").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
+            play_on_bar: get("playOnWithControls").and_then(Value::as_bool),
         }
     }
 
@@ -59,6 +62,7 @@ impl Prefs {
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
             ("menuOpen", self.menu_open.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
+            ("playOnWithControls", self.play_on_bar.map_or(Value::Null, Value::from)),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {

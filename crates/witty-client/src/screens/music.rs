@@ -129,6 +129,8 @@ pub struct Chip {
 pub enum Kind {
     Heading,
     Words,
+    /// A picture, by its address, which is the label.
+    Picture,
     /// Goes on to another panel, or does something.
     Button,
     Switch(bool),
@@ -669,6 +671,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
                     item.label.lines().map(|line| (line.chars().count() as f32 / letters).ceil().max(1.0)).sum();
                 size * (lines * 1.3 + 0.5)
             }
+            Kind::Picture => area.w.min(size * 16.0),
             Kind::Level(_) => size * 4.4,
             Kind::Field => size * 4.0,
             Kind::Entry { .. } => size * 5.6,
@@ -686,7 +689,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
             at
         })
         .collect();
-    let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words);
+    let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words | Kind::Picture);
     let chosen = panel.first.or_else(|| {
         panel.items.iter().position(|item| matches!(item.kind, Kind::Choice(true) | Kind::Entry { now: true, .. }))
     });
@@ -732,6 +735,13 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
             let mut access = Access::new(Role::Heading, item.label.as_str());
             access.level = 3;
             scene.push(name, rect, scroller, Paint::None).access = Some(access);
+        }
+        Kind::Picture => {
+            let side = rect.h.min(rect.w);
+            let at = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y, side, side);
+            let paint =
+                Paint::Image { url: item.label.clone(), fill: true, radius: size * 0.6, placeholder: theme.card };
+            scene.push(name, at, scroller, paint).access = Some(Access::new(Role::Image, "The artist"));
         }
         Kind::Words => {
             let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(200);

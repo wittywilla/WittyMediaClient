@@ -41,8 +41,13 @@ pub struct Known {
     pub video: Option<(String, Option<i64>)>,
     /// The song that goes with a music video.
     pub song: Option<String>,
-    /// A few words about who made it.
+    /// A few words about who made it, and their picture.
     pub about: Option<String>,
+    pub photo: Option<String>,
+    /// The chapters of this book that were heard to their end, when the one that plays is one of them.
+    pub finished: Vec<String>,
+    /// The fastest the server lets anyone play.
+    pub max_speed: Option<f64>,
 }
 
 /// The moving picture behind a title.
@@ -142,6 +147,7 @@ impl Api {
             let parent = item.parent_id.clone()?;
             self.call(async |client| client.get_item(&parent).await).ok()
         };
+        let watched = own.progress.as_ref().is_some_and(|progress| progress.watched);
         let place = own.progress.as_ref().filter(|progress| !progress.watched && progress.position_ms > 0);
         let place = place.map(|progress| progress.position_ms as f64 / 1000.0);
         let mut known = Known { place, genres: own.genres.clone().unwrap_or_default(), ..Known::default() };
@@ -159,6 +165,10 @@ impl Api {
                 ItemKind::Artist => {
                     known.about = item.overview.clone().filter(|words| !words.trim().is_empty());
                     known.artist = Some(named);
+                    let small = GetPictureQuery { w: Some(600), h: Some(600) };
+                    let face = item.pictures.as_ref().and_then(|pictures| pictures.poster.clone());
+                    known.photo =
+                        face.and_then(|id| self.call(async |client| client.get_picture_path(&id, &small)).ok());
                     break;
                 }
                 _ if known.album.is_none() => known.album = Some(named),
@@ -175,6 +185,34 @@ impl Api {
         let large = GetPictureQuery { w: Some(1200), h: Some(1200) };
         known.cover =
             picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &large)).ok());
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Choices {
+            max_speed_percent: i32,
+        }
+        // A server that says nothing of it leaves it to the app.
+        known.max_speed = self
+            .get_json::<Choices>("/api/v2/settings/choices")
+            .ok()
+            .map(|choices| f64::from(choices.max_speed_percent) / 100.0)
+            .filter(|fastest| *fastest >= 1.0);
+        if known.spoken && watched && let Some(book) = own.parent_id.clone() {
+            let query = ListItemsQuery {
+                library: None,
+                kind: None,
+                parent: Some(book),
+                search: None,
+                sort: None,
+                descending: None,
+                limit: Some(PAGE),
+                cursor: None,
+            };
+            let chapters = self.call(async |client| client.list_items(&query).await);
+            known.finished = chapters.map_or_else(|_| Vec::new(), |page| {
+                let done = |item: &Item| item.progress.as_ref().is_some_and(|progress| progress.watched);
+                page.items.into_iter().filter(done).map(|item| item.id).collect()
+            });
+        }
         if !known.spoken {
             known.liked = self.is_liked(item, &own.title);
             if let Ok(links) = self.music_links(item) {
