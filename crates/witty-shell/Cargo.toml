@@ -43,6 +43,8 @@ accesskit_macos = "0.27.3"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder"] }
 objc2 = "0.6"
 objc2-foundation = "0.3"
+# A controller's light and movement.
+objc2-game-controller = { version = "0.3", features = ["GCController", "GCExtendedGamepad", "GCControllerElement", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerAxisInput", "GCPhysicalInputProfile", "GCDevice", "GCDeviceBattery", "GCMotion", "GCDeviceLight", "GCColor", "GCDeviceHaptics", "objc2-core-haptics"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 accesskit_ios = "0.3"

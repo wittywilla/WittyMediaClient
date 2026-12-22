@@ -1225,7 +1225,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | GAM-002 | Battery level for controllers and device | "Battery N%" chips for controllers and this device; low-battery notice once; "Low" wording at a fifth or less | all | Android app | games/GameBattery.kt | Built, untested |
 | GAM-003 | Console eras and media | Era, years and media (cart, pocket, disc) from server or built-in table | all | Apple kit | WittyKit/GameShelves.swift, WittyKit/Games.swift | Not yet |
 | GAM-004 | Controller battery display | Battery shown per controller and this device; low warnings once | all | Apple kit | WittyKit/Batteries.swift | Built, untested |
-| GAM-005 | Controller lights | Game sets light; off or brightness | all | Apple kit | WittyKit/GameStream.swift | Partly: set on Android, iPhone, iPad and Apple TV (untested); missing: computers |
+| GAM-005 | Controller lights | Game sets light; off or brightness | all | Apple kit | WittyKit/GameStream.swift | Partly: set on Android, Mac, iPhone, iPad and Apple TV (untested); missing: Linux and Windows |
 | GAM-006 | Controller mapping profiles | Standard layout mapping with profile over it; dead zone; press point; stick as D-pad; turbo buttons repeat while held; profile per controller | all | Apple kit | WittyKit/GamePad.swift, WittyKit/Games.swift | Built, untested |
 | GAM-007 | Controller motion sensors | Game can read motion; sent up to 60 times a second | iPhone, iPad, Apple TV (controller dependent) | Apple kit | WittyKit/GameStream.swift, WittyKit/GameStreamV2.swift | Built, untested |
 | GAM-008 | Controller rumble | Two motors (heavy low, light high) strength and length | all | Apple kit | WittyKit/GameStream.swift | Built, untested |

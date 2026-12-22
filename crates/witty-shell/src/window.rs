@@ -112,11 +112,11 @@ pub fn run(
         key_pads: crate::key_pads::KeyPads::default(),
         #[cfg(target_os = "android")]
         pads_told: None,
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "macos"))]
         senses_motion: false,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
         power_read: None,
@@ -206,11 +206,11 @@ struct Shell {
     /// How many controllers there were when the system was last asked about them, and when that was.
     #[cfg(target_os = "android")]
     pads_told: Option<(usize, Instant)>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "macos"))]
     senses_motion: bool,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
@@ -440,6 +440,11 @@ impl Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         for rumble in ask.rumble {
             self.pads.rumble(rumble);
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(sense) = ask.sense {
+            self.apple_pads.sense(sense);
+            self.senses_motion = sense.motion;
         }
         #[cfg(target_os = "android")]
         for rumble in ask.rumble {
@@ -950,7 +955,15 @@ impl Shell {
         let plays = self.app.plays();
         self.pads.whole(plays);
         if plays {
-            let held = self.pads.held();
+            #[cfg_attr(not(target_os = "macos"), expect(unused_mut, reason = "only a Mac adds to them"))]
+            let mut held = self.pads.held();
+            // The same controllers in the same order, as the two readers both find them.
+            #[cfg(target_os = "macos")]
+            if self.senses_motion {
+                for (pad, other) in held.iter_mut().zip(self.apple_pads.read()) {
+                    pad.motion = other.motion;
+                }
+            }
             if self.play(Input::Pads(held), event_loop) {
                 self.pads.take();
                 return;
@@ -1756,6 +1769,16 @@ impl ApplicationHandler for Shell {
             let next = Instant::now() + Duration::from_millis(16);
             Some(held.map_or(next, |held| held.min(next)))
         } else {
+            held
+        };
+        // While movement is read, a Mac's controllers are asked as often as the module takes it.
+        #[cfg(target_os = "macos")]
+        let held = if self.senses_motion && self.app.plays() {
+            self.controllers(event_loop);
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            self.apple_pads.rest();
             held
         };
         // A game that starts or stops says how controllers are to be read.
