@@ -87,12 +87,10 @@ fn place(named: &str) -> Option<String> {
     let place = match named {
         "/you" | "/profiles" => "native:profiles",
         "/pair" | "native:pair" => "native:approve",
-        "native:guide" => "/tv/guide",
         "native:collections" => "/collections",
         _ => {
             let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
             let at = match screen {
-                "livePlayer" => "/tv/watch/",
                 "reader" => "/read/",
                 "game" => "/game/",
                 _ => return None,
@@ -281,7 +279,7 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
-            Heard::Guide => self.go("/tv/guide"),
+            Heard::Guide => self.go("native:guide"),
             Heard::Words(by) => self.size_words(by, ask),
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
@@ -308,7 +306,8 @@ impl Client {
             Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_file(&path),
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }
     }

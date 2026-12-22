@@ -37,6 +37,7 @@ mod languages;
 mod livetv;
 mod looks;
 mod modform;
+mod modroutes;
 mod modview;
 mod music;
 mod ops;

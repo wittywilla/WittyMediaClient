@@ -12,6 +12,7 @@ use witty_shell::{Ask, Key, Viewport};
 
 use super::leaving::Then;
 use super::{Client, Done, Screen};
+use crate::modroutes::Routes;
 use crate::api::Api;
 use crate::first::{self, First};
 use crate::here::Here;
@@ -36,11 +37,11 @@ pub enum Restarted {
 }
 
 /// The places the main menu goes to, as a route and its name, for the page that chooses where the app opens.
-pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
+pub fn destinations(menu: Option<&Menu>, modules: &Routes) -> Vec<(String, String)> {
     let Some(menu) = menu else { return Vec::new() };
     menu.items
         .iter()
-        .filter(|entry| entry.kind != "native" && router::resolve(&entry.route).is_some())
+        .filter(|entry| entry.kind != "native" && router::resolve(modules, &entry.route).is_some())
         .map(|entry| (entry.route.clone(), entry.label.clone()))
         .collect()
 }
@@ -136,7 +137,7 @@ impl Client {
             return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -203,7 +204,7 @@ impl Client {
     /// Typed into a line of the settings, or the last letter of it taken away. `false` when it isn't a line.
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -537,7 +538,7 @@ impl Client {
         if let Some(first) = &mut view.first {
             first.draw(|sample| draw_sample(sample, (viewport, self.letters), &self.server, text));
         }
-        let destinations = destinations(self.menu.as_ref());
+        let destinations = destinations(self.menu.as_ref(), &self.routes);
         let cx = Self::context(
             &self.prefs,
             (&self.habits, &self.viewing),
@@ -632,7 +633,7 @@ mod tests {
 
     #[test]
     fn the_settings_name_a_place_of_the_menu_only_when_the_app_can_open_it() {
-        assert!(destinations(None).is_empty());
+        assert!(destinations(None, &Default::default()).is_empty());
     }
 
     use witty_paint::Text;

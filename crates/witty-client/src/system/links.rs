@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use url::Url;
 
+use crate::modroutes::Routes;
+
 pub const SCHEME: &str = "wittymedia";
 
 /// What to open.
@@ -66,16 +68,23 @@ fn ours(url: &Url) -> Option<Link> {
             let route = percent(rest)?;
             // A place of the server's, and never an address of another.
             let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
-            // Those the app draws itself, beside the server's pages.
-            const OWN: [&str; 12] = [
-                "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
-                "/pair", "/party",
-            ];
-            let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
-            (plain && known).then_some(Link::Route(route))
+            plain.then_some(Link::Route(route))
         }
         _ => None,
     }
+}
+
+/// Whether a route a link names is one this app opens: asked when it is followed, by which time the server has listed
+/// the modules' routes.
+pub fn known(route: &str, modules: &Routes) -> bool {
+    // Those the app draws itself, beside the server's pages.
+    const OWN: [&str; 11] = [
+        "/watch/", "/play/", "/read/", "/game/", "/settings", "/you", "/downloads", "/remote", "/now-playing", "/pair",
+        "/party",
+    ];
+    modules.find(route).is_some()
+        || crate::router::resolve(modules, route).is_some()
+        || OWN.iter().any(|own| route.starts_with(own))
 }
 
 /// Without its percent signs. `None` when that isn't text.
@@ -96,6 +105,13 @@ fn percent(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn read(text: &str) -> Option<Link> {
+        super::read(text).filter(|link| match link {
+            Link::Route(route) => known(route, &Routes::default()),
+            _ => true,
+        })
+    }
 
     #[test]
     fn links_choose_a_screen_and_nothing_else() {

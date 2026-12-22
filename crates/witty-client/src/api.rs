@@ -21,6 +21,7 @@ use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
 pub use views::{Operation, ViewInfo};
+pub use modroutes::ModuleRoutes;
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -34,6 +35,7 @@ mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
+mod modroutes;
 mod notes;
 mod ops;
 mod party;
@@ -471,6 +473,18 @@ impl Api {
         }
         let params = Some(about).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
+        let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
+        let body = Self::asking(window, params);
+        if let Some(page) = self.screen_about(target, &body) {
+            return page;
+        }
+        // A server that has no place for a page's filters yet shows it without them.
+        if !target.query.is_empty() {
+            match self.screen_with(&target.page, &body, &target.query) {
+                Err(refused) if matches!(refused.status, 400 | 422) => log::warn!("No filters: {}", refused.words),
+                page => return page,
+            }
+        }
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 

@@ -55,7 +55,7 @@ pub(super) enum Arrived {
 
 /// What a route searches for, when it opens Search: nothing for one that doesn't say.
 fn searched(route: &str) -> Option<String> {
-    let target = router::resolve(route).filter(|target| target.page == "search")?;
+    let target = router::resolve(&Default::default(), route).filter(|target| target.page == "search")?;
     Some(target.params.into_iter().find(|(name, _)| *name == "q").map(|(_, words)| words).unwrap_or_default())
 }
 

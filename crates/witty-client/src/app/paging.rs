@@ -385,7 +385,7 @@ impl Client {
         let Some(sections) = sections else { return self.page_again() };
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let Some(top) = self.trail.iter().rev().find(|entry| entry.page.is_some()) else { return };
-        let Some(target) = router::resolve(&top.route) else { return };
+        let Some(target) = router::resolve(&self.routes, &top.route) else { return };
         let id = top.id;
         let window = Window {
             form: form_for(&viewport),
@@ -799,7 +799,7 @@ impl Client {
 
     /// What the page on the screen is filtered and sorted by.
     fn query_now(&self) -> Vec<(String, String)> {
-        self.route_now().and_then(router::resolve).map(|target| target.query).unwrap_or_default()
+        self.route_now().and_then(|route| router::resolve(&self.routes, route)).map(|target| target.query).unwrap_or_default()
     }
 
     /// The library the page on the screen is of.

@@ -91,15 +91,6 @@ fn how_far_behind_is_said_only_once_it_shows() {
 }
 
 #[test]
-fn a_route_says_the_channel_and_the_time() {
-    assert_eq!(watch_route("/tv/watch/lib-4"), Some(("lib-4".into(), None, None)));
-    assert_eq!(watch_route("/tv/watch/tun-4?from=10&to=20"), Some(("tun-4".into(), Some(10), Some(20))));
-    assert_eq!(watch_route("/tv/watch/"), None);
-    assert_eq!(watch_route("/tv/watch/a/b"), None);
-    assert_eq!(watch_route("/tv"), None);
-}
-
-#[test]
 fn a_started_over_stream_is_told_on_the_schedules_clock() {
     let mut watch = Watch::new("lib-1", When::Past { from: 1000, to: None }, Place::Full, Wish::Auto, None);
     watch.take(Tuned::default());

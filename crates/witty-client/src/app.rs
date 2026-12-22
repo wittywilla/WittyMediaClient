@@ -122,6 +122,8 @@ const QUIET: Duration = Duration::from_secs(30);
 enum Done {
     /// What the server is doing.
     Tasks(doing::Arrived),
+    /// The modules' routes, and whose account asked for them.
+    ModuleRoutes(Option<String>, crate::api::ModuleRoutes),
     /// Something live TV asked for.
     Live(Box<livetv::Arrived>),
     /// The looks and themes there are, for somebody who may be new here.
@@ -759,6 +761,8 @@ pub struct Client {
     away: away::Away,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
+    /// The modules' routes, as the server lists them for who is signed in.
+    routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
     /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
@@ -876,6 +880,7 @@ impl Client {
             spoken: access::Spoken::default(),
             away: away::Away::default(),
             offline: None,
+            routes: Default::default(),
             viewport: None,
             tv: false,
             modules: crate::modview::Views::new(waker),
@@ -1187,7 +1192,9 @@ impl Client {
         self.offline = None;
         if let Some(folder) = &self.folder {
             crate::api::pages::forget(folder);
+            crate::modroutes::forget(folder);
         }
+        self.routes = Default::default();
         self.under = None;
         self.notes = Default::default();
         self.downloads.set_account(None, None);
@@ -1240,8 +1247,13 @@ impl Client {
         (self.newcomer_checked, self.welcome) = (false, None);
         self.trail.clear();
         self.waiting.clear();
+        // The modules' routes as they were, until the server says.
+        self.routes = match (&self.folder, self.api.as_ref().and_then(|api| Some((api.server(), api.account()?)))) {
+            (Some(folder), Some((server, account))) => crate::modroutes::load(folder, server, account),
+            _ => Default::default(),
+        };
         // Where this device says it opens, when the app can open it.
-        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
+        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(&self.routes, route).is_some());
         self.push(opens.as_deref().unwrap_or("/"));
         self.settle();
         self.pull_queue();
@@ -1349,7 +1361,7 @@ impl Client {
             return;
         }
         let (id, started) = (top.id, top.changed);
-        let Some(target) = router::resolve(&top.route) else {
+        let Some(target) = router::resolve(&self.routes, &top.route) else {
             log::error!("{} isn't a page", top.route);
             top.fresh = started;
             return;
@@ -1383,6 +1395,24 @@ impl Client {
         }
     }
 
+    fn module_routes_came(&mut self, account: Option<String>, said: crate::api::ModuleRoutes) {
+        use crate::api::ModuleRoutes;
+        let Some(api) = &self.api else { return };
+        // Asked for by somebody who isn't here any more.
+        if api.account().map(str::to_owned) != account {
+            return;
+        }
+        let routes = match said {
+            ModuleRoutes::New(routes) => *routes,
+            ModuleRoutes::None => Default::default(),
+            ModuleRoutes::Same | ModuleRoutes::Unknown => return,
+        };
+        if let (Some(folder), Some(account)) = (&self.folder, &account) {
+            crate::modroutes::save(folder, api.server(), account, &routes);
+        }
+        self.routes = routes;
+    }
+
     /// Asks for the menu, the server's name and the theme, for this window.
     fn pull_frame(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
@@ -1398,6 +1428,12 @@ impl Client {
             scale: viewport.scale,
             views: !viewport.tv && self.modules.available(),
         };
+        // The modules' routes go with the menu: a module turned on or off changes both.
+        let (asking, etag) = (api.clone(), self.routes.etag.clone());
+        self.work.start(move || {
+            let account = asking.account().map(str::to_owned);
+            Done::ModuleRoutes(account, asking.module_routes(form, &etag))
+        });
         self.work.start(move || {
             let menu = api.menu(window).and_then(|json| {
                 parse_menu(&json).map(Box::new).map_err(|error| {
@@ -1470,7 +1506,7 @@ impl Client {
             self.open_settings(module, page);
             return;
         }
-        if router::resolve(to).is_none() {
+        if router::resolve(&self.routes, to).is_none() {
             if self.server_route(to) {
                 return;
             }
@@ -2928,6 +2964,7 @@ impl Client {
             | Done::Replayed(..)
             | Done::Playing(_)
             | Done::Frame(..)
+            | Done::ModuleRoutes(..)
             | Done::Queue(_)
             | Done::Queued(..)
             | Done::Others(_)
@@ -3057,6 +3094,7 @@ impl Client {
                     Err(problem) => view.note = Some(problem),
                 }
             }
+            Done::ModuleRoutes(account, said) => self.module_routes_came(account, said),
             Done::Frame(form, menu, server, theme) => {
                 // Asked for again if the window has changed shape since.
                 if self.frame_form != Some(form) {
@@ -3973,6 +4011,214 @@ impl App for Client {
     fn act(&mut self, action: Action, ask: &mut Ask) {
         self.acted(action, ask);
         self.speak_new(ask);
+        self.remote.stir();
+        if matches!(&action, Action::App(name) if *name == screens::CLOSE_TOAST) {
+            self.toast = None;
+            return ask.refresh();
+        }
+        // A button of an entry of the queue.
+        if let Action::App(name) = &action
+            && let Some((button, at)) = screens::entry_button(name)
+        {
+            self.entry_pressed(button, at, ask);
+            ask.refresh();
+            return;
+        }
+        if self.search_act(&action, ask) || self.tv_act(&action, ask) || self.hear_act(&action, ask) {
+            return;
+        }
+        match action {
+            Action::Play { item, resume, queue, .. } if queue.is_empty() => return self.play(item, resume, None),
+            // A place in a list or an album: the list is the queue, and this one plays, from where the page says.
+            Action::Play { item, queue, start, .. } => {
+                let start = start.or_else(|| queue.iter().position(|each| *each == item)).unwrap_or(0);
+                self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
+            }
+            Action::Back => drop(self.back()),
+            Action::Control { node, part } if node == crate::readers::NODE => {
+                _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
+            }
+            Action::Control { node, part } => self.control(&node, &part, ask),
+            Action::App(paging::MENU) => self.open_page_menu(ask),
+            Action::Frame(stop) => {
+                let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
+                self.corner_ended();
+                if let Some(action) = picked {
+                    self.television.enter = self.tv && matches!(action, Action::Navigate(_));
+                    return self.act(action, ask);
+                }
+            }
+            Action::Navigate(to) => self.go(&to),
+            Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
+            Action::Command { op, item, .. } if op == witty_page::OVERVIEW => {
+                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
+                    page.toggle_overview(&item);
+                }
+            }
+            Action::Command { op, item, section, params, confirm } => {
+                if self.section_retry(&op, &params) {
+                    return ask.refresh();
+                }
+                self.live_commanded(&op, &item);
+                self.command((&op, &item, &section), (&params, &confirm));
+            }
+            Action::App(name) if self.disc_act(name, ask) => {}
+            Action::App(name) if self.game_act(name, ask) => {}
+            Action::App(name) if self.live_act(name, ask) => {}
+            Action::App(name)
+                if self.credits_pressed(name, ask)
+                    || self.keeping(name, ask)
+                    || self.connecting(name, ask)
+                    || self.diagnosing(name, ask)
+                    || self.remote_act(name, ask)
+                    || self.party_act(name, ask)
+                    || self.away_act(name, ask)
+                    || self.photo_act(name)
+                    || self.module_act(name, ask) => {}
+            Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
+            Action::App(name) if self.video_action(name, ask) => {}
+            Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
+            }
+            Action::App(witty_page::OPTIONS) => {
+                let open = self.page().is_some_and(Page::options_open);
+                self.options(!open);
+            }
+            Action::App(witty_page::OPTIONS_SHEET) => {}
+            Action::App(CUSTOMISE) => _ = self.customise(),
+            Action::App(VERIFY | CODE) => self.verify(),
+            Action::App(RETRY) => self.retry(),
+            Action::App(screens::COMMAND_YES) => self.send_confirmed(),
+            Action::App(CONNECT) => self.sign_in(),
+            Action::App(PAIR) => self.pair(),
+            Action::App(screens::television::BACK) => drop(self.back()),
+            Action::App(screens::television::LEAVE) => self.leave_tv(ask),
+            Action::App(CANCEL) => drop(self.back()),
+            Action::App(PLAY_PAUSE) => self.play_pause(),
+            Action::App(REWIND) => self.step(-self.habits.back),
+            Action::App(FORWARD) => self.step(self.habits.forward),
+            Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
+            Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
+            Action::App(NEXT | BAR_NEXT) => self.next_entry(),
+            Action::App(BAR_PLAY_PAUSE) => self.play_pause(),
+            Action::App(BAR_OPEN) => {
+                self.screen = Screen::Player;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = false;
+                }
+                self.show_if_music();
+            }
+            Action::App(BAR_STOP) => self.stop_film(),
+            Action::App(BAR_CONTINUE) => {
+                if let Some(other) = self.others.first() {
+                    let from = other.session_id.clone();
+                    self.edit_queue(Edit::Take { from }, Then::Play { resume: true });
+                }
+            }
+            Action::App(NEXT_NOW) => self.next_now(),
+            Action::App(NEXT_CANCEL) => {
+                if let Some(film) = &mut self.film {
+                    film.up = Up::Cancelled;
+                }
+            }
+            Action::App(SHUFFLE) => {
+                if let Some(on) = self.queue.as_ref().map(|queue| !queue.shuffle) {
+                    self.edit_queue(Edit::Shuffle(on), Then::Nothing);
+                }
+            }
+            Action::App(REPEAT) => {
+                if let Some(mode) = self.queue.as_ref().map(|queue| queue::next_repeat(queue.repeat)) {
+                    ask.announce(format!("Repeat: {}", queue::repeat_words(mode)));
+                    self.edit_queue(Edit::Repeat(mode), Then::Nothing);
+                }
+            }
+            Action::App(CLOSE) => drop(self.back()),
+            Action::App(VISUALIZER_ACCEPT) => {
+                self.here.set(self.folder.as_deref(), visualizer::MODULE, visualizer::NOTICE, true.into());
+                ask.refresh();
+            }
+            Action::App(VISUALIZER_DECLINE) => {
+                self.show = None;
+                if let Some(film) = &mut self.film {
+                    film.declined = true;
+                }
+                ask.refresh();
+            }
+            Action::App(SHEET) => {}
+            Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
+            Action::App(name) if name.starts_with(CHOOSE) => {
+                self.choose(screens::numbered_by(name, CHOOSE).unwrap_or(usize::MAX), ask);
+            }
+            Action::App(name)
+                if [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More].iter().any(|tab| tab.key() == name) =>
+            {
+                if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.key() == name) {
+                    self.open_tab(tab);
+                }
+            }
+            Action::App("controls") => {
+                if let Some(film) = &mut self.film {
+                    let show = film.controls_until.is_none();
+                    film.controls_until = show.then(|| Instant::now() + film.view.stay);
+                }
+            }
+            // Return in a field goes on to the next thing, and signs in after the last.
+            Action::App(ADDRESS) => ask.focus(NodeId::of(NAME)),
+            Action::App(NAME) => ask.focus(NodeId::of(PASSWORD)),
+            Action::App(PASSWORD) if matches!(self.screen, Screen::Secret(_)) => self.enter_secret(),
+            Action::App(PASSWORD) => self.sign_in(),
+            Action::App(ENTER) => self.enter_secret(),
+            Action::App(CHANGE_SERVER) => self.choose_server(),
+            Action::App(SIGN_OUT) => self.ask_to_sign_out(),
+            Action::App(ENTER_ADDRESS) => {
+                (self.address, self.name) = (String::new(), String::new());
+                self.password.clear();
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(MANAGE) => {
+                if let Screen::Servers(choosing) = &mut self.screen {
+                    choosing.manage = !choosing.manage;
+                }
+            }
+            Action::App(SAVED_FIRST) => {
+                let first = !self.saved_first();
+                self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
+            }
+            Action::App(name) if name.starts_with(REMOVE_OLD) => {
+                let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
+                if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
+                    self.ask_to_remove_old(days);
+                }
+            }
+            Action::App(name) if name.starts_with(REMOVE) => {
+                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.remove_servers(vec![saved]);
+                }
+            }
+            Action::App(name) if name.starts_with(SAVED) => {
+                let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.use_server(self.address_of(&saved));
+                }
+            }
+            Action::App(name) if name.starts_with(FOUND) => {
+                let at = screens::numbered_by(name, FOUND).unwrap_or(usize::MAX);
+                if let Some(found) = self.found_servers().get(at) {
+                    self.use_server(found.url.clone());
+                }
+            }
+            Action::App(OTHER) => {
+                self.name.clear();
+                self.screen = Screen::Connect { problem: None, busy: false };
+            }
+            Action::App(name) if name.starts_with(PROFILE) => {
+                self.pick_profile(screens::numbered_by(name, PROFILE).unwrap_or(usize::MAX));
+            }
+            Action::App(other) => log::error!("Nothing does {other}"),
+        }
+        self.browse();
+        ask.refresh();
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {

@@ -917,7 +917,7 @@ fn places_this_app_has_no_page_for_do_nothing() {
     let mut sam = Person::new();
     sam.signs_in();
     let before = sam.mock.is_some().then(|| sam.asked("POST /api/v2/screens"));
-    for route in ["/tv/watch/lib-4", "/nowhere", "https://example.com/"] {
+    for route in ["/sample/nowhere", "/nowhere", "https://example.com/"] {
         go(&mut sam, route);
     }
     sam.look();
