@@ -1,9 +1,10 @@
 //! Watch parties, in the app: the seat this device has in one, its player kept where the room is, what the person does
 //! with the player sent to the room instead, and the screen. The rules are in `crate::party`.
 
+use std::collections::BTreeMap;
+
 use super::remote::uncovered;
 use super::*;
-use crate::engine::{Engine, Today};
 use crate::party::link::{Heard as Told, Link, clock_ms};
 use crate::party::pages::{self, Cx, Guest, View};
 use crate::party::sync::{Keeper, Mine, Move, moving, place};
@@ -269,7 +270,7 @@ impl Client {
             Some(_) => Move::Stay,
             None => seat.keeper.next(&state, mine, &seat.limits, clock_ms(), server),
         };
-        let mut engine = Today(player.as_mut());
+        let engine = player.as_mut();
         match step {
             Move::Stay => {}
             Move::Pause => engine.pause(),
@@ -323,7 +324,7 @@ impl Client {
         let kept = self.in_party();
         self.party.seat = None;
         if let (true, Some(film), Some(player)) = (kept, &self.film, &mut self.player) {
-            Today(player.as_mut()).set_speed(film.speed);
+            player.set_speed(film.speed);
         }
     }
 

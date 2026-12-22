@@ -1608,7 +1608,9 @@ impl View {
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
             Field::Pin => self.press(Press::SetPin, cx),
-            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
+            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText | Field::PartyCode => {
+                Effect::Next
+            }
         }
     }
 

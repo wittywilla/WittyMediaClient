@@ -29,6 +29,7 @@ pub enum Do {
     /// Add what plays here on its own to the party's queue: next or at its end, and maybe play it at once.
     Add {
         next: bool,
+        now: bool,
     },
     /// Back to what the party plays, after putting it away.
     Return,
