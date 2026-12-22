@@ -31,7 +31,7 @@ done
 
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
-javac -quiet -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
+javac -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
 	$(find packaging/android/java -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 "$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk"

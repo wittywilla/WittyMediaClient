@@ -1137,14 +1137,15 @@ and the mock follow its contract; the hand-written routes of the first draft are
   shim, polled only while a page is open: 16 ms with a pad, 1 s looking for one), downloads, and, with no web view,
   a QR code (`witty-paint`'s `qrcodegen`) plus "Open in browser" (`open` 5, MIT) on computers.
 - **What the app answers itself**: `save` writes to the downloads folder under the name given and never over a file
-  (`name (1).ext`); `pickImage` opens the system's file dialog on computers (`rfd` 0.18, MIT: a portal or GTK on Linux)
-  and uploads the pick; `cast` answers `{cancelled: true}`.
+  (`name (1).ext`); `pickImage` asks the system for a picture (`picker.rs`: `rfd` 0.18, MIT, on computers; `PHPicker`
+  through `objc2-photos-ui` on iOS; on Android the system's chooser from `PickImage.java`, a see-through activity of its
+  own because only an activity is told what another chose) and uploads it off the window's thread, so the view is
+  answered when the person has chosen; `cast` answers `{cancelled: true}`.
+- **Tested without a window**: `witty_webview::Host` is what the app asks of a web view; the journeys stand in for it
+  and check that a page's view is opened, placed, focused, moved to the corner and closed.
 
-**Not done.** `cast` has no picker: the client has no cast backend or device discovery for casting targets (its mDNS
-finds `_wittymedia._tcp` servers only), so a list would have nothing to list. `pickImage` on phones needs the system
-picker through platform glue (PHPicker on iOS, `ACTION_GET_CONTENT` on Android), which needs an activity result
-route this app doesn't have yet. A TV's remote can't reach a web view in a page slot on Android TV (it sends no
-`moduleViews`).
+**Not done.** `cast` has no picker: it belongs to the casting work. A TV's remote can't reach a web view in a page slot
+on Android TV (it sends no `moduleViews`).
 
 **Checked where.** `witty-webview` compiles and its unit tests run on Linux (WSL); the client's clippy and tests run on
 Linux and Windows. Not checked: Apple targets (macOS, iOS, tvOS), which need the Mac, and the Android build, which the
