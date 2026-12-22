@@ -9,8 +9,10 @@ use witty_paint::{Pictures, Pixmap};
 use witty_scene::Role;
 use witty_shell::{Button, Key, NamedKey};
 
+use witty_client_api::types::{AlbumExtra, MusicExtraKind};
+
 use super::*;
-use crate::api::{Closed, level};
+use crate::api::{Closed, extras, level};
 use crate::modview::decode as plain;
 use crate::readers::sheet::{self, Line};
 use crate::readers::{
@@ -24,6 +26,57 @@ const QUERY: &str = "reader/query";
 const NOTE: &str = "reader/note-words";
 /// A setting that is changed step by step is kept once it has stopped.
 const KEEP_LOOK: Duration = Duration::from_millis(900);
+
+/// What a reader of a file beside an album is called, as it is no title of the server's.
+const EXTRA: &str = "extra:";
+
+/// Writes a file from beside an album into the app's folder, and has the device open it. Its name there is the app's own,
+/// with an ending from the few that only show something: a file of the server's is never run.
+fn hand_over(folder: &std::path::Path, file: &AlbumExtra, bytes: &[u8]) -> Result<(), String> {
+    let ending = match file.kind {
+        MusicExtraKind::Text => "txt",
+        MusicExtraKind::Picture => {
+            let name = file.name.to_ascii_lowercase();
+            ["jpg", "jpeg", "png", "webp", "gif"]
+                .into_iter()
+                .find(|ending| name.rsplit_once('.').is_some_and(|(_, last)| last == *ending))
+                .ok_or("This picture is of a kind that isn't opened.")?
+        }
+        MusicExtraKind::Booklet => "pdf",
+        MusicExtraKind::Unknown => return Err("This kind of file isn't opened.".into()),
+    };
+    // The one before goes.
+    let _ = std::fs::remove_dir_all(folder);
+    let to = folder.join(format!("album-extra.{ending}"));
+    std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&to, bytes))
+        .map_err(|error| format!("The file couldn't be written: {error}"))?;
+    show(&to)
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+fn show(file: &std::path::Path) -> Result<(), String> {
+    witty_shell::system::open_link(&file.to_string_lossy())
+}
+
+#[cfg(target_os = "android")]
+fn show(file: &std::path::Path) -> Result<(), String> {
+    let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    match crate::system::android::give(&file.to_string_lossy(), &name, true) {
+        true => Ok(()),
+        false => Err("The system couldn't be asked to open the file.".into()),
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn show(file: &std::path::Path) -> Result<(), String> {
+    witty_shell::system::share_file(file)
+}
+
+#[cfg(target_os = "tvos")]
+fn show(_: &std::path::Path) -> Result<(), String> {
+    Err("This device can't open that file.".into())
+}
 
 /// `/read/<item>`.
 fn route(to: &str) -> Option<String> {
@@ -133,6 +186,10 @@ impl Client {
     }
 
     pub(super) fn reader_route(&mut self, to: &str) -> bool {
+        if let Some(rest) = to.strip_prefix(extras::ROUTE) {
+            self.open_extra(rest);
+            return true;
+        }
         let Some(item) = route(to) else { return false };
         let Some(api) = self.api.clone() else { return true };
         self.reader_leave();
@@ -142,6 +199,42 @@ impl Client {
             Done::Reader(item, Box::new(arrived))
         });
         true
+    }
+
+    /// A file beside an album: a PDF is read here, anything else is handed to the device to open.
+    fn open_extra(&mut self, rest: &str) {
+        let (Some(api), Some((album, name))) = (self.api.clone(), rest.split_once('/')) else { return };
+        let (album, name) = (album.to_owned(), plain(name));
+        if name.to_ascii_lowercase().ends_with(".pdf") {
+            self.reader_leave();
+            let item = format!("{EXTRA}{album}/{name}");
+            self.screen = Screen::Reader(Box::new(Reader::open(&item)));
+            self.work.start(move || {
+                let arrived = Arrived::Opened(
+                    api.album_extra(&album, &name)
+                        .and_then(|(_, bytes)| pdf::Document::open(bytes))
+                        .map(|document| {
+                            Box::new(Opening {
+                                reading: Reading { format: "pdf".into(), title: name, ..Reading::default() },
+                                place: 0.0,
+                                notes: Vec::new(),
+                                values: Default::default(),
+                                define: false,
+                                usual: Default::default(),
+                                pdf: Some(Arc::new(document)),
+                            })
+                        })
+                        .map_err(Closed::Failed),
+                );
+                Done::Reader(item, Box::new(arrived))
+            });
+            return;
+        }
+        let Some(folder) = self.folder.as_ref().map(|folder| folder.join("extras")) else { return };
+        self.work.start(move || {
+            let opened = api.album_extra(&album, &name).and_then(|(file, bytes)| hand_over(&folder, &file, &bytes));
+            Done::Paged(Box::new(paging::Arrived::Changed(opened.map(|()| "Opened on this device".to_owned()))))
+        });
     }
 
     /// What a job for the reader brought. What is for a book that was closed since is nobody's.
@@ -262,7 +355,8 @@ impl Client {
     /// Keeps the place now, when it has changed: on leaving the book, and when the app is put away.
     pub(super) fn reader_save(&mut self) {
         let Some(api) = self.api.clone() else { return };
-        let Some(reader) = self.reader() else { return };
+        // A booklet has no place the server keeps.
+        let Some(reader) = self.reader().filter(|reader| !reader.item.starts_with(EXTRA)) else { return };
         reader.moved(Instant::now());
         let item = reader.item.clone();
         let look = reader.settings_at.take().map(|_| (reader.reading.module.clone(), reader.values.clone()));
@@ -284,7 +378,7 @@ impl Client {
     /// The app ends: the place is kept before it does.
     pub(super) fn reader_closing(&mut self) {
         let Some(api) = self.api.clone() else { return };
-        let Some(reader) = self.reader() else { return };
+        let Some(reader) = self.reader().filter(|reader| !reader.item.starts_with(EXTRA)) else { return };
         reader.moved(Instant::now());
         if let Some((place, done)) = reader.take_place()
             && let Err(words) = api.save_place(&reader.item, place, done)
@@ -410,6 +504,8 @@ impl Client {
             (_, Event::Key { key: Key::Named(NamedKey::Home), .. }) => return self.reader_act("first", ask),
             (_, Event::Key { key: Key::Named(NamedKey::End), .. }) => return self.reader_act("last", ask),
             (_, Event::Key { key: Key::Named(NamedKey::ContextMenu), .. }) => return self.reader_act("menu", ask),
+            // OK on a page that is being read brings the menu: a remote may have no other button for it.
+            (_, Event::PlayPause) => return self.reader_act("menu", ask),
             (Body::Book(_), Event::Context(_)) => {
                 let (x, y) = self.pointing;
                 return self.reader_pick(x, y, ask);

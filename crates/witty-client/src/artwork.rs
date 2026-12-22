@@ -45,6 +45,19 @@ impl Artwork {
         true
     }
 
+    /// Forgets every picture, so what the server has changed is fetched again.
+    pub fn forget(&mut self) {
+        self.known.clear();
+        self.pictures.retain(|_| false);
+    }
+
+    /// Lets go of the logos, so that they are asked for again: the page turned light or dark.
+    pub fn forget_logos(&mut self) {
+        self.known.retain(|url, _| !url.contains("/logos/"));
+        let known = &self.known;
+        self.pictures.retain(|url| known.contains_key(url));
+    }
+
     /// Keeps a picture, and lets go of those seen longest ago if there are too many. One that couldn't be had never
     /// arrives and stays known, so it isn't asked for again on every frame.
     pub fn arrived(&mut self, url: String, picture: Arc<Pixmap>) {
@@ -63,6 +76,42 @@ impl Artwork {
         let known = &self.known;
         self.pictures.retain(|url| known.contains_key(url));
     }
+}
+
+/// The largest side an SVG may say it has, in its own units.
+const LARGEST_DRAWING: f32 = 16_384.0;
+
+/// Decodes a server's logo to fit a square of `side` pixels: a picture, or an SVG.
+pub fn decode_logo(bytes: &[u8], side: u16) -> Option<Arc<Pixmap>> {
+    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
+    if start.first() == Some(&b'<') { draw(bytes, side) } else { decode(bytes, u32::from(side), u32::from(side)) }
+}
+
+/// Draws an SVG. It is only shapes: nothing it names is opened, on this device or anywhere else.
+fn draw(bytes: &[u8], side: u16) -> Option<Arc<Pixmap>> {
+    use resvg::{tiny_skia, usvg};
+    // By itself it would read any file of this device that the drawing names as a picture.
+    let nothing = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+    };
+    let options = usvg::Options { max_depth: 64, ..usvg::Options::default() };
+    let tree = usvg::Tree::from_data(bytes, &options, &nothing)
+        .map_err(|error| log::warn!("An SVG logo that can't be read: {error}"))
+        .ok()?;
+    let (width, height) = (tree.size().width(), tree.size().height());
+    if width.max(height) > LARGEST_DRAWING {
+        log::warn!("An SVG logo that is too large: {width} by {height}");
+        return None;
+    }
+    let scale = f32::from(side) / width.max(height);
+    let pixels = |length: f32| (length * scale).round().clamp(1.0, f32::from(side));
+    let mut drawn = tiny_skia::Pixmap::new(pixels(width) as u32, pixels(height) as u32)?;
+    resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut drawn.as_mut());
+    let (width, height) = (drawn.width(), drawn.height());
+    Pictures::from_rgba(width, height, &drawn.take_demultiplied())
 }
 
 /// Decodes a picture no larger than it's shown, filling `width` by `height` pixels.
@@ -104,6 +153,18 @@ mod tests {
         let here = |art: &Artwork| ["a", "b", "c"].map(|url| art.pictures.contains(url));
         assert_eq!(here(&art), [true, false, true]);
         assert!(art.showing("b"), "it was let go, so it has to be fetched again");
+    }
+
+    #[test]
+    fn a_logo_can_be_a_drawing_and_what_it_names_is_not_opened() {
+        let drawing = br##"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+            <rect width="200" height="100" fill="#f00"/><image href="/etc/hosts" width="9" height="9"/></svg>"##;
+        let logo = decode_logo(drawing, 128).unwrap();
+        assert_eq!((logo.width(), logo.height()), (128, 64), "whole, in the shape it was drawn in");
+        assert!(decode_logo(b"<svg", 128).is_none());
+        assert!(decode_logo(b"<html><body>Not a logo</body></html>", 128).is_none());
+        let deep = format!("<svg xmlns='http://www.w3.org/2000/svg'>{}", "<g>".repeat(50_000));
+        assert!(decode_logo(deep.as_bytes(), 128).is_none());
     }
 
     #[test]

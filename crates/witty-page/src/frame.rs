@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use self_cell::self_cell;
-use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Rect, Scene, Scroller};
+use witty_scene::{Action, Axis, Direction, EVERYTHING, NodeId, Paint, Rect, Rgba, Scene, Scroller};
 use witty_screens::{Document, Frame, FrameCorner, FrameState, Menu, ServerName, scene as screens};
 
 use crate::{How, Measure, Space, action, append, dress, part_id, rect, window};
@@ -96,6 +96,8 @@ pub struct Chrome {
     ended: Option<(FrameCorner, CornerEnd)>,
     /// The frame isn't there for now, on any page.
     away: bool,
+    /// The server's own picture for the badge beside its name.
+    logo: Option<String>,
 }
 
 impl Chrome {
@@ -123,6 +125,7 @@ impl Chrome {
             pointer: false,
             ended: None,
             away: false,
+            logo: None,
         })
     }
 
@@ -273,6 +276,11 @@ impl Chrome {
         time != std::mem::replace(&mut self.state.clock, time.to_owned())
     }
 
+    /// Where the server's own picture is, for the badge beside its name. It is shown when the server's mark is a picture.
+    pub fn set_logo(&mut self, url: Option<String>) {
+        self.logo = url.filter(|_| self.parts.server.mark.is_empty());
+    }
+
     /// Adds the frame to a scene of the page: over it, the same screen. `before` is the scene on the screen, which knows
     /// how far the frame's own parts are scrolled.
     pub fn paint(&mut self, scene: &mut Scene, before: Option<&Scene>, text: &mut dyn witty_scene::TextMeasure) {
@@ -311,7 +319,19 @@ impl Chrome {
             left: 0.0,
             sections: None,
         };
+        let own = scene.nodes.len();
         append(scene, &from, &how);
+        // The badge is laid out as a square with the name's first letter: the picture takes the letter's place.
+        let letter = self.parts.server.name.chars().next().map(|first| first.to_uppercase().collect::<String>());
+        if let (Some(url), Some(letter)) = (&self.logo, letter)
+            && let Some(node) = scene.nodes[own..].iter_mut().find(|node| {
+                (node.rect.w - node.rect.h).abs() < 0.5
+                    && matches!(&node.paint, Paint::Text { text, .. } if *text == letter)
+            })
+        {
+            let radius = node.rect.w / 4.0;
+            node.paint = Paint::Image { url: url.clone(), fill: false, radius, placeholder: Rgba([0; 4]) };
+        }
     }
 
     /// The place of a node among the frame's stops, when it is one.

@@ -287,6 +287,7 @@ impl Client {
                     ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
                 }
             }
+            Effect::OpenLink(link) => ask.open_link(link),
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
@@ -425,6 +426,7 @@ impl Client {
             crate::words::speak(prefs.language.as_deref());
         }
         prefs.store(&mut self.here, self.folder.as_deref());
+        witty_shell::swap_confirm(prefs.swapped == Some(true));
         self.prefs = prefs;
         let now = self.tv_mode();
         if now != before {

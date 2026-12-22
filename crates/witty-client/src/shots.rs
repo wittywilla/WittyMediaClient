@@ -103,7 +103,7 @@ fn all(
         screens::own(&viewport.comfort, theme, text, |theme, text| draw(theme, text))
     };
     let mut out = vec![
-        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, true))),
+        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, true, None, false))),
         (
             "connect-problem",
             own(text, &|theme, text| {

@@ -105,12 +105,26 @@ impl Client {
                 downloads::Button::Pause => self.downloads.pause(&id),
                 downloads::Button::Resume => self.downloads.resume(&id),
                 downloads::Button::Cancel | downloads::Button::Delete => self.downloads.remove(&id),
+                downloads::Button::Save => self.save_copy(&id),
             }
         } else {
             return false;
         }
         ask.refresh();
         true
+    }
+
+    /// Gives a kept song to the rest of the device: a save dialog on a computer, the share sheet on a phone.
+    fn save_copy(&mut self, id: &str) {
+        let done = self.downloads.local(id).and_then(|local| {
+            let from = url::Url::parse(&local.url).ok().and_then(|url| url.to_file_path().ok());
+            let from = from.ok_or("The file's place can't be read.")?;
+            let name = downloads::save_name(&local.title, &from);
+            crate::picker::give(from, &name)
+        });
+        if let (Err(why), Screen::Downloads(list)) = (done, &mut self.screen) {
+            list.note = Some(why);
+        }
     }
 
     /// Plays a copy kept on this device, from where this device left it.
@@ -147,6 +161,7 @@ impl Client {
             stereo3d: None,
             route: None,
             chapters: Vec::new(),
+            source: None,
         };
         let named = Named { title: local.title, ..Named::default() };
         self.start(local.item, playback, named, true);

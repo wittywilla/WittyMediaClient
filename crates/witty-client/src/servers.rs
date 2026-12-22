@@ -15,7 +15,7 @@ pub const STALE_DAYS: u64 = 90;
 pub const PERIODS: [u64; 4] = [30, 90, 180, 365];
 const DAY: u64 = 86_400_000;
 
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 pub struct Saved {
     pub url: String,
     pub name: String,
@@ -28,6 +28,9 @@ pub struct Saved {
     /// What it is called on this device, when somebody gave it another name than its own.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub called: String,
+    /// Its name in the colours its owner gave it, and its mark, as the server last sent them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<witty_screens::ServerName>,
 }
 
 impl Saved {
@@ -45,13 +48,13 @@ fn same(a: &Saved, b: &Saved) -> bool {
     a.url == b.url || (!a.id.is_empty() && a.id == b.id)
 }
 
-#[derive(Default, Debug, PartialEq, Eq)]
+#[derive(Default, Debug, PartialEq)]
 pub struct Book {
     list: Vec<Saved>,
 }
 
 /// What came of remembering a server: the entries that gave way to it, whose kept things go with them.
-#[derive(Default, Debug, PartialEq, Eq)]
+#[derive(Default, Debug, PartialEq)]
 pub struct Gone {
     pub entries: Vec<Saved>,
 }
@@ -119,6 +122,9 @@ impl Book {
             if server.name.trim().is_empty() {
                 server.name.clone_from(&old.name);
             }
+            if server.look.is_none() {
+                server.look.clone_from(&old.look);
+            }
             if server.called.is_empty() {
                 server.called.clone_from(&old.called);
             }
@@ -169,6 +175,19 @@ impl Book {
         }
     }
 
+    /// The server at an address looks like this now, and is called so. `true` when that is news.
+    pub fn looks(&mut self, url: &str, look: &witty_screens::ServerName) -> bool {
+        let Some(server) = self.list.iter_mut().find(|server| server.url == url) else { return false };
+        if server.look.as_ref() == Some(look) {
+            return false;
+        }
+        server.look = Some(look.clone());
+        if !look.name.trim().is_empty() {
+            look.name.trim().clone_into(&mut server.name);
+        }
+        true
+    }
+
     /// Whether a server has gone unreached for the stale time. One whose time isn't known never counts.
     pub fn stale(server: &Saved, now: u64) -> bool {
         Self::unreached(server, now, STALE_DAYS)
@@ -188,24 +207,15 @@ impl Book {
         self.list.iter().filter(|server| Self::unreached(server, now, days)).count()
     }
 
-    /// What a server's card says: when it was reached, and that it is the one used last, where there is more than one.
-    pub fn said(&self, server: &Saved, now: u64) -> String {
-        let reached = Self::reached(server, now);
-        let last = self.list.len() > 1 && self.latest().is_some_and(|last| last.url == server.url && last.last_seen > 0);
-        match (last, reached.is_empty()) {
-            (true, true) => "Last used".to_owned(),
-            (true, false) => format!("Last used. {reached}"),
-            (false, _) => reached,
-        }
+    /// Whether a server is the one used last, where there is more than one.
+    pub fn used_last(&self, server: &Saved) -> bool {
+        self.list.len() > 1 && self.latest().is_some_and(|last| last.url == server.url && last.last_seen > 0)
     }
 
     /// The line under a server's name: when it was last reached.
     pub fn reached(server: &Saved, now: u64) -> String {
         if server.last_seen == 0 {
             return String::new();
-        }
-        if Self::stale(server, now) {
-            return "Not reached lately".to_owned();
         }
         match now.saturating_sub(server.last_seen) / DAY {
             0 => "Reached today".to_owned(),
@@ -298,7 +308,7 @@ mod tests {
             ],
         };
         assert_eq!(Book::reached(&book.list[0], now), "Reached yesterday");
-        assert_eq!(Book::reached(&book.list[1], now), "Not reached lately");
+        assert_eq!(Book::reached(&book.list[1], now), "Reached 100 days ago");
         assert_eq!(Book::reached(&book.list[2], now), "");
         assert_eq!(book.unreached_count(now, 30), 1);
         assert_eq!(book.unreached_count(now, 180), 0);
@@ -312,10 +322,21 @@ mod tests {
         let day = 24 * 60 * 60 * 1000;
         let mut book = Book::default();
         book.remember(saved("http://one", "1"), day);
-        assert!(!book.said(&book.list[0], day).contains("Last used"), "it is the only one");
+        assert!(!book.used_last(&book.list[0]), "it is the only one");
         book.remember(saved("http://two", "2"), 2 * day);
-        assert!(book.said(&book.list[0], 2 * day).starts_with("Last used"));
-        assert!(!book.said(&book.list[1], 2 * day).starts_with("Last used"));
+        assert!(book.used_last(&book.list[0]));
+        assert!(!book.used_last(&book.list[1]));
+    }
+
+    #[test]
+    fn a_name_in_colours_is_kept_when_the_server_is_reached_again() {
+        let mut book = Book::default();
+        book.remember(saved("http://a:1", "aa"), 10);
+        let look = witty_screens::ServerName::plain("Den");
+        assert!(book.looks("http://a:1", &look));
+        assert!(!book.looks("http://a:1", &look), "nothing new to keep");
+        book.remember(saved("http://a:2", "aa"), 20);
+        assert_eq!(book.list()[0].look, Some(look));
     }
 
     #[test]

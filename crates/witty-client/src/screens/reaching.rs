@@ -8,6 +8,7 @@ use witty_scene::{Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, 
 use witty_shell::Viewport;
 
 use super::codes::{Boxes, boxes};
+use super::face::Face;
 use super::{
     CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, numbered,
 };
@@ -21,6 +22,8 @@ pub const ENTER_CODE: &str = "reach/enter-code";
 pub const SCAN: &str = "reach/scan";
 pub const CHECK: &str = "reach/check";
 pub const LOGS: &str = "reach/logs";
+/// Opens the server's own page in the browser.
+pub const BROWSER: &str = "reach/browser";
 pub const BOXES: &str = "code-boxes";
 pub const PAD: &str = "pad/";
 pub const PAD_ERASE: &str = "pad/erase";
@@ -33,6 +36,10 @@ pub const APPROVE_MAKE: &str = "approve/make";
 /// The PIN the other device shows.
 pub const APPROVE_PIN: &str = "approve-pin";
 pub const APPROVE_NO: &str = "approve/no";
+/// The password, and a code of the authenticator app, that the server wants again before it lets a device in.
+pub const APPROVE_PASSWORD: &str = "approve-password";
+pub const APPROVE_TWO: &str = "approve-two";
+pub const APPROVE_CONFIRM: &str = "approve/confirm";
 /// Who the other device is signed in as, by its place among those to choose from.
 pub const APPROVE_WHO: &str = "approve/who/";
 /// Goes to the same place over HTTPS, when plain HTTP would leave the home network.
@@ -53,14 +60,6 @@ pub const EDIT_SAVE: &str = "edit-server/save";
 pub const PASTE: &str = "reach/paste";
 pub const REMOVE_ALL_YES: &str = "remove-all/yes";
 
-/// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
-#[derive(Clone, Copy)]
-pub struct Brand<'a> {
-    pub name: &'a str,
-    /// Where the kept logo is among the pictures (see `Client::showing`).
-    pub logo: Option<&'a str>,
-}
-
 fn pad_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     numbered(&NAMES, PAD, pad::KEYS.len())
@@ -77,30 +76,17 @@ pub(super) fn glow(scene: &mut Scene, theme: &Theme) {
 }
 
 /// The server's mark above its name, in the middle of the column.
-fn mark(form: &mut Form<'_>, theme: &Theme, brand: &Brand<'_>) {
+fn mark(form: &mut Form<'_>, theme: &Theme, face: &Face) {
     let size = form.size;
     glow(&mut form.scene, theme);
     let side = size * 3.6;
     let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
-    match brand.logo {
-        Some(url) => {
-            let paint = Paint::Image { url: url.to_owned(), fill: false, radius: side * 0.22, placeholder: theme.card };
-            form.scene.push("mark", rect, None, paint).access =
-                Some(Access::new(Role::Image, format!("{} logo", brand.name)));
-        }
-        None => {
-            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.22, border: None };
-            form.scene.push("mark", rect, None, paint).access = Some(Access::new(Role::Image, brand.name));
-            let initial = brand.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
-            let letter = Rect::new(rect.x, rect.y + side * 0.2, side, side * 0.6);
-            let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
-            form.scene.push("mark/initial", letter, None, Paint::Text { text: initial.unwrap_or_default(), style });
-        }
-    }
+    face.badge(&mut form.scene, theme, "mark", rect, None);
     form.y += side + size * 0.5;
-    let style = TextStyle::new(size * 1.05, theme.text_secondary).centered().lines(2);
-    form.line("mark/name", brand.name, style, Role::Text);
-    form.y += size * 1.2;
+    let line = Rect::new(form.x, form.y, form.width, size * 1.6);
+    form.scene.push("mark/name", line, None, Paint::None).access = Some(Access::new(Role::Text, &*face.name));
+    face.draw_name(&mut form.scene, form.text, "mark/name", line, None, (size * 1.15, theme.text, true));
+    form.y += line.h + size * 1.2;
 }
 
 /// Where the screen starts, high up so an on-screen keyboard covers less of it.
@@ -118,7 +104,8 @@ pub(super) fn form<'a>(
     let size = base(viewport);
     let (x, width) = column(viewport, size * wide);
     let corner = theme.button_radius(size * 2.8, viewport.tv);
-    let mut form = Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
+    let mut form =
+        Form { scene: Scene::new(name, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     form.y = start(viewport, size, 0.08);
     form
 }
@@ -152,18 +139,123 @@ pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str,
 
 /// What the status screen shows.
 pub struct Status<'a> {
-    pub brand: Brand<'a>,
-    pub server: &'a str,
+    pub brand: &'a Face,
+    pub steps: Steps<'a>,
     pub what: What<'a>,
     /// The words of the button that copies what happened, where there is a clipboard.
     pub copy: Option<&'a str>,
 }
 
+/// The steps of connecting, and how far it got.
+pub struct Steps<'a> {
+    /// What was read before anything was asked: a code, or an invite.
+    pub first: Option<&'a str>,
+    pub stage: Stage,
+    /// What the last step is called.
+    pub last: &'a str,
+    pub server: &'a str,
+    /// What is sent is encrypted on its way. At home, over plain http, it isn't, and that step is passed over.
+    pub secure: bool,
+    /// The step it got to went wrong.
+    pub failed: bool,
+    /// Which part of the turning ring is lit, or none for whoever asked for less motion.
+    pub turn: Option<usize>,
+}
+
+/// Where a step stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stands {
+    Done,
+    Now,
+    Failed,
+    /// It isn't needed here.
+    Skipped,
+    Waiting,
+}
+
+impl Stands {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Now => "now",
+            Self::Failed => "failed",
+            Self::Skipped => "not needed",
+            Self::Waiting => "waiting",
+        }
+    }
+}
+
+impl Steps<'_> {
+    fn host(&self) -> &str {
+        self.server.split_once("://").map_or(self.server, |(_, rest)| rest)
+    }
+
+    fn list(&self) -> Vec<(String, Stands)> {
+        let stands = |step: Stage| match step.cmp(&self.stage) {
+            std::cmp::Ordering::Less => Stands::Done,
+            std::cmp::Ordering::Equal if self.failed => Stands::Failed,
+            std::cmp::Ordering::Equal => Stands::Now,
+            std::cmp::Ordering::Greater => Stands::Waiting,
+        };
+        let reaching = stands(Stage::Reaching);
+        // It is encrypted from the first word, so it is there once the server answered.
+        let secure = match reaching {
+            _ if !self.secure => Stands::Skipped,
+            Stands::Done => Stands::Done,
+            _ => Stands::Waiting,
+        };
+        let secured = if self.secure { "Encrypted connection" } else { "Encryption, which a home network does without" };
+        let mut list: Vec<(String, Stands)> =
+            self.first.map(|first| (first.to_owned(), Stands::Done)).into_iter().collect();
+        list.extend([
+            (format!("Reaching {}", self.host()), reaching),
+            (secured.to_owned(), secure),
+            ("Checking it's the server you know".to_owned(), stands(Stage::Identity)),
+            (self.last.to_owned(), stands(Stage::Entering)),
+        ]);
+        list
+    }
+
+    /// One line on what is being done.
+    fn doing(&self) -> String {
+        match self.stage {
+            Stage::Reaching => format!("Asking {} what it is", self.host()),
+            Stage::Identity => "The server is proving that it holds its key".to_owned(),
+            Stage::Entering => "The server is checking who you are".to_owned(),
+        }
+    }
+}
+
+/// How long the turning ring stands still between two steps.
+pub const TURN: std::time::Duration = std::time::Duration::from_millis(125);
+const DOTS: usize = 8;
+
+/// Which dot of the ring is lit, this long after it began.
+pub fn turn(since: std::time::Instant) -> usize {
+    usize::try_from(since.elapsed().as_millis() / TURN.as_millis()).unwrap_or(0) % DOTS
+}
+
+/// A ring of dots with a lit one going round, which says that something is being waited for.
+pub(super) fn ring(scene: &mut Scene, key: &str, rect: Rect, scroller: Option<usize>, ink: Rgba, lit: usize) {
+    let dot = rect.w * 0.2;
+    let (cx, cy, arm) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, (rect.w - dot) / 2.0);
+    for at in 0..DOTS {
+        let angle = at as f32 / DOTS as f32 * std::f32::consts::TAU;
+        // The lit one, and each before it fainter.
+        let behind = (lit + DOTS - at) % DOTS;
+        let Rgba([r, g, b, a]) = ink;
+        let faint = (f32::from(a) * (1.0 - behind as f32 / DOTS as f32 * 0.85)) as u8;
+        let place = Rect::new(cx + angle.sin() * arm - dot / 2.0, cy - angle.cos() * arm - dot / 2.0, dot, dot);
+        let paint = Paint::Box { fill: Fill::Solid(Rgba([r, g, b, faint])), radius: dot / 2.0, border: None };
+        scene.push(&format!("{key}/{at}"), place, scroller, paint);
+    }
+}
+
 pub enum What<'a> {
-    /// The steps of connecting, and which is being done. `last` is what the last step is called.
+    /// It is going on.
     Steps {
-        stage: Stage,
-        last: &'a str,
+        /// How the server is being reached from away, when it is.
+        from_away: Option<&'a str>,
         /// How long it has taken, as a clock shows it and as it is said.
         elapsed: (&'a str, &'a str),
         /// It takes longer than it usually does.
@@ -177,6 +269,8 @@ pub struct Trouble<'a> {
     pub body: &'a str,
     /// A QR code to show: the server's address, for a phone to open and finish the server's setup with.
     pub code: Option<&'a str>,
+    /// It is finished in a browser, and this device has one to open.
+    pub browser: bool,
     /// The words of the button that asks again, when asking again may help.
     pub again: Option<&'a str>,
     /// The same address over HTTPS can be tried instead.
@@ -190,47 +284,66 @@ pub struct Trouble<'a> {
 }
 
 /// What is said when connecting takes longer than it usually does.
-pub const SLOW: &str = "This is taking longer than usual. The server may be waking up, or the address may be wrong.";
+pub const SLOW: &str = "This is taking longer than usual. The server may be waking up. From away, the first time can take up to a minute.";
+
+/// Draws the steps, each with a mark and a word for how it stands: never the colour alone.
+fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
+    let size = form.size;
+    for (at, (words, stands)) in view.list().into_iter().enumerate() {
+        let row = Rect::new(form.x, form.y, form.width, size * 2.0);
+        let key = format!("step/{at}");
+        let mark = Rect::new(row.x + size * 0.2, row.y + size * 0.45, size * 1.1, size * 1.1);
+        let (fill, sign) = match stands {
+            Stands::Done => (theme.accent, "✓"),
+            Stands::Failed => (theme.danger, "✕"),
+            Stands::Skipped => (theme.border, "–"),
+            Stands::Now | Stands::Waiting => (theme.border, ""),
+        };
+        match view.turn {
+            Some(lit) if stands == Stands::Now => {
+                ring(&mut form.scene, &format!("{key}/ring"), mark, None, theme.text, lit);
+            }
+            _ => {
+                let fill = if stands == Stands::Now { theme.text } else { fill };
+                let paint = Paint::Box { fill: Fill::Solid(fill), radius: size, border: None };
+                form.scene.push(&format!("{key}/dot"), mark, None, paint);
+            }
+        }
+        if !sign.is_empty() {
+            let ink = if stands == Stands::Skipped { theme.text } else { theme.on_accent };
+            let style = TextStyle::new(size * 0.75, ink).bold().centered();
+            let inside = Rect::new(mark.x, mark.y + size * 0.05, mark.w, mark.h);
+            form.scene.push(&format!("{key}/sign"), inside, None, Paint::Text { text: sign.to_owned(), style });
+        }
+        let ink = match stands {
+            Stands::Waiting | Stands::Skipped => theme.text_secondary,
+            Stands::Failed => theme.danger,
+            Stands::Done | Stands::Now => theme.text,
+        };
+        let label = Rect::new(row.x + size * 2.0, row.y + size * 0.3, row.w - size * 2.0, size * 1.4);
+        let spoken = format!("{words}, {}", stands.words());
+        let paint = Paint::Text { text: words, style: TextStyle::new(size, ink) };
+        form.scene.push(&key, label, None, paint).access = Some(Access::new(Role::Status, spoken));
+        form.y += size * 2.0;
+    }
+    form.y += size * 0.6;
+}
 
 /// The steps while a server is reached, or why it can't be used yet.
 pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Status<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Reaching", 28.0);
     let size = form.size;
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
     match &view.what {
-        What::Steps { stage, last, elapsed, slow } => {
+        What::Steps { from_away, elapsed, slow } => {
             heading(&mut form, theme, &format!("Connecting to {}", view.brand.name));
-            let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
-            let reaching = format!("Reaching {host}");
-            let steps = [
-                (Stage::Reaching, reaching.as_str()),
-                (Stage::Identity, "Checking it's the server you know"),
-                (Stage::Entering, last),
-            ];
-            for (at, (step, words)) in steps.into_iter().enumerate() {
-                let state = match step.cmp(stage) {
-                    std::cmp::Ordering::Less => "done",
-                    std::cmp::Ordering::Equal => "now",
-                    std::cmp::Ordering::Greater => "waiting",
-                };
-                let row = Rect::new(form.x, form.y, form.width, size * 2.0);
-                let key = format!("step/{at}");
-                let dot = Rect::new(row.x + size * 0.2, row.y + size * 0.55, size * 0.9, size * 0.9);
-                let fill = match state {
-                    "done" => theme.accent,
-                    "now" => theme.text,
-                    _ => theme.border,
-                };
-                let paint = Paint::Box { fill: Fill::Solid(fill), radius: size, border: None };
-                form.scene.push(&format!("{key}/dot"), dot, None, paint);
-                let ink = if state == "waiting" { theme.text_secondary } else { theme.text };
-                let label = Rect::new(row.x + size * 1.8, row.y + size * 0.3, row.w - size * 1.8, size * 1.4);
-                let style = TextStyle::new(size, ink);
-                let node = form.scene.push(&key, label, None, Paint::Text { text: words.to_owned(), style });
-                node.access = Some(Access::new(Role::Status, format!("{words}, {state}")));
-                form.y += size * 2.0;
-            }
-            form.y += size * 0.6;
+            let doing = from_away.map_or_else(|| view.steps.doing(), str::to_owned);
+            let row = Rect::new(form.x, form.y, form.width, size * 1.4);
+            let style = TextStyle::new(size, theme.text_secondary).centered();
+            form.scene.push("doing", row, None, Paint::Text { text: doing, style }).access =
+                Some(Access::new(Role::Status, doing.clone()));
+            form.y += size * 2.0;
+            steps(&mut form, theme, &view.steps);
             // The time and the note under it have their room from the start, so that nothing moves when they change.
             let (shown, spoken) = elapsed;
             let row = Rect::new(form.x, form.y, form.width, size * 1.4);
@@ -253,12 +366,16 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
         What::Trouble(trouble) => {
             heading(&mut form, theme, trouble.title);
             paragraph(&mut form, theme, "body", trouble.body);
+            steps(&mut form, theme, &view.steps);
             if let Some(code) = trouble.code {
                 let side = (size * 11.0).min(form.width);
                 let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
                 let node = form.scene.push("setup-code", rect, None, Paint::Code { text: code.to_owned() });
                 node.access = Some(Access::new(Role::Image, "A QR code with this server's address"));
-                form.y += side + size;
+                form.y += side + size * 0.5;
+                let style = TextStyle::new(size, theme.text).bold().centered().lines(2);
+                form.line("setup-address", code, style, Role::Text);
+                form.y += size;
             }
             if trouble.by_itself {
                 let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
@@ -268,6 +385,9 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             let mut list: Vec<(&'static str, &str, bool, bool)> = Vec::new();
             if let Some(again) = trouble.again {
                 list.push((RETRY, if trouble.busy { "Asking…" } else { again }, true, !trouble.busy));
+            }
+            if trouble.browser {
+                list.push((BROWSER, "Finish in a browser", list.is_empty(), true));
             }
             if trouble.secure {
                 list.push((SECURE, "Use https instead", true, true));
@@ -290,7 +410,7 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
 
 /// What the screen that asks whether a server is the one to trust shows.
 pub struct Trust<'a> {
-    pub brand: Brand<'a>,
+    pub brand: &'a Face,
     pub server: &'a str,
     pub fingerprint: &'a str,
     /// The fingerprint it had before, when this is another one.
@@ -302,7 +422,7 @@ pub struct Trust<'a> {
 pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Trust<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Trust", 28.0);
     let size = form.size;
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
     let changed = view.was.is_some();
     let title = if changed { "This isn't the server you used before" } else { "Is this your server?" };
     heading(&mut form, theme, title);
@@ -344,15 +464,18 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
 
 /// What the screen where a code is typed shows.
 pub struct Enter<'a> {
-    pub brand: Brand<'a>,
+    pub brand: &'a Face,
+    /// The fingerprint the server was trusted with.
+    pub fingerprint: Option<&'a str>,
     pub boxes: &'a [Option<char>],
     pub spoken: &'a str,
     /// How far to the side a wrong code has shaken them, in parts of a box.
     pub aside: f32,
+    /// Whether the caret is there just now.
+    pub caret: bool,
     pub problem: Option<&'a str>,
+    /// The servers are being asked about the code.
     pub busy: bool,
-    /// Where the code is tried: the address typed, or "the servers on your network".
-    pub whereto: &'a str,
 }
 
 /// Boxes for the code and a pad of its letters and digits under them, for a remote with no keyboard.
@@ -360,13 +483,16 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let mut form = form(viewport, theme, text, "Enter", 26.0);
     let size = form.size;
     form.y = start(viewport, size, 0.04);
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
+    if let Some(print) = view.fingerprint {
+        form.y -= size * 0.8;
+        let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+        form.line("print", &format!("Fingerprint {print}"), style, Role::Text);
+        form.y += size * 0.8;
+    }
     heading(&mut form, theme, "Enter the code");
-    let intro = format!(
-        "On a device that's signed in, open Settings, Sign in another device, and make a code. It is tried at {}.",
-        view.whereto
-    );
-    paragraph(&mut form, theme, "intro", &intro);
+    let intro = "On a device that's signed in, open Settings, Sign in another device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
+    paragraph(&mut form, theme, "intro", intro);
     let row = Boxes {
         key: BOXES,
         label: "Code",
@@ -374,8 +500,14 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         spoken: view.spoken,
         group: LENGTH / 2,
         aside: view.aside,
+        caret: view.caret && !view.busy,
     };
     boxes(&mut form, theme, &row);
+    if view.busy {
+        let style = TextStyle::new(size, theme.text_secondary).centered().lines(2);
+        form.line("asking", "Asking your servers about this code…", style, Role::Status);
+        form.y += size * 0.8;
+    }
     problem(&mut form, theme, view.problem);
     // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
     let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
@@ -416,6 +548,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     if witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
     }
+    list.push((super::pairing::PASSWORD, "Use a password instead", false, true));
     list.push((CANCEL, "Cancel", false, true));
     buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
@@ -431,8 +564,10 @@ pub enum Approving<'a> {
     /// A device that shows that code: to approve or refuse.
     /// `pin` is what was typed of the PIN it shows, when approving takes that.
     Found { device: &'a str, platform: &'a str, address: &'a str, pin: Option<&'a str> },
-    /// A code was made, to type on the other device.
-    Made { code: &'a str },
+    /// The server wants the password again first, and a code for an account that has them.
+    Confirm { password: &'a str, secrecy: Secrecy, code: Option<&'a str> },
+    /// A code was made, to type on the other device: how long it works, and which device used it or that none did in time.
+    Made { code: &'a str, minutes: u64, used_by: Option<&'a str>, over: bool },
     /// It was done.
     Done { approved: bool, device: &'a str },
 }
@@ -659,12 +794,48 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             };
             entry(viewport, theme, text, &page)
         }
-        Approving::Made { code } => {
+        Approving::Confirm { password, secrecy, code } => {
+            let mut fields =
+                vec![Field { key: APPROVE_PASSWORD, label: "Your password", value: password, secrecy: *secrecy }];
+            if let Some(code) = code {
+                let label = "Code from your authenticator app, or a recovery code";
+                fields.push(Field { key: APPROVE_TWO, label, value: code, secrecy: Secrecy::Open });
+            }
+            let words = if view.busy { "Checking…" } else { "Continue" };
+            let buttons = [(APPROVE_CONFIRM, words, true, !view.busy), (CANCEL, "Back", false, true)];
+            let page = Entry {
+                scene: "Confirm",
+                title: "Is it still you?",
+                intro: Some("The device can do everything you can, for as long as it stays signed in. So the server wants your password again before it lets one in."),
+                fields: &fields,
+                problem: view.problem,
+                buttons: &buttons,
+            };
+            entry(viewport, theme, text, &page)
+        }
+        Approving::Made { used_by: Some(device), .. } => {
+            let mut form = form(viewport, theme, text, "Used", 28.0);
+            heading(&mut form, theme, &format!("A code signed {device} in"));
+            paragraph(&mut form, theme, "how", "If that isn't the device you meant, choose Sign out everywhere in Settings.");
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Made { over: true, .. } => {
+            let mut form = form(viewport, theme, text, "Ran out", 28.0);
+            heading(&mut form, theme, "The code ran out");
+            paragraph(&mut form, theme, "how", "No device used it in ten minutes. Nobody can use it any more.");
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Made { code, minutes, .. } => {
             let mut form = form(viewport, theme, text, "Made", 28.0);
             let size = form.size;
             heading(&mut form, theme, "Type this on the other device");
+            let left = if *minutes == 1 { "less than a minute".to_owned() } else { format!("{minutes} more minutes") };
             let how = format!(
-                "On its sign-in screen, choose to enter a code. It works once, for ten minutes, and signs it in as {}.",
+                "On its sign-in screen, choose to enter a code. It works once, for {left}, and signs it in as {}. It ends when you leave this screen.",
                 view.who()
             );
             paragraph(&mut form, theme, "how", &how);
@@ -687,7 +858,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
                 problem: view.problem,
                 buttons: &[],
             };
-            let mut form = entry_top(viewport, theme, text, &page);
+            let mut form = entry_top(viewport, theme, text, &page, None);
             whom(&mut form, theme, view);
             let words = if view.busy { "Working…" } else { "Make the code" };
             let list = [(APPROVE_MAKE, words, true, !view.busy), (CANCEL, "Cancel", false, true)];
@@ -714,7 +885,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
                 problem: view.problem,
                 buttons: &[],
             };
-            let mut form = entry_top(viewport, theme, text, &page);
+            let mut form = entry_top(viewport, theme, text, &page, None);
             whom(&mut form, theme, view);
             let words = if view.busy { "Working…" } else { "Sign it in" };
             let list = [(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)];
@@ -792,4 +963,83 @@ pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(ENTER_CODE));
     form.scene
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(stage: Stage, server: &str, failed: bool) -> Vec<Stands> {
+        let steps = Steps {
+            first: Some("Code read"),
+            stage,
+            last: "Checking the code",
+            server,
+            secure: server.starts_with("https"),
+            failed,
+            turn: None,
+        };
+        steps.list().into_iter().map(|(_, stands)| stands).collect()
+    }
+
+    #[test]
+    fn each_step_is_done_going_on_failed_passed_over_or_still_to_come() {
+        use Stands::{Done, Failed, Now, Skipped, Waiting};
+        assert_eq!(at(Stage::Reaching, "https://a", false), [Done, Now, Waiting, Waiting, Waiting]);
+        assert_eq!(at(Stage::Identity, "https://a", false), [Done, Done, Done, Now, Waiting]);
+        // Plain http is never called encrypted.
+        assert_eq!(at(Stage::Entering, "http://10.0.0.2:1", false), [Done, Done, Skipped, Done, Now]);
+        assert_eq!(at(Stage::Reaching, "https://a", true), [Done, Failed, Waiting, Waiting, Waiting]);
+        assert_eq!(at(Stage::Identity, "http://10.0.0.2:1", true), [Done, Done, Skipped, Failed, Waiting]);
+    }
+
+    struct Even;
+
+    impl TextMeasure for Even {
+        fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> witty_scene::TextSize {
+            let wide = text.chars().count() as f32 * style.size * 0.55;
+            let lines = (wide / max_width.max(1.0)).ceil().clamp(1.0, style.max_lines as f32);
+            witty_scene::TextSize { width: wide.min(max_width), height: lines * style.size * 1.25, lines: lines as u32 }
+        }
+    }
+
+    #[test]
+    fn a_device_without_a_network_says_so_and_can_try_again() {
+        let trouble = crate::connect::reach::Trouble::Offline;
+        let (title, body) = trouble.words("http://10.0.0.2:1");
+        let face = Face::new("Den".into(), None, None, &witty_screens::scene::Theme::default());
+        let view = Status {
+            brand: &face,
+            steps: Steps {
+                first: None,
+                stage: Stage::Reaching,
+                last: "Signing in",
+                server: "http://10.0.0.2:1",
+                secure: false,
+                failed: true,
+                turn: None,
+            },
+            what: What::Trouble(self::Trouble {
+                title,
+                body: &body,
+                code: None,
+                browser: false,
+                again: Some("Try again"),
+                secure: false,
+                by_itself: true,
+                busy: false,
+                can_show_logs: false,
+            }),
+            copy: None,
+        };
+        for (size, tv) in [((390.0, 844.0), false), ((1440.0, 900.0), false), ((1920.0, 1080.0), true)] {
+            let comfort = witty_shell::Comfort::USUAL;
+            let viewport = Viewport { size, scale: 1.0, insets: witty_scene::Insets::default(), tv, comfort };
+            let scene = status(&viewport, &Theme::default(), &mut Even, &view);
+            let said = |words: &str| scene.nodes.iter().filter_map(|n| n.access.as_ref()).any(|a| a.label.contains(words));
+            assert!(said("offline") && said("failed"));
+            let again = scene.node(NodeId::of(RETRY)).expect("a way to try again");
+            assert!(again.focus.is_some() && again.action.is_some());
+        }
+    }
 }

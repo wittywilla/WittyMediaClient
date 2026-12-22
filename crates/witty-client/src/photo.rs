@@ -50,22 +50,30 @@ pub const PICTURE: &str = "photo/picture";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Library,
-    Album,
+    /// An album, by its number when the route says it.
+    Album(Option<i64>),
+    Collection(i64),
 }
 
 impl Scope {
-    pub fn word(self) -> &'static str {
+    pub fn word(self) -> String {
         match self {
-            Self::Library => "library",
-            Self::Album => "album",
+            Self::Library => "library".to_owned(),
+            Self::Album(None) => "album".to_owned(),
+            Self::Album(Some(id)) => format!("album:{id}"),
+            Self::Collection(id) => format!("collection:{id}"),
         }
     }
 
     pub fn of(word: &str) -> Option<Self> {
         match word {
             "library" => Some(Self::Library),
-            "album" => Some(Self::Album),
-            _ => None,
+            "album" => Some(Self::Album(None)),
+            _ => match word.split_once(':')? {
+                ("album", id) => id.parse().ok().map(|id| Self::Album(Some(id))),
+                ("collection", id) => id.parse().ok().map(Self::Collection),
+                _ => None,
+            },
         }
     }
 }
@@ -124,6 +132,8 @@ pub struct Photo {
     pub after: Option<Way>,
     /// The choices of the slideshow are open.
     pub options: bool,
+    /// The question before a photo's file is deleted is up.
+    pub deleting: bool,
     /// Its file is on its way to this device.
     pub saving: bool,
 }
@@ -146,6 +156,7 @@ impl Photo {
             wants: None,
             after: None,
             options: false,
+            deleting: false,
             saving: false,
         }
     }
@@ -255,6 +266,8 @@ impl Photo {
 
     fn show(&mut self, id: String) {
         self.item = id;
+        // A question about the last photo isn't one about this.
+        self.deleting = false;
         self.zoom = 1.0;
         self.pan = (0.0, 0.0);
     }

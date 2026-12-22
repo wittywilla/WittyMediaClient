@@ -1009,7 +1009,9 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 30 seconds");
+    sam.press("Forward 10 seconds");
+    assert_eq!(sam.player.status().position, 10.0);
+    sam.press("Forward 10 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);
@@ -2093,11 +2095,9 @@ fn a_folder_row_is_only_for_an_administrator_and_is_picked_in_the_servers_folder
     assert!(words(&kim.scene).contains(&"Tint: #336699"));
     assert!(!words(&kim.scene).iter().any(|said| said.contains("Keep recordings in")), "{:?}", words(&kim.scene));
     assert!(!kim.server().seen().iter().any(|seen| seen.contains("/fs")));
-    // What an administrator sets for the server can be seen but not changed.
-    kim.type_in("Guide key", "sneaky");
-    kim.look();
-    kim.press("Guide key");
-    assert_eq!(kim.asked("PUT /api/v2/modules"), 0);
+    // The server's settings aren't asked for, or shown, for someone who isn't an administrator.
+    assert!(!words(&kim.scene).iter().any(|said| said.contains("Guide key")), "{:?}", words(&kim.scene));
+    assert!(!kim.server().seen().iter().any(|seen| seen.contains("scope=server")));
     assert_eq!(kim.server().setting("", "apiKey"), None);
 
     let mut sam = Person::new();
@@ -2263,15 +2263,18 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
         Action::Play { item: "song-1".into(), resume: false, queue: Vec::new(), start: None },
         &mut Ask::default(),
     );
-    sam.until("the note about flashing", |scene| words(scene).contains(&"A note about flashing"));
+    sam.until("the note about flashing", |scene| words(scene).contains(&"Before you turn this on"));
     sam.waits_for("the module's files", |sam| sam.saw("GET /api/v2/modules/wittyvisualizer/files/effects.json"));
+    assert!(visualizer(&sam.scene));
 
-    // Once the note is read, the show runs and asks to be woken for its frames.
-    sam.press("Show the visualizer");
-    sam.until("the visualizer", visualizer);
-    assert!(!words(&sam.scene).contains(&"A note about flashing"));
+    // Once the note is read there is still nothing to draw until the flash guard has proved itself on the window's
+    // graphics card, and with none there is no picture at all: a card says why.
+    sam.press("Show it");
+    sam.app.views(None, &mut witty_paint::Views::default());
     sam.app.wake(&mut Ask::default());
-    assert!(sam.app.alarm().is_some(), "a show that plays has frames due");
+    sam.until("why it can't be shown", |scene| words(scene).contains(&"The visualizer can't be shown here"));
+    sam.press("Close");
+    sam.until("the player without it", |scene| !visualizer(scene));
 
     // Back leaves the player for the page, and the music goes on in the bar over it: there the show isn't drawn.
     assert!(sam.app.event(Event::Back, &mut Ask::default()));
@@ -2315,6 +2318,18 @@ fn a_wrong_password_says_so_and_keeps_nothing() {
     sam.until("what's wrong", |scene| words(scene).len() > before && asks_to_sign_in(scene));
     assert!(!home(&sam.scene));
     assert!(!sam.kept());
+}
+
+#[test]
+fn a_password_without_a_name_is_not_sent() {
+    mock_only!();
+    let mut sam = Person::new();
+    let address = sam.address();
+    sam.type_in("Server address", &address);
+    sam.type_in("Password", "made-up");
+    sam.press("Sign in");
+    assert!(words(&sam.scene).iter().any(|words| words.starts_with("Type the name")), "{:?}", words(&sam.scene));
+    assert!(!sam.saw("POST /api/v2/sessions"));
 }
 
 #[test]
@@ -2930,6 +2945,9 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
     use_key(&mut sam, "found/0");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    // Which server it is stands over them, in its own colours and with the fingerprint to compare.
+    assert!(sam.scene.node(NodeId::of("server/name/run/0")).is_some());
+    assert!(sam.scene.node(NodeId::of("server/print")).is_some());
     sam.picks(KIDS);
     sam.until("Home", home);
     // It is now one used before.
@@ -3100,7 +3118,7 @@ fn plays_songs(sam: &mut Person, start: usize) {
     sam.app.act(Action::Play { item, resume: false, queue, start: Some(start) }, &mut Ask::default());
     // The first music asks about flashing, before the player on some machines and over it on others; the show isn't
     // wanted here.
-    let note = "Don't show the visualizer";
+    let note = "Not now";
     sam.until("the note", |scene| words(scene).contains(&note));
     sam.press(note);
     sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
@@ -3955,3 +3973,58 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
 mod search_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
+
+/// Plays the made-up film, going on from where it was left or from the start, and waits for the picture.
+fn plays_the_film(sam: &mut Person, resume: bool) {
+    let before = opened(sam);
+    sam.app.act(Action::Play { item: "101".into(), resume, queue: Vec::new(), start: None }, &mut Ask::default());
+    sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
+    sam.waits_for("the film to open", |sam| opened(sam) > before);
+}
+
+#[test]
+fn a_film_goes_on_from_where_it_was_left_or_starts_over() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().left_at(5_000);
+    sam.signs_in();
+    plays_the_film(&mut sam, true);
+    // The made-up player says it is eight seconds past where it was opened.
+    assert_eq!(sam.player.status().position, 13.0);
+    assert!(sam.app.event(Event::Back, &mut Ask::default()));
+    sam.until("Home again", home);
+    plays_the_film(&mut sam, false);
+    assert_eq!(sam.player.status().position, 8.0);
+}
+
+#[test]
+fn the_sound_the_server_picks_is_the_one_chosen_and_the_end_is_saved() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().picks_sound(1);
+    sam.signs_in();
+    plays_the_film(&mut sam, false);
+    sam.waits_for("the server's sound", |sam| sam.player.told().iter().any(|told| told == "select Audio Some(11)"));
+    at(&mut sam, 20.0);
+    ends(&mut sam);
+    sam.waits_for("the end to be saved", |sam| {
+        sam.server().sent().iter().any(|line| line.contains("/items/101/progress") && line.contains("20000"))
+    });
+}
+
+#[test]
+fn one_eye_of_a_3d_film_is_asked_of_the_server() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().marked(true);
+    sam.signs_in();
+    plays_the_film(&mut sam, false);
+    // The 3D key goes through the ways of showing it: the fourth is one eye, made by the server.
+    for _ in 0..4 {
+        assert!(sam.app.event(key('v'), &mut Ask::default()));
+        sam.look();
+    }
+    sam.waits_for("the server to be asked", |sam| {
+        sam.server().sent().iter().any(|line| line.contains(r#""flatten3d":true"#))
+    });
+}

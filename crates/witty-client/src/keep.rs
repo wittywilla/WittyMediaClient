@@ -10,6 +10,10 @@ use crate::vault::{Put, Vault};
 
 const FILE: &str = "sign-in.json";
 const FOLDER: &str = "WittyMediaClient";
+/// How long a sign-in is kept that isn't used.
+const KEPT_FOR: u64 = 90 * 24 * 60 * 60 * 1000;
+/// The first of January 2026. A device without a clock of its own starts long before this, until it has asked for the time.
+const CLOCK_SET: u64 = 1_767_225_600_000;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct Kept {
@@ -27,6 +31,22 @@ struct Named {
     name: String,
     #[serde(default)]
     grown_up: bool,
+    /// When it was last used, in milliseconds since 1970.
+    #[serde(default)]
+    used: u64,
+}
+
+impl Named {
+    /// Whether it went unused for too long. A child's or a guest's stays, as nobody lets go of it here: the server does. A
+    /// time from a clock that wasn't set says nothing.
+    fn is_over(&self, now: u64) -> bool {
+        self.grown_up && self.used >= CLOCK_SET && now.saturating_sub(self.used) >= KEPT_FOR
+    }
+}
+
+fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
 }
 
 /// The app's own folder for what it keeps, or none if the system has nowhere to say. `WITTY_DATA` names another, for
@@ -60,11 +80,20 @@ pub fn server_folder(folder: &Path, server: &str) -> PathBuf {
     folder.join("servers").join(format!("{hash:016x}"))
 }
 
-/// What was kept for this server, if anything readable was, and its token is still there.
-pub fn load(folder: &Path, server: &str) -> Option<Kept> {
+fn named(folder: &Path, server: &str) -> Option<Named> {
     let bytes = std::fs::read(server_folder(folder, server).join(FILE)).ok()?;
-    let named: Named =
-        serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()?;
+    serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()
+}
+
+/// What was kept for this server, if anything readable was, and its token is still there. One that wasn't used for 90 days
+/// is forgotten.
+pub fn load(folder: &Path, server: &str) -> Option<Kept> {
+    let named = named(folder, server)?;
+    if named.is_over(now()) {
+        log::info!("The sign-in kept for {server} wasn't used for 90 days");
+        forget(folder, server);
+        return None;
+    }
     let token = Vault::open(folder).get(&named.server)?;
     Some(Kept { server: named.server, name: named.name, token, grown_up: named.grown_up })
 }
@@ -73,12 +102,20 @@ pub fn load(folder: &Path, server: &str) -> Option<Kept> {
 /// owners. Says where the token went.
 pub fn save(folder: &Path, kept: &Kept) -> Put {
     let put = Vault::open(folder).set(&kept.server, &kept.token);
-    let named = Named { server: kept.server.clone(), name: kept.name.clone(), grown_up: kept.grown_up };
+    let named = Named { server: kept.server.clone(), name: kept.name.clone(), grown_up: kept.grown_up, used: now() };
     if let Err(error) = write(&server_folder(folder, &kept.server), &named) {
         log::warn!("The sign-in wasn't kept: {error}");
         return Put::Lost;
     }
     put
+}
+
+/// Notes that the sign-in kept for a server is in use now.
+pub fn used(folder: &Path, server: &str) {
+    let Some(named) = named(folder, server) else { return };
+    if let Err(error) = write(&server_folder(folder, server), &Named { used: now(), ..named }) {
+        log::warn!("The use of the sign-in wasn't noted: {error}");
+    }
 }
 
 fn write(folder: &Path, kept: &Named) -> std::io::Result<()> {
@@ -193,6 +230,39 @@ mod tests {
         assert!(may_go(&folder, "http://made-up"));
         forget(&folder, "http://made-up");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_sign_in_that_is_not_used_for_90_days_is_forgotten() {
+        let folder = std::env::temp_dir().join(format!("witty-keep-end-test-{}", std::process::id()));
+        let server = "http://made-up";
+        let kept = || Kept { server: server.into(), name: "Sam".into(), token: "made-up-token".into(), grown_up: true };
+        save(&folder, &kept());
+        let ago = |time: u64, grown_up: bool| {
+            let old = Named { server: server.into(), name: "Sam".into(), grown_up, used: now() - time };
+            write(&server_folder(&folder, server), &old).unwrap();
+        };
+        ago(KEPT_FOR - 60_000, true);
+        assert_eq!(load(&folder, server), Some(kept()));
+        ago(KEPT_FOR - 60_000, true);
+        used(&folder, server);
+        assert!(named(&folder, server).unwrap().used >= now() - 60_000, "its use was noted");
+        // A child's stays, or waiting would be a way past the parents' PIN.
+        ago(KEPT_FOR + 60_000, false);
+        assert!(load(&folder, server).is_some());
+        ago(KEPT_FOR + 60_000, true);
+        assert_eq!(load(&folder, server), None);
+        assert_eq!(Vault::open(&folder).get(server), None, "the token went with it");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_time_from_a_clock_that_was_not_set_ends_nothing() {
+        let named = |used| Named { server: String::new(), name: String::new(), grown_up: true, used };
+        assert!(!named(0).is_over(now()));
+        assert!(!named(86_400_000).is_over(now()));
+        assert!(named(CLOCK_SET).is_over(CLOCK_SET + KEPT_FOR));
+        assert!(!named(CLOCK_SET).is_over(5), "a clock that went back");
     }
 
     #[test]

@@ -207,6 +207,8 @@ pub enum Press {
     TwoDone,
     /// The recovery codes go to the clipboard.
     TwoCopy,
+    /// The setup's otpauth link: to the clipboard, or opened in an authenticator app.
+    TwoLink(bool),
     ConfirmGo,
     ConfirmCancel,
     // The name's editor.
@@ -240,6 +242,7 @@ pub enum Press {
     Described(Option<bool>),
     TvMode(Option<bool>),
     OwnGames(Option<bool>),
+    SwapConfirm(bool),
     Letters(Option<Letters>),
     Language(Option<String>),
     // The look.
@@ -539,6 +542,8 @@ pub enum Effect {
     Choose(style::File),
     /// Put words on the clipboard.
     Copy(String),
+    /// Hand an address to whatever on this device takes it.
+    OpenLink(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -1017,6 +1022,7 @@ impl View {
                 Item::Code(setup.uri.clone()),
                 Item::Text("Key".into(), Tone::Quiet),
                 Item::Mono(vec![groups_of_four(&setup.secret)]),
+                Item::Chips(two_links()),
                 self.line(Field::TwoCode, "The six digits the app shows"),
                 Item::Chips(vec![
                     Chip::new("Turn on", Press::TwoTurnOn).main().works(self.busy == 0),
@@ -1338,6 +1344,12 @@ impl View {
         }
         items.push(Item::Heading("Play games in".into()));
         items.push(tri(prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]));
+        items.push(Item::Heading("Game controller".into()));
+        let words = "For a controller whose A and B are the other way round from what you expect.";
+        items.push(Item::Text(words.into(), Tone::Quiet));
+        let swapped = prefs.swapped == Some(true);
+        let press = Press::SwapConfirm(!swapped);
+        items.push(Item::Switch { label: "Swap confirm and back".into(), on: swapped, press, works: true });
         items.push(Item::Heading("What is kept here".into()));
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
@@ -1672,6 +1684,12 @@ impl View {
                 }
                 return self.run(Op::NewCodes { password: Secret::new(password), code: Secret::new(code) });
             }
+            Press::TwoLink(open) => {
+                if let Two::Setup(setup) = &self.two {
+                    let uri = setup.uri.clone();
+                    return if open { Effect::OpenLink(uri) } else { Effect::Copy(uri) };
+                }
+            }
             Press::TwoCopy => {
                 if let Two::Saved(codes) = &self.two {
                     return Effect::Copy(codes.join("\n"));
@@ -1703,6 +1721,7 @@ impl View {
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
+            Press::SwapConfirm(on) => return Effect::Prefs(Prefs { swapped: on.then_some(true), ..cx.prefs.clone() }),
             Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
             Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
@@ -2226,6 +2245,15 @@ impl View {
 }
 
 /// What a page has to press or type into, in order.
+/// Ways to hand the setup's link over without a camera. A television has no authenticator app to open.
+fn two_links() -> Vec<Chip> {
+    let mut chips = vec![Chip::new("Copy the setup link", Press::TwoLink(false))];
+    if crate::notes::system::THERE {
+        chips.push(Chip::new("Open in an authenticator app", Press::TwoLink(true)));
+    }
+    chips
+}
+
 pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {
