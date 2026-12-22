@@ -882,7 +882,10 @@ fn playback(state: &State, (session, account): (&str, &str), item: &str, asked: 
     if let Some(next) = state.queues.lock().unwrap().next_for(session, account, item) {
         answer["next"] = next;
     }
-    answer["positionMs"] = json!(asked.get("positionMs").and_then(Value::as_u64).unwrap_or_else(|| state.left_at.load(Ordering::Relaxed)));
+    let left_at = state.left_at.load(Ordering::Relaxed);
+    if left_at > 0 {
+        answer["positionMs"] = json!(asked.get("positionMs").and_then(Value::as_u64).unwrap_or(left_at));
+    }
     if let Some(index) = state.picked_sound.load(Ordering::Relaxed).checked_sub(1) {
         answer["audioTrack"] = json!(index);
     }

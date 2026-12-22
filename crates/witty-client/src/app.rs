@@ -3908,7 +3908,7 @@ impl App for Client {
                     can_remote: !film.audio_only,
                     pad: (film.view.remote && !features.disc_menu)
                         .then_some(video::viewing::Pad { strip: mine.strip, ..self.viewing.pad }),
-                    turns: self.own.system.has().turns,
+                    turns: self.own.turns(),
                     scenes: !film.view.served.scenes.is_empty(),
                     served: film.local.is_none(),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {

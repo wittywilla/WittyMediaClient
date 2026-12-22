@@ -81,6 +81,11 @@ impl Own {
         }
     }
 
+    /// Whether this device can be held on its side.
+    pub(super) fn turns(&self) -> bool {
+        self.system.has().turns
+    }
+
     pub(super) fn attach(&mut self, window: RawWindowHandle) {
         self.system.attach(window);
         if self.prefs.tray {

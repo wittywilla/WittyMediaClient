@@ -160,7 +160,8 @@ impl Text {
             *used = self.uses;
             return layout.clone();
         }
-        let text = &*isolated(text);
+        let parted = isolated(text);
+        let text: &str = &parted;
         let mut layout = self.shape(text, style, max_width);
         if layout.len() > style.max_lines {
             layout = self.shorten(text, style, max_width, &layout);
