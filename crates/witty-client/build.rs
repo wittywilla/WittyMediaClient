@@ -44,11 +44,9 @@ fn stamp_version() {
     println!("cargo:rustc-env=WITTY_APP_VERSION={}", build.version);
     println!("cargo:rustc-env=WITTY_APP_VERSION_SHOWN={}", build.version.shown());
     println!("cargo:rustc-env=WITTY_APP_RELEASE_LINE={}", build.line);
-    // OUT_DIR is <target>/[<triple>/]<profile>/build/<package>/out, and the scripts look in the profile's folder.
+    // OUT_DIR is <target>/[<triple>/]<profile>/build/<package>[/<hash>]/out, and the scripts look in the profile's folder.
     let out = std::env::var_os("OUT_DIR").expect("cargo sets it");
-    let profile = Path::new(&out).ancestors().nth(3).filter(|_| {
-        Path::new(&out).ancestors().nth(2).is_some_and(|folder| folder.ends_with("build"))
-    });
+    let profile = Path::new(&out).ancestors().find(|folder| folder.ends_with("build")).and_then(Path::parent);
     let profile = profile.unwrap_or_else(|| panic!("cargo's build folders aren't laid out as expected: {out:?}"));
     std::fs::write(profile.join("witty-version.env"), build.env_file()).expect("the build folder is writable");
 }

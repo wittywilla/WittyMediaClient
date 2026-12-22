@@ -43,7 +43,7 @@ use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
 use crate::queue::{self, Edit};
 use crate::router;
-use crate::screens::{
+use crate::screens::{Secrecy, 
     self, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
@@ -3573,6 +3573,8 @@ impl App for Client {
                 self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
             }
             Action::Back => drop(self.back()),
+            // A control the page changes itself: the page took it before it got here.
+            Action::Control { .. } => {}
             Action::Frame(stop) => {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
                 self.corner_ended();

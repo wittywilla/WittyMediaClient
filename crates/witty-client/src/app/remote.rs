@@ -2,7 +2,6 @@
 //! screen of the other devices. The rules, the threads and what the screen holds are in `crate::remote`.
 
 use super::*;
-use crate::engine::{Engine, Today};
 use crate::remote::channel::Channel;
 use crate::remote::pages::{self, Cx, Handed, View};
 use crate::remote::rules::{self, CANT, END, LATE, NO_TRACK, NOTHING, START, Seen};
@@ -345,7 +344,7 @@ impl Client {
             "volume" => {
                 let level = command.level.filter(|level| level.is_finite()).ok_or(CANT)?.clamp(0.0, 1.0);
                 if let Some(player) = &mut self.player {
-                    Today(player.as_mut()).set_volume(level);
+                    player.set_volume(level);
                 }
                 if level > 0.0 {
                     self.hush(false);
@@ -360,7 +359,7 @@ impl Client {
                 let rate = command.rate.filter(|rate| rate.is_finite()).ok_or(CANT)?.clamp(0.25, 4.0);
                 if self.disc.is_some() {
                     if let Some(player) = &mut self.player {
-                        Today(player.as_mut()).set_speed(rate);
+                        player.set_speed(rate);
                     }
                 } else {
                     self.set_speed(rate, ask);
@@ -393,7 +392,7 @@ impl Client {
             (None, None) => return,
         }
         if let Some(player) = &mut self.player {
-            Today(player.as_mut()).mute(self.muted || off || filtered);
+            player.mute(self.muted || off || filtered);
         }
     }
 

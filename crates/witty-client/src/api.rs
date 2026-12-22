@@ -227,7 +227,10 @@ impl Api {
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
-                let words = reach::silent(&error, &self.server);
+                let words = match error.downcast_ref::<ureq::Error>() {
+                    Some(error) => reach::silent(error, &self.server),
+                    None => "The server didn't answer. Check that it's on and that you're on the same network.".to_owned(),
+                };
                 Failed { words, status: 0, code: String::new(), field: None, current: None }
             }
             Error::Contract(error) => {
@@ -839,9 +842,6 @@ pub enum Left {
     Done,
     /// The account is kept on this device, and leaving it takes the parents' PIN: it's for switching.
     PinNeeded,
-    /// The profile it goes to signs in with a code as well.
-    CodeNeeded,
-    CodeWrong,
 }
 
 /// What came of signing in.
@@ -860,4 +860,7 @@ pub enum Switch {
     Done,
     /// The profile being left takes the parents' PIN to leave.
     PinNeeded,
+    /// The profile it goes to signs in with a code as well.
+    CodeNeeded,
+    CodeWrong,
 }
