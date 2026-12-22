@@ -4028,6 +4028,11 @@ impl App for Client {
                         || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
                     volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
+                    // With no queue, what the server offers next is the show's next episode.
+                    next_episode: queue.map_or(film.next.is_some(), queue::next_is_episode),
+                    source_kbps: film.view.served.source.as_ref()
+                        .and_then(|source| source.bitrate_kbps)
+                        .and_then(|kbps| u32::try_from(kbps).ok()),
                 };
                 let options = film.options.then(|| {
                     let list = NodeId::of("options/list");
