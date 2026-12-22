@@ -334,6 +334,8 @@ pub struct Tv {
     pub channels: Vec<Channel>,
     pub listed: Option<Instant>,
     pub listing: bool,
+    /// The server has been asked which set this person chose, since the channels panel was last opened.
+    pub set_asked: bool,
     pub list_problem: Option<String>,
     pub sets: Vec<(String, String)>,
     /// The sets are shown in place of the channels.
@@ -410,6 +412,7 @@ impl Tv {
             channels: Vec::new(),
             listed: None,
             listing: false,
+            set_asked: false,
             list_problem: None,
             sets: Vec::new(),
             picking: false,

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A server at home usually has no certificate and any address, so plain addresses have to work. For the encrypted ones
+     only the system's own authorities count, and not those somebody was talked into adding. The app's own requests check a
+     server's key themselves; this is for the web views. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

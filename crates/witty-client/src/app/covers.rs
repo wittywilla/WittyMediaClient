@@ -199,7 +199,7 @@ impl Api {
             ..ListItemsQuery::default()
         };
         let page = self.call(async |client| client.list_items(&query).await)?;
-        let size = GetPictureQuery { w: Some(600), h: Some(600) };
+        let size = GetPictureQuery { w: Some(600), h: Some(600), strict: None };
         let covers = page.items.into_iter().map(|item| {
             let picture = item.pictures.and_then(|pictures| pictures.poster.or(pictures.thumbnail));
             let picture = picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &size)).ok());

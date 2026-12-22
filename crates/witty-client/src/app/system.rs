@@ -347,6 +347,8 @@ impl Client {
             has_video: !music,
             next: None,
             segments: Vec::new(),
+            max_speed_percent: None,
+            volume_milli_db: None,
             filters: None,
             aspect_ratio: None,
             stereo3d: None,
@@ -402,9 +404,12 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
+        // The screen mustn't go dark under a game or live TV, nor on a phone or a tablet under a page a module draws.
+        let game = matches!(self.screen, Screen::Game) || self.own.system.has().turns && self.modules.any();
         let live = matches!(self.screen, Screen::Live)
             && self.live.watch.as_ref().is_some_and(|watch| watch.status.state == State::Playing);
-        self.own.system.awake(going || disc || live, film && going || disc || live);
+        let other = disc || game || live;
+        self.own.system.awake(going || other, film && going || other);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         let turns = film && on_player && self.viewing.turn;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());

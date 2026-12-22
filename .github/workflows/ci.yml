@@ -48,8 +48,7 @@ jobs:
         run: python3 scripts/check-layout-lint.py
 
   # The connect screen every app shows first, in Chromium at the sizes people use, desktop and TV: one card, centred
-  # both ways, a logo and a name at its top, and no scrolling at 720 pixels tall or more (WittyMediaServer's
-  # docs/DESIGN.md, "Standalone pages").
+  # both ways, a logo and a name at its top, and no scrolling at 720 pixels tall or more.
   connect-screens:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -141,7 +140,7 @@ jobs:
           retention-days: 7
 
   # Electron publishes nothing for FreeBSD, so this builds the package there, in a free
-  # virtual machine on GitHub's Linux runners. The package holds only the app: docs/PORTING.md.
+  # virtual machine on GitHub's Linux runners. The package holds only the app.
   desktop-freebsd:
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     runs-on: ubuntu-latest
@@ -248,7 +247,7 @@ jobs:
           path: android/app/build/outputs/apk/sideload/*.apk
           retention-days: 7
 
-  # Updates must install over the last release (docs/ANDROID-SIGNING.md). A pull request's build has no release key, so
+  # Updates must install over the last release. A pull request's build has no release key, so
   # here the versionCode and app ID are checked against the newest release, and an emulator installs the build over
   # itself with adb install -r and checks the app's data is kept and it opens. release.yml does the full check with the key.
   android-update:
