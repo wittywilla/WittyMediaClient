@@ -43,6 +43,11 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
         };
         line("Quality", quality);
     }
+    if let Some(source) = &served.source {
+        for (label, value) in source_lines(source) {
+            line(label, value);
+        }
+    }
     if let Some(aspect) = &served.aspect {
         line("Shape of the picture", aspect.clone());
     }
@@ -94,6 +99,34 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
     out
 }
 
+/// The file as it lies in the library. What the server doesn't know is left out.
+fn source_lines(source: &witty_client_api::types::PlaybackSource) -> Vec<(&'static str, String)> {
+    let mut file = Vec::new();
+    // The first of FFmpeg's names says it well enough.
+    file.extend(source.container.as_deref().and_then(|names| names.split(',').next()).map(str::to_owned));
+    file.extend(source.size_bytes.filter(|bytes| *bytes > 0).map(size));
+    file.extend(source.bitrate_kbps.filter(|rate| *rate > 0).map(|rate| format!("{:.1} Mbit/s", rate as f64 / 1000.0)));
+    let mut picture = Vec::new();
+    if let (Some(width), Some(height)) = (source.width, source.height) {
+        picture.push(format!("{width} × {height}"));
+    }
+    picture.extend(source.video_codec.clone());
+    [
+        ("File", file.join(", ")),
+        ("File's picture", picture.join(", ")),
+        ("File's sound", source.audio_codecs.join(", ")),
+        ("File's subtitles", source.subtitle_codecs.join(", ")),
+    ]
+    .into_iter()
+    .filter(|(_, value)| !value.is_empty())
+    .collect()
+}
+
+fn size(bytes: i64) -> String {
+    let million = bytes as f64 / 1_000_000.0;
+    if million >= 1000.0 { format!("{:.1} GB", million / 1000.0) } else { format!("{million:.0} MB") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +143,7 @@ mod tests {
             local: false,
             audio: None,
             subtitles: None,
+            source: None,
         }
     }
 
