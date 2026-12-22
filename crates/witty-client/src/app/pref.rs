@@ -433,6 +433,25 @@ fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])>
     ]
 }
 
+/// A made-up Home with its menu, as this window would show it.
+fn draw_sample(
+    sample: &crate::looks::Sample,
+    viewport: &Viewport,
+    server: &witty_screens::ServerName,
+    text: &mut witty_paint::Text,
+) -> Scene {
+    let here = super::space(viewport);
+    let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
+    let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
+    let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&sample.document, false);
+        chrome.paint(&mut scene, None, text);
+    }
+    scene
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -535,23 +554,4 @@ mod tests {
         assert_eq!(calm(Prefs::default(), system), (true, true));
         assert_eq!(calm(Prefs { motion: Some(false), ..Prefs::default() }, system), (false, false));
     }
-}
-
-/// A made-up Home with its menu, as this window would show it.
-fn draw_sample(
-    sample: &crate::looks::Sample,
-    viewport: &Viewport,
-    server: &witty_screens::ServerName,
-    text: &mut witty_paint::Text,
-) -> Scene {
-    let here = super::space(viewport);
-    let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
-    let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
-    let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
-    let mut scene = page.scene(&around, None, text);
-    if let Some(chrome) = &mut chrome {
-        chrome.show(&sample.document, false);
-        chrome.paint(&mut scene, None, text);
-    }
-    scene
 }
