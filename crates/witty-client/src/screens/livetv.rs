@@ -38,6 +38,10 @@ pub const CLOSE: &str = "live/close";
 pub const RETRY: &str = "live/retry";
 pub const INSTEAD: &str = "live/instead";
 pub const SET: &str = "live/set";
+/// The field of the list of channels that finds one by name or number, and what stands by it.
+pub const FIND: &str = "live/list/find";
+pub const EVERY: &str = "live/list/every";
+pub const PROGRAMMES: &str = "live/list/programmes";
 /// The small player's own buttons.
 pub const OPEN: &str = "live/mini/open";
 pub const MINI_PLAY: &str = "live/mini/play";
@@ -178,6 +182,8 @@ fn logo(scene: &mut Scene, key: &str, rect: Rect, scroller: Option<usize>, url: 
 
 /// Everything over the picture that isn't in the session itself.
 pub struct Over<'a> {
+    /// The theme of the banner and of what is on next, in live TV's look.
+    pub tv: &'a Theme,
     pub watch: &'a Watch,
     pub channel: Option<&'a Channel>,
     /// The channel's number and name.
@@ -240,9 +246,9 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
         controls(&mut scene, viewport, theme, over);
     } else if !panel {
         if watch.banner_until.is_some() {
-            banner(&mut scene, viewport, theme, over, false);
+            banner(&mut scene, viewport, over.tv, over, false);
         } else if watch.up_next() {
-            banner(&mut scene, viewport, theme, over, true);
+            banner(&mut scene, viewport, over.tv, over, true);
         }
         if watch.break_now().is_some() {
             let presses = [press(SKIP, "Skip break", "Skip this break").main()];
@@ -354,7 +360,8 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
             said.push_str(&format!(". {word}: {}, {}", programme.title, times(programme)));
         }
     }
-    scene.push("live/banner", card, None, boxed(black(215), size, None)).access = Some(Access::new(Role::Status, said));
+    let ground = boxed(theme.card.with_opacity(0.92), size, Some((1.0, theme.border)));
+    scene.push("live/banner", card, None, ground).access = Some(Access::new(Role::Status, said));
     let mut x = card.x + size * 1.2;
     let picture = over.channel.and_then(Channel::picture).or_else(|| {
         let tuned = watch.tuned.as_ref()?;
@@ -366,7 +373,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     }
     let room = card.right() - size * 1.2 - x;
     let mut put = |key: &str, y: f32, points: f32, bold: bool, words: &str| {
-        let style = TextStyle::new(points, if bold { WHITE } else { WHITE.with_opacity(0.8) });
+        let style = TextStyle::new(points, if bold { theme.text } else { theme.text_secondary });
         let style = if bold { style.bold() } else { style };
         let paint = Paint::Text { text: words.to_owned(), style };
         scene.push(key, Rect::new(x, card.y + y, room, points * 1.4), None, paint);
@@ -390,7 +397,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     }
     if let Some(now) = now {
         let track = Rect::new(x, card.y + size * 7.2, room, 4.0);
-        progress(scene, "live/banner/progress", theme, track, None, now.part(watch.at()), true);
+        progress(scene, "live/banner/progress", theme, track, None, now.part(watch.at()), false);
         let part = f64::from(now.part(watch.at()).clamp(0.0, 1.0)) * 100.0;
         if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
             node.access =
@@ -597,7 +604,12 @@ fn problem(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_
 /// The list of channels with what is on each now and next: the quick list and the small guide in one.
 pub struct Channels<'a> {
     pub set: &'a str,
-    pub channels: &'a [Channel],
+    pub channels: &'a [&'a Channel],
+    /// What was typed to find one, whether every channel can be offered when nothing here is it, and whether
+    /// programmes to come can be searched.
+    pub find: &'a str,
+    pub every: bool,
+    pub search: bool,
     pub current: &'a str,
     pub at: f64,
     pub scrolled: Option<f32>,
@@ -629,7 +641,32 @@ pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Ch
     flow(scene, theme, size, &spot(inner.x, inner.w - close_w - size, 1), &[set]);
     flow(scene, theme, size, &spot(inner.right() - close_w, close_w, 2), &[close]);
 
-    let area = Rect::new(inner.x, inner.y + size * 3.8, inner.w, inner.h - size * 3.8);
+    let field = Rect::new(inner.x, inner.y + size * 3.6, inner.w, size * 2.8);
+    let node = scene.push(FIND, field, None, boxed(theme.background, size * 0.6, Some((1.0, theme.border))));
+    node.focus = Some(Focus { order: 3, group: None });
+    node.action = Some(Action::App(FIND));
+    node.access = Some(Access::new(Role::SearchField, "Find a channel by name or number").value(list.find));
+    let (words, colour) = match list.find {
+        "" => ("Find by name or number", theme.text_secondary),
+        words => (words, theme.text),
+    };
+    let inside = Rect::new(field.x + size * 0.8, field.y + size * 0.75, field.w - size * 1.6, size * 1.3);
+    let paint = Paint::Text { text: words.to_owned(), style: TextStyle::new(size, colour) };
+    scene.push("live/list/find/words", inside, None, paint);
+    let mut more = Vec::new();
+    if list.every {
+        more.push(press(EVERY, "Search every channel", "Search every channel"));
+    }
+    if list.search {
+        more.push(press(PROGRAMMES, "Search programmes", "Search programmes to come"));
+    }
+    let under = rows_high(&more, size, inner.w);
+    let top = field.bottom() + size * 0.6;
+    let spot = Spot { left: inner.x, top, room: inner.w, order: 4, group: "live/list/more", card: true, right: false };
+    flow(scene, theme, size, &spot, &more);
+    let over = if more.is_empty() { size * 0.4 } else { under + size * 1.2 };
+    let start_y = field.bottom() + over;
+    let area = Rect::new(inner.x, start_y, inner.w, inner.bottom() - start_y);
     let pitch = size * 5.4;
     let count = list.channels.len();
     let content = (count as f32 * pitch).max(1.0);
