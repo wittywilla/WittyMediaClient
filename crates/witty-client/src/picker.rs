@@ -105,7 +105,16 @@ pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
     witty_shell::system::share_file(&to)
 }
 
-#[cfg(any(target_os = "android", target_os = "tvos"))]
+/// On Android the share sheet too: the copy is made by the part of the app that is allowed to hand it over.
+#[cfg(target_os = "android")]
+pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
+    match crate::system::android::give(&from.to_string_lossy(), name, false) {
+        true => Ok(()),
+        false => Err("The system couldn't be asked to take the file.".into()),
+    }
+}
+
+#[cfg(target_os = "tvos")]
 pub fn give(_: std::path::PathBuf, _: &str) -> Result<(), String> {
     Err("This device can't hand the file to other apps.".into())
 }

@@ -53,6 +53,17 @@ fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Opt
     done.map_err(|error| log::warn!("The system couldn't be reached: {error}")).ok()
 }
 
+/// Hands a file of the app's to another app: the share sheet, or with `view` an app that shows it.
+pub(crate) fn give(from: &str, name: &str, view: bool) -> bool {
+    with_java(|env, activity, class| {
+        let (from, name) = (env.new_string(from)?, env.new_string(name)?);
+        let sig = jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Z)V");
+        let args = [JValue::Object(activity), JValue::Object(&from), JValue::Object(&name), JValue::Bool(view)];
+        env.call_static_method(class, jni_str!("give"), sig, &args).map(drop)
+    })
+    .is_some()
+}
+
 impl System for Phone {
     fn has(&self) -> Has {
         Has { small: true, turns: true, hides: true, shelf: true, ..Has::default() }

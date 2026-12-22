@@ -101,6 +101,10 @@ public final class Playing extends Service {
         });
     }
 
+    static void give(Activity activity, String from, String name, boolean view) {
+        Shared.give(activity, from, name, view);
+    }
+
     static void over(Activity activity) {
         activity.runOnUiThread(() -> {
             going = false;
