@@ -289,15 +289,6 @@ impl Person {
 
     fn signs_in(&mut self) {
         self.signs_in_as(NAME);
-        if real().is_some() {
-            // A real server isn't known to this device yet: it is trusted the first time.
-            self.until("Home or the trust screen", |scene| {
-                home(scene) || words(scene).contains(&"Is this your server?")
-            });
-            if !home(&self.scene) {
-                self.press("Trust this server");
-            }
-        }
         self.until("Home", home);
     }
 
@@ -322,7 +313,8 @@ impl Person {
 
     /// Waits for something to be on the screen, as a person would.
     fn until(&mut self, what: &str, there: impl Fn(&Scene) -> bool) {
-        let end = Instant::now() + Duration::from_secs(20);
+        let mut end = Instant::now() + Duration::from_secs(20);
+        let mut waits = 0;
         loop {
             self.look();
             if there(&self.scene) {
@@ -331,6 +323,25 @@ impl Person {
             // A real server's test accounts are new to it, and most journeys aren't about that.
             if real().is_some() && words(&self.scene).contains(&"Follow the server") {
                 self.press("Follow the server");
+            }
+            // Each journey's device is new to a real server, and is asked about it once. The made-up one is trusted
+            // from the start, but for the journeys about that question.
+            if real().is_some() && words(&self.scene).contains(&"Is this your server?") {
+                self.press("Trust this server");
+                continue;
+            }
+            // So many journeys from one address use up what a real server answers in a minute: wait, as it says, but
+            // not for ever.
+            if real().is_some() && words(&self.scene).contains(&"Too many asks. Wait a minute.") && waits < 6 {
+                waits += 1;
+                std::thread::sleep(Duration::from_secs(20));
+                self.app.wake(&mut Ask::default());
+                self.look();
+                if words(&self.scene).contains(&"Try again") {
+                    self.press("Try again");
+                }
+                end = Instant::now() + Duration::from_secs(8);
+                continue;
             }
             assert!(Instant::now() < end, "never saw {what}, only {:?}", words(&self.scene));
             let _ = self.woken.recv_timeout(Duration::from_millis(100));
@@ -341,7 +352,7 @@ impl Person {
     /// Finds something by what a screen reader says, and uses it.
     fn press(&mut self, label: &str) {
         let said = |access: &Access| access.role != Role::Text && access.label.starts_with(label);
-        let node = self.scene.nodes.iter().find(|node| node.access.as_ref().is_some_and(said));
+        let node = self.scene.nodes.iter().find(|node| node.action.is_some() && node.access.as_ref().is_some_and(said));
         let action = node.and_then(|node| node.action.clone());
         let action = action.unwrap_or_else(|| panic!("no {label} among {:?}", words(&self.scene)));
         self.app.act(action, &mut Ask::default());
@@ -2280,7 +2291,7 @@ fn a_menu_entry_opens_its_page_and_back_comes_to_home_as_it_was_left() {
     };
     // The page is in its place, and Home is where it was left.
     sam.settles();
-    assert!(has_frame(&sam.scene), "{label}: the frame goes on");
+    assert!(has_frame(&sam.scene), "{label}: the frame goes on: {:?}", words(&sam.scene));
     sam.back();
     sam.until("Home", |scene| scene.id == home_id);
     assert_eq!(scrolled(&sam.scene), offset);
