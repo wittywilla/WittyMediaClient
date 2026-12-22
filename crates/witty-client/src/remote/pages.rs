@@ -32,6 +32,8 @@ pub enum Do {
     Queue,
     /// Whether other devices may play on this one.
     Allow(bool),
+    /// Whether the player's Play on… button stands with the controls.
+    PlaceButton(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,6 +140,10 @@ pub struct Cx<'a> {
     pub now: i64,
     /// Whether other devices may play here.
     pub target: bool,
+    /// The player's Play on… button stands with the controls.
+    pub low: bool,
+    /// The system puts the app away when it is left.
+    pub hides: bool,
 }
 
 fn chip(words: impl Into<String>, what: Do) -> Chip {
@@ -239,6 +245,15 @@ fn list(view: &View, cx: &Cx<'_>) -> Vec<Item> {
         works: true,
     });
     out.push(quiet("It shows in their lists while the app is open."));
+    if cx.hides {
+        out.push(quiet("With the app in the background, this device can be reached only while something is playing."));
+    }
+    out.push(Item::Switch {
+        label: "Keep the player's Play on… button with the controls".into(),
+        on: cx.low,
+        press: Press::Remote(Do::PlaceButton(!cx.low)),
+        works: true,
+    });
     out
 }
 
@@ -443,7 +458,7 @@ mod tests {
     }
 
     fn cx(devices: &[Device]) -> Cx<'_> {
-        Cx { allowed: Some(true), signed_in: true, devices: Some(devices), failed: None, now: 0, target: true, off: false }
+        Cx { allowed: Some(true), signed_in: true, devices: Some(devices), failed: None, now: 0, target: true, off: false, low: false, hides: false }
     }
 
     fn words(items: &[Item]) -> Vec<String> {

@@ -104,6 +104,13 @@ pub(super) struct Party {
 }
 
 impl Party {
+    /// The party this device sits in, and who else is in it, by id and name.
+    pub(super) fn others(&self) -> Option<(String, Vec<(String, String)>)> {
+        let room = &self.seat.as_ref()?.room;
+        let others = room.members.iter().filter(|member| !member.you);
+        Some((room.id.clone(), others.map(|member| (member.id.clone(), member.name.clone())).collect()))
+    }
+
     /// How many are in the party this device sits in, for the player's button. `None` where there are no parties.
     pub(super) fn on_button(&self) -> Option<usize> {
         let there = self.info.as_ref().is_some_and(|info| info.enabled && (info.can_start || info.can_join));
@@ -405,13 +412,16 @@ impl Client {
             self.party_offer(item, true);
             return true;
         }
-        let place = to.split('?').next().unwrap_or(to);
-        if !matches!(place, "/party" | "native:party") {
+        let place = to.split(['?', '#']).next().unwrap_or(to);
+        let code = pages::code_of(place);
+        if !matches!(place, "/party" | "native:party") && !(place.starts_with("/party/") && code.is_some()) {
             return false;
         }
         self.open_party();
         if let Some(secret) = pages::secret_of(to) {
-            self.party_join(Join { invite: Some(secret.into()), window: WINDOW.into(), ..Join::default() });
+            self.party_join(Join { invite: Some(secret), window: WINDOW.into(), ..Join::default() });
+        } else if code.is_some() {
+            self.party_join(Join { code, window: WINDOW.into(), ..Join::default() });
         }
         true
     }
@@ -468,7 +478,7 @@ impl Client {
             letters: self.tv || viewport.tv,
             can_copy: outside.can_copy(),
             can_share: outside.can_share(),
-            elsewhere: shared && self.remote.offered(),
+            elsewhere: (shared || self.disc.is_some()) && self.remote.offered(),
             signed_in: self.api.is_some(),
             info: self.party.info.as_ref(),
             room: seat.map(|seat| &seat.room),
@@ -649,8 +659,8 @@ impl Client {
             Asked::Start => self.party_start(),
             Asked::Join => {
                 let Some(view) = self.party_view() else { return };
-                let invite = view.secret().map(str::to_owned);
-                let code = Some(view.code.clone()).filter(|_| invite.is_none());
+                let invite = view.secret();
+                let code = view.party_code().filter(|_| invite.is_none());
                 self.party_join(Join { code, invite, room_id: None, window: WINDOW.into() });
             }
             Asked::Enter(id) => {
@@ -876,7 +886,7 @@ impl Client {
             }
             Arrived::Offered(Ok(offered), true) => self.open_remote(Some(crate::remote::pages::Handed::of(offered))),
             Arrived::Offered(Ok(offered), false) if offered.disc.is_some() => {
-                self.party_say("A disc can't be watched in a party.".into(), true, ask);
+                self.party_say("A disc can't be watched in a party. Play it here, or on another device from its page.".into(), true, ask);
             }
             Arrived::Offered(Ok(offered), false) => {
                 self.open_party();
@@ -886,7 +896,8 @@ impl Client {
             }
             Arrived::Offered(Err(problem), _) => self.party_say(problem, true, ask),
             Arrived::Link(Ok(secret)) => {
-                let link = self.api.as_ref().map(|api| pages::link_of(api.server(), &secret));
+                let code = self.party.seat.as_ref().map(|seat| seat.room.code.as_str());
+                let link = self.api.as_ref().zip(code).map(|(api, code)| pages::link_of(api.server(), code, &secret));
                 if let Some(view) = self.party_view() {
                     view.link = link;
                 }

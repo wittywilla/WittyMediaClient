@@ -115,6 +115,7 @@ struct Inner {
     heard: bool,
     held: Mutex<Held>,
     wake: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
+    measures: mix::Measures,
 }
 
 #[derive(Clone)]
@@ -146,7 +147,7 @@ impl Sound {
             listener: None,
             turn: 0,
         };
-        Self(Arc::new(Inner { heard, held: Mutex::new(held), wake: Arc::default() }))
+        Self(Arc::new(Inner { heard, held: Mutex::new(held), wake: Arc::default(), measures: Arc::default() }))
     }
 
     /// What wakes the window, from any thread, when there is something new to read.
@@ -170,7 +171,13 @@ impl Sound {
                 NullSink::new()
             };
             out.set_volume(if held.muted { 0.0 } else { held.volume });
-            let mixer = Mixer::start(out, held.settings.clone(), held.listener.clone(), self.0.wake.clone())?;
+            let mixer = Mixer::start(
+                out,
+                held.settings.clone(),
+                held.listener.clone(),
+                self.0.wake.clone(),
+                self.0.measures.clone(),
+            )?;
             held.mixer = Some(mixer);
         }
         if let Some(mixer) = &held.mixer {
@@ -199,6 +206,18 @@ impl Sound {
     /// The turn of the title that is heard now.
     pub fn turn(&self) -> u64 {
         lock(&self.0.held).mixer.as_ref().map_or(0, |mixer| mixer.shared.place().0)
+    }
+
+    /// How loud the title of this turn was measured to be before. It counts when its file says nothing.
+    pub fn level_by(&self, turn: u64, loudness: Loudness) {
+        if let Some(mixer) = &lock(&self.0.held).mixer {
+            mixer.order(Order::Level(turn, loudness));
+        }
+    }
+
+    /// The titles that were measured since this was last asked, by their turn.
+    pub fn measured(&self) -> Vec<(u64, Loudness)> {
+        std::mem::take(&mut *lock(&self.0.measures))
     }
 
     /// Plays the title from its parts, or whole again with `None`. The change is made in step, without a stop.

@@ -14,6 +14,19 @@ use witty_paint::Text;
 use witty_scene::{Access, Action, Insets, NodeId, Role, Scene};
 use witty_shell::{App, Ask, Event, Viewport, Waker};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 /// A film that is not one byte over and over.
 fn film() -> Vec<u8> {
     (0..300_000_u32).map(|at| (at.wrapping_mul(2_654_435_761) >> 24) as u8).collect()
@@ -125,7 +138,7 @@ impl Person {
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;
-        let scene = app.scene(&VIEW, None, &mut text);
+        let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock: Some(mock), player, woken, text, scene, view: VIEW, folder }
     }
 
@@ -144,11 +157,11 @@ impl Person {
 
     fn restart(&mut self) {
         (self.app, self.woken, self.player) = Self::open(&self.folder);
-        self.scene = self.app.scene(&self.view, None, &mut self.text);
+        self.scene = read(&mut self.app, &self.view, None, &mut self.text);
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        self.scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
     }
 
     fn until(&mut self, what: &str, there: impl Fn(&Scene) -> bool) {

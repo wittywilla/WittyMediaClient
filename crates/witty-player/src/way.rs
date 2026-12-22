@@ -13,7 +13,7 @@ use ureq::middleware::{Middleware, MiddlewareNext};
 use ureq::{Body, Error, SendBody};
 
 /// The header the node wants its secret in.
-const SECRET: &str = "x-witty-connect";
+pub const SECRET: &str = "x-witty-connect";
 /// How long a request waits for a connection that is being made.
 const WAIT: Duration = Duration::from_secs(20);
 

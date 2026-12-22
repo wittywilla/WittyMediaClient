@@ -69,6 +69,7 @@ impl Client {
     pub(super) fn say(&mut self, words: impl Into<String>, bad: bool, ask: &mut Ask) {
         let words = words.into();
         ask.announce(words.clone());
+        self.spoken.toast = Some(words.clone());
         self.toast = Some((words, bad, Instant::now() + TOAST));
     }
 
@@ -274,12 +275,13 @@ impl Client {
         let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
         let action = format!("{screen}/{}", params.text("name"));
         let (sender, waker) = (self.work.sender(), self.waker.clone());
+        let taken = accept.clone();
         let chosen = move |chosen: Result<Option<Vec<u8>>, String>| {
             // Sending takes as long as the file is big, so it has a thread of its own.
             std::thread::spawn(move || {
                 let sent = match chosen {
                     Ok(None) => return,
-                    Ok(Some(data)) => api.upload(&action, data),
+                    Ok(Some(data)) => api.upload(&action, &taken, data),
                     Err(problem) => Err(problem),
                 };
                 _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), sent))));
@@ -383,7 +385,7 @@ impl Client {
         let Some(sections) = sections else { return self.page_again() };
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let Some(top) = self.trail.iter().rev().find(|entry| entry.page.is_some()) else { return };
-        let Some(target) = router::resolve(&top.route) else { return };
+        let Some(target) = router::resolve(&self.routes, &top.route) else { return };
         let id = top.id;
         let window = Window {
             form: form_for(&viewport),
@@ -577,6 +579,7 @@ impl Client {
             button: self.theme.accent,
             high_contrast: viewport.comfort.high_contrast,
             reduce_motion: viewport.comfort.reduce_motion,
+            solid: viewport.comfort.reduce_transparency,
         };
         let artwork = &mut self.artwork;
         let ready = |name: &str| {
@@ -586,6 +589,8 @@ impl Client {
         if let Some((name, picture)) = self.finish.dress(scene, &plain, ready) {
             self.artwork.arrived(name, picture);
         }
+        scene.washes = crate::frame::washes();
+        self.backdrop(scene, viewport);
     }
 
     // The page's own menu.
@@ -794,7 +799,7 @@ impl Client {
 
     /// What the page on the screen is filtered and sorted by.
     fn query_now(&self) -> Vec<(String, String)> {
-        self.route_now().and_then(router::resolve).map(|target| target.query).unwrap_or_default()
+        self.route_now().and_then(|route| router::resolve(&self.routes, route)).map(|target| target.query).unwrap_or_default()
     }
 
     /// The library the page on the screen is of.

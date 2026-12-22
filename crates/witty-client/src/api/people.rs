@@ -53,6 +53,8 @@ impl Api {
                     q: words.clone(),
                     library: None,
                     kind: None,
+                    module: None,
+                    module_kind: None,
                     limit: Some(FOUND),
                     cursor: None,
                 };

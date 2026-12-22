@@ -13,6 +13,19 @@ use witty_paint::Text;
 use witty_scene::{Access, Action, Insets, NodeId, Paint, Role, Scene};
 use witty_shell::{App, Ask, Event, Viewport, Waker};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 const VIEW: Viewport = Viewport {
     size: (393.0, 852.0),
     scale: 1.0,
@@ -114,12 +127,12 @@ impl Person {
         });
         let mut app = Client::new(&waker, Err("no player".into()), Some(folder.clone()));
         let mut text = Text::default();
-        let scene = app.scene(&VIEW, None, &mut text);
+        let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, woken, text, scene, folder, _turn: turn }
     }
 
     fn look(&mut self) {
-        self.scene = self.app.scene(&VIEW, Some(&self.scene), &mut self.text);
+        self.scene = read(&mut self.app, &VIEW, Some(&self.scene), &mut self.text);
     }
 
     fn until(&mut self, what: &str, there: impl Fn(&Scene) -> bool) {

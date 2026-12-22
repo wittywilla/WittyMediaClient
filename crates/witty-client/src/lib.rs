@@ -32,10 +32,12 @@ mod games;
 mod habits;
 mod here;
 mod keep;
+mod keys_page;
 mod languages;
 mod livetv;
 mod looks;
 mod modform;
+mod modroutes;
 mod modview;
 mod music;
 mod ops;
@@ -128,10 +130,15 @@ pub fn selftest_play(clip: &std::path::Path) -> Result<String, String> {
 
 /// The whole program, from its arguments to its exit code. `--selftest-play <clip>` plays a clip in silence, with no
 /// window, and says whether pictures came and the clock ran: release checks run it on a clean machine to prove the
-/// bundled FFmpeg is all the app needs.
+/// bundled FFmpeg is all the app needs. `--version` says the version and opens nothing: packages are checked with it.
 pub fn main() -> i32 {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|first| first == "--selftest-play") {
+    let first = args.next();
+    if first.as_ref().is_some_and(|first| first == "--version") {
+        println!("WittyMediaClient {}", built::VERSION);
+        return 0;
+    }
+    if first.is_some_and(|first| first == "--selftest-play") {
         let Some(clip) = args.next() else {
             eprintln!("--selftest-play needs a clip to play");
             return 2;
@@ -300,6 +307,21 @@ mod views_java {
     ) {
         env.with_env(|env| -> jni::errors::Result<()> {
             crate::system::android::opened(link.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// What the speech service heard (`Main.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Main_spoken<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        kind: jlong,
+        words: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            witty_shell::speech::heard(i32::try_from(kind).unwrap_or(3), words.try_to_string(env)?);
             Ok(())
         })
         .resolve::<LogErrorAndDefault>();

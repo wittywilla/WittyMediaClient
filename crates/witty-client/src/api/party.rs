@@ -2,97 +2,208 @@
 
 use std::time::Duration;
 
-use serde::Serialize;
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use witty_client_api::types::{
+    CloseSyncRoomQuery, Item, ItemKind, ListItemsQuery, StreamSyncRoomQuery, SyncCommand, SyncHandOver,
+    SyncInviteDraft, SyncJoin, SyncKick, SyncListing, SyncMember, SyncMemberState, SyncPing, SyncPlayerState,
+    SyncPolicy, SyncReport, SyncRoom, SyncRoomChange, SyncRoomDraft, SyncSeat, SyncplayInfo,
+};
 
-use super::{Api, Failed, Stream, encode};
+use super::{Api, Failed, Stream};
 use crate::party::pages::Offered;
-use crate::party::wire::{Change, Command, Draft, Info, Invite, Join, Pong, Room};
-use witty_client_api::types::{Item, ItemKind, ListItemsQuery};
+use crate::party::wire::{
+    Change, Command, Doing, Draft, Info, Invite, Join, Limits, Listing, Member, Policy, Pong, Room, State,
+};
 
-const BASE: &str = "/api/v2/syncplay";
 const PATIENCE: Duration = Duration::from_secs(15);
 
-fn unreadable(error: impl std::fmt::Display) -> Failed {
-    log::warn!("An answer about watch parties that can't be read: {error}");
-    let words = "The server's answer can't be read. The server or this app may need an update.".into();
-    Failed { words, status: 0, code: String::new(), field: None, current: None }
+/// A count or a place in a list, as the contract writes it.
+fn counted(number: usize) -> i32 {
+    i32::try_from(number).unwrap_or(i32::MAX)
 }
 
-fn of(room: &str, what: &str) -> String {
-    format!("/rooms/{}{what}", encode(room))
+fn policy_of(policy: SyncPolicy) -> Policy {
+    match policy {
+        SyncPolicy::Host => Policy::Host,
+        SyncPolicy::Everyone | SyncPolicy::Unknown => Policy::Everyone,
+    }
+}
+
+fn policy_said(policy: Policy) -> SyncPolicy {
+    match policy {
+        Policy::Host => SyncPolicy::Host,
+        Policy::Everyone => SyncPolicy::Everyone,
+    }
+}
+
+fn info_of(info: SyncplayInfo) -> Info {
+    let listing = |room: SyncListing| Listing {
+        id: room.id,
+        name: room.name,
+        host_name: room.host_name,
+        members: u32::try_from(room.members).unwrap_or_default(),
+        member_id: room.member_id,
+        invited: room.invited.unwrap_or_default(),
+    };
+    Info {
+        enabled: info.enabled,
+        can_start: info.can_start,
+        can_join: info.can_join,
+        limits: Limits {
+            code_length: usize::try_from(info.limits.code_length).unwrap_or_default(),
+            ping_every_sec: f64::from(info.limits.ping_every_sec),
+            drift_still_sec: info.limits.drift_still_sec,
+            drift_settled_sec: info.limits.drift_settled_sec,
+            drift_seek_sec: info.limits.drift_seek_sec,
+            drift_rate: info.limits.drift_rate,
+        },
+        rooms: info.rooms.into_iter().map(listing).collect(),
+    }
+}
+
+fn member_of(member: SyncMember) -> Member {
+    Member {
+        id: member.id,
+        user_id: member.user_id,
+        name: member.name,
+        host: member.host,
+        you: member.you.unwrap_or_default(),
+        state: match member.state {
+            SyncMemberState::Ready => Doing::Ready,
+            SyncMemberState::Loading => Doing::Loading,
+            SyncMemberState::Buffering => Doing::Buffering,
+            SyncMemberState::Lagging => Doing::Lagging,
+            SyncMemberState::Away => Doing::Away,
+            SyncMemberState::Blocked => Doing::Blocked,
+            SyncMemberState::TimeUp => Doing::TimeUp,
+            SyncMemberState::Unknown => Doing::Unknown,
+        },
+    }
+}
+
+fn room_of(room: SyncRoom) -> Room {
+    Room {
+        id: room.id,
+        code: room.code,
+        name: room.name,
+        policy: policy_of(room.policy),
+        wait_for_all: room.wait_for_all,
+        host_id: room.host_id,
+        you: room.you,
+        can_control: room.can_control,
+        blocked: room.blocked,
+        time_up: room.time_up,
+        members: room.members.into_iter().map(member_of).collect(),
+        queue: room.queue,
+        state: State {
+            rev: room.state.rev,
+            seq: room.state.seq,
+            item_id: room.state.item_id,
+            index: usize::try_from(room.state.index).unwrap_or_default(),
+            position_sec: room.state.position_sec,
+            at_ms: room.state.at_ms as f64,
+            paused: room.state.paused,
+            waiting: room.state.waiting,
+            rate: room.state.rate,
+        },
+    }
 }
 
 impl Api {
-    fn party_quiet(&self, method: &str, path: &str, body: Option<&impl Serialize>) -> Result<bytes::Bytes, Failed> {
-        let body = body.map(serde_json::to_value).transpose().map_err(unreadable)?;
-        self.within(PATIENCE, method, &format!("{BASE}{path}"), body.as_ref())
-    }
-
-    fn party<T: DeserializeOwned>(&self, method: &str, path: &str, body: Option<&impl Serialize>) -> Result<T, Failed> {
-        serde_json::from_slice(&self.party_quiet(method, path, body)?).map_err(unreadable)
-    }
-
     pub(crate) fn party_info(&self) -> Result<Info, Failed> {
-        self.party("GET", "", None::<&()>)
+        self.attempt_within(PATIENCE, async |client| client.get_syncplay().await).map(info_of)
     }
 
     pub(crate) fn start_party(&self, draft: &Draft) -> Result<Room, Failed> {
-        self.party("POST", "/rooms", Some(draft))
+        let body = SyncRoomDraft {
+            items: draft.items.clone(),
+            index: Some(counted(draft.index)),
+            position_sec: Some(draft.position_sec),
+            name: draft.name.clone(),
+            policy: Some(policy_said(draft.policy)),
+            wait_for_all: Some(draft.wait_for_all),
+            window: Some(draft.window.clone()),
+        };
+        self.attempt_within(PATIENCE, async |client| client.create_sync_room(&body).await).map(room_of)
     }
 
     pub(crate) fn join_party(&self, join: &Join) -> Result<Room, Failed> {
-        self.party("POST", "/join", Some(join))
+        let body = SyncJoin {
+            code: join.code.clone(),
+            invite: join.invite.clone(),
+            room_id: join.room_id.clone(),
+            window: Some(join.window.clone()),
+        };
+        self.attempt_within(PATIENCE, async |client| client.join_sync_room(&body).await).map(room_of)
     }
 
     pub(crate) fn party_events(&self, room: &str, seat: &str) -> Stream {
-        self.open_stream(&format!("{BASE}{}?member={}", of(room, "/events"), encode(seat)), None)
+        let query = StreamSyncRoomQuery { member: seat.to_owned() };
+        match self.call(async |client| client.stream_sync_room_path(room, &query)) {
+            Ok(path) => self.open_stream(&path, None),
+            Err(words) => Stream::Failed(words),
+        }
     }
 
     pub(crate) fn change_party(&self, room: &str, change: &Change) -> Result<Room, Failed> {
-        self.party("PATCH", &of(room, ""), Some(change))
+        let body = SyncRoomChange {
+            member: change.member.clone(),
+            name: change.name.clone(),
+            policy: change.policy.map(policy_said),
+            wait_for_all: change.wait_for_all,
+        };
+        self.attempt_within(PATIENCE, async |client| client.change_sync_room(room, &body).await).map(room_of)
     }
 
     pub(crate) fn tell_party(&self, room: &str, command: &Command) -> Result<Room, Failed> {
-        self.party("POST", &of(room, "/commands"), Some(command))
+        let body = SyncCommand {
+            member: command.member.clone(),
+            r#type: command.kind.clone(),
+            position_sec: command.position_sec,
+            index: command.index.map(counted),
+            rate: command.rate,
+            queue: command.queue.clone(),
+            if_seq: command.if_seq,
+        };
+        self.attempt_within(PATIENCE, async |client| client.send_sync_command(room, &body).await).map(room_of)
     }
 
     pub(crate) fn report_party(&self, (room, seat): (&str, &str), ready: bool, rev: i64) -> Result<(), Failed> {
-        let state = if ready { "ready" } else { "buffering" };
-        let body = json!({"member": seat, "state": state, "rev": rev});
-        self.party_quiet("POST", &of(room, "/report"), Some(&body)).map(drop)
+        let state = if ready { SyncPlayerState::Ready } else { SyncPlayerState::Buffering };
+        let body = SyncReport { member: seat.to_owned(), state, rev };
+        self.attempt_within(PATIENCE, async |client| client.report_sync_state(room, &body).await)
     }
 
     /// `now` is this device's clock, in milliseconds, and `trip` how long the last ping took.
     pub(crate) fn ping_party(&self, (room, seat): (&str, &str), now: f64, trip: Option<f64>) -> Result<Pong, Failed> {
-        let mut body = json!({"member": seat, "t0": now});
-        if let Some(trip) = trip {
-            body["rttMs"] = json!(trip);
-        }
-        self.party("POST", &of(room, "/ping"), Some(&body))
+        let body = SyncPing { member: seat.to_owned(), t0: now, rtt_ms: trip };
+        let pong = self.attempt_within(PATIENCE, async |client| client.ping_sync_room(room, &body).await)?;
+        Ok(Pong { t0: pong.t0, t1: pong.t1 as f64, t2: pong.t2 as f64 })
     }
 
     pub(crate) fn invite_to_party(&self, (room, seat): (&str, &str), accounts: &[String]) -> Result<Invite, Failed> {
-        let body = json!({"member": seat, "accounts": accounts});
-        self.party("POST", &of(room, "/invites"), Some(&body))
+        let body = SyncInviteDraft { member: seat.to_owned(), accounts: Some(accounts.to_vec()) };
+        let invite = self.attempt_within(PATIENCE, async |client| client.invite_to_sync_room(room, &body).await)?;
+        Ok(Invite { secret: invite.secret })
     }
 
     pub(crate) fn hand_over_party(&self, (room, seat): (&str, &str), to: &str) -> Result<(), Failed> {
-        self.party_quiet("POST", &of(room, "/host"), Some(&json!({"member": seat, "to": to}))).map(drop)
+        let body = SyncHandOver { member: Some(seat.to_owned()), to: to.to_owned() };
+        self.attempt_within(PATIENCE, async |client| client.hand_over_sync_room(room, &body).await)
     }
 
     pub(crate) fn kick_from_party(&self, (room, seat): (&str, &str), whom: &str) -> Result<(), Failed> {
-        self.party_quiet("POST", &of(room, "/kick"), Some(&json!({"member": seat, "whom": whom}))).map(drop)
+        let body = SyncKick { member: Some(seat.to_owned()), whom: whom.to_owned() };
+        self.attempt_within(PATIENCE, async |client| client.kick_sync_member(room, &body).await)
     }
 
     pub(crate) fn leave_party(&self, (room, seat): (&str, &str)) -> Result<(), Failed> {
-        self.party_quiet("POST", &of(room, "/leave"), Some(&json!({"member": seat}))).map(drop)
+        let body = SyncSeat { member: seat.to_owned() };
+        self.attempt_within(PATIENCE, async |client| client.leave_sync_room(room, &body).await)
     }
 
     pub(crate) fn end_party(&self, (room, seat): (&str, &str)) -> Result<(), Failed> {
-        let path = format!("{}?member={}", of(room, ""), encode(seat));
-        self.party_quiet("DELETE", &path, None::<&Value>).map(drop)
+        let query = CloseSyncRoomQuery { member: Some(seat.to_owned()) };
+        self.attempt_within(PATIENCE, async |client| client.close_sync_room(room, &query).await)
     }
 
     fn inside(&self, parent: &str) -> Result<Vec<Item>, String> {

@@ -77,6 +77,8 @@ pub enum Page {
     Activity,
     /// The parts the pages are built from, for whoever draws the app.
     Gallery,
+    /// Every key, button and remote press the app takes.
+    Keys,
     About,
 }
 
@@ -102,6 +104,7 @@ impl Page {
             Self::Wipe => "Delete everything on this device",
             Self::Notes => "Notifications",
             Self::Everywhere => "Sign out everywhere",
+            Self::Keys => "Keyboard shortcuts",
             Self::About => "About and licences",
         }
     }
@@ -232,7 +235,11 @@ pub enum Press {
     Motion(Option<bool>),
     Contrast(Option<bool>),
     Bolder(Option<bool>),
+    Solid(Option<bool>),
+    Captioned(Option<bool>),
+    Described(Option<bool>),
     TvMode(Option<bool>),
+    OwnGames(Option<bool>),
     Letters(Option<Letters>),
     Language(Option<String>),
     // The look.
@@ -907,6 +914,7 @@ impl View {
             Page::Everywhere => self.everywhere_page(),
             Page::Activity => self.doing.items(),
             Page::Gallery => crate::design::items(self.gallery),
+            Page::Keys => crate::keys_page::items(),
             Page::About => about_page(cx),
         }
     }
@@ -1315,6 +1323,12 @@ impl View {
                 }))
                 .collect(),
             ),
+            Item::Heading("See-through panels and effects".into()),
+            tri(prefs.solid, Press::Solid, ["Solid", "As designed"]),
+            Item::Heading("Captions".into()),
+            tri(prefs.captions, Press::Captioned, ["Always on", "Only when chosen"]),
+            Item::Heading("Audio description".into()),
+            tri(prefs.described, Press::Described, ["Use it", "Don't"]),
         ];
         if crate::app::television::CHOOSES {
             items.push(Item::Heading("TV mode".into()));
@@ -1322,6 +1336,8 @@ impl View {
             items.push(Item::Text(words.into(), Tone::Quiet));
             items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
         }
+        items.push(Item::Heading("Play games in".into()));
+        items.push(tri(prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]));
         items.push(Item::Heading("What is kept here".into()));
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
@@ -1690,6 +1706,10 @@ impl View {
             Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
             Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
+            Press::Solid(on) => return Effect::Prefs(Prefs { solid: on, ..cx.prefs.clone() }),
+            Press::Captioned(on) => return Effect::Prefs(Prefs { captions: on, ..cx.prefs.clone() }),
+            Press::Described(on) => return Effect::Prefs(Prefs { described: on, ..cx.prefs.clone() }),
+            Press::OwnGames(on) => return Effect::Prefs(Prefs { own_games: on, ..cx.prefs.clone() }),
             Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
             Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),
             Press::Look(look) => {

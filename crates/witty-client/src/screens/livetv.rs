@@ -11,7 +11,7 @@ use super::video::{self, View, marks};
 use super::{Captions, Pill, WHITE, base, black, column, pill, seek_bar, toast};
 use crate::engine::State;
 use crate::livetv::watch::{Watch, When};
-use crate::livetv::{Channel, Programme, Refusal, Reminder, WATCH, times, wall};
+use crate::livetv::{Channel, Programme, Refusal, Reminder, times, wall};
 
 pub const PICTURE: &str = "live/picture";
 pub const BACK: &str = "live/back";
@@ -391,6 +391,11 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     if let Some(now) = now {
         let track = Rect::new(x, card.y + size * 7.2, room, 4.0);
         progress(scene, "live/banner/progress", theme, track, None, now.part(watch.at()), true);
+        let part = f64::from(now.part(watch.at()).clamp(0.0, 1.0)) * 100.0;
+        if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
+            node.access =
+                Some(Access::new(Role::Progress, "How far the programme is").range(Range::percent(part.round())));
+        }
     }
 }
 
@@ -692,7 +697,7 @@ fn channel_row(
     let node = scene.push(&key, rect, scroller, boxed(theme.background, size * 0.6, Some(border)));
     node.focus = Some(Focus { order: 10 + at as u32, group: None });
     // An encrypted one opens too: its page says why, and what to watch instead.
-    node.action = Some(Action::Navigate(format!("{WATCH}{}", channel.key)));
+    node.action = Some(Action::Navigate(format!("native:livePlayer/{}", channel.key)));
     node.access = Some(Access::new(Role::Button, said).selected(on).at(at + 1, list.channels.len()));
     let mut x = rect.x + size * 0.8;
     if let Some(url) = channel.picture() {

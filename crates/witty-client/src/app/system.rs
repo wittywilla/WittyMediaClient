@@ -87,12 +87,10 @@ fn place(named: &str) -> Option<String> {
     let place = match named {
         "/you" | "/profiles" => "native:profiles",
         "/pair" | "native:pair" => "native:approve",
-        "native:guide" => "/tv/guide",
         "native:collections" => "/collections",
         _ => {
             let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
             let at = match screen {
-                "livePlayer" => "/tv/watch/",
                 "reader" => "/read/",
                 "game" => "/game/",
                 _ => return None,
@@ -116,6 +114,11 @@ enum Line {
 }
 
 impl Client {
+    /// Whether the system puts the app away when it is left, as a phone does.
+    pub(super) fn hides(&self) -> bool {
+        self.own.system.has().hides
+    }
+
     fn own_lines(&self) -> Vec<(Row, Line)> {
         let has = self.own.system.has();
         let switch = |label: &str, chosen: bool| Row {
@@ -276,7 +279,7 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
-            Heard::Guide => self.go("/tv/guide"),
+            Heard::Guide => self.go("native:guide"),
             Heard::Words(by) => self.size_words(by, ask),
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
@@ -303,7 +306,8 @@ impl Client {
             Link::Invite(text) => self.away_offered(text, ask),
             Link::File(path) => self.play_file(&path),
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }
     }
@@ -347,6 +351,8 @@ impl Client {
             has_video: !music,
             next: None,
             segments: Vec::new(),
+            max_speed_percent: None,
+            volume_milli_db: None,
             filters: None,
             aspect_ratio: None,
             stereo3d: None,
@@ -571,6 +577,7 @@ impl Client {
         }
         self.own.shelf_due = Some(now + SHELF_EVERY);
         let Some(folder) = self.folder.clone() else { return };
+        self.own.system.shelf_pictures(&folder.join("shelf"));
         self.work.start(move || Done::Playing(playing::Got::Shelf(api.shelf(&folder))));
     }
 
