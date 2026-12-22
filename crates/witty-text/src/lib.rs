@@ -268,7 +268,7 @@ mod tests {
     fn each_family_has_letters_of_its_own_and_a_themes_are_worn_until_the_next_one() {
         let mut text = Text::default();
         let style = |family| TextStyle { family, ..TextStyle::new(16.0, Rgba([255; 4])) };
-        let mut wide = |text: &mut Text, family| text.measure("Illuminating", &style(family), 1000.0).width;
+        let wide = |text: &mut Text, family| text.measure("Illuminating", &style(family), 1000.0).width;
         let all = [Family::Body, Family::Narrow, Family::Mono, Family::Serif].map(|family| wide(&mut text, family));
         let [body, narrow, mono, serif] = all;
         assert!(narrow < body && mono > body && serif != body, "{all:?}");
