@@ -42,6 +42,7 @@ mod queue;
 mod search;
 mod remote;
 mod views;
+mod television;
 
 pub use drawn::filter_of;
 
