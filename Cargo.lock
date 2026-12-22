@@ -1438,6 +1438,8 @@ dependencies = [
  "block2 0.6.2",
  "coreaudio-rs",
  "dasp_sample",
+ "futures-executor",
+ "futures-util",
  "jni 0.22.5",
  "js-sys",
  "libc",
@@ -1453,6 +1455,8 @@ dependencies = [
  "objc2-core-audio-types",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "portable-atomic",
+ "pulseaudio",
  "web-sys",
  "windows",
  "windows-collections",
@@ -2227,6 +2231,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
+name = "enum-primitive-derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba7795da175654fe16979af73f81f26a8ea27638d8d9823d317016888a63dc4c"
+dependencies = [
+ "num-traits",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "enumflags2"
 version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2408,7 +2423,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
 dependencies = [
  "bindgen",
  "cc",
@@ -7211,6 +7226,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulseaudio"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ba79a4c6904c987cc31fa50e9b750539404511c2dbd9ce95e5e58444177a21e"
+dependencies = [
+ "bitflags 2.13.2",
+ "byteorder",
+ "enum-primitive-derive",
+ "futures",
+ "log",
+ "mio",
+ "num-traits",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7663,12 +7694,25 @@ dependencies = [
 
 [[package]]
 name = "rspolib"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fda9a7796aff63a7b1b39ccc93fffaaf65e20042984b4843041a49ca4677535"
+dependencies = [
+ "lazy_static",
+ "natord",
+ "snafu 0.8.9",
+ "unicode-linebreak",
+ "unicode-width",
+]
+
+[[package]]
+name = "rspolib"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65bb471cc9e85d8a215fb75656c53b4bb05ff0e11e7e29311be98c37bafc8906"
 dependencies = [
  "natord",
- "snafu",
+ "snafu 0.9.2",
  "unicode-linebreak",
  "unicode-width",
 ]
@@ -8372,11 +8416,32 @@ dependencies = [
 
 [[package]]
 name = "snafu"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e84b3f4eacbf3a1ce05eac6763b4d629d60cbc94d632e4092c54ade71f1e1a2"
+dependencies = [
+ "snafu-derive 0.8.9",
+]
+
+[[package]]
+name = "snafu"
 version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e45cb604038abb7b926b679887b3226d8d0f23874b66623625a0454be425a4b7"
 dependencies = [
- "snafu-derive",
+ "snafu-derive 0.9.2",
+]
+
+[[package]]
+name = "snafu-derive"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1c97747dbf44bb1ca44a561ece23508e99cb592e862f22222dcf42f51d1e451"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -11105,7 +11170,7 @@ dependencies = [
  "rfd",
  "ring",
  "rqrr",
- "rspolib",
+ "rspolib 0.2.0",
  "rustls",
  "scraper",
  "serde",
@@ -11500,27 +11565,27 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
 dependencies = [
  "dirs 6.0.0",
  "log",
+ "rspolib 0.1.2",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
+ "sys-locale",
  "zip",
 ]
 
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=0b53706b87744a777f60f3dc77ffa5462286ee5c#0b53706b87744a777f60f3dc77ffa5462286ee5c"
 dependencies = [
  "cpal",
  "ffmpeg-next",
  "log",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "winreg",
  "wmp-core",
 ]
