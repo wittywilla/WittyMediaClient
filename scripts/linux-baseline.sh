@@ -6,7 +6,7 @@
 #
 #   bash scripts/linux-baseline.sh <output folder>
 #
-# The output folder gets witty-client and FFmpeg's libraries beside it (scripts/bundle-ffmpeg.sh). The toolchains and
+# The output folder gets witty-client, its web view's library and FFmpeg's libraries beside it (scripts/bundle-ffmpeg.sh). The toolchains and
 # FFmpeg are kept between runs in $WITTY_BASELINE_CACHE (default ~/.witty-baseline).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,8 +31,8 @@ RUN="$(command -v docker || command -v podman)" || { echo "docker or podman is n
   git config --global --add safe.directory "*"
   FFMPEG_DIR="$(bash scripts/ffmpeg.sh /cache/ffmpeg)"
   export FFMPEG_DIR
-  cargo build --locked --release -p witty-client
-  cp /cache/target/release/witty-client /out/
+  cargo build --locked --release -p witty-client -p witty-webview-gtk
+  cp /cache/target/release/{witty-client,libwitty_webview_gtk.so} /out/
   bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" /out/witty-client
   echo "Built in $(. /etc/os-release && echo "$PRETTY_NAME"), C library $(ldd --version | head -n 1 | sed "s/.* //")"'
 ls -l "$OUT"

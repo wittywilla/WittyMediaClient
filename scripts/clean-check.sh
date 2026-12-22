@@ -19,19 +19,20 @@ case "$(uname -s)" in
     cp "$CLIP" "$DIR/clip"
     # The bare image of the oldest system the release is for.
     docker run --rm -v "$DIR:/app:ro" "${CLEAN_IMAGE:-ubuntu:22.04}" sh -euc '
-      # What a desktop has to have, and the package asks for: the system sound library and its web view (WebKitGTK).
-      # Nothing that plays.
+      # The system sound library is all a desktop has to have; nothing that plays, and no web view.
       apt-get update -qq
       apt-get install -y -qq --no-install-recommends libasound2t64 >/dev/null 2>&1 \
         || apt-get install -y -qq --no-install-recommends libasound2 >/dev/null
-      apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libudev1 >/dev/null
       if command -v ffmpeg mpv vlc >/dev/null 2>&1 || ls /usr/lib/*/libavcodec* /usr/lib/*/libmpv* 2>/dev/null; then
         echo "the container has a player"; exit 1
       fi
       ldd /app/witty-client
       if ldd /app/witty-client | grep -q "not found"; then echo "a library is missing"; exit 1; fi
       if ldd /app/witty-client | grep -E "lib(av|sw|va)" | grep -qv "=> /app/"; then echo "FFmpeg is not the bundled one"; exit 1; fi
-      /app/witty-client --selftest-play /app/clip'
+      /app/witty-client --selftest-play /app/clip
+      # The web view is opened with the first view, and finds all it needs once the system has WebKitGTK.
+      apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libudev1 >/dev/null
+      if ldd /app/libwitty_webview_gtk.so | grep "not found"; then echo "the web view lacks a library"; exit 1; fi'
     rm -f "$DIR/clip"
     ;;
   Darwin)

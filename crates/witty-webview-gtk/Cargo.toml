@@ -1,0 +1,26 @@
+[package]
+name = "witty-webview-gtk"
+description = "The web view on Linux and FreeBSD as a library the app opens with its first view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# "rlib" is there so that cargo builds the library before the test that opens it.
+crate-type = ["cdylib", "rlib"]
+test = false
+doctest = false
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+log.workspace = true
+witty-webview.workspace = true
+witty-webview-system.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
+raw-window-handle = "0.6"
+
+[lints]
+workspace = true

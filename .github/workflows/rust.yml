@@ -146,7 +146,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ffmpeg
       - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libwebkit2gtk-4.1-dev libudev-dev
-      - run: cargo build --locked --release -p witty-client -p witty-mock-server
+      - run: cargo build --locked --release -p witty-client -p witty-webview-gtk -p witty-mock-server
       - name: Memory, processor, start and key presses are within their limits
         env:
           WITTY_DRAW: memory
@@ -256,7 +256,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
         with:
           target: x86_64-unknown-freebsd
-      # The web view and the controllers use the system's libraries: this machine's pkg-config says which, and FreeBSD's
+      # The web view's library (witty-webview-gtk) uses the system's: this machine's pkg-config says which, and FreeBSD's
       # own packages are what is linked.
       - name: The app, with FFmpeg beside it
         env:
@@ -269,9 +269,9 @@ jobs:
           chmod +x ~/pkg-config-freebsd
           export PKG_CONFIG="$HOME/pkg-config-freebsd"
           export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
-          cargo build --locked --release -p witty-client --target x86_64-unknown-freebsd
+          cargo build --locked --release -p witty-client -p witty-webview-gtk --target x86_64-unknown-freebsd
           mkdir -p dist
-          cp target/x86_64-unknown-freebsd/release/witty-client dist/
+          cp target/x86_64-unknown-freebsd/release/{witty-client,libwitty_webview_gtk.so} dist/
           bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" dist/witty-client
           cp crates/witty-player/tests/data/clip.mkv dist/
       - name: Plays on FreeBSD
@@ -279,11 +279,14 @@ jobs:
         with:
           release: '14.5'
           usesh: true
-          # The system's web view and what finds controllers, as a FreeBSD package of the app asks for.
-          prepare: pkg install -y webkit2-gtk_41 libudev-devd libinotify
+          # The app plays with nothing installed. Its web view then finds all it needs in the system's packages.
           run: |
+            set -e
             ldd dist/witty-client
             dist/witty-client --selftest-play dist/clip.mkv
+            pkg install -y webkit2-gtk_41 libudev-devd libinotify
+            ldd dist/libwitty_webview_gtk.so > web.txt
+            if grep "not found" web.txt; then echo "the web view lacks a library"; exit 1; fi
 
   # Windows on ARM: FFmpeg cross-built on Linux with llvm-mingw, the app on an x86-64 Windows with MSVC's ARM64 tools,
   # its libraries checked there, and then played on an ARM64 Windows machine.
