@@ -296,3 +296,5 @@ pub trait Engine {
 
 mod wmp;
 pub use wmp::Wmp;
+mod sound;
+pub use sound::Heard;

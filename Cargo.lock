@@ -551,6 +551,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "biquad"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8dee8f423f64504139bdc53d7fbe6a1cd8eff4f354be3652e7cf26385c9f1cb4"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1694,6 +1703,12 @@ checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
 ]
+
+[[package]]
+name = "freeverb"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68732b37b380a5009de482bc6ad5707dbd98fad8b132ba452d84519bf4b8343e"
 
 [[package]]
 name = "futures-channel"
@@ -7297,6 +7312,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "tempfile",
  "tracing",
  "tracing-android",
  "tracing-appender",
@@ -7314,6 +7330,7 @@ dependencies = [
  "witty-screens",
  "witty-screens-assets",
  "witty-shell",
+ "witty-sound",
  "witty-visualizer",
  "witty-webview",
  "witty-webview-system",
@@ -7458,6 +7475,19 @@ dependencies = [
  "witty-paint",
  "witty-scene",
  "witty-screens",
+]
+
+[[package]]
+name = "witty-sound"
+version = "0.10.0-alpha"
+dependencies = [
+ "biquad",
+ "ffmpeg-next",
+ "freeverb",
+ "log",
+ "url",
+ "witty-player",
+ "wmp-media",
 ]
 
 [[package]]

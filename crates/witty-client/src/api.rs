@@ -30,6 +30,7 @@ use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
+pub mod music;
 mod ops;
 mod photos;
 mod queue;

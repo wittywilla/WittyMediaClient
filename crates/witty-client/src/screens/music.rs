@@ -1,0 +1,837 @@
+//! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
+//! the song, the buttons, and one panel at a time for everything there is to choose.
+
+use super::*;
+use crate::music::karaoke::MONO;
+use crate::music::lyrics::Lyrics;
+use crate::queue::Steps;
+
+pub const SCENE: &str = "Listening";
+/// Back to the page, with the sound going on in the bar.
+pub const COLLAPSE: &str = "hear/collapse";
+pub const FACE_ART: &str = "hear/face/art";
+pub const FACE_LYRICS: &str = "hear/face/lyrics";
+pub const FACE_KARAOKE: &str = "hear/face/karaoke";
+pub const LIKE: &str = "hear/like";
+pub const QUEUE: &str = "hear/queue";
+pub const SLEEP: &str = "hear/sleep";
+pub const SPEED: &str = "hear/speed";
+pub const SOUND: &str = "hear/sound";
+pub const BACKDROP: &str = "hear/backdrop";
+pub const CHAPTERS: &str = "hear/chapters";
+pub const MORE: &str = "hear/more";
+pub const MIX: &str = "hear/mix";
+pub const SING: &str = "hear/sing";
+/// Puts the panel away, or goes back to the one it was opened from.
+pub const PANEL_CLOSE: &str = "hear/panel/close";
+const PANEL: &str = "hear/panel";
+/// A line of the words, and a line of the panel with what moves it down and up, by a prefix and its place.
+const WORDS: &str = "hear/words/";
+const DO: &str = "hear/do/";
+const LESS: &str = "hear/less/";
+const PLUS: &str = "hear/plus/";
+const DROP: &str = "hear/drop/";
+/// The most lines of a panel, and of a song.
+pub const MOST: usize = 1000;
+
+fn names(prefix: &'static str, table: &'static OnceLock<Vec<&'static str>>, at: usize) -> &'static str {
+    numbered(table, prefix, MOST)[at.min(MOST - 1)]
+}
+
+fn word_name(at: usize) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    names(WORDS, &NAMES, at)
+}
+
+pub fn do_name(at: usize) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    names(DO, &NAMES, at)
+}
+
+fn less_name(at: usize) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    names(LESS, &NAMES, at)
+}
+
+fn plus_name(at: usize) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    names(PLUS, &NAMES, at)
+}
+
+fn drop_name(at: usize) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    names(DROP, &NAMES, at)
+}
+
+/// What a numbered name stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pressed {
+    /// A line of the words.
+    Words(usize),
+    /// A line of the panel, and its buttons.
+    Line(usize),
+    Less(usize),
+    Plus(usize),
+    Drop(usize),
+}
+
+pub fn pressed(name: &str) -> Option<Pressed> {
+    let kinds: [(&str, fn(usize) -> Pressed); 5] = [
+        (WORDS, Pressed::Words),
+        (DO, Pressed::Line),
+        (LESS, Pressed::Less),
+        (PLUS, Pressed::Plus),
+        (DROP, Pressed::Drop),
+    ];
+    kinds.into_iter().find_map(|(prefix, kind)| numbered_by(name, prefix).map(kind))
+}
+
+/// What stands behind it all.
+pub enum Behind {
+    Cover,
+    Video,
+    View(String),
+}
+
+/// What is in the middle.
+pub enum Middle<'a> {
+    Cover,
+    /// Why there are no words, or that they are on their way.
+    Note(&'a str),
+    Words(Following<'a>),
+}
+
+/// Words that follow the song.
+pub struct Following<'a> {
+    pub lyrics: &'a Lyrics,
+    /// The time in the lyrics, in milliseconds.
+    pub ms: f64,
+    /// Large, with each word lit as it is sung.
+    pub karaoke: bool,
+    /// Where someone scrolled to. `None` follows the song.
+    pub scrolled: Option<f32>,
+}
+
+/// One of the buttons under the others.
+pub struct Chip {
+    pub name: &'static str,
+    pub words: String,
+    /// What a screen reader says, when that is more.
+    pub spoken: Option<String>,
+    /// Something that is on.
+    pub on: Option<bool>,
+}
+
+/// How a line of a panel looks and what it does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Heading,
+    Words,
+    /// Goes on to another panel, or does something.
+    Button,
+    Switch(bool),
+    Choice(bool),
+    /// Moved down and up: where it is, from 0 to 1.
+    Level(f32),
+    Field,
+    /// An entry of a list that can be moved and taken out: whether it is the one that plays, and which ways it goes.
+    Entry { now: bool, up: bool, down: bool },
+}
+
+pub struct Item {
+    pub label: String,
+    pub detail: Option<String>,
+    pub kind: Kind,
+}
+
+impl Item {
+    pub fn new(kind: Kind, label: impl Into<String>) -> Self {
+        Self { label: label.into(), detail: None, kind }
+    }
+
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+}
+
+pub struct Panel<'a> {
+    pub title: &'a str,
+    /// Its button leads back to another panel instead of putting it away.
+    pub inner: bool,
+    pub items: &'a [Item],
+    pub scrolled: Option<f32>,
+    /// The line that has the focus when it opens.
+    pub first: Option<usize>,
+}
+
+pub struct Listening<'a> {
+    pub title: &'a str,
+    pub line: Option<&'a str>,
+    pub cover: Option<&'a str>,
+    pub behind: Behind,
+    pub middle: Middle<'a>,
+    pub loading: bool,
+    pub paused: bool,
+    pub position: f64,
+    pub duration: Option<f64>,
+    /// Where each chapter after the first begins, as a part of the bar.
+    pub ticks: &'a [f32],
+    pub chapter: Option<&'a str>,
+    /// A book or a podcast: seconds back and on have buttons.
+    pub spoken: bool,
+    pub shuffle: Option<bool>,
+    pub repeat: Option<&'static str>,
+    pub steps: Option<Steps>,
+    pub chips: &'a [Chip],
+    pub note: Option<&'a str>,
+    pub panel: Option<Panel<'a>>,
+    /// The note about flashing has to be read first.
+    pub notice: bool,
+}
+
+fn blend(from: Rgba, to: Rgba, part: f32) -> Rgba {
+    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * part.clamp(0.0, 1.0)).round() as u8;
+    let (Rgba(a), Rgba(b)) = (from, to);
+    Rgba([mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2]), mix(a[3], b[3])])
+}
+
+fn words_wide(words: &str) -> f32 {
+    words.chars().count() as f32 * 0.6 + 2.0
+}
+
+pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now: &Listening<'_>) -> Scene {
+    let (width, height) = viewport.size;
+    let size = base(viewport);
+    let mut scene = Scene::new(SCENE, viewport.size, theme);
+    let everything = Rect::new(0.0, 0.0, width, height);
+    match (&now.behind, now.cover) {
+        (Behind::Video, _) => {
+            scene.background = Rgba::TRANSPARENT;
+            scene.push("video", everything, None, Paint::Video);
+        }
+        (Behind::View(slot), _) => {
+            let ground = Paint::Box { fill: Fill::Solid(black(255)), radius: 0.0, border: None };
+            scene.push("ground", everything, None, ground);
+            scene.push("visualizer", everything, None, Paint::View { slot: slot.clone() });
+        }
+        (Behind::Cover, Some(url)) => {
+            let paint = Paint::Image { url: url.to_owned(), fill: true, radius: 0.0, placeholder: theme.background };
+            scene.push("behind", everything, None, paint);
+        }
+        (Behind::Cover, None) => {}
+    }
+    if now.notice {
+        flash_notice(&mut scene, viewport, theme, size);
+        return scene;
+    }
+    // Dark enough over any picture for the words to be read.
+    let dark = match (&now.behind, &now.middle) {
+        (Behind::Cover, _) => 205,
+        (_, Middle::Cover) => 70,
+        _ => 150,
+    };
+    let shade = Paint::Box { fill: Fill::Solid(black(dark)), radius: 0.0, border: None };
+    scene.push("shade", everything, None, shade);
+
+    let inset = viewport.insets;
+    let side = if viewport.tv { size * 3.0 } else { size * 1.2 };
+    let free = Rect::new(
+        inset.left + side,
+        inset.top + size,
+        width - inset.left - inset.right - side * 2.0,
+        height - inset.top - inset.bottom - size * 2.0,
+    );
+    top(&mut scene, theme, size, free, now);
+    let foot = controls(&mut scene, viewport, theme, text, size, free, now);
+    let room = Rect::new(free.x, free.y + size * 3.4, free.w, (foot - size - free.y - size * 3.4).max(0.0));
+    match &now.middle {
+        Middle::Cover => cover(&mut scene, theme, size, room, now),
+        Middle::Note(words) => {
+            let style = TextStyle::new(size * 1.1, WHITE).centered().lines(4);
+            let rect = Rect::new(room.x, room.y + room.h * 0.35, room.w, size * 6.0);
+            scene.push("hear/none", rect, None, Paint::Text { text: (*words).to_owned(), style }).access =
+                Some(Access::new(Role::Status, *words));
+        }
+        Middle::Words(following) if following.karaoke && following.lyrics.synced => {
+            karaoke(&mut scene, theme, text, size, room, following);
+        }
+        Middle::Words(following) => lyrics(&mut scene, text, size, room, following),
+    }
+    if let Some(note) = now.note {
+        let rect = Rect::new(free.x, foot - size * 2.2, free.w, size * 2.0);
+        let style = TextStyle::new(size * 0.9, WHITE).centered().lines(2);
+        scene.push("hear/note", rect, None, Paint::Text { text: note.to_owned(), style }).access =
+            Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
+    }
+    scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+    if let Some(shown) = &now.panel {
+        panel(&mut scene, viewport, theme, size, shown);
+    }
+    scene
+}
+
+fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<'_>) {
+    let tall = size * 2.6;
+    let group = || Some("hear/top".to_owned());
+    let buttons = [(COLLAPSE, "Close", "Close the full player", 0), (BAR_STOP, "Stop", "Stop playing and close", 1)];
+    for (key, words, spoken, at) in buttons {
+        let wide = words_wide(words) * size;
+        let x = if at == 0 { free.x } else { free.right() - wide };
+        let button = Pill {
+            off: false,
+            key,
+            words,
+            spoken,
+            rect: Rect::new(x, free.y, wide, tall),
+            action: Action::App(key),
+            fill: black(150),
+            color: WHITE,
+            focus: Some(Focus { order: 1 + at, group: group() }),
+        };
+        pill(scene, size, button);
+    }
+    let words = if now.loading { "Loading…" } else { now.chapter.unwrap_or("Now playing") };
+    let style = TextStyle::new(size * 0.9, theme.text_secondary.with_opacity(1.0)).centered();
+    let style = TextStyle { color: WHITE.with_opacity(0.85), ..style };
+    let rect = Rect::new(free.x + size * 7.0, free.y + size * 0.7, (free.w - size * 14.0).max(0.0), size * 1.3);
+    scene.push("hear/heading", rect, None, Paint::Text { text: words.to_owned(), style }).access =
+        Some(Access::new(Role::Status, words));
+}
+
+fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listening<'_>) {
+    // Over something that moves the cover is small, so that it can be seen.
+    let most = match now.behind {
+        Behind::Cover => size * 30.0,
+        _ => size * 9.0,
+    };
+    let side = room.w.min(room.h).min(most);
+    if side < size * 4.0 {
+        return;
+    }
+    let y = match now.behind {
+        Behind::Cover => room.y + (room.h - side) / 2.0,
+        _ => room.bottom() - side,
+    };
+    let x = match now.behind {
+        Behind::Cover => room.x + (room.w - side) / 2.0,
+        _ => room.x,
+    };
+    let rect = Rect::new(x, y, side, side);
+    let paint = match now.cover {
+        Some(url) => Paint::Image { url: url.to_owned(), fill: true, radius: size, placeholder: theme.card },
+        None => Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) },
+    };
+    scene.push("hear/cover", rect, None, paint).access =
+        Some(Access::new(Role::Image, format!("Cover of {}", now.title)));
+}
+
+/// The title, the bar and the buttons, along the foot. Says where they begin.
+fn controls(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    size: f32,
+    free: Rect,
+    now: &Listening<'_>,
+) -> f32 {
+    let tall = size * 2.6;
+    let gap = size * 0.5;
+    let widest = free.w.min(size * 60.0);
+    let left = free.x + (free.w - widest) / 2.0;
+
+    // The buttons that open things, in as many rows as they take, from the foot up.
+    let small = size * 0.9;
+    let style = TextStyle::new(small, WHITE).bold();
+    let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
+    let mut used = 0.0;
+    for (at, chip) in now.chips.iter().enumerate() {
+        let wide = (text.measure(&chip.words, &style, widest).width + size * 1.8).min(widest);
+        if used > 0.0 && used + wide > widest {
+            rows.push(Vec::new());
+            used = 0.0;
+        }
+        used += wide + gap;
+        if let Some(row) = rows.last_mut() {
+            row.push((at, wide));
+        }
+    }
+    let mut y = free.bottom() - rows.len() as f32 * (tall + gap) + gap;
+    let chips_top = y;
+    for (line, row) in rows.iter().enumerate() {
+        let all: f32 = row.iter().map(|(_, wide)| wide + gap).sum::<f32>() - gap;
+        let mut x = left + (widest - all) / 2.0;
+        for (at, wide) in row {
+            let chip = &now.chips[*at];
+            let on = chip.on == Some(true);
+            let button = Pill {
+                off: false,
+                key: chip.name,
+                words: &chip.words,
+                spoken: chip.spoken.as_deref().unwrap_or(&chip.words),
+                rect: Rect::new(x, y, *wide, tall),
+                action: Action::App(chip.name),
+                fill: if on { theme.accent } else { black(150) },
+                color: if on { theme.on_accent } else { WHITE },
+                focus: Some(Focus { order: 40 + *at as u32, group: Some(format!("hear/chips/{line}")) }),
+            };
+            pill(scene, small, button);
+            if let Some(access) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of(chip.name)) {
+                access.access = access.access.take().map(|access| access.selected(on));
+            }
+            x += wide + gap;
+        }
+        y += tall + gap;
+    }
+
+    // The buttons that move it.
+    let mut buttons: Vec<(&'static str, String, String, bool, bool)> = Vec::new();
+    let wide_window = viewport.size.0 > size * 40.0;
+    if let Some(on) = now.shuffle.filter(|_| !now.spoken) {
+        let spoken = if on { "Shuffle is on" } else { "Shuffle is off" };
+        buttons.push((SHUFFLE, "Shuffle".into(), spoken.into(), on, false));
+    }
+    if let Some(steps) = now.steps {
+        let words = if wide_window { "Previous" } else { "Prev" };
+        buttons.push((PREVIOUS, words.into(), "Previous".into(), false, false));
+        if now.spoken {
+            buttons.push((REWIND, "−15".into(), "Back 15 seconds".into(), false, false));
+        }
+        let play = if now.paused { "Play" } else { "Pause" };
+        buttons.push((PLAY_PAUSE, play.into(), play.into(), true, false));
+        if now.spoken {
+            buttons.push((FORWARD, "+30".into(), "Forward 30 seconds".into(), false, false));
+        }
+        buttons.push((NEXT, "Next".into(), "Next".into(), false, !steps.next));
+    } else {
+        let (back, on) = if now.spoken { ("−15", "Back 15 seconds") } else { ("−10", "Back") };
+        buttons.push((REWIND, back.into(), on.into(), false, false));
+        let play = if now.paused { "Play" } else { "Pause" };
+        buttons.push((PLAY_PAUSE, play.into(), play.into(), true, false));
+        let on = if now.spoken { "Forward 30 seconds" } else { "Forward" };
+        buttons.push((FORWARD, "+30".into(), on.into(), false, false));
+    }
+    if let Some(repeat) = now.repeat.filter(|_| !now.spoken) {
+        let (words, spoken) = match repeat {
+            "all" => ("Repeat all", "Repeat: all"),
+            "one" => ("Repeat 1", "Repeat: this song"),
+            _ => ("Repeat", "Repeat: off"),
+        };
+        buttons.push((REPEAT, words.into(), spoken.into(), repeat != "off", false));
+    }
+    let needed: f32 = buttons.iter().map(|button| words_wide(&button.1)).sum::<f32>() + buttons.len() as f32 * 0.5;
+    let words = size.min(widest / needed);
+    let big = size * 3.2;
+    let row = chips_top - gap * 1.6 - big;
+    let mut x = left + (widest - (needed - 0.5) * words) / 2.0;
+    for (at, (key, shown, spoken, on, off)) in buttons.iter().enumerate() {
+        let wide = words_wide(shown) * words;
+        let button = Pill {
+            off: *off,
+            key,
+            words: shown,
+            spoken,
+            rect: Rect::new(x, row, wide, big),
+            action: Action::App(key),
+            fill: if *on { theme.accent } else { black(150) },
+            color: if *on { theme.on_accent } else { WHITE },
+            focus: Some(Focus { order: 20 + at as u32, group: Some("hear/buttons".into()) }),
+        };
+        pill(scene, words, button);
+        x += wide + words * 0.5;
+    }
+
+    // The bar, with how far it is and how long it all is.
+    let times = size * 4.6;
+    let bar_y = row - size * 1.7;
+    let track = Rect::new(left + times, bar_y, (widest - times * 2.0).max(size), 6.0);
+    let all = now.duration.filter(|all| *all > 0.0);
+    let done = all.map_or(0.0, |all| (now.position / all).clamp(0.0, 1.0) as f32);
+    let said = match all {
+        Some(all) => format!("{} of {}", crate::music::spoken(now.position), crate::music::spoken(all)),
+        None => crate::music::spoken(now.position),
+    };
+    let range = Range { now: now.position, min: 0.0, max: all.unwrap_or(now.position.max(1.0)), step: None };
+    seek_bar(scene, theme, track, done, (said, range), size);
+    for (at, tick) in now.ticks.iter().enumerate() {
+        let x = track.x + track.w * tick.clamp(0.0, 1.0);
+        let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.9)), radius: 1.0, border: None };
+        scene.push(&format!("hear/tick/{at}"), Rect::new(x - 1.0, track.y - 3.0, 2.0, track.h + 6.0), None, paint);
+    }
+    let style = TextStyle::new(size * 0.85, WHITE);
+    let line = |x: f32| Rect::new(x, bar_y - size * 0.45, times - size * 0.8, size * 1.2);
+    scene.push("hear/at", line(left), None, Paint::Text { text: clock(now.position), style });
+    if let Some(all) = all {
+        let style = TextStyle { align: Align::Right, ..style };
+        let paint = Paint::Text { text: clock(all), style };
+        scene.push("hear/all", line(left + widest - times + size * 0.8), None, paint);
+    }
+
+    let mut y = bar_y - size * 1.4;
+    if let Some(words) = now.line.filter(|words| !words.is_empty()) {
+        y -= size * 1.4;
+        let style = TextStyle::new(size, WHITE.with_opacity(0.85)).centered();
+        scene.push("hear/line", Rect::new(left, y, widest, size * 1.4), None, Paint::Text {
+            text: words.to_owned(),
+            style,
+        }).access = Some(Access::new(Role::Text, words));
+    }
+    y -= size * 2.0;
+    let style = TextStyle::new(size * 1.4, WHITE).bold().centered();
+    let node =
+        scene.push("hear/title", Rect::new(left, y, widest, size * 1.9), None, Paint::Text {
+            text: now.title.to_owned(),
+            style,
+        });
+    let mut access = Access::new(Role::Heading, now.title);
+    access.level = 1;
+    node.access = Some(access);
+    y
+}
+
+fn list(scene: &mut Scene, name: &str, viewport: Rect, content: f32, offset: f32, margin: f32) -> usize {
+    scene.scrollers.push(Scroller {
+        id: NodeId::of(name),
+        parent: None,
+        viewport,
+        axis: Axis::Vertical,
+        content,
+        offset: offset.clamp(0.0, (content - viewport.h).max(0.0)),
+        margin,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    scene.scrollers.len() - 1
+}
+
+/// The whole text, with the line that is sung now in the middle.
+fn lyrics(scene: &mut Scene, text: &mut dyn TextMeasure, size: f32, room: Rect, following: &Following<'_>) {
+    let lyrics = following.lyrics;
+    let wide = room.w.min(size * 44.0);
+    let room = Rect::new(room.x + (room.w - wide) / 2.0, room.y, wide, room.h);
+    let own: Vec<&str> = if lyrics.lines.is_empty() {
+        lyrics.plain.lines().collect()
+    } else {
+        lyrics.lines.iter().map(|line| line.text.as_str()).collect()
+    };
+    let now = if lyrics.synced { lyrics.line(following.ms) } else { None };
+    let points = if lyrics.synced { size * 1.5 } else { size * 1.15 };
+    let gap = size * if lyrics.synced { 0.9 } else { 0.35 };
+    let mut y = gap;
+    let mut places = Vec::with_capacity(own.len());
+    for line in own.iter().take(MOST) {
+        let style = TextStyle::new(points, WHITE).bold().lines(6);
+        let high = if line.trim().is_empty() { points } else { text.measure(line, &style, wide).height.max(points) };
+        places.push((y, high));
+        y += high + gap;
+    }
+    let follow = now.and_then(|at| places.get(at)).map_or(0.0, |(top, high)| top + high / 2.0 - room.h / 2.0);
+    let offset = following.scrolled.unwrap_or(follow);
+    let scroller = list(scene, "hear/lyrics", room, y, offset, size * 3.0);
+    for (at, (line, (top, high))) in own.iter().zip(&places).enumerate() {
+        let sung = now == Some(at);
+        let color = if sung || !lyrics.synced { WHITE } else { WHITE.with_opacity(0.55) };
+        let style = TextStyle::new(points, color).lines(6);
+        let style = if lyrics.synced { style.bold() } else { style };
+        let shown = if line.trim().is_empty() && lyrics.synced { "♪" } else { line };
+        let rect = Rect::new(0.0, *top, wide, *high);
+        let node = scene.push(word_name(at), rect, Some(scroller), Paint::Text { text: shown.to_owned(), style });
+        if lyrics.synced {
+            node.focus = Some(Focus { order: 100 + at as u32, group: None });
+            node.action = Some(Action::App(word_name(at)));
+            node.access = Some(Access::new(Role::Button, shown).selected(sung));
+        } else if !line.trim().is_empty() {
+            node.access = Some(Access::new(Role::Text, *line));
+        }
+    }
+}
+
+/// The line that is sung now, large, with each word lit as it comes, and the two after it.
+fn karaoke(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, size: f32, room: Rect, now: &Following<'_>) {
+    let lyrics = now.lyrics;
+    let at = lyrics.line(now.ms);
+    let points = (room.w / 18.0).clamp(size * 1.5, size * 3.0).min(room.h / 7.0);
+    let style = TextStyle::new(points, WHITE).bold();
+    let line_h = points * 1.35;
+    let mut y = room.y + room.h * 0.22;
+    if let Some(count) = lyrics.count_in(now.ms) {
+        let style = TextStyle::new(points * 1.2, theme.accent).bold().centered();
+        let rect = Rect::new(room.x, room.y, room.w, points * 1.7);
+        scene.push("hear/count", rect, None, Paint::Text { text: count.to_string(), style }).access =
+            Some(Access::new(Role::Timer, count.to_string()));
+    }
+    if let Some(at) = at {
+        let words = lyrics.words(at);
+        // Rows of words, each in the middle.
+        let mut rows: Vec<(f32, Vec<(usize, f32)>)> = vec![(0.0, Vec::new())];
+        let space = points * 0.28;
+        for (place, word) in words.iter().enumerate() {
+            let wide = text.measure(word.text.trim(), &style, room.w).width + 1.0;
+            if rows.last().is_some_and(|(used, row)| !row.is_empty() && used + space + wide > room.w) {
+                rows.push((0.0, Vec::new()));
+            }
+            if let Some((used, row)) = rows.last_mut() {
+                *used += wide + if row.is_empty() { 0.0 } else { space };
+                row.push((place, wide));
+            }
+        }
+        for (used, row) in rows {
+            let mut x = room.x + (room.w - used) / 2.0;
+            for (place, wide) in row {
+                let color = blend(WHITE, theme.accent, words[place].fill(now.ms));
+                let style = TextStyle { color, ..style };
+                let paint = Paint::Text { text: words[place].text.trim().to_owned(), style };
+                scene.push(&format!("hear/sung/{place}"), Rect::new(x, y, wide, line_h), None, paint);
+                x += wide + space;
+            }
+            y += line_h;
+        }
+        if let Some(line) = lyrics.lines.get(at) {
+            let all = Rect::new(room.x, room.y + room.h * 0.22, room.w, line_h);
+            scene.push("hear/sung", all, None, Paint::None).access = Some(Access::new(Role::Text, line.text.as_str()));
+        }
+    }
+    y += points * 0.5;
+    let first = at.map_or(0, |at| at + 1);
+    for (place, line) in lyrics.lines.iter().enumerate().skip(first).take(2) {
+        if y + line_h * 0.8 > room.bottom() {
+            break;
+        }
+        let style = TextStyle::new(points * 0.75, WHITE.with_opacity(0.6)).bold().centered().lines(2);
+        let high = text.measure(&line.text, &style, room.w).height.max(points * 0.9);
+        let rect = Rect::new(room.x, y, room.w, high);
+        scene.push(&format!("hear/then/{place}"), rect, None, Paint::Text { text: line.text.clone(), style });
+        y += high + points * 0.35;
+    }
+}
+
+/// Down the right on a wide window, and over the whole of a narrow one.
+fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel: &Panel<'_>) {
+    let (width, height) = viewport.size;
+    let inset = viewport.insets;
+    // What is under it can't be reached while it is open.
+    for node in &mut scene.nodes {
+        (node.focus, node.action) = (None, None);
+    }
+    let dim = Paint::Box { fill: Fill::Solid(black(130)), radius: 0.0, border: None };
+    let node = scene.push("hear/outside", Rect::new(0.0, 0.0, width, height), None, dim);
+    node.action = Some(Action::App(PANEL_CLOSE));
+    let wide = (size * 28.0).min(width - inset.left - inset.right - size);
+    let card = Rect::new(
+        width - inset.right - size * 0.5 - wide,
+        inset.top + size * 0.5,
+        wide,
+        height - inset.top - inset.bottom - size,
+    );
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let node = scene.push(PANEL, card, None, paint);
+    // Pressing the card itself does nothing, so that only what is outside it closes it.
+    node.action = Some(Action::App(SHEET));
+    node.access = Some(Access::new(Role::Group, panel.title));
+    let inner = Rect::new(card.x + size, card.y + size * 0.8, card.w - size * 2.0, card.h - size * 1.6);
+    let tall = size * 2.5;
+    let words = if panel.inner { "Back" } else { "Close" };
+    let close = words_wide(words) * size;
+    let style = TextStyle::new(size * 1.25, theme.text).bold();
+    let heading = Rect::new(inner.x, inner.y + (tall - size * 1.7) / 2.0, inner.w - close - size, size * 1.7);
+    let node = scene.push("hear/panel/title", heading, None, Paint::Text { text: panel.title.to_owned(), style });
+    let mut access = Access::new(Role::Heading, panel.title);
+    access.level = 2;
+    node.access = Some(access);
+    let button = Pill {
+        off: false,
+        key: PANEL_CLOSE,
+        words,
+        spoken: words,
+        rect: Rect::new(inner.right() - close, inner.y, close, tall),
+        action: Action::App(PANEL_CLOSE),
+        fill: theme.background,
+        color: theme.text,
+        focus: Some(Focus { order: 1000, group: Some("hear/panel/top".into()) }),
+    };
+    pill(scene, size, button);
+
+    let area = Rect::new(inner.x, inner.y + tall + size * 0.7, inner.w, inner.h - tall - size * 0.7);
+    let gap = size * 0.4;
+    let heights: Vec<f32> = panel
+        .items
+        .iter()
+        .take(MOST)
+        .map(|item| match item.kind {
+            Kind::Heading => size * 2.2,
+            // As many lines as it would take, by the width of an ordinary letter.
+            Kind::Words => {
+                let letters = (area.w / (size * 0.9 * 0.5)).max(1.0);
+                let lines: f32 =
+                    item.label.lines().map(|line| (line.chars().count() as f32 / letters).ceil().max(1.0)).sum();
+                size * (lines * 1.3 + 0.5)
+            }
+            Kind::Level(_) => size * 4.4,
+            Kind::Field => size * 4.0,
+            Kind::Entry { .. } => size * 5.6,
+            _ if item.detail.as_ref().is_some_and(|detail| detail.chars().count() > 16) => size * 3.8,
+            _ => size * 2.7,
+        })
+        .collect();
+    let content: f32 = heights.iter().map(|high| high + gap).sum();
+    let mut top = 0.0;
+    let tops: Vec<f32> = heights
+        .iter()
+        .map(|high| {
+            let at = top;
+            top += high + gap;
+            at
+        })
+        .collect();
+    let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words);
+    let chosen = panel.first.or_else(|| {
+        panel.items.iter().position(|item| matches!(item.kind, Kind::Choice(true) | Kind::Entry { now: true, .. }))
+    });
+    let start = chosen.or_else(|| panel.items.iter().position(|item| pressed(&item)));
+    let offset =
+        panel.scrolled.unwrap_or_else(|| chosen.and_then(|at| tops.get(at)).map_or(0.0, |top| top - area.h / 3.0));
+    // The panel's list comes first, so that where it is scrolled to is found again.
+    let scroller = Some(list(scene, "hear/panel/list", area, content, offset, size));
+    for (at, ((item, top), high)) in panel.items.iter().zip(&tops).zip(&heights).enumerate() {
+        let rect = Rect::new(0.0, *top, area.w, *high);
+        line(scene, theme, size, rect, scroller, at, item);
+    }
+    let first = start.map(|at| match panel.items[at].kind {
+        Kind::Level(_) => less_name(at),
+        _ => do_name(at),
+    });
+    scene.default_focus = Some(NodeId::of(first.unwrap_or(PANEL_CLOSE)));
+}
+
+fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Option<usize>, at: usize, item: &Item) {
+    let name = do_name(at);
+    let order = 1010 + at as u32 * 5;
+    let words = |scene: &mut Scene, part: &str, rect: Rect, text: &str, style: TextStyle| {
+        scene.push(&format!("{name}/{part}"), rect, scroller, Paint::Text { text: text.to_owned(), style });
+    };
+    let small = |scene: &mut Scene, key: &'static str, shown: &str, spoken: String, rect: Rect, off: bool, place: u32| {
+        let color = if off { theme.text.with_opacity(0.4) } else { theme.text };
+        let paint =
+            Paint::Box { fill: Fill::Solid(theme.background), radius: rect.h / 2.0, border: Some((1.0, theme.border)) };
+        let node = scene.push(key, rect, scroller, paint);
+        node.focus = Some(Focus { order: order + place, group: Some(name.to_owned()) });
+        node.action = (!off).then_some(Action::App(key));
+        node.access = Some(Access::new(Role::Button, spoken).disabled(off));
+        let style = TextStyle::new(size, color).bold().centered();
+        let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
+        scene.push(&format!("{key}/words"), inside, scroller, Paint::Text { text: shown.to_owned(), style });
+    };
+    match item.kind {
+        Kind::Heading => {
+            let style = TextStyle::new(size, theme.text_secondary).bold();
+            let inside = Rect::new(0.0, rect.y + size * 0.6, rect.w, size * 1.4);
+            words(scene, "words", inside, &item.label, style);
+            let mut access = Access::new(Role::Heading, item.label.as_str());
+            access.level = 3;
+            scene.push(name, rect, scroller, Paint::None).access = Some(access);
+        }
+        Kind::Words => {
+            let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(200);
+            words(scene, "words", Rect::new(0.0, rect.y + size * 0.2, rect.w, rect.h), &item.label, style);
+            scene.push(name, rect, scroller, Paint::None).access = Some(Access::new(Role::Text, item.label.as_str()));
+        }
+        Kind::Field => {
+            let label = Rect::new(0.0, rect.y, rect.w, size * 1.2);
+            words(scene, "label", label, &item.label, TextStyle::new(size * 0.85, theme.text_secondary));
+            let shown = item.detail.clone().unwrap_or_default();
+            let field = Typed {
+                key: name,
+                label: &item.label,
+                shown: &shown,
+                spoken: shown.clone(),
+                rect: Rect::new(0.0, rect.y + size * 1.3, rect.w, size * 2.6),
+                focus: Focus { order, group: None },
+                scroller,
+            };
+            typed(scene, theme, size, field);
+        }
+        Kind::Level(part) => {
+            let value = item.detail.clone().unwrap_or_default();
+            words(scene, "words", Rect::new(0.0, rect.y, rect.w * 0.6, size * 1.4), &item.label, TextStyle::new(
+                size, theme.text,
+            ));
+            let style = TextStyle { align: Align::Right, ..TextStyle::new(size * 0.9, theme.text_secondary) };
+            words(scene, "value", Rect::new(rect.w * 0.6, rect.y, rect.w * 0.4, size * 1.3), &value, style);
+            let button = size * 2.6;
+            let y = rect.y + size * 1.6;
+            let track = Rect::new(button + size, y + button / 2.0 - 3.0, rect.w - (button + size) * 2.0, 6.0);
+            let bar = |color| Paint::Box { fill: Fill::Solid(color), radius: 3.0, border: None };
+            let node = scene.push(name, track, scroller, bar(theme.border));
+            node.access = Some(
+                Access::new(Role::Progress, item.label.as_str())
+                    .value(value.clone())
+                    .range(Range { now: f64::from(part), min: 0.0, max: 1.0, step: None }),
+            );
+            let done = Rect { w: track.w * part.clamp(0.0, 1.0), ..track };
+            if done.w > 1.0 {
+                scene.push(&format!("{name}/done"), done, scroller, bar(theme.accent));
+            }
+            let less = Rect::new(0.0, y, button, button);
+            let plus = Rect::new(rect.w - button, y, button, button);
+            small(scene, less_name(at), "−", format!("{} down, now {value}", item.label), less, part <= 0.0, 0);
+            small(scene, plus_name(at), "+", format!("{} up, now {value}", item.label), plus, part >= 1.0, 1);
+        }
+        Kind::Entry { now, up, down } => {
+            let card = Rect { h: size * 2.8, ..rect };
+            let (fill, color) = if now { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+            let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.6, border: Some((1.0, theme.border)) };
+            let node = scene.push(name, card, scroller, paint);
+            node.focus = Some(Focus { order, group: None });
+            node.action = Some(Action::App(name));
+            let line = match &item.detail {
+                Some(detail) => format!("{}, {detail}", item.label),
+                None => item.label.clone(),
+            };
+            node.access = Some(Access::new(Role::Button, line.as_str()).selected(now));
+            let inside = Rect::new(size * 0.8, card.y + size * 0.75, card.w - size * 1.6, size * 1.3);
+            words(scene, "words", inside, &line, TextStyle::new(size, color).bold());
+            let (y, wide, high) = (card.bottom() + size * 0.25, rect.w / 3.0, size * 2.2);
+            let place = |at: f32| Rect::new(wide * at + size * 0.1, y, wide - size * 0.2, high);
+            small(scene, less_name(at), "Up", format!("Move {} up", item.label), place(0.0), !up, 1);
+            small(scene, plus_name(at), "Down", format!("Move {} down", item.label), place(1.0), !down, 2);
+            small(scene, drop_name(at), "Remove", format!("Remove {}", item.label), place(2.0), false, 3);
+        }
+        Kind::Button | Kind::Switch(_) | Kind::Choice(_) => {
+            let on = matches!(item.kind, Kind::Switch(true) | Kind::Choice(true));
+            let filled = item.kind == Kind::Choice(true);
+            let (fill, color) = if filled { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+            let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.6, border: Some((1.0, theme.border)) };
+            let node = scene.push(name, rect, scroller, paint);
+            node.focus = Some(Focus { order, group: None });
+            node.action = Some(Action::App(name));
+            let mut access = match item.kind {
+                Kind::Switch(_) => Access::new(Role::Switch, item.label.as_str()).checked(on),
+                Kind::Choice(_) => Access::new(Role::Radio, item.label.as_str()).checked(on),
+                _ => Access::new(Role::Button, item.label.as_str()),
+            };
+            if let Some(detail) = &item.detail {
+                access = access.value(detail.as_str());
+            }
+            node.access = Some(access);
+            let second = rect.h > size * 3.0;
+            let value = match item.kind {
+                Kind::Switch(on) => Some(if on { "On" } else { "Off" }.to_owned()),
+                _ => item.detail.clone().filter(|_| !second),
+            };
+            let detail_w = value.as_ref().map_or(0.0, |value| (words_wide(value) * size).min(rect.w * 0.5));
+            let y = if second { rect.y + size * 0.6 } else { rect.y + (rect.h - size * 1.3) / 2.0 };
+            let label = Rect::new(size * 0.8, y, rect.w - size * 1.6 - detail_w, size * 1.4);
+            words(scene, "words", label, &item.label, TextStyle::new(size, color));
+            if let Some(value) = value {
+                let style = TextStyle { align: Align::Right, ..TextStyle::new(size * 0.9, color) };
+                let place = Rect::new(rect.w - size * 0.8 - detail_w, y, detail_w, size * 1.3);
+                words(scene, "value", place, &value, style);
+            }
+            if let (true, Some(detail)) = (second, &item.detail) {
+                let place = Rect::new(size * 0.8, y + size * 1.5, rect.w - size * 1.6, size * 1.2);
+                words(scene, "detail", place, detail, TextStyle::new(size * 0.8, color.with_opacity(0.8)));
+            }
+        }
+    }
+}
