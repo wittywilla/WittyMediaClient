@@ -494,7 +494,8 @@ impl Shell {
     fn lay_out(&mut self) {
         self.tv = self.is_tv || self.app.television();
         let Some(viewport) = self.viewport() else { return };
-        let scene = self.app.scene(&viewport, self.scene.as_ref(), &mut self.text);
+        let mut scene = self.app.scene(&viewport, self.scene.as_ref(), &mut self.text);
+        self.app.dress(&mut scene, &mut self.text);
         let there = |id: &NodeId| scene.node(*id).is_some_and(|node| node.focus.is_some());
         let same = self.scene.as_ref().is_some_and(|before| before.id == scene.id);
         if let (false, Some(before), Some(focused)) = (same, &self.scene, self.focused) {
@@ -624,6 +625,14 @@ impl Shell {
         };
         // Shortcuts are the app's, whatever has focus.
         if command {
+            if matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("v"))
+                && self.field().is_some()
+                && let Some(words) = crate::system::pasted()
+            {
+                // A field is one line, so what is pasted is too, and it doesn't press Return.
+                let line: String = words.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+                return self.typed(line.trim(), event_loop);
+            }
             return tell(self, plain);
         }
         let Key::Named(named) = key else {
@@ -820,6 +829,12 @@ impl Shell {
             // A swipe: far enough along the screen, and more along than up or down.
             let (along, across) = press.loose;
             if press.touch && along.abs() > SWIPE && along.abs() > across.abs() * 2.0 {
+                if along < 0.0
+                    && let Some(on) = press.on
+                    && self.tell(Event::Swiped(on), event_loop)
+                {
+                    return;
+                }
                 self.tell(if along < 0.0 { Event::Right } else { Event::Left }, event_loop);
             }
             return;

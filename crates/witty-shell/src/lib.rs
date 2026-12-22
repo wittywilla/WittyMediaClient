@@ -77,6 +77,9 @@ pub enum Event {
     Context(NodeId),
     /// Delete or Backspace, with focus on this, which isn't a field. What the app doesn't take comes as [`Event::Key`].
     Remove(NodeId),
+    /// A finger swiped along this, from right to left, where nothing scrolled that way. What the app doesn't take comes as
+    /// [`Event::Right`].
+    Swiped(NodeId),
     /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
     /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
     Left,
@@ -268,6 +271,9 @@ pub trait App {
     /// The whole screen as it is now. Called when the window or the app changed, or when someone scrolled past what the
     /// last scene holds; never to redraw the same thing. `before` is the scene on the screen, and how far it's scrolled.
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene;
+
+    /// Adds to a scene that is about to be shown what stands behind or over every screen.
+    fn dress(&mut self, _scene: &mut Scene, _text: &mut Text) {}
 
     /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
     fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {

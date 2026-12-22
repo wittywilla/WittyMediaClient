@@ -19,6 +19,7 @@ pub use playing::{
     FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod codes;
 pub mod reaching;
 pub mod search;
 pub mod television;
@@ -79,6 +80,8 @@ pub const MOST_SERVERS: usize = 40;
 /// Goes on with the password or PIN that was typed.
 pub const ENTER: &str = "enter";
 const FIELDS: &str = "connect-fields";
+/// `legalConnect` in shared/data/strings.en.json, the same on every client.
+const LEGAL: &str = "This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it.";
 /// The buttons of the queue: back an entry, on an entry, and the pill that opens the Up next tab.
 pub const PREVIOUS: &str = "previous";
 pub const NEXT: &str = "next";
@@ -215,8 +218,15 @@ struct Entry<'a> {
 
 fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Entry<'_>) -> Scene {
     let mut form = entry_top(viewport, theme, text, page);
+    entry_buttons(&mut form, theme, page.buttons);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
+}
+
+/// The buttons under such a page's fields.
+fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
     // Two ways to sign in with a code that take the other end of it stand side by side.
-    let mut buttons = page.buttons.iter().peekable();
+    let mut buttons = list.iter().peekable();
     while let Some(&(key, words, main, works)) = buttons.next() {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
         match buttons.next_if(|_| key == reaching::ENTER_CODE) {
@@ -226,8 +236,6 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
             None => form.button(key, words, colours, works),
         }
     }
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
 }
 
 /// The title, the fields and the problem of such a page. What goes under them is for the caller.
@@ -334,30 +342,22 @@ pub fn connect(
     buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
-    entry(viewport, theme, text, &page)
-}
-
-/// The second step for an account that signs in with a code from an authenticator app.
-pub fn code(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    value: &str,
-    problem: Option<&str>,
-    busy: bool,
-) -> Scene {
-    let fields = [Field { key: CODE, label: "Code", value, secrecy: Secrecy::Open }];
-    let words = if busy { "Checking…" } else { "Sign in" };
-    let buttons = [(VERIFY, words, true, !busy), (CANCEL, "Cancel", false, !busy)];
-    let page = Entry {
-        scene: "Code",
-        title: "Two-factor sign-in",
-        intro: Some("Enter the six digits from your authenticator app, or a recovery code"),
-        fields: &fields,
-        problem,
-        buttons: &buttons,
-    };
-    entry(viewport, theme, text, &page)
+    let mut form = entry_top(viewport, theme, text, &page);
+    let foot = form.y;
+    // In a wide window what is pressed stands beside what is typed.
+    let both = codes::is_wide(viewport).then(|| {
+        let top = form.scene.nodes.first().map_or(form.y, |title| title.rect.y);
+        codes::beside(&mut form, top)
+    });
+    entry_buttons(&mut form, theme, page.buttons);
+    if let Some((x, width)) = both {
+        (form.x, form.width, form.y) = (x, width, form.y.max(foot));
+    }
+    let size = form.size;
+    form.y += size * 0.6;
+    form.line("legal", LEGAL, TextStyle::new(size * 0.8, theme.text_secondary).centered().lines(8), Role::Text);
+    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
+    form.scene
 }
 
 /// One of the profiles to pick from.

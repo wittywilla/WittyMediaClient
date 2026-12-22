@@ -26,7 +26,7 @@ use crate::visualizer::{self, Show};
 mod credits;
 mod pref;
 
-use crate::address;
+use crate::address::{self, host_of};
 use crate::api::{Api, Left, Loaded, Refused, SignIn, Switch, Window};
 use crate::artwork::{Artwork, decode};
 use crate::command::{Answer, Pending, Step, Tone};
@@ -60,6 +60,7 @@ use crate::work::Work;
 mod connecting;
 mod diagnosing;
 mod disc;
+mod dressing;
 mod keeping;
 mod modules;
 mod photos;
@@ -1103,7 +1104,10 @@ impl Client {
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             let (server, token) = (api.server().to_owned(), token.expose().to_owned());
-            keep::save(folder, &Kept { server, name, token, grown_up: api.grown_up() });
+            let put = keep::save(folder, &Kept { server, name, token, grown_up: api.grown_up() });
+            if let Some(words) = put.words() {
+                self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
+            }
         }
         self.used_before = true;
         self.notes.look();
@@ -1137,7 +1141,7 @@ impl Client {
     /// kept for a server this one took the place of goes.
     fn remember_server(&mut self, api: &Api) {
         let (id, name) = api.identity().cloned().unwrap_or_default();
-        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, last_seen: 0 }, now());
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, ..Saved::default() }, now());
         if let Some(folder) = &self.folder {
             self.book.save(folder);
             for old in gone.entries {
@@ -2730,8 +2734,7 @@ impl Client {
             }
             Done::SignedIn(Ok((api, step))) => {
                 self.code.clear();
-                let problem = (step == SignIn::CodeWrong)
-                    .then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+                let problem = self.connect.tried(step == SignIn::CodeWrong);
                 self.screen = Screen::Code { api, problem, busy: false };
             }
             Done::Profiles(Ok((api, true, profiles)), switching, kept) if !profiles.is_empty() => {
@@ -3192,6 +3195,10 @@ impl App for Client {
         }
     }
 
+    fn dress(&mut self, scene: &mut Scene, text: &mut Text) {
+        self.dressed(scene, text);
+    }
+
     fn scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         // What this device says about comfort wins over what the system does.
         let adjusted = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
@@ -3335,9 +3342,7 @@ impl App for Client {
                 });
                 screens::reaching::fits(viewport, before, scene)
             }
-            Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
-            }),
+            Screen::Code { .. } => self.code_scene(viewport, before, text),
             Screen::Servers(choosing) => {
                 let undo = self.connect.undo_words();
                 // Where the list was scrolled to is only in the scene on the screen, and found servers come and go.
@@ -3351,7 +3356,7 @@ impl App for Client {
                 let logos: Vec<Option<String>> =
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
-                    name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
+                    name: saved.shown(),
                     line: self.connect.stays(&saved.url).unwrap_or_else(|| self.book.said(saved, now)),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
@@ -3866,8 +3871,7 @@ impl App for Client {
             Action::App(name) if name.starts_with(REMOVE_OLD) => {
                 let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
                 if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
-                    let old = self.book.remove_unreached(now(), days);
-                    self.remove_servers(old);
+                    self.ask_to_remove_old(days);
                 }
             }
             Action::App(name) if name.starts_with(REMOVE) => {
@@ -3961,6 +3965,7 @@ impl App for Client {
             }
             Event::Context(node) if self.server_context(node) => {}
             Event::Remove(node) if self.server_delete(node, ask) => {}
+            Event::Swiped(node) if self.server_swiped(node, ask) => {}
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
@@ -4193,11 +4198,6 @@ fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0))
-}
-
-/// An address as a person reads it: without the scheme.
-fn host_of(url: &str) -> String {
-    url.split_once("://").map_or(url, |(_, rest)| rest).to_owned()
 }
 
 #[cfg(test)]
