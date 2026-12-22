@@ -7341,6 +7341,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "log",
  "raw-window-handle",
+ "serde_json",
  "witty-webview",
  "witty-webview-system",
 ]

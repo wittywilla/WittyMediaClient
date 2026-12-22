@@ -9,8 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [lib]
-# "rlib" is there so that cargo builds the library before the test that opens it.
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 test = false
 doctest = false
 
@@ -21,6 +20,7 @@ witty-webview-system.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 raw-window-handle = "0.6"
+serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -12,7 +12,9 @@ publish.workspace = true
 base64 = "0.22"
 log.workspace = true
 raw-window-handle = "0.6"
-serde_json.workspace = true
+# The order of keys is asked for here as well, as it changes what a map is in memory: the app and its web view library
+# have to agree however they are built.
+serde_json = { workspace = true, features = ["preserve_order"] }
 
 # Android's own web view, reached through Java (see `android`).
 [target.'cfg(target_os = "android")'.dependencies]
