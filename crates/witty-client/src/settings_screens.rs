@@ -45,6 +45,18 @@ pub fn slid(name: &str) -> Option<(usize, f64)> {
     Some((at / PLACES, (at % PLACES) as f64 / (PLACES - 1) as f64))
 }
 
+/// The surface of a remote to move a finger over.
+pub const PAD: &str = "pref/pad";
+
+/// The bar of the page that a node is of, by its number, and where it is in the window.
+pub fn bar_of(scene: &Scene, id: NodeId) -> Option<(usize, Rect)> {
+    let at = slide_names().iter().position(|name| NodeId::of(name) == id)?;
+    let bar = at / PLACES;
+    let place = |at: usize| Some(scene.on_screen(scene.node(NodeId::of(slide_names()[at]))?).0);
+    let (first, last) = (place(bar * PLACES)?, place(bar * PLACES + PLACES - 1)?);
+    Some((bar, Rect::new(first.x, first.y, last.right() - first.x, first.h)))
+}
+
 /// What a page is drawn from.
 pub struct Show<'a> {
     pub title: &'a str,
@@ -292,6 +304,33 @@ impl Laying<'_> {
             }
             Item::Switch { label, on, works, .. } => self.switch(at, label, *on, *works),
             Item::Chips(chips) => self.chips(at, chips),
+            Item::Picture(url) => {
+                let side = size * 9.0;
+                let rect = Rect::new(0.0, self.top, side, side);
+                let paint = Paint::Image {
+                    url: url.clone(),
+                    fill: false,
+                    radius: size * 0.4,
+                    placeholder: self.theme.background,
+                };
+                self.scene.push(&format!("pref/item/{at}"), rect, self.scroller, paint);
+                self.top += side + size * 0.6;
+            }
+            Item::Pad => {
+                let rect = Rect::new(0.0, self.top, self.width, size * 12.0);
+                let paint = Paint::Box {
+                    fill: Fill::Solid(self.theme.card),
+                    radius: size,
+                    border: Some((1.0, self.theme.border)),
+                };
+                // No stop for the keys, and nothing for a screen reader: the buttons under it say what they are.
+                self.scene.push(PAD, rect, self.scroller, paint).action = Some(Action::App(PAD));
+                let style = TextStyle { align: witty_scene::Align::Center, ..TextStyle::new(size * 0.9, self.theme.text_secondary) };
+                let words = Paint::Text { text: "Swipe to move, tap for OK".into(), style };
+                let middle = Rect::new(0.0, self.top + size * 5.3, self.width, size * 1.4);
+                self.scene.push("pref/pad/words", middle, self.scroller, words);
+                self.top += size * 12.8;
+            }
             Item::Slider { label, value, range, .. } => self.slider(at, label, value, *range),
             Item::Letters(letters) => self.letters(at, letters),
             Item::Field { field, label, value } => self.field(at, *field, label, value),

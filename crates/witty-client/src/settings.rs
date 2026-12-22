@@ -422,6 +422,10 @@ pub enum Item {
         range: Range,
         press: Press,
     },
+    /// A picture of the server's, as tall as a few lines.
+    Picture(String),
+    /// A surface to move a finger over: a swipe is a direction, a tap is OK. The buttons beside it do the same.
+    Pad,
     Letters(Vec<Letter>),
     Field {
         field: Field,

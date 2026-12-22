@@ -5,7 +5,7 @@
 # person and for everyone, upgrade, uninstall with and without /RemoveData, and the files and registry
 # from before and after, to show nothing is left. With "screenshots" it also photographs the wizard
 # and answers the uninstaller's question both ways. Wine isn't Windows, so a real Windows has the
-# last word: docs/INSTALLING.md lists what to check.
+# last word is the owner's, on a real Windows.
 #
 #   scripts/test/installers-wine.sh <folder with the setup> [screenshots]
 #
