@@ -15,6 +15,10 @@ runs:
       id: pin
       shell: bash
       run: echo "rev=$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+    - name: Our own machine's Rust
+      if: runner.os == 'Linux' && runner.environment == 'self-hosted'
+      shell: bash
+      run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
     # Our own machines have these already, and keep a toolchain folder per runner from one run to the next.
     - name: Build tools (Linux)
       if: runner.os == 'Linux' && runner.environment == 'github-hosted'
