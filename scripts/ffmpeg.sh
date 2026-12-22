@@ -34,6 +34,9 @@ if [ -n "${2:-}" ]; then
   WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
+# The oldest macOS the app is for (packaging/macos/Info.plist): without it FFmpeg's libraries load only on a system as
+# new as the one that built them. A folder built without it has to be removed, as it isn't rebuilt for this.
+[ "$(uname -s)" != Darwin ] || export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
 P="$T/ffmpeg-min"
 case "$(uname -s)" in
   MINGW*|MSYS*)
