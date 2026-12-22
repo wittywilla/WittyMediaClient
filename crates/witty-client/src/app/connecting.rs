@@ -18,11 +18,15 @@ use crate::connect::pad::Pad;
 use crate::connect::reach::{Seen, Trouble};
 use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
+use crate::screens::pairing as pairing_screen;
 use crate::screens::reaching::{self, Approving as Step, Brand, ScanState};
 
+pub(super) mod asking;
 mod editing;
+pub(super) mod letting;
 mod moving;
 mod over;
+pub(super) mod pairing;
 mod two_factor;
 
 use over::Over;
@@ -44,6 +48,12 @@ const PENDING: &str = "removing.json";
 /// What the card of a server says that can't be taken off the list yet.
 const STAYS: &str = "A child's or guest's profile is signed in here. Switch it or sign it out first";
 
+/// How this device was signed in, said once it is.
+const SIGNED_BY_CODE: &str = "A code signed this device in";
+
+/// What is said of a letter that no code has.
+const NO_SUCH_LETTER: &str = "Codes have no letters I or O and no digits 0 or 1, as they look alike.";
+
 /// What is said of a QR code that is something else.
 const NOT_OURS: &str = "That QR code isn't from a WittyMediaServer. Look for the one under Sign in another device.";
 
@@ -54,7 +64,9 @@ pub(super) enum Next {
     SignIn,
     /// Ask for a code that someone approves.
     Pair,
-    /// Sign in with a code someone read out.
+    /// Sign in with a code someone typed or scanned, by proving to the server that made it that this device knows it.
+    Prove(String),
+    /// Sign in with the code a private connection gave this device alone.
     Redeem(String),
     /// Go on with the sign-in that is kept for this server.
     Resume(String),
@@ -65,7 +77,7 @@ impl Next {
         match self {
             Self::SignIn | Self::Resume(_) => "Signing in",
             Self::Pair => "Asking for a code",
-            Self::Redeem(_) => "Checking the code",
+            Self::Prove(_) | Self::Redeem(_) => "Checking the code",
         }
     }
 }
@@ -137,9 +149,12 @@ pub(super) struct Trusting {
 /// The boxes a code is typed in.
 pub(super) struct Entering {
     pad: Pad,
+    /// The server it is likely from, which the screen shows. All of them are asked.
     server: Option<String>,
     problem: Option<String>,
     busy: bool,
+    /// The servers are being asked about the code.
+    asking: Option<asking::Asking>,
 }
 
 /// Approving another device from this one.
@@ -149,7 +164,9 @@ pub(super) struct Approving {
     /// What was typed of the PIN it shows.
     pin: String,
     /// The code made here, to type on the other device.
-    made: Option<String>,
+    made: Option<letting::Made>,
+    /// The server wants the password again first.
+    confirming: Option<letting::Confirming>,
     /// It is being chosen who such a code is for.
     whose: bool,
     /// Who the device can be signed in as: this person first. Empty until the server has said.
@@ -167,6 +184,7 @@ impl Approving {
             found: None,
             pin: String::new(),
             made: None,
+            confirming: None,
             whose: false,
             accounts: Vec::new(),
             chosen: 0,
@@ -259,6 +277,9 @@ pub(super) struct State {
     recovery: bool,
     /// When a wrong code began to shake the boxes, and how far they are.
     shook: Option<Instant>,
+    /// When something was last typed in the boxes of a code, and whether the caret was there when they were drawn.
+    typed_at: Option<Instant>,
+    caret_shown: bool,
 }
 
 impl State {
@@ -275,6 +296,11 @@ impl State {
     pub(super) fn fingerprint<'a>(&'a self, book: &Book, server: Option<&str>) -> Option<&'a str> {
         let saved = book.list().iter().find(|saved| Some(saved.url.as_str()) == server)?;
         self.trusted.fingerprint(&saved.id)
+    }
+
+    /// The fingerprint of the server that is being signed in to, once it was trusted.
+    fn print_of(&self, api: &Api) -> Option<String> {
+        self.trusted.fingerprint(&api.identity()?.0).map(str::to_owned)
     }
 
     /// Whether a server of the list didn't answer when it was last asked.
@@ -331,6 +357,12 @@ pub(super) enum Arrived {
         api: Api,
         result: Redeemed,
     },
+    /// What one server said of a code that was typed.
+    Asked {
+        code: String,
+        server: String,
+        said: asking::Said,
+    },
     Found {
         code: String,
         result: Result<PairingRequest, String>,
@@ -342,7 +374,14 @@ pub(super) enum Arrived {
     /// Who another device can be signed in as.
     Accounts(Result<Vec<Account>, String>),
     /// A code to type on another device, or why there is none.
-    Made(Result<String, Answered>),
+    Made(Result<witty_client_api::types::DeviceInvite, Answered>),
+    /// Whether the password given again was right.
+    Confirmed(Result<(), crate::ops::Why>),
+    /// Which device used a code made here, if one did. `Err(true)` when the server doesn't know the code any more.
+    CodeUsed {
+        id: String,
+        result: Result<Option<String>, bool>,
+    },
     /// Whether the server at the address typed for one of the list is that one, and where it is.
     Edited {
         from: String,
@@ -513,6 +552,14 @@ impl Client {
                 let tv = self.tv;
                 self.work.start(move || Done::Pairing(api.pair(tv).map(|pairing| (api, pairing))));
             }
+            Next::Prove(code) => {
+                let tv = self.tv;
+                self.work.start(move || {
+                    let mut api = api;
+                    let result = api.prove(&code, tv);
+                    Done::Connect(Box::new(Arrived::Redeemed { api, result }))
+                });
+            }
             Next::Redeem(code) => {
                 let tv = self.tv;
                 self.work.start(move || {
@@ -582,6 +629,7 @@ impl Client {
                 }
             },
             Arrived::Redeemed { api, result } => self.redeemed(api, result, ask),
+            Arrived::Asked { code, server, said } => self.code_heard(&code, server, &said),
             Arrived::Found { code, result } => self.found(&code, result),
             Arrived::Answered { approved, result } => self.answered(approved, result),
             Arrived::Accounts(Ok(accounts)) => {
@@ -592,6 +640,8 @@ impl Client {
             // The device can still be signed in as the person who approves.
             Arrived::Accounts(Err(error)) => log::warn!("Whom this person looks after isn't known: {error}"),
             Arrived::Made(result) => self.made_code(result),
+            Arrived::Confirmed(result) => self.confirmed(result),
+            Arrived::CodeUsed { id, result } => self.code_used(&id, result, ask),
             Arrived::Edited { from, name, result } => self.edited(&from, &name, result, ask),
             Arrived::Listed { server, trouble } => {
                 if let Some(lost) = self.connect.lost.get_mut(&server) {
@@ -622,24 +672,42 @@ impl Client {
 
     fn redeemed(&mut self, api: Api, result: Redeemed, ask: &mut Ask) {
         let (Screen::Status(_) | Screen::Enter(_)) = &self.screen else { return };
-        if matches!(result, Redeemed::Wrong) {
+        if matches!(result, Redeemed::Wrong | Redeemed::Used) {
             self.connect.shook = Some(Instant::now());
         }
         let words = match result {
-            Redeemed::SignedIn => return self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask),
-            Redeemed::Wrong => {
-                "That code doesn't work. Check it, or ask for a new one: each works once, for ten minutes.".to_owned()
+            Redeemed::SignedIn => {
+                self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask);
+                return self.signed_in_by(SIGNED_BY_CODE, ask);
             }
-            Redeemed::Slow => "Too many wrong codes. Wait a few minutes before trying again.".to_owned(),
+            Redeemed::Wrong => format!("That code doesn't work. {}", asking::ASK_FOR_NEW),
+            Redeemed::Used => "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes.".to_owned(),
+            Redeemed::Lies => format!(
+                "{} said it made this code and couldn't prove it. Nothing was given to it.",
+                host_of(api.server())
+            ),
+            Redeemed::Slow => asking::SLOW_DOWN.to_owned(),
             Redeemed::Said(words) => words,
         };
-        let server = api.server().to_owned();
-        self.screen = Screen::Enter(Box::new(Entering {
-            pad: Pad::default(),
-            server: Some(server),
-            problem: Some(words),
-            busy: false,
-        }));
+        self.show_boxes(Some(api.server().to_owned()), Some(words));
+    }
+
+    /// Says how this device was signed in, once it is.
+    pub(super) fn signed_in_by(&mut self, words: &str, ask: &mut Ask) {
+        if self.api.is_none() {
+            return;
+        }
+        ask.announce(words);
+        // What is said of how the sign-in is kept matters more.
+        if self.toast.is_none() {
+            self.toast = Some((words.to_owned(), false, Instant::now() + TOAST));
+        }
+    }
+
+    fn show_boxes(&mut self, server: Option<String>, problem: Option<String>) {
+        self.connect.boxes_opened();
+        let entering = Entering { pad: Pad::default(), server, problem, busy: false, asking: None };
+        self.screen = Screen::Enter(Box::new(entering));
     }
 
     // ---- trusting a server ------------------------------------------------------------------------------------
@@ -670,7 +738,7 @@ impl Client {
 
     // ---- typing and scanning a code ---------------------------------------------------------------------------
 
-    /// The server a typed code is tried at: the address typed, the one the network showed, or the one used last.
+    /// The server a code is likely from: the address typed, the one the network showed, or the one used last.
     fn code_target(&self) -> Option<String> {
         address::normalise(&self.address)
             .ok()
@@ -680,10 +748,7 @@ impl Client {
 
     fn open_enter(&mut self, problem: Option<String>) {
         self.stop_camera();
-        let server = self.code_target();
-        let problem = problem
-            .or_else(|| server.is_none().then(|| "Type the server's address first, then enter the code.".to_owned()));
-        self.screen = Screen::Enter(Box::new(Entering { pad: Pad::default(), server, problem, busy: false }));
+        self.show_boxes(self.code_target(), problem);
     }
 
     fn pad_pressed(&mut self, name: &str, ask: &mut Ask) {
@@ -692,6 +757,7 @@ impl Client {
             return;
         }
         entering.problem = None;
+        self.connect.typed_at = Some(Instant::now());
         match name {
             reaching::PAD_ERASE => entering.pad.erase(),
             reaching::PAD_CLEAR => entering.pad.clear(),
@@ -713,10 +779,8 @@ impl Client {
         if !entering.pad.full() || entering.busy {
             return;
         }
-        let Some(server) = entering.server.clone() else { return };
         let code = entering.pad.text().to_owned();
-        entering.busy = true;
-        self.reach(server, Next::Redeem(code));
+        self.ask_everywhere(code);
     }
 
     /// Something was typed in the boxes, or the code to approve.
@@ -737,11 +801,26 @@ impl Client {
         if let Some(taken) = self.code_typing(field, words) {
             return taken;
         }
+        if let Screen::Approve(approving) = &mut self.screen
+            && approving.confirming.is_some()
+        {
+            let Some(value) = approving.confirm_field(field) else { return false };
+            match words {
+                Some(words) => value.push_str(words),
+                None => drop(value.pop()),
+            }
+            return true;
+        }
         match &mut self.screen {
             Screen::Enter(entering) if field == NodeId::of(reaching::BOXES) && !entering.busy => {
                 entering.problem = None;
+                self.connect.typed_at = Some(Instant::now());
                 match words {
-                    Some(words) => drop(entering.pad.paste(words)),
+                    Some(words) => {
+                        if entering.pad.paste(words) == 0 && words.chars().any(char::is_alphanumeric) {
+                            entering.problem = Some(NO_SUCH_LETTER.into());
+                        }
+                    }
                     None => entering.pad.erase(),
                 }
                 self.enter_if_full();
@@ -850,29 +929,16 @@ impl Client {
         self.work.start(move || Done::Connect(Box::new(Arrived::Made(api.make_code(whom)))));
     }
 
-    fn made_code(&mut self, result: Result<String, Answered>) {
-        match result {
-            Ok(code) => {
-                if let Screen::Approve(approving) = &mut self.screen {
-                    approving.busy = false;
-                    approving.made = Some(code);
-                }
-            }
-            Err(why) => self.answered(false, why),
-        }
-    }
-
     fn answered(&mut self, approved: bool, result: Answered) {
         let Screen::Approve(approving) = &mut self.screen else { return };
         approving.busy = false;
-        // The PIN is another one by the time it's typed again.
-        approving.pin.clear();
+        if result != Answered::Confirm {
+            // The PIN is another one by the time it's typed again.
+            approving.pin.clear();
+        }
         match result {
             Answered::Done => approving.done = Some(approved),
-            Answered::Confirm => {
-                approving.problem =
-                    Some("Give your password again first: open Settings, confirm it's you, then come back.".into());
-            }
+            Answered::Confirm => approving.ask_password(letting::Then::Answer(approved)),
             Answered::Said(words) => approving.problem = Some(words),
         }
     }
@@ -990,13 +1056,16 @@ impl Client {
             }
             return self.open_approve(Some(link.code));
         }
-        let Some(server) = link.server.clone().or_else(|| self.code_target()) else {
-            return self.open_enter(Some(
-                "That code doesn't say which server it is for. Type the server's address first.".into(),
-            ));
+        let Some(server) = link.server else {
+            // A code alone doesn't say which server it is from: all of them are asked, as for one that is typed.
+            self.open_enter(None);
+            if let Screen::Enter(entering) = &mut self.screen {
+                entering.pad.paste(&link.code);
+            }
+            return self.enter_if_full();
         };
         self.address.clone_from(&server);
-        self.reach(server, Next::Redeem(link.code));
+        self.reach(server, Next::Prove(link.code));
     }
 
     // ---- the list of servers: lost contact, logos, removing with a way back -----------------------------------
@@ -1197,6 +1266,8 @@ impl Client {
             reaching::FORGET => self.forget_untrusted(),
             reaching::ENTER_CODE => self.open_enter(None),
             reaching::SCAN => self.open_scan(),
+            pairing_screen::AGAIN => self.new_code(),
+            pairing_screen::PASSWORD => self.screen = Screen::Connect { problem: None, busy: false },
             reaching::SECURE => self.try_secure(),
             reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
@@ -1208,6 +1279,7 @@ impl Client {
             reaching::APPROVE_YES => self.answer_device(true),
             reaching::APPROVE_NO => self.answer_device(false),
             reaching::APPROVE_MAKE => self.make_code(),
+            reaching::APPROVE_PASSWORD | reaching::APPROVE_TWO | reaching::APPROVE_CONFIRM => self.confirm_letting(),
             reaching::APPROVE_PIN => {}
             reaching::CONTINUE => drop(self.connect_back()),
             screens::UNDO_REMOVE => self.undo_removal(),
@@ -1276,6 +1348,13 @@ impl Client {
         if self.connect.over.take().is_some() {
             return true;
         }
+        // From the password to what it was asked for.
+        if let Screen::Approve(approving) = &mut self.screen
+            && approving.confirming.take().is_some()
+        {
+            (approving.busy, approving.problem) = (false, None);
+            return true;
+        }
         // From who a code is for, to the code.
         if let Screen::Approve(approving) = &mut self.screen
             && approving.made.is_none()
@@ -1283,6 +1362,7 @@ impl Client {
         {
             return true;
         }
+        self.leave_letting();
         let from_trust = matches!(self.screen, Screen::Trust(_));
         match &self.screen {
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Scan(_) | Screen::Approve(_) => {}
@@ -1303,6 +1383,8 @@ impl Client {
     pub(super) fn connect_wake(&mut self, ask: &mut Ask) {
         self.camera_heard(ask);
         self.shaking(ask);
+        self.boxes_wake(ask);
+        self.letting_wake(ask);
         self.listing();
         self.say_found(ask);
         let now = Instant::now();
@@ -1344,7 +1426,7 @@ impl Client {
                 self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min()
             })
             .flatten();
-        status.into_iter().chain(lost).chain(self.connect.shakes()).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
+        status.into_iter().chain(lost).chain(self.boxes_alarm()).chain(self.letting_alarm()).chain(self.connect.shakes()).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
     }
 
     /// What is on the screen for connecting.
@@ -1423,21 +1505,30 @@ impl Client {
             Screen::Enter(entering) => {
                 let boxes = entering.pad.boxes();
                 let spoken = entering.pad.spoken();
-                let whereto = entering.server.as_deref().map_or_else(|| "the server you choose".to_owned(), host_of);
                 let view = reaching::Enter {
                     brand: Brand { name: &name, logo: logo.as_deref() },
                     boxes: &boxes,
                     spoken: &spoken,
                     aside: self.connect.aside(comfort.reduce_motion),
+                    caret: self.connect.caret(comfort.reduce_motion),
                     problem: entering.problem.as_deref(),
                     busy: entering.busy,
-                    whereto: &whereto,
                 };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::enter(viewport, theme, text, &view))
             }
             Screen::Approve(approving) => {
                 let step = match (&approving.done, &approving.found) {
-                    _ if approving.made.is_some() => Step::Made { code: approving.made.as_deref().unwrap_or_default() },
+                    _ if approving.confirming.is_some() => Step::Confirm {
+                        password: approving.confirming.as_ref().map_or("", |confirming| &confirming.password),
+                        secrecy: self.connect.secrecy(),
+                        code: approving.confirming.as_ref().and_then(|confirming| confirming.code.as_deref()),
+                    },
+                    _ if approving.made.is_some() => approving.made.as_ref().map_or(Step::Whose, |made| Step::Made {
+                        code: &made.code,
+                        minutes: made.minutes,
+                        used_by: made.used_by.as_deref(),
+                        over: made.over,
+                    }),
                     (Some(approved), found) => Step::Done {
                         approved: *approved,
                         device: found.as_ref().map_or("The device", |found| found.device.as_str()),

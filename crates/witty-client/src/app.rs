@@ -102,8 +102,6 @@ const SAVE_EVERY: Duration = Duration::from_secs(10);
 const SAVE_NOT_BEFORE: f64 = 5.0;
 /// The speeds the sheet offers.
 const SPEEDS: [f64; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
-/// How often the server wants to be asked about a code.
-const ASK_EVERY: Duration = Duration::from_secs(3);
 /// How long to leave a page that is changing when it couldn't be had, at the least.
 const RETRY_PAGE: Duration = Duration::from_secs(15);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
@@ -138,7 +136,7 @@ enum Done {
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
     /// The device is signed in once this holds something.
-    Claimed(Result<Claimed, String>),
+    Claimed(String, Result<connecting::pairing::Claimed, crate::api::Failed>),
     /// A kept sign-in was tried. If it failed, whether the server said it's over.
     Resumed(Result<Api, (String, bool)>),
     /// A page, for the place in the trail with this number, asked for when it had `started` changes behind it.
@@ -284,7 +282,7 @@ enum Screen {
         problem: Option<String>,
         busy: bool,
     },
-    Pair(Code),
+    Pair(Box<connecting::pairing::Code>),
     /// The second step of signing in, for an account that wants a code as well as its password.
     Code {
         api: Api,
@@ -440,21 +438,6 @@ struct Entry {
     by_hand: bool,
     /// When to ask for the page again, and how often: it shows something that is changing (`meta.refreshSec`).
     again: Option<(Instant, Duration)>,
-}
-
-/// A code on the screen, waiting for someone to approve it.
-/// Where the wait for an approval stands.
-enum Claimed {
-    SignedIn(Box<Api>),
-    /// Nobody has answered; the PIN to show now.
-    Waiting(Option<String>),
-}
-
-struct Code {
-    api: Api,
-    pairing: Pairing,
-    /// `None` while the server is being asked.
-    next_ask: Option<Instant>,
 }
 
 /// The sheet of audio, subtitles and speed, over the film.
@@ -968,7 +951,7 @@ impl Client {
 
     /// The network is asked for servers while their list is on the screen, and not at any other time.
     fn browse(&mut self) {
-        if !matches!(self.screen, Screen::Servers(_)) {
+        if !matches!(self.screen, Screen::Servers(_) | Screen::Enter(_)) {
             self.browser = None;
         } else if self.browser.is_none() {
             self.browser = Some(Browser::start(self.discovery.0, self.discovery.1, &self.waker));
@@ -1837,24 +1820,6 @@ impl Client {
             Ok(server) => self.reach(server, connecting::Next::Pair),
             Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
         }
-    }
-
-    /// Asks whether someone has approved the code yet.
-    fn claim(&mut self) {
-        let Screen::Pair(code) = &mut self.screen else { return };
-        if code.next_ask.is_none_or(|ask| Instant::now() < ask) {
-            return;
-        }
-        code.next_ask = None;
-        let (mut api, pairing) = (code.api.clone(), code.pairing.clone());
-        self.work.start(move || {
-            let answer = api.claim(&pairing);
-            Done::Claimed(answer.map(
-                |(signed_in, pin)| {
-                    if signed_in { Claimed::SignedIn(Box::new(api)) } else { Claimed::Waiting(pin) }
-                },
-            ))
-        });
     }
 
     /// Goes back one step: out of what's over a page, or to the page before. `false` when there's nowhere to go.
@@ -2784,28 +2749,10 @@ impl Client {
                 return;
             }
             Done::Pairing(Ok((api, pairing))) => {
-                self.screen = Screen::Pair(Code { api, pairing, next_ask: Some(Instant::now() + ASK_EVERY) });
+                self.show_code(api, pairing);
             }
             Done::Pairing(Err(problem)) => self.screen = Screen::Connect { problem: Some(problem), busy: false },
-            // Someone went back while the answer was on its way.
-            Done::Claimed(_) if !matches!(self.screen, Screen::Pair(_)) => return,
-            Done::Claimed(Ok(Claimed::Waiting(pin))) => {
-                if let Screen::Pair(code) = &mut self.screen {
-                    code.next_ask = Some(Instant::now() + ASK_EVERY);
-                    if code.pairing.pin != pin {
-                        code.pairing.pin = pin;
-                        ask.refresh();
-                    }
-                }
-                return;
-            }
-            Done::Claimed(Err(problem)) => {
-                self.screen = Screen::Connect { problem: Some(format!("{problem} Ask for a new code.")), busy: false };
-            }
-            Done::Claimed(Ok(Claimed::SignedIn(api))) => {
-                log::info!("Signed in with a code");
-                self.signed_in(*api, true);
-            }
+            Done::Claimed(id, answer) => return self.claimed(&id, answer, ask),
             Done::SignedIn(Ok((api, SignIn::Done))) => {
                 log::info!("Signed in");
                 self.signed_in(api, true);
@@ -3544,13 +3491,7 @@ impl App for Client {
                     screens::secret(viewport, theme, text, &ask)
                 })
             }
-            Screen::Pair(code) => {
-                let link = crate::connect::scan::link(code.api.server(), &code.pairing.code);
-                let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::pair(viewport, theme, text, &code.pairing.code, code.pairing.pin.as_deref(), &link)
-                });
-                screens::reaching::fits(viewport, before, scene)
-            }
+            Screen::Pair(_) => self.pair_scene(viewport, before, text),
             Screen::Code { .. } => self.code_scene(viewport, before, text),
             Screen::Servers(choosing) => {
                 let undo = self.connect.undo_words();
@@ -4408,7 +4349,7 @@ impl App for Client {
             self.clock_due = None;
             ask.refresh();
         }
-        self.claim();
+        self.code_wake(ask);
         self.disc_wake(ask);
         self.game_wake(ask);
         self.keeping_wake(ask);
@@ -4480,7 +4421,7 @@ impl App for Client {
 
     fn alarm(&self) -> Option<Instant> {
         let screen = match &self.screen {
-            Screen::Pair(code) => code.next_ask,
+            Screen::Pair(code) => code.alarm(),
             _ => None,
         };
         let screen = screen.into_iter().chain(self.film.as_ref().map(|film| film.next_tick)).min();

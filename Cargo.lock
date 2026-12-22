@@ -10927,6 +10927,7 @@ version = "0.10.0-alpha"
 dependencies = [
  "accesskit",
  "apple-native-keyring-store",
+ "argon2",
  "auto-launch",
  "base64 0.23.1",
  "block2 0.6.2",
@@ -11048,6 +11049,7 @@ dependencies = [
  "base64 0.23.1",
  "ed25519-dalek 2.2.0",
  "png",
+ "ring",
  "serde_json",
  "tiny_http",
  "witty-screens",

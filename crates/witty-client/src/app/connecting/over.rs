@@ -60,7 +60,7 @@ impl Client {
     ) -> Option<Scene> {
         let signing_in = matches!(self.screen, Screen::Connect { .. } | Screen::Secret(_));
         let list = matches!(self.screen, Screen::Servers(_));
-        self.connect.shows_secret &= signing_in;
+        self.connect.shows_secret &= signing_in || matches!(self.screen, Screen::Approve(_));
         self.connect.over.take_if(|over| if matches!(over, Over::Forgotten) { !signing_in } else { !list });
         let over = self.connect.over.as_ref()?;
         if let Screen::Servers(choosing) = &mut self.screen {

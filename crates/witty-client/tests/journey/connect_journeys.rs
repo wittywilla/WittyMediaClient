@@ -213,12 +213,48 @@ fn a_typed_code_signs_in_and_a_wrong_one_says_so() {
     tv.at_the_code();
     tv.type_in("Code", "ABCDEFGHJK");
     tv.until("the problem", |scene| said(scene, "That code doesn't work"));
-    assert_eq!(tv.server().redeemed(), ["ABCDEFGHJK"]);
+    assert!(tv.server().asked_of_codes() == 1 && tv.server().redeemed().is_empty(), "it was asked, and not told the code");
     // The boxes are empty again, for another try.
     tv.type_in("Code", REDEEM_CODE);
     tv.until("Home", home);
-    assert_eq!(tv.server().redeemed(), ["ABCDEFGHJK", REDEEM_CODE]);
-    assert!(!tv.saw("POST /api/v2/sessions"));
+    assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
+    assert!(!tv.saw("POST /api/v2/sessions") && !tv.saw("POST /api/v2/pairings/redeem"));
+    assert!(said(&tv.scene, "A code signed this device in"), "{:?}", words(&tv.scene));
+}
+
+#[test]
+fn a_server_that_only_says_it_made_the_code_is_given_nothing() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.server().lies_of_codes(true);
+    tv.at_the_code();
+    tv.type_in("Code", REDEEM_CODE);
+    tv.until("the warning", |scene| said(scene, "couldn't prove it"));
+    assert!(!tv.saw("POST /api/v2/pairings/prove") && !tv.kept());
+}
+
+#[test]
+fn a_code_is_asked_of_a_server_used_before_with_no_address_typed() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.signs_in();
+    tv.app.sign_out();
+    tv.restart();
+    tv.press("Enter an address");
+    tv.press("Enter a code");
+    tv.type_in("Code", REDEEM_CODE);
+    tv.until("Home", home);
+    assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
+}
+
+#[test]
+fn letters_that_no_code_has_are_said_to_be_wrong() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.at_the_code();
+    tv.type_in("Code", "0");
+    tv.look();
+    assert!(said(&tv.scene, "no letters I or O"), "{:?}", words(&tv.scene));
 }
 
 #[test]
@@ -280,12 +316,62 @@ fn a_device_can_be_refused_and_the_password_may_be_asked_for_first() {
     sam.server().approving_needs_password(true);
     sam.type_in("The PIN it shows now", DEVICE_PIN);
     sam.press("Sign it in");
-    sam.until("the password asked for", |scene| said(scene, "Give your password again"));
+    sam.until("the password asked for", |scene| said(scene, "Is it still you?"));
     assert!(sam.server().answered().is_empty());
+    // Going back lets nobody in.
     sam.server().approving_needs_password(false);
+    sam.press("Back");
     sam.press("Refuse");
     sam.until("refused", |scene| words(scene).contains(&"Done"));
     assert_eq!(sam.server().answered(), [(DEVICE_CODE.to_owned(), false)]);
+}
+
+#[test]
+fn the_password_given_again_lets_the_device_in_and_a_wrong_one_does_not() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.type_in("The code it shows", DEVICE_CODE);
+    sam.press("Find the device");
+    sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
+    sam.server().approving_needs_password(true);
+    sam.type_in("The PIN it shows now", DEVICE_PIN);
+    sam.press("Sign it in");
+    sam.until("the password asked for", |scene| said(scene, "Is it still you?"));
+    sam.type_in("Your password", "not it");
+    sam.look();
+    sam.press("Continue");
+    sam.until("the wrong password", |scene| said(scene, "isn't your password"));
+    assert!(sam.server().answered().is_empty());
+    sam.type_in("Your password", PASSWORD);
+    sam.look();
+    sam.press("Continue");
+    sam.until("approved", |scene| words(scene).contains(&"Done"));
+    assert_eq!(sam.server().answered(), [(DEVICE_CODE.to_owned(), true)]);
+}
+
+#[test]
+fn a_made_code_says_which_device_used_it_and_is_taken_back_when_nobody_did() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.press("Make a code to type on it");
+    sam.until("the code", |scene| words(scene).contains(&"W X Y Z 2 3 4 5 6 7"));
+    sam.server().made_code_used_by(Some("Living room TV"));
+    sam.until("who used it", |scene| said(scene, "A code signed Living room TV in"));
+    sam.press("Done");
+    assert!(!sam.server().made_code_taken_back());
+
+    sam.server().made_code_used_by(None);
+    sam.until("Home", home);
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.press("Make a code to type on it");
+    sam.until("the code", |scene| words(scene).contains(&"W X Y Z 2 3 4 5 6 7"));
+    sam.press("Done");
+    sam.waits_for("the code taken back", |sam| sam.server().made_code_taken_back());
 }
 
 /// A camera that sees one QR code.
@@ -452,6 +538,8 @@ fn a_device_shows_the_pin_beside_its_code_and_the_next_one_when_it_changes() {
     tv.type_in("Server address", &address);
     tv.press("Use a code instead");
     tv.until("the code and its PIN", |scene| words(scene).contains(&"PIN 1 3 5 2 4 6"));
+    assert!(said(&tv.scene, "A new PIN in"), "{:?}", words(&tv.scene));
+    assert!(said(&tv.scene, "10 more minutes"), "{:?}", words(&tv.scene));
     tv.until("the next PIN", |scene| words(scene).contains(&"PIN 9 7 5 3 1 0"));
     tv.server().pairing_waits(false);
     tv.until("Home", home);

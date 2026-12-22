@@ -9,9 +9,13 @@ use bytes::Bytes;
 use serde::Deserialize;
 use ureq::http::Request;
 use witty_client_api::Secret;
-use witty_client_api::types::{Account, Role, InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
+use witty_client_api::types::{
+    Account, DeviceInvite, InviteCode, InviteProof, InviteQuestion, NewDeviceInvite, PairingAnswer, PairingCode,
+    PairingRequest, Role,
+};
 
 use super::{Api, Failed, LARGEST};
+use crate::connect::prove::{Keys, Nonce};
 use crate::connect::reach::{self, Seen, Trouble};
 use crate::connect::trust::{self, Offered, Proof};
 use crate::device;
@@ -36,8 +40,12 @@ struct Signed {
 pub enum Redeemed {
     /// This device is signed in.
     SignedIn,
-    /// Not a code that works: wrong, used, or older than ten minutes.
+    /// Not a code of this server: wrong, used, or older than ten minutes.
     Wrong,
+    /// The server made this code, and it was used or ended before this device could.
+    Used,
+    /// The server says it made this code and couldn't prove it. Nothing was given to it.
+    Lies,
     /// Too many wrong codes: wait.
     Slow,
     Said(String),
@@ -147,6 +155,62 @@ impl Api {
         }
     }
 
+    /// Whether this server made a code, which it has to prove. It isn't told the code, nor anything that proves that this
+    /// device knows it.
+    pub fn made(&self, keys: &Keys, id: &str) -> Result<(), Redeemed> {
+        self.asked_of(keys, id).map(drop)
+    }
+
+    /// The server's random bytes, once it proved that it made the code, and the ones it was asked with.
+    fn asked_of(&self, keys: &Keys, id: &str) -> Result<(Nonce, String), Redeemed> {
+        let nonce = Nonce::new().ok_or_else(|| Redeemed::Said("This device can't make a safe question.".into()))?;
+        let body = InviteQuestion { find: keys.find(), nonce: nonce.hex() };
+        // Nothing of a sign-in from before goes along.
+        let open = Self { token: None, ..self.clone() };
+        let answer = open.attempt(async |client| client.challenge_invite(&body).await);
+        let answer = answer.map_err(|failed| redeem_failed(&failed))?;
+        if answer.server_id != id || !keys.server_proves(&nonce, &answer.nonce, id, &answer.proof) {
+            log::warn!("{} said it made a code and couldn't prove it", self.server());
+            return Err(Redeemed::Lies);
+        }
+        Ok((nonce, answer.nonce))
+    }
+
+    /// Signs in by proving to the server that this device knows a code it made. The server proves it first, and the code
+    /// itself isn't sent.
+    pub fn prove(&mut self, code: &str, tv: bool) -> Redeemed {
+        // Who the server is was checked just before: without that nothing is proved to it.
+        let Some(id) = self.identity().map(|(id, _)| id.clone()).filter(|id| !id.is_empty()) else {
+            return Redeemed::Lies;
+        };
+        let Some(keys) = Keys::of(code) else { return Redeemed::Wrong };
+        let (nonce, server_nonce) = match self.asked_of(&keys, &id) {
+            Ok(asked) => asked,
+            Err(why) => return why,
+        };
+        let Some(proof) = keys.device_proof(&nonce, &server_nonce, &id) else { return Redeemed::Lies };
+        let body = InviteProof {
+            find: keys.find(),
+            nonce: nonce.hex(),
+            server_nonce,
+            proof,
+            device: device::name().to_owned(),
+            platform: device::platform(tv).to_owned(),
+        };
+        self.token = None;
+        match self.attempt(async |client| client.answer_invite(&body).await) {
+            Ok(signed_in) => {
+                self.keep(signed_in);
+                Redeemed::SignedIn
+            }
+            // It knew the code a moment ago.
+            Err(failed) => match redeem_failed(&failed) {
+                Redeemed::Wrong => Redeemed::Used,
+                other => other,
+            },
+        }
+    }
+
     /// The accounts another device can be signed in as from here: this person's own, and the kids' and guest accounts they
     /// look after. The server answers with only those, and with everyone to an administrator, who still can't let a
     /// device in as another adult.
@@ -161,9 +225,22 @@ impl Api {
     }
 
     /// Makes a code that signs another device in as this account, or as `whom` it looks after.
-    pub fn make_code(&self, whom: Option<String>) -> Result<String, Answered> {
+    pub fn make_code(&self, whom: Option<String>) -> Result<DeviceInvite, Answered> {
         let made = self.attempt(async |client| client.invite_device(&NewDeviceInvite { account_id: whom }).await);
-        made.map(|invite| invite.code).map_err(|failed| refused(&failed))
+        made.map_err(|failed| refused(&failed))
+    }
+
+    /// Which device a code made here signed in, once one did. `Err(true)` when the code is over with no device.
+    pub fn code_used(&self, invite: &str) -> Result<Option<String>, bool> {
+        let state = self.attempt(async |client| client.get_device_invite(invite).await);
+        state.map(|state| state.used_by).map_err(|failed| failed.status == 404)
+    }
+
+    /// Takes a code made here back, so that nobody can use it any more.
+    pub fn cancel_code(&self, invite: &str) {
+        if let Err(why) = self.call(async |client| client.cancel_device_invite(invite).await) {
+            log::info!("A code wasn't taken back, and ends by itself: {why}");
+        }
     }
 
     /// Which device is showing a code, before approving it.

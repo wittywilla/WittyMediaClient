@@ -48,6 +48,8 @@ ed25519-dalek = "2"
 # Seals the sign-in in a file where the system keeps no secrets.
 ring = "0.17"
 base64 = "0.23"
+# A code that is typed is proved to the server that made it, and never sent.
+argon2 = "0.6"
 getrandom = "0.4"
 # The app's log: `log`'s lines and `tracing`'s go through one subscriber into a size-capped file in the app's folder.
 tracing = { version = "0.1", default-features = false, features = ["std"] }

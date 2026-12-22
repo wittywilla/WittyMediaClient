@@ -23,6 +23,7 @@ pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP
 pub mod codes;
 pub mod games;
 pub mod music;
+pub mod pairing;
 pub mod reaching;
 pub mod search;
 pub mod television;
@@ -562,70 +563,9 @@ pub fn secret(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, as
     entry(viewport, theme, text, &page)
 }
 
-/// The code another device signs this one in with.
 /// One letter at a time, or a screen reader tries to say it as a word.
 fn spelled(code: &str) -> String {
     code.chars().filter(|char| *char != '-').map(String::from).collect::<Vec<_>>().join(" ")
-}
-
-/// The code to approve on another device, and the PIN that changes while it waits.
-pub fn pair(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    code: &str,
-    pin: Option<&str>,
-    link: &str,
-) -> Scene {
-    let size = base(viewport);
-    let (x, width) = column(viewport, size * 40.0);
-    let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
-    // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
-    let beside = width >= size * 30.0;
-    form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);
-    form.line("title", "Sign in with a code", TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
-    form.y += size;
-    let words = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
-    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(6), Role::Text);
-    form.y += size * 1.5;
-    let side = if beside { size * 12.0 } else { (size * 10.0).min(width) };
-    let left = if beside { x + width - side } else { x + (width - side) / 2.0 };
-    let square = Rect::new(left, form.y, side, side);
-    let node = form.scene.push("pair-code", square, None, Paint::Code { text: link.to_owned() });
-    node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
-    if beside {
-        form.width = width - side - size * 2.0;
-    } else {
-        form.y += side + size;
-    }
-    form.line("code", code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
-    if let Some(node) = form.scene.nodes.last_mut() {
-        node.access = Some(Access::new(Role::Text, spelled(code)));
-    }
-    if let Some(pin) = pin {
-        form.y += size;
-        form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
-        if let Some(node) = form.scene.nodes.last_mut() {
-            node.access = Some(Access::new(Role::Text, format!("PIN {}", spelled(pin))));
-        }
-        let words = "The PIN changes every 30 seconds.";
-        form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
-    }
-    if beside {
-        form.width = width;
-        form.y = form.y.max(square.bottom());
-    }
-    form.y += size * 1.5;
-    form.line(
-        "wait",
-        "This screen goes on by itself.",
-        TextStyle::new(size * 0.9, theme.text_secondary).lines(2),
-        Role::Text,
-    );
-    form.y += size * 1.5;
-    form.button(CANCEL, "Cancel", (theme.card, theme.text), true);
-    form.scene.default_focus = Some(NodeId::of(CANCEL));
-    form.scene
 }
 
 /// A few words in the middle of the screen, with a way back when there's somewhere to go, and a way to try again.

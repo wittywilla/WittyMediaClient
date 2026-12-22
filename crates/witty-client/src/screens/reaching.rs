@@ -33,6 +33,10 @@ pub const APPROVE_MAKE: &str = "approve/make";
 /// The PIN the other device shows.
 pub const APPROVE_PIN: &str = "approve-pin";
 pub const APPROVE_NO: &str = "approve/no";
+/// The password, and a code of the authenticator app, that the server wants again before it lets a device in.
+pub const APPROVE_PASSWORD: &str = "approve-password";
+pub const APPROVE_TWO: &str = "approve-two";
+pub const APPROVE_CONFIRM: &str = "approve/confirm";
 /// Who the other device is signed in as, by its place among those to choose from.
 pub const APPROVE_WHO: &str = "approve/who/";
 /// Goes to the same place over HTTPS, when plain HTTP would leave the home network.
@@ -337,10 +341,11 @@ pub struct Enter<'a> {
     pub spoken: &'a str,
     /// How far to the side a wrong code has shaken them, in parts of a box.
     pub aside: f32,
+    /// Whether the caret is there just now.
+    pub caret: bool,
     pub problem: Option<&'a str>,
+    /// The servers are being asked about the code.
     pub busy: bool,
-    /// Where the code is tried: the address typed, or "the servers on your network".
-    pub whereto: &'a str,
 }
 
 /// Boxes for the code and a pad of its letters and digits under them, for a remote with no keyboard.
@@ -350,11 +355,8 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     form.y = start(viewport, size, 0.04);
     mark(&mut form, theme, &view.brand);
     heading(&mut form, theme, "Enter the code");
-    let intro = format!(
-        "On a device that's signed in, open Settings, Sign in another device, and make a code. It is tried at {}.",
-        view.whereto
-    );
-    paragraph(&mut form, theme, "intro", &intro);
+    let intro = "On a device that's signed in, open Settings, Sign in another device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
+    paragraph(&mut form, theme, "intro", intro);
     let row = Boxes {
         key: BOXES,
         label: "Code",
@@ -362,8 +364,14 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         spoken: view.spoken,
         group: LENGTH / 2,
         aside: view.aside,
+        caret: view.caret && !view.busy,
     };
     boxes(&mut form, theme, &row);
+    if view.busy {
+        let style = TextStyle::new(size, theme.text_secondary).centered().lines(2);
+        form.line("asking", "Asking your servers about this code…", style, Role::Status);
+        form.y += size * 0.8;
+    }
     problem(&mut form, theme, view.problem);
     // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
     let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
@@ -404,6 +412,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     if witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
     }
+    list.push((super::pairing::PASSWORD, "Use a password instead", false, true));
     list.push((CANCEL, "Cancel", false, true));
     buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
@@ -419,8 +428,10 @@ pub enum Approving<'a> {
     /// A device that shows that code: to approve or refuse.
     /// `pin` is what was typed of the PIN it shows, when approving takes that.
     Found { device: &'a str, platform: &'a str, address: &'a str, pin: Option<&'a str> },
-    /// A code was made, to type on the other device.
-    Made { code: &'a str },
+    /// The server wants the password again first, and a code for an account that has them.
+    Confirm { password: &'a str, secrecy: Secrecy, code: Option<&'a str> },
+    /// A code was made, to type on the other device: how long it works, and which device used it or that none did in time.
+    Made { code: &'a str, minutes: u64, used_by: Option<&'a str>, over: bool },
     /// It was done.
     Done { approved: bool, device: &'a str },
 }
@@ -647,12 +658,48 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
             };
             entry(viewport, theme, text, &page)
         }
-        Approving::Made { code } => {
+        Approving::Confirm { password, secrecy, code } => {
+            let mut fields =
+                vec![Field { key: APPROVE_PASSWORD, label: "Your password", value: password, secrecy: *secrecy }];
+            if let Some(code) = code {
+                let label = "Code from your authenticator app, or a recovery code";
+                fields.push(Field { key: APPROVE_TWO, label, value: code, secrecy: Secrecy::Open });
+            }
+            let words = if view.busy { "Checking…" } else { "Continue" };
+            let buttons = [(APPROVE_CONFIRM, words, true, !view.busy), (CANCEL, "Back", false, true)];
+            let page = Entry {
+                scene: "Confirm",
+                title: "Is it still you?",
+                intro: Some("The device can do everything you can, for as long as it stays signed in. So the server wants your password again before it lets one in."),
+                fields: &fields,
+                problem: view.problem,
+                buttons: &buttons,
+            };
+            entry(viewport, theme, text, &page)
+        }
+        Approving::Made { used_by: Some(device), .. } => {
+            let mut form = form(viewport, theme, text, "Used", 28.0);
+            heading(&mut form, theme, &format!("A code signed {device} in"));
+            paragraph(&mut form, theme, "how", "If that isn't the device you meant, choose Sign out everywhere in Settings.");
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Made { over: true, .. } => {
+            let mut form = form(viewport, theme, text, "Ran out", 28.0);
+            heading(&mut form, theme, "The code ran out");
+            paragraph(&mut form, theme, "how", "No device used it in ten minutes. Nobody can use it any more.");
+            buttons(&mut form, theme, &[(CONTINUE, "Done", true, true)]);
+            form.scene.default_focus = Some(NodeId::of(CONTINUE));
+            form.scene
+        }
+        Approving::Made { code, minutes, .. } => {
             let mut form = form(viewport, theme, text, "Made", 28.0);
             let size = form.size;
             heading(&mut form, theme, "Type this on the other device");
+            let left = if *minutes == 1 { "less than a minute".to_owned() } else { format!("{minutes} more minutes") };
             let how = format!(
-                "On its sign-in screen, choose to enter a code. It works once, for ten minutes, and signs it in as {}.",
+                "On its sign-in screen, choose to enter a code. It works once, for {left}, and signs it in as {}. It ends when you leave this screen.",
                 view.who()
             );
             paragraph(&mut form, theme, "how", &how);

@@ -406,9 +406,9 @@ impl Api {
     }
 
     /// Whether the code was approved. If so, this is signed in now; if not, the PIN to show beside the code, if any.
-    pub fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), String> {
+    pub(crate) fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), Failed> {
         let body = PairingClaim { secret: pairing.secret.clone() };
-        let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
+        let state = self.attempt(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
         self.role = signed_in.as_ref().map(|signed_in| signed_in.account.role);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
