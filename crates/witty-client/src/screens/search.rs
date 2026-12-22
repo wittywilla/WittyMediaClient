@@ -21,6 +21,8 @@ pub const CLEAR: &str = "search/clear";
 /// Puts the keyboard on the screen, where a real one was used.
 pub const KEYBOARD: &str = "search/keyboard";
 pub const AGAIN: &str = "search/again";
+/// Starts and stops searching by voice.
+pub const VOICE: &str = "search/voice";
 pub const MORE: &str = "search/more";
 pub const FORGET_ALL: &str = "search/forget-all";
 /// The keys, the recent searches and their Forget buttons are named by these and a number.
@@ -111,6 +113,10 @@ pub struct Page<'a> {
     pub note: Option<&'a str>,
     /// Read from the right: everything is the other way round.
     pub rtl: bool,
+    /// Whether it is listening; `None` where nothing here can.
+    pub voice: Option<bool>,
+    /// The server's legal notice for results.
+    pub notice: Option<&'a str>,
 }
 
 /// Draws the screen as it goes, from the top.
@@ -187,7 +193,7 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     let size = base(&viewport);
     let (x, width) = column(&viewport, f32::INFINITY);
     let mut draw = Draw { scene: Scene::new(TITLE, viewport.size, theme), theme, text, size, order: 0 };
-    let top = head(&mut draw, page.search, (x, viewport.insets.top + size * 0.8, width));
+    let top = head(&mut draw, page.search, page.voice, (x, viewport.insets.top + size * 0.8, width));
     let foot = viewport.size.1 - viewport.insets.bottom;
     let body = Rect::new(x, top, width, (foot - top).max(size * 6.0));
     let rest = if page.search.keys { keyboard(&mut draw, body) } else { body };
@@ -202,7 +208,7 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
 }
 
 /// The way back, the title, the field and how the search stands. Says where the rest begins.
-fn head(draw: &mut Draw<'_>, search: &Search, (x, y, width): (f32, f32, f32)) -> f32 {
+fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width): (f32, f32, f32)) -> f32 {
     let (size, gap, tall) = (draw.size, draw.size * 0.6, draw.size * 2.6);
     let back = draw.wide("Back");
     draw.button("search/back", ("Back", "Back"), Rect::new(x, y, back, tall), TOP, None);
@@ -228,6 +234,10 @@ fn head(draw: &mut Draw<'_>, search: &Search, (x, y, width): (f32, f32, f32)) ->
     if offered {
         right -= draw.wide("Keyboard") + gap;
     }
+    let said = voice.map(|listening| if listening { "Stop listening" } else { "Speak" });
+    if let Some(words) = said {
+        right -= draw.wide(words) + gap;
+    }
     field(draw, search, Rect::new(left, line, (right - left).max(size * 4.0), tall));
     let mut at = right + gap;
     if !search.words().is_empty() {
@@ -239,6 +249,12 @@ fn head(draw: &mut Draw<'_>, search: &Search, (x, y, width): (f32, f32, f32)) ->
         let wide = draw.wide("Keyboard");
         let spoken = "Show the keyboard on the screen";
         draw.button(KEYBOARD, ("Keyboard", spoken), Rect::new(at, line, wide, tall), TOP, None);
+        at += wide + gap;
+    }
+    if let Some(words) = said {
+        let wide = draw.wide(words);
+        let spoken = if voice == Some(true) { words } else { "Search by voice" };
+        draw.button(VOICE, (words, spoken), Rect::new(at, line, wide, tall), TOP, None);
     }
     let mut under = line + tall + gap;
     let status = search.status();
@@ -357,7 +373,15 @@ fn under(draw: &mut Draw<'_>, page: &Page<'_>, area: Rect) {
     let content = match page.search.view() {
         View::Start => start(draw, page, area.w, inside),
         View::Searching => 0.0,
-        View::Found(found) => results(draw, found, page.search.more_problem.as_deref(), area.w, inside),
+        View::Found(found) => {
+            let mut y = results(draw, found, page.search.more_problem.as_deref(), area.w, inside);
+            if let Some(notice) = page.notice.filter(|_| !found.hits.is_empty()) {
+                let style = TextStyle::new(draw.size * 0.75, draw.theme.text_secondary).lines(8);
+                y += draw.size;
+                y += draw.words("search/notice", (0.0, y, area.w), notice, (style, Role::Text), inside);
+            }
+            y
+        }
         View::Failed(problem) => {
             let style = TextStyle::new(draw.size, draw.theme.danger).lines(6);
             let mut y = draw.words("search/problem", (0.0, 0.0, area.w), problem, (style, Role::Alert), inside);
@@ -640,7 +664,7 @@ mod tests {
 
     fn draw(size: (f32, f32), text_scale: f32, search: &Search, rtl: bool) -> Scene {
         let recent = ["paper boats".to_owned(), "tin moon".to_owned()];
-        let page = Page { search, recent: &recent, note: None, rtl };
+        let page = Page { search, recent: &recent, note: None, rtl, voice: None, notice: None };
         scene(&viewport(size, text_scale), &Theme::default(), &mut Even, &page)
     }
 
@@ -705,7 +729,7 @@ mod tests {
         let search = found(true);
         let (mut left, right) = (viewport(TV, 1.0), viewport(TV, 1.0));
         std::mem::swap(&mut left.insets.left, &mut left.insets.right);
-        let page = |rtl| Page { search: &search, recent: &[], note: None, rtl };
+        let page = |rtl| Page { search: &search, recent: &[], note: None, rtl, voice: None, notice: None };
         let one = scene(&left, &Theme::default(), &mut Even, &page(false));
         let other = scene(&right, &Theme::default(), &mut Even, &page(true));
         for (node, turned) in one.nodes.iter().zip(&other.nodes) {

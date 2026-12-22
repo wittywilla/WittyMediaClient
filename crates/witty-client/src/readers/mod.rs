@@ -509,7 +509,9 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     let foot_high = size * 5.2 + insets.bottom;
     let top = height - foot_high;
     let ground = Paint::Box { fill: Fill::Solid(theme.card), radius: 0.0, border: Some((1.0, theme.border)) };
-    scene.push("reader/foot", Rect::new(0.0, top, width, foot_high), None, ground).action = Some(does("nothing"));
+    let foot_node = scene.push("reader/foot", Rect::new(0.0, top, width, foot_high), None, ground);
+    foot_node.action = Some(does("nothing"));
+    foot_node.access = Some(Access::new(Role::Group, "Reading controls"));
     let line = Rect::new(insets.left + pad, top + size * 0.5, width - insets.left - insets.right - pad * 2.0, size * 1.4);
     let style = TextStyle::new(size * 0.9, theme.text_secondary).centered();
     scene.push("reader/where", line, None, Paint::Text { text: foot.words.clone(), style });

@@ -17,6 +17,11 @@ pub enum Op {
     StartTwoFactor,
     TurnOnTwoFactor(String),
     TurnOffTwoFactor,
+    /// Recovery codes in place of the ones there are.
+    NewCodes {
+        password: Secret,
+        code: Secret,
+    },
     ChangePassword {
         current: Secret,
         new: Secret,
@@ -39,6 +44,8 @@ pub enum Op {
     /// The kinds a profile is told about.
     NoteChoices,
     SetNoteChoices(Vec<notes::Choice>),
+    /// The notifications, after something was done to them.
+    Notes(notes::Ask),
     /// Something the pages about how the app looks ask.
     Style(style::Ask),
 }
@@ -58,6 +65,7 @@ pub enum Answer {
     Style(style::Told),
     /// Nothing when the server has no such choices.
     NoteChoices(Option<Vec<notes::Choice>>),
+    Notes(notes::List),
     Done,
 }
 

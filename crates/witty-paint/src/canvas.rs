@@ -180,8 +180,11 @@ canvas!(
         let place = place(size.0.into(), size.1.into());
         texture(this.context, path, picture.id, size, ImageQuality::Medium, place);
     },
-    |this, _, path, place| {
+    |this, video, path, place| {
         let Some((id, width, height)) = this.video else { return };
+        // `place` puts the frame's pixels; the texture has more where effects are drawn at the screen's size.
+        let by = (f64::from(video.width) / f64::from(width.max(1)), f64::from(video.height) / f64::from(height.max(1)));
+        let place = place * Affine::scale_non_uniform(by.0, by.1);
         texture(this.context, path, id, (width, height), ImageQuality::Low, place);
     },
     |this, overlay, path, place| {

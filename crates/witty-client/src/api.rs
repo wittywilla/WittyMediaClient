@@ -21,6 +21,7 @@ use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
 pub use views::{Operation, ViewInfo};
+pub use modroutes::ModuleRoutes;
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -34,6 +35,7 @@ mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
+mod modroutes;
 mod notes;
 mod ops;
 mod party;
@@ -56,7 +58,7 @@ pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use reading::{Closed, level};
-pub use sharing::{Share, What};
+pub use sharing::What;
 pub use livetv::Set;
 pub use search::Kinds;
 
@@ -242,6 +244,28 @@ impl Api {
         pollster::block_on(work(client)).map_err(|error| self.failed(error))
     }
 
+    /// [`Api::attempt`] with a time limit of its own. A call that runs out of it is [`OUT_OF_TIME`].
+    pub(crate) fn attempt_within<A>(
+        &self,
+        limit: Duration,
+        work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>,
+    ) -> Result<A, Failed> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), limit: Some(limit) });
+        let client = match &self.token {
+            Some(token) => client.with_token(token.clone()),
+            None => client,
+        };
+        pollster::block_on(work(client)).map_err(|error| {
+            let late = matches!(&error, Error::Transport(why)
+                if matches!(why.downcast_ref::<ureq::Error>(), Some(ureq::Error::Timeout(_))));
+            let mut failed = self.failed(error);
+            if late {
+                failed.code = OUT_OF_TIME.into();
+            }
+            failed
+        })
+    }
+
     fn failed(&self, error: Error) -> Failed {
         match error {
             Error::Problem(problem) => {
@@ -344,21 +368,18 @@ impl Api {
     }
 
     /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
-    /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
+    /// and not to sign out. Not knowing counts as yes, but for a grown-up.
     pub fn kept_on_device(&self) -> bool {
-        self.limits()
-            .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
-            .is_ok_and(|limits| limits.kept_on_device == Some(true))
+        !self.grown_up()
+            && self
+                .limits()
+                .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
+                .map_or(true, |limits| limits.kept_on_device != Some(false))
     }
 
-    /// What this account is limited to: `getLimits` for the account `getMe` names, which is asked once for the id when
-    /// the sign-in has not said it yet.
+    /// What this account is limited to, by what `GET /me/limits` says that it may do.
     pub(crate) fn limits(&self) -> Result<Limits, Failed> {
-        let account = match &self.account {
-            Some(account) => account.clone(),
-            None => self.attempt(async |client| client.get_me().await)?.id,
-        };
-        self.attempt(async |client| client.get_limits(&account).await)
+        self.mine().map(|mine| mine.as_limits())
     }
 
     /// Ends this sign-in on the server.

@@ -13,7 +13,7 @@ mod sound;
 mod stream;
 
 pub use decode::Picture;
-pub use input::{Buttons, Pad, Pointer};
+pub use input::{Buttons, Pad, Pointer, pc};
 pub use rtc::Exchange;
 pub use socket::Address;
 pub use stream::{Loss, Start, Stats, Stream, Told, Way};

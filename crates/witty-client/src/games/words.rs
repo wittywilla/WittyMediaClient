@@ -17,11 +17,13 @@ pub struct Problem {
     pub defaults: bool,
     /// This person can put it right in the settings.
     pub settings: bool,
+    /// The page where it is put right, when it isn't the settings' front.
+    pub page: Option<String>,
 }
 
 impl Problem {
     pub fn new(title: impl Into<String>, body: impl Into<String>) -> Self {
-        Self { title: title.into(), body: body.into(), retry: false, defaults: false, settings: false }
+        Self { title: title.into(), body: body.into(), retry: false, defaults: false, settings: false, page: None }
     }
 
     pub fn again(self) -> Self {

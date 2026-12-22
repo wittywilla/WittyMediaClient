@@ -44,6 +44,22 @@ impl Room {
             Page::Devices => self.devices(idle),
             Page::Over => self.over(),
             Page::Parent => self.parent(idle),
+            Page::LeaveByPin => vec![
+                quiet("This profile is kept on this device. A parent lets it go with the PIN."),
+                self.line(Line::ParentPin, "Parents' PIN"),
+                Item::Chips(vec![
+                    chip("Leave this profile", Do::LeaveByPin).danger().works(idle),
+                    chip("Switch profile", Do::SwitchProfile),
+                ]),
+            ],
+            Page::History => {
+                let (part, failed) = match &self.watched {
+                    Read::Waiting => (None, None),
+                    Read::Failed(words) => (None, Some(words.as_str())),
+                    Read::Here(part) => (Some(part), None),
+                };
+                super::history::items(part, failed, self.days, self.clears, idle)
+            }
             _ => {
                 let Some(person) = self.person() else { return vec![quiet("This profile isn't there any more.")] };
                 match page {
@@ -87,12 +103,14 @@ impl Room {
         let mut items = vec![
             heading("How much more, today"),
             Item::Chips(minutes.collect()),
-            heading("A parent says yes with"),
-            Item::Chips(vec![
+        ];
+        if self.mine.parents_pin_set {
+            items.push(heading("A parent says yes with"));
+            items.push(Item::Chips(vec![
                 chip("Name and password", Do::ByPin(false)).chosen(!self.by_pin),
                 chip("The parents' PIN", Do::ByPin(true)).chosen(self.by_pin),
-            ]),
-        ];
+            ]));
+        }
         if self.by_pin {
             items.push(self.line(Line::ParentPin, "Parents' PIN"));
         } else {
@@ -183,10 +201,13 @@ impl Room {
         if self.looks_after() {
             items.push(row("Name", avatar::called(person), Page::Names));
         }
-        items.push(row("Picture", "", Page::Picture));
+        if !mine || self.mine.may("editProfile") {
+            items.push(row("Picture", "", Page::Picture));
+        }
         if mine {
             items.push(Item::Row { label: "Password".into(), value: String::new(), press: Press::Open(crate::settings::Page::Password) });
             items.push(row("Devices signed in", "", Page::Devices));
+            items.push(row("History", "", Page::History));
             if let Some(time) = self.time.as_ref().filter(|time| super::over::limited(time)) {
                 items.push(heading("Screen time"));
                 items.extend(today(time).into_iter().map(quiet));
@@ -217,6 +238,7 @@ impl Room {
                 }
             }
         }
+        items.push(row("History", "", Page::History));
         let mut last = Vec::new();
         if self.admin && person.two_factor && person.role != Role::Admin {
             last.push(chip("Turn off their two-step sign-in", Do::ResetTwoStep).works(idle));
