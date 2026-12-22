@@ -30,6 +30,7 @@ use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
+mod livetv;
 mod ops;
 mod photos;
 mod queue;
@@ -38,6 +39,7 @@ mod remote;
 mod views;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use livetv::Set;
 pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
@@ -409,6 +411,9 @@ impl Api {
     pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
+        if let Some(page) = self.screen_about(target, &body) {
+            return page;
+        }
         self.call(async |client| client.render_screen(&target.page, &body).await)
     }
 

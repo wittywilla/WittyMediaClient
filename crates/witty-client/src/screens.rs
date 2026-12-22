@@ -11,6 +11,7 @@ use witty_shell::{Comfort, Viewport};
 
 use crate::customise::{Customise, Density, Line, Size};
 
+pub mod livetv;
 mod video;
 pub(crate) use video::marks;
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
