@@ -89,7 +89,7 @@ impl Covers {
         let mut added: Vec<Node> = Vec::new();
         let mut add = |key: String, rect: Rect, paint: Paint| {
             let id = NodeId::of(&key);
-            added.push(Node { id, rect, scroller, paint, when: When::Always, focus: None, action: None, access: None });
+            added.push(Node { id, rect, scroller, paint, look: Default::default(), when: When::Always, focus: None, action: None, access: None });
         };
         let line = |size: f32, weight: u16, color: Rgba| TextStyle {
             size,
@@ -149,7 +149,7 @@ impl Covers {
         }
         let mut add = |key: &str, rect: Rect, paint: Paint| {
             let id = NodeId::of(&format!("{COVER}{key}"));
-            added.push(Node { id, rect, scroller, paint, when: When::Always, focus: None, action: None, access: None });
+            added.push(Node { id, rect, scroller, paint, look: Default::default(), when: When::Always, focus: None, action: None, access: None });
         };
         let cover = &self.covers[now];
         let below = top + side + body * 0.6;

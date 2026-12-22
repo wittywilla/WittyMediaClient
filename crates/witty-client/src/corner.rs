@@ -20,7 +20,7 @@ pub struct CornerView {
 
 impl CornerView {
     pub(crate) fn corner(&self) -> FrameCorner {
-        FrameCorner { label: self.label.clone(), to: self.to.clone() }
+        FrameCorner { label: self.label.clone(), to: self.to.clone(), ..Default::default() }
     }
 }
 
