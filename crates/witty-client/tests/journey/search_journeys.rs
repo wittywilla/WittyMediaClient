@@ -152,6 +152,12 @@ fn the_menus_search_opens_the_search_and_back_leaves_it() {
     mock_only!();
     for view in [DESKTOP, VIEW, TV] {
         let mut sam = Person::framed(view, "lumen");
+        // A phone's tabs have no room for it, so it is among the rest.
+        if view.size == VIEW.size {
+            let more = |node: &&witty_scene::Node| node.access.as_ref().is_some_and(|access| access.label == "More");
+            let more = sam.scene.nodes.iter().find(more).expect("a tab for the rest").id;
+            sam.pressing(more);
+        }
         sam.press("Search");
         assert_eq!(holds(&sam.scene), Some(""), "{:?}", view.size);
         assert!(sam.app.goes_back());
