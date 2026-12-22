@@ -55,15 +55,12 @@ impl Bar {
         );
         let window =
             Submenu::with_items("Window", true, &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)]);
-        let help = Submenu::with_items(
-            "Help",
-            true,
-            &[
+        let help = Submenu::with_items("Help", true, &[
                 &item("help", "Help and Diagnostics", None),
-                &item("logs", "Open Logs Folder", None),
-                &item("copy-info", "Copy Diagnostic Info", None),
-            ],
-        );
+                &line(),
+                &item("copy-diagnostics", "Copy Diagnostic Information", None),
+                &item("open-logs", "Open Logs Folder", None),
+            ]);
         let made = |menu: Result<Submenu, _>| menu.map_err(|error: tray_icon::menu::Error| error.to_string());
         let edit = made(edit)?;
         let (app, view, server, window, help) = (made(app)?, made(view)?, made(server)?, made(window)?, made(help)?);

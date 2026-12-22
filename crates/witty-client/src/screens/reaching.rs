@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 use witty_scene::{Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
+use super::codes::{Boxes, boxes};
 use super::{
     CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, numbered,
 };
@@ -43,6 +44,13 @@ pub const FORGOTTEN: &str = "forgotten";
 /// What can be done with one server of the list, and the question before all of them go.
 pub const ONE_CONNECT: &str = "one-server/connect";
 pub const ONE_REMOVE: &str = "one-server/remove";
+pub const ONE_EDIT: &str = "one-server/edit";
+/// The form that changes a server of the list.
+pub const EDIT_NAME: &str = "edit-server/name";
+pub const EDIT_ADDRESS: &str = "edit-server/address";
+pub const EDIT_SAVE: &str = "edit-server/save";
+/// Reads a link or a code from the clipboard.
+pub const PASTE: &str = "reach/paste";
 pub const REMOVE_ALL_YES: &str = "remove-all/yes";
 
 /// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
@@ -115,7 +123,7 @@ pub(super) fn paragraph(form: &mut Form<'_>, theme: &Theme, key: &str, words: &s
     form.y += size * 0.9;
 }
 
-fn problem(form: &mut Form<'_>, theme: &Theme, words: Option<&str>) {
+pub(super) fn problem(form: &mut Form<'_>, theme: &Theme, words: Option<&str>) {
     if let Some(words) = words {
         let size = form.size;
         form.line("problem", words, TextStyle::new(size * 0.95, theme.danger).centered().lines(5), Role::Alert);
@@ -327,6 +335,8 @@ pub struct Enter<'a> {
     pub brand: Brand<'a>,
     pub boxes: &'a [Option<char>],
     pub spoken: &'a str,
+    /// How far to the side a wrong code has shaken them, in parts of a box.
+    pub aside: f32,
     pub problem: Option<&'a str>,
     pub busy: bool,
     /// Where the code is tried: the address typed, or "the servers on your network".
@@ -345,35 +355,15 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         view.whereto
     );
     paragraph(&mut form, theme, "intro", &intro);
-    // The boxes are one field, so that a keyboard, a paste and a screen reader's typing all reach them.
-    let across = (form.width / LENGTH as f32).min(size * 3.2);
-    let gap = across * 0.14;
-    let box_w = across - gap;
-    let row_w = across * LENGTH as f32 - gap;
-    let left = form.x + (form.width - row_w) / 2.0;
-    let field = Rect::new(left - gap, form.y - gap, row_w + gap * 2.0, box_w * 1.3 + gap * 2.0);
-    let node = form.scene.push(
-        BOXES,
-        field,
-        None,
-        Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: gap * 2.0, border: None },
-    );
-    node.focus = Some(Focus { order: 1, group: None });
-    node.action = Some(Action::App(BOXES));
-    node.access = Some(Access::new(Role::TextField, "Code").value(view.spoken));
-    for (at, digit) in view.boxes.iter().enumerate() {
-        let rect = Rect::new(left + at as f32 * across, form.y, box_w, box_w * 1.3);
-        let border = if digit.is_some() { theme.accent } else { theme.border };
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((2.0, border)) };
-        form.scene.push(&format!("box/{at}"), rect, None, paint);
-        if let Some(digit) = digit {
-            let letter = Rect::new(rect.x, rect.y + box_w * 0.25, rect.w, box_w * 0.8);
-            let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
-            form.scene.push(&format!("box/{at}/digit"), letter, None, Paint::Text { text: digit.to_string(), style });
-        }
-    }
-    form.order = 1;
-    form.y += box_w * 1.3 + size * 1.0;
+    let row = Boxes {
+        key: BOXES,
+        label: "Code",
+        filled: view.boxes,
+        spoken: view.spoken,
+        group: LENGTH / 2,
+        aside: view.aside,
+    };
+    boxes(&mut form, theme, &row);
     problem(&mut form, theme, view.problem);
     // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
     let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
@@ -410,7 +400,12 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
     }
     form.y = last + key_h + size;
-    buttons(&mut form, theme, &[(SCAN, "Scan a QR code instead", false, !view.busy), (CANCEL, "Cancel", false, true)]);
+    let mut list = vec![(SCAN, "Scan a QR code instead", false, !view.busy)];
+    if witty_shell::system::can_copy() {
+        list.push((PASTE, "Paste a code or link", false, !view.busy));
+    }
+    list.push((CANCEL, "Cancel", false, true));
+    buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
     form.scene
 }
@@ -508,6 +503,7 @@ pub fn one_server(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     }
     let list = [
         (ONE_CONNECT, "Connect", true, true),
+        (ONE_EDIT, "Change its name or address", false, true),
         (ONE_REMOVE, "Remove this server", false, true),
         (CANCEL, "Cancel", false, true),
     ];
@@ -516,10 +512,47 @@ pub fn one_server(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     form.scene
 }
 
-/// Asks before every server goes off the list. Focus starts on the answer that keeps them.
-pub fn remove_all(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, names: &[String]) -> Scene {
+/// What the form that changes a server shows.
+pub struct Edit<'a> {
+    pub name: &'a str,
+    pub address: &'a str,
+    pub problem: Option<&'a str>,
+    pub busy: bool,
+}
+
+/// Another name or address for a server of the list.
+pub fn edit(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Edit<'_>) -> Scene {
+    let fields = [
+        Field { key: EDIT_NAME, label: "Name on this device", value: view.name, secrecy: Secrecy::Open },
+        Field { key: EDIT_ADDRESS, label: "Server address", value: view.address, secrecy: Secrecy::Open },
+    ];
+    let words = if view.busy { "Checking the address…" } else { "Save" };
+    let page = Entry {
+        scene: "Change a server",
+        title: "Change this server",
+        intro: Some("Your sign-in goes along to another address only when the same server answers there."),
+        fields: &fields,
+        problem: view.problem,
+        buttons: &[(EDIT_SAVE, words, true, !view.busy), (CANCEL, "Cancel", false, true)],
+    };
+    entry(viewport, theme, text, &page)
+}
+
+/// Asks before servers go off the list: all of them, or those not reached for so many days. Focus starts on the answer
+/// that keeps them.
+pub fn remove_all(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    names: &[String],
+    days: Option<u64>,
+) -> Scene {
     let mut form = form(viewport, theme, text, "Remove all servers", 28.0);
     let title = match names.len() {
+        1 if days.is_some() => format!("Remove the server not reached for {} days?", days.unwrap_or_default()),
+        count if days.is_some() => {
+            format!("Remove the {count} servers not reached for {} days?", days.unwrap_or_default())
+        }
         1 => "Remove the only server?".to_owned(),
         count => format!("Remove all {count} servers?"),
     };
@@ -529,7 +562,10 @@ pub fn remove_all(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     form.y += size * 0.9;
     let words = "This device is signed out of them, and what it downloaded from them is deleted. Nothing on the servers themselves is touched. You can undo it for ten seconds.";
     paragraph(&mut form, theme, "what", words);
-    buttons(&mut form, theme, &[(CANCEL, "Keep them", true, true), (REMOVE_ALL_YES, "Remove all", false, true)]);
+    buttons(&mut form, theme, &[
+        (CANCEL, if names.len() == 1 { "Keep it" } else { "Keep them" }, true, true),
+        (REMOVE_ALL_YES, if names.len() == 1 { "Remove" } else { "Remove all" }, false, true),
+    ]);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
     form.scene
 }
@@ -691,6 +727,8 @@ pub struct Scan<'a> {
     /// The picture the camera sees, as a kept picture's address.
     pub preview: Option<&'a str>,
     pub state: ScanState<'a>,
+    /// A code was read, and isn't one to follow.
+    pub other: Option<&'a str>,
 }
 
 pub enum ScanState<'a> {
@@ -733,7 +771,13 @@ pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     let ink = if role == Role::Alert { theme.danger } else { theme.text_secondary };
     form.line("state", &words, TextStyle::new(size, ink).centered().lines(6), role);
     form.y += size * 1.2;
-    buttons(&mut form, theme, &[(ENTER_CODE, "Type the code instead", false, true), (CANCEL, "Cancel", false, true)]);
+    problem(&mut form, theme, view.other);
+    let mut list = vec![(ENTER_CODE, "Type the code instead", false, true)];
+    if witty_shell::system::can_copy() {
+        list.push((PASTE, "Paste a link", false, true));
+    }
+    list.push((CANCEL, "Cancel", false, true));
+    buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(ENTER_CODE));
     form.scene
 }

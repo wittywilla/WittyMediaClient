@@ -8,7 +8,6 @@ use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene,
 use witty_shell::FrameDo;
 
 use super::*;
-use crate::diagnostics::{What, logfile, outside};
 
 /// How tall the bar is, in points.
 const TALL: f32 = 34.0;
@@ -159,8 +158,8 @@ impl Client {
             HELP => self.frame_bar.menu = !menu,
             SERVER | MANAGE => self.effect(crate::settings::Effect::ChooseServer, ask),
             AWAY => self.go("/away"),
-            LOGS => self.open_logs(ask),
-            COPY => self.copy_diagnostics(ask),
+            LOGS => self.go("native:open-logs"),
+            COPY => self.go("native:copy-diagnostics"),
             ABOUT => self.go("native:help"),
             _ => {}
         }
@@ -176,22 +175,6 @@ impl Client {
         was
     }
 
-    pub(super) fn open_logs(&mut self, ask: &mut Ask) {
-        let shown = self.folder.as_ref().ok_or_else(|| "This device keeps no logs.".to_owned()).and_then(|folder| {
-            outside::get().show_folder(&logfile::folder_of(folder)).map_err(|why| why.to_string())
-        });
-        if let Err(why) = shown {
-            let words = format!("The logs folder couldn't be opened: {why}");
-            ask.announce(words.clone());
-            self.toast = Some((words, true, Instant::now() + TOAST));
-        }
-    }
-
-    pub(super) fn copy_diagnostics(&mut self, ask: &mut Ask) {
-        let (words, bad) = self.diag_copy(&What::Info);
-        ask.announce(words.clone());
-        self.toast = Some((words, bad, Instant::now() + TOAST));
-    }
 }
 
 /// A button of the bar: flat, with its words in the middle.

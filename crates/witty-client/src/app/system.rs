@@ -314,8 +314,6 @@ impl Client {
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
             Heard::Paste => ask.paste(),
-            Heard::Logs => self.open_logs(ask),
-            Heard::CopyInfo => self.copy_diagnostics(ask),
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();
@@ -438,7 +436,9 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
-        self.own.system.awake(going || disc, film && going || disc);
+        // The screen mustn't go dark under a game, nor on a phone or a tablet under a page that a module draws.
+        let game = matches!(self.screen, Screen::Game) || self.own.system.has().turns && self.modules.any();
+        self.own.system.awake(going || disc || game, film && going || disc || game);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         let turns = film && on_player && self.viewing.turn;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());

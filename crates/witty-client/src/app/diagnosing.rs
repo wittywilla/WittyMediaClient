@@ -195,13 +195,7 @@ impl Client {
             }
             Do::Copy(what) => Some(self.diag_copy(&what)),
             Do::Share(what) => Some(self.diag_share(&what)),
-            Do::OpenFolder => Some(match &self.folder {
-                Some(folder) => match outside::get().show_folder(&logfile::folder_of(folder)) {
-                    Ok(()) => ("Opened the logs folder.".to_owned(), false),
-                    Err(why) => (format!("The logs folder couldn't be opened: {why}"), true),
-                },
-                None => ("This device has nowhere to keep logs.".to_owned(), true),
-            }),
+            Do::OpenFolder => Some(self.diag_open_folder()),
             Do::SendReports(on) => {
                 self.diag.choices.send_reports = Some(on);
                 self.diag.choices.save(self.folder.as_deref());
@@ -255,6 +249,16 @@ impl Client {
                 .map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).text()),
             What::Info => Some(diagnostics::info(self.folder.as_deref())),
             What::Crash(id) => self.folder.as_deref().and_then(|folder| crash::read(folder, id)),
+        }
+    }
+
+    pub(super) fn diag_open_folder(&self) -> (String, bool) {
+        match &self.folder {
+            Some(folder) => match outside::get().show_folder(&logfile::folder_of(folder)) {
+                Ok(()) => ("Opened the logs folder.".to_owned(), false),
+                Err(why) => (format!("The logs folder couldn't be opened: {why}"), true),
+            },
+            None => ("This device has nowhere to keep logs.".to_owned(), true),
         }
     }
 

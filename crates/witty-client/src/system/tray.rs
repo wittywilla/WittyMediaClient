@@ -32,9 +32,9 @@ pub(super) fn listen() {
             "servers" => Heard::Servers,
             "away" => Heard::Go("/away"),
             "paste" => Heard::Paste,
-            "logs" => Heard::Logs,
-            "copy-info" => Heard::CopyInfo,
             "help" => Heard::Go("native:help"),
+            "copy-diagnostics" => Heard::Go("native:copy-diagnostics"),
+            "open-logs" => Heard::Go("native:open-logs"),
             _ => return,
         };
         Inbox::shared().put(heard);
