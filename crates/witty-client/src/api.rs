@@ -12,7 +12,7 @@ use ureq::Agent;
 use ureq::http::{Request, Response};
 use ureq::unversioned::transport::DefaultConnector;
 use witty_client_api::types::{
-    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery,
+    CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery, GetThemeQuery,
     Limits, ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
     PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role,
     SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
@@ -30,9 +30,11 @@ use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
+mod notes;
 mod ops;
 pub mod pages;
 mod people;
+mod style;
 mod photos;
 mod playing;
 mod queue;
@@ -84,7 +86,8 @@ pub struct Api {
     /// The account's id, once it's known.
     account: Option<String>,
     /// Whether the account runs the server, once that's known.
-    admin: bool,
+    /// What the account is; nothing until the server has said it.
+    role: Option<Role>,
     /// Set when the server says the sign-in is over, by any call of this or a copy of it.
     ended: Arc<AtomicBool>,
     /// What the server said it is when it was checked: its identity and its name.
@@ -147,7 +150,7 @@ impl Api {
             token: None,
             name: None,
             account: None,
-            admin: false,
+            role: None,
             ended: Arc::default(),
             identity: Arc::default(),
         }
@@ -164,6 +167,11 @@ impl Api {
     /// The same sign-in, for work that may go on after it ended: being refused then ends nobody's.
     pub fn apart(&self) -> Self {
         Self { ended: Arc::default(), ..self.clone() }
+    }
+
+    /// The same server with nobody signed in, for somebody who signs in beside this one for a moment.
+    pub fn beside(&self) -> Self {
+        Self { token: None, name: None, account: None, role: None, ..self.apart() }
     }
 
     pub fn server(&self) -> &str {
@@ -190,7 +198,12 @@ impl Api {
 
     /// Whether the account runs the server, which can arrange a page for everyone.
     pub fn admin(&self) -> bool {
-        self.admin
+        self.role == Some(Role::Admin)
+    }
+
+    /// Whether this is known to be a grown-up's account, which nobody keeps from signing out.
+    pub fn grown_up(&self) -> bool {
+        matches!(self.role, Some(Role::Admin | Role::Adult))
     }
 
     /// Whether the server has said that this sign-in is over.
@@ -265,7 +278,7 @@ impl Api {
     }
 
     fn keep(&mut self, signed_in: witty_client_api::types::SignedIn) {
-        self.admin = signed_in.account.role == Role::Admin;
+        self.role = Some(signed_in.account.role);
         self.token = Some(signed_in.token);
         self.name = Some(signed_in.account.name);
         self.account = Some(signed_in.account.id);
@@ -309,7 +322,7 @@ impl Api {
     /// Whether the sign-in still holds: the server answers for the account it's for.
     pub fn me(&mut self) -> Result<(), String> {
         let account = self.call(async |client| client.get_me().await)?;
-        self.admin = account.role == Role::Admin;
+        self.role = Some(account.role);
         self.account = Some(account.id);
         Ok(())
     }
@@ -381,7 +394,7 @@ impl Api {
         let body = PairingClaim { secret: pairing.secret.clone() };
         let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
-        self.admin = signed_in.as_ref().is_some_and(|signed_in| signed_in.account.role == Role::Admin);
+        self.role = signed_in.as_ref().map(|signed_in| signed_in.account.role);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
         self.account = signed_in.as_ref().map(|signed_in| signed_in.account.id.clone());
         self.token = signed_in.map(|signed_in| signed_in.token);
@@ -421,14 +434,18 @@ impl Api {
         self.call(async |client| client.render_menu(&body).await)
     }
 
-    /// The theme in force for this person on this kind of device, as its `theme.json`, where `look` is the look the menu
-    /// was drawn with.
-    pub fn theme(&self, look: &str, form: FormFactor) -> Result<(String, String), String> {
-        let list = self.call(async |client| client.list_looks().await)?;
-        let id = crate::looks::theme(&list, look, form).ok_or("The server named no theme.")?;
-        let path = self.call(async |client| client.get_theme_tokens_path(&id))?;
-        let json = String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())?;
-        Ok((id, json))
+    /// The theme in force for this person on this kind of device, as its `theme.json` with the server's colours and the
+    /// person's own over it. `light`: which of the automatic theme's two looks this device's system asks for.
+    pub fn theme(&self, form: FormFactor, light: bool) -> Result<(String, String), String> {
+        let unread = || "The theme can't be read.".to_owned();
+        let query = GetThemeQuery { form_factor: Some(form) };
+        let path = self.call(async |client| client.get_theme_path(&query))?;
+        let worn = crate::looks::worn(&self.read(&path)?, light).ok_or_else(unread)?;
+        // Its typefaces are only told of by the theme itself.
+        let path = self.call(async |client| client.get_theme_tokens_path(&worn.id))?;
+        let mut theme: serde_json::Value = serde_json::from_slice(&self.read(&path)?).map_err(|_| unread())?;
+        theme["colors"] = worn.tokens.into();
+        Ok((worn.id, theme.to_string()))
     }
 
     /// A file of a theme's package.
@@ -461,6 +478,7 @@ impl Api {
         let Preview { document, menu } =
             serde_json::from_slice(&bytes).map_err(|error| unread("The preview", error))?;
         let theme = trial.theme.as_deref().ok_or("The server named no theme.")?;
+        let theme = crate::looks::drawn(theme, trial.light);
         let theme = self.read(&self.call(async |client| client.get_theme_tokens_path(theme))?)?;
         let theme = witty_screens::scene::Theme::from_json(&String::from_utf8_lossy(&theme))
             .map_err(|error| unread("The theme", error))?;

@@ -15,6 +15,8 @@ pub mod single;
 pub mod android;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod apple;
+#[cfg(target_os = "tvos")]
+mod apple_now;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod computer;
 #[cfg(target_os = "macos")]

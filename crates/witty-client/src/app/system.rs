@@ -382,9 +382,12 @@ impl Client {
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
         self.own.system.awake(going || disc, film && going || disc);
-        self.own.system.sideways(film && on_player && self.viewing.turn);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
-        let shape = self.player.as_ref().filter(|_| leaves_small).and_then(|player| player.stats());
+        let turns = film && on_player && self.viewing.turn;
+        let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
+        // A tall picture has its place on a phone held upright.
+        let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
+        self.own.system.sideways(turns && !tall);
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
         // The small window is only for a film.

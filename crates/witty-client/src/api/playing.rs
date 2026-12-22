@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use witty_client_api::types::{GetSpeedTestQuery, GetTopShelfQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork, ScreenTime, StreamingMode};
+use witty_client_api::types::{GetSpeedTestQuery, GetTopShelfQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork, StreamingMode};
 
 use super::Api;
 use crate::system::links::SCHEME;
@@ -47,12 +47,6 @@ impl Api {
     pub fn playback_rate(&self, playback: &str, speed: f64) -> Result<(), String> {
         let body = PlaybackRate { rate_percent: (speed * 100.0).round().clamp(1.0, 10_000.0) as i32 };
         self.call(async |client| client.set_playback_rate(playback, &body).await).map(drop)
-    }
-
-    /// What this profile may still watch today.
-    pub fn screen_time(&self) -> Result<ScreenTime, String> {
-        let account = self.account().ok_or("Nobody is signed in.")?.to_owned();
-        self.call(async |client| client.get_screen_time(&account).await)
     }
 
     /// The lines of subtitles that come beside a title.

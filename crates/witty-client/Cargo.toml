@@ -59,7 +59,7 @@ keyring = "4"
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
 objc2-photos-ui = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
 keyring-core = "1.1"
@@ -88,6 +88,23 @@ ksni = { version = "0.3", default-features = false, features = ["blocking", "asy
 objc2 = "0.6"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder"] }
+
+[target.'cfg(target_os = "tvos")'.dependencies]
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-media-player = "0.3"
+
+# The desktop's own notifications.
+[target.'cfg(any(windows, target_os = "linux", target_os = "freebsd"))'.dependencies]
+notify-rust = "4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

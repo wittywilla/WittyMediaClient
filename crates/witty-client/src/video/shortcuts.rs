@@ -44,6 +44,8 @@ pub enum Command {
     Stop,
     /// A small window over the others.
     Small,
+    /// What this device does with the app when it is left.
+    Leaving,
 }
 
 /// One line of the sheet: the keys, and what they do.

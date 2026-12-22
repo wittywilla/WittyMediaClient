@@ -124,3 +124,20 @@ fn a_deleted_profile_is_gone_from_the_list() {
     assert_eq!(room.people.here().map(Vec::len), Some(1));
     assert_eq!(room.items(Page::One, true).len(), 1);
 }
+
+#[test]
+fn a_parent_is_asked_for_a_code_when_their_account_wants_one_and_a_wrong_password_is_not_left_there() {
+    let mut room = Room::new(false);
+    room.me = Some(account("mia", "kids"));
+    room.enter(Page::Parent);
+    assert!(matches!(room.press(Do::Give), Turn::Say(_, true)), "nobody said yes");
+    room.store(Line::Parent, "ada".into());
+    room.store(Line::ParentPassword, "correct horse".into());
+    let Turn::Ask(ask) = room.press(Do::Give) else { panic!("it is asked") };
+    assert!(!format!("{ask:?}").contains("horse"));
+    room.told(ask.clone(), Told::CodeNeeded);
+    assert!(matches!(room.press(Do::Give), Turn::Say(_, true)), "the code is wanted now");
+    room.refused(&ask, "That isn't the password.");
+    assert_eq!(room.text(Line::ParentPassword), "");
+    assert_eq!(room.text(Line::Parent), "ada");
+}

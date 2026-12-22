@@ -68,6 +68,9 @@ mod searching;
 mod remote;
 mod system;
 pub mod television;
+mod noting;
+mod leaving;
+mod timing;
 mod viewing;
 
 /// The place a corner's view is drawn in.
@@ -109,7 +112,7 @@ enum Done {
     /// Moving to another one also says whether leaving the account takes the parents' PIN.
     Profiles(Result<(Api, bool, Vec<Profile>), String>, bool, bool),
     /// Signing out was tried on the server.
-    Left(Result<Left, String>),
+    Left(Result<Left, String>, leaving::Then),
     /// A profile was picked: the answer, and what to go back to if it isn't a yes.
     Picked(Result<(Api, Entered), String>, Box<Picked>),
     Pairing(Result<(Api, Pairing), String>),
@@ -168,6 +171,10 @@ enum Done {
     Folders(String, Result<FolderListing, String>),
     /// What the app's own settings asked of the server.
     Pref(Settled),
+    /// What the server has to tell the profile this is about.
+    Notes(String, Result<Option<crate::notes::List>, ()>),
+    /// The file a page of the settings asked for.
+    Chosen(crate::style::File, Result<crate::style::Chosen, String>),
     /// The server was told to restart: it's back, or it isn't.
     Restarted(pref::Restarted),
     /// What a title can be kept as, asked for by its number.
@@ -180,6 +187,8 @@ enum Done {
     Connect(Box<connecting::Arrived>),
     /// Something about searching came back.
     Search(Box<searching::Arrived>),
+    /// How the screen time of an account stands, or nothing when the server didn't say.
+    Time(String, Option<witty_client_api::types::ScreenTime>),
     Saved,
 }
 
@@ -636,6 +645,8 @@ pub struct Client {
     newcomer_checked: bool,
     /// What there is to choose from, for somebody new, until Home is on the screen.
     welcome: Option<Box<crate::looks::Appearance>>,
+    /// The system asked for light colours when the frame was asked for.
+    frame_light: bool,
     frame_form: Option<FormFactor>,
     /// Focus is in the frame, and where what has it is on the screen.
     in_frame: bool,
@@ -708,6 +719,12 @@ pub struct Client {
     own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// The settings that a page was opened from, and how deep the trail was.
+    under: Option<(usize, Box<Preferences>)>,
+    /// The profile's own screen time.
+    time: crate::people::over::Watch,
+    notes: crate::notes::Watch,
+    shows: crate::notes::Shows,
 }
 
 /// The server wasn't there when the app started or came back.
@@ -725,6 +742,7 @@ impl Client {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
+        let shows = crate::notes::Shows::load(&here);
         // The theme worn last, until the server says which it is. The house theme the first time.
         let page_theme = here
             .get(HERE, THEME)
@@ -786,10 +804,15 @@ impl Client {
             newcomer_checked: false,
             welcome: None,
             frame_form: None,
+            frame_light: false,
             in_frame: false,
             focus_rect: Rect::default(),
             clock_due: None,
             toast: None,
+            time: Default::default(),
+            notes: Default::default(),
+            shows,
+            under: None,
             corner: None,
             views: None,
             pack: None,
@@ -1056,6 +1079,8 @@ impl Client {
         if let Some(folder) = &self.folder {
             crate::api::pages::forget(folder);
         }
+        self.under = None;
+        self.notes = Default::default();
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
@@ -1080,6 +1105,7 @@ impl Client {
             keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
         }
         self.used_before = true;
+        self.notes.look();
         self.remember_server(&api);
         if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
             let last = keep::Last { server: api.server().to_owned(), name: name.to_owned() };
@@ -1091,6 +1117,8 @@ impl Client {
         self.code.clear();
         self.events = Some(Events::start(api.clone(), &self.waker));
         self.after_sign_in(&api);
+        self.time = Default::default();
+        self.time.look();
         self.api = Some(api);
         self.frame_stale = true;
         (self.newcomer_checked, self.welcome) = (false, None);
@@ -1237,10 +1265,11 @@ impl Client {
     fn pull_frame(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
-        if !self.frame_stale && self.frame_form == Some(form) {
+        let light = viewport.comfort.light;
+        if !self.frame_stale && self.frame_form == Some(form) && self.frame_light == light {
             return;
         }
-        (self.frame_stale, self.frame_form) = (false, Some(form));
+        (self.frame_stale, self.frame_form, self.frame_light) = (false, Some(form), light);
         let window = Window {
             form,
             size: viewport.size,
@@ -1254,14 +1283,10 @@ impl Client {
                     "The server's menu can't be read.".to_owned()
                 })
             });
-            let look = menu.as_ref().ok().and_then(|menu| menu.shell.as_ref()).map(|shell| shell.experience.clone());
-            let theme = look
-                .ok_or_else(|| "The menu has no look.".to_owned())
-                .and_then(|look| api.theme(&look, form))
-                .and_then(|(id, json)| {
-                    let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
-                    Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
-                });
+            let theme = api.theme(form, light).and_then(|(id, json)| {
+                let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
+                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
+            });
             let server = api.server_info().map(|info| frame::server_name(&info));
             Done::Frame(form, menu, Box::new(server), theme)
         });
@@ -1428,6 +1453,10 @@ impl Client {
 
     /// Shows what the trail ends in, as after something over it has closed.
     fn settle(&mut self) {
+        if let Some(settings) = self.settings_under() {
+            self.screen = settings;
+            return;
+        }
         self.screen = match self.trail.last() {
             None => Screen::Connect { problem: None, busy: false },
             Some(top) if top.is_search() => Screen::Search,
@@ -1561,7 +1590,7 @@ impl Client {
         if let Screen::Who { busy, problem, .. } = &mut self.screen {
             (*busy, *problem) = (true, None);
         }
-        self.work.start(move || Done::Left(api.sign_out()));
+        self.work.start(move || Done::Left(api.sign_out(), leaving::Then::Out));
     }
 
     /// A word on the list of profiles, which can be used again.
@@ -2663,6 +2692,7 @@ impl Client {
             Done::Saved => return,
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
+            Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
             Done::Picture(url, picture) => {
                 if let Some(picture) = picture {
                     self.artwork.arrived(url, picture);
@@ -2720,12 +2750,15 @@ impl Client {
             Done::Profiles(Err(problem), false, _) => {
                 self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
-            Done::Left(Ok(Left::Done)) => self.leave(false, None),
-            Done::Left(Ok(Left::PinNeeded)) => {
+            Done::Left(answer, then) if matches!(self.screen, Screen::Preferences(_)) => {
+                self.left_settings(answer, then, ask);
+            }
+            Done::Left(Ok(Left::Done), _) => self.leave(false, None),
+            Done::Left(Ok(Left::PinNeeded), _) => {
                 self.kept_on_device = true;
                 self.say_on_profiles("Leaving this profile takes the parents' PIN. Switch to another profile instead.");
             }
-            Done::Left(Err(problem)) => self.say_on_profiles(&problem),
+            Done::Left(Err(problem), _) => self.say_on_profiles(&problem),
             Done::Picked(Ok((api, Entered::Done)), picked) => {
                 log::info!("Signed in as a profile");
                 if picked.switching {
@@ -2899,6 +2932,8 @@ impl Client {
             }
             Done::Pref(settled) => return self.settled(settled, ask),
             Done::Newcomer(result) => self.newcomer(result),
+            Done::Notes(whose, came) => self.notes_came(&whose, came),
+            Done::Chosen(file, chosen) => return self.chosen_file(file, chosen, ask),
             Done::Restarted(done) => return self.restarted(done, ask),
             Done::Folders(path, result) => {
                 let Screen::Settings(form) = &mut self.screen else { return };
@@ -2968,6 +3003,8 @@ impl Client {
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
             Done::Playback(_, Err(problem)) => {
+                // If it's the profile's time that is over, that is said with whom to ask.
+                self.time.refused();
                 // A title that was to follow the one that ended has nothing to follow it with.
                 if self.film.as_ref().is_some_and(|film| film.advancing) {
                     self.stop_film();
@@ -3314,7 +3351,7 @@ impl App for Client {
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
-                    line: Book::reached(saved, now),
+                    line: self.book.said(saved, now),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
                     logo,
@@ -3416,7 +3453,11 @@ impl App for Client {
             }),
             Screen::Failed => {
                 let words = self.trail.last().and_then(|entry| entry.problem.as_deref()).unwrap_or_default();
+                let title = self.trail.last().is_some_and(|entry| playing::is_title(&entry.route));
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    if title {
+                        return screens::playing::no_title(viewport, theme, text, words);
+                    }
                     screens::message(viewport, theme, text, words, true, true)
                 })
             }
@@ -3515,7 +3556,13 @@ impl App for Client {
                 self.modules_corner(corner_at);
                 scene
             }
-            Screen::Disc => self.disc_scene(viewport, before),
+            Screen::Disc => {
+                let mut scene = self.disc_scene(viewport, before);
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                scene
+            }
             Screen::Player => {
                 let notice_read = self.notice_read();
                 let queue = self.queue.as_ref();
@@ -4001,6 +4048,8 @@ impl App for Client {
                 Heard::Changed => self.changed(),
                 Heard::Rules => {
                     self.changed();
+                    self.time.look();
+                    self.notes.look();
                     self.remote_ask();
                 }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
@@ -4011,6 +4060,11 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Offline => self.downloads.offline_changed(),
+                Heard::Lost => self.say_contact("Lost contact with the server. Trying again.", true, ask),
+                Heard::Found => {
+                    self.say_contact("The server answers again.", false, ask);
+                    self.changed();
+                }
                 Heard::Module(module) => {
                     if let Some(api) = &self.api {
                         self.modules.module_changed(&module, false, api);
@@ -4047,6 +4101,8 @@ impl App for Client {
         self.connect_wake(ask);
         self.diag_wake(ask);
         self.search_wake(ask);
+        self.time_wake();
+        self.notes_wake();
         self.remote_wake(ask);
         self.playing_wake(ask);
         self.system_wake(ask);
@@ -4118,6 +4174,7 @@ impl App for Client {
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
             .chain(self.search_alarm())
+            .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
             .min()

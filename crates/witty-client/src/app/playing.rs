@@ -11,8 +11,7 @@ use crate::video::sleep::Sleep;
 use crate::video::{Beside, Over, Request, Trouble, pace, sidecar};
 use witty_client_api::types::{PlaybackWork, ScreenTime};
 
-/// How often the server is asked what it may still play for this profile, and how it keeps up.
-const ASK_LIMIT: Duration = Duration::from_secs(60);
+/// How often the server is asked how it keeps up.
 const ASK_WORK: Duration = Duration::from_secs(20);
 /// Two taps closer than this are one.
 const DOUBLE: Duration = Duration::from_millis(320);
@@ -24,7 +23,6 @@ pub(super) enum Got {
     /// The lines of subtitles beside the film, for this title and the server's number of the track.
     Lines(String, i32, Result<sidecar::Lines, String>),
     Work(String, Result<PlaybackWork, String>),
-    Limit(String, Result<ScreenTime, String>),
     After(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
@@ -39,7 +37,6 @@ pub(super) struct Watch {
     pub sleep: Sleep,
     mending: Mending,
     limit: Limit,
-    limit_due: Option<Instant>,
     work_due: Option<Instant>,
     /// Up to when what was watched has been counted.
     counted: Option<Instant>,
@@ -59,7 +56,6 @@ impl Watch {
             sleep: Sleep::Off,
             mending: Mending::default(),
             limit: folder.map(limit::load).unwrap_or_default(),
-            limit_due: None,
             work_due: None,
             counted: None,
             track: Rect::default(),
@@ -300,11 +296,6 @@ impl Client {
                 }
                 film.view.work = Some(work);
             }
-            Got::Limit(account, Ok(answer)) => {
-                self.playing.limit.heard(&account, today(), &answer);
-                self.keep_limit();
-                self.enforce_limit();
-            }
             Got::After(item, Ok(over)) => {
                 if let Some(film) = self.film.as_mut().filter(|film| film.item == item && film.view.over.is_some()) {
                     film.view.over = Some(over);
@@ -313,7 +304,7 @@ impl Client {
             Got::Art(id, file) => self.got_art(&id, file),
             Got::Shelf(rows) => self.got_shelf(rows),
             Got::PlayOn(handed) => self.open_remote(Some(handed)),
-            Got::Work(_, Err(problem)) | Got::Limit(_, Err(problem)) | Got::After(_, Err(problem)) => {
+            Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
             }
         }
@@ -333,6 +324,10 @@ impl Client {
         let account = account.unwrap_or_else(|| self.playing.limit.account.clone());
         let Some(why) = self.playing.limit.stops(&account, today()) else { return };
         if self.film.is_some() {
+            // With what the server last said, the page has a parent to ask on it.
+            if self.api.is_some() && self.time.last.is_some() {
+                return self.time_over();
+            }
             self.stop_film();
             self.screen = Screen::Message(why);
         }
@@ -343,17 +338,20 @@ impl Client {
         let account = self.api.as_ref().and_then(Api::account).map(str::to_owned);
         let account = account.unwrap_or_else(|| self.playing.limit.account.clone());
         let Some(why) = self.playing.limit.stops(&account, today()) else { return false };
-        self.screen = Screen::Message(why);
-        // It may have been given more time since.
-        self.playing.limit_due = None;
-        self.ask_limit();
+        // It may have been given more time since: the server is asked again.
+        self.time.refused();
+        if self.api.is_some() && self.time.last.is_some() {
+            self.time_over();
+        } else {
+            self.screen = Screen::Message(why);
+        }
         true
     }
 
-    fn ask_limit(&mut self) {
-        let Some(api) = self.api.clone() else { return };
-        let Some(account) = api.account().map(str::to_owned) else { return };
-        self.work.start(move || Done::Playing(Got::Limit(account, api.screen_time())));
+    /// The server said how the time stands: that is what is counted down here while it can't be asked.
+    pub(super) fn limit_heard(&mut self, account: &str, time: &ScreenTime) {
+        self.playing.limit.heard(account, today(), time);
+        self.keep_limit();
     }
 
     /// Everything here that goes by the clock, looked at whenever the window wakes.
@@ -361,7 +359,7 @@ impl Client {
         let now = Instant::now();
         let Some(film) = &mut self.film else {
             self.playing.mending = Mending::default();
-            (self.playing.counted, self.playing.work_due, self.playing.limit_due) = (None, None, None);
+            (self.playing.counted, self.playing.work_due) = (None, None);
             if self.playing.sleep.due(now) {
                 self.playing.sleep = Sleep::Off;
             }
@@ -434,10 +432,6 @@ impl Client {
         } else {
             self.playing.counted = None;
         }
-        if self.playing.limit_due.is_none_or(|due| due <= now) && self.film.is_some() {
-            self.playing.limit_due = Some(now + ASK_LIMIT);
-            self.ask_limit();
-        }
     }
 
     /// Asks how the server does at converting what plays, while it does.
@@ -479,7 +473,6 @@ impl Client {
             self.playing.sleep.at(),
             film.and(self.playing.mending.due),
             film.and_then(|film| film.view.waiting).map(|since| since + STALLED_FOR),
-            counting.and(self.playing.limit_due),
             // The last seconds of a day's screen time are counted closely.
             counting
                 .and(self.playing.limit.left)
@@ -579,6 +572,7 @@ impl Client {
             }
             Command::Stop => self.stop_film(),
             Command::Small => self.float(ask),
+            Command::Leaving => self.go(super::system::ROUTE),
             _ => return false,
         }
         true
@@ -714,4 +708,9 @@ impl Client {
             ..Row::default()
         })
     }
+}
+
+/// Whether a route is a title's own page.
+pub(super) fn is_title(route: &str) -> bool {
+    ["/item/", "/show/", "/album/"].iter().any(|kind| route.starts_with(kind))
 }

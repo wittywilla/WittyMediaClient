@@ -21,6 +21,8 @@ pub struct Phone {
     #[cfg(target_os = "ios")]
     said: Option<Now>,
     awake: bool,
+    #[cfg(target_os = "tvos")]
+    listens: bool,
 }
 
 #[cfg(target_os = "ios")]
@@ -124,6 +126,10 @@ impl System for Phone {
     #[cfg(target_os = "tvos")]
     fn now(&mut self, now: Option<&Now>) {
         sound(now.is_some());
+        if now.is_some() && !std::mem::replace(&mut self.listens, true) {
+            super::apple_now::listen();
+        }
+        super::apple_now::say(now);
     }
 
     fn awake(&mut self, on: bool, screen: bool) {

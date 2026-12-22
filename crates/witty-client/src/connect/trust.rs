@@ -75,6 +75,11 @@ impl Trusted {
         }
     }
 
+    /// The fingerprint a server was trusted with.
+    pub fn fingerprint(&self, id: &str) -> Option<&str> {
+        self.pins.get(id).map(|pin| pin.fingerprint.as_str())
+    }
+
     /// Trusts a server, replacing what was remembered for its id.
     pub fn trust(&mut self, id: &str, name: &str, offered: &Offered) {
         self.pins.insert(

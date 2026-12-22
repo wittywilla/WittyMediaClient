@@ -241,3 +241,21 @@ pub(super) fn remote(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size
         pill(scene, unit * 0.9, button);
     }
 }
+
+/// A title whose page can't be had, with a way to the libraries.
+pub fn no_title(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, words: &str) -> Scene {
+    let words = format!("This title couldn't be loaded.\n{words}");
+    let mut scene = super::message(viewport, theme, text, &words, true, true);
+    let size = super::base(viewport);
+    let below = scene.nodes.iter().map(|node| node.rect.y + node.rect.h).fold(0.0, f32::max);
+    let rect = Rect::new((viewport.size.0 - size * 12.0) / 2.0, below + size, size * 12.0, size * 2.6);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
+    let node = scene.push("library", rect, None, paint);
+    node.focus = Some(Focus { order: 3, group: None });
+    node.action = Some(Action::Navigate("/libraries".into()));
+    node.access = Some(Access::new(Role::Button, "Back to library"));
+    let style = TextStyle::new(size, theme.text).bold().centered();
+    let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
+    scene.push("library/label", inside, None, Paint::Text { text: "Back to library".into(), style });
+    scene
+}

@@ -254,6 +254,12 @@ impl State {
         self.picked.take()
     }
 
+    /// The fingerprint of the server at an address, once it was trusted.
+    pub(super) fn fingerprint<'a>(&'a self, book: &Book, server: Option<&str>) -> Option<&'a str> {
+        let saved = book.list().iter().find(|saved| Some(saved.url.as_str()) == server)?;
+        self.trusted.fingerprint(&saved.id)
+    }
+
     /// Whether a server of the list didn't answer when it was last asked.
     pub(super) fn is_down(&self, server: &str) -> bool {
         self.lost.get(server).is_some_and(|lost| lost.down)
@@ -1270,7 +1276,8 @@ impl Client {
                     Kind::Trouble(trouble) => {
                         words = trouble.words(server);
                         let waits = matches!(trouble, Trouble::Updating | Trouble::UpdateWaiting);
-                        let setup = matches!(trouble, Trouble::SetupNeeded { .. });
+                        // Both are finished in a browser, which a phone opens from the code.
+                        let setup = matches!(trouble, Trouble::SetupNeeded { .. } | Trouble::UpdateWaiting);
                         let again = match trouble {
                             Trouble::AppTooOld
                             | Trouble::NotAServer

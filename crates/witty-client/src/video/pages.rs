@@ -486,6 +486,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                     .zip(0_u8..)
                     .map(|(words, clear)| Line::radio(*words, kept.pad.clear == clear, Pick::PadClear(clear))),
             );
+            out.push(Line::does("When the app is left", None, Pick::Do(shortcuts::Command::Leaving)));
             if kept.pad.at.is_some() {
                 out.push(Line::does("Put the remote back in its place", None, Pick::PadHome));
             }
