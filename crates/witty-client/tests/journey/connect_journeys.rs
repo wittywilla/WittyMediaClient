@@ -1,0 +1,440 @@
+//! Connecting, from the first address to being signed in: what is said while a server is reached and when it can't be
+//! used yet, trusting a server and noticing when it isn't the same one, typing or scanning a code, approving another
+//! device, and taking servers off the list with a way back. They run against the made-up server.
+
+use super::settings_journeys::open_settings;
+use super::*;
+use witty_client::{Camera, CameraEvent, CameraSink, Frame};
+use witty_mock_server::{Challenge, DEVICE_CODE, REDEEM_CODE};
+
+const PRINT: &str = "AAAA-BBBB-CCCC-DDDD";
+
+fn said(scene: &Scene, part: &str) -> bool {
+    words(scene).iter().any(|said| said.contains(part))
+}
+
+impl Person {
+    /// Types the address and the account's name and password, and presses Sign in.
+    fn tries_to_sign_in(&mut self) {
+        self.signs_in_as(NAME);
+    }
+
+    /// Starts again as a device that never trusted any server.
+    fn forgets_trust(&mut self) {
+        let _ = std::fs::remove_file(self.folder.join("trusted.json"));
+        self.restart();
+    }
+
+    /// The made-up server's own folder of what this device keeps for it.
+    fn server_folder(&self) -> PathBuf {
+        let servers = self.folder.join("servers");
+        std::fs::read_dir(servers).unwrap().filter_map(Result::ok).next().expect("a folder for the server").path()
+    }
+
+    /// Taps the key of the number pad with this digit: its name, as a screen reader says it, is just the digit.
+    fn taps(&mut self, digit: &str) {
+        let node = self.scene.nodes.iter().find(|node| {
+            node.access.as_ref().is_some_and(|access| access.role == Role::Button && access.label == digit)
+        });
+        let action = node.and_then(|node| node.action.clone()).unwrap_or_else(|| panic!("no key {digit}"));
+        self.app.act(action, &mut Ask::default());
+        self.look();
+    }
+
+    fn at_the_code(&mut self) {
+        let address = self.address();
+        self.at_the_form();
+        self.type_in("Server address", &address);
+        self.press("Enter a code");
+        self.until("the code boxes", |scene| words(scene).contains(&"Enter the code"));
+    }
+}
+
+#[test]
+fn reaching_a_server_that_is_updating_says_so_and_goes_on_when_it_is_ready() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().busy(Some((503, "update_pending")));
+    sam.tries_to_sign_in();
+    sam.until("the update", |scene| said(scene, "The server was updated"));
+    assert!(sam.app.alarm().is_some(), "it asks again by itself, at a time it chose");
+    sam.server().busy(None);
+    sam.press("Check now");
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_server_that_is_only_starting_says_so_and_asks_again_by_itself() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().busy(Some((503, "")));
+    sam.tries_to_sign_in();
+    sam.until("the update", |scene| said(scene, "The server is updating"));
+    assert!(said(&sam.scene, "asks again by itself"), "{:?}", words(&sam.scene));
+    sam.server().busy(None);
+    sam.press("Check now");
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_server_that_has_no_account_yet_says_to_set_it_up_and_shows_a_code_for_it() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().api_says("2.0.0", true);
+    sam.tries_to_sign_in();
+    sam.until("the setup", |scene| said(scene, "This server isn't set up yet"));
+    assert!(sam.scene.nodes.iter().any(|node| matches!(node.paint, Paint::Code { .. })), "a QR code to scan");
+    assert!(sam.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Change server")));
+}
+
+#[test]
+fn a_server_too_old_and_an_app_too_old_each_say_so() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().api_says("1.0.0", false);
+    sam.tries_to_sign_in();
+    sam.until("too old", |scene| said(scene, "This server is too old"));
+    sam.server().api_says("3.0.0", false);
+    sam.press("Try again");
+    sam.until("the app is too old", |scene| said(scene, "This app is too old"));
+    // Asking again can't help: there is only the way out.
+    assert!(!words(&sam.scene).contains(&"Try again"));
+}
+
+#[test]
+fn a_server_that_does_not_answer_is_asked_again_with_longer_waits() {
+    let mut sam = Person::new();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    sam.type_in("Server address", &format!("http://127.0.0.1:{port}"));
+    sam.press("Sign in");
+    sam.until("the trouble", |scene| said(scene, "Can't reach the server"));
+    let first = sam.app.alarm().expect("a time to ask again");
+    sam.press("Try again");
+    sam.until("the trouble again", |scene| {
+        said(scene, "Can't reach the server") && words(scene).contains(&"Try again")
+    });
+    let second = sam.app.alarm().expect("a time to ask again");
+    assert!(second > first, "each wait is longer than the one before");
+}
+
+#[test]
+fn a_new_server_with_a_fingerprint_asks_to_be_trusted_once() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
+    sam.tries_to_sign_in();
+    sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
+    assert!(
+        said(&sam.scene, &format!("Fingerprint: {}", PRINT.replace('-', " ").to_lowercase()))
+            || said(&sam.scene, "Fingerprint")
+    );
+    assert!(!sam.saw("POST /api/v2/sessions"), "nothing is sent before it is trusted");
+    sam.press("Trust this server");
+    sam.until("Home", home);
+    // The next start doesn't ask again.
+    sam.restart();
+    sam.until("Home without the trust screen", home);
+}
+
+#[test]
+fn a_server_that_shows_another_key_is_not_signed_in_to_until_it_is_trusted_again() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
+    sam.tries_to_sign_in();
+    sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
+    sam.press("Trust this server");
+    sam.until("Home", home);
+    let kept_before = sam.kept_name();
+
+    sam.server().identity("EEEE-FFFF-0000-1111", 2, Challenge::Signs);
+    sam.restart();
+    sam.until("the warning", |scene| said(scene, "This isn't the server you used before"));
+    assert!(said(&sam.scene, &format!("It was {PRINT}")), "{:?}", words(&sam.scene));
+    assert!(!sam.saw("GET /api/v2/me"), "the sign-in was not sent to it");
+    // Not connecting leaves everything as it was.
+    sam.press("Don't connect");
+    assert!(!said(&sam.scene, "Is this your server?"));
+    assert_eq!(sam.kept_name(), kept_before);
+
+    sam.restart();
+    sam.until("the warning again", |scene| said(scene, "This isn't the server you used before"));
+    sam.press("This is my server, trust it");
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_server_that_cannot_prove_its_key_is_refused() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().identity(PRINT, 1, Challenge::Lies);
+    sam.tries_to_sign_in();
+    sam.until("the refusal", |scene| said(scene, "couldn't prove"));
+    assert!(!sam.saw("POST /api/v2/sessions"));
+}
+
+#[test]
+fn a_changed_server_can_be_removed_from_the_device() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().identity(PRINT, 1, Challenge::Signs);
+    sam.forgets_trust();
+    sam.tries_to_sign_in();
+    sam.until("the trust screen", |scene| said(scene, "Is this your server?"));
+    sam.press("Trust this server");
+    sam.until("Home", home);
+    sam.server().identity("EEEE-FFFF-0000-1111", 2, Challenge::Signs);
+    sam.restart();
+    sam.until("the warning", |scene| said(scene, "This isn't the server you used before"));
+    sam.press("Remove this server from this device");
+    assert!(!sam.kept());
+}
+
+#[test]
+fn the_token_is_not_in_the_file_of_the_sign_in() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    let file = sam.kept_files().remove(0);
+    let text = std::fs::read_to_string(file).unwrap();
+    assert!(!text.contains("made-up-token"), "{text}");
+    assert!(text.contains(&called(NAME)), "the name is kept for the list");
+    // And it is still found at the next start.
+    sam.restart();
+    sam.until("Home", home);
+}
+
+#[test]
+fn a_typed_code_signs_in_and_a_wrong_one_says_so() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.at_the_code();
+    tv.type_in("Code", "111111");
+    tv.until("the problem", |scene| said(scene, "isn't a code the server knows"));
+    assert_eq!(tv.server().redeemed(), ["111111"]);
+    // The boxes are empty again, for another try.
+    tv.type_in("Code", REDEEM_CODE);
+    tv.until("Home", home);
+    assert_eq!(tv.server().redeemed(), ["111111", REDEEM_CODE]);
+    assert!(!tv.saw("POST /api/v2/sessions"));
+}
+
+#[test]
+fn a_code_can_be_typed_on_the_number_pad_with_erase() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.at_the_code();
+    for digit in "48279".chars() {
+        tv.taps(&digit.to_string());
+    }
+    tv.press("Erase");
+    tv.press("Erase");
+    for digit in "916".chars() {
+        tv.taps(&digit.to_string());
+    }
+    tv.until("Home", home);
+    assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
+}
+
+#[test]
+fn a_code_that_ran_out_or_was_used_says_which() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.server().redeem_fails(Some((410, "expired")));
+    tv.at_the_code();
+    tv.type_in("Code", REDEEM_CODE);
+    tv.until("run out", |scene| said(scene, "has run out"));
+    tv.server().redeem_fails(Some((429, "too_many_tries")));
+    tv.type_in("Code", REDEEM_CODE);
+    tv.until("too many", |scene| said(scene, "Too many wrong codes"));
+}
+
+#[test]
+fn a_signed_in_device_approves_the_code_of_another() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.until("the code field", |scene| words(scene).contains(&"The code it shows"));
+    sam.type_in("The code it shows", DEVICE_CODE);
+    sam.press("Find the device");
+    sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
+    assert!(said(&sam.scene, "192.168.1.40"), "{:?}", words(&sam.scene));
+    sam.press("Sign it in");
+    sam.until("approved", |scene| words(scene).contains(&"Done"));
+    assert_eq!(sam.server().answered(), [(DEVICE_CODE.to_owned(), true)]);
+}
+
+#[test]
+fn a_device_can_be_refused_and_the_password_may_be_asked_for_first() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.type_in("The code it shows", DEVICE_CODE);
+    sam.press("Find the device");
+    sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
+    sam.server().approving_needs_password(true);
+    sam.press("Sign it in");
+    sam.until("the password asked for", |scene| said(scene, "Give your password again"));
+    assert!(sam.server().answered().is_empty());
+    sam.server().approving_needs_password(false);
+    sam.press("Refuse");
+    sam.until("refused", |scene| words(scene).contains(&"Done"));
+    assert_eq!(sam.server().answered(), [(DEVICE_CODE.to_owned(), false)]);
+}
+
+/// A camera that sees one QR code.
+struct Sees {
+    sink: CameraSink,
+    shows: Option<Frame>,
+    denied: bool,
+}
+
+impl Camera for Sees {
+    fn start(&mut self) {
+        if self.denied {
+            return self.sink.send(CameraEvent::Denied);
+        }
+        self.sink.send(CameraEvent::Started);
+        if let Some(frame) = self.shows.take() {
+            self.sink.send(CameraEvent::Frame(frame));
+        }
+    }
+
+    fn stop(&mut self) {}
+}
+
+/// What a camera sees of a QR code: dark modules on a light ground, with room around it.
+fn picture(text: &str) -> Frame {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    let code = QrCode::encode_text(text, QrCodeEcc::Medium).unwrap();
+    let (scale, border) = (6, 4);
+    let side = (code.size() as usize + border * 2) * scale;
+    let mut luma = vec![255_u8; side * side];
+    for y in 0..side {
+        for x in 0..side {
+            let (mx, my) = ((x / scale) as i32 - border as i32, (y / scale) as i32 - border as i32);
+            if code.get_module(mx, my) {
+                luma[y * side + x] = 0;
+            }
+        }
+    }
+    Frame::new(side, side, luma).unwrap()
+}
+
+impl Person {
+    fn with_camera(&mut self, shows: Option<Frame>, denied: bool) {
+        self.app.set_camera(move |sink| Box::new(Sees { sink, shows, denied }));
+    }
+}
+
+#[test]
+fn a_scanned_code_signs_in_at_the_server_it_names() {
+    mock_only!();
+    let mut tv = Person::new();
+    let link = format!("wms://pair?v=1&u={}&c={REDEEM_CODE}", tv.address().replace(':', "%3A").replace('/', "%2F"));
+    tv.with_camera(Some(picture(&link)), false);
+    tv.at_the_form();
+    tv.press("Scan a QR code");
+    tv.until("Home", home);
+    assert_eq!(tv.server().redeemed(), [REDEEM_CODE]);
+}
+
+#[test]
+fn a_camera_that_is_not_allowed_says_so_and_the_code_can_be_typed_instead() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.with_camera(None, true);
+    tv.at_the_form();
+    tv.press("Scan a QR code");
+    tv.until("the camera is off", |scene| said(scene, "The camera is off for this app"));
+    tv.press("Type the code instead");
+    tv.until("the boxes", |scene| words(scene).contains(&"Enter the code"));
+}
+
+#[test]
+fn a_device_with_no_camera_says_so() {
+    mock_only!();
+    let mut tv = Person::new();
+    tv.at_the_form();
+    tv.press("Scan a QR code");
+    tv.until("no camera", |scene| said(scene, "no camera"));
+}
+
+#[test]
+fn a_scanned_code_of_another_device_is_approved_when_signed_in() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    let link = format!("wms://pair?v=1&u={}&c={DEVICE_CODE}", sam.address().replace(':', "%3A").replace('/', "%2F"));
+    sam.with_camera(Some(picture(&link)), false);
+    open_settings(&mut sam);
+    sam.press("Sign in another device");
+    sam.press("Scan its QR code");
+    sam.until("the device", |scene| said(scene, "Sign in Living room TV?"));
+}
+
+#[test]
+fn removing_all_servers_can_be_taken_back_and_otherwise_stands() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.app.sign_out();
+    sam.restart();
+    assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
+    sam.press("Remove servers");
+    sam.press("Remove all servers");
+    assert!(!words(&sam.scene).contains(&"Used before"));
+    assert!(said(&sam.scene, "Removed"), "{:?}", words(&sam.scene));
+    sam.press("Undo");
+    assert!(words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
+    assert!(!said(&sam.scene, "Removed"));
+
+    sam.press("Remove all servers");
+    // The app stops before the way back closes: the removal stands, with what was kept for the server.
+    sam.restart();
+    assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
+    assert!(!words(&sam.scene).contains(&"Used before"));
+}
+
+#[test]
+fn a_server_of_the_list_that_does_not_answer_says_so() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.app.sign_out();
+    sam.restart();
+    sam.server().busy(Some((503, "")));
+    sam.until("the server not answering", |scene| {
+        scene
+            .node(NodeId::of("server/0"))
+            .and_then(|node| node.access.clone())
+            .is_some_and(|a| a.label.contains("Not answering"))
+    });
+}
+
+#[test]
+fn a_servers_logo_is_kept_and_asked_for_again_only_when_it_changed() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.server().logo(Some((tiny_png(), "v1")));
+    sam.signs_in();
+    sam.waits_for("the logo kept", |sam| sam.server_folder().join("logo").exists());
+    assert_eq!(sam.server().logo_calls(), 1);
+    assert_eq!(std::fs::read_to_string(sam.server_folder().join("logo.tag")).unwrap(), "v1");
+    sam.restart();
+    sam.until("Home", home);
+    sam.waits_for("the logo asked for again", |sam| sam.server().logo_calls() == 2);
+    // Said to be the same: nothing is fetched or changed.
+    assert!(sam.server_folder().join("logo").exists());
+}
+
+/// A picture of one pixel.
+fn tiny_png() -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    let pixel = image::RgbaImage::from_pixel(1, 1, image::Rgba([200, 40, 40, 255]));
+    pixel.write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}

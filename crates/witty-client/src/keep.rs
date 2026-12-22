@@ -1,10 +1,12 @@
-//! The sign-in kept between starts: the server's address, the account's name and the session's token, in one small file in
-//! the app's own data folder. See "Staying signed in" in docs/RUST-REBUILD.md for why it's not in a secret store.
+//! The sign-in kept between starts: the server's address and the account's name in one small file in the app's own data
+//! folder, and the session's token in the secret store (see `vault`). See "Staying signed in" in docs/RUST-REBUILD.md.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::vault::Vault;
 
 const FILE: &str = "sign-in.json";
 const FOLDER: &str = "WittyMediaClient";
@@ -14,6 +16,13 @@ pub struct Kept {
     pub server: String,
     pub name: String,
     pub token: String,
+}
+
+/// What the file says: who it is for. The token is not in it.
+#[derive(Serialize, Deserialize)]
+struct Named {
+    server: String,
+    name: String,
 }
 
 /// The app's own folder for what it keeps, or none if the system has nowhere to say. `WITTY_DATA` names another, for
@@ -47,20 +56,26 @@ pub fn server_folder(folder: &Path, server: &str) -> PathBuf {
     folder.join("servers").join(format!("{hash:016x}"))
 }
 
-/// What was kept for this server, if anything readable was.
+/// What was kept for this server, if anything readable was, and its token is still there.
 pub fn load(folder: &Path, server: &str) -> Option<Kept> {
     let bytes = std::fs::read(server_folder(folder, server).join(FILE)).ok()?;
-    serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()
+    let named: Named =
+        serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()?;
+    let token = Vault::open(folder).get(&named.server)?;
+    Some(Kept { server: named.server, name: named.name, token })
 }
 
-/// Keeps it, for only its owner to read where the system has owners.
+/// Keeps it: the token in the secret store, and who it is for in a file for only its owner to read where the system has
+/// owners.
 pub fn save(folder: &Path, kept: &Kept) {
-    if let Err(error) = write(&server_folder(folder, &kept.server), kept) {
+    Vault::open(folder).set(&kept.server, &kept.token);
+    let named = Named { server: kept.server.clone(), name: kept.name.clone() };
+    if let Err(error) = write(&server_folder(folder, &kept.server), &named) {
         log::warn!("The sign-in wasn't kept: {error}");
     }
 }
 
-fn write(folder: &Path, kept: &Kept) -> std::io::Result<()> {
+fn write(folder: &Path, kept: &Named) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     // Written whole beside it, then moved over, so a stop half way leaves the old one.
     let part = folder.join(format!("{FILE}.part"));
@@ -101,6 +116,7 @@ pub fn remember(folder: &Path, last: &Last) {
 
 /// Forgets the sign-in kept for a server.
 pub fn forget(folder: &Path, server: &str) {
+    Vault::open(folder).remove(server);
     match std::fs::remove_file(server_folder(folder, server).join(FILE)) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -110,6 +126,7 @@ pub fn forget(folder: &Path, server: &str) {
 
 /// Forgets everything kept for a server: its sign-in and its last profile.
 pub fn forget_server(folder: &Path, server: &str) {
+    Vault::open(folder).remove(server);
     if let Err(error) = std::fs::remove_dir_all(server_folder(folder, server))
         && error.kind() != std::io::ErrorKind::NotFound
     {

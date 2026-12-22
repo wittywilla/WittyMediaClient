@@ -22,6 +22,11 @@ winit.workspace = true
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Words on the clipboard and a folder in the file manager, on the systems with windows of their own.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
+open = "5"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 accesskit_macos = "0.27.3"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSAccessibility"] }
@@ -36,6 +41,8 @@ accesskit_windows = "0.35.3"
 accesskit_unix = "0.24.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
 ndk = { version = "0.9", default-features = false }
 accesskit_android = { version = "0.10", features = ["embedded-dex"] }
 winit = { workspace = true, features = ["android-native-activity"] }
@@ -43,7 +50,7 @@ winit = { workspace = true, features = ["android-native-activity"] }
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = "0.3"
-objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory"] }
+objc2-ui-kit = { version = "0.3", features = ["UIView", "UIResponder", "UIScene", "UISceneOptions", "UISceneSession", "UISceneDefinitions", "UIWindow", "UIWindowScene", "UIScreen", "UIGestureRecognizer", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPress", "UIAccessibility", "UIApplication", "UIContentSizeCategory", "UIPasteboard", "UIActivityViewController", "UIViewController", "UIPopoverPresentationController", "UIPresentationController"] }
 
 [dev-dependencies]
 witty-mock-server.workspace = true

@@ -23,12 +23,14 @@ use crate::command::Answer;
 use crate::device;
 use crate::router::Target;
 
+mod connect;
 mod ops;
 mod queue;
 
+pub use connect::{Answered, Logo, Redeemed};
+
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
-const PRODUCT: &str = "WittyMediaServer";
 
 /// Carries requests to one server, and to no other.
 pub(crate) struct Http {
@@ -191,25 +193,6 @@ impl Api {
                 let words = "The server's answer can't be read. The server or this app may need an update.";
                 Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
             }
-        }
-    }
-
-    /// Checks that it's a server this app works with, and is ready.
-    pub fn check(&self) -> Result<(), String> {
-        let found = self.call(async |client| client.get_server().await).ok().filter(|found| found.product == PRODUCT);
-        match found {
-            Some(found) if found.setup_required => {
-                Err("That server isn't set up yet. Finish setting it up in a browser first.".into())
-            }
-            Some(found) => {
-                let _ = self.identity.set((found.id, found.name));
-                Ok(())
-            }
-            None => Err(format!(
-                "No {PRODUCT} this app works with answered at {}. Check the address, and that the server is on and up to \
-                 date.",
-                self.server
-            )),
         }
     }
 
@@ -587,7 +570,34 @@ impl Api {
         Ok(bytes)
     }
 
-    /// Only ever this server's: an address in a page can't send the sign-in anywhere else.
+    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). The pinned
+    /// `witty-client-api` has no call for it yet, so it is carried by hand, with the body the contract describes. The status
+    /// it answered with, and the wait a 429 asked for (`Retry-After`, in seconds).
+    pub(crate) fn post_client_log(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<(u16, Option<std::time::Duration>), String> {
+        let token = self.token.as_ref().ok_or("no sign-in")?;
+        let bytes = serde_json::to_vec(body).map_err(|error| error.to_string())?;
+        let answer = self
+            .agent
+            .post(self.url("/api/v2/logs/client"))
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .header("Authorization", format!("Bearer {}", token.expose()))
+            .header("Content-Type", "application/json")
+            .send(&bytes[..])
+            .map_err(|error| error.to_string())?;
+        let wait = answer
+            .headers()
+            .get("Retry-After")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .map(std::time::Duration::from_secs);
+        Ok((answer.status().as_u16(), wait))
+    }
+
     pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
