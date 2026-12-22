@@ -60,10 +60,21 @@ pub enum ArtLook {
     Record,
     Disc,
     Cassette,
+    Player,
+    Stack,
 }
 
 impl ArtLook {
-    pub const ALL: [Self; 6] = [Self::Sleeve, Self::Cover, Self::Round, Self::Record, Self::Disc, Self::Cassette];
+    pub const ALL: [Self; 8] = [
+        Self::Sleeve,
+        Self::Cover,
+        Self::Round,
+        Self::Record,
+        Self::Disc,
+        Self::Cassette,
+        Self::Player,
+        Self::Stack,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -73,6 +84,8 @@ impl ArtLook {
             Self::Record => "Record",
             Self::Disc => "Disc",
             Self::Cassette => "Cassette",
+            Self::Player => "Record player",
+            Self::Stack => "Stack",
         }
     }
 
@@ -84,6 +97,8 @@ impl ArtLook {
             Self::Record => "record",
             Self::Disc => "disc",
             Self::Cassette => "cassette",
+            Self::Player => "player",
+            Self::Stack => "stack",
         }
     }
 }
