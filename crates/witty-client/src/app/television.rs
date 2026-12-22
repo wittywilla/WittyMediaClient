@@ -4,7 +4,7 @@
 
 use witty_scene::Scene;
 use witty_screens::{Document, Node};
-use witty_shell::{Ask, Viewport};
+use witty_shell::{App, Ask, Key, NamedKey, Viewport};
 
 use super::{Client, Screen};
 use crate::prefs::Prefs;
@@ -48,6 +48,26 @@ impl Client {
     /// Whether this computer is used as a television now.
     pub(super) fn tv_mode(&self) -> bool {
         CHOOSES && self.prefs.tv.unwrap_or_else(made_for_tv)
+    }
+
+    /// Page Up and Page Down, which a controller's bumpers are too, go to the tab before or after this one while the
+    /// menu has focus. Focus goes to that tab.
+    pub(super) fn tab_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
+        let after = match key {
+            Key::Named(NamedKey::PageUp) => false,
+            Key::Named(NamedKey::PageDown) => true,
+            _ => return false,
+        };
+        if !self.tv || !self.in_frame || !matches!(self.screen, Screen::Page) {
+            return false;
+        }
+        let route = self.trail.last().map(|entry| entry.route.clone());
+        let beside = route.and_then(|route| self.chrome.as_ref()?.beside(&route, after));
+        if let Some((tab, action)) = beside {
+            self.act(action, ask);
+            ask.focus(tab);
+        }
+        true
     }
 
     /// Back, with nowhere left to go: a computer stops being a television. `false` when it wasn't one because
