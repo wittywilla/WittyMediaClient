@@ -29,12 +29,15 @@ use crate::device;
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
+pub(crate) mod away;
 mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
 mod notes;
 mod ops;
+mod party;
+mod drawn;
 pub mod pages;
 mod people;
 mod style;
@@ -45,6 +48,8 @@ mod search;
 mod remote;
 mod views;
 mod television;
+
+pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use livetv::Set;
@@ -144,6 +149,7 @@ impl Api {
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .user_agent(crate::built::USER_AGENT)
+                .middleware(witty_player::way::ByWay)
         };
         let agent = |config| Agent::with_parts(config, DefaultConnector::default(), AtHome::default());
         let stream = agent(config().timeout_per_read(Some(SILENCE)).build());
@@ -421,14 +427,22 @@ impl Api {
             } else {
                 vec!["visualizer".into()]
             }),
-            native_views: None,
+            native_views: Some(vec![crate::app::covers::VIEW.into()]),
             params,
         }
     }
 
     /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
     fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
-        let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
+        let mut about = params(&target.params);
+        // The page's tab, filters and search.
+        for (name, value) in &target.query {
+            let query = about.query.get_or_insert_default();
+            if query.len() < 40 {
+                query.insert(name.clone(), value.chars().take(300).collect::<String>().into());
+            }
+        }
+        let params = Some(about).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
@@ -633,6 +647,10 @@ impl Api {
             body.position_ms = Some(at.max(0));
         }
         self.wanting(&mut body, want);
+        // From away it starts small. Whoever chose a quality gets that one.
+        if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
+            body.max_bitrate_kbps = witty_player::way::most(self.server());
+        }
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }
@@ -720,6 +738,7 @@ impl Api {
         let refused = |failed: Failed| Refused {
             words: match failed.status {
                 501 => "This server can't run that yet. It may need an update.".to_owned(),
+                410 => "The file is no longer waiting on the server. Choose it again.".to_owned(),
                 _ => failed.words,
             },
             status: failed.status,

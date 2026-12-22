@@ -7,6 +7,8 @@ pub struct Target {
     pub page: String,
     /// What the page is about: `("item", "104")`.
     pub params: Vec<(&'static str, String)>,
+    /// The rest of its address, for the page to read: its tab, what it is sorted and filtered by.
+    pub query: Vec<(String, String)>,
 }
 
 /// A route, the page it shows, and the parameters. `{name}` is from the route, `?name` from its query.
@@ -75,6 +77,11 @@ pub fn resolve(route: &str) -> Option<Target> {
             Some(name) => from(name)?,
             None => (*page).to_owned(),
         };
+        let query = query
+            .iter()
+            .filter(|(name, value)| !value.is_empty() && !params.iter().any(|(own, _)| own == name))
+            .map(|(name, value)| (decode(name), decode(value)))
+            .collect();
         let params = params
             .iter()
             .filter_map(|(name, value)| {
@@ -82,8 +89,23 @@ pub fn resolve(route: &str) -> Option<Target> {
                 Some((*name, from(from_where)?))
             })
             .collect();
-        Some(Target { page, params })
+        Some(Target { page, params, query })
     })
+}
+
+/// A route with these values of its query changed. An empty one is taken away.
+pub fn with_query(route: &str, changes: &[(String, String)]) -> String {
+    let (path, query) = route.split_once('?').unwrap_or((route, ""));
+    let mut pairs: Vec<(String, String)> = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .map(|(name, value)| (decode(name), decode(value)))
+        .filter(|(name, _)| !changes.iter().any(|(changed, _)| changed == name))
+        .collect();
+    pairs.extend(changes.iter().filter(|(_, value)| !value.is_empty()).cloned());
+    let query: Vec<String> =
+        pairs.iter().map(|(name, value)| format!("{}={}", crate::api::encode(name), crate::api::encode(value))).collect();
+    if query.is_empty() { path.to_owned() } else { format!("{path}?{}", query.join("&")) }
 }
 
 /// Reads `%20` and the like. What can't be read is left as it came.
@@ -136,6 +158,13 @@ mod tests {
         assert_eq!(console.params, [("item", "made-up".to_owned()), ("name", "Made Up".to_owned())]);
         // A parameter that isn't there is left out.
         assert_eq!(resolve("/search").unwrap().params, []);
+    }
+
+    #[test]
+    fn a_filter_is_part_of_the_address_until_it_is_taken_away() {
+        let route = with_query("/library/3", &[("genre".into(), "Made up & more".into()), ("sort".into(), "year".into())]);
+        assert_eq!(resolve(&route).unwrap().query[0], ("genre".to_owned(), "Made up & more".to_owned()));
+        assert_eq!(with_query(&route, &[("genre".into(), String::new()), ("sort".into(), String::new())]), "/library/3");
     }
 
     #[test]

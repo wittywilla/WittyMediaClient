@@ -104,6 +104,7 @@ pub fn run(
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
     });
+    crate::opening::start(waker.clone());
     let shell = Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         pads: crate::pads::Pads::default(),
@@ -366,6 +367,19 @@ impl Shell {
     fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
         if let Some(title) = ask.title {
             self.set_title(title);
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
+            use winit::window::Theme;
+            window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            #[cfg(windows)]
+            {
+                use winit::platform::windows::{Color, WindowExtWindows};
+                let [ground, words, edge] = _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
+                window.set_title_background_color(Some(ground));
+                window.set_title_text_color(words);
+                window.set_border_color(Some(edge));
+            }
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
@@ -1127,6 +1141,27 @@ impl Shell {
         }
     }
 
+    /// Gives the app the files it was opened with, once it has a window to show them in.
+    fn opened_files(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.window.is_none() {
+            return;
+        }
+        let (opened, front) = crate::opening::take();
+        if front {
+            self.after(Ask { front, ..Ask::default() }, event_loop);
+        }
+        for files in opened {
+            let mut ask = Ask::default();
+            let taken = self.app.event(Event::FilesOpened(files.paths.clone()), &mut ask);
+            // A window that is only now opening is in front already.
+            ask.front |= taken && !files.at_start;
+            self.after(ask, event_loop);
+            if !taken {
+                crate::opening::untaken(files);
+            }
+        }
+    }
+
     /// The source of a drag said what it holds. That may be after it was dropped.
     fn dragged_files(
         &mut self,
@@ -1330,6 +1365,7 @@ impl ApplicationHandler for Shell {
             }
             window.request_redraw();
         }
+        self.opened_files(event_loop);
     }
 
     fn destroy_surfaces(&mut self, _: &dyn ActiveEventLoop) {
@@ -1367,6 +1403,7 @@ impl ApplicationHandler for Shell {
         }
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.controllers(event_loop);
+        self.opened_files(event_loop);
         let mut ask = Ask::default();
         self.app.wake(&mut ask);
         self.after(ask, event_loop);
@@ -1406,6 +1443,7 @@ impl ApplicationHandler for Shell {
                 }
                 self.draw();
             }
+            WindowEvent::ThemeChanged(_) => self.comfort(event_loop),
             WindowEvent::Focused(focused) => {
                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 self.pads.focus(focused, &self.requests.waker);

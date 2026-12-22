@@ -41,10 +41,11 @@ use crate::habits::{self, Habits, Subtitles};
 use crate::here::Here;
 use crate::keep::{self, Kept};
 use crate::modform::{Change, Do, Form, Pick};
+use crate::party::wire::Command as PartyCommand;
 use crate::queue::{self, Edit};
 use crate::router;
-use crate::screens::{Secrecy, 
-    self, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
+use crate::screens::{
+    self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
@@ -57,14 +58,19 @@ use crate::video::shortcuts::Command;
 use crate::video::{self, Session};
 use crate::work::Work;
 
+mod away;
 mod connecting;
+pub mod covers;
 mod diagnosing;
 mod disc;
 mod games;
 mod keeping;
+mod arranging;
 mod listening;
 mod livetv;
 mod modules;
+mod party;
+mod paging;
 mod photos;
 mod playing;
 mod searching;
@@ -148,7 +154,7 @@ enum Done {
         FormFactor,
         Result<Box<Menu>, String>,
         Box<Result<ServerName, String>>,
-        Result<Box<(PageTheme, Typefaces)>, String>,
+        Result<Box<(PageTheme, Typefaces, crate::finish::Finish)>, String>,
     ),
     Playback(String, Result<(Playback, Named), String>),
     /// The same title asked for again, at another quality or in another way.
@@ -167,7 +173,7 @@ enum Done {
     Visualizer(Result<Box<(Pack, Settings)>, String>),
     Picture(String, Option<Arc<Pixmap>>),
     /// How a page is arranged now, for whom it was asked.
-    Kept(String, PersonalFor, Result<Personal, String>),
+    Kept(String, PersonalFor, Result<(Personal, Vec<(String, String)>), String>),
     /// An arrangement was kept or put back.
     Arranged(Result<(), String>),
     /// A module's settings page, with the values the server has.
@@ -190,8 +196,14 @@ enum Done {
     Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something about playing on other devices came back, for the sign-in of this number.
     Remote(u32, Box<remote::Arrived>),
+    /// Something about watch parties came back, for the sign-in of this number.
+    Party(u32, Box<party::Arrived>),
+    /// What the server said of private connections, and in which sign-in.
+    Away(u32, Box<away::Arrived>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
+    /// Something a page asked for came back.
+    Paged(Box<paging::Arrived>),
     /// Something about searching came back.
     Search(Box<searching::Arrived>),
     /// Something about music came back.
@@ -325,6 +337,10 @@ enum Screen {
     Diagnostics(Box<diagnosing::Looking>),
     /// The other devices, and a remote for one of them, over the screen they were opened from.
     Remote(Box<remote::Over>),
+    /// The watch party, or how to start or join one, over the screen it was opened from.
+    Party(Box<party::Over>),
+    /// The private connection: whether the server is reached from away, or that it is being looked for.
+    Away(Box<away::Over>),
 }
 
 /// The list of servers, and how it is shown.
@@ -398,6 +414,10 @@ struct Entry {
     problem: Option<String>,
     /// Addresses of items that have been asked for, so each is asked for once.
     asked: HashSet<String>,
+    /// It opened over the page under it, whose controls its choices are for.
+    layer: bool,
+    /// Someone changed its address by a filter, so they are told when that doesn't work.
+    by_hand: bool,
     /// When to ask for the page again, and how often: it shows something that is changing (`meta.refreshSec`).
     again: Option<(Instant, Duration)>,
 }
@@ -698,6 +718,8 @@ pub struct Client {
     diag: diagnosing::Diag,
     /// Playing on other devices, and theirs here.
     remote: remote::Remote,
+    party: party::Party,
+    away: away::Away,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -736,6 +758,10 @@ pub struct Client {
     own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// What the server's pages keep in the app.
+    paging: paging::State,
+    /// What the theme has beyond its colours.
+    finish: crate::finish::Finish,
     /// What is only heard: its engine, words, karaoke, sleep timer and panels.
     listening: listening::State,
     /// What a remote or a controller needs kept: what is over the screen, and where focus was.
@@ -803,6 +829,8 @@ impl Client {
             playing: playing::Watch::new(folder.as_deref()),
             own: system::Own::new(waker, folder.as_deref()),
             remote: remote::Remote::default(),
+            party: party::Party::default(),
+            away: away::Away::default(),
             offline: None,
             viewport: None,
             tv: false,
@@ -863,6 +891,8 @@ impl Client {
             maker: None,
             replaying: None,
             search: searching::State::default(),
+            paging: paging::State::default(),
+            finish: crate::finish::Finish::default(),
             television: television::State::default(),
         };
         if let Some(player) = &mut client.player {
@@ -956,6 +986,7 @@ impl Client {
     /// Lets go of a server used before, and of everything kept for it.
     fn forget_server(&mut self, saved: &Saved) {
         self.book.remove(&saved.url);
+        self.away_forget(&saved.url);
         // Forgetting a server lets go of what was kept from it.
         self.downloads.forget_server(&saved.url);
         if let Some(folder) = &self.folder {
@@ -1090,6 +1121,7 @@ impl Client {
             });
         }
         self.reset_session();
+        self.away_signed_out();
         self.screen = Screen::Connect { problem, busy: false };
     }
 
@@ -1112,6 +1144,7 @@ impl Client {
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
+        self.party_signed_out();
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         self.hear_ended();
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
@@ -1160,6 +1193,8 @@ impl Client {
         self.pull_queue();
         self.pull_others();
         self.remote_ask();
+        self.party_ask();
+        self.away_learn();
         self.live_signed_in();
     }
 
@@ -1215,6 +1250,8 @@ impl Client {
             form: None,
             problem: None,
             asked: HashSet::new(),
+            layer: false,
+            by_hand: false,
             again: None,
         };
         // What is on screen stays there until this comes.
@@ -1316,7 +1353,8 @@ impl Client {
             });
             let theme = api.theme(form, light).and_then(|(id, json)| {
                 let theme = read_theme(&json).ok_or_else(|| "It has no colours.".to_owned())?;
-                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)))))
+                let finish = crate::finish::Finish::read(&json, |name| api.theme_file(&id, name).ok());
+                Ok(Box::new((theme, typefaces::of(&json, |name| api.theme_file(&id, name)), finish)))
             });
             let server = api.server_info().map(|info| frame::server_name(&info));
             Done::Frame(form, menu, Box::new(server), theme)
@@ -1341,6 +1379,10 @@ impl Client {
             self.switch_profile();
             return;
         }
+        if to == "native:arrange-menu" {
+            _ = self.arrange_the_menu();
+            return;
+        }
         if to == "native:customise" {
             _ = self.customise();
             return;
@@ -1349,13 +1391,16 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.playback_route(to)
+        if self.page_route(to)
+            || self.playback_route(to)
             || self.disc_route(to)
             || self.live_route(to)
             || self.keeping_route(to)
             || self.connect_route(to)
             || self.diagnostics_route(to)
             || self.remote_route(to)
+            || self.party_route(to)
+            || self.away_route(to)
             || self.photo_route(to)
             || self.module_route(to)
             || self.search_route(to)
@@ -1519,8 +1564,6 @@ impl Client {
         if self.shown_only() {
             let words = self.tv_note();
             self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
-        } else if pending.wants_a_file() {
-            self.screen = Screen::Message("Choosing a file isn't something this app can do yet.".into());
         } else if pending.confirm.trim().is_empty() {
             self.send(pending, false);
         } else {
@@ -1545,11 +1588,15 @@ impl Client {
 
     /// What a command came to: what the Answer asks for, in order, or what went wrong in words.
     fn commanded(&mut self, pending: Pending, result: Result<Box<Answer>, Refused>, ask: &mut Ask) {
+        let taken = result.as_ref().is_ok_and(|answer| answer.errors.is_empty());
+        self.page_answered(&pending, taken);
         let answer = match result {
             Ok(answer) => answer,
             // A field that is wrong is said with the control it belongs to.
             Err(Refused { words, status: 422, control: Some(control) }) => {
-                self.screen = Screen::Message(format!("{control}: {words}"));
+                for (control, words) in self.wrong(vec![(control, words)], ask) {
+                    self.screen = Screen::Message(format!("{control}: {words}"));
+                }
                 return;
             }
             Err(Refused { words, .. }) => {
@@ -1559,19 +1606,21 @@ impl Client {
         };
         for step in answer.steps() {
             match step {
-                // This app's pages have no controls of the server's to put these on yet: a page asked for again has them.
                 Step::Errors(errors) => {
-                    let said: Vec<String> =
-                        errors.into_iter().map(|(control, words)| format!("{control}: {words}")).collect();
-                    self.screen = Screen::Message(said.join("\n"));
+                    let said: Vec<String> = self
+                        .wrong(errors, ask)
+                        .into_iter()
+                        .map(|(control, words)| format!("{control}: {words}"))
+                        .collect();
+                    if !said.is_empty() {
+                        self.screen = Screen::Message(said.join("\n"));
+                    }
                     return;
                 }
-                Step::Set | Step::Replace | Step::Refresh => self.page_again(),
-                Step::Go(action) => {
-                    if let Some(action) = witty_page::action(&action, "") {
-                        self.act(action, ask);
-                    }
-                }
+                Step::Set(values) => self.set_controls(&values),
+                Step::Replace(nodes) => self.swap_nodes(nodes),
+                Step::Refresh(sections) => self.renew(sections),
+                Step::Go(action) => self.run(witty_page::Deed { action: *action, ..Default::default() }, ask),
                 Step::Close => drop(self.back()),
                 Step::Say(words, tone) => {
                     ask.announce(words.clone());
@@ -1599,6 +1648,9 @@ impl Client {
     }
 
     fn sign_in(&mut self) {
+        if self.away_invited(&self.address.clone()) {
+            return;
+        }
         match address::normalise(&self.address) {
             Ok(server) => self.reach(server, connecting::Next::SignIn),
             Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
@@ -1810,6 +1862,9 @@ impl Client {
         if matches!(self.screen, Screen::Remote(_)) {
             return self.remote_back();
         }
+        if self.leave_party_screen() || self.away_back() {
+            return true;
+        }
         // A page of the settings goes back to the one it was opened from.
         if let Screen::Preferences(view) = &mut self.screen
             && view.back()
@@ -1859,7 +1914,9 @@ impl Client {
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
-            | Screen::Remote(_) => {}
+            | Screen::Remote(_)
+            | Screen::Party(_)
+            | Screen::Away(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => {
                 self.code.clear();
@@ -1957,7 +2014,8 @@ impl Client {
             Some(player) => {
                 player.mute(self.muted);
                 player.set_speed(self.habits.speed);
-                let at = self.remote.place_of(&item).unwrap_or(playback.position_ms as f64 / 1000.0);
+                let at = self.party.place_of(&item).or_else(|| self.remote.place_of(&item));
+                let at = at.unwrap_or(playback.position_ms as f64 / 1000.0);
                 player.open(playback.url.expose(), at)
             }
             None => Err(self.no_player.clone()),
@@ -2159,6 +2217,10 @@ impl Client {
 
     /// Goes to the next or the previous entry of the queue, which the server works out, and plays it.
     fn advance(&mut self, direction: QueueDirection) {
+        let next = matches!(direction, QueueDirection::Next);
+        if self.party_takes(PartyCommand::new(if next { "next" } else { "previous" })) {
+            return;
+        }
         let Some(api) = self.api.clone() else { return };
         let Some(from) = self.queue.as_ref().and_then(|queue| queue.current.clone()) else { return };
         let advancing = match &mut self.film {
@@ -2212,6 +2274,10 @@ impl Client {
 
     /// The title is over: on to what comes next, or the end.
     fn finished(&mut self) {
+        // The room says what comes next.
+        if self.in_party() {
+            return;
+        }
         if self.hear_finished() {
             return;
         }
@@ -2244,6 +2310,9 @@ impl Client {
 
     /// "Play now" on the card: what plays next, without waiting.
     fn next_now(&mut self) {
+        if self.party_takes(PartyCommand::new("next")) {
+            return;
+        }
         let Some(film) = &self.film else { return };
         let (item, next) = (film.item.clone(), film.next.clone());
         self.save();
@@ -2343,7 +2412,8 @@ impl Client {
         let Some(film) = &mut self.film else { return };
         film.saved = Instant::now();
         let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
-        if position < SAVE_NOT_BEFORE {
+        // A stream that is no title has no place to keep.
+        if position < SAVE_NOT_BEFORE || item.is_empty() {
             return;
         }
         // Where a copy on this device got to is kept at once, and sent when there is a server to tell.
@@ -2452,6 +2522,9 @@ impl Client {
     }
 
     fn play_pause(&mut self) {
+        if self.party_play_pause() {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         match film.status.state {
             State::Paused => player.play(),
@@ -2482,6 +2555,9 @@ impl Client {
 
     /// Goes to a second of the film, kept within it.
     fn seek_seconds(&mut self, to: f64) {
+        if self.party_takes(PartyCommand { position_sec: Some(to.max(0.0)), ..PartyCommand::new("seek") }) {
+            return;
+        }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         let to = to.clamp(0.0, film.status.duration.or(film.duration).unwrap_or(f64::MAX));
         player.seek(to);
@@ -2589,128 +2665,6 @@ impl Client {
         self.fresh_tracks();
     }
 
-    /// Starts arranging the page on screen. `false` when it can't be arranged.
-    fn customise(&mut self) -> bool {
-        if !matches!(self.screen, Screen::Page) {
-            return false;
-        }
-        let admin = self.api.as_ref().is_some_and(Api::admin);
-        let Some(view) = self.page().and_then(|page| Customise::open(page.document(), admin, &[])) else {
-            return false;
-        };
-        self.screen = Screen::Customise(Box::new(view));
-        self.fetch_kept();
-        true
-    }
-
-    /// Asks how the page is arranged now, for who is being arranged for.
-    fn fetch_kept(&mut self) {
-        let (Screen::Customise(view), Some(api)) = (&self.screen, self.api.clone()) else { return };
-        let (page, scope) = (view.page.clone(), view.scope);
-        self.work.start(move || {
-            let kept = api.personal(&page, scope);
-            Done::Kept(page, scope, kept)
-        });
-    }
-
-    /// Something in the arranging was pressed. `false` when it isn't from there.
-    fn arranging(&mut self, name: &str, ask: &mut Ask) -> bool {
-        let (Screen::Customise(view), Some(api)) = (&mut self.screen, self.api.clone()) else { return false };
-        match name {
-            FOR_ME | FOR_EVERYONE => {
-                let scope = if name == FOR_ME { PersonalFor::Me } else { PersonalFor::Everyone };
-                view.choose_scope(scope);
-                ask.announce(if name == FOR_ME { "Arranging for you" } else { "Arranging for everyone" });
-                self.fetch_kept();
-            }
-            UNDO => {
-                view.undo();
-                ask.announce("Undone");
-            }
-            RESET => {
-                (view.busy, view.note) = (true, None);
-                let (page, scope) = (view.page.clone(), view.scope);
-                self.work.start(move || Done::Arranged(api.put_back(&page, scope)));
-            }
-            DONE if !view.changed() => self.settle(),
-            DONE => {
-                (view.busy, view.note) = (true, None);
-                let (page, scope, personal) = (view.page.clone(), view.scope, view.personal());
-                self.work.start(move || Done::Arranged(api.arrange(&page, scope, &personal)));
-            }
-            _ => {
-                if let Some(at) = screens::numbered_by(name, screens::PRESET) {
-                    let Some(words) = view.presets().get(at).map(|preset| preset.label.clone()) else { return false };
-                    if view.apply_preset(at).is_none() {
-                        return false;
-                    }
-                    ask.announce(format!("Arranged like {words}"));
-                } else if let Some(density) =
-                    Density::ALL.into_iter().find(|density| screens::density_key(*density) == name)
-                {
-                    view.density(density);
-                    ask.announce(format!("{} density", density.label()));
-                } else if let Some((kind, at)) = screens::row_button(name) {
-                    return Self::arrange_row(view, kind, at, ask);
-                } else {
-                    return false;
-                }
-            }
-        }
-        true
-    }
-
-    /// One of the buttons on a section's line.
-    fn arrange_row(view: &mut Customise, kind: usize, at: usize, ask: &mut Ask) -> bool {
-        let Some(title) = view.now.rows.get(at).map(|row| row.title.clone()) else { return false };
-        // Focus goes with the section, to the same button if it can be used again.
-        let mut follow = |view: &Customise, kind: usize, to: usize| {
-            let again = match kind {
-                UP => view.can_step(to, true),
-                DOWN => view.can_step(to, false),
-                _ => true,
-            };
-            let kind = match (again, kind) {
-                (true, kind) => kind,
-                (false, UP) => DOWN,
-                (false, DOWN) => UP,
-                (false, kind) => kind,
-            };
-            let kind = if kind == UP && !view.can_step(to, true) { HIDE } else { kind };
-            if let Some(name) = screens::row_name(kind, to) {
-                ask.focus(NodeId::of(name));
-            }
-        };
-        let total = view.now.rows.len();
-        let told = match kind {
-            UP | DOWN => {
-                let to = view.step(at, kind == UP);
-                follow(view, kind, to);
-                format!("{title} is now number {} of {total}", to + 1)
-            }
-            HIDE => {
-                view.hide(at);
-                follow(view, HIDE, at);
-                let hidden = view.now.rows.get(at).is_some_and(|row| row.hidden);
-                format!("{title} {}", if hidden { "hidden" } else { "shown" })
-            }
-            PIN => {
-                let to = view.pin(at);
-                follow(view, PIN, to);
-                let pinned = view.now.rows.get(to).is_some_and(|row| row.pinned);
-                format!("{title} {}", if pinned { "pinned to the top" } else { "unpinned" })
-            }
-            _ => {
-                let Some(size) = Size::ALL.get(kind - SIZES) else { return false };
-                view.size(at, *size);
-                follow(view, kind, at);
-                format!("{title} cards {}", size.label().to_lowercase())
-            }
-        };
-        ask.announce(told);
-        true
-    }
-
     /// Words typed into, or erased from, a field of a settings page. `false` when it isn't one.
     fn typed_in_form(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Settings(form) = &mut self.screen else { return false };
@@ -2750,6 +2704,7 @@ impl Client {
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
+            Done::Paged(arrived) => return self.paged(*arrived, ask),
             Done::Listening(arrived) => return self.hear_arrived(*arrived, ask),
             Done::Television(arrived) => return self.tv_arrived(*arrived, ask),
             Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
@@ -2914,6 +2869,7 @@ impl Client {
                     Ok(document) => {
                         log::info!("{} is here", entry.route);
                         entry.again = next_ask(document.meta.refresh_sec);
+                        entry.by_hand = false;
                         if kept {
                             entry.again = Some((Instant::now() + RETRY_PAGE, RETRY_PAGE));
                             let words = "The server doesn't answer. This is the page as it was.".to_owned();
@@ -2939,6 +2895,10 @@ impl Client {
                         log::warn!("{} wasn't asked for again: {problem}", entry.route);
                         if let Some((due, every)) = &mut entry.again {
                             *due = Instant::now() + (*every).max(RETRY_PAGE);
+                        }
+                        if std::mem::take(&mut entry.by_hand) {
+                            self.say(problem, true, ask);
+                            ask.refresh();
                         }
                         return;
                     }
@@ -2968,7 +2928,10 @@ impl Client {
                 }
                 view.loading = false;
                 match result {
-                    Ok(kept) => view.kept(scope, kept),
+                    Ok((kept, libraries)) => {
+                        view.kept(scope, kept);
+                        view.libraries(&libraries);
+                    }
                     Err(problem) => view.note = Some(problem),
                 }
             }
@@ -3009,6 +2972,8 @@ impl Client {
                         self.settle();
                         // The page is asked for again; the server's own word that it changed does the same.
                         self.changed();
+                        self.frame_stale = true;
+                        self.pull_frame();
                     }
                     Err(problem) => view.note = Some(problem),
                 }
@@ -3021,6 +2986,9 @@ impl Client {
                 match menu {
                     Ok(menu) => {
                         self.menu = Some(*menu);
+                        if !self.newcomer_checked {
+                            self.look_for_newer();
+                        }
                         self.look_for_newcomer();
                     }
                     Err(problem) => log::warn!("No menu: {problem}"),
@@ -3037,7 +3005,8 @@ impl Client {
                 }
                 match theme {
                     Ok(theme) => {
-                        let (theme, typefaces) = *theme;
+                        let (theme, typefaces, finish) = *theme;
+                        self.finish = finish;
                         self.wear(theme);
                         if self.typefaces != typefaces {
                             (self.typefaces, self.letters_new) = (typefaces, true);
@@ -3045,6 +3014,9 @@ impl Client {
                     }
                     // What was worn before goes on.
                     Err(problem) => log::warn!("No theme: {problem}"),
+                }
+                if let Some(shell) = self.menu.as_ref().and_then(|menu| menu.shell.as_ref()) {
+                    self.finish.suit(&shell.experience);
                 }
                 self.frame_new = true;
             }
@@ -3058,6 +3030,8 @@ impl Client {
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
+            Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
+            Done::Away(turn, arrived) => return self.away_arrived(turn, *arrived, ask),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
@@ -3103,7 +3077,10 @@ impl App for Client {
         // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
-        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small || self.live_seen();
+        let shown = matches!(self.screen, Screen::Player | Screen::Disc)
+            || page && small
+            || self.party_beside()
+            || self.live_seen();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
         }
@@ -3122,7 +3099,9 @@ impl App for Client {
     }
 
     fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
-        matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
+        self.page_keeps(from, direction)
+            || self.arrange_keeps(from, direction)
+            || matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
             || self.live_keeps(scene, from, direction)
     }
 
@@ -3131,11 +3110,13 @@ impl App for Client {
     }
 
     fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id)
+        self.holds(id) || self.covers_hold(id)
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        self.held(id, x, y, done, ask);
+        if !self.covers_pulled(id, x, done, ask) {
+            self.held(id, x, y, done, ask);
+        }
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -3160,7 +3141,10 @@ impl App for Client {
 
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
-        self.dressed(scene, &viewport, before, text)
+        let mut scene = self.dressed(scene, &viewport, before, text);
+        self.draw_covers(&mut scene, &viewport);
+        self.polish(&mut scene, &viewport);
+        scene
     }
 
     fn may_close(&mut self, ask: &mut Ask) -> bool {
@@ -3204,6 +3188,10 @@ impl App for Client {
             return Some(to);
         }
         let page = self.page()?;
+        // What is open over the page holds focus.
+        if page.is_asking() {
+            return page.next(scene, from, direction);
+        }
         let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
         // Along the buttons of the bar, and up out of it into the page.
         if let Some(at) = self.bar_nodes.iter().position(|id| *id == from) {
@@ -3237,7 +3225,7 @@ impl App for Client {
     }
 
     fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.photo_drag(dx, dy);
+        let used = self.photo_drag(dx, dy) || self.page_pulled(dx, dy, ask);
         if used {
             ask.refresh();
         }
@@ -3258,6 +3246,7 @@ impl App for Client {
         if matches!(self.screen, Screen::Disc) {
             return self.disc_focused(id);
         }
+        self.remote.focus = Some(id);
         self.live_focus_on(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
@@ -3270,6 +3259,7 @@ impl App for Client {
         let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
         self.in_frame = stop.is_some();
         self.tv_focused(scene, id);
+        self.paging.focused = Some(id);
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
             self.modules_focused(self.focus_rect);
@@ -3280,7 +3270,11 @@ impl App for Client {
             {
                 page.focused(scene, id);
             }
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.focus_in(stop));
+            // The keyboard of a phone takes half its window: the bar makes way for it.
+            let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
+            let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
+                && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop));
         }
         false
     }
@@ -3321,7 +3315,9 @@ impl App for Client {
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
-            self.chrome = self.menu.clone().and_then(|menu| match kept {
+            let open = self.prefs.menu_open == Some(true);
+            let menu = self.menu.clone().map(|menu| paging::held_open(menu, open));
+            self.chrome = menu.and_then(|menu| match kept {
                 Some(old) => old.renewed(menu, self.server.clone(), text),
                 None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
             });
@@ -3367,6 +3363,9 @@ impl App for Client {
         self.tv_prepare(viewport);
         if let Some(card) = self.withheld_scene(viewport, before, text) {
             return card;
+        }
+        if let Some(whole) = self.party_banner(viewport, before, text) {
+            return whole;
         }
         if let Some(over) = self.over_scene(viewport, before, text) {
             return over;
@@ -3454,7 +3453,11 @@ impl App for Client {
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
-                    line: self.connect.stays(&saved.url).unwrap_or_else(|| self.book.said(saved, now)),
+                    line: away::line_of(
+                        &self.here,
+                        &saved.url,
+                        self.connect.stays(&saved.url).unwrap_or_else(|| self.book.said(saved, now)),
+                    ),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
                     logo,
@@ -3545,6 +3548,8 @@ impl App for Client {
             Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
             Screen::Search => self.search_scene(viewport, text),
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
+            Screen::Party(_) => self.party_scene(viewport, before, text),
+            Screen::Away(_) => self.away_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3585,6 +3590,7 @@ impl App for Client {
                 if bar.is_some() && !corner {
                     here.insets.bottom += screens::bar_height(viewport);
                 }
+                page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
                 if let Some(chrome) = &mut self.chrome {
                     chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
@@ -3603,12 +3609,6 @@ impl App for Client {
                     } else {
                         chrome.set_clock("");
                     }
-                }
-                // On a phone there's no key to press, so arranging has a button of its own.
-                if form_for(viewport) == FormFactor::Phone
-                    && page.document().personal.as_ref().is_some_and(|info| info.editable)
-                {
-                    screens::overflow(&mut scene, viewport, &self.theme);
                 }
                 if let Some((words, bad, _)) = &self.toast {
                     screens::toast(&mut scene, viewport, &self.theme, words, *bad);
@@ -3661,6 +3661,10 @@ impl App for Client {
                 }
                 self.live_on_page(&mut scene, viewport, lift);
                 self.modules_corner(corner_at);
+                // What is open over the page is over the frame, too.
+                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
+                    page.overlay(&mut scene, before, &space(viewport, self.letters), text);
+                }
                 scene
             }
             Screen::Game => self.game_scene(viewport, before, text),
@@ -3744,6 +3748,8 @@ impl App for Client {
                     spans: if self.viewing.marks { film.view.spans(all) } else { Vec::new() },
                     scene: scene_name.as_deref(),
                     remote: film.view.remote && features.disc_menu,
+                    party: self.party.on_button(),
+                    elsewhere: self.remote.offered(),
                     can_remote: !film.audio_only,
                     pad: (film.view.remote && !features.disc_menu).then_some(self.viewing.pad),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {
@@ -3843,8 +3849,8 @@ impl App for Client {
                 self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
             }
             Action::Back => drop(self.back()),
-            // A control the page changes itself: the page took it before it got here.
-            Action::Control { .. } => {}
+            Action::Control { node, part } => self.control(&node, &part, ask),
+            Action::App(paging::MENU) => self.open_page_menu(ask),
             Action::Frame(stop) => {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
                 self.corner_ended();
@@ -3873,6 +3879,8 @@ impl App for Client {
                     || self.connecting(name, ask)
                     || self.diagnosing(name, ask)
                     || self.remote_act(name, ask)
+                    || self.party_act(name, ask)
+                    || self.away_act(name, ask)
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
@@ -4027,6 +4035,20 @@ impl App for Client {
         if matches!(event, Event::Hidden | Event::Shown) {
             self.remote_away(event == Event::Hidden);
             self.out_of_sight(event == Event::Hidden);
+            self.away_shown(event == Event::Shown);
+            if event == Event::Shown {
+                self.party_shown();
+            }
+        }
+        if self.party_banner_key(&event, ask) {
+            return true;
+        }
+        let over = self.tv_over();
+        if !over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) {
+            return true;
+        }
+        if self.game_event(&event, ask) {
+            return true;
         }
         if self.game_event(&event, ask) {
             return true;
@@ -4037,6 +4059,10 @@ impl App for Client {
         if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
+        // What an on-screen keyboard types is for what is under it.
+        if over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) {
+            return true;
+        }
         if self.hear_event(&event, ask) {
             return true;
         }
@@ -4045,6 +4071,7 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
+            Event::Back if self.page_back(ask) => {}
             Event::Back => {
                 if !self.back() && !self.back_out_of_tv() {
                     return false;
@@ -4066,6 +4093,7 @@ impl App for Client {
             Event::Right if playing && !sheet => self.step(self.habits.forward),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
+            Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
             // A television's remote has its own volume keys: these bring the controls, to go along them.
             Event::Up | Event::Down if playing && !sheet && self.tv => {
                 if let Some(film) = &mut self.film {
@@ -4082,6 +4110,10 @@ impl App for Client {
             Event::Erase(field) if self.typed_in_find(field, None) => {}
             Event::Type(field, words) if self.connect_typing(field, Some(&words)) => {}
             Event::Erase(field) if self.connect_typing(field, None) => {}
+            Event::Type(field, words) if self.party_typed(field, Some(&words)) => {}
+            Event::Erase(field) if self.party_typed(field, None) => {}
+            Event::Type(field, words) if self.away_typed(field, Some(&words)) => {}
+            Event::Erase(field) if self.away_typed(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
                     return false;
@@ -4098,7 +4130,7 @@ impl App for Client {
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
             Event::FilesOver(_) => {}
-            Event::FilesDropped(paths) => self.open_files(paths, ask),
+            Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
@@ -4158,12 +4190,15 @@ impl App for Client {
             | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
-            | Screen::Remote(_) => true,
+            | Screen::Remote(_)
+            | Screen::Party(_)
+            | Screen::Away(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1
                     || self.to_menu().is_some()
                     || self.page().is_some_and(Page::options_open)
+                    || self.page_asks()
             }
             Screen::Loading | Screen::Search => self.trail.len() > 1,
             Screen::Connect { .. } => self.connect.is_over(),
@@ -4191,6 +4226,7 @@ impl App for Client {
                     self.time.look();
                     self.notes.look();
                     self.remote_ask();
+                    self.party_ask();
                     self.live_rules();
                 }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
@@ -4200,8 +4236,12 @@ impl App for Client {
                     }
                     self.pull_others();
                 }
+                Heard::Party => self.party_ask(),
                 Heard::Offline => self.downloads.offline_changed(),
-                Heard::Lost => self.say_contact("Lost contact with the server. Trying again.", true, ask),
+                Heard::Lost => {
+                    self.say_contact("Lost contact with the server. Trying again.", true, ask);
+                    self.away_lost();
+                }
                 Heard::Found => {
                     self.say_contact("The server answers again.", false, ask);
                     self.changed();
@@ -4243,11 +4283,14 @@ impl App for Client {
         self.connect_wake(ask);
         self.diag_wake(ask);
         self.search_wake(ask);
+        self.page_wake(ask);
         self.hear_wake(ask);
         self.tv_wake(ask);
         self.time_wake();
         self.notes_wake();
         self.remote_wake(ask);
+        self.party_wake(ask);
+        self.away_wake(ask);
         self.live_wake(ask);
         self.playing_wake(ask);
         self.system_wake(ask);
@@ -4311,6 +4354,8 @@ impl App for Client {
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())
+            .chain(self.party_alarm())
+            .chain(self.away_alarm())
             .chain(self.playing_alarm())
             .chain(self.system_alarm())
             .chain(self.clock_due)
@@ -4321,6 +4366,7 @@ impl App for Client {
             .chain(self.photo_alarm())
             .chain(self.live_alarm())
             .chain(self.search_alarm())
+            .chain(self.page_alarm())
             .chain(self.hear_alarm())
             .chain(self.tv_alarm())
             .chain(self.time_alarm())

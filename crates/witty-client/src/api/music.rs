@@ -1,6 +1,6 @@
 //! What music asks of the server beside playing: words, karaoke's parts, the moving picture, likes, playlists, and
-//! what follows a song. Lyrics, karaoke and the moving picture aren't in the client contract this app is built with
-//! yet, so those are asked for by their address.
+//! what follows a song. Lyrics, karaoke and the moving picture are asked for by their address, into this app's own
+//! types.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};

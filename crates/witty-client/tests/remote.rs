@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use witty_client::Client;
+use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_mock_server::{Mock, NAME, PASSWORD};
 use witty_paint::Text;
-use witty_player::{Kind, Player, State, Status, Track};
 use witty_scene::{Action, Insets, Role, Scene};
-use witty_shell::{App, Ask, Event, NamedKey, RawWindowHandle, Viewport, Waker};
+use witty_shell::{App, Ask, Event, NamedKey, Viewport, Waker};
 
 struct Told {
     status: Status,
@@ -40,17 +40,13 @@ impl Default for Silent {
     }
 }
 
-impl Player for Silent {
-    fn attach(&mut self, _: RawWindowHandle) {}
-
+impl Engine for Silent {
     fn open(&mut self, _: &str, start: f64) -> Result<(), String> {
         let mut told = self.0.lock().unwrap();
         told.opened.push(start);
         told.status = Status { position: start, duration: Some(3600.0), state: State::Playing };
         Ok(())
     }
-
-    fn place(&mut self, _: f64, _: f64, _: f64, _: f64, _: f64) {}
 
     fn play(&mut self) {
         self.0.lock().unwrap().status.state = State::Playing;
