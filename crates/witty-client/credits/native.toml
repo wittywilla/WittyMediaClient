@@ -56,6 +56,42 @@ source = "https://github.com/systemd/systemd"
 note = "Finds game controllers on Linux. It is linked to the system's own copy, and is not part of this app's files."
 targets = ["x86_64-unknown-linux-gnu"]
 
+[[native]]
+name = "GTK 3"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://gitlab.gnome.org/GNOME/gtk"
+note = "Draws the window that a module's web view is in, on Linux and FreeBSD. It is the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "ATK"
+version = "the system's"
+licence = "LGPL-2.1-or-later"
+texts = ["licenses/LGPL-2.1-or-later.txt"]
+source = "https://gitlab.gnome.org/GNOME/at-spi2-core"
+note = "GTK's accessibility interfaces, from the system."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "WebKitGTK"
+version = "the system's"
+licence = "LGPL-2.1-or-later AND BSD-2-Clause"
+texts = ["licenses/LGPL-2.1-or-later.txt", "licenses/BSD-2-Clause.txt"]
+source = "https://webkitgtk.org"
+note = "Shows a module's web view on Linux and FreeBSD. It is the system's own copy, and is not part of this app's files."
+targets = ["x86_64-unknown-linux-gnu", "x86_64-unknown-freebsd"]
+
+[[native]]
+name = "Microsoft Edge WebView2 Loader"
+version = "from webview2-com-sys"
+licence = "BSD-3-Clause"
+texts = ["licenses/WebView2.txt"]
+source = "https://www.nuget.org/packages/Microsoft.Web.WebView2"
+note = "Linked into the Windows app, to start the system's own WebView2 for a module's web view."
+targets = ["x86_64-pc-windows-msvc"]
+
 [[linked]]
 crate = "libudev-sys"
 native = "libudev"
@@ -72,3 +108,24 @@ own = true
 [[linked]]
 crate = "objc-sys"
 system = true
+
+[[linked]]
+crate = "gtk-sys"
+native = "GTK 3"
+
+[[linked]]
+crate = "gdk-sys"
+native = "GTK 3"
+
+[[linked]]
+crate = "atk-sys"
+native = "ATK"
+
+[[linked]]
+crate = "webkit2gtk-sys"
+native = "WebKitGTK"
+
+# A few lines of Objective-C the crate compiles itself, to catch exceptions.
+[[linked]]
+crate = "objc2-exception-helper"
+own = true
