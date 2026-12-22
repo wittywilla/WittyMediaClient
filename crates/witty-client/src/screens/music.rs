@@ -611,7 +611,8 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     };
     let rect = Rect::new(x, y, side, side);
     let said = format!("Cover of {}", now.title);
-    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out));
+    let through = now.duration.filter(|all| *all > 0.0).map_or(0.0, |all| (now.position / all) as f32);
+    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn, now.out, through));
 }
 
 /// A soft shadow under the large art, and under the record where it stands out of its sleeve.
