@@ -36,6 +36,8 @@ const LARGEST: u64 = 24 * 1024 * 1024;
 pub(crate) struct Http {
     agent: Agent,
     server: Arc<str>,
+    /// How long a call may take, when it isn't as long as any other.
+    limit: Option<Duration>,
 }
 
 impl Transport for Http {
@@ -44,7 +46,11 @@ impl Transport for Http {
     async fn send(&self, request: Request<Bytes>) -> Result<Response<Bytes>, ureq::Error> {
         let (mut parts, body) = request.into_parts();
         parts.uri = format!("{}{}", self.server, parts.uri).parse().map_err(ureq::http::Error::from)?;
-        let answer = self.agent.run(Request::from_parts(parts, &body[..]))?;
+        let mut request = Request::from_parts(parts, &body[..]);
+        if let Some(limit) = self.limit {
+            request = self.agent.configure_request(request).timeout_global(Some(limit)).build();
+        }
+        let answer = self.agent.run(request)?;
         let (parts, body) = answer.into_parts();
         let mut bytes = Vec::new();
         body.into_reader().take(LARGEST).read_to_end(&mut bytes)?;
@@ -70,6 +76,9 @@ pub struct Api {
     /// What the server said it is when it was checked: its identity and its name.
     identity: Arc<std::sync::OnceLock<(String, String)>>,
 }
+
+/// The code of a call that ran out of its time.
+pub(crate) const OUT_OF_TIME: &str = "timeout";
 
 /// How long the live stream may be silent. The server sends a line every 30 seconds.
 const SILENCE: Duration = Duration::from_secs(46);
@@ -161,7 +170,7 @@ impl Api {
 
     /// Makes a call, and keeps what the server said about why it failed, for the few calls that go on by it.
     pub(crate) fn attempt<A>(&self, work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>) -> Result<A, Failed> {
-        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone() });
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), limit: None });
         let client = match &self.token {
             Some(token) => client.with_token(token.clone()),
             None => client,
@@ -406,8 +415,33 @@ impl Api {
         self.exchange_raw(request, body).map_err(|failed| failed.words)
     }
 
+    /// A call with a time limit of its own. One that runs out is [`OUT_OF_TIME`].
+    pub(crate) fn within(
+        &self,
+        limit: Duration,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<Bytes, Failed> {
+        let mut request = Request::builder().method(method).uri(path);
+        if body.is_some() {
+            request = request.header("Content-Type", "application/json");
+        }
+        let body = body.map(|body| Bytes::from(body.to_string())).unwrap_or_default();
+        self.exchange_by(Some(limit), request, body)
+    }
+
     /// [`Api::exchange`], keeping what the server said about why it failed, for the calls that go on by it.
-    pub(crate) fn exchange_raw(&self, mut request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
+    pub(crate) fn exchange_raw(&self, request: ureq::http::request::Builder, body: Bytes) -> Result<Bytes, Failed> {
+        self.exchange_by(None, request, body)
+    }
+
+    fn exchange_by(
+        &self,
+        limit: Option<Duration>,
+        mut request: ureq::http::request::Builder,
+        body: Bytes,
+    ) -> Result<Bytes, Failed> {
         request = request.header("Accept", "application/json");
         if let Some(token) = &self.token {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
@@ -419,9 +453,15 @@ impl Api {
             field: None,
             current: None,
         })?;
-        let http = Http { agent: self.agent.clone(), server: self.server.clone() };
-        let answer =
-            pollster::block_on(http.send(request)).map_err(|error| self.failed(Error::Transport(error.into())))?;
+        let http = Http { agent: self.agent.clone(), server: self.server.clone(), limit };
+        let answer = pollster::block_on(http.send(request)).map_err(|error| {
+            let late = matches!(error, ureq::Error::Timeout(_));
+            let mut failed = self.failed(Error::Transport(error.into()));
+            if late {
+                failed.code = OUT_OF_TIME.into();
+            }
+            failed
+        })?;
         if answer.status().is_success() {
             return Ok(answer.into_body());
         }
@@ -612,7 +652,7 @@ pub struct Loaded {
 }
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.
-fn encode(word: &str) -> String {
+pub(crate) fn encode(word: &str) -> String {
     let mut out = String::with_capacity(word.len());
     for byte in word.bytes() {
         match byte {

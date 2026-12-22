@@ -144,6 +144,8 @@ pub struct TextStyle {
     pub line: f32,
     /// 100 to 900.
     pub weight: u16,
+    /// Leaning letters.
+    pub italic: bool,
     pub color: Rgba,
     pub align: Align,
     /// Text past this many lines is cut, with an ellipsis.
@@ -152,7 +154,7 @@ pub struct TextStyle {
 
 impl TextStyle {
     pub const fn new(size: f32, color: Rgba) -> Self {
-        Self { size, line: 0.0, weight: 400, color, align: Align::Start, max_lines: 1 }
+        Self { size, line: 0.0, weight: 400, italic: false, color, align: Align::Start, max_lines: 1 }
     }
 
     pub const fn bold(mut self) -> Self {

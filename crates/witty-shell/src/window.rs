@@ -421,8 +421,12 @@ impl Shell {
     }
 
     fn go(&mut self, direction: Direction, event: Option<Event>, event_loop: &dyn ActiveEventLoop) {
-        let next = self.next(direction);
         self.ring = true;
+        let kept = self
+            .focused
+            .zip(self.scene.as_ref())
+            .is_some_and(|(from, scene)| scene.node(from).is_some() && self.app.keeps(scene, from, direction));
+        let next = if kept { None } else { self.next(direction) };
         match next {
             Some(id) => self.focus(id),
             None => {
@@ -631,6 +635,12 @@ impl Shell {
         self.ring = false;
         if focusable {
             self.focus(id);
+        }
+        let mut ask = Ask::default();
+        let taken = self.app.pointed(id, end_x, end_y, &mut ask);
+        self.after(ask, event_loop);
+        if taken {
+            return;
         }
         // A field's action is for its Return key.
         if let Some(action) = action.filter(|_| !field) {

@@ -152,6 +152,11 @@ impl Ask {
         self.quit = true;
     }
 
+    /// What the app asked to have said, which a test of an app can read.
+    pub fn announcing(&self) -> Option<&str> {
+        self.announce.as_deref()
+    }
+
     /// Where the app asked focus to go, which a test of an app can read.
     pub fn focusing(&self) -> Option<NodeId> {
         self.focus
@@ -166,6 +171,17 @@ pub trait App {
     /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
     fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {
         None
+    }
+
+    /// Whether an arrow is the app's own at a node, and moves no focus: it comes as [`Event::Left`] and the like.
+    fn keeps(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> bool {
+        false
+    }
+
+    /// Someone clicked or tapped a node at this place, in points of the window. `true` when the app took the press for
+    /// what is there, so the node's action isn't done.
+    fn pointed(&mut self, _id: NodeId, _x: f32, _y: f32, _ask: &mut Ask) -> bool {
+        false
     }
 
     /// Focus has moved to a node, however it got there. `true` when the screen changes with it, such as a menu that

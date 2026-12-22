@@ -374,6 +374,19 @@ Everything the viewer sees and presses over a film that is not the picture itsel
 
 **Owed by the shared engine (`wmp-media`):** `Snapshot` with `stalls` and `buffered`, `Features`, `changed()` (so a quiet engine wakes the app and the app need not poll), `set_picture` (fit, zoom, shape), `set_subtitle_look`, `set_three_d` (side by side, over-under, red and cyan), `disc_key`, and per-playing stats. Tested: the logic by unit tests on given instants (nothing looks at a clock), the screens' scenes for reachability and names, and one journey (`the_video_controls_…`) on the made-up server, which serves a title with scenes, parts to skip, filters, 3D and credits for it. Not tried on a device, with a real engine, or with a screen reader.
 
+### Discs
+
+A DVD or Blu-ray is played by its module on the server; `crates/witty-client/src/disc` is the player for it. The route is `/play/disc/<module>/<item>`, and its query says how to start (`mode`, `menu`, `ttn`, `chapter`, `episode`, `t`, `resume`, `fx`, `angle`, `audio`, `subtitle`).
+
+- **What decides is pure.** `show.rs` takes the module's answers, the player's state, the time and the viewer's keys, and gives orders back (open this stream, seek, send this action, play that sound). `plan.rs`, `subs.rs`, `stall.rs`, `remote.rs`, `route.rs` and `prefs.rs` hold the other rules. `mod.rs` (`Deck`) carries the orders out, and `draw.rs` draws plain values.
+- **`stage.rs` is the only file that touches the engine**: it opens the stream, places the picture and passes the 3D choice on.
+- **Sessions.** Opening waits 60 seconds. A disc that opens after the viewer left is closed as soon as it has; leaving, signing out, playing something else and closing the app close it too.
+- **Menus.** The module's overlay and highlight pictures are layers of the scene over the picture, asked for in the pixels they are seen in. Each button is a node named "Menu option N of M", and the arrows follow the disc's links. An arrow that leads nowhere goes to the controls. The highlights next to the lit one are fetched ahead.
+- **A disc's own programs** (Blu-ray Java) are polled on a thread of their own, only while they are on screen. The arrows and Enter go to them while focus is on the picture; Tab, a tap or the remote reaches the controls.
+- **Idle.** A menu on a still picture sets no alarm and asks for nothing. `Deck::wake` compares what is seen before and after, and the scene is only made again when it differs.
+- **Sounds beside the film** (a gallery's song, a menu's clicks, the drive going in) have small players of their own, made when first heard (`Client::set_player_maker`). The drive's sounds are made in `sound.rs`, not shipped.
+- **Choices** are in `viewing.json` under `discs`: for every disc on this device or for one, except 3D, which is always for one disc. The tracks picked on a disc are remembered for it.
+
 ### The visualizer
 
 The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `449fadc` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
