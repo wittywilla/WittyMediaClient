@@ -1037,6 +1037,39 @@ pub(crate) fn pill(scene: &mut Scene, size: f32, pill: Pill<'_>) {
     scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.into(), style });
 }
 
+/// A wide window's own drawing of the quality page and of the track lists. `false` leaves it to the settings sheet.
+fn menu(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    size: f32,
+    playing: &Playing<'_>,
+    sheet: &Sheet<'_>,
+) -> bool {
+    match sheet.tab {
+        // The quality page is known by its sizes.
+        Tab::More => {
+            let list = player_menus::quality_choices(sheet.rows, None);
+            let Some(chip) = player_bar::quality_chip(viewport, playing) else { return false };
+            if list.iter().filter(|choice| !choice.more).count() < 3 {
+                return false;
+            }
+            player_menus::quality_menu(scene, viewport, theme, size, chip, &list);
+        }
+        Tab::Audio | Tab::Subtitles => {
+            // A long list has a field to search it, which only the sheet draws.
+            let list = player_menus::tiles(sheet.rows);
+            if list.is_empty() || list.len() < sheet.rows.len() {
+                return false;
+            }
+            let title = if sheet.tab == Tab::Audio { "Sound" } else { "Subtitles" };
+            player_menus::tile_picker(scene, viewport, theme, size, title, &list, sheet.scrolled);
+        }
+        Tab::Queue | Tab::Speed => return false,
+    }
+    true
+}
+
 /// The controls over a playing video. The video itself is under the whole window.
 pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scene {
     let (width, height) = viewport.size;
@@ -1052,6 +1085,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);
     if let Some(sheet) = &playing.sheet {
+        if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, size, playing, sheet) {
+            return scene;
+        }
         let dim = Paint::Box { fill: Fill::Solid(black(150)), radius: 0.0, border: None };
         let node = scene.push("picture", everything, None, dim);
         node.action = Some(Action::App(CLOSE));
