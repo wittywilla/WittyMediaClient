@@ -115,6 +115,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// The modules' routes, and whose account asked for them.
+    ModuleRoutes(Option<String>, crate::api::ModuleRoutes),
     /// Something live TV asked for.
     Live(Box<livetv::Arrived>),
     /// The looks and themes there are, for somebody who may be new here.
@@ -745,6 +747,8 @@ pub struct Client {
     away: away::Away,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
+    /// The modules' routes, as the server lists them for who is signed in.
+    routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
     /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
@@ -855,6 +859,7 @@ impl Client {
             party: party::Party::default(),
             away: away::Away::default(),
             offline: None,
+            routes: Default::default(),
             viewport: None,
             tv: false,
             modules: crate::modview::Views::new(waker),
@@ -1165,7 +1170,9 @@ impl Client {
         self.offline = None;
         if let Some(folder) = &self.folder {
             crate::api::pages::forget(folder);
+            crate::modroutes::forget(folder);
         }
+        self.routes = Default::default();
         self.under = None;
         self.notes = Default::default();
         self.downloads.set_account(None, None);
@@ -1213,8 +1220,13 @@ impl Client {
         self.frame_stale = true;
         (self.newcomer_checked, self.welcome) = (false, None);
         self.trail.clear();
+        // The modules' routes as they were, until the server says.
+        self.routes = match (&self.folder, self.api.as_ref().and_then(|api| Some((api.server(), api.account()?)))) {
+            (Some(folder), Some((server, account))) => crate::modroutes::load(folder, server, account),
+            _ => Default::default(),
+        };
         // Where this device says it opens, when the app can open it.
-        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(route).is_some());
+        let opens = self.prefs.opens_on.clone().filter(|route| router::resolve(&self.routes, route).is_some());
         self.push(opens.as_deref().unwrap_or("/"));
         self.settle();
         self.pull_queue();
@@ -1322,7 +1334,7 @@ impl Client {
             return;
         }
         let (id, started) = (top.id, top.changed);
-        let Some(target) = router::resolve(&top.route) else {
+        let Some(target) = router::resolve(&self.routes, &top.route) else {
             log::error!("{} isn't a page", top.route);
             top.fresh = started;
             return;
@@ -1356,6 +1368,24 @@ impl Client {
         }
     }
 
+    fn module_routes_came(&mut self, account: Option<String>, said: crate::api::ModuleRoutes) {
+        use crate::api::ModuleRoutes;
+        let Some(api) = &self.api else { return };
+        // Asked for by somebody who isn't here any more.
+        if api.account().map(str::to_owned) != account {
+            return;
+        }
+        let routes = match said {
+            ModuleRoutes::New(routes) => *routes,
+            ModuleRoutes::None => Default::default(),
+            ModuleRoutes::Same | ModuleRoutes::Unknown => return,
+        };
+        if let (Some(folder), Some(account)) = (&self.folder, &account) {
+            crate::modroutes::save(folder, api.server(), account, &routes);
+        }
+        self.routes = routes;
+    }
+
     /// Asks for the menu, the server's name and the theme, for this window.
     fn pull_frame(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
@@ -1371,6 +1401,12 @@ impl Client {
             scale: viewport.scale,
             views: !viewport.tv && self.modules.available(),
         };
+        // The modules' routes go with the menu: a module turned on or off changes both.
+        let (asking, etag) = (api.clone(), self.routes.etag.clone());
+        self.work.start(move || {
+            let account = asking.account().map(str::to_owned);
+            Done::ModuleRoutes(account, asking.module_routes(form, &etag))
+        });
         self.work.start(move || {
             let menu = api.menu(window).and_then(|json| {
                 parse_menu(&json).map(Box::new).map_err(|error| {
@@ -1442,7 +1478,7 @@ impl Client {
             self.open_settings(module, page);
             return;
         }
-        if router::resolve(to).is_none() {
+        if router::resolve(&self.routes, to).is_none() {
             if self.server_route(to) {
                 return;
             }
@@ -2900,6 +2936,7 @@ impl Client {
             | Done::Replayed(..)
             | Done::Playing(_)
             | Done::Frame(..)
+            | Done::ModuleRoutes(..)
             | Done::Queue(_)
             | Done::Queued(..)
             | Done::Others(_)
@@ -3028,6 +3065,7 @@ impl Client {
                     Err(problem) => view.note = Some(problem),
                 }
             }
+            Done::ModuleRoutes(account, said) => self.module_routes_came(account, said),
             Done::Frame(form, menu, server, theme) => {
                 // Asked for again if the window has changed shape since.
                 if self.frame_form != Some(form) {

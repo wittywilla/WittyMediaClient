@@ -1043,6 +1043,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
             }
             say(request, 201, &signed_in_as(&name));
         }
+        "/api/v2/module-routes" if get => module_routes(request),
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
             state.bodies.lock().unwrap().push(("menu".to_owned(), asked.clone()));
@@ -1553,4 +1554,21 @@ fn pattern(path: &str, width: u32, height: u32) -> Vec<u8> {
     writer.write_image_data(&pixels).expect("writing to memory");
     writer.finish().expect("writing to memory");
     out
+}
+
+/// Made-up routes of made-up pages, with a tag so that a second asking is answered 304.
+fn module_routes(request: Request) {
+    const TAG: &str = "\"routes-1\"";
+    if request.headers().iter().any(|header| header.field.equiv("If-None-Match") && header.value.as_str() == TAG) {
+        return reply(request, 304, "", Vec::new());
+    }
+    let body = json!({"modules": [{"id": "wittytv", "routes": [
+        {"pattern": "/sample/live", "page": "wittytv", "params": {"item": "?find"}},
+        {"pattern": "/sample/live/tune/{key}", "page": "sample-tune", "params": {"key": "{key}", "from": "?from", "to": "?to"}},
+    ]}]});
+    let header = |name: &str, value: &str| Header::from_bytes(name.as_bytes(), value.as_bytes()).unwrap();
+    let response = Response::from_string(body.to_string())
+        .with_header(header("Content-Type", "application/json"))
+        .with_header(header("ETag", TAG));
+    let _ = request.respond(response);
 }

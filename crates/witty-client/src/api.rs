@@ -21,6 +21,7 @@ use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
 pub use views::{Operation, ViewInfo};
+pub use modroutes::ModuleRoutes;
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -34,6 +35,7 @@ mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
+mod modroutes;
 mod notes;
 mod ops;
 mod party;

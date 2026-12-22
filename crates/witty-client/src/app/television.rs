@@ -148,7 +148,7 @@ impl Client {
             return false;
         }
         // Search and the app's own screens have no menu to go on from.
-        let page = |tab: &String| super::router::resolve(tab).is_some_and(|target| target.page != "search");
+        let page = |tab: &String| super::router::resolve(&self.routes, tab).is_some_and(|target| target.page != "search");
         let tabs: Vec<String> = self.tabs().into_iter().filter(page).collect();
         let here = self.tab_now().and_then(|tab| tabs.iter().position(|each| *each == tab));
         let beside = here.and_then(|at| tabs.get(if after { at + 1 } else { at.checked_sub(1)? }));
