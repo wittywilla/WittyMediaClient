@@ -2,6 +2,7 @@
 //! them go, and what to do about a forgotten password. Also how looking for servers goes, and whether a password is
 //! shown.
 
+use super::editing::Editing;
 use super::*;
 use crate::screens::{Search, Secrecy};
 
@@ -11,7 +12,11 @@ pub(super) const LOOK_FOR: Duration = Duration::from_secs(6);
 
 pub(super) enum Over {
     One(Saved),
+    /// Another name or address for one of them.
+    Edit(Editing),
     All,
+    /// Those not reached for this many days.
+    Old(u64),
     Forgotten,
 }
 
@@ -45,10 +50,6 @@ impl State {
     }
 }
 
-fn name_of(saved: &Saved) -> String {
-    if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() }
-}
-
 impl Client {
     /// What is open over the screen, if anything is. What belongs to a screen that has gone is closed here.
     pub(in crate::app) fn over_scene(
@@ -69,10 +70,20 @@ impl Client {
             }
             choosing.fresh = true;
         }
-        let names: Vec<String> = self.book.list().iter().map(name_of).collect();
+        let names: Vec<String> = match over {
+            Over::Old(days) => self.book.unreached_list(now(), *days).iter().map(Saved::shown).collect(),
+            _ => self.book.list().iter().map(Saved::shown).collect(),
+        };
         let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| match over {
-            Over::One(saved) => reaching::one_server(viewport, theme, text, &name_of(saved), &host_of(&saved.url)),
-            Over::All => reaching::remove_all(viewport, theme, text, &names),
+            Over::One(saved) => reaching::one_server(viewport, theme, text, &saved.shown(), &host_of(&saved.url)),
+            Over::Edit(editing) => reaching::edit(viewport, theme, text, &reaching::Edit {
+                name: &editing.name,
+                address: &editing.address,
+                problem: editing.problem.as_deref(),
+                busy: editing.busy,
+            }),
+            Over::All => reaching::remove_all(viewport, theme, text, &names, None),
+            Over::Old(days) => reaching::remove_all(viewport, theme, text, &names, Some(*days)),
             Over::Forgotten => reaching::forgotten(viewport, theme, text),
         });
         Some(reaching::fits(viewport, before, scene))
@@ -123,8 +134,13 @@ impl Client {
             screens::REMOVE_ALL if !self.book.list().is_empty() => self.connect.over = Some(Over::All),
             screens::REMOVE_ALL => {}
             reaching::REMOVE_ALL_YES => {
-                if let Some(Over::All) = self.connect.over.take() {
-                    self.remove_said(self.book.list().to_vec(), ask);
+                let gone = match self.connect.over.take() {
+                    Some(Over::All) => self.book.list().to_vec(),
+                    Some(Over::Old(days)) => self.book.unreached_list(now(), days),
+                    _ => Vec::new(),
+                };
+                if !gone.is_empty() {
+                    self.remove_said(gone, ask);
                 }
             }
             reaching::ONE_CONNECT => {
@@ -132,6 +148,7 @@ impl Client {
                     self.use_server(self.address_of(&saved));
                 }
             }
+            reaching::ONE_EDIT => self.edit_server(),
             reaching::ONE_REMOVE => {
                 if let Some(Over::One(saved)) = self.connect.over.take() {
                     self.remove_said(vec![saved], ask);

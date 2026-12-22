@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The way to a server from a plain web browser, such as a television's: it checks an address, remembers the servers it
+     went to in this browser, and opens the server's own site. No search of the network, no codes and no way in from away:
+     a page can't do those. bundle.sh puts it together with the rules for an address every client shares. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src http: https:; base-uri 'none'; form-action 'none'">
+<title>WittyMediaClient</title>
+<link rel="stylesheet" href="connect.css">
+</head>
+<body>
+<main>
+  <h1>Choose a server</h1>
+  <section id="known" hidden>
+    <h2 id="known-title">Your servers</h2>
+    <ul id="servers" aria-labelledby="known-title"></ul>
+  </section>
+  <form id="form" novalidate>
+    <label for="address">Server address</label>
+    <input id="address" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="hint said">
+    <p id="hint">It looks like 192.168.1.20 or https://media.example.com. WittyMediaServer shows it when it starts.</p>
+    <p id="said" role="alert"></p>
+    <button id="connect">Connect</button>
+  </form>
+  <p class="legal">This app connects to a server its owner runs. What's on that server is theirs, not the WittyMediaServer project's: the project, its contributors and affiliates don't provide, host, endorse or check it.</p>
+</main>
+<script src="address.js"></script>
+<script src="connect.js"></script>
+</body>
+</html>
