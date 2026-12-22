@@ -178,6 +178,8 @@ mod tests {
             subtitle: (id != "c").then(|| "Band".to_owned()),
             picture: None,
             kind: ItemKind::Track,
+            module: None,
+            module_kind: None,
             has_video: false,
             runtime_ms: 1000,
             played: false,
