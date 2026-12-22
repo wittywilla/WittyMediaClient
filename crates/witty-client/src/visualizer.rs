@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use witty_paint::{Handles, View, Views};
 use witty_scene::Rgba;
+use witty_sound::Sound;
 use witty_visualizer::core::settings::{Loose, Settings};
 use witty_visualizer::{Follow, Follower, MediaSource, Pack, Renderer, Session, skyline};
 
@@ -81,8 +82,10 @@ pub fn load(api: &Api) -> Result<(Pack, Settings), String> {
 pub struct Show {
     session: Session,
     renderer: Option<Renderer>,
-    /// Decodes the file's own sound beside the player. The player's place goes in on every frame.
-    follower: Follower,
+    /// The sound that is heard, which the session is given as it is played.
+    sound: Option<Sound>,
+    /// Without that, decodes the file's own sound beside the player. The player's place goes in on every frame.
+    follower: Option<Follower>,
     started: Instant,
     /// When the next frame is due, while it plays.
     due: Option<Instant>,
@@ -100,6 +103,7 @@ impl Show {
         url: String,
         reduce_motion: bool,
         accent: Option<String>,
+        sound: Option<Sound>,
     ) -> Self {
         let software = std::env::var("WITTY_DRAW").as_deref() == Ok("memory");
         let seed = std::time::SystemTime::now()
@@ -108,17 +112,47 @@ impl Show {
         let mut session = Session::new(pack, settings, reduce_motion, software, seed);
         session.set_accent(accent);
         // Until the file is open and followed, the pattern moves; then it's the sound.
-        session.set_fed(false, NO_SOUND);
-        let follower = Follower::start(
-            move || api.ranged(&url).map(|source| Box::new(source) as Box<dyn MediaSource>),
-            session.tap(),
-        );
-        Self { session, renderer: None, follower, started: Instant::now(), due: None, fresh: false, shown: false }
+        session.set_fed(sound.is_some(), NO_SOUND);
+        if let Some(sound) = &sound {
+            let tap = session.tap();
+            sound.listen(Some(Arc::new(move |pairs: &[i16], rate, ahead| {
+                if tap.enabled() {
+                    tap.set_rate(rate);
+                    tap.set_delay_frames(ahead);
+                    tap.write(pairs);
+                }
+            })));
+        }
+        let follower = sound.is_none().then(|| {
+            Follower::start(
+                move || api.ranged(&url).map(|source| Box::new(source) as Box<dyn MediaSource>),
+                session.tap(),
+            )
+        });
+        Self { session, renderer: None, sound, follower, started: Instant::now(), due: None, fresh: false, shown: false }
     }
 
     /// The scene's slot for what's showing, such as `visualizer.skyline`.
     pub fn slot(&self) -> String {
         format!("visualizer.{}", self.session.effect())
+    }
+
+    pub fn settings(&self) -> &Settings {
+        self.session.settings()
+    }
+
+    pub fn set_settings(&mut self, settings: Settings) {
+        self.session.set_settings(settings);
+    }
+
+    /// The effect shown now.
+    pub fn effect(&self) -> &str {
+        self.session.effect()
+    }
+
+    /// On to the next effect.
+    pub fn next(&mut self) {
+        self.session.next();
     }
 
     /// Follows the player: it plays, or it doesn't.
@@ -139,11 +173,13 @@ impl Show {
     /// name changed (a new effect), which needs the scene again.
     pub fn wake(&mut self, playing: bool, position: f64) -> (bool, bool) {
         self.playing(playing);
-        self.follower.set_place(position, playing);
-        match self.follower.state() {
-            Follow::Following => self.session.set_fed(true, ""),
-            Follow::Failed(why) => self.session.set_fed(false, &format!("{NO_SOUND}: {why}.")),
-            Follow::Opening => {}
+        if let Some(follower) = &mut self.follower {
+            follower.set_place(position, playing);
+            match follower.state() {
+                Follow::Following => self.session.set_fed(true, ""),
+                Follow::Failed(why) => self.session.set_fed(false, &format!("{NO_SOUND}: {why}.")),
+                Follow::Opening => {}
+            }
         }
         if !self.due.is_some_and(|due| due <= Instant::now()) {
             return (false, false);
@@ -183,4 +219,24 @@ impl Show {
             }
         }
     }
+}
+
+impl Drop for Show {
+    fn drop(&mut self) {
+        if let Some(sound) = &self.sound {
+            sound.listen(None);
+        }
+    }
+}
+
+/// Keeps what was chosen in the player with the account, as the module's settings page has it.
+pub fn keep(api: &Api, before: &Settings, after: &Settings) -> Result<(), String> {
+    let rows = |settings: &Settings| serde_json::to_value(settings.module_setting_values()).unwrap_or_default();
+    let (before, after) = (rows(before), rows(after));
+    for (key, value) in after.as_object().into_iter().flatten() {
+        if before.get(key) != Some(value) {
+            api.keep_setting(MODULE, PAGE, "profile", key, value)?;
+        }
+    }
+    Ok(())
 }

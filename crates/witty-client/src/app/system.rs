@@ -272,8 +272,8 @@ impl Client {
             Heard::Previous => self.previous(),
             Heard::Seek(to) => self.seek_seconds(to),
             Heard::Step(by) => self.step(by),
-            Heard::Back => self.step(-self.habits.back),
-            Heard::On => self.step(self.habits.forward),
+            Heard::Back => self.step(-self.hear_steps().0),
+            Heard::On => self.step(self.hear_steps().1),
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
@@ -305,6 +305,18 @@ impl Client {
             link if self.api.is_none() => self.own.waiting = Some(link),
             Link::Route(route) => self.go(&route),
             Link::Play(item) => self.play(item, true, None),
+        }
+    }
+
+    /// Files the shell gave the app: the first that plays does.
+    pub(super) fn open_files(&mut self, paths: Vec<PathBuf>, ask: &mut Ask) {
+        match paths.into_iter().find_map(links::file) {
+            Some(link) => self.follow(link),
+            None => {
+                let words = "That isn't a film or music this app plays.".to_owned();
+                ask.announce(words.clone());
+                self.toast = Some((words, true, Instant::now() + TOAST));
+            }
         }
     }
 

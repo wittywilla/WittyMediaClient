@@ -30,6 +30,7 @@ mod livetv;
 mod looks;
 mod modform;
 mod modview;
+mod music;
 mod ops;
 mod notes;
 mod people;
@@ -183,6 +184,7 @@ pub fn start() -> Result<(), String> {
             client.force_tv(on);
         }
         client.set_player_maker(engine);
+        client.set_sound(witty_sound::Sound::new());
         Box::new(client)
     });
     diagnostics::flush();
@@ -198,6 +200,7 @@ fn android_main(android: witty_shell::AndroidApp) {
     if let Err(error) = witty_shell::run(TITLE, witty_shell::Options::default(), android, |waker| {
         let mut client = Client::new(&waker, engine(), folder);
         client.set_player_maker(engine);
+        client.set_sound(witty_sound::Sound::new());
         Box::new(client)
     }) {
         log::error!("{error}");
