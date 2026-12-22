@@ -25,7 +25,7 @@ import java.util.Map;
 
 /**
  * A module's own view, in Android System WebView, as a child of the activity's content: the same page, bridge,
- * content rules and lockdown as the other systems' web views (crates/witty-webview). Rust calls the static methods on
+ * content rules and lockdown as the other systems' web views (WittyMediaSDK's witty-webview). Rust calls the static methods on
  * its own thread; every one of them hands its work to the interface thread. What the web view says goes to Rust through
  * {@link #heard}, and the files of the page and of the view are asked of Rust through {@link #serve}, on the web view's
  * own threads.

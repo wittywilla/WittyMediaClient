@@ -1,0 +1,21 @@
+[package]
+name = "web-view-library"
+description = "libwitty_webview_gtk.so: the web view on Linux and FreeBSD, which the app opens with its first view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "witty_webview_gtk"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+web-view = { package = "witty-webview-gtk", workspace = true }
+
+[lints]
+workspace = true

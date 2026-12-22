@@ -89,7 +89,7 @@ witty-client      the app: screens, navigation, sign-in, the queue, settings
   ├─ witty-shell     window, input, focus, accessibility, when to draw
   │    └─ witty-paint    scene → pixels, on the GPU or in memory
   ├─ witty-page      page → scene, and a row's items as they're needed
-  │    └─ witty-screens  lays pages out (SDUI SDK, from the WittyModule repository)
+  │    └─ witty-screens  lays pages out (from WittyMediaSDK, as all but the app, the player and the calls)
   ├─ witty-player    the one engine (wmp-media), fed from the server
   └─ witty-client-api  typed calls (from the WittyMediaServer repository)
 witty-text        fonts, and measuring and shaping words
@@ -106,15 +106,19 @@ witty-mock-server a made-up server for tests, with made-up titles
 | `witty-shell` | The server, pages and playback. Studio uses it for its window |
 | `witty-player` | Pages. It's given an address and a surface |
 
-`witty-screens` and `witty-client-api` come from their own repositories, at one commit each, set in `Cargo.toml`. The
-boundary was agreed with the SDUI SDK session in both directions.
+`witty-shell`, `-scene`, `-paint`, `-text`, `-page`, `-webview`, `-webview-system`, `-webview-gtk`, `-visualizer`,
+`-mock-server`, `-credits` and `-screens` are in [WittyMediaSDK](https://github.com/wittywilla/WittyMediaSDK) (its
+`docs/app`), all at one commit set in `Cargo.toml`; a path like `witty-shell/src` below is there, in `crates/`. To change
+one, change it there, send it, and move the commit here. `witty-client-api` is in WittyMediaServer. Here are `witty-client`,
+`-player`, `-game`, `-sound` and `-away`, and two that only make programs of the SDK's crates: `web-view-library`
+(`libwitty_webview_gtk.so`) and `tools` (`witty-credits`, `witty-mock-server`).
 
-**Text measuring** lives in our `witty-text` for now. WittyModule has a copy, `witty-screens-text`, so the editor breaks lines
+**Text measuring** lives in `witty-text` for now. WittyMediaSDK has another, `witty-screens-text`, so the editor breaks lines
 where the app does. We move to it once it uses the same parley as the rest of the app and can lay out lines for painting, so measuring and
 drawing can't disagree.
 
 **A module's own views** hold no sign-in. A view asks the app over a message port (JSON-RPC, `view-bridge.json` in
-WittyModule), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
+WittyMediaSDK), and the app makes the call as the person who is signed in, only to that module's routes. Apple TV has no
 web view, so it says the view isn't available there.
 
 **Signing in with a code** uses the server's pairings: the app shows a code, and asks every 3 seconds whether someone
@@ -404,7 +408,7 @@ A DVD or Blu-ray is played by its module on the server; `crates/witty-client/src
 
 ### The visualizer
 
-The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `449fadc` rev as every other WittyModule crate, so there is one in Cargo.lock), and draws with wgpu.
+The module ships effects as data (`effects.json`, WGSL files, `transitions.json`, `guard.json`, `palettes.json`); no module code runs in the app. `witty-visualizer` reads them (`Pack`), listens and decides with `witty-visualizer-core` (same `449fadc` rev as every other WittyMediaSDK crate, so there is one in Cargo.lock), and draws with wgpu.
 
 - **Where the files come from.** The client asks the server for the module's assets the first time music plays (`/api/modules/wittyvisualizer/assets/<file>`). That route is a guess: the SDK says the host serves the files "as module assets" but the client API has no call for it, so the path is one constant in `crates/witty-client/src/visualizer.rs`. Without the module, or on a server that doesn't have it, there is simply no visualizer. Tests use a made-up pack of two effects in `crates/witty-visualizer/tests/pack`, and, with `WITTY_VISUALIZER_DIST` set to the module's `dist/`, the real 18.
 - **Each effect is checked with naga when the files load.** One that doesn't compile is left out with a log line, so a bad file can't take the driver down or hide the others.
@@ -725,7 +729,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   two choices of a radio group named for the row.
 - **Tested:** the tree is built from real pages (Home, a title's page and a library, at phone, desktop and TV sizes) and
   from the sign-in screen, and the tests check roles, names, values, levels, places in lists, focus and the announcer
-  (`crates/witty-shell/tests/reading.rs`, `crates/witty-client/tests/comfort.rs`).
+  (WittyMediaSDK's `crates/witty-shell/tests/reading.rs`, `crates/witty-client/tests/comfort.rs`).
 - **Not checked:** nothing here can be heard, so no real screen reader (VoiceOver, TalkBack, Narrator, NVDA, Orca) has
   been tried, on any system. Apple TV has no adapter, so it says nothing yet.
 
@@ -1108,7 +1112,7 @@ built from, with each licence's full text, from data the build makes: nothing ab
 
 **What holds it** (all in `crates/witty-client/credits`):
 
-- `crates.json` is made by `cargo run -p witty-credits -- generate`, which runs **cargo-about** (MIT or Apache) once for each
+- `crates.json` is made by `cargo run -p tools --bin witty-credits -- generate`, which runs **cargo-about** (MIT or Apache) once for each
   of the seven targets (Windows, Linux, macOS, iOS, tvOS, Android, FreeBSD; `about.toml` has the list of accepted licences)
   and merges the answers: a crate lists the targets it is built for, none listed meaning all, and each licence text is kept
   once, under an id made of the licence and a hash of the words. `generate --check` is what CI runs: it fails when cargo-about
@@ -1154,7 +1158,7 @@ screen reader.
 **After changing dependencies** (a new crate, a new version, `Cargo.lock` regenerated by a merge), one command brings the
 credits up to date; commit what it changes:
 
-    cargo run --locked -p witty-credits -- generate
+    cargo run --locked -p tools --bin witty-credits -- generate
 
 It needs cargo-about once: `cargo install --locked cargo-about --features cli`. Until it's run, the `credits` job in CI fails:
 `generate --check` compares the committed `crates.json` with what the dependencies make, so a crate with no entry is a
@@ -1199,7 +1203,7 @@ Windows, with Linux and FreeBSD in virtual machines.
 **Where builds go:** on the Mac, set `CARGO_TARGET_DIR` to a folder on the WittyDev disk. The packaging scripts follow it.
 
 **Next step:** look at the engine's video on a Windows or Linux screen, then the parity list ([PARITY.md](PARITY.md)). On Windows, start with
-`cargo run -p witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
+`cargo run -p tools --bin witty-mock-server` and `cargo run -p witty-client`: it has only been built there. Then the first unfinished step in
 [Moving over](#moving-over). Pull requests go to `testing` once that branch exists.
 
 ### The play queue
@@ -1266,7 +1270,7 @@ on macOS and iOS, WebView2 on Windows, WebKitGTK on Linux and FreeBSD. Not Elect
   does not, and shows the hand-off. Built by CI's `android` job; nothing compiles it on the PC.
 - The iOS child web view is in `wry`'s `wkwebview` and is compiled on the Mac; nothing here checks it.
 
-**The page and the frame.** The bridge (WittyModule `docs/VIEWS.md`, `schemas/7/view-bridge.json`) wants a view with an
+**The page and the frame.** The bridge (WittyMediaSDK `docs/VIEWS.md`, `schemas/7/view-bridge.json`) wants a view with an
 opaque origin, no token, and a `MessagePort`. So the web view's page is a *shell* (custom protocol `witty-host`) that
 holds one `sandbox="allow-scripts"` frame (no `allow-same-origin`) with the view's own page (custom protocol
 `witty-view`), and offers the frame a `MessageChannel` (`{witty: 7}` with port2, re-offered every 200 ms up to 50 times
@@ -1325,7 +1329,7 @@ and the mock follow its contract; the hand-written routes of the first draft are
 - On Linux and FreeBSD the web view is a library of its own, `libwitty_webview_gtk.so` (`witty-webview-gtk`), which the app
   opens with the first view (`witty_webview::Library`). Linked in, WebKitGTK brought 135 libraries and 33 MB to every
   start, and the app didn't start where there was no WebKitGTK. Both must come from one build (`cargo build -p witty-client
-  -p witty-webview-gtk`): the app refuses a library of another. A package puts it beside the app or in
+  -p web-view-library`): the app refuses a library of another. A package puts it beside the app or in
   `lib/wittymediaclient`. The host of every other system is in `witty-webview-system`.
 - Not done from the contract: a view's `fallback` page is not shown where web views can't be (a television says so
   instead), because the app has no route to a module's page yet; and Play doesn't yet open a module's player for the
