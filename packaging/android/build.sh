@@ -41,7 +41,8 @@ javac -source 8 -target 8 -Xlint:-options -classpath "$platform/android.jar" -d 
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
 # The version's numbers, as the build of the library wrote them.
 . "$target_dir/$target/release/witty-version.env"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" \
+"$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
 	--version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
 # Stored, not squeezed, so the system can run the library straight from the file.
 (cd "$out/apk" && zip -q -0 -r ../bare.apk lib && zip -q ../bare.apk classes.dex)

@@ -2569,9 +2569,9 @@ fn the_profile_button_of_the_frame_moves_this_device_to_another_profile() {
     sam.waits_for_the_menu();
     sam.press("Profiles");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
-    assert!(drawn(&sam.scene, "Current"), "{:?}", words(&sam.scene));
-    assert!(words(&sam.scene).iter().any(|said| *said == format!("{}, current", called(KIDS))));
-    sam.press(&format!("{}, current", called(KIDS)));
+    assert!(drawn(&sam.scene, "Watching now"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).iter().any(|said| *said == format!("{}, watching now", called(KIDS))));
+    sam.press(&format!("{}, watching now", called(KIDS)));
     sam.until("the page again", |scene| !words(scene).contains(&WHO) && home(scene));
     sam.press("Profiles");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
