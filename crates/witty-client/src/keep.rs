@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::vault::Vault;
+use crate::vault::{Put, Vault};
 
 const FILE: &str = "sign-in.json";
 const FOLDER: &str = "WittyMediaClient";
@@ -70,13 +70,15 @@ pub fn load(folder: &Path, server: &str) -> Option<Kept> {
 }
 
 /// Keeps it: the token in the secret store, and who it is for in a file for only its owner to read where the system has
-/// owners.
-pub fn save(folder: &Path, kept: &Kept) {
-    Vault::open(folder).set(&kept.server, &kept.token);
+/// owners. Says where the token went.
+pub fn save(folder: &Path, kept: &Kept) -> Put {
+    let put = Vault::open(folder).set(&kept.server, &kept.token);
     let named = Named { server: kept.server.clone(), name: kept.name.clone(), grown_up: kept.grown_up };
     if let Err(error) = write(&server_folder(folder, &kept.server), &named) {
         log::warn!("The sign-in wasn't kept: {error}");
+        return Put::Lost;
     }
+    put
 }
 
 fn write(folder: &Path, kept: &Named) -> std::io::Result<()> {
@@ -164,7 +166,7 @@ pub fn move_server(folder: &Path, from: &str, to: &str) -> bool {
     }
     let carried = kept.is_some();
     if let Some(kept) = kept {
-        save(folder, &Kept { server: to.to_owned(), ..kept });
+        let _ = save(folder, &Kept { server: to.to_owned(), ..kept });
     }
     forget_server(folder, from);
     carried

@@ -15,7 +15,7 @@ pub const STALE_DAYS: u64 = 90;
 pub const PERIODS: [u64; 4] = [30, 90, 180, 365];
 const DAY: u64 = 86_400_000;
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
 pub struct Saved {
     pub url: String,
     pub name: String,
@@ -25,6 +25,19 @@ pub struct Saved {
     /// When it was last reached, in milliseconds since 1970; 0 when that wasn't known.
     #[serde(default)]
     pub last_seen: u64,
+    /// What it is called on this device, when somebody gave it another name than its own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub called: String,
+}
+
+impl Saved {
+    /// What it is called on the screen: the name given here, its own, or where it is.
+    pub fn shown(&self) -> String {
+        [&self.called, &self.name]
+            .into_iter()
+            .find(|name| !name.trim().is_empty())
+            .map_or_else(|| crate::address::host_of(&self.url), |name| name.trim().to_owned())
+    }
 }
 
 /// The same server: by the identity it proved, or the address it is at.
@@ -106,6 +119,9 @@ impl Book {
             if server.name.trim().is_empty() {
                 server.name.clone_from(&old.name);
             }
+            if server.called.is_empty() {
+                server.called.clone_from(&old.called);
+            }
             if old.url != server.url {
                 gone.push(old.clone());
             }
@@ -145,6 +161,14 @@ impl Book {
         }
     }
 
+    /// Gives the server at an address another name on this device. Nothing goes back to its own.
+    pub fn call(&mut self, url: &str, name: &str) {
+        if let Some(server) = self.list.iter_mut().find(|server| server.url == url) {
+            let name = name.trim();
+            server.called = if name == server.name.trim() { String::new() } else { name.to_owned() };
+        }
+    }
+
     /// Whether a server has gone unreached for the stale time. One whose time isn't known never counts.
     pub fn stale(server: &Saved, now: u64) -> bool {
         Self::unreached(server, now, STALE_DAYS)
@@ -154,18 +178,14 @@ impl Book {
         server.last_seen != 0 && now.saturating_sub(server.last_seen) >= days * DAY
     }
 
+    /// Those a removal for this long would take. One whose time isn't known is never picked on a guess.
+    pub fn unreached_list(&self, now: u64, days: u64) -> Vec<Saved> {
+        self.list.iter().filter(|server| Self::unreached(server, now, days)).cloned().collect()
+    }
+
     /// How many a removal for this long would take.
     pub fn unreached_count(&self, now: u64, days: u64) -> usize {
         self.list.iter().filter(|server| Self::unreached(server, now, days)).count()
-    }
-
-    /// Removes the servers not reached for this long, and returns them. One whose time isn't known is never picked on a
-    /// guess.
-    pub fn remove_unreached(&mut self, now: u64, days: u64) -> Vec<Saved> {
-        let (old, kept) =
-            std::mem::take(&mut self.list).into_iter().partition(|server| Self::unreached(server, now, days));
-        self.list = kept;
-        old
     }
 
     /// What a server's card says: when it was reached, and that it is the one used last, where there is more than one.
@@ -200,7 +220,7 @@ mod tests {
     use super::*;
 
     fn saved(url: &str, id: &str) -> Saved {
-        Saved { url: url.into(), name: url.into(), id: id.into(), last_seen: 0 }
+        Saved { url: url.into(), name: url.into(), id: id.into(), ..Saved::default() }
     }
 
     #[test]
@@ -215,6 +235,18 @@ mod tests {
         book.moved("http://a:1", "http://a:2");
         assert_eq!(book.list().iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["http://b:1", "http://a:2"]);
         assert_eq!(book.list()[1].last_seen, 10);
+    }
+
+    #[test]
+    fn a_name_given_here_stays_when_the_server_moves_or_is_reached_again() {
+        let mut book = Book::default();
+        book.remember(Saved { name: "Den".into(), ..saved("http://a:1", "aa") }, 10);
+        book.call("http://a:1", "  Upstairs ");
+        assert_eq!(book.list()[0].shown(), "Upstairs");
+        book.remember(Saved { name: "Den".into(), ..saved("http://a:2", "aa") }, 20);
+        assert_eq!(book.list()[0].shown(), "Upstairs");
+        book.call("http://a:2", "Den");
+        assert_eq!((book.list()[0].called.as_str(), book.list()[0].shown().as_str()), ("", "Den"));
     }
 
     #[test]
@@ -258,7 +290,7 @@ mod tests {
     #[test]
     fn long_unreached_servers_are_marked_and_can_be_removed_but_not_on_a_guess() {
         let now = 1000 * DAY;
-        let mut book = Book {
+        let book = Book {
             list: vec![
                 Saved { last_seen: now - DAY, ..saved("http://fresh:1", "1") },
                 Saved { last_seen: now - 100 * DAY, ..saved("http://old:1", "2") },
@@ -270,10 +302,9 @@ mod tests {
         assert_eq!(Book::reached(&book.list[2], now), "");
         assert_eq!(book.unreached_count(now, 30), 1);
         assert_eq!(book.unreached_count(now, 180), 0);
-        let old = book.remove_unreached(now, 30);
+        let old = book.unreached_list(now, 30);
         assert_eq!(old.len(), 1);
         assert_eq!(old[0].url, "http://old:1");
-        assert_eq!(book.list().len(), 2);
     }
 
     #[test]

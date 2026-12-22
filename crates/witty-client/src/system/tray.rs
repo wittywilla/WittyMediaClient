@@ -31,6 +31,8 @@ pub(super) fn listen() {
             "credits" => Heard::Go("native:credits"),
             "servers" => Heard::Servers,
             "help" => Heard::Go("native:help"),
+            "copy-diagnostics" => Heard::Go("native:copy-diagnostics"),
+            "open-logs" => Heard::Go("native:open-logs"),
             _ => return,
         };
         Inbox::shared().put(heard);

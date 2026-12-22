@@ -43,6 +43,15 @@ public final class Main extends NativeActivity {
     }
 
     @Override
+    public void onRequestPermissionsResult(int asked, String[] what, int[] answers) {
+        super.onRequestPermissionsResult(asked, what, answers);
+        if (asked == QrCamera.ASKED) {
+            boolean yes = answers.length > 0 && answers[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            QrCamera.answered(this, yes);
+        }
+    }
+
+    @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         // From Android 12 on the system does this by itself, and smoother.

@@ -5,7 +5,8 @@ use witty_client_api::types::{Account, Role, ScreenTime, ScreenTimeReason};
 use super::avatar::{self, Avatar, COLOURS, SHAPES};
 use super::limits::{self, AGES, Clock, Day, Draft, FEATURES, Genres, Kind, Named, Treat, age_words};
 use super::{Do, EXTRA, Line, Page, Read, Room, role_words, when};
-use crate::settings::{Chip, Field, Item, LEAST_PASSWORD, Press, Tone};
+use crate::settings::{Chip, Field, Item, LEAST_PASSWORD, Press, Tile, Tone};
+use crate::settings_icons;
 
 /// What a day's allowance can be, in minutes.
 const ALLOWANCES: [i32; 8] = [0, 30, 60, 90, 120, 180, 240, 360];
@@ -287,14 +288,18 @@ impl Room {
         let now = jiff::Timestamp::now();
         let mut items = vec![quiet("Every device that is signed in as you. Sign out one you don't know, and change your password.")];
         for session in sessions {
-            items.push(Item::Heading(session.device.clone()));
             let used = when::ago(&session.last_seen_at, now).map(|ago| format!("Used {ago}."));
             let since = when::ago(&session.created_at, now).map(|ago| format!("Signed in {ago}."));
             let words: Vec<String> = used.into_iter().chain(since).collect();
-            if session.current {
-                items.push(Item::Text("This device.".into(), Tone::Good));
-            } else {
-                items.push(quiet(words.join(" ")));
+            items.push(Item::Tile(Tile {
+                icon: settings_icons::named("Devices"),
+                tint: "#7f46b8".into(),
+                label: session.device.clone(),
+                detail: words.join(" "),
+                here: session.current,
+                ..Tile::default()
+            }));
+            if !session.current {
                 let words = format!("Sign out {}", session.device);
                 items.push(Item::Chips(vec![
                     chip("Sign out", Do::SignOutDevice(session.id.clone())).danger().spoken(words).works(idle),

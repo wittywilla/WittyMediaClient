@@ -10,6 +10,21 @@ use witty_shell::Waker;
 
 use super::scan::Frame;
 
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+mod apple;
+
+/// This system's camera. `None` where the app has no way to one: there the code is typed.
+pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
+    #[cfg(target_os = "android")]
+    return Some(|sink| Box::new(android::Lens::new(sink)));
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    return Some(|sink| Box::new(apple::Lens::new(sink)));
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
+    None
+}
+
 /// What a camera tells the app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CameraEvent {
