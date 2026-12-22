@@ -8,6 +8,7 @@ use witty_scene::{Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, 
 use witty_shell::Viewport;
 
 use super::codes::{Boxes, boxes};
+use super::face::Face;
 use super::{
     CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, numbered,
 };
@@ -59,43 +60,22 @@ pub const EDIT_SAVE: &str = "edit-server/save";
 pub const PASTE: &str = "reach/paste";
 pub const REMOVE_ALL_YES: &str = "remove-all/yes";
 
-/// The server's mark, and how it is called: its logo when this device has kept one, or its first letter.
-#[derive(Clone, Copy)]
-pub struct Brand<'a> {
-    pub name: &'a str,
-    /// Where the kept logo is among the pictures (see `Client::showing`).
-    pub logo: Option<&'a str>,
-}
-
 fn pad_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     numbered(&NAMES, PAD, pad::KEYS.len())
 }
 
 /// The server's mark above its name, in the middle of the column.
-fn mark(form: &mut Form<'_>, theme: &Theme, brand: &Brand<'_>) {
+fn mark(form: &mut Form<'_>, theme: &Theme, face: &Face) {
     let size = form.size;
     let side = size * 3.6;
     let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
-    match brand.logo {
-        Some(url) => {
-            let paint = Paint::Image { url: url.to_owned(), fill: false, radius: side * 0.22, placeholder: theme.card };
-            form.scene.push("mark", rect, None, paint).access =
-                Some(Access::new(Role::Image, format!("{} logo", brand.name)));
-        }
-        None => {
-            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: side * 0.22, border: None };
-            form.scene.push("mark", rect, None, paint).access = Some(Access::new(Role::Image, brand.name));
-            let initial = brand.name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string());
-            let letter = Rect::new(rect.x, rect.y + side * 0.2, side, side * 0.6);
-            let style = TextStyle::new(side * 0.46, theme.on_accent).bold().centered();
-            form.scene.push("mark/initial", letter, None, Paint::Text { text: initial.unwrap_or_default(), style });
-        }
-    }
+    face.badge(&mut form.scene, theme, "mark", rect, None);
     form.y += side + size * 0.5;
-    let style = TextStyle::new(size * 1.05, theme.text_secondary).centered().lines(2);
-    form.line("mark/name", brand.name, style, Role::Text);
-    form.y += size * 1.2;
+    let line = Rect::new(form.x, form.y, form.width, size * 1.6);
+    form.scene.push("mark/name", line, None, Paint::None).access = Some(Access::new(Role::Text, &*face.name));
+    face.draw_name(&mut form.scene, form.text, "mark/name", line, None, (size * 1.15, theme.text, true));
+    form.y += line.h + size * 1.2;
 }
 
 /// Where the screen starts, high up so an on-screen keyboard covers less of it.
@@ -146,7 +126,7 @@ pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str,
 
 /// What the status screen shows.
 pub struct Status<'a> {
-    pub brand: Brand<'a>,
+    pub brand: &'a Face,
     pub steps: Steps<'a>,
     pub what: What<'a>,
     /// The words of the button that copies what happened, where there is a clipboard.
@@ -340,7 +320,7 @@ fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
 pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Status<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Reaching", 28.0);
     let size = form.size;
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
     match &view.what {
         What::Steps { from_away, elapsed, slow } => {
             heading(&mut form, theme, &format!("Connecting to {}", view.brand.name));
@@ -417,7 +397,7 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
 
 /// What the screen that asks whether a server is the one to trust shows.
 pub struct Trust<'a> {
-    pub brand: Brand<'a>,
+    pub brand: &'a Face,
     pub server: &'a str,
     pub fingerprint: &'a str,
     /// The fingerprint it had before, when this is another one.
@@ -429,7 +409,7 @@ pub struct Trust<'a> {
 pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Trust<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Trust", 28.0);
     let size = form.size;
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
     let changed = view.was.is_some();
     let title = if changed { "This isn't the server you used before" } else { "Is this your server?" };
     heading(&mut form, theme, title);
@@ -471,7 +451,9 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
 
 /// What the screen where a code is typed shows.
 pub struct Enter<'a> {
-    pub brand: Brand<'a>,
+    pub brand: &'a Face,
+    /// The fingerprint the server was trusted with.
+    pub fingerprint: Option<&'a str>,
     pub boxes: &'a [Option<char>],
     pub spoken: &'a str,
     /// How far to the side a wrong code has shaken them, in parts of a box.
@@ -488,7 +470,13 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     let mut form = form(viewport, theme, text, "Enter", 26.0);
     let size = form.size;
     form.y = start(viewport, size, 0.04);
-    mark(&mut form, theme, &view.brand);
+    mark(&mut form, theme, view.brand);
+    if let Some(print) = view.fingerprint {
+        form.y -= size * 0.8;
+        let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+        form.line("print", &format!("Fingerprint {print}"), style, Role::Text);
+        form.y += size * 0.8;
+    }
     heading(&mut form, theme, "Enter the code");
     let intro = "On a device that's signed in, open Settings, Sign in another device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
     paragraph(&mut form, theme, "intro", intro);
@@ -857,7 +845,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
                 problem: view.problem,
                 buttons: &[],
             };
-            let mut form = entry_top(viewport, theme, text, &page);
+            let mut form = entry_top(viewport, theme, text, &page, None);
             whom(&mut form, theme, view);
             let words = if view.busy { "Working…" } else { "Make the code" };
             let list = [(APPROVE_MAKE, words, true, !view.busy), (CANCEL, "Cancel", false, true)];
@@ -884,7 +872,7 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
                 problem: view.problem,
                 buttons: &[],
             };
-            let mut form = entry_top(viewport, theme, text, &page);
+            let mut form = entry_top(viewport, theme, text, &page, None);
             whom(&mut form, theme, view);
             let words = if view.busy { "Working…" } else { "Sign it in" };
             let list = [(APPROVE_YES, words, true, !view.busy), (APPROVE_NO, "Refuse", false, !view.busy)];

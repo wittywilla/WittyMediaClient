@@ -284,9 +284,12 @@ impl Api {
                 answer
                     .body_mut()
                     .as_reader()
-                    .take(LARGEST)
+                    .take(LARGEST_LOGO + 1)
                     .read_to_end(&mut bytes)
                     .map_err(|error| error.to_string())?;
+                if bytes.len() as u64 > LARGEST_LOGO {
+                    return Err("The server's logo is larger than 256 KB.".to_owned());
+                }
                 Ok(Logo::New(bytes, tag))
             }
             other => Err(format!("The server's logo answered {other}.")),

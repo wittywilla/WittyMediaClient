@@ -101,10 +101,10 @@ fn key_name(server: &str) -> String {
     format!("away:{server}")
 }
 
-/// A server's line in the list of servers, with how it is reached when that is from away.
-pub(super) fn line_of(here: &crate::here::Here, server: &str, line: String) -> String {
+/// Whether a server is reached over its private connection from away.
+pub(super) fn is_private(here: &crate::here::Here, server: &str) -> bool {
     let known = here.get(KEPT, server).and_then(|kept| serde_json::from_value::<Known>(kept.clone()).ok());
-    if known.is_some_and(|known| known.on) { format!("{line} · Private connection") } else { line }
+    known.is_some_and(|known| known.on)
 }
 
 impl Client {

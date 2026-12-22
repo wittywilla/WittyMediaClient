@@ -34,6 +34,8 @@ witty-game.workspace = true
 witty-credits.workspace = true
 witty-webview.workspace = true
 rspolib = "0.1"
+# Draws a server's logo when it is an SVG. Without text, pictures inside it, or compression: a logo needs none of them.
+resvg = { version = "0.51", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

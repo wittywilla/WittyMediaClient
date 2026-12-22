@@ -2917,6 +2917,9 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
     use_key(&mut sam, "found/0");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));
+    // Which server it is stands over them, in its own colours and with the fingerprint to compare.
+    assert!(sam.scene.node(NodeId::of("server/name/run/0")).is_some());
+    assert!(sam.scene.node(NodeId::of("server/print")).is_some());
     sam.picks(KIDS);
     sam.until("Home", home);
     // It is now one used before.

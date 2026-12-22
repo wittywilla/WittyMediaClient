@@ -51,6 +51,7 @@ use crate::screens::{
     REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
 };
+use crate::screens::face::{At, Face};
 use crate::servers::{self, Book, Saved};
 use crate::tracks::{self, Choice};
 use crate::typefaces;
@@ -650,6 +651,8 @@ pub struct Client {
     habits: Habits,
     /// `None` until there's a window.
     viewport: Option<Viewport>,
+    /// Since when the rings that say something is asked have turned.
+    turning: Instant,
     /// Whether this is a television, as the shell last said.
     tv: bool,
     /// Where the sign-in is kept, if the system has a place.
@@ -853,6 +856,7 @@ impl Client {
             away: away::Away::default(),
             offline: None,
             viewport: None,
+            turning: Instant::now(),
             tv: false,
             modules: crate::modview::Views::new(waker),
             module_open: None,
@@ -1231,7 +1235,8 @@ impl Client {
     /// kept for a server this one took the place of goes.
     fn remember_server(&mut self, api: &Api) {
         let (id, name) = api.identity().cloned().unwrap_or_default();
-        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, ..Saved::default() }, now());
+        let look = self.connect.looks.get(api.server()).cloned();
+        let gone = self.book.remember(Saved { url: api.server().to_owned(), name, id, look, ..Saved::default() }, now());
         if let Some(folder) = &self.folder {
             self.book.save(folder);
             for old in gone.entries {
@@ -3016,6 +3021,9 @@ impl Client {
                         if server.mark.is_empty() {
                             self.fetch_logo();
                         }
+                        if let Some(at) = self.api.as_ref().map(|api| api.server().to_owned()) {
+                            self.looks_like(&at, &server);
+                        }
                         self.server = server;
                     }
                     Err(problem) => log::warn!("No server name: {problem}"),
@@ -3432,6 +3440,9 @@ impl App for Client {
         if let Some(over) = self.over_scene(viewport, before, text) {
             return over;
         }
+        let signing = self.signing();
+        let at = signing.as_ref().map(|(face, print)| At { face, fingerprint: print.as_deref() });
+        let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
                 let fields = [
@@ -3440,7 +3451,7 @@ impl App for Client {
                     Field { key: PASSWORD, label: "Password", value: &self.password, secrecy: self.connect.secrecy() },
                 ];
                 let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before)
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before, at, logs)
                 });
                 screens::reaching::fits(viewport, before, scene)
             }
@@ -3469,6 +3480,7 @@ impl App for Client {
                 let page = screens::WhoPage {
                     problem: problem.as_deref(),
                     busy: *busy,
+                    server: at,
                     switching: *switching,
                     sign_out: !self.kept_on_device,
                 };
@@ -3487,6 +3499,7 @@ impl App for Client {
                         secrecy: self.connect.secrecy(),
                         problem: asking.problem.as_deref(),
                         busy: asking.busy,
+                        server: at,
                     };
                     screens::secret(viewport, theme, text, &ask)
                 })
@@ -3503,20 +3516,27 @@ impl App for Client {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let now = now();
-                let logos: Vec<Option<String>> =
-                    self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
-                let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
-                    name: saved.shown(),
-                    line: away::line_of(
-                        &self.here,
-                        &saved.url,
-                        self.connect.stays(&saved.url).unwrap_or_else(|| self.book.said(saved, now)),
-                    ),
-                    stale: Book::stale(saved, now),
-                    lost: self.connect.is_down(&saved.url),
-                    logo,
+                let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
+                let in_use = self.api.as_ref().map(Api::server);
+                let card = |saved: &Saved| {
+                    let logo = connecting::logo_peek(&self.artwork, &saved.url);
+                    let used = in_use == Some(saved.url.as_str());
+                    let tags = [
+                        (used, screens::Tag::InUse),
+                        (!used && self.book.used_last(saved), screens::Tag::LastUsed),
+                        (away::is_private(&self.here, &saved.url), screens::Tag::Private),
+                        (Book::stale(saved, now), screens::Tag::Stale),
+                    ];
+                    screens::Card {
+                        face: Face::new(saved.shown(), saved.look.as_ref(), logo, &self.page_theme),
+                        line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
+                        tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
+                        found: false,
+                        asked: self.connect.is_asked(&saved.url).then_some(turn),
+                        lost: self.connect.is_down(&saved.url),
+                    }
                 };
-                let used: Vec<screens::Card> = self.book.list().iter().zip(logos).map(card).collect();
+                let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
                 let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
@@ -3524,11 +3544,13 @@ impl App for Client {
                         !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id)
                     })
                     .map(|found| screens::Card {
-                        name: found.name.clone(),
-                        line: host_of(&found.url),
-                        stale: false,
+                        // Anyone can announce a name: it is said plainly, with where it is.
+                        face: Face::new(found.name.clone(), None, None, &self.page_theme),
+                        line: format!("Found on your network · {}", host_of(&found.url)),
+                        tags: Vec::new(),
+                        found: true,
+                        asked: None,
                         lost: false,
-                        logo: None,
                     })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
@@ -3672,6 +3694,8 @@ impl App for Client {
                 }
                 let mut corner_at = None;
                 if let Some(chrome) = &mut self.chrome {
+                    let server = self.api.as_ref().map(Api::server);
+                    chrome.set_logo(server.and_then(|server| connecting::logo_peek(&self.artwork, server)));
                     chrome.paint(&mut scene, before, text);
                     corner_at = chrome.corner_view();
                     if let Some(view) = corner_at {

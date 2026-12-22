@@ -9,6 +9,7 @@ use witty_client_api::types::{Account, PairingRequest, Role as AccountRole};
 
 use super::*;
 use crate::api::{Answered, Logo, Redeemed};
+use crate::artwork::decode_logo;
 use crate::connect::Stage;
 use crate::connect::backoff::Backoff;
 use crate::connect::camera::{Camera, CameraEvent, CameraSink};
@@ -19,7 +20,7 @@ use crate::connect::reach::{Seen, Trouble};
 use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
 use crate::screens::pairing as pairing_screen;
-use crate::screens::reaching::{self, Approving as Step, Brand, ScanState};
+use crate::screens::reaching::{self, Approving as Step, ScanState};
 
 pub(super) mod asking;
 mod editing;
@@ -275,6 +276,8 @@ pub(super) struct State {
     lost: HashMap<String, Lost>,
     undo: Option<Undo>,
     logos: std::collections::HashSet<String>,
+    /// How each server draws its name, by its address, from those that proved who they are.
+    pub(super) looks: HashMap<String, ServerName>,
     /// Servers that couldn't be taken off the list, for who is signed in there.
     staying: std::collections::HashSet<String>,
     camera: Option<Box<dyn Camera>>,
@@ -318,6 +321,11 @@ impl State {
     /// The fingerprint of the server that is being signed in to, once it was trusted.
     fn print_of(&self, api: &Api) -> Option<String> {
         self.trusted.fingerprint(&api.identity()?.0).map(str::to_owned)
+    }
+
+    /// Whether a server of the list is being asked just now.
+    pub(super) fn is_asked(&self, server: &str) -> bool {
+        self.lost.get(server).is_some_and(|lost| lost.asking)
     }
 
     /// Whether a server of the list didn't answer when it was last asked.
@@ -522,6 +530,7 @@ impl Client {
         };
         match self.connect.trusted.check(&seen.id, &offered) {
             Verdict::Same => {
+                self.proved_look(&api, &seen);
                 let to = api.server().to_owned();
                 let carried = self.server_moved(&seen.id, &to);
                 // Its sign-in came along, and nobody typed another: that goes on.
@@ -532,6 +541,7 @@ impl Client {
             // The private connection it was reached by has proved which server it is.
             Verdict::New if self.away_proves(api.server()) => {
                 self.pin(&seen, &offered);
+                self.proved_look(&api, &seen);
                 self.go_on(api, next);
             }
             Verdict::New => {
@@ -734,6 +744,7 @@ impl Client {
         let Screen::Trust(trusting) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
         let Trusting { api, seen, offered, next, .. } = *trusting;
         self.pin(&seen, &offered);
+        self.proved_look(&api, &seen);
         self.screen = Screen::Status(Box::new(Shown::new(api.server().to_owned(), Stage::Entering, next.clone())));
         self.go_on(api, next);
     }
@@ -1115,12 +1126,6 @@ impl Client {
         }
     }
 
-    /// Where a server's logo is among the pictures, once this device has it.
-    pub(super) fn logo_of(&mut self, server: &str) -> Option<String> {
-        self.logo_wanted(server);
-        logo_peek(&self.artwork, server)
-    }
-
     /// Reads a server's kept logo, once.
     fn logo_wanted(&mut self, server: &str) {
         let Some(folder) = self.folder.clone() else { return };
@@ -1130,7 +1135,7 @@ impl Client {
         let server = server.to_owned();
         self.work.start(move || {
             let file = keep::server_folder(&folder, &server).join("logo");
-            let picture = std::fs::read(file).ok().and_then(|bytes| decode(&bytes, 128, 128));
+            let picture = std::fs::read(file).ok().and_then(|bytes| decode_logo(&bytes, 128));
             Done::Connect(Box::new(Arrived::Logo { server, picture }))
         });
     }
@@ -1140,13 +1145,15 @@ impl Client {
     pub(super) fn fetch_logo(&mut self) {
         let (Some(api), Some(folder)) = (self.api.clone(), self.folder.clone()) else { return };
         let server = api.server().to_owned();
+        // The one that was kept shows until the server has another.
+        self.logo_wanted(&server);
         self.work.start(move || {
             let at = keep::server_folder(&folder, &server);
             let tag_file = at.join("logo.tag");
             let have = std::fs::read_to_string(&tag_file).ok().filter(|tag| !tag.is_empty());
             let picture = match api.logo(have.as_deref()) {
                 Ok(Logo::New(bytes, tag)) => {
-                    let picture = decode(&bytes, 128, 128);
+                    let picture = decode_logo(&bytes, 128);
                     if picture.is_some() {
                         let kept = std::fs::create_dir_all(&at)
                             .and_then(|()| std::fs::write(at.join("logo"), &bytes))
@@ -1457,7 +1464,11 @@ impl Client {
                 Some(if self.stands_still() { shown.elapsed.due() } else { Instant::now() + reaching::TURN })
             }
             Screen::Status(shown) if !shown.busy => shown.due,
-            Screen::Servers(_) => self.connect.looked_at(),
+            Screen::Servers(_) => {
+                let turns = !self.stands_still() && self.connect.lost.values().any(|lost| lost.asking);
+                let turn = turns.then(|| Instant::now() + reaching::TURN);
+                self.connect.looked_at().into_iter().chain(turn).min()
+            }
             _ => None,
         };
         let lost = matches!(self.screen, Screen::Servers(_))
@@ -1489,11 +1500,15 @@ impl Client {
             Screen::Enter(entering) => entering.server.clone(),
             _ => None,
         };
-        let (name, logo) = server.as_deref().map(|server| self.brand_of(server)).unwrap_or_default();
+        if let Some(server) = &server {
+            self.logo_wanted(server);
+        }
+        let mut face = self.face_of(server.as_deref().unwrap_or_default());
+        let name = face.name.clone();
         match &self.screen {
             Screen::Status(shown) => {
                 let server = shown.server.as_str();
-                let brand = Brand { name: &name, logo: logo.as_deref() };
+                let brand = &face;
                 let updated = format!("{name} was just updated");
                 let mut words;
                 let lost;
@@ -1565,9 +1580,12 @@ impl Client {
             }
             Screen::Trust(trusting) => {
                 let was = trusting.was.as_ref().map(|pin| pin.fingerprint.as_str());
-                let shown = if trusting.seen.name.is_empty() { name.as_str() } else { trusting.seen.name.as_str() };
+                // It isn't trusted yet: its name is said plainly, and its colours and mark aren't shown as if it were.
+                if !trusting.seen.name.is_empty() {
+                    face = Face::new(trusting.seen.name.clone(), None, None, &self.page_theme);
+                }
                 let view = reaching::Trust {
-                    brand: Brand { name: shown, logo: logo.as_deref() },
+                    brand: &face,
                     server: trusting.api.server(),
                     fingerprint: &trusting.offered.fingerprint,
                     was,
@@ -1579,7 +1597,8 @@ impl Client {
                 let boxes = entering.pad.boxes();
                 let spoken = entering.pad.spoken();
                 let view = reaching::Enter {
-                    brand: Brand { name: &name, logo: logo.as_deref() },
+                    brand: &face,
+                    fingerprint: self.connect.fingerprint(&self.book, server.as_deref()),
                     boxes: &boxes,
                     spoken: &spoken,
                     aside: self.connect.aside(comfort.reduce_motion),
@@ -1637,15 +1656,54 @@ impl Client {
         }
     }
 
-    /// A server's name and logo as the screens of connecting show it.
-    fn brand_of(&mut self, server: &str) -> (String, Option<String>) {
-        let name = self
-            .book
-            .list()
-            .iter()
-            .find(|saved| saved.url == server)
-            .map_or_else(|| host_of(server), Saved::shown);
-        (name, self.logo_of(server))
+    /// How a server looks on the screens of connecting: as it was called here, or as it says itself, or where it is.
+    fn face_of(&self, server: &str) -> Face {
+        let saved = self.book.list().iter().find(|saved| saved.url == server);
+        let look = self.connect.looks.get(server).or_else(|| saved?.look.as_ref());
+        let name = match saved {
+            Some(saved) => saved.shown(),
+            None => {
+                let own = look.map(|look| look.name.trim()).filter(|name| !name.is_empty());
+                own.map_or_else(|| host_of(server), str::to_owned)
+            }
+        };
+        Face::new(name, look, logo_peek(&self.artwork, server), &self.page_theme)
+    }
+
+    /// The server a sign-in screen is about, once this device knows it, with the fingerprint it was trusted with.
+    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>)> {
+        let (server, print) = match &self.screen {
+            Screen::Connect { .. } => {
+                let typed = address::normalise(&self.address).ok()?;
+                if !self.connect.looks.contains_key(&typed) && !self.book.list().iter().any(|saved| saved.url == typed) {
+                    return None;
+                }
+                let print = self.connect.fingerprint(&self.book, Some(typed.as_str())).map(str::to_owned);
+                (typed, print)
+            }
+            Screen::Who { api, .. } => (api.server().to_owned(), self.connect.print_of(api)),
+            Screen::Secret(asking) => (asking.api.server().to_owned(), self.connect.print_of(&asking.api)),
+            _ => return None,
+        };
+        self.logo_wanted(&server);
+        Some((self.face_of(&server), print))
+    }
+
+    /// The server's name as it draws it, from the server itself: the sign-in screens and the list show it from here on.
+    pub(super) fn looks_like(&mut self, server: &str, look: &ServerName) {
+        self.connect.looks.insert(server.to_owned(), look.clone());
+        if self.book.looks(server, look)
+            && let Some(folder) = &self.folder
+        {
+            self.book.save(folder);
+        }
+    }
+
+    /// The same, from what a server said of itself before the sign-in. Only one that proved who it is is taken at its word.
+    fn proved_look(&mut self, api: &Api, seen: &Seen) {
+        if let Some(look) = &seen.look {
+            self.looks_like(api.server(), look);
+        }
     }
 }
 
