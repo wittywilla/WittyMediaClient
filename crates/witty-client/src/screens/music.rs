@@ -228,6 +228,7 @@ const VOLUME_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 8.5l1.4-1.4a7 7 0 0 1 0 9.8
 const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
 const LOUDER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h2.5V8.5h2V11H22v2h-2.5v2.5h-2V13H15z";
 const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
+const MUTE_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 9.4L16.4 8l2.6 2.6L21.6 8L23 9.4L20.4 12l2.6 2.6l-1.4 1.4l-2.6-2.6l-2.6 2.6l-1.4-1.4l2.6-2.6z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
 const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
 
@@ -516,6 +517,7 @@ fn chip_shape(name: &str) -> Option<&'static str> {
         QUEUE => Some(QUEUE_SHAPE),
         FACE_LYRICS => Some(LYRICS_SHAPE),
         SOUND => Some(VOLUME_SHAPE),
+        crate::screens::HUSH => Some(MUTE_SHAPE),
         _ => None,
     }
 }
