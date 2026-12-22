@@ -22,6 +22,7 @@ witty-player = { path = "crates/witty-player" }
 witty-game = { path = "crates/witty-game" }
 witty-sound = { path = "crates/witty-sound" }
 witty-mock-server = { path = "crates/witty-mock-server" }
+witty-away = { path = "crates/witty-away" }
 witty-visualizer = { path = "crates/witty-visualizer" }
 witty-credits = { path = "crates/witty-credits" }
 witty-webview = { path = "crates/witty-webview" }
@@ -32,6 +33,9 @@ witty-screens = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48
 witty-visualizer-core = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
 witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ff17efcb03af7beb35f8d3e29a956bfef7f3290d" }
+# The server's own node for private connections from away, which is the device's too. A later commit than the types'.
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "a5a6a172dc3026263d399c91bb4906476108363b" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "a5a6a172dc3026263d399c91bb4906476108363b" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "45a64c43e4e36550078644507150362adcfbfe89" }
 
