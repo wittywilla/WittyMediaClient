@@ -248,6 +248,8 @@ struct BarWords {
     picture: Option<String>,
     paused: bool,
     steps: Option<queue::Steps>,
+    /// How far what plays here is, from 0 to 1.
+    done: Option<f32>,
 }
 
 /// What a title is called, and what it is from.
@@ -2272,6 +2274,8 @@ impl Client {
                 picture: picture(&film.picture),
                 paused: film.status.state == State::Paused,
                 steps,
+                done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
+                    .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
             });
         }
         let other = self.others.iter().find(|other| other.current.is_some())?;
@@ -2283,6 +2287,7 @@ impl Client {
             picture: picture(&current.picture),
             paused: false,
             steps: None,
+            done: None,
         })
     }
 
@@ -3847,6 +3852,7 @@ impl App for Client {
                             subtitle: bar.subtitle.as_deref(),
                             picture: bar.picture.as_deref(),
                             volume: bar.device.is_none(),
+                            done: bar.done,
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
