@@ -3216,7 +3216,11 @@ impl App for Client {
             {
                 page.focused(scene, id);
             }
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.focus_in(stop));
+            // The keyboard of a phone takes half its window: the bar makes way for it.
+            let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
+            let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
+                && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop));
         }
         false
     }
@@ -3966,7 +3970,7 @@ impl App for Client {
             self.out_of_sight(event == Event::Hidden);
         }
         let over = self.tv_over();
-        if !over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) || self.tv_event(&event, ask) {
+        if !over && (self.page_event(&event, ask) || self.arrange_event(&event, ask)) {
             return true;
         }
         if self.game_event(&event, ask) {
