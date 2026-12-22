@@ -236,6 +236,7 @@ mod tests {
             code: "ABC-DEF".into(),
             secret: Secret::new("made-up"),
             pin: pin.map(str::to_owned),
+            pin_expires_at: None,
             expires_at: "2030-01-01T00:00:00Z".into(),
         };
         Code::new(Api::new("http://127.0.0.1:1".into()), pairing, now)
