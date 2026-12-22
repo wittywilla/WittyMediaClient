@@ -20,7 +20,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
-pub use views::{Operation, ReaderOpen, ViewInfo};
+pub use views::{Operation, ViewInfo};
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -44,8 +44,10 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod reading;
 mod search;
 mod tasks;
+mod sharing;
 mod remote;
 mod views;
 mod television;
@@ -53,6 +55,8 @@ mod television;
 pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use reading::{Closed, level};
+pub use sharing::{Share, What};
 pub use livetv::Set;
 pub use search::Kinds;
 
