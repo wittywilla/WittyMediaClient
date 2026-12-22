@@ -321,6 +321,20 @@ struct Live {
     address: SocketAddr,
 }
 
+/// tiny_http can leave a new connection waiting for a thread of its pool until another connection ends: two that come at
+/// once are both given to the one thread that is free. An app keeps its connections, so that could take half a minute.
+/// A connection that comes and goes makes room for whatever waits.
+fn nudge(server: &Arc<Server>) {
+    let Some(address) = server.server_addr().to_ip() else { return };
+    let server = Arc::downgrade(server);
+    std::thread::spawn(move || {
+        while server.strong_count() > 0 {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = std::net::TcpStream::connect_timeout(&address, Duration::from_millis(250));
+        }
+    });
+}
+
 /// One thread takes the requests that come to a listener, and each is answered on a thread of its own: a request that
 /// never finishes (a body that doesn't come, a stream) holds only its own thread, and can't leave the rest unanswered.
 /// A restart to another port moves the taking to a new listener, and the old one stops.
@@ -331,6 +345,7 @@ fn serve(
     film: &Arc<Option<Vec<u8>>>,
     state: &Arc<State>,
 ) {
+    nudge(&server);
     let (live, seen, film, state) = (live.clone(), seen.clone(), film.clone(), state.clone());
     std::thread::spawn(move || {
         while let Ok(request) = server.recv() {
