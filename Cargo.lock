@@ -7279,6 +7279,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
  "image",
+ "jiff",
  "jni 0.22.5",
  "keyring",
  "keyring-core",

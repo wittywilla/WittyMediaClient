@@ -31,6 +31,7 @@ use crate::router::Target;
 
 mod connect;
 mod ops;
+mod people;
 mod photos;
 mod queue;
 mod search;

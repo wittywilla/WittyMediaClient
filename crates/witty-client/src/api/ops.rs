@@ -17,6 +17,7 @@ impl Api {
     /// Does one thing the settings screens ask. A server that wants the password again says so, and nothing was done.
     pub fn run(&self, op: &Op) -> Result<Answer, Refused> {
         let done = match op {
+            Op::People(ask) => self.people(ask).map(Answer::People),
             Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
             Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
