@@ -3175,7 +3175,7 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
 #[test]
 fn a_module_view_says_so_on_a_television() {
     let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
-    for to in ["/view/madeup.shelf?library=1", "/read/900"] {
+    for to in ["/views/madeup/shelf?library=1", "/read/900"] {
         sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
         sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
         // Back leaves the message, to the page it came from.
@@ -3210,7 +3210,7 @@ fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
 #[test]
 fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
-    sam.app.act(Action::Navigate("/view/madeup.shelf".into()), &mut Ask::default());
+    sam.app.act(Action::Navigate("/views/madeup/shelf".into()), &mut Ask::default());
     sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
 }
 
@@ -3485,6 +3485,7 @@ struct Web(Arc<Mutex<Webs>>);
 #[derive(Default)]
 struct Webs {
     opened: Vec<(String, String, String)>,
+    params: Vec<witty_webview::Params>,
     placed: HashMap<String, Option<Bounds>>,
     focused: HashMap<String, bool>,
     closed: Vec<String>,
@@ -3502,6 +3503,7 @@ impl Host for Web {
         let mut web = self.0.lock().unwrap();
         let library = open.params.get("library").map(ToString::to_string).unwrap_or_default();
         web.opened.push((key.to_owned(), format!("{}.{}", open.module, open.view), library));
+        web.params.push(open.params);
         web.events.push((key.to_owned(), witty_webview::Event::Ready));
         Ok(())
     }
@@ -3601,6 +3603,46 @@ impl Person {
             _ => None,
         })
     }
+}
+
+#[test]
+fn a_dialog_view_opens_over_the_page_with_what_the_route_gives_it_and_close_goes_back() {
+    mock_only!();
+    let web = Web::default();
+    let host = web.clone();
+    let mut sam =
+        Person::framed_after(DESKTOP, "classic", move |sam| sam.app.set_web_host(Box::new(host))).expect("a frame");
+    let id = sam.scene.id;
+    let pictures = |scene: &Scene| scene.nodes.iter().filter(|node| matches!(node.paint, Paint::Image { .. })).count();
+    let before = pictures(&sam.scene);
+    assert!(before > 0);
+    go(&mut sam, "/views/madeup/options?item=7");
+    let placed = |web: &Web| web.0.lock().unwrap().placed.get("page").copied().flatten();
+    sam.frames_until("the dialog", |sam| drawn(&sam.scene, "Options") && placed(&web).is_some());
+    assert_eq!(web.0.lock().unwrap().params[0]["item"], 7);
+    // It is a card over the page, which is still seen and can't be reached.
+    let at = placed(&web).unwrap();
+    assert!(at.x > 20.0 && at.y > 20.0 && at.width < DESKTOP.size.0 - 40.0, "{at:?}");
+    assert_eq!(pictures(&sam.scene), before);
+    let reached = sam.scene.nodes.iter().filter(|node| node.focus.is_some() || node.action.is_some()).count();
+    assert_eq!(reached, 1, "only Close");
+    assert!(said_close(&sam.scene));
+
+    // A phone has no room for a card: the dialog fills it.
+    let desktop = std::mem::replace(&mut sam.view, VIEW);
+    sam.frames_until("the whole phone", |_| placed(&web).is_some_and(|at| at.x == 0.0 && at.width == VIEW.size.0));
+    sam.view = desktop;
+    sam.frames_until("the card again", |_| placed(&web).is_some_and(|at| at.x > 20.0));
+
+    // The view is asked before it goes, and one with nothing to say goes.
+    sam.press("Close");
+    web.0.lock().unwrap().events.push(("page".into(), witty_webview::Event::Back(false)));
+    sam.frames_until("the page", |sam| sam.scene.id == id);
+    assert!(web.0.lock().unwrap().closed.contains(&"page".to_owned()));
+}
+
+fn said_close(scene: &Scene) -> bool {
+    scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|access| access.label == "Close"))
 }
 
 #[test]
