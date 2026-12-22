@@ -174,6 +174,8 @@ pub struct Kept {
     pub measure: bool,
     /// A film's sound goes on when the app is out of sight.
     pub background: bool,
+    /// On a computer: a film pauses when its window can't be seen.
+    pub pause_hidden: bool,
     /// A film goes on in a small window of the system's when the app is left.
     pub small_on_leave: bool,
     /// A phone is turned on its side for a film.
@@ -198,6 +200,7 @@ impl Default for Kept {
             streaming: Streaming::Server,
             measure: false,
             background: false,
+            pause_hidden: false,
             small_on_leave: true,
             turn: true,
             pad: Pad::default(),

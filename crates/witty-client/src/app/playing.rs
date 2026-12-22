@@ -15,6 +15,19 @@ use witty_client_api::types::{PlaybackWork, ScreenTime};
 const ASK_WORK: Duration = Duration::from_secs(20);
 /// Two taps closer than this are one.
 const DOUBLE: Duration = Duration::from_millis(320);
+/// Steps by a key closer than this are a key held, or pressed again and again.
+const REPEAT: Duration = Duration::from_millis(450);
+
+/// How far the step in this place of a row of them goes: the step itself at first, then further.
+fn grown(step: f64, in_a_row: u32) -> f64 {
+    match in_a_row {
+        0..3 => step,
+        3..8 => step * 2.0,
+        8..15 => step * 3.0,
+        _ => step * 6.0,
+    }
+}
+
 /// How many tracks a list has before it can be looked through.
 const MANY: usize = 12;
 
@@ -42,6 +55,8 @@ pub(super) struct Watch {
     pub track: Rect,
     /// Where the last tap on the picture was.
     tapped: Option<(Instant, f32)>,
+    /// The last step by a key: when, which way, and how many came in a row.
+    stepped: Option<(Instant, bool, u32)>,
     /// The languages of this device.
     language: Option<String>,
     /// Where the title's own words of the subtitles were last said, so that a list of them needn't be made again.
@@ -58,6 +73,7 @@ impl Watch {
             counted: None,
             track: Rect::default(),
             tapped: None,
+            stepped: None,
             language: sys_locale::get_locale(),
             window: (0.0, 0.0),
         }
@@ -639,6 +655,18 @@ impl Client {
         ask.refresh();
     }
 
+    /// A step back or on by a key or a remote, which goes further the longer it is held.
+    pub(super) fn key_step(&mut self, on: bool) {
+        let now = Instant::now();
+        let row = match self.playing.stepped {
+            Some((then, way, row)) if way == on && now.saturating_duration_since(then) <= REPEAT => row + 1,
+            _ => 0,
+        };
+        self.playing.stepped = Some((now, on, row));
+        let by = grown(if on { self.habits.forward } else { self.habits.back }, row);
+        self.step(if on { by } else { -by });
+    }
+
     /// A tap on the picture. The second of two at a side steps that way, and in the middle takes the whole screen.
     pub(super) fn picture_tapped(&mut self, id: NodeId, x: f32, ask: &mut Ask) -> bool {
         let film = self.film.as_ref().is_some_and(|film| film.sheet.is_none() && !film.audio_only);
@@ -711,4 +739,13 @@ impl Client {
 /// Whether a route is a title's own page.
 pub(super) fn is_title(route: &str) -> bool {
     ["/item/", "/show/", "/album/"].iter().any(|kind| route.starts_with(kind))
+}
+
+#[cfg(test)]
+mod steps {
+    #[test]
+    fn a_key_held_steps_further_and_further() {
+        let steps: Vec<f64> = [0, 2, 3, 7, 8, 15].map(|row| super::grown(10.0, row)).to_vec();
+        assert_eq!(steps, [10.0, 10.0, 20.0, 20.0, 30.0, 60.0]);
+    }
 }

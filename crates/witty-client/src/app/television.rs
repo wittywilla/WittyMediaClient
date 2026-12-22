@@ -763,8 +763,8 @@ impl Client {
                 Button::RightBumper => Command::Forward,
                 Button::LeftTrigger => Command::PreviousScene,
                 Button::RightTrigger => Command::NextScene,
-                Button::Search => Command::Info,
-                Button::Options | Button::Menu => {
+                Button::Options | Button::Search => Command::PlayPause,
+                Button::Menu => {
                     self.open_sheet(Tab::Audio);
                     return true;
                 }

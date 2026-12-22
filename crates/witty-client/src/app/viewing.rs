@@ -390,8 +390,8 @@ impl Client {
         }
         match command {
             Command::PlayPause => self.play_pause(),
-            Command::Back => self.step(-self.habits.back),
-            Command::Forward => self.step(self.habits.forward),
+            Command::Back => self.key_step(false),
+            Command::Forward => self.key_step(true),
             Command::Tenth(tenth) => {
                 let Some(all) = duration else { return true };
                 self.seek_seconds(all * f64::from(tenth) / 10.0);

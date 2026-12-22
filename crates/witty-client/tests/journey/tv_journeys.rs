@@ -185,7 +185,7 @@ fn a_controllers_buttons_step_tabs_search_and_seek() {
     sam.press("Play");
     sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
     assert!(press(&mut sam, Button::RightBumper));
-    // Forward goes 30 seconds on, which is the end of this film.
+    // Forward goes 10 seconds on.
     assert_eq!(sam.player.status().position, 20.0);
     assert!(press(&mut sam, Button::Menu));
     sam.until("the settings sheet", |scene| words(scene).contains(&"Audio"));

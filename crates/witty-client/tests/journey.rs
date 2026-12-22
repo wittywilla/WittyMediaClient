@@ -996,7 +996,9 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!((sam.player.status().position - 5.0).abs() < 0.01);
     sam.press("Back 10 seconds");
     assert!(sam.player.status().position < 0.2);
-    sam.press("Forward 30 seconds");
+    sam.press("Forward 10 seconds");
+    assert_eq!(sam.player.status().position, 10.0);
+    sam.press("Forward 10 seconds");
     assert_eq!(sam.player.status().position, 20.0);
     sam.press("Back 10 seconds");
     assert_eq!(sam.player.status().position, 10.0);

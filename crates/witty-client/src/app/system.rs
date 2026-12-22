@@ -15,6 +15,8 @@ pub(super) const ROUTE: &str = "native:this-app";
 const CLOSE_PAGE: &str = "own/close";
 /// The clock went on this much further than the app did: the device slept.
 const SLEPT: Duration = Duration::from_secs(45);
+/// A computer is held awake this long after playing stops.
+const AWAKE_AFTER: Duration = Duration::from_secs(30);
 /// How often a television's home screen gets new rows.
 const SHELF_EVERY: Duration = Duration::from_secs(900);
 /// No more links than this are opened outside the app in half a minute, whatever a page asks.
@@ -42,8 +44,8 @@ pub(super) struct Own {
     away: bool,
     /// The same on a computer: the app's own window, small and over the others.
     pub floating: bool,
-    /// The film was paused because the app went out of sight.
-    paused: bool,
+    /// Until when the device is still held awake after what played stopped.
+    awake_until: Option<Instant>,
     /// Whether this film is held on its side, when that was chosen for it alone.
     turned: Option<bool>,
     clock: Option<(SystemTime, Instant)>,
@@ -69,7 +71,7 @@ impl Own {
             matched: None,
             away: false,
             floating: false,
-            paused: false,
+            awake_until: None,
             turned: None,
             clock: None,
             waiting: None,
@@ -122,6 +124,7 @@ enum Line {
     Tray,
     Stay,
     Background,
+    Hidden,
     Small,
     Turn,
     Words,
@@ -151,6 +154,10 @@ impl Client {
         if has.hides {
             let words = "A film's sound goes on when the app is out of sight";
             lines.push((switch(words, self.viewing.background), Line::Background));
+        }
+        if !has.hides {
+            let words = "A film pauses when the window is out of sight";
+            lines.push((switch(words, self.viewing.pause_hidden), Line::Hidden));
         }
         if has.small {
             let words = "Picture in picture when the app is left";
@@ -209,6 +216,7 @@ impl Client {
             }
             Line::Stay => self.own.prefs.stay = on,
             Line::Background => self.viewing.background = on,
+            Line::Hidden => self.viewing.pause_hidden = on,
             Line::Small => self.viewing.small_on_leave = on,
             Line::Turn => self.viewing.turn = on,
             Line::Words => {}
@@ -248,7 +256,7 @@ impl Client {
     }
 
     pub(super) fn system_alarm(&self) -> Option<Instant> {
-        self.own.shelf_due.filter(|_| self.api.is_some())
+        [self.own.shelf_due.filter(|_| self.api.is_some()), self.own.awake_until].into_iter().flatten().min()
     }
 
     /// Whether the device slept since the last look. What it was doing is taken up again then.
@@ -440,7 +448,14 @@ impl Client {
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
         // The screen mustn't go dark under a game, nor on a phone or a tablet under a page that a module draws.
         let game = matches!(self.screen, Screen::Game) || self.own.system.has().turns && self.modules.any();
-        self.own.system.awake(going || disc || game, film && going || disc || game);
+        // A computer isn't put to sleep for half a minute after what played stopped: the next may be a moment away.
+        let linger = !self.own.system.has().hides;
+        if going && linger {
+            self.own.awake_until = Some(now + AWAKE_AFTER);
+        }
+        self.own.awake_until = self.own.awake_until.filter(|until| *until > now);
+        let held = self.own.awake_until.is_some();
+        self.own.system.awake(going || held || disc || game, film && going || disc || game);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         let turns = film && on_player && self.viewing.turn;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
@@ -528,23 +543,22 @@ impl Client {
         }
     }
 
-    /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small.
+    /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small, and
+    /// goes on again only when the person asks. A computer's window that can't be seen plays on unless that was chosen.
     pub(super) fn out_of_sight(&mut self, away: bool) {
-        if !self.own.system.has().hides {
+        let hides = self.own.system.has().hides;
+        if !hides && !self.viewing.pause_hidden {
             return;
         }
         let state = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
         self.own.away = away;
         if away {
-            let goes_small = self.viewing.small_on_leave && self.own.system.goes_small();
-            if state == Some(State::Playing) && !self.viewing.background && !self.own.small && !goes_small {
-                self.own.paused = true;
+            let goes_small = hides && self.viewing.small_on_leave && self.own.system.goes_small();
+            let plays_on = hides && self.viewing.background;
+            if state == Some(State::Playing) && !plays_on && !self.own.small && !goes_small {
                 self.play_pause();
             }
-        } else {
-            if std::mem::take(&mut self.own.paused) && state == Some(State::Paused) {
-                self.play_pause();
-            }
+        } else if hides {
             self.awake_again();
         }
     }

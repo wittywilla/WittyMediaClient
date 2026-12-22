@@ -4237,8 +4237,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
-            Event::Left if playing && !sheet => self.step(-self.habits.back),
-            Event::Right if playing && !sheet => self.step(self.habits.forward),
+            Event::Left if playing && !sheet => self.key_step(false),
+            Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
