@@ -1353,6 +1353,11 @@ impl Client {
     /// Something was pressed. `false` when it isn't from here.
     pub(super) fn hear_act(&mut self, action: &Action, ask: &mut Ask) -> bool {
         match action {
+            Action::Command { op, item, .. } if op == witty_page::STATION => {
+                ask.announce("Looking for songs like this…");
+                self.edit_queue(Edit::Station { item: item.clone() }, Then::Play { resume: false });
+                return true;
+            }
             Action::Command { op, params, .. } if op == SHUFFLED => {
                 let items: Vec<String> = serde_json::from_str(params).unwrap_or_default();
                 if !items.is_empty() {
@@ -1704,12 +1709,8 @@ impl Client {
             }
             Do::Like => self.hear_like(),
             Do::Station => {
-                let (Some(api), Some(known)) = (api, state.about.known.clone()) else { return };
                 ask.announce("Looking for songs like this one…");
-                self.work.start(move || {
-                    let songs = api.station(&item, &known);
-                    Done::Listening(Box::new(Arrived::Songs(songs, false, Then::Nothing)))
-                });
+                self.edit_queue(Edit::Station { item }, Then::Nothing);
             }
             Do::AllMusic => {
                 let Some(api) = api else { return };

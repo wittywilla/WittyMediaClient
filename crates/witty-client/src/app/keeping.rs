@@ -147,6 +147,7 @@ impl Client {
             stereo3d: None,
             route: None,
             chapters: Vec::new(),
+            source: None,
         };
         let named = Named { title: local.title, ..Named::default() };
         self.start(local.item, playback, named, true);

@@ -4,7 +4,7 @@
 use witty_client_api::types::{
     AdvanceQueueQuery, ChangeQueueQuery, MoveInQueueQuery, Queue, QueueAdvance, QueueAdvanceInput, QueueCurrentInput,
     QueueDirection, QueuePosition, QueueSettings, QueueStart, QueueSummary, RemoveFromQueueQuery, SetQueueCurrentQuery,
-    StartQueueQuery,
+    StartQueueQuery, StartStationQuery, StationStart,
 };
 
 use super::{Api, Failed};
@@ -62,6 +62,10 @@ impl Api {
             Edit::Repeat(mode) => {
                 let body = QueueSettings { shuffle: None, repeat: Some(*mode) };
                 self.attempt(async |client| client.change_queue(&ChangeQueueQuery { version }, &body).await)
+            }
+            Edit::Station { item } => {
+                let body = StationStart { song_id: self.station_song(item)?, limit: None };
+                self.attempt(async |client| client.start_station(&StartStationQuery { version }, &body).await)
             }
         };
         match answer {

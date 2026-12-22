@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use witty_client_api::types::{
-    AccountInput, ExtraTime, ExtraTimeRequest, Item, ItemKind, Limits, NewAccount, PasswordReset, PictureChoice,
-    ScreenTime, SearchItemsQuery,
+    AccountInput, ExtraTime, ExtraTimeRequest, GetAccountHistoryQuery, GetWatchHistoryQuery, Item, ItemKind,
+    LeaveProfile, Limits, ListGenresQuery, NewAccount, PasswordReset, PictureChoice, ScreenTime, SearchItemsQuery,
+    WatchHistoryEntry,
 };
 
 use super::{Api, Failed, SignIn};
@@ -71,22 +72,16 @@ impl Api {
             }
             Ask::More { whose, minutes, parent } => self.more_time(whose, *minutes, parent),
             Ask::Mine => self.mine().map(Told::Mine),
-            Ask::History(want) => {
-                let answer = self.within(LIMIT, "GET", &want.address(), None)?;
-                serde_json::from_slice(&answer).map(Told::History).map_err(|error| {
-                    log::warn!("A history that can't be read: {error}");
-                    said(UNREAD)
-                })
-            }
+            Ask::History(want) => self.history(want).map(Told::History),
             Ask::ClearHistory(None) => {
                 self.attempt_within(LIMIT, async |client| client.clear_watch_history().await).map(|()| Told::Done)
             }
-            Ask::ClearHistory(whose) => {
-                self.within(LIMIT, "DELETE", &history::Want::path(whose.as_deref()), None).map(|_| Told::Done)
+            Ask::ClearHistory(Some(id)) => {
+                self.attempt_within(LIMIT, async |client| client.clear_account_history(id).await).map(|()| Told::Done)
             }
             Ask::LeaveByPin(pin) => {
-                let body = serde_json::json!({ "parentsPin": pin.expose() });
-                self.within(LIMIT, "POST", "/api/v2/sessions/leave", Some(&body)).map(|_| Told::Done)
+                let body = LeaveProfile { parents_pin: pin.clone() };
+                self.attempt_within(LIMIT, async |client| client.leave_kept_profile(&body).await).map(|()| Told::Done)
             }
             Ask::Sessions => {
                 self.attempt(async |client| client.list_sessions().await).map(|list| Told::Sessions(list.sessions))
@@ -102,6 +97,29 @@ impl Api {
                 self.people(&Ask::Sessions)
             }
         }
+    }
+
+    /// Some of what was watched: one's own, or that of a profile this person looks after.
+    fn history(&self, want: &history::Want) -> Result<history::Part, Failed> {
+        let (days, cursor, limit) = (Some(want.days), want.cursor.clone(), Some(50));
+        let found = match &want.whose {
+            None => {
+                let query = GetWatchHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_watch_history(&query).await)?
+            }
+            Some(id) => {
+                let query = GetAccountHistoryQuery { days, cursor, limit };
+                self.attempt_within(LIMIT, async |client| client.get_account_history(id, &query).await)?
+            }
+        };
+        let entry = |one: WatchHistoryEntry| history::Entry {
+            day: one.day,
+            item_id: one.item_id,
+            title: one.title,
+            show: one.show,
+            seconds: one.seconds,
+        };
+        Ok(history::Part { entries: found.entries.into_iter().map(entry).collect(), next: found.next })
     }
 
     /// What this account may do. An answer that can't be read is none, so nothing is allowed by it.
@@ -174,18 +192,10 @@ impl Api {
 
     /// What limits can name. The genres are by the names the server compares with.
     fn choices(&self, named: &[(Named, String)]) -> Result<Choices, Failed> {
-        #[derive(serde::Deserialize)]
-        struct Genre {
-            name: String,
-        }
-        #[derive(serde::Deserialize)]
-        struct Genres {
-            genres: Vec<Genre>,
-        }
         let libraries = self.attempt(async |client| client.list_libraries().await)?.libraries;
         let collections = self.attempt(async |client| client.list_collections().await)?.collections;
-        let answer = self.within(LIMIT, "GET", "/api/v2/genres", None)?;
-        let genres = serde_json::from_slice::<Genres>(&answer).map_err(|_| said(UNREAD))?.genres;
+        let query = ListGenresQuery::default();
+        let genres = self.attempt_within(LIMIT, async |client| client.list_genres(&query).await)?.genres;
         // A title that isn't there any more keeps its place in the limits, and the page says so.
         let titles = named
             .iter()

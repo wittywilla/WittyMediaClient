@@ -79,6 +79,8 @@ pub const OPTIONS_SHEET: &str = "page/options/sheet";
 /// What a page's own command is called that shows all of an overview, or its first lines again. It isn't the server's: the
 /// app does it, with [`Page::toggle_overview`].
 pub const OVERVIEW: &str = "page/overview";
+/// A menu's "Start a station", which the app does itself.
+pub const STATION: &str = "station.start";
 
 pub struct Page {
     sheet: Sheet,

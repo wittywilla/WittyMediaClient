@@ -20,9 +20,6 @@ use crate::music::lyrics::{Line, Lyrics, Match, Word};
 /// How many titles are asked for at a time, and at the most for "play all my music".
 const PAGE: i32 = 200;
 const MOST: usize = 2000;
-/// The most songs a station starts with, and the fewest that make one.
-const STATION: usize = 50;
-const STATION_LEAST: usize = 5;
 
 /// What the player wants to know of the title that plays, beside its name.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -332,33 +329,35 @@ impl Api {
         Err("The queue is being changed on another device.".to_owned())
     }
 
-    /// Songs like one: by the same artist and of the same kinds, in any order, with that one first.
-    pub fn station(&self, item: &str, known: &Known) -> Result<Vec<String>, String> {
-        let music = || CollectionRule {
-            library_types: Some(vec!["music".to_owned()]),
-            sort: Some("random".to_owned()),
-            limit: Some(STATION as i32),
-            ..no_rule()
-        };
-        let mut found = Vec::new();
-        if let Some((_, artist)) = &known.artist {
-            found.extend(self.fitting(CollectionRule { artist: Some(artist.clone()), ..music() })?);
-        }
-        if !known.genres.is_empty() {
-            found.extend(self.fitting(CollectionRule { genres: Some(known.genres.clone()), ..music() })?);
-        }
-        let mut songs = vec![item.to_owned()];
-        // One of the artist's and one of the kind's in turn would sound alike for long, so they are mixed.
-        found.sort_by_key(|item| std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), &item.id));
-        for song in found.into_iter().filter(|item| item.kind == ItemKind::Track) {
-            if !songs.contains(&song.id) && songs.len() < STATION {
-                songs.push(song.id);
+    /// The song a station is made from: this one, or one of an artist's or an album's.
+    pub(super) fn station_song(&self, item: &str) -> Result<String, String> {
+        let mut found = self.call(async |client| client.get_item(item).await)?;
+        // An artist holds albums, and an album songs.
+        for _ in 0..3 {
+            if found.kind == ItemKind::Track {
+                return Ok(found.id);
             }
+            let query = ListItemsQuery {
+                library: None,
+                kind: None,
+                module: None,
+                module_kind: None,
+                parent: Some(found.id),
+                search: None,
+                sort: None,
+                descending: None,
+                limit: Some(PAGE),
+                cursor: None,
+            };
+            let mut under = self.call(async |client| client.list_items(&query).await)?.items;
+            under.retain(|item| matches!(item.kind, ItemKind::Track | ItemKind::Album));
+            if under.is_empty() {
+                break;
+            }
+            let chance = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), item);
+            found = under.swap_remove((chance % under.len() as u64) as usize);
         }
-        if songs.len() < STATION_LEAST {
-            return Err("There isn't enough here yet to make a station from this song.".to_owned());
-        }
-        Ok(songs)
+        Err("There is no song here to make a station from.".to_owned())
     }
 
     /// Every artist of every music library, which stand for all their songs.

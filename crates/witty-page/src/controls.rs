@@ -1368,6 +1368,12 @@ impl Page {
                 }
             }
         }
+        // A song, an artist or an album: a row of an album's songs says no kind of its own.
+        let music = node.component == "Track"
+            || matches!(node.component.as_str(), "Card" | "ListItem") && matches!(p.text("kind"), "track" | "artist" | "album");
+        if music && !p.id("itemId").is_empty() {
+            add("Start a station", Action::command(crate::STATION, p.id("itemId").as_str()));
+        }
         for button in objects(p, "actions") {
             if let Some(action) = button.get("action").cloned().and_then(|action| serde_json::from_value(action).ok()) {
                 add(button.text("label"), action);
