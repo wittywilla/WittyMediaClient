@@ -23,7 +23,7 @@ use crate::tracks;
 
 /// The page of the module's settings that is about the guide.
 const GUIDE_SETTINGS: &str = "wittytv-guide";
-const SIZES: [i64; 6] = [220, 320, 460, 640, 880, 1100];
+const SIZES: [i64; 5] = [220, 320, 460, 640, 880];
 /// How long the list of channels is good for, and how far ahead it goes.
 const LISTED: Duration = Duration::from_secs(300);
 const AHEAD: i64 = 6 * 3600;
@@ -1758,7 +1758,13 @@ impl Client {
     /// Nothing of the app is seen: the channel stops, so that no tuner is held for nobody, unless it may play on.
     fn live_hidden(&mut self) -> bool {
         let Some(watch) = &self.live.watch else { return false };
-        if watch.tuned.as_ref().is_some_and(|tuned| tuned.background_play) && watch.place != Place::Preview {
+        // This device may have its own mind about that, from the guide's settings.
+        let goes_on = match self.here.get(MODULE, "guideBackground").and_then(serde_json::Value::as_str) {
+            Some("1") => true,
+            Some("0") => false,
+            _ => watch.tuned.as_ref().is_some_and(|tuned| tuned.background_play),
+        };
+        if goes_on && watch.place != Place::Preview {
             return false;
         }
         if let Some(player) = &mut self.player {
@@ -1938,7 +1944,7 @@ impl Client {
     fn live_setting(&mut self, key: &'static str, value: serde_json::Value) {
         let Some(api) = self.api.clone() else { return };
         self.work.start(move || {
-            let kept = api.keep_setting(MODULE, GUIDE_SETTINGS, "person", key, &value);
+            let kept = api.keep_setting(MODULE, GUIDE_SETTINGS, "profile", key, &value);
             let (words, bad) = kept.err().map(|problem| (problem, true)).unwrap_or_default();
             Done::Live(Box::new(Arrived::Said(words, bad)))
         });

@@ -108,6 +108,8 @@ enum Done {
     Live(Box<livetv::Arrived>),
     /// The looks and themes there are, for somebody who may be new here.
     Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
+    /// What is set on a page that a television doesn't offer.
+    Television(Box<television::Arrived>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
     SignedIn(Result<(Api, SignIn), String>),
@@ -726,6 +728,8 @@ pub struct Client {
     own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// What a remote or a controller needs kept: what is over the screen, and where focus was.
+    television: television::State,
     /// The settings that a page was opened from, and how deep the trail was.
     under: Option<(usize, Box<Preferences>)>,
     /// The profile's own screen time.
@@ -847,6 +851,7 @@ impl Client {
             maker: None,
             replaying: None,
             search: searching::State::default(),
+            television: television::State::default(),
         };
         if let Some(player) = &mut client.player {
             // The engine wakes the window for each new picture, and when what it says has changed.
@@ -1315,6 +1320,9 @@ impl Client {
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
         self.tv_part = None;
+        if self.tv_go(to) {
+            return;
+        }
         if to == "native:profiles" {
             self.switch_profile();
             return;
@@ -2014,7 +2022,7 @@ impl Client {
                 .or_else(|| {
                     // Out of the frame, into the page it lies beside.
                     let out = chrome.edge().and_then(against) == Some(direction);
-                    out.then(|| page.towards(scene, rect(from), direction)).flatten()
+                    out.then(|| self.tv_into(scene, direction).or_else(|| page.towards(scene, rect(from), direction))).flatten()
                 })
                 .or_else(stay),
             None => page
@@ -2023,6 +2031,7 @@ impl Client {
                     let into = chrome.edge() == Some(direction);
                     into.then(|| chrome.enter(rect(from))).flatten()
                 })
+                .or_else(|| page.stray(scene, from, direction))
                 .or_else(stay),
         }
     }
@@ -2710,6 +2719,7 @@ impl Client {
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
+            Done::Television(arrived) => return self.tv_arrived(*arrived, ask),
             Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
             Done::Picture(url, picture) => {
                 if let Some(picture) = picture {
@@ -3099,7 +3109,20 @@ impl App for Client {
     }
 
     fn types_into(&self, focused: Option<NodeId>, words: &str) -> Option<NodeId> {
-        self.search_types(focused, words)
+        self.tv_types_into().or_else(|| self.search_types(focused, words))
+    }
+
+    fn offers(&self, id: NodeId) -> bool {
+        self.tv_offers(id)
+    }
+
+    fn in_hand(&mut self, hand: witty_shell::Hand) -> bool {
+        self.tv_hand(hand)
+    }
+
+    fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
+        self.dressed(scene, &viewport, before, text)
     }
 
     fn may_close(&mut self, ask: &mut Ask) -> bool {
@@ -3114,6 +3137,12 @@ impl App for Client {
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if self.tv_over() {
+            return None;
+        }
+        if let Some(to) = self.tv_next(scene, from, direction) {
+            return Some(to);
+        }
         if matches!(self.screen, Screen::Disc) {
             return self.disc_next(scene, from, direction);
         }
@@ -3193,6 +3222,7 @@ impl App for Client {
         }
         let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
         self.in_frame = stop.is_some();
+        self.tv_focused(scene, id);
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
             self.modules_focused(self.focus_rect);
@@ -3254,7 +3284,7 @@ impl App for Client {
         for (id, mut document) in std::mem::take(&mut self.arrived) {
             if viewport.tv {
                 let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
-                television::only_shown(&mut document, route, self.tv_mode());
+                television::only_shown(&mut document, route);
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
@@ -3287,7 +3317,8 @@ impl App for Client {
             }
         }
         self.live_before(text);
-        if let Some(card) = self.withheld_scene(viewport, text) {
+        self.tv_prepare(viewport);
+        if let Some(card) = self.withheld_scene(viewport, before, text) {
             return card;
         }
         if let Some(over) = self.over_scene(viewport, before, text) {
@@ -3499,6 +3530,8 @@ impl App for Client {
                     Some(chrome) => chrome.page_space(page.document()),
                     None => space(viewport, self.letters),
                 };
+                self.television.top = here.insets.top;
+                here.insets.top += self.television.lift;
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
                 let lift = here.insets.bottom;
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
@@ -3743,7 +3776,7 @@ impl App for Client {
             ask.refresh();
             return;
         }
-        if self.search_act(&action, ask) {
+        if self.search_act(&action, ask) || self.tv_act(&action, ask) {
             return;
         }
         match action {
@@ -3760,6 +3793,7 @@ impl App for Client {
                 let picked = self.chrome.as_mut().and_then(|chrome| chrome.pick(stop));
                 self.corner_ended();
                 if let Some(action) = picked {
+                    self.television.enter = self.tv && matches!(action, Action::Navigate(_));
                     return self.act(action, ask);
                 }
             }
@@ -3937,6 +3971,9 @@ impl App for Client {
             self.remote_away(event == Event::Hidden);
             self.out_of_sight(event == Event::Hidden);
         }
+        if self.tv_event(&event, ask) {
+            return true;
+        }
         if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
@@ -3946,10 +3983,7 @@ impl App for Client {
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
             Event::Back => {
-                // On a television, Back from a page goes to the menu before it goes back.
-                if let Some(to) = self.to_menu() {
-                    ask.focus(to);
-                } else if !self.back() && !self.back_out_of_tv(ask) {
+                if !self.back() && !self.back_out_of_tv() {
                     return false;
                 }
             }
@@ -4029,6 +4063,9 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
+        if self.tv_goes_back() {
+            return true;
+        }
         match self.screen {
             Screen::Player
             | Screen::Disc
@@ -4053,7 +4090,6 @@ impl App for Client {
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1
-                    || self.leaves_tv()
                     || self.to_menu().is_some()
                     || self.page().is_some_and(Page::options_open)
             }
@@ -4134,6 +4170,7 @@ impl App for Client {
         self.connect_wake(ask);
         self.diag_wake(ask);
         self.search_wake(ask);
+        self.tv_wake(ask);
         self.time_wake();
         self.notes_wake();
         self.remote_wake(ask);
@@ -4209,6 +4246,7 @@ impl App for Client {
             .chain(self.photo_alarm())
             .chain(self.live_alarm())
             .chain(self.search_alarm())
+            .chain(self.tv_alarm())
             .chain(self.time_alarm())
             .chain(self.toast.as_ref().map(|(.., until)| *until))
             .chain(self.show.as_ref().and_then(Show::alarm))
