@@ -134,6 +134,20 @@ impl Api {
         Ok(found.results.into_iter().map(of).collect())
     }
 
+    /// How loud the server found a song to be, for levelling one whose file says nothing. `None` when it doesn't know,
+    /// or the title is no song.
+    pub fn loudness(&self, item: &str) -> Option<witty_sound::Loudness> {
+        let found = self.call(async |client| client.get_song_loudness(item).await).ok()?;
+        let number = |value: Option<f64>| value.map(|value| value as f32);
+        let known = found.track_gain_db.is_some() || found.album_gain_db.is_some();
+        known.then(|| witty_sound::Loudness {
+            track_db: number(found.track_gain_db),
+            album_db: number(found.album_gain_db),
+            track_peak: number(found.track_peak),
+            album_peak: number(found.album_peak),
+        })
+    }
+
     /// A song's separate parts: how they are doing, or `make` to have them made.
     pub fn karaoke(&self, item: &str, make: bool) -> Result<Status, String> {
         let answer = if make {

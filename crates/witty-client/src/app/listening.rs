@@ -286,6 +286,8 @@ pub(super) enum Arrived {
     Songs(Result<Vec<String>, String>, bool, Then),
     Said(Result<String, String>),
     Conditions(conditions::State),
+    /// What the server says of the loudness of the title of this turn of the sound.
+    Loudness(u64, Option<witty_sound::Loudness>),
 }
 
 impl State {
@@ -499,12 +501,17 @@ impl Client {
     }
 
     /// Tells the sound how loud this title was found to be before.
-    fn hear_level(&self, item: &str, turn: u64) {
+    fn hear_level(&mut self, item: &str, turn: u64) {
         let kept = self.here.get(LOUDNESS, item).and_then(|kept| serde_json::from_value::<[f32; 2]>(kept.clone()).ok());
         if let (Some([db, peak]), Some(sound)) = (kept, &self.listening.sound) {
             let loudness =
                 witty_sound::Loudness { track_db: Some(db), track_peak: Some(peak), ..Default::default() };
             sound.level_by(turn, loudness);
+        }
+        // The server's own facts come after what was measured here, and take its place.
+        if let Some(api) = self.api.clone().filter(|_| !item.is_empty()) {
+            let item = item.to_owned();
+            self.work.start(move || Done::Listening(Box::new(Arrived::Loudness(turn, api.loudness(&item)))));
         }
     }
 
@@ -985,6 +992,11 @@ impl Client {
                         self.start(item, *playback, named, false);
                     }
                     Err(why) => self.troubled(Some(why)),
+                }
+            }
+            Arrived::Loudness(turn, found) => {
+                if let (Some(found), Some(sound)) = (found, &self.listening.sound) {
+                    sound.level_by(turn, found);
                 }
             }
             Arrived::Conditions(said) => {
