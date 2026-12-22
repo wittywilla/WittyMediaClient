@@ -5,7 +5,7 @@ use witty_client_api::types::{
     Account, LookChoice, Network, RecoveryCodes, Settings, SettingsChange, TwoFactor, TwoFactorSetup,
 };
 
-use crate::looks::{Appearance, Scope};
+use crate::looks::{Appearance, Sample, Scope, Trial};
 
 /// One thing asked of the server. Kept whole, so one that the server wants a confirmed password for can be tried again
 /// once the password has been given.
@@ -27,6 +27,8 @@ pub enum Op {
     Restart,
     Looks,
     ChooseLook(LookChoice),
+    /// A look and theme drawn on a made-up Home, to see before choosing.
+    Sample(Trial),
     /// Puts the look back to what the server has.
     ResetLook(Scope),
 }
@@ -41,6 +43,7 @@ pub enum Answer {
     Settings(Box<Settings>),
     Network(Network),
     Looks(Box<Appearance>),
+    Sample(Box<Sample>),
     Done,
 }
 

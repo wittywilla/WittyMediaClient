@@ -1,8 +1,11 @@
 //! The app's own settings, in the app: opening them, doing what a press on them asks, and keeping what they change.
 //! What a page holds and does is in `settings`; how it's drawn is in `settings_screens`.
 
+use std::sync::Arc;
+
 use url::Url;
 use witty_client_api::types::FormFactor;
+use witty_page::{Chrome, Page};
 use witty_scene::{NodeId, Scene};
 use witty_screens::Menu;
 use witty_shell::{Ask, Key, Viewport};
@@ -166,7 +169,10 @@ impl Client {
     pub(super) fn effect(&mut self, effect: Effect, ask: &mut Ask) {
         match effect {
             Effect::None => {}
-            Effect::Run(op) => {
+            Effect::Run(mut op) => {
+                if let (Op::Sample(trial), Some(viewport)) = (&mut op, &self.viewport) {
+                    trial.size = viewport.size;
+                }
                 let Some(api) = self.api.clone() else { return };
                 self.work.start(move || {
                     let result = api.run(&op);
@@ -305,6 +311,12 @@ impl Client {
             view.scrolled = before.scrollers.first().map(|list| list.offset);
         }
         view.set_surfaces(surfaces(&self.page_theme));
+        if let Some(trying) = &mut view.trying
+            && let Some(sample) = &trying.sample
+            && trying.drawn.as_ref().is_none_or(|(size, _)| *size != viewport.size)
+        {
+            trying.drawn = Some((viewport.size, Arc::new(draw_sample(sample, viewport, &self.server, text))));
+        }
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
             &self.prefs,
@@ -466,4 +478,23 @@ mod tests {
         assert_eq!(calm(Prefs::default(), system), (true, true));
         assert_eq!(calm(Prefs { motion: Some(false), ..Prefs::default() }, system), (false, false));
     }
+}
+
+/// A made-up Home with its menu, as this window would show it.
+fn draw_sample(
+    sample: &crate::looks::Sample,
+    viewport: &Viewport,
+    server: &witty_screens::ServerName,
+    text: &mut witty_paint::Text,
+) -> Scene {
+    let here = super::space(viewport);
+    let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
+    let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
+    let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&sample.document, false);
+        chrome.paint(&mut scene, None, text);
+    }
+    scene
 }

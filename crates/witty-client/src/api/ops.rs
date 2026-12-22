@@ -47,6 +47,9 @@ impl Api {
             Op::ChooseLook(choice) => {
                 self.attempt(async |client| client.choose_look(choice).await).map(|()| Answer::Done)
             }
+            Op::Sample(trial) => {
+                return self.sample(trial).map(|sample| Answer::Sample(Box::new(sample))).map_err(Refused::Words);
+            }
             Op::ResetLook(scope) => self
                 .attempt(async |client| {
                     client.reset_look(&ResetLookQuery { r#for: scope.whose, form_factor: scope.device }).await

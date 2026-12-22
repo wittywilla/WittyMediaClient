@@ -22,7 +22,10 @@ const THEMES: [(&str, &str, &str, &str, &str); 3] = [
 ];
 
 pub fn handles(path: &str) -> bool {
-    path == "/api/v2/looks" || path == "/api/v2/looks/current" || path.starts_with("/api/v2/themes")
+    path == "/api/v2/looks"
+        || path == "/api/v2/looks/current"
+        || path == "/api/v2/setup/look-preview"
+        || path.starts_with("/api/v2/themes")
 }
 
 fn tokens((id, name, scheme, bg, accent): (&str, &str, &str, &str, &str)) -> Value {
@@ -81,6 +84,17 @@ pub fn answer(mut request: Request, path: &str, query: &str, state: &State) {
             let gone = (value("for"), value("formFactor"));
             kept.lock().unwrap().retain(|one| scope(one) != gone);
             done(request);
+        }
+        ("GET", "/api/v2/setup/look-preview") => {
+            let value = |name: &str| query.split('&').find_map(|part| part.strip_prefix(name)?.strip_prefix('='));
+            let form = value("formFactor").filter(|form| matches!(*form, "tv" | "phone")).unwrap_or("desktop");
+            let Some(menu) = value("look").and_then(|look| crate::menu(form, look)) else {
+                return crate::refuse(request, 404, "No such look.");
+            };
+            let menu: Value = serde_json::from_slice(&menu).expect("the menu");
+            let mut document = crate::home(form, None).expect("Home");
+            document["layout"]["shell"] = menu["shell"].clone();
+            say(request, 200, &json!({"look": value("look"), "document": document, "menu": menu}));
         }
         ("GET", "/api/v2/themes") => {
             let themes: Vec<Value> = THEMES

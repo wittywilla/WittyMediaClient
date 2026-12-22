@@ -13,16 +13,17 @@ use ureq::http::{Request, Response};
 use witty_client_api::types::{
     CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, Limits,
     ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
-    Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role, SavePagePersonalQuery,
-    ScreenParams, ScreenRequest, ServerInfo,
+    PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role,
+    SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
 use witty_client_api::{Client, Error, Secret, Transport};
-use witty_screens::Personal;
+use witty_screens::{Document, Menu, Personal};
 
 pub use views::{Operation, ReaderOpen, ViewInfo};
 
 use crate::command::Answer;
 use crate::device;
+use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 mod connect;
@@ -386,6 +387,35 @@ impl Api {
         let id = crate::looks::theme(&list, look, form).ok_or("The server named no theme.")?;
         let path = self.call(async |client| client.get_theme_tokens_path(&id))?;
         String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())
+    }
+
+    /// A look and theme on a made-up Home, as the server draws it for a window of this size.
+    pub fn sample(&self, trial: &Trial) -> Result<Sample, String> {
+        let side = |points: f32| Some(points.round().clamp(200.0, 8000.0) as i32);
+        let query = PreviewLookQuery {
+            look: trial.choice.look.clone(),
+            theme: trial.choice.theme.clone(),
+            form_factor: Some(trial.form),
+            width: side(trial.size.0),
+            height: side(trial.size.1),
+        };
+        let bytes = self.read(&self.call(async |client| client.preview_look_path(&query))?)?;
+        #[derive(serde::Deserialize)]
+        struct Preview {
+            document: Document,
+            menu: Menu,
+        }
+        let unread = |what: &str, error: serde_json::Error| {
+            log::warn!("{what} can't be read: {error}");
+            "The preview can't be shown.".to_owned()
+        };
+        let Preview { document, menu } =
+            serde_json::from_slice(&bytes).map_err(|error| unread("The preview", error))?;
+        let theme = trial.theme.as_deref().ok_or("The server named no theme.")?;
+        let theme = self.read(&self.call(async |client| client.get_theme_tokens_path(theme))?)?;
+        let theme = witty_screens::scene::Theme::from_json(&String::from_utf8_lossy(&theme))
+            .map_err(|error| unread("The theme", error))?;
+        Ok(Sample { document, menu, theme })
     }
 
     /// What the server calls itself, and how its name is drawn.

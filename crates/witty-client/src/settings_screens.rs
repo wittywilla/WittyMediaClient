@@ -233,6 +233,14 @@ impl Laying<'_> {
                 self.top += size * 0.3;
             }
             Item::Name(server) => self.name(at, server),
+            Item::Sample(small, label) => {
+                // As wide as the page, unless that makes it taller than what can be seen at once.
+                let tall = small.size.1 / small.size.0.max(1.0);
+                let width = self.width.min(self.size * 22.0 / tall.max(0.01));
+                let at_ = Rect::new((self.width - width) / 2.0, self.top, width, width * tall);
+                self.scene.embed(&format!("pref/item/{at}"), small, at_, self.scroller, label);
+                self.top += at_.h + self.size * 0.8;
+            }
         }
     }
 

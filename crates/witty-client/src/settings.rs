@@ -7,17 +7,19 @@
 //! items, and the app carries out what a press asks for.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, FormFactor, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange, SignInScreen,
-    TwoFactor, TwoFactorSetup,
+    Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange,
+    SignInScreen, TwoFactor, TwoFactorSetup,
 };
+use witty_scene::Scene;
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
 use crate::habits::{Habits, Subtitles};
-use crate::looks::{self, Appearance, Scope};
+use crate::looks::{self, Appearance, Sample, Scope, Trial};
 use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::prefs::{Prefs, TEXT_SIZES};
@@ -170,6 +172,10 @@ pub enum Press {
     Look(String),
     Theme(Option<String>),
     ResetLook,
+    /// Chooses the look and theme that are tried on.
+    WearLook,
+    /// Goes back to the look and theme that are worn.
+    LeaveLook,
     // While watching.
     Speed(f64),
     StepBack(f64),
@@ -312,6 +318,8 @@ pub enum Item {
     Mono(Vec<String>),
     /// The server's name as the frame draws it.
     Name(Box<ServerName>),
+    /// A screen, made small, and what it is of.
+    Sample(Arc<Scene>, String),
 }
 
 /// Something on a page to press or type into, in the order the page has them.
@@ -319,6 +327,14 @@ pub enum Item {
 pub enum Act {
     Press(Press),
     Field(Field),
+}
+
+/// A look and theme that are tried on: what it looks like, once the server drew it and the app made a small one of it.
+pub struct Trying {
+    pub trial: Trial,
+    pub sample: Option<Box<Sample>>,
+    /// The window it was drawn for, and the drawing.
+    pub drawn: Option<((f32, f32), Arc<Scene>)>,
 }
 
 /// What is wanted from the app to carry out.
@@ -431,6 +447,8 @@ pub struct View {
     /// Whom a look is being chosen for, and on what.
     look_for: PersonalFor,
     look_on: Option<Option<FormFactor>>,
+    /// The look and theme that are tried on, and not chosen yet.
+    pub trying: Option<Trying>,
     /// The colours of the surfaces the name sits on, with their names, for the check of what can be read.
     surfaces_of: Vec<(&'static str, [u8; 3])>,
     pub note: Option<Note>,
@@ -457,6 +475,7 @@ impl View {
             appearance: None,
             look_for: PersonalFor::Me,
             look_on: None,
+            trying: None,
             surfaces_of: Vec::new(),
             note: None,
             busy: 1,
@@ -513,6 +532,7 @@ impl View {
             }
             Page::Look => {
                 (self.appearance, self.look_for, self.look_on) = (None, PersonalFor::Me, None);
+                self.trying = None;
                 Some(Op::Looks)
             }
             _ => None,
@@ -1086,7 +1106,8 @@ impl View {
             items.push(Item::Text("A device with a choice of its own keeps it.".into(), Tone::Quiet));
         }
 
-        let look = there.look(scope, cx.look);
+        let trying = self.trying.as_ref();
+        let look = trying.map_or_else(|| there.look(scope, cx.look), |trying| &trying.trial.choice.look);
         items.push(Item::Heading("Look".into()));
         if scope.whose == PersonalFor::Me && there.list.required_look.is_some() {
             items.push(Item::Text("An administrator chose the look here.".into(), Tone::Plain));
@@ -1103,7 +1124,10 @@ impl View {
         }
 
         let kept = looks::kept(&there.list, scope);
-        let theme = kept.and_then(|chosen| chosen.theme.as_deref());
+        let theme = match trying {
+            Some(trying) => trying.trial.choice.theme.as_deref(),
+            None => kept.and_then(|chosen| chosen.theme.as_deref()),
+        };
         items.push(Item::Heading("Theme".into()));
         if scope.whose == PersonalFor::Me && there.list.required_theme.is_some() {
             items.push(Item::Text("An administrator chose the theme here.".into(), Tone::Plain));
@@ -1122,6 +1146,18 @@ impl View {
             }
         });
         items.push(Item::Chips(std::iter::once(own).chain(themes).collect()));
+        if let Some(trying) = trying {
+            items.push(Item::Heading("How it looks".into()));
+            if let Some((_, scene)) = &trying.drawn {
+                let label = format!("Home in {look}, with made-up titles");
+                items.push(Item::Sample(scene.clone(), label));
+            }
+            items.push(Item::Chips(vec![
+                Chip::new("Use this", Press::WearLook).works(idle),
+                Chip::new("Leave it as it was", Press::LeaveLook).works(idle),
+            ]));
+            return items;
+        }
         if kept.is_some() {
             let words = match scope.whose {
                 PersonalFor::Everyone => "Put back the usual look",
@@ -1223,17 +1259,26 @@ impl View {
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
-            Press::LookFor(whose) => self.look_for = whose,
-            Press::LookOn(device) => self.look_on = Some(device),
+            Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
+            Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),
             Press::Look(look) => {
                 let choice = Appearance::choose_look(self.look_scope(cx), &look);
-                return self.run(Op::ChooseLook(choice));
+                return self.try_on(choice, cx);
             }
             Press::Theme(theme) => {
                 let scope = self.look_scope(cx);
                 let Some(there) = &self.appearance else { return Effect::None };
-                return self.run(Op::ChooseLook(there.choose_theme(scope, cx.look, theme)));
+                let choice = match &self.trying {
+                    Some(trying) => LookChoice { theme, ..trying.trial.choice.clone() },
+                    None => there.choose_theme(scope, cx.look, theme),
+                };
+                return self.try_on(choice, cx);
             }
+            Press::WearLook => {
+                let Some(trying) = &self.trying else { return Effect::None };
+                return self.run(Op::ChooseLook(trying.trial.choice.clone()));
+            }
+            Press::LeaveLook => self.trying = None,
             Press::ResetLook => return self.run(Op::ResetLook(self.look_scope(cx))),
             Press::Speed(speed) => return Effect::Habits(Habits { speed, ..cx.habits.clone() }),
             Press::StepBack(back) => return Effect::Habits(Habits { back, ..cx.habits.clone() }),
@@ -1334,6 +1379,22 @@ impl View {
     fn say(&mut self, words: &str, bad: bool) -> Effect {
         self.note = Some(Note { words: words.into(), bad });
         Effect::None
+    }
+
+    /// Tries a look and theme on: the page shows them on a made-up Home, and nothing is chosen.
+    fn try_on(&mut self, choice: LookChoice, cx: &Context<'_>) -> Effect {
+        let Some(there) = &self.appearance else { return Effect::None };
+        // What is worn already needs no trying.
+        let scope = self.look_scope(cx);
+        let worn = there.look(scope, cx.look) == choice.look
+            && looks::kept(&there.list, scope).and_then(|kept| kept.theme.as_ref()) == choice.theme.as_ref();
+        if worn {
+            self.trying = None;
+            return Effect::None;
+        }
+        let trial = there.trial(choice, cx.form);
+        self.trying = Some(Trying { trial: trial.clone(), sample: None, drawn: None });
+        self.run(Op::Sample(trial))
     }
 
     fn run(&mut self, op: Op) -> Effect {
@@ -1536,8 +1597,15 @@ impl View {
             }
             (Op::Network, Answer::Network(network)) => self.networking.network = Some(network),
             (Op::Looks, Answer::Looks(there)) => self.appearance = Some(*there),
+            (Op::Sample(trial), Answer::Sample(sample)) => {
+                // One that is no longer tried on came too late.
+                if let Some(trying) = self.trying.as_mut().filter(|trying| trying.trial.choice == trial.choice) {
+                    (trying.sample, trying.drawn) = (Some(sample), None);
+                }
+            }
             // What is chosen now is the server's to say.
             (Op::ChooseLook(_) | Op::ResetLook(_), Answer::Done) => {
+                self.trying = None;
                 self.note = Some(Note { words: "Saved.".into(), bad: false });
                 self.busy += 1;
                 return Effect::Run(Op::Looks);

@@ -574,7 +574,25 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
     assert!(chosen(&sam.scene).iter().any(|said| said.starts_with("classic.")), "{:?}", chosen(&sam.scene));
     assert!(chosen(&sam.scene).iter().any(|said| said == "The look's own"));
 
+    // Trying one on shows Home in it, and chooses nothing.
+    let choices = |sam: &Person| sam.server().sent().iter().filter(|sent| sent.contains("/looks/current")).count();
     sam.press("Dawn, light");
+    sam.until("Home in the new theme", |scene| {
+        words(scene).contains(&"Home in classic, with made-up titles")
+            && scene
+                .nodes
+                .iter()
+                .any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
+    });
+    assert_ne!(sam.scene.background, dawn);
+    assert!(drawn(&sam.scene, "Films"), "its menu is there");
+    sam.press("Leave it as it was");
+    sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
+    assert_eq!(choices(&sam), 0);
+
+    sam.press("Dawn, light");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
+    sam.press("Use this");
     sam.until("everything in the new theme", |scene| {
         scene.background == dawn && chosen(scene).iter().any(|said| said == "Dawn, light")
     });
@@ -584,10 +602,14 @@ fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chos
 
     // Another look goes on in a theme of its own, and the menu changes with it.
     sam.press("rail. ");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in rail")));
+    sam.press("Use this");
     sam.until("the look's own theme", |scene| {
         scene.background != dawn && chosen(scene).iter().any(|said| said.starts_with("rail."))
     });
     sam.press("Dawn, light");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in rail")));
+    sam.press("Use this");
     sam.until("the theme again", |scene| scene.background == dawn);
 
     // The next start is in it from the first picture, before the server says anything.

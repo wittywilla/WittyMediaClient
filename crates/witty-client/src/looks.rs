@@ -3,6 +3,7 @@
 //! read here, by the same rules the server reads them with.
 
 use witty_client_api::types::{FormFactor, LookChoice, LookChosen, LookInfo, LookList, PersonalFor, ThemeSummary};
+use witty_screens::{Document, Menu};
 
 /// What there is to choose from, and what is chosen.
 #[derive(Clone, Debug)]
@@ -16,6 +17,25 @@ pub struct Appearance {
 pub struct Scope {
     pub whose: PersonalFor,
     pub device: Option<FormFactor>,
+}
+
+/// A look and theme to be tried on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Trial {
+    pub choice: LookChoice,
+    /// The theme it is worn in: the one chosen, or the look's own.
+    pub theme: Option<String>,
+    pub form: FormFactor,
+    /// The window it is drawn for. The app fills it in.
+    pub size: (f32, f32),
+}
+
+/// What a trial looks like: a page and a menu with made-up titles, and the colours.
+#[derive(Debug)]
+pub struct Sample {
+    pub document: Document,
+    pub menu: Menu,
+    pub theme: witty_screens::scene::Theme,
 }
 
 /// The choice kept for exactly this.
@@ -72,6 +92,13 @@ impl Appearance {
     /// Another theme, or (`None`) the look's own, in the look the scope has.
     pub fn choose_theme(&self, scope: Scope, in_force: &str, theme: Option<String>) -> LookChoice {
         LookChoice { theme, ..Self::choose_look(scope, self.look(scope, in_force)) }
+    }
+
+    /// A choice as it is tried on. `form` is what this device is.
+    pub fn trial(&self, choice: LookChoice, form: FormFactor) -> Trial {
+        let own = || info(&self.list, &choice.look).and_then(|info| info.theme.clone());
+        let theme = choice.theme.clone().or_else(own).filter(|theme| !theme.is_empty());
+        Trial { form: choice.form_factor.unwrap_or(form), theme, choice, size: (0.0, 0.0) }
     }
 }
 
