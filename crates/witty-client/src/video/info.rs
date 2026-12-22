@@ -145,6 +145,7 @@ mod tests {
             audio: None,
             subtitles: None,
             source: None,
+            ladder: Vec::new(),
         }
     }
 

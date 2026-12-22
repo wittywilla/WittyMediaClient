@@ -2926,7 +2926,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(asked.load(Ordering::Relaxed), 0);
     sam.press("Find servers");
-    sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on your network"));
+    sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on this network"));
     assert!(
         sam.scene
             .node(NodeId::of("found/0"))
