@@ -808,8 +808,8 @@ impl Api {
         Ok(bytes)
     }
 
-    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). The pinned
-    /// `witty-client-api` has no call for it yet, so it is carried by hand, with the body the contract describes. The status
+    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). It is carried
+    /// by hand, as the generated call doesn't give the wait, with the body the contract describes. The status
     /// it answered with, and the wait a 429 asked for (`Retry-After`, in seconds).
     pub(crate) fn post_client_log(
         &self,
