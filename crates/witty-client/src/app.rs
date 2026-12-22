@@ -331,6 +331,8 @@ struct Picked {
     at: usize,
     password: Option<String>,
     pin: Option<String>,
+    /// The code of its two-factor sign-in, once it was asked for.
+    code: Option<String>,
     switching: bool,
 }
 
@@ -835,9 +837,10 @@ impl Client {
     /// Where a server used before is now: where it was heard at, if that's elsewhere, or where it was.
     fn address_of(&self, saved: &Saved) -> String {
         let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        // Anyone can say they are a server: one that is known over HTTPS isn't looked for over plain HTTP.
         heard
             .into_iter()
-            .find(|found| !saved.id.is_empty() && found.id == saved.id)
+            .find(|found| !saved.id.is_empty() && found.id == saved.id && keep::may_carry(&saved.url, &found.url))
             .map_or_else(|| saved.url.clone(), |found| found.url)
     }
 
@@ -853,6 +856,7 @@ impl Client {
     /// Opens the list of servers.
     fn choose_server(&mut self) {
         self.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
+        self.connect.list_opened();
     }
 
     /// Goes on with a server from the list: back in if its sign-in was kept, otherwise to asking who's watching.
@@ -1534,7 +1538,8 @@ impl Client {
             self.screen = Screen::Secret(Box::new(asking));
             return;
         }
-        let picked = Picked { profiles: profiles.clone(), at, password: None, pin: None, switching: *switching };
+        let picked =
+            Picked { profiles: profiles.clone(), at, password: None, pin: None, code: None, switching: *switching };
         self.enter(api.clone(), picked);
     }
 
@@ -1546,8 +1551,8 @@ impl Client {
         }
         let typed = std::mem::take(&mut self.password);
         let (password, pin) = if asking.pin { (asking.password.clone(), Some(typed)) } else { (Some(typed), None) };
-        let picked =
-            Picked { profiles: asking.profiles.clone(), at: asking.at, password, pin, switching: asking.switching };
+        let (profiles, switching) = (asking.profiles.clone(), asking.switching);
+        let picked = Picked { profiles, at: asking.at, password, pin, code: None, switching };
         asking.busy = true;
         let api = asking.api.clone();
         self.enter(api, picked);
@@ -1562,12 +1567,14 @@ impl Client {
             let mut api = api;
             let (password, pin) = (picked.password.as_deref(), picked.pin.as_deref());
             let answer = if picked.switching {
-                api.switch(&name, password, pin).map(|answer| match answer {
+                api.switch(&name, password, pin, picked.code.as_deref()).map(|answer| match answer {
                     Switch::Done => Entered::Done,
+                    Switch::CodeNeeded => Entered::Code,
+                    Switch::CodeWrong => Entered::CodeWrong,
                     Switch::PinNeeded => Entered::Pin,
                 })
             } else {
-                api.sign_in(&name, password, None).map(|answer| match answer {
+                api.sign_in(&name, password, picked.code.as_deref()).map(|answer| match answer {
                     SignIn::Done => Entered::Done,
                     SignIn::CodeNeeded => Entered::Code,
                     SignIn::CodeWrong => Entered::CodeWrong,
@@ -1586,6 +1593,11 @@ impl Client {
         }
         *busy = true;
         let mut api = api.clone();
+        // A profile that was picked: the same is asked again, with the code.
+        if let Some(mut picked) = self.connect.take_picked() {
+            picked.code = Some(code);
+            return self.enter(api, *picked);
+        }
         let (name, password) = (self.name.trim().to_owned(), self.password.clone());
         self.work.start(move || {
             let step = api.sign_in(&name, typed(&password), Some(&code));
@@ -1715,7 +1727,10 @@ impl Client {
             | Screen::Module(_)
             | Screen::Diagnostics(_) => {}
             // Back to the first step, with what was typed kept.
-            Screen::Code { .. } => self.code.clear(),
+            Screen::Code { .. } => {
+                self.code.clear();
+                self.connect.take_picked();
+            }
             Screen::Page | Screen::Loading | Screen::Search if self.trail.len() > 1 => drop(self.leave_top()),
             // Home itself couldn't be had: there's only signing in again.
             Screen::Failed if self.trail.len() <= 1 => self.trail.clear(),
@@ -2630,11 +2645,8 @@ impl Client {
                 }
                 self.signed_in(api, true);
             }
-            Done::Picked(Ok((api, Entered::Code | Entered::CodeWrong)), picked) => {
-                self.name.clone_from(&picked.profiles[picked.at].name);
-                self.password = picked.password.unwrap_or_default();
-                self.code.clear();
-                self.screen = Screen::Code { api, problem: None, busy: false };
+            Done::Picked(Ok((api, step @ (Entered::Code | Entered::CodeWrong))), picked) => {
+                self.wants_code(api, matches!(step, Entered::CodeWrong), picked);
             }
             Done::Picked(Ok((api, Entered::Pin)), picked) => {
                 self.password.clear();
@@ -2650,9 +2662,12 @@ impl Client {
                 };
                 self.screen = Screen::Secret(Box::new(asking));
             }
+            Done::Picked(Err(problem), picked) if matches!(self.screen, Screen::Code { .. }) => {
+                self.code_failed(problem, picked);
+            }
             Done::Picked(Err(problem), picked) => {
                 // A password or PIN that was wrong is asked for again; a tap that wasn't taken goes back to the list.
-                let Picked { profiles, at, password, pin, switching } = *picked;
+                let Picked { profiles, at, password, pin, switching, .. } = *picked;
                 let api = match &self.screen {
                     Screen::Who { api, .. } => Some(api.clone()),
                     Screen::Secret(asking) => Some(asking.api.clone()),
@@ -3090,16 +3105,20 @@ impl App for Client {
         if let Some(card) = self.withheld_scene(viewport, text) {
             return card;
         }
+        if let Some(over) = self.over_scene(viewport, before, text) {
+            return over;
+        }
         match &mut self.screen {
             Screen::Connect { problem, busy } => {
                 let fields = [
-                    Field { key: ADDRESS, label: "Server address", value: &self.address, secret: false },
-                    Field { key: NAME, label: "Name", value: &self.name, secret: false },
-                    Field { key: PASSWORD, label: "Password", value: &self.password, secret: true },
+                    Field { key: ADDRESS, label: "Server address", value: &self.address, secrecy: Secrecy::Open },
+                    Field { key: NAME, label: "Name", value: &self.name, secrecy: Secrecy::Open },
+                    Field { key: PASSWORD, label: "Password", value: &self.password, secrecy: self.connect.secrecy() },
                 ];
-                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before)
-                })
+                });
+                screens::reaching::fits(viewport, before, scene)
             }
             Screen::Who { api, profiles, problem, busy, switching } => {
                 let signed_in_as = api.name().filter(|_| *switching);
@@ -3132,15 +3151,20 @@ impl App for Client {
                         name,
                         pin: asking.pin,
                         value: &self.password,
+                        secrecy: self.connect.secrecy(),
                         problem: asking.problem.as_deref(),
                         busy: asking.busy,
                     };
                     screens::secret(viewport, theme, text, &ask)
                 })
             }
-            Screen::Pair(code) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::pair(viewport, theme, text, &code.pairing.code, code.pairing.pin.as_deref())
-            }),
+            Screen::Pair(code) => {
+                let link = crate::connect::scan::link(code.api.server(), &code.pairing.code);
+                let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                    screens::pair(viewport, theme, text, &code.pairing.code, code.pairing.pin.as_deref(), &link)
+                });
+                screens::reaching::fits(viewport, before, scene)
+            }
             Screen::Code { problem, busy, .. } => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
             }),
@@ -3191,6 +3215,7 @@ impl App for Client {
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
                     scrolled: choosing.scrolled,
                     undo: undo.as_deref(),
+                    search: self.connect.search(),
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -3242,7 +3267,7 @@ impl App for Client {
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, text),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
-                self.connect_scene(viewport, text)
+                self.connect_scene(viewport, before, text)
             }
             Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
             Screen::Search => self.search_scene(viewport, text),
@@ -3702,6 +3727,8 @@ impl App for Client {
                     return false;
                 }
             }
+            Event::Context(node) if self.server_context(node) => {}
+            Event::Remove(node) if self.server_delete(node, ask) => {}
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
@@ -3765,7 +3792,7 @@ impl App for Client {
                     || self.page().is_some_and(Page::options_open)
             }
             Screen::Loading | Screen::Search => self.trail.len() > 1,
-            Screen::Connect { .. } => false,
+            Screen::Connect { .. } => self.connect.is_over(),
         }
     }
 

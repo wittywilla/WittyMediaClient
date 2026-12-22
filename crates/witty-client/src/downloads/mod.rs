@@ -347,6 +347,27 @@ impl Downloads {
         self.shared.changed.store(true, Ordering::Relaxed);
     }
 
+    /// The server at `from` is at `to` now, and so is what is kept from it.
+    pub fn move_server(&self, from: &str, to: &str) {
+        let mut inner = lock(&self.shared.inner);
+        let running = inner.running.as_ref().map(|(id, _)| id.clone());
+        let names = store::move_server(&mut inner.index, from, to, running.as_deref());
+        if let Some(data) = &self.shared.data {
+            let folder = store::folder(data);
+            for (old, new) in names.iter().flat_map(|(old, new)| {
+                [(old.clone(), new.clone()), (format!("{old}.part"), format!("{new}.part"))]
+            }) {
+                if let Err(error) = std::fs::rename(folder.join(&old), folder.join(&new))
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    log::warn!("{old} wasn't renamed: {error}");
+                }
+            }
+        }
+        self.persist(&inner);
+        self.shared.changed.store(true, Ordering::Relaxed);
+    }
+
     /// What a copy can be played from, or why it can't be.
     pub fn local(&self, id: &str) -> Result<Local, String> {
         let inner = lock(&self.shared.inner);

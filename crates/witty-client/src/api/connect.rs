@@ -9,7 +9,7 @@ use bytes::Bytes;
 use serde::Deserialize;
 use ureq::http::Request;
 use witty_client_api::Secret;
-use witty_client_api::types::{InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
+use witty_client_api::types::{Account, Role, InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
 
 use super::{Api, Failed, LARGEST};
 use crate::connect::reach::{self, Seen, Trouble};
@@ -63,28 +63,41 @@ pub enum Logo {
 }
 
 impl Api {
-    /// Asks the server what it is, without signing in, and says why not when it can't be used. A server older than
-    /// the contract is told from the first contract's own answers.
-    pub fn probe(&self) -> Result<Seen, Trouble> {
-        let (status, body) = self.ask("/api/v2/server", &[]).map_err(|error| reach::unanswered(&error))?;
+    /// Asks the server at an address what it is, without signing in, and says why not when it can't be used. A server
+    /// that answers plain HTTP with the same place over HTTPS is asked there, once: what comes back is for the address
+    /// that everything after this is sent to.
+    pub fn reach(server: String) -> (Self, Result<Seen, Trouble>) {
+        let api = Self::new(server);
+        match api.probe() {
+            Err(Trouble::Moved(secure)) => {
+                log::info!("{} is at {secure}", api.server());
+                let api = Self::new(secure);
+                let seen = api.probe();
+                (api, seen)
+            }
+            seen => (api, seen),
+        }
+    }
+
+    fn probe(&self) -> Result<Seen, Trouble> {
+        const ASKED: &str = "/api/v2/server";
+        let request = self.agent.get(self.url(ASKED)).header("Accept", "application/json");
+        let request = request.config().timeout_global(Some(PROBE)).build();
+        let mut answer = request.call().map_err(|error| reach::unanswered(&error))?;
+        let status = answer.status().as_u16();
+        let location = answer.headers().get("Location").and_then(|to| to.to_str().ok()).map(str::to_owned);
+        if let Some(trouble) = location.and_then(|to| reach::sent_on(&self.url(ASKED), status, &to)) {
+            return Err(trouble);
+        }
+        let mut body = Vec::new();
+        let read = answer.body_mut().as_reader().take(LARGEST).read_to_end(&mut body);
+        read.map_err(|error| reach::unanswered(&error.into()))?;
         reach::judge(status, &body)
     }
 
     /// Notes who the server said it is, for the list of servers used before.
     pub fn known(&self, id: &str, name: &str) {
         let _ = self.identity.set((id.to_owned(), name.to_owned()));
-    }
-
-    /// One plain request, with no sign-in: the status and the whole body.
-    fn ask(&self, path: &str, headers: &[(&str, &str)]) -> Result<(u16, Vec<u8>), ureq::Error> {
-        let mut request = self.agent.get(self.url(path)).header("Accept", "application/json");
-        for (name, value) in headers {
-            request = request.header(*name, *value);
-        }
-        let mut answer = request.config().timeout_global(Some(PROBE)).build().call()?;
-        let mut body = Vec::new();
-        answer.body_mut().as_reader().take(LARGEST).read_to_end(&mut body)?;
-        Ok((answer.status().as_u16(), body))
     }
 
     /// Makes the server prove it holds its key: `POST /api/v2/identity {nonce}` answers its id, public key, fingerprint
@@ -134,9 +147,22 @@ impl Api {
         }
     }
 
-    /// Makes a code that signs another device in as this account.
-    pub fn make_code(&self) -> Result<String, Answered> {
-        let made = self.attempt(async |client| client.invite_device(&NewDeviceInvite { account_id: None }).await);
+    /// The accounts another device can be signed in as from here: this person's own, and the kids' and guest accounts they
+    /// look after. The server answers with only those, and with everyone to an administrator, who still can't let a
+    /// device in as another adult.
+    pub fn looks_after(&self) -> Result<Vec<Account>, String> {
+        let mut list = self.call(async |client| client.list_accounts().await)?.accounts;
+        list.retain(|account| {
+            self.account.as_deref() == Some(account.id.as_str()) || matches!(account.role, Role::Kids | Role::Guest)
+        });
+        // One's own is first, and the others stay in the server's order.
+        list.sort_by_key(|account| self.account.as_deref() != Some(account.id.as_str()));
+        Ok(list)
+    }
+
+    /// Makes a code that signs another device in as this account, or as `whom` it looks after.
+    pub fn make_code(&self, whom: Option<String>) -> Result<String, Answered> {
+        let made = self.attempt(async |client| client.invite_device(&NewDeviceInvite { account_id: whom }).await);
         made.map(|invite| invite.code).map_err(|failed| refused(&failed))
     }
 
@@ -146,9 +172,17 @@ impl Api {
         self.call(async |client| client.find_pairing(&body).await)
     }
 
-    /// Approves the device that showed a code, which signs it in as this account, or refuses it.
-    pub fn answer_code(&self, request: &str, code: &str, pin: Option<String>, approve: bool) -> Answered {
-        let body = PairingAnswer { code: code.to_owned(), pin, approve, account_id: None };
+    /// Approves the device that showed a code, or refuses it. Approved, it is signed in as this account, or as `whom` it
+    /// looks after.
+    pub fn answer_code(
+        &self,
+        request: &str,
+        code: &str,
+        pin: Option<String>,
+        approve: bool,
+        whom: Option<String>,
+    ) -> Answered {
+        let body = PairingAnswer { code: code.to_owned(), pin, approve, account_id: whom };
         match self.attempt(async |client| client.answer_pairing(request, &body).await) {
             Ok(()) => Answered::Done,
             Err(failed) => refused(&failed),

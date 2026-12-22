@@ -3,6 +3,10 @@
 
 use rustls::CertificateError;
 use serde_json::Value;
+use url::Url;
+
+use super::guard::Abroad;
+use crate::address;
 
 /// The major version of the client API this app speaks: the `2` in `/api/v2/…`.
 pub const API_MAJOR: u32 = 2;
@@ -45,6 +49,12 @@ pub enum Trouble {
     /// Nothing answered there, or not in time.
     Unreachable,
     Certificate(Certificate),
+    /// A name of the home network leads out of it, and the address says plain HTTP.
+    PublicPlain,
+    /// The server says it is at this address, the same place over HTTPS. It is followed there, and never shown.
+    Moved(String),
+    /// Something there sends the app on to another place, which it doesn't follow.
+    Elsewhere(String),
     /// Something answered, and it isn't a WittyMediaServer.
     NotAServer,
     /// A WittyMediaServer that speaks an older contract than this app does.
@@ -79,6 +89,18 @@ impl Trouble {
                 ),
             ),
             Self::Certificate(kind) => ("The secure connection isn't safe", certificate_words(*kind, server)),
+            Self::PublicPlain => (
+                "That address isn't safe to use",
+                format!(
+                    "{server} leads out of your home network, and with http:// anyone on the way could read your password. Nothing was sent to it. Use https:// instead."
+                ),
+            ),
+            Self::Moved(to) | Self::Elsewhere(to) => (
+                "The server is somewhere else",
+                format!(
+                    "What answers at {server} sends this app on to {to}. Nothing was sent there. If that is your server, change the address to it."
+                ),
+            ),
             Self::NotAServer => (
                 "That isn't a WittyMediaServer",
                 format!("Something answered at {server}, but it isn't a {PRODUCT}. Check the address."),
@@ -139,7 +161,9 @@ fn certificate_words(kind: Certificate, server: &str) -> String {
             "A secure connection couldn't be made: whatever is there doesn't speak HTTPS, or its secure setup is broken."
         }
     };
-    format!("Nothing was sent to {server}. {what} Use the address the server's owner gave you, or ask them to fix it.")
+    format!(
+        "That server's security certificate can't be trusted, so nothing was sent to it. {what} Use the address the owner of {server} gave you, or ask them to fix it."
+    )
 }
 
 /// A certificate's problem, from what the secure connection said.
@@ -157,6 +181,9 @@ pub fn certificate(error: &CertificateError) -> Certificate {
 
 /// Why nothing came back at all, from the connection's own error.
 pub fn unanswered(error: &ureq::Error) -> Trouble {
+    if matches!(error, ureq::Error::Other(why) if why.is::<Abroad>()) {
+        return Trouble::PublicPlain;
+    }
     if let Some(found) = secure_cause(error) {
         return match found {
             rustls::Error::InvalidCertificate(why) => Trouble::Certificate(certificate(why)),
@@ -171,6 +198,30 @@ pub fn unanswered(error: &ureq::Error) -> Trouble {
         },
         _ => Trouble::Unreachable,
     }
+}
+
+/// Why a call to a server that was reached before got no answer, in words.
+pub fn silent(error: &ureq::Error, server: &str) -> String {
+    match unanswered(error) {
+        trouble @ (Trouble::PublicPlain | Trouble::Certificate(_)) => trouble.words(server).1,
+        _ => "The server didn't answer. Check that it's on and that you're on the same network.".to_owned(),
+    }
+}
+
+/// Where an answer sends the app on to. Only from plain HTTP to HTTPS at the same host, which can't be a way to
+/// somewhere else, is followed; any other place is named, for a person to decide. `None` when it is no redirect, or
+/// leads nowhere an address could be made of.
+pub fn sent_on(from: &str, status: u16, location: &str) -> Option<Trouble> {
+    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+    let from = Url::parse(from).ok()?;
+    let to = from.join(location).ok()?;
+    let there = address::normalise(&to.origin().ascii_serialization()).ok()?;
+    if from.host() != to.host() {
+        return Some(Trouble::Elsewhere(there));
+    }
+    (from.scheme() == "http" && to.scheme() == "https").then_some(Trouble::Moved(there))
 }
 
 /// The secure connection's own error, wherever it is in what went wrong.
@@ -309,6 +360,48 @@ mod tests {
     }
 
     #[test]
+    fn every_problem_with_a_certificate_says_that_nothing_was_sent() {
+        for kind in [
+            Certificate::Unknown,
+            Certificate::Expired,
+            Certificate::NotYet,
+            Certificate::WrongName,
+            Certificate::Handshake,
+        ] {
+            let (_, body) = Trouble::Certificate(kind).words("https://made-up");
+            let first = "That server's security certificate can't be trusted, so nothing was sent to it. ";
+            assert!(body.starts_with(first), "{body}");
+            assert!(!Trouble::Certificate(kind).is_temporary(), "it isn't asked again by itself");
+        }
+    }
+
+    #[test]
+    fn a_redirect_is_followed_only_to_https_at_the_same_host() {
+        let to = |from: &str, status, location: &str| sent_on(from, status, location);
+        let plain = "http://mediabox:9797/api/v2/server";
+        let moved = |to: &str| Some(Trouble::Moved(to.to_owned()));
+        let elsewhere = |to: &str| Some(Trouble::Elsewhere(to.to_owned()));
+        assert_eq!(to(plain, 301, "https://mediabox/api/v2/server"), moved("https://mediabox"));
+        assert_eq!(to(plain, 308, "https://mediabox:8443/"), moved("https://mediabox:8443"));
+        assert_eq!(to(plain, 302, "https://other.example.com/"), elsewhere("https://other.example.com"));
+        assert_eq!(to("https://mediabox/", 302, "https://other/"), elsewhere("https://other"));
+        // Never from HTTPS to plain HTTP, nor round in a circle, nor to what is no address.
+        assert_eq!(to("https://mediabox/", 302, "http://mediabox/"), None);
+        assert_eq!(to(plain, 302, "/login"), None);
+        assert_eq!(to(plain, 302, "ftp://mediabox/"), None);
+        assert_eq!(to(plain, 302, "https://sam:made-up@mediabox/"), moved("https://mediabox"));
+        assert_eq!(to(plain, 200, "https://mediabox/"), None);
+    }
+
+    #[test]
+    fn a_home_name_that_leads_out_is_told_apart_and_offers_https() {
+        let error = ureq::Error::Other(Box::new(Abroad));
+        assert_eq!(unanswered(&error), Trouble::PublicPlain);
+        let words = silent(&error, "http://mediabox:9797");
+        assert!(words.contains("Nothing was sent") && words.contains("https://"), "{words}");
+    }
+
+    #[test]
     fn no_network_is_offline_and_a_refusal_is_unreachable() {
         let io = |kind| ureq::Error::Io(std::io::Error::from(kind));
         assert_eq!(unanswered(&io(std::io::ErrorKind::NetworkUnreachable)), Trouble::Offline);
@@ -322,6 +415,8 @@ mod tests {
             Trouble::Offline,
             Trouble::Unreachable,
             Trouble::Certificate(Certificate::Unknown),
+            Trouble::PublicPlain,
+            Trouble::Elsewhere("https://made-up-too".into()),
             Trouble::NotAServer,
             Trouble::ServerTooOld,
             Trouble::AppTooOld,

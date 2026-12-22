@@ -69,6 +69,12 @@ pub enum Event {
     PlayPause,
     /// Someone asked to arrange the page: C on a keyboard, or Menu or Options held down on a remote.
     Customise,
+    /// What can be done with this, which the event names: a right click or a finger held on it, or with focus on it the
+    /// Menu key, Shift and F10, a remote's Menu button held down or a controller's Options button. A key or button the app
+    /// doesn't take for this is what it was without it.
+    Context(NodeId),
+    /// Delete or Backspace, with focus on this, which isn't a field. What the app doesn't take comes as [`Event::Key`].
+    Remove(NodeId),
     /// A direction nothing on the screen took, such as left in the player. A screen reader's Decrement on a slider is
     /// this, and its Increment is [`Event::Right`]: the same steps as the keys.
     Left,

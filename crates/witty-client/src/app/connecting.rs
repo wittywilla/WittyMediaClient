@@ -5,18 +5,25 @@
 
 use std::collections::HashMap;
 
-use witty_client_api::types::PairingRequest;
+use witty_client_api::types::{Account, PairingRequest, Role as AccountRole};
 
 use super::*;
 use crate::api::{Answered, Logo, Redeemed};
 use crate::connect::Stage;
 use crate::connect::backoff::Backoff;
 use crate::connect::camera::{Camera, CameraEvent, CameraSink};
+use crate::connect::details::{Standing, details};
+use crate::connect::elapsed::Elapsed;
 use crate::connect::pad::Pad;
 use crate::connect::reach::{Seen, Trouble};
 use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
 use crate::screens::reaching::{self, Approving as Step, Brand, ScanState};
+
+mod moving;
+mod over;
+
+use over::Over;
 
 /// How long a removal can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(10);
@@ -71,6 +78,42 @@ pub(super) struct Shown {
     due: Option<Instant>,
     /// It is being asked now.
     busy: bool,
+    elapsed: Elapsed,
+    /// What happened is on the clipboard.
+    copied: bool,
+}
+
+impl Shown {
+    fn new(server: String, stage: Stage, next: Next) -> Self {
+        Self {
+            server,
+            kind: Kind::Steps(stage),
+            next,
+            backoff: Backoff::default(),
+            due: None,
+            busy: true,
+            elapsed: Elapsed::new(Instant::now()),
+            copied: false,
+        }
+    }
+
+    /// Why the server can't be used yet. What was copied is still what the clipboard has when it is the same trouble.
+    fn trouble(&mut self, trouble: Trouble) {
+        self.copied &= matches!(&self.kind, Kind::Trouble(before) if *before == trouble);
+        self.kind = Kind::Trouble(trouble);
+    }
+
+    fn details(&self) -> String {
+        match &self.kind {
+            Kind::Steps(stage) => {
+                details(&self.server, &Standing::Waiting { stage: *stage, waited: &self.elapsed.words() })
+            }
+            Kind::Trouble(trouble) => {
+                let (title, body) = trouble.words(&self.server);
+                details(&self.server, &Standing::Failed { title, body: &body })
+            }
+        }
+    }
 }
 
 /// A server whose identity isn't the one remembered, or isn't known yet.
@@ -99,9 +142,48 @@ pub(super) struct Approving {
     pin: String,
     /// The code made here, to type on the other device.
     made: Option<String>,
+    /// It is being chosen who such a code is for.
+    whose: bool,
+    /// Who the device can be signed in as: this person first. Empty until the server has said.
+    accounts: Vec<Account>,
+    chosen: usize,
     done: Option<bool>,
     problem: Option<String>,
     busy: bool,
+}
+
+impl Approving {
+    fn new(code: String, problem: Option<String>) -> Self {
+        Self {
+            code,
+            found: None,
+            pin: String::new(),
+            made: None,
+            whose: false,
+            accounts: Vec::new(),
+            chosen: 0,
+            done: None,
+            problem,
+            busy: false,
+        }
+    }
+
+    /// Whom the server is asked to sign the device in as: `None` for the person who approves.
+    fn whom(&self) -> Option<String> {
+        self.accounts.get(self.chosen).filter(|_| self.chosen > 0).map(|account| account.id.clone())
+    }
+
+    fn names(&self) -> Vec<String> {
+        let named = |(at, account): (usize, &Account)| {
+            let name = account.display_name.as_deref().unwrap_or(&account.name);
+            match account.role {
+                _ if at == 0 => format!("{name} (you)"),
+                AccountRole::Guest => format!("{name} (guest)"),
+                _ => format!("{name} (kids)"),
+            }
+        };
+        self.accounts.iter().enumerate().map(named).collect()
+    }
 }
 
 /// The camera, while it is on the screen.
@@ -150,11 +232,26 @@ pub(super) struct State {
     logos: std::collections::HashSet<String>,
     camera: Option<Box<dyn Camera>>,
     sink: Option<CameraSink>,
+    /// What is open over the sign-in screen or the list of servers.
+    over: Option<Over>,
+    /// The password or PIN that is typed can be read.
+    shows_secret: bool,
+    /// Since when servers are looked for, and what of it was said.
+    looking: Option<Instant>,
+    said_none: bool,
+    said_found: std::collections::HashSet<String>,
+    /// The profile that was picked, when it was asked for a code.
+    picked: Option<Box<Picked>>,
 }
 
 impl State {
     pub(super) fn new(folder: Option<&std::path::Path>) -> Self {
         Self { trusted: folder.map(Trusted::load).unwrap_or_default(), ..Self::default() }
+    }
+
+    /// The profile that was picked when a code was asked for, once.
+    pub(super) fn take_picked(&mut self) -> Option<Box<Picked>> {
+        self.picked.take()
     }
 
     /// Whether a server of the list didn't answer when it was last asked.
@@ -183,8 +280,9 @@ pub(super) fn logo_peek(artwork: &Artwork, server: &str) -> Option<String> {
 
 /// What came back to the screen from a thing that took time.
 pub(super) enum Arrived {
-    /// A server said what it is, or why it can't be used.
+    /// A server said what it is, or why it can't be used. It was asked at `asked`, and is at the address of `api`.
     Probed {
+        asked: String,
         api: Api,
         seen: Result<Seen, Trouble>,
         next: Next,
@@ -196,9 +294,10 @@ pub(super) enum Arrived {
         offered: Result<Offered, String>,
         next: Next,
     },
-    /// What was found about the server of a kept sign-in before its token is sent.
+    /// What was found about the server of a kept sign-in before its token is sent, and where it is now.
     Verified {
         kept: Kept,
+        server: String,
         outcome: Outcome,
     },
     Redeemed {
@@ -213,6 +312,8 @@ pub(super) enum Arrived {
         approved: bool,
         result: Answered,
     },
+    /// Who another device can be signed in as.
+    Accounts(Result<Vec<Account>, String>),
     /// A code to type on another device, or why there is none.
     Made(Result<String, Answered>),
     /// A server of the list answered, or didn't.
@@ -245,41 +346,43 @@ impl Client {
 
     /// Starts connecting to a server: asks what it is, checks it is the one remembered, then does `next`.
     pub(super) fn reach(&mut self, server: String, next: Next) {
-        let shown = Shown {
-            server: server.clone(),
-            kind: Kind::Steps(Stage::Reaching),
-            next: next.clone(),
-            backoff: Backoff::default(),
-            due: None,
-            busy: true,
-        };
-        self.screen = Screen::Status(Box::new(shown));
+        self.screen = Screen::Status(Box::new(Shown::new(server.clone(), Stage::Reaching, next.clone())));
         self.probe(server, next);
     }
 
     fn probe(&mut self, server: String, next: Next) {
         self.work.start(move || {
-            let api = Api::new(server);
-            let seen = api.probe();
-            Done::Connect(Box::new(Arrived::Probed { api, seen, next }))
+            let (api, seen) = Api::reach(server.clone());
+            Done::Connect(Box::new(Arrived::Probed { asked: server, api, seen, next }))
         });
     }
 
     /// The server's answer to what it is.
-    fn probed(&mut self, api: Api, seen: Result<Seen, Trouble>, next: Next) {
+    fn probed(&mut self, asked: &str, api: Api, seen: Result<Seen, Trouble>, next: Next) {
         // The person went somewhere else while it was being asked.
         let Screen::Status(shown) = &mut self.screen else { return };
-        if shown.server != api.server() {
+        if shown.server != asked {
             return;
+        }
+        // It sent the app to the same place over HTTPS: that is its address from here on.
+        if asked != api.server() {
+            api.server().clone_into(&mut shown.server);
+            if address::normalise(&self.address).is_ok_and(|typed| typed == asked) {
+                api.server().clone_into(&mut self.address);
+            }
         }
         shown.busy = false;
         match seen {
             Err(trouble) => {
                 log::info!("{} can't be used yet: {trouble:?}", api.server());
                 shown.due = trouble.is_temporary().then(|| shown.backoff.next(Instant::now()));
-                shown.kind = Kind::Trouble(trouble);
+                shown.trouble(trouble);
             }
             Ok(seen) => {
+                // After a trouble that passed, the steps start again, and so does their time.
+                if matches!(shown.kind, Kind::Trouble(_)) {
+                    (shown.elapsed, shown.copied) = (Elapsed::new(Instant::now()), false);
+                }
                 shown.backoff.reset();
                 shown.due = None;
                 shown.kind = Kind::Steps(Stage::Identity);
@@ -304,12 +407,19 @@ impl Client {
         let offered = match offered {
             Ok(offered) => offered,
             Err(words) => {
-                shown.kind = Kind::Trouble(Trouble::Said(words));
+                shown.trouble(Trouble::Said(words));
                 return;
             }
         };
         match self.connect.trusted.check(&seen.id, &offered) {
-            Verdict::Same => self.go_on(api, next),
+            Verdict::Same => {
+                let to = api.server().to_owned();
+                let carried = self.server_moved(&seen.id, &to);
+                // Its sign-in came along, and nobody typed another: that goes on.
+                let typed = !self.name.trim().is_empty() || !self.password.is_empty();
+                let next = if carried && next == Next::SignIn && !typed { Next::Resume(to) } else { next };
+                self.go_on(api, next);
+            }
             Verdict::New => {
                 self.screen = Screen::Trust(Box::new(Trusting { api, seen, offered, was: None, next, busy: false }));
             }
@@ -368,8 +478,8 @@ impl Client {
     pub(super) fn verify_server(&mut self, kept: Kept) {
         let trusted = self.connect.trusted.clone();
         self.work.start(move || {
-            let outcome = verify(&Api::new(kept.server.clone()), &trusted);
-            Done::Connect(Box::new(Arrived::Verified { kept, outcome }))
+            let (api, outcome) = verify(kept.server.clone(), &trusted);
+            Done::Connect(Box::new(Arrived::Verified { kept, server: api.server().to_owned(), outcome }))
         });
     }
 
@@ -377,12 +487,20 @@ impl Client {
 
     pub(super) fn connect_finished(&mut self, arrived: Arrived, ask: &mut Ask) {
         match arrived {
-            Arrived::Probed { api, seen, next } => self.probed(api, seen, next),
+            Arrived::Probed { asked, api, seen, next } => self.probed(&asked, api, seen, next),
             Arrived::Identified { api, seen, offered, next } => self.identified(api, seen, offered, next),
-            Arrived::Verified { kept, outcome } => match outcome {
+            Arrived::Verified { mut kept, server, outcome } => match outcome {
                 Outcome::Fine(first) => {
                     if let Some((seen, offered)) = first {
                         self.pin(&seen, &offered);
+                    }
+                    // It is at the same place over HTTPS now, and what is kept for it is from here on.
+                    if server != kept.server {
+                        self.move_kept(&kept.server, &server);
+                        self.address.clone_from(&server);
+                        kept.server = server;
+                        let who = Who { server: kept.server.clone(), name: kept.name.clone() };
+                        self.downloads.set_account(Some(who), None);
                     }
                     self.ask_if_signed_in_now(kept);
                 }
@@ -401,6 +519,13 @@ impl Client {
             Arrived::Redeemed { api, result } => self.redeemed(api, result, ask),
             Arrived::Found { code, result } => self.found(&code, result),
             Arrived::Answered { approved, result } => self.answered(approved, result),
+            Arrived::Accounts(Ok(accounts)) => {
+                if let Screen::Approve(approving) = &mut self.screen {
+                    approving.accounts = accounts;
+                }
+            }
+            // The device can still be signed in as the person who approves.
+            Arrived::Accounts(Err(error)) => log::warn!("Whom this person looks after isn't known: {error}"),
             Arrived::Made(result) => self.made_code(result),
             Arrived::Listed { server, trouble } => {
                 if let Some(lost) = self.connect.lost.get_mut(&server) {
@@ -454,14 +579,7 @@ impl Client {
         let Screen::Trust(trusting) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
         let Trusting { api, seen, offered, next, .. } = *trusting;
         self.pin(&seen, &offered);
-        self.screen = Screen::Status(Box::new(Shown {
-            server: api.server().to_owned(),
-            kind: Kind::Steps(Stage::Entering),
-            next: next.clone(),
-            backoff: Backoff::default(),
-            due: None,
-            busy: true,
-        }));
+        self.screen = Screen::Status(Box::new(Shown::new(api.server().to_owned(), Stage::Entering, next.clone())));
         self.go_on(api, next);
     }
 
@@ -571,17 +689,17 @@ impl Client {
         }
         self.stop_camera();
         let has = code.is_some();
-        self.screen = Screen::Approve(Box::new(Approving {
-            code: code.unwrap_or_default(),
-            found: None,
-            pin: String::new(),
-            made: None,
-            done: None,
-            problem: None,
-            busy: false,
-        }));
+        self.show_approve(code.unwrap_or_default(), None);
         if has {
             self.find_device();
+        }
+    }
+
+    /// The screen that approves another device, which asks the server who that device can be signed in as.
+    fn show_approve(&mut self, code: String, problem: Option<String>) {
+        self.screen = Screen::Approve(Box::new(Approving::new(code, problem)));
+        if let Some(api) = self.api.clone() {
+            self.work.start(move || Done::Connect(Box::new(Arrived::Accounts(api.looks_after()))));
         }
     }
 
@@ -624,9 +742,9 @@ impl Client {
         }
         approving.busy = true;
         approving.problem = None;
-        let code = approving.code.clone();
+        let (code, whom) = (approving.code.clone(), approving.whom().filter(|_| approve));
         self.work.start(move || {
-            let result = api.answer_code(&request.id, &code, pin, approve);
+            let result = api.answer_code(&request.id, &code, pin, approve, whom);
             Done::Connect(Box::new(Arrived::Answered { approved: approve, result }))
         });
     }
@@ -637,9 +755,14 @@ impl Client {
         if approving.busy {
             return;
         }
-        approving.busy = true;
         approving.problem = None;
-        self.work.start(move || Done::Connect(Box::new(Arrived::Made(api.make_code()))));
+        // Whoever looks after others says first who it is for.
+        if approving.accounts.len() > 1 && !std::mem::replace(&mut approving.whose, true) {
+            return;
+        }
+        approving.busy = true;
+        let whom = approving.whom();
+        self.work.start(move || Done::Connect(Box::new(Arrived::Made(api.make_code(whom)))));
     }
 
     fn made_code(&mut self, result: Result<String, Answered>) {
@@ -666,6 +789,29 @@ impl Client {
                     Some("Give your password again first: open Settings, confirm it's you, then come back.".into());
             }
             Answered::Said(words) => approving.problem = Some(words),
+        }
+    }
+
+    // ---- the code of a profile that signs in with two factors ---------------------------------------------------
+
+    /// The profile that was picked signs in with a code as well. This device may be signed in as another one, which it
+    /// stays until the code is right: so what was picked is kept, to ask for the same again.
+    pub(super) fn wants_code(&mut self, api: Api, wrong: bool, picked: Box<Picked>) {
+        if !picked.switching {
+            self.name.clone_from(&picked.profiles[picked.at].name);
+        }
+        self.password.clear();
+        self.code.clear();
+        self.connect.picked = Some(picked);
+        let problem = wrong.then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+        self.screen = Screen::Code { api, problem, busy: false };
+    }
+
+    /// The server didn't take the sign-in for another reason than the code.
+    pub(super) fn code_failed(&mut self, words: String, picked: Box<Picked>) {
+        if let Screen::Code { problem, busy, .. } = &mut self.screen {
+            (*busy, *problem) = (false, Some(words));
+            self.connect.picked = Some(picked);
         }
     }
 
@@ -743,16 +889,7 @@ impl Client {
         if let Some(api) = &self.api {
             if link.server.as_deref().is_some_and(|server| server != api.server()) {
                 let words = "That code is for another server than the one you are signed in to.".to_owned();
-                self.screen = Screen::Approve(Box::new(Approving {
-                    code: String::new(),
-                    found: None,
-                    pin: String::new(),
-                    made: None,
-                    done: None,
-                    problem: Some(words),
-                    busy: false,
-                }));
-                return;
+                return self.show_approve(String::new(), Some(words));
             }
             return self.open_approve(Some(link.code));
         }
@@ -788,7 +925,7 @@ impl Client {
         for server in ask_now {
             self.logo_wanted(&server);
             self.work.start(move || {
-                let trouble = Api::new(server.clone()).probe().err();
+                let trouble = Api::reach(server.clone()).1.err();
                 Done::Connect(Box::new(Arrived::Listed { server, trouble }))
             });
         }
@@ -886,6 +1023,9 @@ impl Client {
         for removed in undo.removed {
             self.forget_server(&removed.saved);
             self.connect.lost.remove(&removed.saved.url);
+            if let Some(kept) = removed.kept {
+                self.tell_forgotten(kept);
+            }
         }
         if let Some(folder) = &self.folder {
             drop(std::fs::remove_file(folder.join(PENDING)));
@@ -916,8 +1056,12 @@ impl Client {
         let Ok(bytes) = std::fs::read(folder.join(PENDING)) else { return };
         if let Ok(urls) = serde_json::from_slice::<Vec<String>>(&bytes) {
             for url in urls {
+                let kept = keep::load(&folder, &url);
                 self.downloads.forget_server(&url);
                 keep::forget_server(&folder, &url);
+                if let Some(kept) = kept {
+                    self.tell_forgotten(kept);
+                }
             }
         }
         drop(std::fs::remove_file(folder.join(PENDING)));
@@ -939,12 +1083,17 @@ impl Client {
     /// A button of these screens. `true` when it was one.
     pub(super) fn connecting(&mut self, name: &str, ask: &mut Ask) -> bool {
         let on_status = matches!(self.screen, Screen::Status(_));
+        if self.over_pressed(name, ask) {
+            return true;
+        }
         match name {
             screens::RETRY if on_status => self.retry_now(),
             reaching::TRUST => self.trust_pressed(),
             reaching::FORGET => self.forget_untrusted(),
             reaching::ENTER_CODE => self.open_enter(None),
             reaching::SCAN => self.open_scan(),
+            reaching::SECURE => self.try_secure(),
+            reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
             reaching::LOGS => self.open_logs_folder(),
             reaching::BOXES => {}
@@ -955,14 +1104,42 @@ impl Client {
             reaching::APPROVE_PIN => {}
             reaching::CONTINUE => drop(self.connect_back()),
             screens::UNDO_REMOVE => self.undo_removal(),
-            screens::REMOVE_ALL => {
-                let all = self.book.list().to_vec();
-                self.remove_servers(all);
+            _ if name.starts_with(reaching::APPROVE_WHO) => {
+                if let (Screen::Approve(approving), Some(at)) =
+                    (&mut self.screen, screens::numbered_by(name, reaching::APPROVE_WHO))
+                    && at < approving.accounts.len()
+                {
+                    approving.chosen = at;
+                }
             }
             _ if name.starts_with(reaching::PAD) => self.pad_pressed(name, ask),
             _ => return false,
         }
         true
+    }
+
+    /// The same server over HTTPS, instead of plain HTTP that would leave the home network.
+    fn try_secure(&mut self) {
+        let Screen::Status(shown) = &self.screen else { return };
+        let Some(secure) = address::secured(&shown.server) else { return };
+        let next = shown.next.clone();
+        self.address.clone_from(&secure);
+        self.reach(secure, next);
+    }
+
+    /// Puts what happened on the clipboard, and says so only when it is there.
+    fn copy_details(&mut self, ask: &mut Ask) {
+        let Screen::Status(shown) = &mut self.screen else { return };
+        match crate::diagnostics::outside::get().copy(&shown.details()) {
+            Ok(()) => {
+                shown.copied = true;
+                ask.announce("Copied");
+            }
+            Err(why) => {
+                log::warn!("The clipboard wouldn't take the words: {why}");
+                ask.announce("It couldn't be copied");
+            }
+        }
     }
 
     /// Shows the folder the app's log is in, from the screen that says a server can't be used.
@@ -989,6 +1166,16 @@ impl Client {
 
     /// Back from one of these screens. `false` when this isn't one.
     pub(super) fn connect_back(&mut self) -> bool {
+        if self.connect.over.take().is_some() {
+            return true;
+        }
+        // From who a code is for, to the code.
+        if let Screen::Approve(approving) = &mut self.screen
+            && approving.made.is_none()
+            && std::mem::take(&mut approving.whose)
+        {
+            return true;
+        }
         let from_trust = matches!(self.screen, Screen::Trust(_));
         match &self.screen {
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Scan(_) | Screen::Approve(_) => {}
@@ -1009,6 +1196,7 @@ impl Client {
     pub(super) fn connect_wake(&mut self, ask: &mut Ask) {
         self.camera_heard(ask);
         self.listing();
+        self.say_found(ask);
         let now = Instant::now();
         if self.connect.undo.as_ref().is_some_and(|undo| undo.until <= now) {
             self.finish_removal();
@@ -1016,6 +1204,16 @@ impl Client {
         }
         // A server that isn't ready is asked again by itself, at the moment its wait ends.
         let Screen::Status(shown) = &mut self.screen else { return };
+        // The time on the screen is another one once a second, and only then is it drawn again.
+        if matches!(shown.kind, Kind::Steps(_)) {
+            let slow = shown.elapsed.slow();
+            if shown.elapsed.tick(now) {
+                ask.refresh();
+                if !slow && shown.elapsed.slow() {
+                    ask.announce(reaching::SLOW);
+                }
+            }
+        }
         if shown.due.is_some_and(|due| due <= now) && !shown.busy {
             shown.due = None;
             shown.busy = true;
@@ -1028,7 +1226,9 @@ impl Client {
     /// When the app wants to wake for connecting: a server to ask again, the end of the way back.
     pub(super) fn connect_alarm(&self) -> Option<Instant> {
         let status = match &self.screen {
+            Screen::Status(shown) if matches!(shown.kind, Kind::Steps(_)) => Some(shown.elapsed.due()),
             Screen::Status(shown) if !shown.busy => shown.due,
+            Screen::Servers(_) => self.connect.looked_at(),
             _ => None,
         };
         let lost = matches!(self.screen, Screen::Servers(_))
@@ -1040,7 +1240,12 @@ impl Client {
     }
 
     /// What is on the screen for connecting.
-    pub(super) fn connect_scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene {
+    pub(super) fn connect_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        let scene = self.connect_screen(viewport, text);
+        reaching::fits(viewport, before, scene)
+    }
+
+    fn connect_screen(&mut self, viewport: &Viewport, text: &mut Text) -> Scene {
         let comfort = viewport.comfort;
         let server = match &self.screen {
             Screen::Status(shown) => Some(shown.server.clone()),
@@ -1054,14 +1259,24 @@ impl Client {
                 let server = shown.server.as_str();
                 let brand = Brand { name: &name, logo: logo.as_deref() };
                 let words;
+                let (clock, spoken) = (shown.elapsed.words(), shown.elapsed.spoken());
                 let what = match &shown.kind {
-                    Kind::Steps(stage) => reaching::What::Steps { stage: *stage, last: shown.next.last_step() },
+                    Kind::Steps(stage) => reaching::What::Steps {
+                        stage: *stage,
+                        last: shown.next.last_step(),
+                        elapsed: (&clock, &spoken),
+                        slow: shown.elapsed.slow(),
+                    },
                     Kind::Trouble(trouble) => {
                         words = trouble.words(server);
                         let waits = matches!(trouble, Trouble::Updating | Trouble::UpdateWaiting);
                         let setup = matches!(trouble, Trouble::SetupNeeded { .. });
                         let again = match trouble {
-                            Trouble::AppTooOld | Trouble::NotAServer | Trouble::Certificate(_) => None,
+                            Trouble::AppTooOld
+                            | Trouble::NotAServer
+                            | Trouble::PublicPlain
+                            | Trouble::Elsewhere(_)
+                            | Trouble::Certificate(_) => None,
                             _ if waits => Some("Check now"),
                             _ => Some("Try again"),
                         };
@@ -1070,6 +1285,7 @@ impl Client {
                             body: &words.1,
                             code: setup.then_some(server),
                             again,
+                            secure: *trouble == Trouble::PublicPlain,
                             by_itself: shown.due.is_some(),
                             busy: shown.busy,
                             can_show_logs: self.folder.is_some()
@@ -1077,7 +1293,10 @@ impl Client {
                         })
                     }
                 };
-                let view = reaching::Status { brand, server, what };
+                let copy = crate::diagnostics::outside::get()
+                    .can_copy()
+                    .then_some(if shown.copied { "Copied" } else { "Copy details" });
+                let view = reaching::Status { brand, server, what, copy };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::status(viewport, theme, text, &view))
             }
             Screen::Trust(trusting) => {
@@ -1119,9 +1338,16 @@ impl Client {
                         address: &found.address,
                         pin: found.pin_needed.then_some(approving.pin.as_str()),
                     },
+                    (None, None) if approving.whose => Step::Whose,
                     (None, None) => Step::Code { value: &approving.code },
                 };
-                let view = reaching::Approve { step, problem: approving.problem.as_deref(), busy: approving.busy };
+                let view = reaching::Approve {
+                    step,
+                    whom: &approving.names(),
+                    chosen: approving.chosen,
+                    problem: approving.problem.as_deref(),
+                    busy: approving.busy,
+                };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::approve(viewport, theme, text, &view))
             }
             Screen::Scan(scanning) => {
@@ -1151,25 +1377,21 @@ impl Client {
     }
 }
 
-/// Looks at the server of a kept sign-in, with nothing of the sign-in sent.
-fn verify(api: &Api, trusted: &Trusted) -> Outcome {
-    let seen = match api.probe() {
-        Ok(seen) => seen,
-        // What isn't there, or is only busy, is for the sign-in itself to find out the usual way.
-        Err(Trouble::Certificate(kind)) => {
-            let words = Trouble::Certificate(kind).words(api.server()).1;
-            return Outcome::Refused(words);
-        }
-        Err(_) => return Outcome::Fine(None),
+/// Looks at the server of a kept sign-in, with nothing of the sign-in sent, and says where it is now. A server that doesn't
+/// answer, or can't say who it is yet, isn't sent the sign-in either: nobody knows who would read it.
+fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
+    let (api, seen) = Api::reach(server);
+    let outcome = match seen {
+        Ok(seen) => match api.challenge(&seen.id) {
+            Ok(offered) => match trusted.check(&seen.id, &offered) {
+                Verdict::Same => Outcome::Fine(None),
+                // It was signed in to before this was remembered: what it shows now is what is trusted from here on.
+                Verdict::New => Outcome::Fine(Some((seen, offered))),
+                Verdict::Changed { was } => Outcome::Changed { seen, offered, was },
+            },
+            Err(words) => Outcome::Refused(words),
+        },
+        Err(trouble) => Outcome::Refused(trouble.words(api.server()).1),
     };
-    let offered = match api.challenge(&seen.id) {
-        Ok(offered) => offered,
-        Err(words) => return Outcome::Refused(words),
-    };
-    match trusted.check(&seen.id, &offered) {
-        Verdict::Same => Outcome::Fine(None),
-        // It was signed in to before this was remembered: what it shows now is what is trusted from here on.
-        Verdict::New => Outcome::Fine(Some((seen, offered))),
-        Verdict::Changed { was } => Outcome::Changed { seen, offered, was },
-    }
+    (api, outcome)
 }

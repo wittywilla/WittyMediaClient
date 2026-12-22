@@ -61,6 +61,12 @@ pub fn parse(text: &str) -> Option<Link> {
     }
 }
 
+/// The link in the QR code of a device that waits to be let in: the server's own page for approving, so any phone's camera
+/// opens it, and this app's reads it too. The PIN isn't in it: whoever approves reads that off the screen they look at.
+pub fn link(server: &str, code: &str) -> String {
+    format!("{server}/pair?code={}", tidy(code).unwrap_or_default())
+}
+
 /// A picture from a camera, as the brightness of each pixel, row after row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
@@ -105,6 +111,15 @@ mod tests {
     use qrcodegen::{QrCode, QrCodeEcc};
 
     use super::*;
+
+    #[test]
+    fn the_link_a_device_shows_is_read_back_the_same() {
+        for server in ["http://192.168.1.20:9797", "https://media.example.com", "http://[fd00::1]:9797"] {
+            let shown = link(server, "K7M-P2Q");
+            let read = read(&picture(&shown)).and_then(|text| parse(&text)).unwrap();
+            assert_eq!((read.server.as_deref(), read.code.as_str()), (Some(server), "K7MP2Q"));
+        }
+    }
 
     /// A QR code as a camera would hand it over: dark on light, with its quiet edge, each module several pixels.
     fn picture(text: &str) -> Frame {

@@ -90,6 +90,8 @@ fn write(folder: &Path, kept: &Named) -> std::io::Result<()> {
 }
 
 const LAST: &str = "last-profile.json";
+/// The server's own mark, and the tag that says which version of it this is.
+pub const LOGO: [&str; 2] = ["logo", "logo.tag"];
 
 /// The profile this device last signed in as on a server. Signing out leaves it: it's where "Who's watching?"
 /// starts.
@@ -134,9 +136,67 @@ pub fn forget_server(folder: &Path, server: &str) {
     }
 }
 
+/// Whether a sign-in made at one address may be used at another of the same server. Never from HTTPS to plain HTTP: a server
+/// that proves who it is there may be one that passes the question on, and it would be given the sign-in to read.
+pub fn may_carry(from: &str, to: &str) -> bool {
+    to.starts_with("https://") || !from.starts_with("https://")
+}
+
+/// The server at `from` is at `to` now: what was kept for it goes there. Whether a sign-in went along.
+pub fn move_server(folder: &Path, from: &str, to: &str) -> bool {
+    let kept = load(folder, from).filter(|_| may_carry(from, to));
+    let last = last(folder, from);
+    let (old, new) = (server_folder(folder, from), server_folder(folder, to));
+    if let Err(error) = std::fs::create_dir_all(&new) {
+        log::warn!("What was kept for a server that moved can't be moved: {error}");
+        return false;
+    }
+    for name in LOGO {
+        // A server without a logo has none to move.
+        let _ = std::fs::rename(old.join(name), new.join(name));
+    }
+    if let Some(last) = last {
+        remember(folder, &Last { server: to.to_owned(), ..last });
+    }
+    let carried = kept.is_some();
+    if let Some(kept) = kept {
+        save(folder, &Kept { server: to.to_owned(), ..kept });
+    }
+    forget_server(folder, from);
+    carried
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sign_in_is_never_carried_from_https_to_plain_http() {
+        assert!(may_carry("http://192.168.1.2:9797", "http://192.168.1.3:9797"));
+        assert!(may_carry("http://mediabox:9797", "https://mediabox"));
+        assert!(may_carry("https://media.example.com", "https://other.example.com"));
+        assert!(!may_carry("https://media.example.com", "http://192.168.1.3:9797"));
+    }
+
+    #[test]
+    fn what_is_kept_goes_with_a_server_that_moved() {
+        let folder = std::env::temp_dir().join(format!("witty-move-test-{}", std::process::id()));
+        let (old, new, plain) = ("http://made-up:1", "https://made-up:2", "http://made-up:3");
+        save(&folder, &Kept { server: old.into(), name: "Sam".into(), token: "made-up-token".into() });
+        remember(&folder, &Last { server: old.into(), name: "Sam".into() });
+        std::fs::write(server_folder(&folder, old).join("logo"), b"made up").unwrap();
+        assert!(move_server(&folder, old, new));
+        let there = load(&folder, new).unwrap();
+        assert_eq!((there.server.as_str(), there.token.as_str()), (new, "made-up-token"));
+        assert_eq!(last(&folder, new).map(|last| last.server).as_deref(), Some(new));
+        assert!(server_folder(&folder, new).join("logo").exists());
+        assert!(load(&folder, old).is_none() && !server_folder(&folder, old).exists());
+        // Back to plain HTTP: who signed in last is known there, and the sign-in is gone.
+        assert!(!move_server(&folder, new, plain));
+        assert!(load(&folder, plain).is_none() && load(&folder, new).is_none());
+        assert!(last(&folder, plain).is_some());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     #[test]
     fn keeps_and_forgets() {

@@ -143,6 +143,26 @@ struct Press {
     loose: (f32, f32),
     /// What it began on.
     on: Option<NodeId>,
+    /// When a finger that stays where it is asks what can be done with that. Never for a mouse, which has a button for it.
+    held_at: Option<Instant>,
+}
+
+/// How long a finger is held on something to ask what can be done with it.
+const HOLD: Duration = Duration::from_millis(500);
+
+impl Press {
+    /// What a finger has been held on for long enough, once.
+    fn held(&mut self, now: Instant) -> Option<NodeId> {
+        if self.scrolling {
+            self.held_at = None;
+        }
+        self.held_at.take_if(|at| *at <= now)?;
+        self.on
+    }
+
+    fn holds_until(&self) -> Option<Instant> {
+        self.held_at.filter(|_| !self.scrolling)
+    }
 }
 
 struct Shell {
@@ -539,7 +559,21 @@ impl Shell {
                 }
                 self.tell(Event::Back, event_loop);
             }
-            NamedKey::ContextMenu if held => drop(self.tell(Event::Customise, event_loop)),
+            NamedKey::ContextMenu if held => {
+                if !self.context(event_loop) {
+                    self.tell(Event::Customise, event_loop);
+                }
+            }
+            NamedKey::ContextMenu => {
+                if !self.context(event_loop) {
+                    tell(self, plain);
+                }
+            }
+            NamedKey::F10 if self.modifiers.shift_key() => {
+                if !self.context(event_loop) {
+                    tell(self, plain);
+                }
+            }
             NamedKey::MediaPlayPause if own => tell(self, plain),
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
@@ -547,6 +581,12 @@ impl Shell {
             NamedKey::Backspace if self.takes("").is_some() => {
                 if let Some(field) = self.takes("") {
                     self.tell(Event::Erase(field), event_loop);
+                }
+            }
+            NamedKey::Backspace | NamedKey::Delete if self.field().is_none() => {
+                let taken = self.focused.is_some_and(|id| self.tell(Event::Remove(id), event_loop));
+                if !taken {
+                    tell(self, plain);
                 }
             }
             NamedKey::PageUp | NamedKey::PageDown | NamedKey::Home if self.field().is_none() => {
@@ -562,6 +602,20 @@ impl Shell {
             }
             _ => tell(self, plain),
         }
+    }
+
+    /// Asks the app what can be done with what has focus. `false` when it has nothing to say to that.
+    fn context(&mut self, event_loop: &dyn ActiveEventLoop) -> bool {
+        self.focused.is_some_and(|id| self.tell(Event::Context(id), event_loop))
+    }
+
+    /// Asks the app what can be done with something that was pointed at, which gets focus when it can have it.
+    fn context_of(&mut self, id: NodeId, event_loop: &dyn ActiveEventLoop) -> bool {
+        if self.scene.as_ref().and_then(|scene| scene.node(id)).is_some_and(|node| node.focus.is_some()) {
+            self.ring = false;
+            self.focus(id);
+        }
+        self.tell(Event::Context(id), event_loop)
     }
 
     /// Scrolls the screen by a part of what it shows of it, or to its top.
@@ -588,6 +642,7 @@ impl Shell {
                             Button::LeftTrigger => self.page(-PAGE),
                             Button::RightTrigger => self.page(PAGE),
                             Button::RightStick => self.page(f32::NEG_INFINITY),
+                            Button::Options => drop(self.context(event_loop)),
                             _ => {}
                         }
                     }
@@ -938,6 +993,13 @@ impl ApplicationHandler for Shell {
                     if matches!(button, ButtonSource::Mouse(MouseButton::Back)) && state == ElementState::Pressed {
                         self.tell(Event::Back, event_loop);
                     }
+                    if matches!(button, ButtonSource::Mouse(MouseButton::Right)) && state == ElementState::Pressed {
+                        let (x, y) = self.points(position);
+                        let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
+                        if let Some(id) = on {
+                            self.context_of(id, event_loop);
+                        }
+                    }
                     return;
                 }
                 self.pointer = position;
@@ -952,6 +1014,7 @@ impl ApplicationHandler for Shell {
                             scrolling: false,
                             loose: (0.0, 0.0),
                             on,
+                            held_at: (touch && on.is_some()).then(|| Instant::now() + HOLD),
                         });
                         self.redraw();
                     }
@@ -987,13 +1050,48 @@ impl ApplicationHandler for Shell {
             self.app.wake(&mut ask);
             self.after(ask, event_loop);
         }
+        // A finger held on something: when the app takes it, lifting the finger doesn't press it as well.
+        if let Some(id) = self.press.as_mut().and_then(|press| press.held(Instant::now()))
+            && self.context_of(id, event_loop)
+        {
+            self.press = None;
+            self.redraw();
+        }
         if self.retry.is_some_and(|retry| retry <= Instant::now()) {
             self.retry = None;
             self.redraw();
         }
-        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).min() {
+        let held = self.press.as_ref().and_then(Press::holds_until);
+        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(held).min() {
             Some(alarm) => ControlFlow::WaitUntil(alarm),
             None => ControlFlow::Wait,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_finger_held_still_asks_once_and_one_that_scrolls_never() {
+        let start = Instant::now();
+        let on = Some(NodeId::of("made-up"));
+        let press = || Press {
+            start: PhysicalPosition::default(),
+            last: PhysicalPosition::default(),
+            touch: true,
+            scrolling: false,
+            loose: (0.0, 0.0),
+            on,
+            held_at: Some(start + HOLD),
+        };
+        let mut still = press();
+        assert_eq!((still.holds_until(), still.held(start)), (Some(start + HOLD), None));
+        assert_eq!(still.held(start + HOLD), on);
+        assert_eq!((still.holds_until(), still.held(start + HOLD * 2)), (None, None));
+        let mut moving = press();
+        moving.scrolling = true;
+        assert_eq!((moving.holds_until(), moving.held(start + HOLD)), (None, None));
     }
 }

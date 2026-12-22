@@ -10,6 +10,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use ureq::Agent;
 use ureq::http::{Request, Response};
+use ureq::unversioned::transport::DefaultConnector;
 use witty_client_api::types::{
     CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery,
     Limits, ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
@@ -22,6 +23,8 @@ use witty_screens::{Document, Menu, Personal};
 pub use views::{Operation, ReaderOpen, ViewInfo};
 
 use crate::command::Answer;
+use crate::connect::guard::AtHome;
+use crate::connect::reach;
 use crate::device;
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
@@ -84,6 +87,10 @@ pub struct Api {
     identity: Arc<std::sync::OnceLock<(String, String)>>,
 }
 
+/// What the server says when an account signs in with a code as well, and when the code isn't right.
+const CODE_NEEDED: &str = "code_needed";
+const CODE_WRONG: &str = "code_wrong";
+
 /// The code of a call that ran out of its time.
 pub(crate) const OUT_OF_TIME: &str = "timeout";
 
@@ -114,16 +121,21 @@ impl Api {
         let tls = rustls::crypto::ring::default_provider();
         // Only the first call can set it, and they'd all set the same one.
         let _ = tls.install_default();
+        // Plain HTTP only goes to a server at home, which no proxy stands before: with one, the name would be looked up
+        // somewhere this app can't check.
+        let proxy = if server.starts_with("http://") { None } else { ureq::Proxy::try_from_env() };
         let config = || {
             Agent::config_builder()
+                .proxy(proxy.clone())
                 .timeout_connect(Some(Duration::from_secs(8)))
                 // A redirect could take the sign-in somewhere else.
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .user_agent(crate::built::USER_AGENT)
         };
-        let agent = config().timeout_global(Some(Duration::from_secs(30))).build().into();
-        let stream = config().timeout_per_read(Some(SILENCE)).build().into();
+        let agent = |config| Agent::with_parts(config, DefaultConnector::default(), AtHome::default());
+        let stream = agent(config().timeout_per_read(Some(SILENCE)).build());
+        let agent = agent(config().timeout_global(Some(Duration::from_secs(30))).build());
         Self {
             agent,
             stream,
@@ -195,7 +207,8 @@ impl Api {
     fn failed(&self, error: Error) -> Failed {
         match error {
             Error::Problem(problem) => {
-                if problem.status == 401 && self.token.is_some() {
+                // Moving to a profile that wants a code as well says so with a 401 too, and ends nothing.
+                if problem.status == 401 && problem.code != CODE_NEEDED && self.token.is_some() {
                     self.ended.store(true, Ordering::Relaxed);
                 }
                 Failed {
@@ -208,8 +221,8 @@ impl Api {
             }
             Error::Transport(error) => {
                 log::warn!("No answer from the server: {error}");
-                let words = "The server didn't answer. Check that it's on and that you're on the same network.";
-                Failed { words: words.into(), status: 0, code: String::new(), field: None, current: None }
+                let words = reach::silent(&error, &self.server);
+                Failed { words, status: 0, code: String::new(), field: None, current: None }
             }
             Error::Contract(error) => {
                 log::warn!("An answer that can't be read: {error}");
@@ -233,8 +246,8 @@ impl Api {
                 self.keep(signed_in);
                 Ok(SignIn::Done)
             }
-            Err(Failed { status: 401, code, .. }) if code == "code_needed" => Ok(SignIn::CodeNeeded),
-            Err(Failed { status: 403, code, .. }) if code == "code_wrong" => Ok(SignIn::CodeWrong),
+            Err(Failed { status: 401, code, .. }) if code == CODE_NEEDED => Ok(SignIn::CodeNeeded),
+            Err(Failed { status: 403, code, .. }) if code == CODE_WRONG => Ok(SignIn::CodeWrong),
             Err(failed) => Err(failed.words),
         }
     }
@@ -253,14 +266,20 @@ impl Api {
     }
 
     /// Moves this device to another profile, which ends this sign-in. A profile that is being left may want the
-    /// parents' PIN first.
-    pub fn switch(&mut self, name: &str, password: Option<&str>, pin: Option<&str>) -> Result<Switch, String> {
+    /// parents' PIN first, and one that signs in with two factors its code.
+    pub fn switch(
+        &mut self,
+        name: &str,
+        password: Option<&str>,
+        pin: Option<&str>,
+        code: Option<&str>,
+    ) -> Result<Switch, String> {
         let body = ProfileSwitch {
             name: name.to_owned(),
             password: password.map(Secret::new),
             device: device::name().to_owned(),
             parents_pin: pin.map(Secret::new),
-            code: None,
+            code: code.map(str::to_owned),
         };
         // A wrong password or PIN leaves this device signed in as it was.
         match self.attempt(async |client| client.switch_profile(&body).await) {
@@ -269,6 +288,8 @@ impl Api {
                 Ok(Switch::Done)
             }
             Err(Failed { status: 403, code, .. }) if code == "parents_pin" => Ok(Switch::PinNeeded),
+            Err(Failed { status: 401, code, .. }) if code == CODE_NEEDED => Ok(Switch::CodeNeeded),
+            Err(Failed { status: 403, code, .. }) if code == CODE_WRONG => Ok(Switch::CodeWrong),
             Err(failed) => Err(failed.words),
         }
     }
@@ -345,6 +366,7 @@ impl Api {
         let signed_in = state.signed_in.filter(|_| state.approved);
         self.admin = signed_in.as_ref().is_some_and(|signed_in| signed_in.account.role == Role::Admin);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
+        self.account = signed_in.as_ref().map(|signed_in| signed_in.account.id.clone());
         self.token = signed_in.map(|signed_in| signed_in.token);
         Ok((self.token.is_some(), state.pin))
     }
@@ -806,6 +828,9 @@ pub enum Left {
     Done,
     /// The account is kept on this device, and leaving it takes the parents' PIN: it's for switching.
     PinNeeded,
+    /// The profile it goes to signs in with a code as well.
+    CodeNeeded,
+    CodeWrong,
 }
 
 /// What came of signing in.

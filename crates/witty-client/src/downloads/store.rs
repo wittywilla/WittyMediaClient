@@ -99,6 +99,33 @@ pub fn id_of(server: &str, account: &str, item: &str) -> String {
     format!("{:016x}{:016x}", hashes[0], hashes[1])
 }
 
+/// The server at `from` is at `to` now: its downloads are named for that. The files to rename are returned, old name and
+/// new. The one that is `running` keeps its name, as its file is being written.
+pub fn move_server(index: &mut Index, from: &str, to: &str, running: Option<&str>) -> Vec<(String, String)> {
+    let mut names = Vec::new();
+    for item in index.items.iter_mut().filter(|item| item.server == from) {
+        to.clone_into(&mut item.server);
+        if running == Some(item.id.as_str()) {
+            continue;
+        }
+        let id = id_of(to, &item.account, &item.item);
+        let old = std::mem::replace(&mut item.id, id);
+        if !item.file.is_empty() {
+            let file = item.file.replace(&old, &item.id);
+            names.push((std::mem::replace(&mut item.file, file.clone()), file));
+        }
+    }
+    let was = format!("{from}\n");
+    let said: Vec<(String, bool)> = index
+        .allowed
+        .iter()
+        .filter_map(|(key, allowed)| Some((account_key(to, key.strip_prefix(&was)?), *allowed)))
+        .collect();
+    index.allowed.retain(|key, _| !key.starts_with(&was));
+    index.allowed.extend(said);
+    names
+}
+
 /// The place the downloads live in.
 pub fn folder(data: &Path) -> PathBuf {
     data.join(FOLDER)
@@ -230,6 +257,29 @@ pub fn size_words(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloads_go_with_a_server_that_moved() {
+        let (from, to) = ("http://made-up:1", "http://made-up:2");
+        let mut item = made(&id_of(from, "Sam", "101"), State::Done);
+        (item.server, item.account, item.item) = (from.into(), "Sam".into(), "101".into());
+        item.file = format!("{}.mp4", item.id);
+        let mut other = made("other", State::Done);
+        other.server = "http://another".into();
+        let old = item.file.clone();
+        let mut index = Index { items: vec![item, other.clone()], ..Index::default() };
+        index.allowed.insert(account_key(from, "Sam"), false);
+        let names = move_server(&mut index, from, to, None);
+        let id = id_of(to, "Sam", "101");
+        assert_eq!(names, [(old, format!("{id}.mp4"))]);
+        let moved = &index.items[0];
+        assert_eq!((moved.id.as_str(), moved.server.as_str(), moved.file.as_str()), (&*id, to, &*format!("{id}.mp4")));
+        assert_eq!(index.items[1], other);
+        assert_eq!(index.allowed, BTreeMap::from([(account_key(to, "Sam"), false)]));
+        // One that is being written now keeps the name of its file.
+        assert!(move_server(&mut index, to, from, Some(&id)).is_empty());
+        assert_eq!((index.items[0].id.as_str(), index.items[0].server.as_str()), (&*id, from));
+    }
 
     fn made(id: &str, state: State) -> Download {
         Download {

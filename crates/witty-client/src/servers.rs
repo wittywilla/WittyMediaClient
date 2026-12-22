@@ -132,6 +132,19 @@ impl Book {
         Some(self.list.remove(at))
     }
 
+    /// The entry of a server that proved this identity, when it is remembered at another address than this one.
+    pub fn elsewhere(&self, id: &str, url: &str) -> Option<&Saved> {
+        self.list.iter().find(|server| !id.is_empty() && server.id == id && server.url != url)
+    }
+
+    /// The server remembered at `from` is at `to` now: its entry says so, and keeps its place.
+    pub fn moved(&mut self, from: &str, to: &str) {
+        self.list.retain(|server| server.url != to);
+        if let Some(server) = self.list.iter_mut().find(|server| server.url == from) {
+            to.clone_into(&mut server.url);
+        }
+    }
+
     /// Whether a server has gone unreached for the stale time. One whose time isn't known never counts.
     pub fn stale(server: &Saved, now: u64) -> bool {
         Self::unreached(server, now, STALE_DAYS)
@@ -177,6 +190,20 @@ mod tests {
 
     fn saved(url: &str, id: &str) -> Saved {
         Saved { url: url.into(), name: url.into(), id: id.into(), last_seen: 0 }
+    }
+
+    #[test]
+    fn a_server_that_moved_keeps_its_entry_and_its_place() {
+        let mut book = Book::default();
+        book.remember(saved("http://a:1", "aa"), 10);
+        book.remember(saved("http://b:1", "bb"), 20);
+        assert_eq!(book.elsewhere("aa", "http://a:2").map(|old| old.url.as_str()), Some("http://a:1"));
+        assert_eq!(book.elsewhere("aa", "http://a:1"), None, "it is where it was");
+        assert_eq!(book.elsewhere("cc", "http://a:2"), None);
+        assert_eq!(book.elsewhere("", "http://a:2"), None, "one that never proved who it is can't be told");
+        book.moved("http://a:1", "http://a:2");
+        assert_eq!(book.list().iter().map(|s| s.url.as_str()).collect::<Vec<_>>(), ["http://b:1", "http://a:2"]);
+        assert_eq!(book.list()[1].last_seen, 10);
     }
 
     #[test]
