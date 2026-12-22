@@ -62,6 +62,7 @@ mod diagnosing;
 mod disc;
 mod keeping;
 mod listening;
+mod livetv;
 mod modules;
 mod photos;
 mod playing;
@@ -104,6 +105,8 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// Something live TV asked for.
+    Live(Box<livetv::Arrived>),
     /// The looks and themes there are, for somebody who may be new here.
     Newcomer(Result<crate::ops::Answer, crate::ops::Refused>),
     /// What is set on a page that a television doesn't offer.
@@ -283,6 +286,8 @@ enum Screen {
     Player,
     /// A disc, full screen. It is in `Client::disc`, which plays on in the corner when this is left.
     Disc,
+    /// A channel, full screen. It is in `Client::live`, which may play on in the corner or in the guide.
+    Live,
     /// Arranging the page that's under it.
     Customise(Box<Customise>),
     /// A module's settings page, over the page that's under it.
@@ -710,6 +715,8 @@ pub struct Client {
     fullscreen: bool,
     /// The disc that plays, on its own screen or in the corner of a page.
     disc: Option<Box<crate::disc::Deck>>,
+    /// Live TV: the channel that is on, the lists and the reminders.
+    live: crate::livetv::watch::Tv,
     /// The disc's sound was turned off from another device.
     disc_hushed: bool,
     /// The queue was asked for another entry while a disc plays, and hasn't answered.
@@ -844,6 +851,7 @@ impl Client {
             bar_nodes: Vec::new(),
             fullscreen: false,
             disc: None,
+            live: crate::livetv::watch::Tv::new(),
             disc_hushed: false,
             disc_advancing: false,
             maker: None,
@@ -1083,6 +1091,8 @@ impl Client {
     fn reset_session(&mut self) {
         self.events = None;
         self.end_disc(false);
+        self.live_stop();
+        self.live = crate::livetv::watch::Tv::new();
         if let (Some(_), Some(player)) = (&self.film, &mut self.player) {
             player.stop();
         }
@@ -1143,6 +1153,7 @@ impl Client {
         self.pull_queue();
         self.pull_others();
         self.remote_ask();
+        self.live_signed_in();
     }
 
     /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
@@ -1333,6 +1344,7 @@ impl Client {
         }
         if self.playback_route(to)
             || self.disc_route(to)
+            || self.live_route(to)
             || self.keeping_route(to)
             || self.connect_route(to)
             || self.diagnostics_route(to)
@@ -1753,6 +1765,10 @@ impl Client {
         }
         if matches!(self.screen, Screen::Disc) {
             self.disc_back();
+            return true;
+        }
+        if matches!(self.screen, Screen::Live) {
+            self.live_back();
             return true;
         }
         // On what is kept, with no server to go back to, Back leaves the app.
@@ -2721,6 +2737,7 @@ impl Client {
         match done {
             Done::Saved => return,
             Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
+            Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
             Done::Listening(arrived) => return self.hear_arrived(*arrived, ask),
             Done::Television(arrived) => return self.tv_arrived(*arrived, ask),
@@ -3072,7 +3089,7 @@ impl App for Client {
         // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
-        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
+        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small || self.live_seen();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
         }
@@ -3092,6 +3109,7 @@ impl App for Client {
 
     fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
         matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
+            || self.live_keeps(scene, from, direction)
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
@@ -3137,6 +3155,7 @@ impl App for Client {
 
     fn closing(&mut self, geometry: &witty_shell::Geometry) {
         self.end_disc(true);
+        self.live_closing();
         self.save();
         self.own.closing(geometry, self.folder.as_deref());
     }
@@ -3155,8 +3174,11 @@ impl App for Client {
             return screens::search::next(scene, from, direction);
         }
         // These cover the page they were opened from: the order of their own stops says where focus goes.
-        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_)) {
+        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_) | Screen::Live) {
             return None;
+        }
+        if let Some(to) = self.live_next(scene, from, direction) {
+            return Some(to);
         }
         let page = self.page()?;
         let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
@@ -3213,6 +3235,7 @@ impl App for Client {
         if matches!(self.screen, Screen::Disc) {
             return self.disc_focused(id);
         }
+        self.live_focus_on(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -3271,7 +3294,7 @@ impl App for Client {
         }
         self.pull();
         self.pull_frame();
-        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() { self.bar() } else { None };
+        let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner() { self.bar() } else { None };
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
@@ -3317,6 +3340,7 @@ impl App for Client {
                 page.fill(items, text);
             }
         }
+        self.live_before(text);
         self.tv_prepare(viewport);
         if let Some(card) = self.withheld_scene(viewport, before, text) {
             return card;
@@ -3324,7 +3348,7 @@ impl App for Client {
         if let Some(over) = self.over_scene(viewport, before, text) {
             return over;
         }
-        match &mut self.screen {
+        let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
                 let fields = [
                     Field { key: ADDRESS, label: "Server address", value: &self.address, secrecy: Secrecy::Open },
@@ -3612,9 +3636,11 @@ impl App for Client {
                 if self.disc_in_corner() {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
+                self.live_on_page(&mut scene, viewport, lift);
                 self.modules_corner(corner_at);
                 scene
             }
+            Screen::Live => self.live_scene(viewport, before),
             Screen::Disc => {
                 let mut scene = self.disc_scene(viewport, before);
                 if let Some((words, bad, _)) = &self.toast {
@@ -3767,7 +3793,9 @@ impl App for Client {
                     scene
                 }
             }
-        }
+        };
+        self.live_card(&mut drawn, viewport);
+        drawn
     }
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
@@ -3809,9 +3837,11 @@ impl App for Client {
                 }
             }
             Action::Command { op, item, section, params, confirm } => {
+                self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
             Action::App(name) if self.disc_act(name, ask) => {}
+            Action::App(name) if self.live_act(name, ask) => {}
             Action::App(name)
                 if self.credits_pressed(name, ask)
                     || self.keeping(name, ask)
@@ -3976,7 +4006,7 @@ impl App for Client {
         if self.tv_event(&event, ask) {
             return true;
         }
-        if self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
+        if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
         }
         if self.hear_event(&event, ask) {
@@ -4074,6 +4104,7 @@ impl App for Client {
         match self.screen {
             Screen::Player
             | Screen::Disc
+            | Screen::Live
             | Screen::Message(_)
             | Screen::Ask(_)
             | Screen::Pair(_)
@@ -4123,6 +4154,7 @@ impl App for Client {
                     self.time.look();
                     self.notes.look();
                     self.remote_ask();
+                    self.live_rules();
                 }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
                 Heard::Queue(version) => {
@@ -4178,6 +4210,7 @@ impl App for Client {
         self.time_wake();
         self.notes_wake();
         self.remote_wake(ask);
+        self.live_wake(ask);
         self.playing_wake(ask);
         self.system_wake(ask);
         if !matches!(self.screen, Screen::Player) {
@@ -4247,6 +4280,7 @@ impl App for Client {
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())
+            .chain(self.live_alarm())
             .chain(self.search_alarm())
             .chain(self.hear_alarm())
             .chain(self.tv_alarm())

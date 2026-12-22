@@ -331,6 +331,7 @@ impl Client {
                 (self.remote.wanted, self.remote.opening) = (None, None);
                 self.end_disc(false);
                 self.stop_film();
+                self.live_stop();
                 return Ok(true);
             }
             _ => {}

@@ -95,7 +95,7 @@ fn refused(status: u16, what: &str) -> io::Error {
 pub struct Trouble(Arc<Mutex<Option<String>>>);
 
 impl Trouble {
-    fn say(&self, why: &io::Error) {
+    pub(crate) fn say(&self, why: &io::Error) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(format!("The film stopped coming: {why}"));
     }
 
@@ -365,7 +365,7 @@ impl Playlist {
     }
 }
 
-fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
+pub(crate) fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
     let answer = agent.get(url.as_str()).call().map_err(|error| format!("The server can't be reached: {error}."))?;
     if answer.status() != 200 {
         return Err(format!("The server answered {} for the film's playlist.", answer.status().as_u16()));
@@ -379,7 +379,7 @@ fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
 }
 
 /// One part of the server's HLS, whole.
-fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
+pub(crate) fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
     let answer = agent.get(url.as_str()).call().map_err(failed)?;
     let status = answer.status().as_u16();
     if status != 200 {
