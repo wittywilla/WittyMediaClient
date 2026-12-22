@@ -20,7 +20,7 @@ RUN="$(command -v docker || command -v podman)" || { echo "docker or podman is n
 "$RUN" run --rm -v "$HERE:/src" -v "$CACHE:/cache" -v "$OUT:/out" -e CARGO_HOME=/cache/cargo -e RUSTUP_HOME=/cache/rustup \
   -e CARGO_TARGET_DIR=/cache/target -e DEBIAN_FRONTEND=noninteractive "$IMAGE" bash -euo pipefail -c '
   apt-get update -qq
-  apt-get install -y -qq --no-install-recommends build-essential cmake ninja-build nasm pkg-config curl xz-utils ca-certificates \
+  apt-get install -y -qq --no-install-recommends build-essential cmake ninja-build nasm pkg-config curl xz-utils bzip2 python3 ca-certificates \
     git clang libclang-dev libasound2-dev patchelf >/dev/null
   if [ ! -x /cache/cargo/bin/rustup ]; then
     curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none --no-modify-path

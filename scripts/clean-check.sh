@@ -28,7 +28,7 @@ case "$(uname -s)" in
       fi
       ldd /app/witty-client
       if ldd /app/witty-client | grep -q "not found"; then echo "a library is missing"; exit 1; fi
-      if ldd /app/witty-client | grep -E "lib(av|sw)" | grep -qv "=> /app/"; then echo "FFmpeg is not the bundled one"; exit 1; fi
+      if ldd /app/witty-client | grep -E "lib(av|sw|va)" | grep -qv "=> /app/"; then echo "FFmpeg is not the bundled one"; exit 1; fi
       /app/witty-client --selftest-play /app/clip'
     rm -f "$DIR/clip"
     ;;

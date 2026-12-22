@@ -1417,7 +1417,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=1b0327547e8445cec3d490db31e6aca7c8f4aad0#1b0327547e8445cec3d490db31e6aca7c8f4aad0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
 dependencies = [
  "bindgen",
  "cc",
@@ -6496,7 +6496,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=1b0327547e8445cec3d490db31e6aca7c8f4aad0#1b0327547e8445cec3d490db31e6aca7c8f4aad0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
 dependencies = [
  "dirs",
  "log",
@@ -6509,11 +6509,10 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=1b0327547e8445cec3d490db31e6aca7c8f4aad0#1b0327547e8445cec3d490db31e6aca7c8f4aad0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=45a64c43e4e36550078644507150362adcfbfe89#45a64c43e4e36550078644507150362adcfbfe89"
 dependencies = [
  "cpal",
  "ffmpeg-next",
- "libloading",
  "log",
  "serde",
  "serde_json",

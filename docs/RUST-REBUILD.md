@@ -197,7 +197,7 @@ on it, set by the coordinator:
 | Platform | FFmpeg | Hardware decoding | Sound | Proven in CI by |
 |---|---|---|---|---|
 | Windows (x86-64), macOS | `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit), bundled beside the app by `scripts/bundle-ffmpeg.sh`, on Windows with the MinGW thread library it needs | D3D11VA; VideoToolbox | WASAPI; Core Audio | `clean`: `--selftest-play` with only the system's own libraries |
-| Linux | The same, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API where the engine has it | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
+| Linux | The same, with its own libva, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API, with the system's drivers | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
 | iPhone, iPad, Apple TV | WittyMediaPlayer's `setup-toolchain-cross.sh`, static, store profile (LGPL only) | VideoToolbox | Core Audio (tvOS too) | `apple`: device and simulator builds; the simulators play a clip, and so does the app linked again from its relink kit |
 | Android (64- and 32-bit ARM, x86-64) | The same, shared libraries in the APK, store profile, built with the NDK | MediaCodec (NDK, buffer output) | AAudio | `android`: the x86-64 build plays a clip in an emulator |
 | FreeBSD (x86-64) | The same, cross-built from Linux against FreeBSD 14.5's base system, bundled beside the app | None yet: VA-API would need libva bundled, as Linux has it | OSS (cpal's main line) | `freebsd`: plays a clip in a FreeBSD 14.5 machine |

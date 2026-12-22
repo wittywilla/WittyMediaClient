@@ -9,14 +9,18 @@ BIN="$2"
 DIR="$(cd "$(dirname "$BIN")" && pwd)"
 case "$(uname -s)" in
   Linux)
-    for lib in "$FF"/lib/libav*.so.* "$FF"/lib/libsw*.so.*; do
+    # libva with it, where FFmpeg decodes in hardware through it: the graphics drivers it loads are the system's.
+    for lib in "$FF"/lib/libav*.so.* "$FF"/lib/libsw*.so.* "$FF"/lib/libva*.so.*; do
+      [ -e "$lib" ] || continue
       # The names the libraries are asked for by (libavcodec.so.62), as real files.
       name="$(basename "$lib")"
       case "$name" in *.so.[0-9]*.[0-9]*) continue ;; esac
       cp -L "$lib" "$DIR/$name"
     done
     patchelf --set-rpath '$ORIGIN' "$BIN"
-    for lib in "$DIR"/libav*.so.* "$DIR"/libsw*.so.*; do patchelf --set-rpath '$ORIGIN' "$lib"; done
+    for lib in "$DIR"/libav*.so.* "$DIR"/libsw*.so.* "$DIR"/libva*.so.*; do
+      [ ! -e "$lib" ] || patchelf --set-rpath '$ORIGIN' "$lib"
+    done
     ;;
   Darwin)
     refs() { otool -L "$1" | awk 'NR > 1 { print $1 }' | grep -E "^$FF/lib/|^@rpath/lib(av|sw)" || true; }
