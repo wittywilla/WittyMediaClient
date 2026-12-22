@@ -24,7 +24,7 @@ pub const OWN: &str = "custom";
 /// Seconds one song fades over the next.
 pub const FADES: [f64; 6] = [0.0, 2.0, 4.0, 6.0, 8.0, 12.0];
 /// How fast it can play.
-pub const SPEEDS: [f64; 10] = [0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+pub const SPEEDS: [f64; 13] = [0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
 
 pub fn hertz(frequency: f32) -> String {
     if frequency >= 1000.0 { format!("{} kHz", number(f64::from(frequency) / 1000.0)) } else { format!("{frequency} Hz") }
@@ -111,8 +111,8 @@ impl Sound {
         };
         self.volume = held(self.volume, 0.0, 1.0, 1.0);
         self.crossfade = held(self.crossfade, 0.0, 12.0, 0.0);
-        self.music_speed = held(self.music_speed, 0.5, 3.0, 1.0);
-        self.book_speed = held(self.book_speed, 0.5, 3.0, 1.0);
+        self.music_speed = held(self.music_speed, 0.25, 4.0, 1.0);
+        self.book_speed = held(self.book_speed, 0.25, 4.0, 1.0);
         self.preamp = held(f64::from(self.preamp), -12.0, 12.0, 0.0) as f32;
         for gain in &mut self.eq_gains {
             *gain = held(f64::from(*gain), -12.0, 12.0, 0.0) as f32;
