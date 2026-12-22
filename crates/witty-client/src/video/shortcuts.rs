@@ -90,7 +90,7 @@ pub const LINES: &[Line] = &[
     line("F", "Full screen", Command::Fullscreen),
     line("I", "How this is playing", Command::Info),
     line("? or H", "This list", Command::Sheet),
-    Line { keys: "Escape", does: "Away with the settings, then back", command: None },
+    Line { keys: "Escape", does: "Away with the settings, shrink the film, then back", command: None },
 ];
 
 /// What a key does in the player, if anything. A key with the platform's command key is the app's own.
