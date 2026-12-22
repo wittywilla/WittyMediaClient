@@ -679,7 +679,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   | Alert | Alert (polite live) | none | SDUI `alert`, errors |
 
   `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
-  says (revision 3c0665c) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  says (revision 86125d3) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
   warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
   when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
   switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
@@ -1140,6 +1140,11 @@ and the mock follow its contract; the hand-written routes of the first draft are
   `moduleSettings` reads the person's settings again and the views hear `on('settings')`.
 - Until core has them: a logo upload answered 404 is "nothing chosen" (`pickImage` answers `null`, after the picker has
   been up), and a reader call answered 404 or 501 is WM4015.
+- A settings address the app has no screen for (`/settings/appearance`, and any other address of the settings menu) opens
+  the server's web page for it, as `/web/` does. A television follows the table in witty-screens (`tvLevels.json`): a page
+  or a part it keeps for a computer is a card with its address as a code, and the words are the table's own. Arranging a
+  page stays possible with a remote, though the table keeps it for a computer: the app's screen for it works with one.
+- A view whose display is `dialog` is a card over its page, with Close; on a phone it fills the screen.
 - Not done from the contract: a view's `fallback` page is not shown where web views can't be (a television says so
   instead), because the app has no route to a module's page yet; and Play doesn't yet open a module's player for the
   kinds its `players` claim.

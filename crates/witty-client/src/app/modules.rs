@@ -75,7 +75,7 @@ impl Client {
     /// A page the server draws itself (a web game, a web player), in the system's web view with the sign-in as a header.
     /// Where there is no web view (a television) the page is a code to scan with a phone, and a browser's button where
     /// the device has one.
-    fn open_web(&mut self, path: &str) {
+    pub(super) fn open_web(&mut self, path: &str) {
         let Some(api) = self.api.clone() else { return };
         let url = format!("{}/{}", api.server().trim_end_matches('/'), path.trim_start_matches('/'));
         if !self.can_show_views() {

@@ -574,6 +574,8 @@ pub struct Client {
     module_open: Option<crate::modview::Want>,
     /// The views a page puts in its slots that couldn't be had, so they aren't asked for on every frame.
     slot_failed: HashSet<String>,
+    /// A part of the page on screen that a television doesn't offer was asked for: its title, and the page it is on.
+    tv_part: Option<(String, String)>,
     /// The route each view in a slot was opened on, which opening it from the corner goes back to.
     slot_routes: std::collections::HashMap<String, String>,
     /// Where the views in slots are in the window now.
@@ -711,6 +713,7 @@ impl Client {
             modules: crate::modview::Views::new(waker),
             module_open: None,
             slot_failed: HashSet::new(),
+            tv_part: None,
             slot_routes: std::collections::HashMap::new(),
             placed_rects: Vec::new(),
             folder,
@@ -1175,6 +1178,7 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        self.tv_part = None;
         if to == "native:profiles" {
             self.switch_profile();
             return;
@@ -1193,6 +1197,7 @@ impl Client {
             || self.diagnostics_route(to)
             || self.photo_route(to)
             || self.module_route(to)
+            || self.menu_route(to)
         {
             return;
         }
@@ -1201,6 +1206,9 @@ impl Client {
             return;
         }
         if router::resolve(to).is_none() {
+            if self.server_route(to) {
+                return;
+            }
             log::warn!("Nothing opens {to} yet");
             return;
         }
@@ -1341,7 +1349,7 @@ impl Client {
             return;
         };
         if self.shown_only() {
-            let words = "This page is only shown on a TV. Change it from a computer or phone.";
+            let words = self.tv_note();
             self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
         } else if pending.wants_a_file() {
             self.screen = Screen::Message("Choosing a file isn't something this app can do yet.".into());
@@ -1579,6 +1587,9 @@ impl Client {
     fn back(&mut self) -> bool {
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
+        }
+        if self.tv_part.take().is_some() {
+            return true;
         }
         if self.connect_back() {
             return true;
@@ -2983,7 +2994,8 @@ impl App for Client {
         }
         for (id, mut document) in std::mem::take(&mut self.arrived) {
             if viewport.tv {
-                television::only_shown(&mut document);
+                let route = self.trail.iter().find(|entry| entry.id == id).map_or("", |entry| entry.route.as_str());
+                television::only_shown(&mut document, route, self.tv_mode());
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
