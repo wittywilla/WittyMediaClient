@@ -175,3 +175,29 @@ fn a_history_is_deleted_only_once_that_is_meant_and_only_of_whose_page_is_open()
     let Turn::Ask(Ask::ClearHistory(whose)) = room.press(Do::HistoryClearGo) else { panic!("it is asked") };
     assert_eq!(whose.as_deref(), Some("mia"));
 }
+
+#[test]
+fn module_switches_that_could_not_be_read_are_never_saved() {
+    let mut room = room();
+    room.told(Ask::Limits("mia".into()), limits(json!({})));
+    assert!(matches!(room.enter(Page::Does), Some(Ask::Switches(id)) if id == "mia"));
+    room.refused(&Ask::Switches("mia".into()), "No answer.");
+    assert!(matches!(room.press(Do::Module("a:one".into())), Turn::None));
+    let Turn::Ask(ask @ Ask::SetLimits(..)) = room.press(Do::SaveLimits) else { panic!("the limits are saved") };
+    assert!(matches!(room.told(ask, limits(json!({}))), Turn::Say(_, false)), "and no switches after them");
+}
+
+#[test]
+fn module_switches_that_were_shown_are_saved_after_the_limits() {
+    let mut room = room();
+    room.told(Ask::Limits("mia".into()), limits(json!({})));
+    room.enter(Page::Does);
+    let answer = serde_json::from_value(json!({"modules": [{"module": "a", "name": "A", "enabled": true,
+        "switches": [{"id": "a:one", "label": "One", "off": false, "new": true}]}], "gone": []}))
+    .unwrap();
+    room.told(Ask::Switches("mia".into()), Told::Switches(Box::new(answer)));
+    room.items(Page::Does, true);
+    let Turn::Ask(ask) = room.press(Do::SaveLimits) else { panic!("the limits are saved") };
+    let Turn::Ask(Ask::SetSwitches(id, sent)) = room.told(ask, limits(json!({}))) else { panic!("then the switches") };
+    assert_eq!((id.as_str(), sent), ("mia", vec![("a:one".to_owned(), false)]));
+}

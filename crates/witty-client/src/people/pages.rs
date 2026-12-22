@@ -231,10 +231,10 @@ impl Room {
                     items.push(row("What they see", draft.sees(), Page::Sees));
                     items.push(row("What they can do", draft.does(), Page::Does));
                     items.push(row("Screen time", draft.when(), Page::Time));
-                    if draft.changed() {
+                    if draft.changed() || self.switches.here().is_some_and(|set| set.changed()) {
                         items.push(Item::Text("There are changes that aren't saved.".into(), Tone::Bad));
                     }
-                    items.push(save(draft, idle));
+                    items.push(save(draft, idle, self.switches_changed()));
                 }
             }
         }
@@ -341,13 +341,47 @@ impl Room {
             Page::Libraries => self.libraries(draft),
             Page::Genres => self.genres(draft),
             Page::Titles => self.titles(draft, idle),
-            Page::Does => does(draft),
+            Page::Does => {
+                let mut items = does(draft);
+                items.extend(self.module_switches(draft));
+                items
+            }
             _ => self.time_page(draft, idle),
         };
         if let Some(words) = draft.problem() {
             items.push(Item::Text(words.into(), Tone::Bad));
         }
-        items.push(save(draft, idle));
+        items.push(save(draft, idle, self.switches_changed()));
+        items
+    }
+
+    fn switches_changed(&self) -> bool {
+        self.switches.here().is_some_and(|set| set.changed())
+    }
+
+    /// A section for each module that has switches. Ones that couldn't be read say so, and nothing of them is changed.
+    fn module_switches(&self, draft: &Draft) -> Vec<Item> {
+        let set = match &self.switches {
+            Read::Waiting => return vec![heading("Modules"), quiet("Loading…")],
+            Read::Failed(words) => {
+                let words = format!("What the modules may do couldn't be read, so it isn't changed. {words}");
+                return vec![heading("Modules"), Item::Text(words, Tone::Bad)];
+            }
+            Read::Here(set) => set,
+        };
+        set.show();
+        let mut items = Vec::new();
+        for module in set.modules.iter().filter(|module| !module.switches.is_empty()) {
+            items.push(heading(&module.name));
+            if !module.enabled {
+                items.push(quiet("This module is turned off on the server."));
+            }
+            for one in &module.switches {
+                let label = if one.new { format!("{} · New", one.label) } else { one.label.clone() };
+                let works = module.enabled && !draft.newer();
+                items.push(switch(&label, !set.off(one), works, Do::Module(one.id.clone())));
+            }
+        }
         items
     }
 
@@ -525,11 +559,11 @@ impl Room {
     }
 }
 
-fn save(draft: &Draft, idle: bool) -> Item {
+fn save(draft: &Draft, idle: bool, switched: bool) -> Item {
     // What is typed and not in the limits yet (the tags) is saved with them, so Save always works.
     Item::Chips(vec![
         chip("Save the limits", Do::SaveLimits).main().works(idle && draft.problem().is_none()),
-        chip("Undo changes", Do::UndoLimits).works(draft.changed()),
+        chip("Undo changes", Do::UndoLimits).works(draft.changed() || switched),
     ])
 }
 
