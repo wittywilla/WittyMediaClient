@@ -817,6 +817,63 @@ fn settings_page() -> Value {
     ]})
 }
 
+/// One scope's half of the guide's settings, as the server answers it: a schema of its settings and the pages they are
+/// on, their values without the secrets, and which are set.
+fn settings_half(state: &State, me: &str, server: bool) -> Value {
+    let page: witty_screens::SettingsPage = serde_json::from_value(settings_page()).unwrap_or_default();
+    let who = if server { "" } else { me };
+    let kept = state.settings.lock().unwrap();
+    let (mut properties, mut values, mut set) = (serde_json::Map::new(), serde_json::Map::new(), Vec::new());
+    let mut notes = Vec::new();
+    for group in &page.groups {
+        for row in &group.rows {
+            if row.kind == "info" {
+                if server {
+                    notes.push(json!({"label": row.label, "text": ""}));
+                }
+                continue;
+            }
+            if (row.scope == "server") != server {
+                continue;
+            }
+            let (kind, format) = match row.kind.as_str() {
+                "bool" => ("boolean", ""),
+                "int" => ("integer", ""),
+                "colour" => ("string", "color"),
+                "folder" => ("string", "folder"),
+                _ => ("string", ""),
+            };
+            let mut property = json!({"type": kind, "title": row.label, "x-witty-group": group.title});
+            if !format.is_empty() {
+                property["format"] = json!(format);
+            }
+            if row.kind == "secret" {
+                property["x-witty-secret"] = json!(true);
+            }
+            if row.scope == "device" {
+                property["x-witty-scope"] = json!("device");
+            }
+            if let Some(default) = &row.default {
+                property["default"] = default.clone();
+            }
+            if let (Some(min), Some(max)) = (row.min, row.max) {
+                (property["minimum"], property["maximum"]) = (json!(min), json!(max));
+            }
+            let stored = kept.get(&(who.to_owned(), row.key.clone()));
+            if stored.is_some() {
+                set.push(row.key.clone());
+            }
+            if let Some(value) = stored.or(row.default.as_ref()).filter(|_| row.kind != "secret") {
+                values.insert(row.key.clone(), value.clone());
+            }
+            properties.insert(row.key.clone(), property);
+        }
+    }
+    let pages = json!([{"id": page.id, "title": page.title, "notes": notes}]);
+    let schema = json!({"type": "object", "properties": properties});
+    json!({"page": {"schema": schema, "pages": pages}, "values": values, "set": set})
+}
+
 /// A made-up folder tree for the folder browser, as the server answers `GET /api/v2/fs`: with no path only the places
 /// to start from; with an absolute path its folders first, then files, each by name, the folder it is in (left out at a
 /// root), the separator, and `more` when it has more than the list holds. A relative path or a file is 400, a folder
@@ -1205,51 +1262,45 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 _ => refuse(request, 405, "Not that."),
             }
         }
-        "/api/v2/modules/guide/settings/main" => match request.method() {
-            Method::Get => {
-                let values: serde_json::Map<String, Value> = state
-                    .settings
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .filter(|((who, _), _)| who.is_empty() || who == me)
-                    .map(|((_, key), value)| {
-                        // A secret is never sent back, only that it is set.
-                        let secret = key == "apiKey";
-                        (key.clone(), if secret { Value::Bool(true) } else { value.clone() })
-                    })
-                    .collect();
-                say(request, 200, &json!({"page": settings_page(), "values": values}));
+        "/api/v2/modules/guide/settings" => {
+            let server = query_has("scope=server");
+            if server && !account(me).is_some_and(|(_, admin)| admin) {
+                return refuse(request, 403, "Only an administrator sees those.");
             }
-            Method::Put => {
-                let asked = body(&mut request, state);
-                let (Some(values), Some(scope)) = (asked["values"].as_object(), asked["scope"].as_str()) else {
-                    return refuse(request, 422, "Say the scope and the values.");
-                };
-                if scope == "device" {
-                    return refuse(request, 422, "A device keeps its own.");
-                }
-                if scope == "server" && !account(me).is_some_and(|(_, admin)| admin) {
-                    return refuse(request, 403, "Only an administrator sets those.");
-                }
-                let page: witty_screens::SettingsPage = serde_json::from_value(settings_page()).unwrap_or_default();
-                let rows: Vec<_> = page.groups.iter().flat_map(|group| group.rows.iter()).collect();
-                for (key, value) in values {
-                    let Some(row) = rows.iter().find(|row| &row.key == key && row.scope == scope) else {
-                        return refuse(request, 422, "That isn't a setting.");
+            match request.method() {
+                Method::Get => say(request, 200, &settings_half(state, me, server)),
+                Method::Put => {
+                    let asked = body(&mut request, state);
+                    let Some(values) = asked["values"].as_object() else {
+                        return refuse(request, 422, "Say the values.");
                     };
-                    if let Err(problem) = witty_screens::check_setting(row, value) {
-                        return refuse(request, 422, &problem);
+                    let page: witty_screens::SettingsPage =
+                        serde_json::from_value(settings_page()).unwrap_or_default();
+                    let rows: Vec<_> = page.groups.iter().flat_map(|group| group.rows.iter()).collect();
+                    let scope = if server { "server" } else { "profile" };
+                    for (key, value) in values {
+                        let Some(row) = rows.iter().find(|row| &row.key == key && row.scope == scope) else {
+                            return refuse(request, 422, "That isn't a setting.");
+                        };
+                        if !value.is_null() {
+                            if let Err(problem) = witty_screens::check_setting(row, value) {
+                                return refuse(request, 422, &problem);
+                            }
+                        }
                     }
+                    let who = if server { String::new() } else { me.to_owned() };
+                    for (key, value) in values {
+                        let mut kept = state.settings.lock().unwrap();
+                        match value.is_null() {
+                            true => kept.remove(&(who.clone(), key.clone())),
+                            false => kept.insert((who.clone(), key.clone()), value.clone()),
+                        };
+                    }
+                    say(request, 200, &settings_half(state, me, server));
                 }
-                let who = if scope == "server" { String::new() } else { me.to_owned() };
-                for (key, value) in values {
-                    state.settings.lock().unwrap().insert((who.clone(), key.clone()), value.clone());
-                }
-                reply(request, 204, "", Vec::new());
+                _ => refuse(request, 405, "Not that."),
             }
-            _ => refuse(request, 405, "Not that."),
-        },
+        }
         // A button's command: the server knows its ops, a module's as `<module>:<op>`. These are made up.
         _ if path.starts_with("/api/v2/commands/") => {
             if !matches!(request.method(), Method::Post) {

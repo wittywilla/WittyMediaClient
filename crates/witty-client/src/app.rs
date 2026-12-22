@@ -1556,9 +1556,9 @@ impl Client {
             return;
         }
         let Some(api) = self.api.clone() else { return };
-        let (module, page) = (form.module.clone(), form.id.clone());
+        let module = form.module.clone();
         self.work.start(move || {
-            let kept = api.keep_setting(&module, &page, &change.scope, &change.key, &change.value);
+            let kept = api.keep_setting(&module, &change.scope, &change.key, &change.value);
             Done::SettingKept(change.key, kept)
         });
     }
@@ -3060,7 +3060,10 @@ impl Client {
                     return;
                 }
                 match result {
-                    Ok(loaded) => form.arrived(loaded.page, loaded.values, &self.here),
+                    Ok(loaded) => {
+                        form.choices = loaded.choices;
+                        form.arrived(loaded.page, loaded.values, &self.here);
+                    }
                     Err(problem) => (form.loading, form.note) = (false, Some(problem)),
                 }
             }
