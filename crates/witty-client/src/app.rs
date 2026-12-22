@@ -55,6 +55,8 @@ use crate::video::shortcuts::Command;
 use crate::video::{self, Session};
 use crate::work::Work;
 
+mod connecting;
+mod diagnosing;
 mod keeping;
 mod modules;
 mod photos;
@@ -151,6 +153,8 @@ enum Done {
     Offer(String, Result<Offer, String>),
     /// A photo, and the two beside it.
     Photo(String, Result<crate::photo::Shown, String>),
+    /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
+    Connect(Box<connecting::Arrived>),
     Saved,
 }
 
@@ -250,8 +254,20 @@ enum Screen {
     Servers(Choosing),
     /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
     Downloads(Box<dscreen::List>),
+    /// A server being reached, or why it can't be used yet.
+    Status(Box<connecting::Shown>),
+    /// A server whose identity is new, or isn't the one remembered.
+    Trust(Box<connecting::Trusting>),
+    /// The boxes a code is typed in.
+    Enter(Box<connecting::Entering>),
+    /// Approving another device's sign-in from this one.
+    Approve(Box<connecting::Approving>),
+    /// The camera, looking for a QR code.
+    Scan(Box<connecting::Scanning>),
     /// The choice of a size to keep a title at.
     Sizes(Box<dscreen::Choosing>),
+    /// Help, the app's log, the connection check and crash reports, over the screen they were opened from.
+    Diagnostics(Box<diagnosing::Looking>),
 }
 
 /// The list of servers, and how it is shown.
@@ -575,6 +591,10 @@ pub struct Client {
     discovery: (std::net::SocketAddr, Rules),
     /// What is kept on this device, to play with no server.
     downloads: Downloads,
+    /// What connecting keeps: whom to trust, what was just removed, the camera.
+    connect: connecting::State,
+    /// The log, the connection check and the reports of errors.
+    diag: diagnosing::Diag,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -602,6 +622,8 @@ struct Offline {
     problem: String,
     next_try: Instant,
     trying: bool,
+    /// How long each wait is: longer each time the server doesn't answer.
+    backoff: crate::connect::backoff::Backoff,
 }
 
 impl Client {
@@ -639,6 +661,8 @@ impl Client {
             prefs: Prefs::load(&here),
             here,
             downloads: Downloads::new(folder.clone(), waker),
+            connect: connecting::State::new(folder.as_deref()),
+            diag: diagnosing::Diag::new(folder.as_deref()),
             offline: None,
             viewport: None,
             tv: false,
@@ -687,6 +711,7 @@ impl Client {
             let waker = waker.clone();
             player.wake_with(Box::new(move || waker.wake()));
         }
+        client.settle_pending_removal();
         // What's given wins over what's kept.
         if !client.password.is_empty() {
             client.sign_in();
@@ -800,8 +825,14 @@ impl Client {
         self.ask_if_signed_in(kept);
     }
 
-    /// Asks the server whether a kept sign-in still holds.
+    /// Asks the server whether a kept sign-in still holds: after it has been asked who it is, so that the token is never
+    /// sent to a server that isn't the one it was made for.
     fn ask_if_signed_in(&mut self, kept: Kept) {
+        self.verify_server(kept);
+    }
+
+    /// The server of a kept sign-in is the one it was made for: asks whether the sign-in still holds.
+    fn ask_if_signed_in_now(&mut self, kept: Kept) {
         self.work.start(move || {
             let mut api = Api::resume(kept.server, kept.name, Secret::new(kept.token));
             let result = api.me();
@@ -909,6 +940,7 @@ impl Client {
         }
         self.offline = None;
         self.downloads.set_account(None, None);
+        self.diag_signed_in(None);
         (self.film, self.show, self.queue, self.queue_note) = (None, None, None, None);
         (self.edits, self.editing, self.others, self.bar_nodes) = (VecDeque::new(), false, Vec::new(), Vec::new());
         self.trail.clear();
@@ -1094,7 +1126,12 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.keeping_route(to) || self.photo_route(to) || self.module_route(to) {
+        if self.keeping_route(to)
+            || self.connect_route(to)
+            || self.diagnostics_route(to)
+            || self.photo_route(to)
+            || self.module_route(to)
+        {
             return;
         }
         if let Some((module, page)) = settings_route(to) {
@@ -1320,29 +1357,10 @@ impl Client {
     }
 
     fn sign_in(&mut self) {
-        let server = match address::normalise(&self.address) {
-            Ok(server) => server,
-            Err(wrong) => {
-                self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false };
-                return;
-            }
-        };
-        self.screen = Screen::Connect { problem: None, busy: true };
-        let (name, password) = (self.name.trim().to_owned(), self.password.clone());
-        // No name: who's watching?
-        if name.is_empty() && password.is_empty() {
-            self.work.start(move || {
-                let api = Api::new(server);
-                let listed = api.check().and_then(|()| api.profiles());
-                Done::Profiles(listed.map(|(shown, profiles)| (api, shown, profiles)), false, false)
-            });
-            return;
+        match address::normalise(&self.address) {
+            Ok(server) => self.reach(server, connecting::Next::SignIn),
+            Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
         }
-        self.work.start(move || {
-            let mut api = Api::new(server);
-            let step = api.check().and_then(|()| api.sign_in(&name, typed(&password), None));
-            Done::SignedIn(step.map(|step| (api, step)))
-        });
     }
 
     /// Asks which profiles the server offers, for moving this device to another one.
@@ -1460,19 +1478,10 @@ impl Client {
 
     /// Asks the server for a code, for a device that's no good for typing on.
     fn pair(&mut self) {
-        let server = match address::normalise(&self.address) {
-            Ok(server) => server,
-            Err(wrong) => {
-                self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false };
-                return;
-            }
-        };
-        self.screen = Screen::Connect { problem: None, busy: true };
-        let tv = self.tv;
-        self.work.start(move || {
-            let api = Api::new(server);
-            Done::Pairing(api.check().and_then(|()| api.pair(tv)).map(|pairing| (api, pairing)))
-        });
+        match address::normalise(&self.address) {
+            Ok(server) => self.reach(server, connecting::Next::Pair),
+            Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
+        }
     }
 
     /// Asks whether someone has approved the code yet.
@@ -1498,6 +1507,9 @@ impl Client {
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
+        if self.connect_back() {
+            return true;
+        }
         // On what is kept, with no server to go back to, Back leaves the app.
         if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
             return false;
@@ -1516,6 +1528,9 @@ impl Client {
         {
             film.show_controls();
             return true;
+        }
+        if matches!(self.screen, Screen::Diagnostics(_)) {
+            return self.diag_back();
         }
         // A page of the settings goes back to the one it was opened from.
         if let Screen::Preferences(view) = &mut self.screen
@@ -1563,7 +1578,8 @@ impl Client {
             | Screen::Downloads(_)
             | Screen::Sizes(_)
             | Screen::Photo(_)
-            | Screen::Module(_) => {}
+            | Screen::Module(_)
+            | Screen::Diagnostics(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => self.code.clear(),
             Screen::Page | Screen::Loading if self.trail.len() > 1 => drop(self.leave_top()),
@@ -2392,6 +2408,7 @@ impl Client {
     fn finish(&mut self, done: Done, ask: &mut Ask) {
         match done {
             Done::Saved => return,
+            Done::Connect(arrived) => return self.connect_finished(*arrived, ask),
             Done::Picture(url, picture) => {
                 if let Some(picture) = picture {
                     self.artwork.arrived(url, picture);
@@ -2503,7 +2520,7 @@ impl Client {
             Done::Resumed(Ok(_)) if matches!(self.screen, Screen::Player) => {
                 if let Some(offline) = &mut self.offline {
                     offline.trying = false;
-                    offline.next_try = Instant::now() + keeping::TRY_EVERY;
+                    offline.next_try = offline.backoff.next(Instant::now());
                 }
                 return;
             }
@@ -2635,7 +2652,13 @@ impl Client {
                     Err(problem) => log::warn!("No menu: {problem}"),
                 }
                 match *server {
-                    Ok(server) => self.server = server,
+                    Ok(server) => {
+                        // A badge that is a picture has a logo to keep, for the screens that come before the server.
+                        if server.mark.is_empty() {
+                            self.fetch_logo();
+                        }
+                        self.server = server;
+                    }
                     Err(problem) => log::warn!("No server name: {problem}"),
                 }
                 self.frame_new = true;
@@ -2702,7 +2725,7 @@ impl App for Client {
     }
 
     fn showing(&mut self, url: &str, width: u32, height: u32) {
-        if !self.artwork.showing(url) {
+        if !self.artwork.showing(url) || url.starts_with(connecting::LOCAL) {
             return;
         }
         let Some(api) = self.api.clone() else { return };
@@ -2912,6 +2935,7 @@ impl App for Client {
                 screens::code(viewport, theme, text, &self.code, problem.as_deref(), *busy)
             }),
             Screen::Servers(choosing) => {
+                let undo = self.connect.undo_words();
                 // Where the list was scrolled to is only in the scene on the screen, and found servers come and go.
                 if let Some(before) = before
                     && !std::mem::take(&mut choosing.fresh)
@@ -2920,19 +2944,29 @@ impl App for Client {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
                 let now = now();
-                let card = |saved: &Saved| screens::Card {
+                let logos: Vec<Option<String>> =
+                    self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
+                let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
                     line: Book::reached(saved, now),
                     stale: Book::stale(saved, now),
+                    lost: self.connect.is_down(&saved.url),
+                    logo,
                 };
-                let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
+                let used: Vec<screens::Card> = self.book.list().iter().zip(logos).map(card).collect();
                 let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
                     .filter(|found| {
                         !self.book.list().iter().any(|saved| saved.url == found.url || saved.id == found.id)
                     })
-                    .map(|found| screens::Card { name: found.name.clone(), line: host_of(&found.url), stale: false })
+                    .map(|found| screens::Card {
+                        name: found.name.clone(),
+                        line: host_of(&found.url),
+                        stale: false,
+                        lost: false,
+                        logo: None,
+                    })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
                     .into_iter()
@@ -2946,6 +2980,7 @@ impl App for Client {
                     old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
                     scrolled: choosing.scrolled,
+                    undo: undo.as_deref(),
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -2995,6 +3030,10 @@ impl App for Client {
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, text),
+            Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => {
+                self.connect_scene(viewport, text)
+            }
+            Screen::Diagnostics(_) => self.diagnostics_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3255,7 +3294,12 @@ impl App for Client {
             Action::Command { op, item, section, params, confirm } => {
                 self.command((&op, &item, &section), (&params, &confirm));
             }
-            Action::App(name) if self.keeping(name, ask) || self.photo_act(name) || self.module_act(name, ask) => {}
+            Action::App(name)
+                if self.keeping(name, ask)
+                    || self.connecting(name, ask)
+                    || self.diagnosing(name, ask)
+                    || self.photo_act(name)
+                    || self.module_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -3365,15 +3409,14 @@ impl App for Client {
             Action::App(name) if name.starts_with(REMOVE_OLD) => {
                 let at = screens::numbered_by(name, REMOVE_OLD).unwrap_or(usize::MAX);
                 if let Some(days) = servers::PERIODS.into_iter().filter(|days| self.unreached(*days) > 0).nth(at) {
-                    for saved in self.book.remove_unreached(now(), days) {
-                        self.forget_server(&saved);
-                    }
+                    let old = self.book.remove_unreached(now(), days);
+                    self.remove_servers(old);
                 }
             }
             Action::App(name) if name.starts_with(REMOVE) => {
                 let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
                 if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.forget_server(&saved);
+                    self.remove_servers(vec![saved]);
                 }
             }
             Action::App(name) if name.starts_with(SAVED) => {
@@ -3432,6 +3475,8 @@ impl App for Client {
                 let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
                 self.player_command(command, ask);
             }
+            Event::Type(field, words) if self.connect_typing(field, Some(&words)) => {}
+            Event::Erase(field) if self.connect_typing(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
                     return false;
@@ -3485,12 +3530,14 @@ impl App for Client {
             | Screen::Failed
             | Screen::Code { .. } => true,
             Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
+            Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
             | Screen::Settings(_)
             | Screen::Preferences(_)
             | Screen::Sizes(_)
             | Screen::Photo(_)
-            | Screen::Module(_) => true,
+            | Screen::Module(_)
+            | Screen::Diagnostics(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1 || self.to_menu().is_some() || self.page().is_some_and(Page::options_open)
@@ -3543,6 +3590,8 @@ impl App for Client {
         self.claim();
         self.keeping_wake(ask);
         self.modules_wake(ask);
+        self.connect_wake(ask);
+        self.diag_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -3585,6 +3634,7 @@ impl App for Client {
         screen
             .into_iter()
             .chain(self.keeping_alarm())
+            .chain(self.connect_alarm())
             .chain(self.clock_due)
             .chain(self.modules_alarm())
             .chain(self.photo_alarm())

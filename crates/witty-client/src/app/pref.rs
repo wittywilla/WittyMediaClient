@@ -77,7 +77,8 @@ impl Client {
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
-                let speaks = !matches!(press, Press::SignOut | Press::ChooseServer | Press::Open(_));
+                let speaks =
+                    !matches!(press, Press::SignOut | Press::ChooseServer | Press::ApproveDevice | Press::Open(_));
                 let effect = view.press(press.clone(), &cx);
                 if speaks && let Some(note) = &view.note {
                     ask.announce(note.words.clone());
@@ -173,6 +174,8 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
+            Effect::ApproveDevice => self.open_approve(None),
+            Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Next => {}
         }
         ask.refresh();
@@ -268,7 +271,7 @@ impl Client {
         let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
         let items = view.items(&cx);
         let show = Show {
-            page: view.page,
+            title: view.page.title(),
             items: &items,
             note: view.note.as_ref(),
             busy: view.busy(),

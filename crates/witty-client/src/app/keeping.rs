@@ -6,9 +6,6 @@ use witty_client_api::types::{Playback, PlaybackKind, PlaybackMethod};
 
 use super::*;
 
-/// How long the offline start waits before asking the server again by itself.
-pub(super) const TRY_EVERY: Duration = Duration::from_secs(30);
-
 impl Client {
     /// Opens the list of what is kept.
     pub(super) fn open_downloads(&mut self) {
@@ -161,6 +158,7 @@ impl Client {
     /// The server is there: what is kept is its account's, and what is owed it is settled.
     pub(super) fn after_sign_in(&mut self, api: &Api) {
         self.offline = None;
+        self.diag_signed_in(Some(api));
         let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
         self.downloads.set_account(Some(Who { server: api.server().to_owned(), name }), Some(api.clone()));
         let (downloads, api) = (self.downloads.clone(), api.clone());
@@ -173,8 +171,10 @@ impl Client {
     /// The server didn't answer to a kept sign-in: the app opens on what is kept on this device.
     pub(super) fn go_offline(&mut self, problem: String) {
         log::info!("No server: {problem}");
-        let next_try = Instant::now() + TRY_EVERY;
-        self.offline = Some(Offline { problem, next_try, trying: false });
+        // Each time the server still doesn't answer, the wait is longer.
+        let mut backoff = self.offline.as_ref().map(|offline| offline.backoff).unwrap_or_default();
+        let next_try = backoff.next(Instant::now());
+        self.offline = Some(Offline { problem, next_try, trying: false, backoff });
         if !matches!(self.screen, Screen::Player) {
             self.open_downloads();
         }
