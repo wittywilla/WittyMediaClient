@@ -113,12 +113,28 @@ struct TopItem {
     image: Option<TopImage>,
     #[serde(default)]
     progress: f64,
+    /// Whole seconds, when the server knows them.
+    #[serde(default)]
+    runtime_sec: f64,
 }
 
 #[derive(serde::Deserialize)]
 struct TopImage {
     #[serde(default)]
     url: String,
+}
+
+/// Where a title was left and how long it is, in milliseconds. A title whose length isn't known has only its part
+/// watched, which is shown of a made-up whole.
+fn place(progress: f64, runtime_sec: f64) -> (i64, i64) {
+    let whole = if runtime_sec > 0.0 {
+        runtime_sec * 1000.0
+    } else if progress > 0.0 {
+        1_000_000.0
+    } else {
+        0.0
+    };
+    ((progress.clamp(0.0, 1.0) * whole) as i64, whole as i64)
 }
 
 impl Api {
@@ -142,15 +158,15 @@ impl Api {
                 .is_some_and(|bytes| std::fs::write(pictures.join(&name), bytes).is_ok());
             let route = if item.progress > 0.0 && !item.play_route.is_empty() { item.play_route } else { item.display_route };
             let route = url::form_urlencoded::byte_serialize(route.as_bytes()).collect::<String>();
+            let (position_ms, duration_ms) = place(item.progress, item.runtime_sec);
             ShelfItem {
                 id: item.id,
                 title: item.title,
                 line: String::new(),
                 picture: if kept { name } else { String::new() },
                 link: format!("{SCHEME}://route/{}", route.replace('+', "%20")),
-                // Only the part that was watched is known: a thousandth of it is a second of a made-up whole.
-                position_ms: (item.progress * 1_000_000.0) as i64,
-                duration_ms: if item.progress > 0.0 { 1_000_000 } else { 0 },
+                position_ms,
+                duration_ms,
             }
         };
         Ok(shelf
