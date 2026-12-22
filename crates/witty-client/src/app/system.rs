@@ -455,8 +455,11 @@ impl Client {
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
-        // The screen mustn't go dark under a game, nor on a phone or a tablet under a page that a module draws.
+        // The screen mustn't go dark under a game or live TV, nor on a phone or a tablet under a page a module draws.
         let game = matches!(self.screen, Screen::Game) || self.own.system.has().hides && self.modules.any();
+        let live = matches!(self.screen, Screen::Live)
+            && self.live.watch.as_ref().is_some_and(|watch| watch.status.state == State::Playing);
+        let other = disc || game || live;
         // A computer isn't put to sleep for half a minute after what played stopped: the next may be a moment away.
         let linger = !self.own.system.has().hides;
         if going && linger {
@@ -464,7 +467,7 @@ impl Client {
         }
         self.own.awake_until = self.own.awake_until.filter(|until| *until > now);
         let held = self.own.awake_until.is_some();
-        self.own.system.awake(going || held || disc || game, film && going || disc || game);
+        self.own.system.awake(going || held || other, film && going || other);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
         // A tablet is wide enough held upright: only a phone turns by itself.
         let tablet = self.playing.window.0.min(self.playing.window.1) >= 600.0;

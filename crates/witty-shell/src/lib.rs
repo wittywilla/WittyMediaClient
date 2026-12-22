@@ -54,6 +54,21 @@ pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use hands::{Held, Input, MOUSE, Phase, Rumble, Sense};
 pub use keys::{Key, NamedKey};
+
+/// The maker whose controllers confirm with the button on the right.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "android"))]
+pub(crate) const RIGHT_CONFIRMS: u16 = 0x057e;
+
+static SWAPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The person wants a controller's confirm and back buttons the other way round from how they would be.
+pub fn swap_confirm(swapped: bool) {
+    SWAPPED.store(swapped, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn confirm_swapped() -> bool {
+    SWAPPED.load(std::sync::atomic::Ordering::Relaxed)
+}
 pub use opening::{address, arguments, on_open, opened};
 pub use raw_window_handle::RawWindowHandle;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
@@ -366,6 +381,16 @@ pub trait App {
     /// Where focus goes from a node. `None` leaves it to the shell, which follows the scene's focus order.
     fn next(&self, _scene: &Scene, _from: NodeId, _direction: Direction) -> Option<NodeId> {
         None
+    }
+
+    /// Whether typing a letter at a node jumps in the list it is in, so the window keeps none for itself.
+    fn long_list(&self, _id: NodeId) -> bool {
+        false
+    }
+
+    /// Left was held down where there is nothing further left. `true` when the app did something with that.
+    fn held_left(&mut self, _from: NodeId, _ask: &mut Ask) -> bool {
+        false
     }
 
     /// Whether an arrow is the app's own at a node, and moves no focus: it comes as [`Event::Left`] and the like.

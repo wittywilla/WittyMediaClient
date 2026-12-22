@@ -1,6 +1,7 @@
 //! What the app does with a module's own view: the screen that holds it, what it asks of the app, and going back.
 //! The web view itself and the bridge are `crate::modview` and `witty_webview`.
 
+use witty_scene::{Access, Focus, Role};
 use witty_webview::Person;
 
 use super::*;
@@ -21,7 +22,12 @@ pub(super) struct Opened {
     pub video: bool,
     /// Why it has to be opened elsewhere, in the place of the usual words.
     pub said: Option<&'static str>,
+    /// Focus goes to the view once it is up.
+    pub claim: bool,
 }
+
+/// The node that stands for a view that is the page.
+const WEB: &str = "module/view";
 
 impl Client {
     fn module_context(&self) -> Option<Context> {
@@ -63,6 +69,7 @@ impl Client {
             dialog: false,
             video: false,
             said: Some(modview::NOT_HERE),
+            claim: false,
         }));
     }
 
@@ -104,6 +111,7 @@ impl Client {
                 dialog: false,
                 video: false,
                 said: None,
+                claim: true,
             }));
         self.module_open = Some(want.clone());
         self.modules.open(modview::PAGE, want, context);
@@ -124,6 +132,7 @@ impl Client {
                 dialog: false,
                 video: false,
                 said: None,
+                claim: false,
             };
             self.screen = Screen::Module(Box::new(opened));
             return;
@@ -142,6 +151,7 @@ impl Client {
                         dialog: false,
                         video: false,
                         said: None,
+                        claim: true,
                     };
                 self.screen = Screen::Module(Box::new(opened));
             }
@@ -208,6 +218,23 @@ impl Client {
                         }
                         ask.refresh();
                     }
+                }
+                // Focus goes on into the app: the next arrow is the app's, which this one is pressed for again.
+                Outcome::Edge { key, way } => {
+                    let arrow = match way.as_str() {
+                        "up" => witty_shell::NamedKey::ArrowUp,
+                        "down" => witty_shell::NamedKey::ArrowDown,
+                        "left" => witty_shell::NamedKey::ArrowLeft,
+                        "right" => witty_shell::NamedKey::ArrowRight,
+                        _ => continue,
+                    };
+                    // A view that is the whole page has only the bar over it to go to.
+                    if key == modview::PAGE && arrow != witty_shell::NamedKey::ArrowUp {
+                        continue;
+                    }
+                    self.web_left = true;
+                    self.modules.focus(&key, false);
+                    ask.press(arrow);
                 }
                 Outcome::Failed { key, words } if key == modview::PAGE => {
                     self.modules.close(modview::PAGE);
@@ -312,16 +339,52 @@ impl Client {
         self.slot_failed.retain(|key| here.contains(&key.as_str()));
     }
 
-    /// Focus moved to what a view of a slot fills: the keys go to the view. Anywhere else they come back to the app.
-    pub(super) fn modules_focused(&mut self, rect: Rect) {
+    /// Focus moved to a view, or to what one of a slot fills: the keys go to it. Anywhere else they come back to the
+    /// app.
+    pub(super) fn modules_focused(&mut self, id: NodeId, rect: Rect) {
+        self.web_left = false;
+        self.web_focus = None;
         let inside = self
             .placed_rects
             .iter()
             .find(|(_, at)| (at.x - rect.x).abs() < 1.0 && (at.y - rect.y).abs() < 1.0 && (at.w - rect.w).abs() < 1.0);
         for key in self.modules.keys_starting(witty_scene::NATIVE) {
             let into = inside.is_some_and(|(of, _)| *of == key);
+            if into {
+                self.web_focus = Some((id, key.clone()));
+            }
             self.modules.focus(&key, into);
         }
+        if self.modules.has(modview::PAGE) {
+            let into = id == NodeId::of(WEB);
+            if into {
+                self.web_focus = Some((id, modview::PAGE.to_owned()));
+            }
+            self.modules.focus(modview::PAGE, into);
+        }
+    }
+
+    /// Whether arrows at a node are a view's, which has focus there.
+    pub(super) fn web_keeps(&self, from: NodeId) -> bool {
+        !self.web_left && self.web_focus.as_ref().is_some_and(|(id, _)| *id == from)
+    }
+
+    /// An arrow or OK that reached the app while a view has focus, as a controller's does.
+    pub(super) fn web_event(&mut self, event: &Event) -> bool {
+        let way = match event {
+            Event::Up => "up",
+            Event::Down => "down",
+            Event::Left => "left",
+            Event::Right => "right",
+            Event::PlayPause => "ok",
+            _ => return false,
+        };
+        let Some((id, key)) = &self.web_focus else { return false };
+        if self.remote.focus != Some(*id) {
+            return false;
+        }
+        self.modules.nav(key, way);
+        true
     }
 
     /// Where the corner's view goes: the card the frame draws, or nowhere when the corner has none.
@@ -377,7 +440,21 @@ impl Client {
         }
         let at = modview::page_bounds(viewport);
         self.modules.place(modview::PAGE, (!opened.opening).then_some(at));
-        modview::screen(viewport, &self.theme, text, &opened.title, opened.opening, browser)
+        let mut scene = modview::screen(viewport, &self.theme, text, &opened.title, opened.opening, browser);
+        if !opened.opening {
+            // The view is a place focus can be, where it starts.
+            let order = scene.nodes.iter().filter_map(|node| node.focus.as_ref()).map(|focus| focus.order).max();
+            let rect = Rect::new(at.x, at.y, at.width, at.height);
+            let node = scene.push(WEB, rect, None, Paint::None);
+            node.focus = Some(Focus { order: order.unwrap_or(0) + 1, group: None });
+            node.access = Some(Access::new(Role::Group, opened.title.clone()));
+            if let Screen::Module(opened) = &mut self.screen
+                && std::mem::take(&mut opened.claim)
+            {
+                scene.claim = Some(NodeId::of(WEB));
+            }
+        }
+        scene
     }
 
     /// Whether the page a view was opened from has arrived, to be seen under a dialog.

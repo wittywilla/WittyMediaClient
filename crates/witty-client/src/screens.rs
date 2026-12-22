@@ -263,12 +263,21 @@ fn entry_top<'a>(
     server: Option<face::At<'_>>,
 ) -> Form<'a> {
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 26.0);
-    let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    // A wide window has the connect screen in two: what it is about on the left, what to do on the right.
+    let wide = page.scene == "Connect" && viewport.size.0 >= size * 56.0 && viewport.size.0 >= viewport.size.1 * 1.35;
+    let (x, width) = column(viewport, size * if wide { 56.0 } else { 26.0 });
+    let gutter = size * 4.0;
+    let part = if wide { (width - gutter) / 2.0 } else { width };
+    let mut form =
+        Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width: part, y: 0.0, order: 0, size };
     reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
+    let top = form.y;
+    if wide {
+        form.y = (viewport.size.1 * 0.25).max(top);
+    }
 
     if let Some(server) = server {
         server.draw(&mut form, theme);
@@ -279,6 +288,19 @@ fn entry_top<'a>(
         form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
         form.y += size * 1.2;
     }
+    let problem = |form: &mut Form<'_>| {
+        if let Some(problem) = page.problem {
+            form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+            form.y += size * 0.8;
+        }
+    };
+    let (x, width) = if wide {
+        problem(&mut form);
+        (form.x, form.y) = (x + part + gutter, top);
+        (form.x, part)
+    } else {
+        (x, part)
+    };
     for field in page.fields {
         let label = TextStyle::new(size * 0.85, theme.text_secondary);
         let label_height = size * 1.2;
@@ -333,9 +355,8 @@ fn entry_top<'a>(
         form.y += rect.h + size;
     }
 
-    if let Some(problem) = page.problem {
-        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
-        form.y += size * 0.8;
+    if !wide {
+        problem(&mut form);
     }
     form
 }

@@ -82,6 +82,7 @@ mod playing;
 mod access;
 mod searching;
 mod sharing;
+mod reach;
 mod remote;
 mod system;
 pub mod television;
@@ -773,6 +774,10 @@ pub struct Client {
     others: Vec<QueueSummary>,
     /// The buttons of the bar over the page, in order, as the last scene had them.
     bar_nodes: Vec<NodeId>,
+    /// The node where a module's view or a page of the server has focus, and the view's name; and whether focus is on
+    /// its way out of it.
+    web_focus: Option<(NodeId, String)>,
+    web_left: bool,
     /// How this device likes to watch: the picture, the subtitles' look, skipping, the filters.
     viewing: video::viewing::Kept,
     /// The window fills the screen, which a key asked for.
@@ -864,6 +869,7 @@ impl Client {
             viewing: folder.as_deref().map(video::viewing::load).unwrap_or_default(),
             prefs: {
                 let prefs = Prefs::load(&here);
+                witty_shell::swap_confirm(prefs.swapped == Some(true));
                 crate::words::speak(prefs.language.as_deref());
                 prefs
             },
@@ -938,6 +944,8 @@ impl Client {
             queue_note: None,
             others: Vec::new(),
             bar_nodes: Vec::new(),
+            web_focus: None,
+            web_left: false,
             fullscreen: false,
             disc: None,
             game: None,
@@ -3216,12 +3224,21 @@ impl App for Client {
         self.fetch_picture(url, width, height);
     }
 
+    fn long_list(&self, id: NodeId) -> bool {
+        self.in_long_list(id)
+    }
+
+    fn held_left(&mut self, from: NodeId, ask: &mut Ask) -> bool {
+        self.left_held(from, ask)
+    }
+
     fn keeps(&self, scene: &Scene, from: NodeId, direction: Direction) -> bool {
         if self.reader_bare() {
             return true;
         }
         self.page_keeps(from, direction)
             || self.arrange_keeps(from, direction)
+            || self.web_keeps(from)
             || matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
             || self.live_keeps(scene, from, direction)
     }
@@ -3277,7 +3294,7 @@ impl App for Client {
 
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
-        let mut scene = self.dressed(scene, &viewport, before, text);
+        let mut scene = self.reached(scene, &viewport, before, text);
         self.stand_behind(&mut scene, &viewport);
         self.draw_title_art(&mut scene);
         self.draw_covers(&mut scene, &viewport);
@@ -3433,10 +3450,11 @@ impl App for Client {
         let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
         self.in_frame = stop.is_some();
         self.tv_focused(scene, id);
+        self.reach_focused(id);
         self.paging.focused = Some(id);
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
-            self.modules_focused(self.focus_rect);
+            self.modules_focused(id, self.focus_rect);
         }
         if matches!(self.screen, Screen::Page) {
             if stop.is_none()
@@ -4085,7 +4103,7 @@ impl App for Client {
         if self.game_event(&event, ask) {
             return true;
         }
-        if self.tv_event(&event, ask) {
+        if self.tv_event(&event, ask) || !over && self.web_event(&event) {
             return true;
         }
         if self.live_event(&event, ask) || self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
