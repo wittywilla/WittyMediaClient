@@ -84,6 +84,12 @@ pub fn is_seek(id: NodeId) -> bool {
     id == NodeId::of("seek") || seek_names().iter().any(|name| NodeId::of(name) == id)
 }
 
+/// Where in the length the part of the seek bar under the pointer is, as a press on it would go.
+pub fn seek_part(id: NodeId) -> Option<f32> {
+    let at = seek_names().iter().position(|name| NodeId::of(name) == id)?;
+    Some((at as f32 + 0.5) / SEEK_PARTS as f32)
+}
+
 /// A title that stopped by itself.
 pub struct Stopped<'a> {
     pub why: &'a str,
