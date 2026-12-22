@@ -5,8 +5,8 @@
 use std::sync::OnceLock;
 
 use witty_scene::{
-    Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, Scroller, TextMeasure,
-    TextStyle, Theme,
+    Access, Action, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
+    TextMeasure, TextStyle, Theme,
 };
 use witty_screens::ServerName;
 use witty_shell::Viewport;
@@ -27,6 +27,22 @@ pub const BACK: &str = "pref/back";
 pub fn act_name(at: usize) -> Option<&'static str> {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     numbered(&NAMES, ACT, MOST_ACTS).get(at).copied()
+}
+
+/// What a place along a page's bars is named, with its number: a hundred to each bar, in the order the page has them.
+const SLIDE: &str = "pref/slide/";
+const PLACES: usize = 100;
+const MOST_BARS: usize = 4;
+
+fn slide_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, SLIDE, PLACES * MOST_BARS)
+}
+
+/// Which bar of the page was pressed, and how far along it: 0 at its start and 1 at its end.
+pub fn slid(name: &str) -> Option<(usize, f64)> {
+    let at = crate::screens::numbered_by(name, SLIDE)?;
+    Some((at / PLACES, (at % PLACES) as f64 / (PLACES - 1) as f64))
 }
 
 /// What a page is drawn from.
@@ -134,6 +150,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         scroller,
         top: 0.0,
         act: 0,
+        bars: 0,
         order: 0,
         first: None,
         heading: String::new(),
@@ -176,6 +193,8 @@ struct Laying<'a> {
     top: f32,
     /// How many buttons and lines the items had so far.
     act: usize,
+    /// How many bars they had.
+    bars: usize,
     order: u32,
     first: Option<&'static str>,
     /// The words of the last heading, which name the choices under it.
@@ -273,6 +292,7 @@ impl Laying<'_> {
             }
             Item::Switch { label, on, works, .. } => self.switch(at, label, *on, *works),
             Item::Chips(chips) => self.chips(at, chips),
+            Item::Slider { label, value, range, .. } => self.slider(at, label, value, *range),
             Item::Letters(letters) => self.letters(at, letters),
             Item::Field { field, label, value } => self.field(at, *field, label, value),
             Item::Code(words) => {
@@ -469,6 +489,41 @@ impl Laying<'_> {
             Paint::Text { text: more, style: quiet },
         );
         self.top += height + size * 0.5;
+    }
+
+    /// A bar with what it says above it, a knob, and a hundred places to press.
+    fn slider(&mut self, at: usize, label: &str, value: &str, range: Range) {
+        let size = self.size;
+        let style = TextStyle::new(size * 0.95, self.theme.text).bold().lines(1);
+        let rect = Rect::new(0.0, self.top, self.width, size * 1.3);
+        let words = Paint::Text { text: format!("{label} · {value}"), style };
+        self.scene.push(&format!("pref/item/{at}"), rect, self.scroller, words);
+        self.top += size * 1.5;
+        let Some(key) = self.take() else { return };
+        let (tall, knob, thick) = (size * 2.4, size * 1.1, size * 0.35);
+        let along = ((range.now - range.min) / (range.max - range.min).max(f64::EPSILON)).clamp(0.0, 1.0) as f32;
+        let track = Rect::new(knob / 2.0, self.top + (tall - thick) / 2.0, self.width - knob, thick);
+        let line = |color| Paint::Box { fill: Fill::Solid(color), radius: thick / 2.0, border: None };
+        self.scene.push(&format!("{key}/track"), track, self.scroller, line(self.theme.border));
+        let done = Rect { w: track.w * along, ..track };
+        self.scene.push(&format!("{key}/done"), done, self.scroller, line(self.theme.accent));
+        let there = Rect::new(track.x + track.w * along - knob / 2.0, self.top + (tall - knob) / 2.0, knob, knob);
+        let round = Paint::Box { fill: Fill::Solid(self.theme.text), radius: knob / 2.0, border: None };
+        self.scene.push(&format!("{key}/knob"), there, self.scroller, round);
+        // A stop of its own, so that left and right move it and not the highlight.
+        let focus = self.focus(None);
+        let hit = Rect::new(0.0, self.top, self.width, tall);
+        let node = self.scene.push(key, hit, self.scroller, Paint::None);
+        node.focus = Some(focus);
+        node.action = Some(Action::App(key));
+        node.access = Some(Access::new(Role::Slider, label).value(value).range(range));
+        let part = track.w / PLACES as f32;
+        for (place, name) in slide_names().iter().skip(self.bars * PLACES).take(PLACES).enumerate() {
+            let rect = Rect::new(track.x + part * place as f32, self.top, part, tall);
+            self.scene.push(name, rect, self.scroller, Paint::None).action = Some(Action::App(name));
+        }
+        self.bars += 1;
+        self.top += tall + size * 0.4;
     }
 
     fn chips(&mut self, at: usize, chips: &[Chip]) {

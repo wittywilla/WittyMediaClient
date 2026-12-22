@@ -290,6 +290,8 @@ impl Client {
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
+            Effect::Party(what) => self.party_do(what),
+            Effect::Away(what) => self.away_do(what),
             Effect::SwitchProfile => {
                 self.settle();
                 self.switch_profile();
@@ -584,7 +586,7 @@ impl Client {
 }
 
 /// The colours the name sits on, for the check of what can be read: the frame's own background and surface.
-fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
+pub(super) fn surfaces(theme: &witty_screens::scene::Theme) -> Vec<(&'static str, [u8; 3])> {
     let rgb = |colour: witty_screens::scene::Colour| {
         let [r, g, b, _] = colour.parts();
         [r, g, b]
