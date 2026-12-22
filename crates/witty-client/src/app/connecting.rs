@@ -95,6 +95,10 @@ pub(super) struct Entering {
 pub(super) struct Approving {
     code: String,
     found: Option<PairingRequest>,
+    /// What was typed of the PIN it shows.
+    pin: String,
+    /// The code made here, to type on the other device.
+    made: Option<String>,
     done: Option<bool>,
     problem: Option<String>,
     busy: bool,
@@ -209,6 +213,8 @@ pub(super) enum Arrived {
         approved: bool,
         result: Answered,
     },
+    /// A code to type on another device, or why there is none.
+    Made(Result<String, Answered>),
     /// A server of the list answered, or didn't.
     Listed {
         server: String,
@@ -395,6 +401,7 @@ impl Client {
             Arrived::Redeemed { api, result } => self.redeemed(api, result, ask),
             Arrived::Found { code, result } => self.found(&code, result),
             Arrived::Answered { approved, result } => self.answered(approved, result),
+            Arrived::Made(result) => self.made_code(result),
             Arrived::Listed { server, trouble } => {
                 if let Some(lost) = self.connect.lost.get_mut(&server) {
                     lost.asking = false;
@@ -426,9 +433,9 @@ impl Client {
         let (Screen::Status(_) | Screen::Enter(_)) = &self.screen else { return };
         let words = match result {
             Redeemed::SignedIn => return self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask),
-            Redeemed::Wrong => "That isn't a code the server knows. Check the digits, and try again.".to_owned(),
-            Redeemed::Expired => "That code has run out. Ask for a new one.".to_owned(),
-            Redeemed::Used => "That code was already used. Ask for a new one.".to_owned(),
+            Redeemed::Wrong => {
+                "That code doesn't work. Check it, or ask for a new one: each works once, for ten minutes.".to_owned()
+            }
             Redeemed::Slow => "Too many wrong codes. Wait a few minutes before trying again.".to_owned(),
             Redeemed::Said(words) => words,
         };
@@ -501,9 +508,9 @@ impl Client {
         match name {
             reaching::PAD_ERASE => entering.pad.erase(),
             reaching::PAD_CLEAR => entering.pad.clear(),
-            digit => {
-                if let Some(at) = screens::numbered_by(digit, reaching::PAD)
-                    && let Some(char) = char::from_digit(at as u32, 10)
+            key => {
+                if let Some(at) = screens::numbered_by(key, reaching::PAD)
+                    && let Some(char) = crate::connect::pad::KEYS.chars().nth(at)
                 {
                     entering.pad.push(char);
                 }
@@ -513,7 +520,7 @@ impl Client {
         self.enter_if_full();
     }
 
-    /// The last digit makes the code ready, and it is sent at once.
+    /// The last letter makes the code ready, and it is sent at once.
     fn enter_if_full(&mut self) {
         let Screen::Enter(entering) = &mut self.screen else { return };
         if !entering.pad.full() || entering.busy {
@@ -544,6 +551,13 @@ impl Client {
                 }
                 true
             }
+            Screen::Approve(approving) if field == NodeId::of(reaching::APPROVE_PIN) && !approving.busy => {
+                match words {
+                    Some(words) => approving.pin.extend(words.chars().filter(char::is_ascii_digit)),
+                    None => drop(approving.pin.pop()),
+                }
+                true
+            }
             _ => false,
         }
     }
@@ -560,6 +574,8 @@ impl Client {
         self.screen = Screen::Approve(Box::new(Approving {
             code: code.unwrap_or_default(),
             found: None,
+            pin: String::new(),
+            made: None,
             done: None,
             problem: None,
             busy: false,
@@ -601,18 +617,48 @@ impl Client {
         if approving.busy {
             return;
         }
+        let pin = approve.then(|| approving.pin.clone()).filter(|_| request.pin_needed);
+        if pin.as_ref().is_some_and(String::is_empty) {
+            approving.problem = Some("Type the PIN the other device shows beside its code.".into());
+            return;
+        }
         approving.busy = true;
         approving.problem = None;
         let code = approving.code.clone();
         self.work.start(move || {
-            let result = api.answer_code(&request.id, &code, approve);
+            let result = api.answer_code(&request.id, &code, pin, approve);
             Done::Connect(Box::new(Arrived::Answered { approved: approve, result }))
         });
+    }
+
+    /// Makes a code to type on the other device.
+    fn make_code(&mut self) {
+        let (Screen::Approve(approving), Some(api)) = (&mut self.screen, self.api.clone()) else { return };
+        if approving.busy {
+            return;
+        }
+        approving.busy = true;
+        approving.problem = None;
+        self.work.start(move || Done::Connect(Box::new(Arrived::Made(api.make_code()))));
+    }
+
+    fn made_code(&mut self, result: Result<String, Answered>) {
+        match result {
+            Ok(code) => {
+                if let Screen::Approve(approving) = &mut self.screen {
+                    approving.busy = false;
+                    approving.made = Some(code);
+                }
+            }
+            Err(why) => self.answered(false, why),
+        }
     }
 
     fn answered(&mut self, approved: bool, result: Answered) {
         let Screen::Approve(approving) = &mut self.screen else { return };
         approving.busy = false;
+        // The PIN is another one by the time it's typed again.
+        approving.pin.clear();
         match result {
             Answered::Done => approving.done = Some(approved),
             Answered::Confirm => {
@@ -700,6 +746,8 @@ impl Client {
                 self.screen = Screen::Approve(Box::new(Approving {
                     code: String::new(),
                     found: None,
+                    pin: String::new(),
+                    made: None,
                     done: None,
                     problem: Some(words),
                     busy: false,
@@ -903,6 +951,8 @@ impl Client {
             reaching::APPROVE_FIND => self.find_device(),
             reaching::APPROVE_YES => self.answer_device(true),
             reaching::APPROVE_NO => self.answer_device(false),
+            reaching::APPROVE_MAKE => self.make_code(),
+            reaching::APPROVE_PIN => {}
             reaching::CONTINUE => drop(self.connect_back()),
             screens::UNDO_REMOVE => self.undo_removal(),
             screens::REMOVE_ALL => {
@@ -1058,13 +1108,17 @@ impl Client {
             }
             Screen::Approve(approving) => {
                 let step = match (&approving.done, &approving.found) {
+                    _ if approving.made.is_some() => Step::Made { code: approving.made.as_deref().unwrap_or_default() },
                     (Some(approved), found) => Step::Done {
                         approved: *approved,
                         device: found.as_ref().map_or("The device", |found| found.device.as_str()),
                     },
-                    (None, Some(found)) => {
-                        Step::Found { device: &found.device, platform: &found.platform, address: &found.address }
-                    }
+                    (None, Some(found)) => Step::Found {
+                        device: &found.device,
+                        platform: &found.platform,
+                        address: &found.address,
+                        pin: found.pin_needed.then_some(approving.pin.as_str()),
+                    },
                     (None, None) => Step::Code { value: &approving.code },
                 };
                 let view = reaching::Approve { step, problem: approving.problem.as_deref(), busy: approving.busy };

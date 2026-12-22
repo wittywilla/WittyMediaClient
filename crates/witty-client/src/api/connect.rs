@@ -9,7 +9,7 @@ use bytes::Bytes;
 use serde::Deserialize;
 use ureq::http::Request;
 use witty_client_api::Secret;
-use witty_client_api::types::{PairingAnswer, PairingCode, PairingRequest, SignedIn};
+use witty_client_api::types::{InviteCode, NewDeviceInvite, PairingAnswer, PairingCode, PairingRequest};
 
 use super::{Api, Failed, LARGEST};
 use crate::connect::reach::{self, Seen, Trouble};
@@ -36,10 +36,8 @@ struct Signed {
 pub enum Redeemed {
     /// This device is signed in.
     SignedIn,
-    /// Not a code that exists.
+    /// Not a code that works: wrong, used, or older than ten minutes.
     Wrong,
-    Expired,
-    Used,
     /// Too many wrong codes: wait.
     Slow,
     Said(String),
@@ -118,25 +116,28 @@ impl Api {
         self.exchange_open(request, Bytes::from(body.to_string()))
     }
 
-    /// Signs in with a code someone read to this device: `POST /api/v2/pairings/redeem {code, device, platform}`
-    /// answers the sign-in, as the sessions call does. The server's problem codes are `wrong_code`, `expired`, `used`
-    /// and `too_many_tries`.
+    /// Signs in with a code someone made for this device.
     pub fn redeem(&mut self, code: &str, tv: bool) -> Redeemed {
-        let body = serde_json::json!({"code": code, "device": device::name(), "platform": device::platform(tv)});
-        let bytes = match self.send_open("POST", "/api/v2/pairings/redeem", &body) {
-            Ok(bytes) => bytes,
-            Err(failed) => return redeem_failed(&failed),
+        let body = InviteCode {
+            code: code.to_owned(),
+            device: device::name().to_owned(),
+            platform: device::platform(tv).to_owned(),
         };
-        match serde_json::from_slice::<SignedIn>(&bytes) {
+        // The code is only for this: no sign-in from before goes along.
+        self.token = None;
+        match self.attempt(async |client| client.redeem_invite(&body).await) {
             Ok(signed_in) => {
                 self.keep(signed_in);
                 Redeemed::SignedIn
             }
-            Err(error) => {
-                log::warn!("A sign-in that can't be read: {error}");
-                Redeemed::Said("The server's answer can't be read. The server or this app may need an update.".into())
-            }
+            Err(failed) => redeem_failed(&failed),
         }
+    }
+
+    /// Makes a code that signs another device in as this account.
+    pub fn make_code(&self) -> Result<String, Answered> {
+        let made = self.attempt(async |client| client.invite_device(&NewDeviceInvite { account_id: None }).await);
+        made.map(|invite| invite.code).map_err(|failed| refused(&failed))
     }
 
     /// Which device is showing a code, before approving it.
@@ -146,12 +147,11 @@ impl Api {
     }
 
     /// Approves the device that showed a code, which signs it in as this account, or refuses it.
-    pub fn answer_code(&self, request: &str, code: &str, approve: bool) -> Answered {
-        let body = PairingAnswer { code: code.to_owned(), approve, account_id: None };
+    pub fn answer_code(&self, request: &str, code: &str, pin: Option<String>, approve: bool) -> Answered {
+        let body = PairingAnswer { code: code.to_owned(), pin, approve, account_id: None };
         match self.attempt(async |client| client.answer_pairing(request, &body).await) {
             Ok(()) => Answered::Done,
-            Err(Failed { status: 403, code, .. }) if code == "confirm_needed" => Answered::Confirm,
-            Err(failed) => Answered::Said(failed.words),
+            Err(failed) => refused(&failed),
         }
     }
 
@@ -191,12 +191,19 @@ impl Api {
 }
 
 fn redeem_failed(failed: &Failed) -> Redeemed {
-    match (failed.status, failed.code.replace('-', "_").as_str()) {
-        (_, "wrong_code") => Redeemed::Wrong,
-        (_, "expired") => Redeemed::Expired,
-        (_, "used") => Redeemed::Used,
-        (429, _) | (_, "too_many_tries") => Redeemed::Slow,
+    match failed.status {
+        404 => Redeemed::Wrong,
+        429 => Redeemed::Slow,
         _ => Redeemed::Said(failed.words.clone()),
+    }
+}
+
+/// Why another device wasn't let in.
+fn refused(failed: &Failed) -> Answered {
+    if failed.status == 403 && failed.code == "confirm_needed" {
+        Answered::Confirm
+    } else {
+        Answered::Said(failed.words.clone())
     }
 }
 
@@ -209,12 +216,11 @@ mod tests {
     }
 
     #[test]
-    fn a_codes_trouble_is_named_by_what_the_server_called_it() {
-        assert_eq!(redeem_failed(&failed(400, "wrong_code")), Redeemed::Wrong);
-        assert_eq!(redeem_failed(&failed(400, "wrong-code")), Redeemed::Wrong);
-        assert_eq!(redeem_failed(&failed(410, "expired")), Redeemed::Expired);
-        assert_eq!(redeem_failed(&failed(410, "used")), Redeemed::Used);
-        assert_eq!(redeem_failed(&failed(429, "")), Redeemed::Slow);
+    fn a_codes_trouble_is_told_apart() {
+        assert_eq!(redeem_failed(&failed(404, "not_found")), Redeemed::Wrong);
+        assert_eq!(redeem_failed(&failed(429, "too_many_tries")), Redeemed::Slow);
         assert_eq!(redeem_failed(&failed(500, "other")), Redeemed::Said("words".into()));
+        assert_eq!(refused(&failed(403, "confirm_needed")), Answered::Confirm);
+        assert_eq!(refused(&failed(400, "invalid")), Answered::Said("words".into()));
     }
 }
