@@ -34,6 +34,7 @@ pub mod search;
 pub mod skip_mark;
 pub mod television;
 pub mod trouble;
+pub mod player_sheet;
 pub mod visualizer;
 
 pub const CONNECT: &str = "connect";
@@ -900,6 +901,11 @@ pub struct Playing<'a> {
     pub back: f64,
     pub forward: f64,
     pub sheet: Option<Sheet<'a>>,
+    /// The phone's Options sheet is open, and how far its list is scrolled.
+    pub options: Option<Option<f32>>,
+    /// The sound and the subtitles chosen now, for the Options sheet. `None`: not known.
+    pub heard: Option<String>,
+    pub read: Option<String>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Sound alone: the title is drawn in the middle, where a film has its picture.
@@ -1052,7 +1058,7 @@ fn menu(
     match sheet.tab {
         // The quality page is known by its sizes.
         Tab::More => {
-            let list = player_menus::quality_choices(sheet.rows, None);
+            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps);
             let Some(chip) = player_bar::quality_chip(viewport, playing) else { return false };
             if list.iter().filter(|choice| !choice.more).count() < 3 {
                 return false;
@@ -1098,6 +1104,13 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         settings(&mut scene, viewport, theme, size, sheet);
         return scene;
     }
+    // A film on a phone or a small tablet has the simple bar and its Options sheet.
+    let simple = !playing.music && !viewport.tv && !player_bar::fits(viewport);
+    if simple && let Some(scrolled) = playing.options {
+        let rows = player_sheet::rows(playing);
+        player_sheet::options_sheet(&mut scene, viewport, theme, size, &rows, scrolled);
+        return scene;
+    }
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App("controls"));
     if !playing.music {
@@ -1136,6 +1149,11 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // A video on a wide window has its own layout; music and narrow windows have what follows.
     if !playing.music && player_bar::fits(viewport) {
         player_bar::draw(&mut scene, viewport, theme, size, playing);
+        pad(&mut scene);
+        return scene;
+    }
+    if simple {
+        player_sheet::simple_bar(&mut scene, viewport, theme, size, playing);
         pad(&mut scene);
         return scene;
     }
