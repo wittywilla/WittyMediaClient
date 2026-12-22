@@ -483,6 +483,8 @@ impl Client {
             Command::Skip => self.skip_now(ask),
             Command::Info => self.open_page(More::Info),
             Command::Sheet => self.open_page(More::Shortcuts),
+            Command::Quality if music => return false,
+            Command::Quality => self.open_page(More::Quality),
             Command::Fullscreen => {
                 self.fullscreen = !self.fullscreen;
                 ask.fullscreen(self.fullscreen);
