@@ -3436,8 +3436,10 @@ impl App for Client {
             return false;
         }
         let _ = scene;
+        let aim = id.filter(|_| matches!(self.screen, Screen::Player)).and_then(screens::seek_part);
+        let aimed = std::mem::replace(&mut self.playing.aim, aim) != aim;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
-        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
+        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over)) || aimed
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
@@ -3991,7 +3993,27 @@ impl App for Client {
                 let mine = self.viewing.of(&film.item);
                 let scene_name =
                     film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
+                let aim_at = film
+                    .view
+                    .held
+                    .filter(|_| all > 0.0)
+                    .map(|at| (at / all) as f32)
+                    .or(self.playing.aim.filter(|_| all > 0.0));
+                let aimed_at = aim_at.map(|at| all * f64::from(at));
+                let aim_name = aimed_at
+                    .filter(|_| film.view.served.scenes.len() > 1)
+                    .and_then(|at| film.view.scene_words(at));
+                let aim_picture = aimed_at
+                    .and_then(|at| film.view.served.scene_at(at))
+                    .and_then(|at| film.view.served.scenes.get(at)?.picture.as_deref())
+                    .and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(id)));
                 let view = screens::View {
+                    aim: aim_at.map(|at| screens::Aim {
+                        at,
+                        chapter: aim_name.as_deref(),
+                        picture: aim_picture.as_deref(),
+                    }),
+                    rtl: space(viewport, 0).right_to_left,
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
                     note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
@@ -4117,6 +4139,10 @@ impl App for Client {
                     screens::heavy(&viewport.comfort, &mut scene);
                     self.playing.window = viewport.size;
                     self.playing.track = scene.node(NodeId::of("track")).map(|node| node.rect).unwrap_or_default();
+                    let track = self.playing.track;
+                    self.playing.flipped = scene
+                        .node(NodeId::of(&format!("{SEEK}0")))
+                        .is_some_and(|node| node.rect.x > track.x + track.w / 2.0);
                     scene
                 }
             }
