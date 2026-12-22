@@ -24,6 +24,7 @@ witty-scene.workspace = true
 witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
+witty-away.workspace = true
 witty-player.workspace = true
 witty-sound.workspace = true
 tempfile = "3"
@@ -32,7 +33,7 @@ witty-shell.workspace = true
 witty-game.workspace = true
 witty-credits.workspace = true
 witty-webview.workspace = true
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
@@ -50,6 +51,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+# The readers: a book's chapters are HTML, and a PDF's pages are drawn here.
+scraper = { version = "0.29", default-features = false }
+hayro = "0.10"
 # The server's times on the clock where the person is.
 jiff = "0.2"
 # A theme's typefaces come as WOFF and WOFF2.
@@ -73,10 +77,9 @@ apple-native-keyring-store = { version = "1", features = ["protected"] }
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
 open = "5"
 rfd = "0.18"
-# The card and the keys for what plays, the tray, starting with the computer, and one window however often it is started.
+# The card and the keys for what plays, the tray, starting with the computer.
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 auto-launch = "0.6"
-interprocess = "2.4"
 
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies.keepawake]
 version = "0.6"

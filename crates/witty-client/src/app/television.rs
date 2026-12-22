@@ -188,7 +188,8 @@ impl Client {
         if self.under.is_some() && !self.chrome.as_ref().is_some_and(witty_page::Chrome::list_open) {
             return None;
         }
-        if self.page().is_some_and(witty_page::Page::options_open) {
+        // What a page asks in a card closes first.
+        if self.page().is_some_and(witty_page::Page::options_open) || self.page_asks() {
             return None;
         }
         if self.chrome.as_mut()?.close_list() {

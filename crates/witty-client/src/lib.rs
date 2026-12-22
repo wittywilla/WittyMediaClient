@@ -4,6 +4,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod away;
 mod brand;
 mod built;
 mod command;
@@ -19,8 +20,10 @@ mod discover;
 mod downloads;
 pub mod engine;
 mod events;
+mod finish;
 mod first;
 mod frame;
+mod gallery;
 mod games;
 mod habits;
 mod here;
@@ -32,6 +35,7 @@ mod modform;
 mod modview;
 mod music;
 mod ops;
+mod party;
 mod notes;
 mod people;
 mod photo;
@@ -39,7 +43,9 @@ mod picker;
 mod prefs;
 mod queue;
 mod range;
+mod readers;
 mod remote;
+mod roll;
 mod router;
 mod screens;
 mod search;
@@ -163,11 +169,14 @@ pub fn start() -> Result<(), String> {
     // Another start of the app gives what it was opened with to the one that runs, and is gone.
     #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     {
-        let opened: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
-        if folder.as_deref().is_some_and(|folder| system::single::handed_over(folder, &opened)) {
+        let links: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
+        let mut opened: Vec<String> = witty_shell::arguments().iter().map(|path| witty_shell::address(path)).collect();
+        opened.extend(links.iter().cloned());
+        if folder.as_deref().is_some_and(|folder| witty_shell::handed_over(folder, &opened, witty_shell::opened)) {
             return Ok(());
         }
-        opened.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
+        // The shell gives this one its files.
+        links.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
     }
     diagnostics::start(folder.as_deref());
     // `--tv` starts as a television and `--no-tv` as a computer, whatever was chosen before; the last one counts.

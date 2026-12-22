@@ -104,6 +104,7 @@ pub fn run(
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
     });
+    crate::opening::start(waker.clone());
     let shell = Shell {
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         pads: crate::pads::Pads::default(),
@@ -143,6 +144,7 @@ pub fn run(
         modifiers: ModifiersState::empty(),
         pointer: PhysicalPosition::default(),
         press: None,
+        second: None,
         drag: None,
         bare: false,
         small: None,
@@ -246,6 +248,8 @@ struct Shell {
     modifiers: ModifiersState,
     pointer: PhysicalPosition<f64>,
     press: Option<Press>,
+    /// Where a second finger is, while two are down.
+    second: Option<PhysicalPosition<f64>>,
     /// The files being dragged over the window.
     drag: Option<Drag>,
     /// The pointer and the system's bars are hidden, for a picture alone.
@@ -366,6 +370,19 @@ impl Shell {
     fn after(&mut self, ask: Ask, event_loop: &dyn ActiveEventLoop) {
         if let Some(title) = ask.title {
             self.set_title(title);
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let (Some((dark, _colours)), Some(window)) = (ask.dark, &self.window) {
+            use winit::window::Theme;
+            window.set_theme(Some(if dark { Theme::Dark } else { Theme::Light }));
+            #[cfg(windows)]
+            {
+                use winit::platform::windows::{Color, WindowExtWindows};
+                let [ground, words, edge] = _colours.map(|colour| Color::from_rgb(colour.0[0], colour.0[1], colour.0[2]));
+                window.set_title_background_color(Some(ground));
+                window.set_title_text_color(words);
+                window.set_border_color(Some(edge));
+            }
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
@@ -1088,6 +1105,24 @@ impl Shell {
         }
     }
 
+    /// Two fingers are down, and one of them moved: `first` is the one that was down before.
+    fn pinch(&mut self, first: bool, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
+        let Some(second) = self.second else { return };
+        let (one, other) = (self.pointer, second);
+        let (new_one, new_other) = if first { (position, other) } else { (one, position) };
+        let apart = |a: PhysicalPosition<f64>, b: PhysicalPosition<f64>| (a.x - b.x).hypot(a.y - b.y).max(1.0);
+        let middle = PhysicalPosition::new((new_one.x + new_other.x) / 2.0, (new_one.y + new_other.y) / 2.0);
+        let (x, y) = self.points(middle);
+        let (old_x, old_y) =
+            self.points(PhysicalPosition::new((one.x + other.x) / 2.0, (one.y + other.y) / 2.0));
+        self.pointer = new_one;
+        self.second = Some(new_other);
+        let mut ask = Ask::default();
+        self.app.pinched((apart(new_one, new_other) / apart(one, other)) as f32, x, y, &mut ask);
+        self.app.dragged(x - old_x, y - old_y, &mut ask);
+        self.after(ask, event_loop);
+    }
+
     fn released(&mut self, position: PhysicalPosition<f64>, event_loop: &dyn ActiveEventLoop) {
         let Some(press) = self.press.take() else { return };
         if let (true, Some(id)) = (press.grabbed, press.on) {
@@ -1124,6 +1159,27 @@ impl Shell {
         // A field's action is for its Return key.
         if let Some(action) = action.filter(|_| !field) {
             self.act(action, event_loop);
+        }
+    }
+
+    /// Gives the app the files it was opened with, once it has a window to show them in.
+    fn opened_files(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.window.is_none() {
+            return;
+        }
+        let (opened, front) = crate::opening::take();
+        if front {
+            self.after(Ask { front, ..Ask::default() }, event_loop);
+        }
+        for files in opened {
+            let mut ask = Ask::default();
+            let taken = self.app.event(Event::FilesOpened(files.paths.clone()), &mut ask);
+            // A window that is only now opening is in front already.
+            ask.front |= taken && !files.at_start;
+            self.after(ask, event_loop);
+            if !taken {
+                crate::opening::untaken(files);
+            }
         }
     }
 
@@ -1330,6 +1386,7 @@ impl ApplicationHandler for Shell {
             }
             window.request_redraw();
         }
+        self.opened_files(event_loop);
     }
 
     fn destroy_surfaces(&mut self, _: &dyn ActiveEventLoop) {
@@ -1367,6 +1424,7 @@ impl ApplicationHandler for Shell {
         }
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.controllers(event_loop);
+        self.opened_files(event_loop);
         let mut ask = Ask::default();
         self.app.wake(&mut ask);
         self.after(ask, event_loop);
@@ -1406,6 +1464,7 @@ impl ApplicationHandler for Shell {
                 }
                 self.draw();
             }
+            WindowEvent::ThemeChanged(_) => self.comfort(event_loop),
             WindowEvent::Focused(focused) => {
                 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
                 self.pads.focus(focused, &self.requests.waker);
@@ -1460,6 +1519,28 @@ impl ApplicationHandler for Shell {
             {
                 self.pointer = position;
             }
+            WindowEvent::PointerButton { state, position, primary: false, button: ButtonSource::Touch { .. }, .. } => {
+                match state {
+                    // A third finger changes nothing. Two are no tap, and nothing is held with them.
+                    ElementState::Pressed if self.second.is_none() && self.press.is_some() => {
+                        self.second = Some(position);
+                        self.press = None;
+                    }
+                    ElementState::Pressed => {}
+                    ElementState::Released => self.second = None,
+                }
+            }
+            WindowEvent::PointerMoved { position, primary, source: PointerSource::Touch { .. }, .. }
+                if self.second.is_some() =>
+            {
+                self.pinch(primary, position, event_loop);
+            }
+            WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => {
+                let (x, y) = self.points(self.pointer);
+                let mut ask = Ask::default();
+                self.app.pinched((1.0 + delta).max(0.1) as f32, x, y, &mut ask);
+                self.after(ask, event_loop);
+            }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
@@ -1476,12 +1557,16 @@ impl ApplicationHandler for Shell {
                         let (x, y) = self.points(position);
                         let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
                         if let Some(id) = on {
+                            self.app.pointing(x, y);
                             self.context_of(id, event_loop);
                         }
                     }
                     return;
                 }
                 self.pointer = position;
+                if touch {
+                    self.second = None;
+                }
                 self.used(Hand::Pointer);
                 match state {
                     ElementState::Pressed => {
@@ -1494,7 +1579,7 @@ impl ApplicationHandler for Shell {
                             grabbed,
                             start: position,
                             last: position,
-                            touch,
+                            touch: touch || self.app.pans(),
                             scrolling: false,
                             loose: (0.0, 0.0),
                             on,
@@ -1518,6 +1603,7 @@ impl ApplicationHandler for Shell {
                     let at = position.unwrap_or(self.pointer);
                     self.game_finger(finger(id), at, Phase::Up, event_loop);
                 }
+                self.second = None;
                 if self.press.take().is_some() {
                     self.redraw();
                 }
@@ -1530,7 +1616,17 @@ impl ApplicationHandler for Shell {
                     MouseScrollDelta::PixelDelta(by) => ((by.x / scale) as f32, (by.y / scale) as f32),
                     _ => return,
                 };
-                self.scroll(self.pointer, -dx, -dy);
+                let mut ask = Ask::default();
+                if Modifiers::of(self.modifiers).ctrl {
+                    let (x, y) = self.points(self.pointer);
+                    if self.app.pinched((dy / NOTCH * 0.15).exp(), x, y, &mut ask) {
+                        return self.after(ask, event_loop);
+                    }
+                }
+                if !self.scroll(self.pointer, -dx, -dy) {
+                    self.app.wheeled(-dx, -dy, &mut ask);
+                    self.after(ask, event_loop);
+                }
             }
             WindowEvent::DragEntered { id, .. } => self.drag = Drag::entered(id, event_loop),
             WindowEvent::DataTransferReceived { id, serial, value } => {
@@ -1556,8 +1652,12 @@ impl ApplicationHandler for Shell {
             self.after(ask, event_loop);
         }
         // A finger held on something: when the app takes it, lifting the finger doesn't press it as well.
+        let (x, y) = self.points(self.press.as_ref().map_or(self.pointer, |press| press.start));
         if let Some(id) = self.press.as_mut().and_then(|press| press.held(Instant::now()))
-            && self.context_of(id, event_loop)
+            && {
+                self.app.pointing(x, y);
+                self.context_of(id, event_loop)
+            }
         {
             self.press = None;
             self.redraw();
