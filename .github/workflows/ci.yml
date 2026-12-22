@@ -3,7 +3,7 @@ name: ci
 # unsigned, or signed with a throwaway debug key, and is only for testing.
 on:
   push:
-    branches: [testing, nightly, alpha]
+    branches: [nightly, alpha]
   pull_request:
   workflow_dispatch:
 
