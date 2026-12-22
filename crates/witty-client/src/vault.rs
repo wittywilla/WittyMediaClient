@@ -100,10 +100,32 @@ fn uses_system(folder: &Path) -> bool {
 mod system {
     use super::SERVICE;
 
-    fn entry(server: &str) -> Option<keyring::Entry> {
-        keyring::Entry::new(SERVICE, server)
-            .map_err(|error| log::warn!("The system's secret store isn't there: {error}"))
-            .ok()
+    #[cfg(not(target_os = "ios"))]
+    use keyring::Entry;
+    #[cfg(target_os = "ios")]
+    use keyring_core::Entry;
+
+    fn entry(server: &str) -> Option<Entry> {
+        #[cfg(target_os = "ios")]
+        keychain()?;
+        Entry::new(SERVICE, server).map_err(|error| log::warn!("The system's secret store isn't there: {error}")).ok()
+    }
+
+    /// Names the iPhone's Keychain as the store, once.
+    #[cfg(target_os = "ios")]
+    fn keychain() -> Option<()> {
+        static SET: std::sync::LazyLock<bool> =
+            std::sync::LazyLock::new(|| match apple_native_keyring_store::protected::Store::new() {
+                Ok(store) => {
+                    keyring_core::set_default_store(store);
+                    true
+                }
+                Err(error) => {
+                    log::warn!("The Keychain isn't there: {error}");
+                    false
+                }
+            });
+        SET.then_some(())
     }
 
     pub fn get(server: &str) -> Option<String> {
