@@ -37,8 +37,8 @@ if wanted:
     sys.exit("FreeBSD has no package " + ", ".join(sorted(wanted)))
 PY
 for file in "$OUT"/packages/*.pkg; do
-  tar --zstd -xf "$file" -C "$OUT/root" --wildcards '*/lib/*.so*' 2> >(grep -v "Removing leading" >&2 || true)
+  tar --zstd -xf "$file" -C "$OUT/root" --wildcards '/usr/local/lib/*.so*' 2> >(grep -v "Removing leading" >&2 || true)
 done
-libs="$(find "$OUT/root" -type d -path '*usr/local/lib' | head -n 1)"
+libs="$OUT/root/usr/local/lib"
 [ -e "$libs/libwebkit2gtk-4.1.so" ] || { echo "The packages have no WebKitGTK library." >&2; exit 1; }
 echo "$libs"

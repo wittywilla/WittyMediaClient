@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use witty_client::engine::{Engine, Kind, State, Status, Track};
 use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
-use witty_paint::Text;
+use witty_paint::{Pixels, Placement, Text, Video};
 use witty_scene::{Access, Action, Checked, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
 use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
@@ -179,8 +179,17 @@ impl Engine for Silent {
         self.note("stop".into(), State::Loading);
     }
 
-    fn frame(&mut self) -> Option<witty_player::Frame<'_>> {
-        Some(witty_player::Frame { width: 1, height: 1, pixels: &[0, 0, 0, 255], serial: 1 })
+    fn frame(&mut self) -> Option<Video<'_>> {
+        Some(Video {
+            width: 1,
+            height: 1,
+            pixels: Pixels::Rgba(&[0, 0, 0, 255]),
+            hdr: None,
+            full_range: false,
+            serial: 1,
+            placement: Placement::default(),
+            subtitles: &[],
+        })
     }
 
     fn status(&self) -> Status {

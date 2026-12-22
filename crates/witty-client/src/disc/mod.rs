@@ -42,7 +42,7 @@ use wire::{Act, Answer, Kind, Open, Poll, Start, Stream, SubEvent};
 
 use crate::api::Api;
 use crate::artwork::{Artwork, decode};
-use crate::engine::{Fit, ThreeD};
+use crate::engine::{Engine, Fit, ThreeD};
 use crate::screens::{self, CHOOSE, Look, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
 use crate::work::Work;
 

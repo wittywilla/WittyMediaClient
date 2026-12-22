@@ -14,7 +14,7 @@ use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixmap, Text, Video};
 use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
-use witty_shell::{App, Ask, Event, Viewport, Waker};
+use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
 use witty_visualizer::core::settings::Settings;
 
