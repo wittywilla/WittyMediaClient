@@ -791,10 +791,10 @@ pub fn mini(
     scene: &mut Scene,
     viewport: &Viewport,
     theme: &Theme,
-    (title, paused): (&str, bool),
+    (title, subtitle, paused): (&str, Option<&str>, bool),
     lift: f32,
 ) -> Vec<NodeId> {
-    let (_, nodes) = video::mini(scene, viewport, theme, &super::Mini { title, paused }, lift);
+    let (_, nodes) = video::mini(scene, viewport, theme, &super::Mini { title, subtitle, paused }, lift);
     let does = nodes.iter().copied().zip([MINI_PLAY, OPEN, STOP]).chain([(NodeId::of("mini/video"), OPEN)]);
     for (id, name) in does {
         if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == id) {

@@ -19,7 +19,7 @@ impl Client {
         // An administrator has no limits.
         let Some(api) = self.api.as_ref().filter(|api| !api.admin()) else { return };
         let Some(me) = api.account().map(str::to_owned) else { return };
-        self.time.playing(self.film.is_some() || self.disc.is_some());
+        self.time.playing(self.film.is_some() || self.disc.is_some() || self.live_plays());
         if !self.time.asks(Instant::now()) {
             return;
         }
@@ -37,7 +37,10 @@ impl Client {
         if self.api.as_ref().and_then(|api| api.account()) != Some(whose) {
             return;
         }
-        let playing = self.film.is_some() || self.disc.is_some();
+        if let Some(time) = &time {
+            self.limit_heard(whose, time);
+        }
+        let playing = self.film.is_some() || self.disc.is_some() || self.live_plays();
         match self.time.heard(time, playing, Instant::now()) {
             Heard::Nothing => {}
             Heard::Warn(words) => {
@@ -56,13 +59,14 @@ impl Client {
     }
 
     /// Stops what plays, and says that the time is over, with a parent to ask and other profiles to switch to.
-    fn time_over(&mut self) {
+    pub(super) fn time_over(&mut self) {
         let Some(time) = self.time.last.clone() else { return };
         // A copy that is kept on this device stops as well: the time is the profile's, whatever it watches.
         if self.film.is_some() {
             self.stop_film();
         }
         self.end_disc(true);
+        self.live_stop();
         self.screen = Screen::Preferences(Box::new(View::time_over(time)));
         self.effect(Effect::Run(Op::Me), &mut Ask::default());
     }

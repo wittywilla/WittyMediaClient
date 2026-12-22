@@ -18,6 +18,7 @@ use crate::livetv::{
     dial, dialled, seconds, watch_route,
 };
 use crate::screens::{self, Look, Row, livetv as draw};
+use crate::system::Heard;
 use crate::tracks;
 
 /// The page of the module's settings that is about the guide.
@@ -110,6 +111,10 @@ impl Client {
             self.open_settings(MODULE, GUIDE_SETTINGS);
             return true;
         }
+        if to == "/tv/guide" {
+            self.go(GUIDE);
+            return true;
+        }
         let tv = to == GUIDE || to.starts_with("/tv/") || to.starts_with("/tv?");
         if tv && self.live.allowed.is_some_and(|allowed| !allowed.any()) {
             self.screen = Screen::Message("Live TV isn't turned on for this profile.".into());
@@ -127,6 +132,13 @@ impl Client {
             }
             return;
         };
+        // Screen time that is over is over for live TV as well: the page that says so has a parent to ask on it.
+        if place == Place::Preview && self.time.last.as_ref().is_some_and(|time| !time.allowed) {
+            return;
+        }
+        if place != Place::Preview && self.live.watch.is_none() && self.over_limit() {
+            return;
+        }
         if !allowed.channel(key) {
             if place == Place::Full {
                 let words = "This channel isn't for this profile, or what it may watch can't be checked right now.";
@@ -299,6 +311,30 @@ impl Client {
             self.live_stop();
         }
         self.waker.wake();
+    }
+
+    /// A channel is on, wherever its picture is.
+    pub(super) fn live_plays(&self) -> bool {
+        self.live.watch.as_ref().is_some_and(|watch| watch.refusal.is_none())
+    }
+
+    /// What the system's own media controls asked for, when it is a channel that plays.
+    pub(super) fn live_heard(&mut self, heard: &Heard) -> bool {
+        let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
+        let (paused, at) = (watch.status.state == State::Paused, watch.at());
+        match heard {
+            Heard::Play if paused => self.live_pause(),
+            Heard::Pause if !paused => self.live_pause(),
+            Heard::Play | Heard::Pause => {}
+            Heard::Stop => self.live_stop(),
+            Heard::Next => self.live_zap(1),
+            Heard::Previous => self.live_zap(-1),
+            Heard::Step(by) => self.live_seek(at + by),
+            Heard::Back => self.live_seek(at - SKIP),
+            Heard::On => self.live_seek(at + SKIP),
+            _ => return false,
+        }
+        true
     }
 
     fn live_player_muted(&self) -> bool {
@@ -720,14 +756,16 @@ impl Client {
             works: true,
             look: Look::Link,
             detail: Some(detail).filter(|detail| !detail.is_empty()),
+            picture: None,
         };
-        let pick = |label: String, chosen: bool| Row { label, chosen, works: true, look: Look::Radio, detail: None };
+        let pick = |label: String, chosen: bool| Row { label, chosen, works: true, look: Look::Radio, detail: None, picture: None };
         let switch = |label: &str, on: bool| Row {
             label: label.to_owned(),
             chosen: on,
             works: true,
             look: Look::Switch,
             detail: None,
+            picture: None,
         };
         let minutes = |minutes: i64| if minutes == 0 { "None".to_owned() } else { format!("{minutes} min") };
         match watch.panel {
@@ -748,6 +786,7 @@ impl Client {
                             works: false,
                             look: Look::Text,
                             detail: None,
+                            picture: None,
                         });
                     }
                     return rows;
@@ -1317,7 +1356,8 @@ impl Client {
             let name = self.live.channel(&watch.key).map(|channel| draw::named(&channel.number, &channel.name));
             let paused = watch.status.state == State::Paused;
             let title = name.unwrap_or_else(|| "Live TV".into());
-            self.bar_nodes = draw::mini(scene, viewport, &theme, (&title, paused), lift);
+            let on = watch.programme(self.live.channel(&watch.key)).map(|now| now.title.as_str());
+            self.bar_nodes = draw::mini(scene, viewport, &theme, (&title, on, paused), lift);
         }
         let Some(page) = self.page() else { return };
         let Some(places) = page.grid_places() else { return };

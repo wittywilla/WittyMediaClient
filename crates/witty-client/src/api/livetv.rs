@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use ureq::http::Request;
 use witty_client_api::types::{CommandRequest, ScreenRequest};
 
-use super::{Api, Bytes, Http, Transport, encode, params};
+use super::{Api, Bytes, Failed, Http, Transport, encode, params};
 use crate::command::Answer;
 use crate::livetv::watch::When;
 use crate::livetv::{Allowed, Guide, MODULE, Recording, Refusal, Reminder, Timeline, Tuned};
@@ -206,9 +206,13 @@ impl Api {
         }
     }
 
+    fn no_page(words: &str, status: i32) -> Failed {
+        Failed { words: words.to_owned(), status, code: String::new(), field: None, current: None }
+    }
+
     /// A page whose route says more than the server's own pages are about, such as the time a guide starts at. The
     /// server's contract has no place for those yet: one that refuses them is asked for the page without.
-    pub(super) fn screen_about(&self, target: &Target, body: &ScreenRequest) -> Option<Result<Bytes, String>> {
+    pub(super) fn screen_about(&self, target: &Target, body: &ScreenRequest) -> Option<Result<Bytes, Failed>> {
         let known = serde_json::to_value(params(&target.params)).ok()?;
         let more: Vec<_> = target.params.iter().filter(|(name, _)| known.get(name).is_none()).collect();
         if more.is_empty() {
@@ -226,8 +230,10 @@ impl Api {
                 log::warn!("The server has no place for all that {} is about", target.page);
                 None
             }
-            Ok((status, body)) => Some(Err(Refusal::of(status, &body, false).words().to_owned())),
-            Err(error) => Some(Err(error)),
+            Ok((status, body)) => {
+                Some(Err(Self::no_page(Refusal::of(status, &body, false).words(), i32::from(status))))
+            }
+            Err(error) => Some(Err(Self::no_page(&error, 0))),
         }
     }
 }

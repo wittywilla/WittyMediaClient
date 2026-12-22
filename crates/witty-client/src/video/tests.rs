@@ -4,6 +4,7 @@ use witty_client_api::types::Playback;
 use super::pages::{self, Body, Ctx, Page, Pick};
 use super::quality::Quality;
 use super::segments::{Kind, Skip};
+use super::sleep::Sleep;
 use super::viewing::{Change, Kept, Scope};
 use super::*;
 use crate::engine::{Features, Snapshot};
@@ -95,15 +96,16 @@ fn nothing_is_waited_for_in_a_title_with_nothing_marked() {
 fn only_a_change_of_quality_or_one_eye_means_asking_the_server_again() {
     let (mut session, mut kept) = session();
     let first = kept.of("1");
-    assert_eq!(session.replay(first), None);
+    let plain = session.asked;
+    assert_eq!(session.replay(first, &kept), None);
     kept.change(Scope::Everything, "1", Change::Fit(Fit::Fill));
-    assert_eq!(session.replay(kept.of("1")), None);
+    assert_eq!(session.replay(kept.of("1"), &kept), None);
     kept.change(Scope::ThisTitle, "1", Change::Quality(Quality::P480));
-    assert_eq!(session.replay(kept.of("1")), Some(Request { quality: Quality::P480, flatten: false }));
+    assert_eq!(session.replay(kept.of("1"), &kept), Some(Request { quality: Quality::P480, ..plain }));
     kept.change(Scope::ThisTitle, "1", Change::ThreeD(ThreeD::Flat));
-    assert_eq!(session.replay(kept.of("1")), Some(Request { quality: Quality::P480, flatten: true }));
-    session.asked = Request { quality: Quality::P480, flatten: true };
-    assert_eq!(session.replay(kept.of("1")), None);
+    assert_eq!(session.replay(kept.of("1"), &kept), Some(Request { quality: Quality::P480, flatten: true, ..plain }));
+    session.asked = Request { quality: Quality::P480, flatten: true, ..plain };
+    assert_eq!(session.replay(kept.of("1"), &kept), None);
     // The engine is told about the picture once, and again only when it changes.
     assert!(session.picture_to_send(kept.of("1")).is_some());
     assert!(session.picture_to_send(kept.of("1")).is_none());
@@ -112,7 +114,7 @@ fn only_a_change_of_quality_or_one_eye_means_asking_the_server_again() {
 }
 
 fn ctx<'a>(session: &'a Session, kept: &'a Kept, snapshot: &'a Snapshot, features: Features) -> Ctx<'a> {
-    Ctx { kept, item: "1", session, snapshot, features, stats: None }
+    Ctx { kept, item: "1", session, snapshot, features, stats: None, sleep: Sleep::Off, now: Instant::now() }
 }
 
 #[test]
@@ -186,6 +188,8 @@ fn the_menu_leaves_out_what_the_title_does_not_have() {
         snapshot: &snapshot,
         features: Features::default(),
         stats: None,
+        sleep: Sleep::Off,
+        now: Instant::now(),
     };
     let labels: Vec<_> = pages::lines(Page::Menu, &ctx).into_iter().map(|line| line.label).collect();
     assert!(!labels.iter().any(|label| label == "Scenes" || label == "3D"));
