@@ -1,9 +1,12 @@
 //! What the app does for the readers (`crate::readers`): opening a book, bringing its chapters and pages, the keys,
 //! presses and fingers, and keeping the place, the notes and the settings.
 
+use std::collections::HashMap;
+
 use image::ImageReader;
 use serde_json::Value;
 use witty_paint::{Pictures, Pixmap};
+use witty_scene::Role;
 use witty_shell::{Button, Key, NamedKey};
 
 use super::*;
@@ -278,6 +281,18 @@ impl Client {
         }
     }
 
+    /// The app ends: the place is kept before it does.
+    pub(super) fn reader_closing(&mut self) {
+        let Some(api) = self.api.clone() else { return };
+        let Some(reader) = self.reader() else { return };
+        reader.moved(Instant::now());
+        if let Some((place, done)) = reader.take_place()
+            && let Err(words) = api.save_place(&reader.item, place, done)
+        {
+            log::warn!("The place in the book wasn't kept: {words}");
+        }
+    }
+
     fn reader_leave(&mut self) {
         self.reader_save();
     }
@@ -338,7 +353,7 @@ impl Client {
         match event {
             Event::Hidden => {
                 self.reader_save();
-                return true;
+                return false;
             }
             Event::Type(field, words) => {
                 let Some(typed) = reader.field(*field) else { return false };
@@ -575,7 +590,7 @@ impl Client {
     }
 
     pub(super) fn reader_pans(&self) -> bool {
-        matches!(&self.screen, Screen::Reader(reader)
+        matches!(&self.screen, Screen::Photo(photo) if photo.zoomed()) || matches!(&self.screen, Screen::Reader(reader)
             if reader.bare() && matches!(&reader.body, Body::Comic(comic) if comic.zoom > 1.0))
     }
 

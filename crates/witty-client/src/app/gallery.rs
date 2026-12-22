@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::gallery::{self, Gallery, NAME, Panel, Tab};
-use crate::modview::{param, route as view_route};
+use crate::modview::{self, param, route as view_route};
 use crate::photo::{Photo, Scope};
 use crate::roll::{Album, Filter, Folder, Month, Place, Roll, Shot};
 
@@ -39,11 +39,28 @@ impl Client {
 
     pub(super) fn gallery_route(&mut self, to: &str) -> bool {
         let Some((library, album)) = route(to) else { return false };
-        let Some(api) = self.api.clone() else { return true };
-        self.screen = Screen::Gallery(Box::new(Gallery::open(&library, album)));
-        let id = library.clone();
+        self.gallery_open(&library, album);
+        true
+    }
+
+    fn gallery_open(&mut self, library: &str, album: Option<i64>) {
+        let Some(api) = self.api.clone() else { return };
+        self.screen = Screen::Gallery(Box::new(Gallery::open(library, album)));
+        let id = library.to_owned();
         self.work.start(move || Done::Gallery(id.clone(), Box::new(Brought::Name(api.library_name(&id)))));
         self.gallery_tend();
+    }
+
+    /// The page of a photo library came: the app's own screen of it takes its place, so Back goes to the page before.
+    pub(super) fn gallery_page(&mut self, id: u64, page: &str) -> bool {
+        let top = self.trail.last().filter(|top| top.id == id && page == "wittyphotos-library");
+        let library = top.and_then(|top| top.route.split('?').next()?.strip_prefix("/library/").map(modview::decode));
+        let Some(library) = library.filter(|_| self.trail.len() > 1) else { return false };
+        if !matches!(self.screen, Screen::Page | Screen::Loading) {
+            return false;
+        }
+        self.leave_top();
+        self.gallery_open(&library, None);
         true
     }
 

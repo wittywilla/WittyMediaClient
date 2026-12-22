@@ -1276,6 +1276,7 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        self.reader_save();
         self.tv_part = None;
         if to == "native:profiles" {
             self.switch_profile();
@@ -2808,6 +2809,8 @@ impl Client {
             {
                 return;
             }
+            // A photo library is the app's own screen, the same on every device.
+            Done::Page { id, result: Ok(document), .. } if self.gallery_page(id, &document.page.id) => {}
             Done::Page { id, started, result } => {
                 // Back may have left it while it was on its way.
                 let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
@@ -3026,6 +3029,7 @@ impl App for Client {
 
     fn closing(&mut self, _geometry: &witty_shell::Geometry) {
         self.end_disc(true);
+        self.reader_closing();
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
@@ -3095,7 +3099,7 @@ impl App for Client {
     }
 
     fn wheeled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.reader_wheeled(dx, dy, ask);
+        let used = self.reader_wheeled(dx, dy, ask) || self.photo_wheeled(dy);
         if used {
             ask.refresh();
         }

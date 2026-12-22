@@ -3343,13 +3343,11 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
 #[test]
 fn a_module_view_says_so_on_a_television() {
     let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
-    for to in ["/views/madeup/shelf?library=1", "/read/900"] {
-        sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
-        sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
-        // Back leaves the message, to the page it came from.
-        sam.app.act(Action::Back, &mut Ask::default());
-        sam.until("Home", |scene| on(scene, "home", "/"));
-    }
+    sam.app.act(Action::Navigate("/views/madeup/shelf?library=1".into()), &mut Ask::default());
+    sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
+    // Back leaves the message, to the page it came from.
+    sam.app.act(Action::Back, &mut Ask::default());
+    sam.until("Home", |scene| on(scene, "home", "/"));
 }
 
 #[test]

@@ -233,6 +233,20 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_that_may_not_download_saves_nothing_and_neither_does_one_nothing_is_known_of() {
+        let mock = witty_mock_server::Mock::start("127.0.0.1:0", None).unwrap();
+        let token = witty_client_api::Secret::new("made-up-token");
+        let api = Api::resume(mock.url(), "A person".to_owned(), token);
+        let folder = std::env::temp_dir().join(format!("witty-photos-{}", std::process::id()));
+        mock.downloads_off(true);
+        assert!(api.save_photo("photo-1", "a.jpg", &folder).is_err());
+        assert!(!folder.exists(), "nothing was written");
+        drop(mock);
+        assert!(api.save_photo("photo-1", "a.jpg", &folder).is_err());
+        assert!(!folder.exists());
+    }
+
+    #[test]
     fn a_question_names_the_library_and_what_is_kept_of_it() {
         assert_eq!(asks("4", &Filter::Folder("2020/a&b".into())), "library=4&folder=2020%2Fa%26b");
         assert_eq!(asks("4", &Filter::Album(9)), "library=4&album=9");

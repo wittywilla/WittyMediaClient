@@ -502,8 +502,8 @@ pub fn menu(scene: &mut Scene, viewport: &Viewport, theme: &Theme, reader: &Read
     }
     let title = Rect::new(insets.left + pad, title_top, width - insets.left - insets.right - pad * 2.0, size * 1.4);
     let words = reader.reading.title.clone();
-    scene.push("reader/title", title, None, Paint::Text { text: words.clone(), style: TextStyle::new(size, theme.text).bold() })
-        .access = Some(Access::new(Role::Heading, words));
+    scene.push("reader/title", title, None, Paint::Text { text: words, style: TextStyle::new(size, theme.text).bold() })
+        .access = Some(Access::new(Role::Heading, words.clone()));
 
     // How far.
     let foot_high = size * 5.2 + insets.bottom;

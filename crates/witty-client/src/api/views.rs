@@ -2,8 +2,7 @@
 //! these carry the sign-in, and the server limits what a view may do to its own module's routes.
 //!
 //! They are the view host's own routes (the server's `api/client/modules.yaml` and `docs/plans/VIEW-HOST.md`): the
-//! list of views, a view's files, signed addresses, the person's storage and settings, and the module's routes. Only
-//! the book's reader is a hand-written call, until the contract has the readers' routes.
+//! list of views, a view's files, signed addresses, the person's storage and settings, and the module's routes.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -87,27 +86,6 @@ pub struct ViewInfo {
     /// player of its media, which is what plays on after the page is gone.
     pub keeps_playing: bool,
     pub operations: Vec<Operation>,
-}
-
-/// What opening a book in a reader needs: which view reads it, and what to open it with (`item`, `format`, `reading`,
-/// `start`, `key`, `book`).
-#[derive(Debug, Clone, serde::Deserialize)]
-pub struct ReaderOpen {
-    pub module: String,
-    pub view: String,
-    #[serde(default)]
-    pub params: Map<String, Value>,
-}
-
-/// A reader call's answer, as the made-up server sends it: JSON, or bytes with their type.
-#[derive(serde::Deserialize)]
-struct Answer {
-    #[serde(default)]
-    result: Value,
-    #[serde(default)]
-    bytes: Option<String>,
-    #[serde(default, rename = "type")]
-    kind: String,
 }
 
 /// How many pictures' addresses are asked for at the same time.
@@ -206,16 +184,6 @@ impl Api {
         })
     }
 
-    /// Which view reads a book, and what it is opened with. `Err` says why not, in words. (The readers' routes aren't
-    /// in the contract yet: this is the made-up server's, until core sends them.)
-    pub fn book_reader(&self, item: &str) -> Result<ReaderOpen, String> {
-        let bytes = self.read(&format!("/api/v2/items/{}/reader", encode(item)))?;
-        serde_json::from_slice(&bytes).map_err(|error| {
-            log::warn!("A reader that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
-    }
-
     /// Sends a picture the person chose as a logo and answers its reference, which a view keeps. (The contract has no
     /// upload route yet: this is the hand-written `POST /api/v2/logos`, answering `{ref}`, until core sends one.)
     pub fn upload_logo(&self, kind: &str, data: Vec<u8>) -> Result<Option<String>, Problem> {
@@ -234,7 +202,7 @@ impl Api {
 
     /// One call of the view bridge that the server answers, made for the person looking, on the contract's own routes:
     /// the module's route for `call`, a signed address for `socket`, `media` and `image`, the person's storage and
-    /// settings. The reader's calls are the made-up server's until the contract has them.
+    /// settings.
     pub fn view_ask(
         &self,
         module: &str,
@@ -242,7 +210,6 @@ impl Api {
         operations: &[Operation],
         method: &str,
         params: &Map<String, Value>,
-        item: Option<&str>,
     ) -> Result<Reply, Problem> {
         let json_of = |bytes: &[u8]| -> Result<Value, Problem> {
             if bytes.is_empty() {
@@ -380,28 +347,6 @@ impl Api {
                 let values = json_of(&bytes)?.get("values").cloned().unwrap_or_else(|| serde_json::json!({}));
                 Ok(Reply::Json(serde_json::json!({"values": values})))
             }
-            reader if reader.starts_with("reader.") => {
-                let item = item.ok_or_else(|| Problem::new(404, "WM4015", "This view isn't reading a book."))?;
-                let address = format!("/api/v2/items/{}/reader/bridge", encode(item));
-                let body = Bytes::from(serde_json::json!({"method": reader, "params": params}).to_string());
-                let request = Request::builder().method("POST").uri(address).header("Content-Type", "application/json");
-                // Core has no readers' routes yet: a server without them says so to every reader call.
-                let bytes = self.exchange_raw(request, body).map_err(|failed| match failed.status {
-                    404 | 501 => Problem::new(404, "WM4015", "This server can't read books in a view yet."),
-                    _ => problem(failed),
-                })?;
-                let answer: Answer = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
-                match answer.bytes {
-                    Some(encoded) if is_binary_type(&answer.kind) => STANDARD
-                        .decode(encoded)
-                        .map(|data| Reply::Bytes { kind: answer.kind, data })
-                        .map_err(|_| unreadable()),
-                    Some(_) => {
-                        Err(Problem::new(502, "WM3000", "The server answered bytes of a type a view isn't given."))
-                    }
-                    None => Ok(Reply::Json(answer.result)),
-                }
-            }
             _ => Err(Problem::new(404, "WM5002", "No such call.")),
         }
     }
@@ -448,14 +393,14 @@ mod tests {
     use super::*;
     use serde_json::json;
     use witty_client_api::Secret;
-    use witty_mock_server::{Mock, NAME, views::BOOK, views::MODULE, views::NOT_A_BOOK};
+    use witty_mock_server::{Mock, NAME, views::MODULE};
 
     fn api(mock: &Mock) -> Api {
         Api::resume(mock.url(), NAME.to_owned(), Secret::new("made-up-token"))
     }
 
     fn ask(api: &Api, info: &ViewInfo, method: &str, params: Value) -> Result<Reply, Problem> {
-        api.view_ask(MODULE, "shelf", &info.operations, method, params.as_object().unwrap(), None)
+        api.view_ask(MODULE, "shelf", &info.operations, method, params.as_object().unwrap())
     }
 
     fn json_of(reply: Result<Reply, Problem>) -> Value {
@@ -501,17 +446,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_book_is_opened_by_the_view_that_reads_it() {
-        let mock = Mock::start("127.0.0.1:0", None).unwrap();
-        let api = api(&mock);
-        let open = api.book_reader(BOOK).unwrap();
-        assert_eq!((open.module.as_str(), open.view.as_str()), (MODULE, "reader"));
-        assert_eq!(open.params["item"], BOOK);
-        assert_eq!(open.params["format"], "epub");
-        assert!(api.book_reader(NOT_A_BOOK).is_err());
     }
 
     #[test]
@@ -573,16 +507,5 @@ mod tests {
         let saved = json_of(ask(&api, &info, "settings.save", json!({"values": {"zoom": 3}})));
         assert_eq!(saved, json!({"values": {"zoom": 3}}));
         assert_eq!(json_of(ask(&api, &info, "settings.get", json!({}))), saved);
-    }
-
-    #[test]
-    fn a_readers_calls_are_for_the_book_it_is_open_on() {
-        let mock = Mock::start("127.0.0.1:0", None).unwrap();
-        let api = api(&mock);
-        let params = serde_json::Map::new();
-        let info = api.module_view(MODULE, "reader").unwrap();
-        let read = api.view_ask(MODULE, "reader", &info.operations, "reader.info", &params, Some(BOOK));
-        assert_eq!(json_of(read)["pages"], 3);
-        assert!(api.view_ask(MODULE, "reader", &info.operations, "reader.info", &params, None).is_err());
     }
 }

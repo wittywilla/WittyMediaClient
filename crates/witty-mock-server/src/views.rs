@@ -10,9 +10,8 @@ use super::{State, body, reply, say};
 
 /// The made-up module whose views these are.
 pub const MODULE: &str = "madeup";
-/// A made-up book, and the one that is not a book a reader reads.
+/// A made-up book.
 pub const BOOK: &str = "900";
-pub const NOT_A_BOOK: &str = "101";
 
 /// The page of the made-up view: it answers the host with the bridge's hello and does nothing else.
 const INDEX: &str = "<!doctype html><html><head><meta charset=utf-8><title>Shelf</title></head>\
@@ -101,10 +100,8 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     }
     if let Some(item) = path.strip_prefix("/api/v2/items/").and_then(|rest| rest.strip_suffix("/reader")) {
         if item == BOOK {
-            let params = json!({"item": item, "format": "epub", "start": {"at": 0}, "key": "made-up-key",
-                "book": {"title": "A Made-up Book"}});
-            // What the contract's `getReader` answers, with which view reads it for the app's web views.
-            return say(request, 200, &json!({"module": MODULE, "view": "reader", "params": params, "format": "epub",
+            // What the contract's `getReader` answers.
+            return say(request, 200, &json!({"format": "epub",
                 "title": "A Made-up Book", "spine": ["one.xhtml", "two.xhtml"], "words": [120, 80], "language": "en",
                 "toc": [{"title": "One", "href": "one.xhtml"}, {"title": "  A lamp", "href": "one.xhtml#lamp"},
                     {"title": "Two", "href": "two.xhtml"}]}));
@@ -120,13 +117,6 @@ pub(crate) fn answer(mut request: Request, path: &str, state: &State) {
     if path.ends_with("/reader/search") {
         let hit = json!({"chapter": 1, "snippet": "The lamp was lit", "quote": "lamp", "prefix": "The "});
         return say(request, 200, &json!({"hits": [hit]}));
-    }
-    if path.ends_with("/reader/bridge") {
-        let sent = body(&mut request, state);
-        return match sent["method"].as_str().unwrap_or_default() {
-            "reader.info" => say(request, 200, &json!({"result": {"title": "A Made-up Book", "pages": 3}})),
-            _ => refuse(request, 404, "No such call."),
-        };
     }
     let rest = path.trim_start_matches(BASE);
     let method = request.method().clone();

@@ -131,7 +131,7 @@ impl Api {
     pub fn is_audiobook(&self, item: &str) -> bool {
         let answer = self.call(async |client| client.get_item(item).await);
         answer.ok().and_then(|item| serde_json::to_value(item).ok()).is_some_and(|item| {
-            item.get("kind").and_then(serde_json::Value::as_str).is_some_and(|kind| kind.eq_ignore_ascii_case("audiobook"))
+            item.get("kind").and_then(serde_json::Value::as_str).is_some_and(|kind| matches!(kind, "audiobook" | "track"))
         })
     }
 

@@ -188,8 +188,8 @@ pub fn scene(
         _ => gallery.name.clone(),
     };
     let style = TextStyle::new(size * 1.5, theme.text).bold();
-    scene.push("gallery/title", Rect::new(left, y, room, size * 2.1), None, Paint::Text { text: title.clone(), style })
-        .access = Some(Access::new(Role::Heading, title));
+    scene.push("gallery/title", Rect::new(left, y, room, size * 2.1), None, Paint::Text { text: title, style })
+        .access = Some(Access::new(Role::Heading, title.clone()));
     y += size * 2.4;
     let mut x = left;
     for (order, (words, part, on)) in buttons.iter().enumerate() {
@@ -251,8 +251,8 @@ pub fn scene(
                 let name = month_name(month.ym);
                 let style = TextStyle::new(size * 1.1, theme.text).bold();
                 let rect = Rect::new(left, top + size * 0.7, room, size * 1.5);
-                scene.push(&format!("gallery/month/{at}"), rect, list, Paint::Text { text: name.clone(), style })
-                    .access = Some(Access::new(Role::Heading, name));
+                scene.push(&format!("gallery/month/{at}"), rect, list, Paint::Text { text: name, style })
+                    .access = Some(Access::new(Role::Heading, name.clone()));
                 let shots = gallery.roll.as_ref().and_then(|roll| roll.loaded.get(&at));
                 for number in 0..shots.map_or(month.count, Vec::len) {
                     let (x, down) = grid.at(number);
@@ -280,7 +280,7 @@ pub fn scene(
                     if gallery.last == Some(shot.id) {
                         scene.default_focus = Some(NodeId::of(&key));
                     }
-                    let mut mark = |scene: &mut Scene, glyph: &str, name: &str, x: f32, y: f32, back: Rgba| {
+                    let mark = |scene: &mut Scene, glyph: &str, name: &str, x: f32, y: f32, back: Rgba| {
                         let high = size * 1.5;
                         let at = Rect::new(x, y, high, high);
                         let fill = Fill::Solid(back);
@@ -377,8 +377,8 @@ pub fn scene(
         let role = if gallery.problem.is_some() { Role::Alert } else { Role::Status };
         let style = TextStyle::new(size, theme.text_secondary).centered().lines(4);
         let at = Rect::new(left, top + size * 3.0, room, size * 6.0);
-        scene.push("gallery/words", at, None, Paint::Text { text: words.clone(), style }).access =
-            Some(Access::new(role, words));
+        scene.push("gallery/words", at, None, Paint::Text { text: words, style }).access =
+            Some(Access::new(role, words.clone()));
     }
 
     if let Some(panel) = gallery.panel {

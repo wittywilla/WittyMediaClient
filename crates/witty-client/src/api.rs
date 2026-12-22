@@ -20,7 +20,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
-pub use views::{Operation, ReaderOpen, ViewInfo};
+pub use views::{Operation, ViewInfo};
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;

@@ -227,6 +227,12 @@ impl Client {
         true
     }
 
+    /// The wheel makes the photo larger or smaller.
+    pub(super) fn photo_wheeled(&mut self, dy: f32) -> bool {
+        let middle = self.viewport.as_ref().map_or((0.0, 0.0), |viewport| (viewport.size.0 / 2.0, viewport.size.1 / 2.0));
+        self.photo_pinched((-dy / 400.0).exp(), middle)
+    }
+
     /// The buttons of the viewer.
     pub(super) fn photo_act(&mut self, name: &str) -> bool {
         let size = self.viewport.as_ref().map_or((1.0, 1.0), |viewport| viewport.size);

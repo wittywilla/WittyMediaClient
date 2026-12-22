@@ -54,7 +54,8 @@ impl Document {
         let drawn =
             render(page, &RenderCache::new(), &InterpreterSettings::default(), &RenderSettings::default(), &settings);
         let (width, height) = (u32::from(drawn.width()), u32::from(drawn.height()));
-        let bytes: Vec<u8> = drawn.take_unpremultiplied().into_iter().flat_map(|dot| [dot.r, dot.g, dot.b, dot.a]).collect();
+        // White is under it, so nothing of it is see-through.
+        let bytes: Vec<u8> = drawn.data().iter().flat_map(|dot| [dot.r, dot.g, dot.b, dot.a]).collect();
         Pictures::from_rgba(width, height, &bytes)
     }
 }

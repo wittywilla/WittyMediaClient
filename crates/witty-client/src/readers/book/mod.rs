@@ -537,13 +537,12 @@ pub fn scene(
         super::page_node(&mut scene, viewport, "Page", bare);
         let style = TextStyle::new(super::letters(viewport), paper.faint).centered().lines(5);
         let at = Rect::new(left, height * 0.42, look.page.0, size * 6.0);
-        scene.push("reader/words", at, None, Paint::Text { text: words.clone(), style }).access =
-            Some(Access::new(role, words));
+        scene.push("reader/words", at, None, Paint::Text { text: words, style }).access =
+            Some(Access::new(role, words.clone()));
         return scene;
     };
     let chapter = Arc::clone(book.words().expect("a chapter that is laid out is here"));
 
-    let mut scroller = None;
     book.sheets.clear();
     if scrolls {
         // The rows a screen above and two below are drawn: past them the scene is asked for again.
@@ -561,7 +560,7 @@ pub fn scene(
             reversed: false,
             covers: ((book.scroll - book.view.h * 0.8).max(0.0), book.scroll + book.view.h * 0.8),
         });
-        scroller = Some(0);
+        let scroller = Some(0);
         draw(&mut scene, book, &chapter, &laid, first..last.max(first), (left, size), scroller, &paper, notes);
         let sheet = Sheet { x: left, y: book.view.y + size - book.scroll, rows: first..last.max(first) };
         book.sheets.push(sheet);
