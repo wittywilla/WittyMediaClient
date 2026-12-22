@@ -337,6 +337,8 @@ pub(super) enum Outcome {
         offered: Offered,
         was: Pin,
     },
+    /// It didn't answer, in words.
+    Silent(String),
     /// It isn't to be sent anything.
     Refused(String),
 }
@@ -350,6 +352,19 @@ impl Client {
         self.probe(server, next);
     }
 
+    /// The server wasn't reached in any way: says so, with the way to try again.
+    pub(super) fn reach_failed(&mut self, server: String, next: Next) {
+        let mut shown = Shown::new(server, Stage::Reaching, next);
+        (shown.busy, shown.due) = (false, None);
+        shown.trouble(Trouble::Unreachable);
+        self.screen = Screen::Status(Box::new(shown));
+    }
+
+    /// The identities that are remembered.
+    pub(super) fn connect_trusted(&self) -> Trusted {
+        self.connect.trusted.clone()
+    }
+
     fn probe(&mut self, server: String, next: Next) {
         self.work.start(move || {
             let (api, seen) = Api::reach(server.clone());
@@ -360,10 +375,14 @@ impl Client {
     /// The server's answer to what it is.
     fn probed(&mut self, asked: &str, api: Api, seen: Result<Seen, Trouble>, next: Next) {
         // The person went somewhere else while it was being asked.
-        let Screen::Status(shown) = &mut self.screen else { return };
-        if shown.server != asked {
+        if !matches!(&self.screen, Screen::Status(shown) if shown.server == asked) {
             return;
         }
+        let silent = matches!(seen, Err(Trouble::Unreachable | Trouble::Offline));
+        if silent && self.away_rescue(asked, super::away::Why::Probe(next.clone())).is_ok() {
+            return;
+        }
+        let Screen::Status(shown) = &mut self.screen else { return };
         // It sent the app to the same place over HTTPS: that is its address from here on.
         if asked != api.server() {
             api.server().clone_into(&mut shown.server);
@@ -418,6 +437,11 @@ impl Client {
                 // Its sign-in came along, and nobody typed another: that goes on.
                 let typed = !self.name.trim().is_empty() || !self.password.is_empty();
                 let next = if carried && next == Next::SignIn && !typed { Next::Resume(to) } else { next };
+                self.go_on(api, next);
+            }
+            // The private connection it was reached by has proved which server it is.
+            Verdict::New if self.away_proves(api.server()) => {
+                self.pin(&seen, &offered);
                 self.go_on(api, next);
             }
             Verdict::New => {
@@ -503,6 +527,14 @@ impl Client {
                         self.downloads.set_account(Some(who), None);
                     }
                     self.ask_if_signed_in_now(kept);
+                }
+                Outcome::Silent(words) => {
+                    let server = kept.server.clone();
+                    if let Err(super::away::Why::Verify(_, words)) =
+                        self.away_rescue(&server, super::away::Why::Verify(kept, words))
+                    {
+                        self.go_offline(words);
+                    }
                 }
                 Outcome::Refused(words) => {
                     log::warn!("Not signing in to {}: {words}", kept.server);
@@ -874,7 +906,11 @@ impl Client {
                         self.artwork.arrived(url.clone(), picture);
                         scanning.preview = Some(url);
                     }
-                    if let Some(link) = scan::read(&frame).and_then(|text| scan::parse(&text)) {
+                    let text = scan::read(&frame);
+                    if text.as_deref().is_some_and(|text| witty_away::looks_like(text) && self.api.is_none()) {
+                        self.stop_camera();
+                        self.away_invited(&text.unwrap_or_default());
+                    } else if let Some(link) = text.and_then(|text| scan::parse(&text)) {
                         self.scanned(link);
                     }
                 }
@@ -1058,6 +1094,7 @@ impl Client {
             for url in urls {
                 let kept = keep::load(&folder, &url);
                 self.downloads.forget_server(&url);
+                self.away_forget(&url);
                 keep::forget_server(&folder, &url);
                 if let Some(kept) = kept {
                     self.tell_forgotten(kept);
@@ -1391,6 +1428,7 @@ fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
             },
             Err(words) => Outcome::Refused(words),
         },
+        Err(trouble @ (Trouble::Unreachable | Trouble::Offline)) => Outcome::Silent(trouble.words(api.server()).1),
         Err(trouble) => Outcome::Refused(trouble.words(api.server()).1),
     };
     (api, outcome)

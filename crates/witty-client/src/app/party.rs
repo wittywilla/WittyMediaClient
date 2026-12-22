@@ -1,15 +1,16 @@
 //! Watch parties, in the app: the seat this device has in one, its player kept where the room is, what the person does
 //! with the player sent to the room instead, and the screen. The rules are in `crate::party`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::remote::uncovered;
 use super::*;
 use crate::party::link::{Heard as Told, Link, clock_ms};
-use crate::party::pages::{self, Cx, Guest, View};
+use crate::diagnostics::outside;
+use crate::party::pages::{self, Cx, Guest, Offered, View};
 use crate::party::sync::{Keeper, Mine, Move, moving, place};
-use crate::party::wire::{Command, Draft, Info, Join, Limits, Policy, Room};
-use crate::settings::{Act, Note, Press};
+use crate::party::wire::{Change, Command, Draft, Info, Join, Limits, Policy, Room};
+use crate::settings::{Act, Field as Typed, Note, Press};
 use crate::settings_screens::{self, Show as Shown};
 
 pub(super) use crate::party::pages::Do as Asked;
@@ -18,8 +19,17 @@ pub(super) use crate::party::pages::Do as Asked;
 const LOOK: Duration = Duration::from_millis(500);
 /// The same while the player is on its way to where the room is.
 const CLOSE_LOOK: Duration = Duration::from_millis(100);
-/// How often invitations are looked for.
+/// How long an answer about invitations is taken as new when another page is opened. Nothing asks by itself: an app that
+/// does nothing sleeps, and the server's events wake it.
 const INVITES: Duration = Duration::from_secs(60);
+/// How long an invitation stands over the screen. It stays on the party's own screen after that.
+const BANNER: Duration = Duration::from_secs(30);
+/// Where this device keeps the invitations that were declined.
+const KEPT: &str = "watch party";
+/// The narrowest window the party fits in beside the picture.
+const BESIDE: f32 = 900.0;
+const JOIN: &str = "party/join";
+const DECLINE: &str = "party/decline";
 /// One app has one seat in a room, and comes back to it after a restart.
 const WINDOW: &str = "app";
 const HOST_ONLY: &str = "Only the host controls this watch party.";
@@ -37,6 +47,10 @@ pub(super) enum Arrived {
     In(Result<Room, String>),
     /// The room after a command, or why it wasn't taken.
     Sent(Result<Room, String>),
+    /// What a title's page asked to play, and whether to play it on another device rather than in a party.
+    Offered(Result<Offered, String>, bool),
+    /// The secret of an invitation's link.
+    Link(Result<String, String>),
     /// Something else was done, and what to say about it.
     Did(Result<Option<String>, String>),
 }
@@ -59,6 +73,17 @@ struct Seat {
     /// A filter jumped ahead of the room, to here. The player waits there for it.
     ahead: Option<f64>,
     look_at: Option<Instant>,
+    /// How far the player is behind the room, in seconds, while it follows it.
+    drift: Option<f64>,
+}
+
+/// An invitation that stands over the screen.
+struct Banner {
+    room: String,
+    words: String,
+    until: Instant,
+    /// Focus was given to its first button.
+    entered: bool,
 }
 
 #[derive(Default)]
@@ -66,15 +91,28 @@ pub(super) struct Party {
     info: Option<Info>,
     seat: Option<Seat>,
     household: Vec<Guest>,
-    declined: Vec<String>,
+    declined: BTreeSet<String>,
     titles: BTreeMap<String, String>,
     /// Invitations the person was told of.
     told: Vec<String>,
-    ask_at: Option<Instant>,
+    banner: Option<Banner>,
+    /// The scene under the banner is being drawn.
+    under_banner: bool,
+    /// When the server was last asked, and the page that was the newest then.
+    asked: Option<(Instant, u64)>,
     turn: u32,
 }
 
 impl Party {
+    /// How many are in the party this device sits in, for the player's button. `None` where there are no parties.
+    pub(super) fn on_button(&self) -> Option<usize> {
+        let there = self.info.as_ref().is_some_and(|info| info.enabled && (info.can_start || info.can_join));
+        match &self.seat {
+            Some(seat) => Some(seat.room.members.len()),
+            None => there.then_some(0),
+        }
+    }
+
     /// Where the room is in this title, when it is the room's and is opened for it.
     pub(super) fn place_of(&self, item: &str) -> Option<f64> {
         let seat = self.seat.as_ref().filter(|seat| !seat.aside)?;
@@ -102,8 +140,17 @@ impl Client {
 
     /// Asks what the server allows and which parties there are for this profile.
     pub(super) fn party_ask(&mut self) {
-        self.party.ask_at = None;
+        self.party.asked = Some((Instant::now(), self.next_id));
         self.party_work(|api| Arrived::Info(api.party_info().map_err(|failed| failed.words)));
+    }
+
+    /// The app is on the screen again, maybe after the device slept.
+    pub(super) fn party_shown(&mut self) {
+        if let Some(seat) = &mut self.party.seat {
+            seat.link.woke();
+            seat.look_at = Some(Instant::now());
+        }
+        self.party_ask();
     }
 
     fn party_work(&self, ask: impl FnOnce(&Api) -> Arrived + Send + 'static) {
@@ -151,8 +198,21 @@ impl Client {
 
     pub(super) fn party_wake(&mut self, ask: &mut Ask) {
         let now = Instant::now();
-        if self.party.ask_at.is_some_and(|at| at <= now) {
+        // Somebody uses the app and opened another page: a server that doesn't tell of invitations is asked with it.
+        let news = |(at, page): (Instant, u64)| page != self.next_id && now.duration_since(at) >= INVITES;
+        if self.party.seat.is_none() && !self.remote.is_away() && self.party.asked.is_some_and(news) {
             self.party_ask();
+        }
+        if self.party.banner.as_ref().is_some_and(|banner| banner.until <= now) {
+            self.party.banner = None;
+            ask.refresh();
+        }
+        if let Some(banner) = self.party.banner.as_mut().filter(|banner| !banner.entered) {
+            banner.entered = true;
+            // Nothing else has focus over a film.
+            if matches!(self.screen, Screen::Player) {
+                ask.focus(NodeId::of(JOIN));
+            }
         }
         while let Some(told) = self.party.seat.as_ref().and_then(|seat| seat.link.heard()) {
             match told {
@@ -218,6 +278,7 @@ impl Client {
         let playing = self.playing_item().map(str::to_owned);
         let Some(seat) = &mut self.party.seat else { return };
         seat.look_at = None;
+        let before = seat.drift.take();
         let state = seat.room.state.clone();
         let item = state.item_id.clone().filter(|_| !seat.room.blocked && !seat.room.time_up);
         let Some(item) = item else {
@@ -265,6 +326,11 @@ impl Client {
             busy: status.state == State::Loading,
             speed,
         };
+        // To a tenth: the words on the party's screen change no more often than that.
+        seat.drift = Some(((want - mine.at) * 10.0).round() / 10.0).filter(|_| moving(&state, server));
+        if seat.drift != before && matches!(self.screen, Screen::Party(_)) {
+            ask.refresh();
+        }
         let step = match seat.ahead {
             Some(_) if mine.playing => Move::Pause,
             Some(_) => Move::Stay,
@@ -331,11 +397,29 @@ impl Client {
     // ---- The screen ------------------------------------------------------------------------------------------------
 
     pub(super) fn party_route(&mut self, to: &str) -> bool {
-        if !matches!(to, "/party" | "native:party") {
+        if let Some(item) = to.strip_prefix("native:watchParty/") {
+            self.party_offer(item, false);
+            return true;
+        }
+        if let Some(item) = to.strip_prefix("native:playOn/") {
+            self.party_offer(item, true);
+            return true;
+        }
+        let place = to.split('?').next().unwrap_or(to);
+        if !matches!(place, "/party" | "native:party") {
             return false;
         }
         self.open_party();
+        if let Some(secret) = pages::secret_of(to) {
+            self.party_join(Join { invite: Some(secret.into()), window: WINDOW.into(), ..Join::default() });
+        }
         true
+    }
+
+    /// Asks what a title's page means by its title: a show is an episode, with the rest of its season after it.
+    fn party_offer(&self, item: &str, elsewhere: bool) {
+        let item = item.to_owned();
+        self.party_work(move |api| Arrived::Offered(api.offered(&item), elsewhere));
     }
 
     pub(super) fn open_party(&mut self) {
@@ -375,7 +459,16 @@ impl Client {
         let shared = self.in_party();
         let film = self.film.as_ref().filter(|film| !shared && shareable(film));
         let seat = self.party.seat.as_ref();
+        let outside = outside::get();
+        let declined: Vec<String> = self.party.declined.iter().cloned().collect();
+        let beside = self.party_beside();
         let cx = Cx {
+            disc: self.disc.is_some(),
+            drift: seat.and_then(|seat| seat.drift),
+            letters: self.tv || viewport.tv,
+            can_copy: outside.can_copy(),
+            can_share: outside.can_share(),
+            elsewhere: shared && self.remote.offered(),
             signed_in: self.api.is_some(),
             info: self.party.info.as_ref(),
             room: seat.map(|seat| &seat.room),
@@ -383,11 +476,14 @@ impl Client {
             aside: seat.is_some_and(|seat| seat.aside || seat.ended.is_some()),
             here: film.map(|film| (film.title.as_str(), film.audio_only)),
             household: &self.party.household,
-            declined: &self.party.declined,
+            declined: &declined,
             titles: &self.party.titles,
         };
         let Screen::Party(over) = &mut self.screen else { unreachable!("only asked for while it is open") };
         let view = &mut over.view;
+        if let Some(info) = cx.info {
+            view.length = info.limits.code_length.clamp(4, 32);
+        }
         let (items, title) = (pages::items(view, &cx), pages::title(&cx));
         view.drawn = crate::settings::acts_of(&items);
         let fresh = std::mem::take(&mut view.fresh);
@@ -407,13 +503,105 @@ impl Client {
             names: &self.page_theme,
             leaving: "Back",
         };
-        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-            settings_screens::page(viewport, theme, text, &show)
-        })
+        // Beside the picture, where there is room for both.
+        let panel = if beside { Viewport { size: (panel_of(viewport), viewport.size.1), ..*viewport } } else { *viewport };
+        let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+            settings_screens::page(&panel, theme, text, &show)
+        });
+        if beside {
+            put_beside(&mut scene, viewport, panel.size.0);
+        }
+        scene
+    }
+
+    /// Whether the party is shown beside the picture it is about, and not over it.
+    pub(super) fn party_beside(&self) -> bool {
+        let Screen::Party(over) = &self.screen else { return false };
+        let wide = self.viewport.is_some_and(|viewport| viewport.size.0 >= BESIDE);
+        wide && matches!(over.under, Screen::Player) && self.film.as_ref().is_some_and(|film| !film.audio_only)
+    }
+
+    // ---- An invitation, over whatever is on the screen ----------------------------------------------------------------
+
+    /// The whole scene with the invitation over it, while there is one to show.
+    pub(super) fn party_banner(
+        &mut self,
+        viewport: &Viewport,
+        before: Option<&Scene>,
+        text: &mut Text,
+    ) -> Option<Scene> {
+        if self.party.under_banner || self.party.banner.is_none() || matches!(self.screen, Screen::Party(_)) {
+            return None;
+        }
+        self.party.under_banner = true;
+        let mut scene = App::scene(self, viewport, before, text);
+        self.party.under_banner = false;
+        let banner = self.party.banner.as_ref()?;
+        let theme = screens::comfortable(&viewport.comfort, &self.theme);
+        screens::invitation(&mut scene, viewport, &theme, &banner.words, (JOIN, DECLINE));
+        Some(scene)
+    }
+
+    /// Over a film the arrows seek, so while an invitation is there they go between its two buttons instead, and Back
+    /// puts it away. `true` when the key was its.
+    pub(super) fn party_banner_key(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        if self.party.banner.is_none() || !matches!(self.screen, Screen::Player) {
+            return false;
+        }
+        match event {
+            Event::Left => ask.focus(NodeId::of(JOIN)),
+            Event::Right => ask.focus(NodeId::of(DECLINE)),
+            Event::Back => {
+                self.party.banner = None;
+                ask.refresh();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn party_decline(&mut self, room: String) {
+        self.party.banner.take_if(|banner| banner.room == room);
+        self.party.declined.insert(room);
+        self.party_keep_declined();
+    }
+
+    /// Each profile of each server has its own.
+    fn party_declined_key(&self) -> Option<String> {
+        let api = self.api.as_ref()?;
+        Some(format!("declined {} {}", api.server(), api.account().unwrap_or_default()))
+    }
+
+    fn party_keep_declined(&mut self) {
+        if let Some(key) = self.party_declined_key() {
+            let declined = serde_json::json!(self.party.declined);
+            self.here.set(self.folder.as_deref(), KEPT, &key, declined);
+        }
+    }
+
+    fn party_declined(&self) -> BTreeSet<String> {
+        let kept = self.party_declined_key().and_then(|key| self.here.get(KEPT, &key).cloned());
+        kept.and_then(|kept| serde_json::from_value(kept).ok()).unwrap_or_default()
     }
 
     /// A button of the party's screen. `true` when it was one.
     pub(super) fn party_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        if let Some(banner) = self.party.banner.as_ref().filter(|_| matches!(name, JOIN | DECLINE)) {
+            let room = banner.room.clone();
+            if name == JOIN {
+                self.open_party();
+                self.party_do(Asked::Enter(room));
+            } else {
+                self.party_decline(room);
+            }
+            ask.refresh();
+            return true;
+        }
+        if name == screens::PARTY_OPEN {
+            self.open_party();
+            ask.refresh();
+            return true;
+        }
         let Screen::Party(over) = &self.screen else { return false };
         if name == settings_screens::BACK {
             return self.back();
@@ -421,27 +609,35 @@ impl Client {
         let Some(at) = settings_screens::which(name) else { return false };
         match over.view.drawn.get(at).cloned() {
             Some(Act::Press(Press::Party(what))) => self.party_do(what),
-            // Enter in the code's line joins.
-            Some(Act::Field(_)) if over.view.code.chars().count() == pages::CODE => self.party_do(Asked::Join),
+            // Enter in the code's line joins, and in the name's line it names or starts.
+            Some(Act::Field(Typed::PartyCode)) if over.view.ready() => self.party_do(Asked::Join),
+            Some(Act::Field(Typed::PartyName)) if self.party.seat.is_none() => self.party_do(Asked::Start),
+            Some(Act::Field(Typed::PartyName)) => self.party_do(Asked::Rename),
             _ => {}
         }
         ask.refresh();
         true
     }
 
-    /// Typed into the code's line, or its last letter taken away. `false` when it isn't that line.
+    /// Typed into one of the screen's lines, or its last letter taken away. `false` when it isn't one of them.
     pub(super) fn party_typed(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Party(over) = &mut self.screen else { return false };
-        let ours = over.view.drawn.iter().enumerate().any(|(at, act)| {
-            matches!(act, Act::Field(_)) && settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id)
+        let line = over.view.drawn.iter().enumerate().find_map(|(at, act)| match act {
+            Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => Some(*field),
+            _ => None,
         });
-        if ours {
-            match words {
-                Some(words) => over.view.typed(words),
-                None => drop(over.view.code.pop()),
+        let view = &mut over.view;
+        match (line, words) {
+            (Some(Typed::PartyName), Some(words)) => {
+                let more = words.chars().filter(|letter| !letter.is_control());
+                view.name = view.name.chars().chain(more).take(pages::LONGEST_NAME).collect();
             }
+            (Some(Typed::PartyName), None) => drop(view.name.pop()),
+            (Some(_), Some(words)) => view.typed(words),
+            (Some(_), None) => drop(view.code.pop()),
+            (None, _) => return false,
         }
-        ours
+        true
     }
 
     pub(super) fn party_do(&mut self, what: Asked) {
@@ -452,11 +648,15 @@ impl Client {
             Asked::Show => self.open_party(),
             Asked::Start => self.party_start(),
             Asked::Join => {
-                let Some(code) = self.party_view().map(|view| view.code.clone()) else { return };
-                self.party_join(Join { code: Some(code), room_id: None, window: WINDOW.into() });
+                let Some(view) = self.party_view() else { return };
+                let invite = view.secret().map(str::to_owned);
+                let code = Some(view.code.clone()).filter(|_| invite.is_none());
+                self.party_join(Join { code, invite, room_id: None, window: WINDOW.into() });
             }
-            Asked::Enter(id) => self.party_join(Join { code: None, room_id: Some(id), window: WINDOW.into() }),
-            Asked::Decline(id) => self.party.declined.push(id),
+            Asked::Enter(id) => {
+                self.party_join(Join { room_id: Some(id), window: WINDOW.into(), ..Join::default() });
+            }
+            Asked::Decline(id) => self.party_decline(id),
             Asked::Send(command) => self.party_send(command),
             Asked::Add { next, now } => self.party_add(next, now),
             Asked::Return => {
@@ -466,28 +666,62 @@ impl Client {
                 }
                 self.leave_party_screen();
             }
-            Asked::Policy(policy) => self.party_change(Some(policy), None),
-            Asked::Wait(wait) => self.party_change(None, Some(wait)),
+            Asked::Policy(policy) => self.party_change(Change { policy: Some(policy), ..Change::default() }),
+            Asked::Wait(wait) => self.party_change(Change { wait_for_all: Some(wait), ..Change::default() }),
+            Asked::Rename => {
+                let Some(view) = self.party_view() else { return };
+                let name = view.name.trim().to_owned();
+                if !name.is_empty() {
+                    view.naming = false;
+                    self.party_change(Change { name: Some(name), ..Change::default() });
+                }
+            }
+            Asked::Link => {
+                let Some(seat) = &self.party.seat else { return };
+                let (room, you) = (seat.room.id.clone(), seat.room.you.clone());
+                self.party_work(move |api| {
+                    let made = api.invite_to_party((&room, &you), &[]);
+                    Arrived::Link(made.map(|made| made.secret).map_err(|failed| failed.words))
+                });
+            }
+            Asked::CopyCode | Asked::CopyLink | Asked::ShareLink => self.party_hand_out(&what),
+            Asked::Elsewhere => {
+                let now = self.handed();
+                self.leave_party_screen();
+                self.open_remote(now);
+            }
             Asked::Invite(id) => {
                 if let Some(view) = self.party_view() {
                     view.invited.push(id.clone());
                 }
                 self.party_seat_work(move |api, at| {
-                    api.invite_to_party(at, &[id]).map(|()| Some("Invited".to_owned()))
+                    api.invite_to_party(at, &[id]).map(|_| Some("Invited".to_owned()))
                 });
             }
             Asked::Host(id) => self.party_seat_work(move |api, at| api.hand_over_party(at, &id).map(|()| None)),
             Asked::Kick(id) => self.party_seat_work(move |api, at| api.kick_from_party(at, &id).map(|()| None)),
             Asked::Leave => {
-                self.party_seat_work(|api, at| api.leave_party(at).map(|()| None));
+                let left = "You left the watch party.".to_owned();
+                self.party_seat_work(|api, at| api.leave_party(at).map(|()| Some(left)));
                 self.party_over();
             }
             // The room says it ended, to this device as to the others.
             Asked::End => self.party_seat_work(|api, at| api.end_party(at).map(|()| None)),
-            Asked::Open(_) | Asked::Guests | Asked::About(_) | Asked::Ending(_) => {
+            Asked::Open(_)
+            | Asked::Patience(_)
+            | Asked::Rest(_)
+            | Asked::Letter(_)
+            | Asked::Rub
+            | Asked::Naming(_)
+            | Asked::Guests | Asked::About(_) | Asked::Ending(_) => {
                 let Some(view) = self.party_view() else { return };
                 match what {
                     Asked::Open(open) => view.open = open,
+                    Asked::Patience(wait) => view.wait = wait,
+                    Asked::Rest(rest) => view.rest = rest,
+                    Asked::Letter(letter) => view.typed(letter.encode_utf8(&mut [0; 4])),
+                    Asked::Rub => drop(view.code.pop()),
+                    Asked::Naming(naming) => (view.naming, view.name) = (naming, String::new()),
                     Asked::Guests => view.guests = !view.guests,
                     Asked::About(id) => view.about = Some(id).filter(|id| view.about.as_ref() != Some(id)),
                     Asked::Ending(ending) => view.ending = ending,
@@ -510,23 +744,51 @@ impl Client {
         self.party_work(move |api| Arrived::Did(ask(api, (&room, &you)).map_err(|failed| failed.words)));
     }
 
-    fn party_change(&self, policy: Option<Policy>, wait: Option<bool>) {
+    fn party_change(&self, mut change: Change) {
         let Some(seat) = &self.party.seat else { return };
-        let (room, you) = (seat.room.id.clone(), seat.room.you.clone());
-        self.party_work(move |api| {
-            Arrived::Sent(api.change_party((&room, &you), policy, wait).map_err(|failed| failed.words))
+        let room = seat.room.id.clone();
+        change.member.clone_from(&seat.room.you);
+        self.party_work(move |api| Arrived::Sent(api.change_party(&room, &change).map_err(|failed| failed.words)));
+    }
+
+    /// Puts the code or the link on the clipboard, or hands the link to the system's share sheet.
+    fn party_hand_out(&mut self, what: &Asked) {
+        let code = self.party.seat.as_ref().map(|seat| seat.room.code.clone());
+        let Some(view) = self.party_view() else { return };
+        let words = if *what == Asked::CopyCode { code } else { view.link.clone() };
+        let Some(words) = words else { return };
+        let outside = outside::get();
+        let (done, said) = match what {
+            Asked::ShareLink => (outside.share("Watch party", &words), "Shared"),
+            _ => (outside.copy(&words), "Copied"),
+        };
+        view.note = Some(match done {
+            Ok(()) => Note { words: said.into(), bad: false },
+            Err(why) => Note { words: format!("That didn't work: {why}"), bad: true },
         });
     }
 
-    /// Starts a party with what plays here, and the rest of the queue it plays in.
+    /// Starts a party with the title whose page asked for it, or what plays here and the queue it plays in.
     fn party_start(&mut self) {
-        let Some(film) = self.film.as_ref().filter(|film| shareable(film)) else { return };
-        let (items, index) = self.playing_queue().unwrap_or_else(|| (vec![film.item.clone()], 0));
-        let position_sec = self.player.as_ref().map_or(0.0, |player| player.status().position);
+        let offered = self.party_view().and_then(|view| view.offered.clone().map(|offered| (offered, view.rest)));
+        let (items, index, position_sec) = match (offered, self.film.as_ref().filter(|film| shareable(film))) {
+            (Some((offered, true)), _) => {
+                let (items, index) = crate::remote::rules::part_of(&offered.items, offered.index);
+                (items, index, 0.0)
+            }
+            (Some((offered, false)), _) => (vec![offered.item], 0, 0.0),
+            (None, Some(film)) => {
+                let (items, index) = self.playing_queue().unwrap_or_else(|| (vec![film.item.clone()], 0));
+                (items, index, self.player.as_ref().map_or(0.0, |player| player.status().position))
+            }
+            (None, None) => return,
+        };
         let Some(view) = self.party_view() else { return };
         view.busy = true;
         let policy = if view.open { Policy::Everyone } else { Policy::Host };
-        let draft = Draft { items, index, position_sec, policy, window: WINDOW.into() };
+        let name = Some(view.name.trim().to_owned()).filter(|name| !name.is_empty());
+        let wait_for_all = view.wait;
+        let draft = Draft { items, index, position_sec, name, policy, wait_for_all, window: WINDOW.into() };
         self.party_work(move |api| Arrived::In(api.start_party(&draft).map_err(|failed| failed.words)));
     }
 
@@ -537,13 +799,15 @@ impl Client {
         self.party_work(move |api| Arrived::In(api.join_party(&join).map_err(|failed| failed.words)));
     }
 
-    /// Adds what plays here on its own to the party's queue.
+    /// Adds the title whose page asked for it, or what plays here on its own, to the party's queue.
     fn party_add(&mut self, next: bool, now: bool) {
-        let (Some(seat), Some(film)) = (&mut self.party.seat, &self.film) else { return };
+        let offered = self.party_view().and_then(|view| view.offered.take()).map(|offered| offered.item);
+        let Some(item) = offered.or_else(|| self.film.as_ref().map(|film| film.item.clone())) else { return };
+        let Some(seat) = &mut self.party.seat else { return };
         let mut queue = seat.room.queue.clone();
         let index = seat.room.state.index;
         let at = if next { (index + 1).min(queue.len()) } else { queue.len() };
-        queue.insert(at, film.item.clone());
+        queue.insert(at, item);
         let command = Command {
             queue: Some(queue),
             index: Some(if now { at } else { index }),
@@ -573,6 +837,7 @@ impl Client {
             told: None,
             ahead: None,
             look_at: Some(Instant::now()),
+            drift: None,
             room,
         });
         self.party_titles();
@@ -586,7 +851,6 @@ impl Client {
             Arrived::Info(Ok(info)) => self.party_informed(info, ask),
             Arrived::Info(Err(problem)) => {
                 log::info!("No word on watch parties: {problem}");
-                self.party.ask_at = Some(Instant::now() + INVITES * 5);
                 self.party.info.get_or_insert_default();
             }
             Arrived::Household(guests) => self.party.household = guests,
@@ -598,6 +862,9 @@ impl Client {
                 if let Some(view) = self.party_view() {
                     (view.busy, view.fresh) = (false, result.is_ok());
                     view.code.clear();
+                    if result.is_ok() {
+                        (view.offered, view.link, view.name) = (None, None, String::new());
+                    }
                 }
                 match result {
                     Ok(room) => {
@@ -607,6 +874,24 @@ impl Client {
                     Err(problem) => self.party_say(problem, true, ask),
                 }
             }
+            Arrived::Offered(Ok(offered), true) => self.open_remote(Some(crate::remote::pages::Handed::of(offered))),
+            Arrived::Offered(Ok(offered), false) if offered.disc.is_some() => {
+                self.party_say("A disc can't be watched in a party.".into(), true, ask);
+            }
+            Arrived::Offered(Ok(offered), false) => {
+                self.open_party();
+                if let Some(view) = self.party_view() {
+                    view.offered = Some(offered);
+                }
+            }
+            Arrived::Offered(Err(problem), _) => self.party_say(problem, true, ask),
+            Arrived::Link(Ok(secret)) => {
+                let link = self.api.as_ref().map(|api| pages::link_of(api.server(), &secret));
+                if let Some(view) = self.party_view() {
+                    view.link = link;
+                }
+            }
+            Arrived::Link(Err(problem)) => self.party_say(problem, true, ask),
             Arrived::Sent(Ok(room)) => self.party_room(room),
             Arrived::Did(Ok(None)) => {}
             Arrived::Did(Ok(Some(words))) => self.party_say(words, false, ask),
@@ -618,25 +903,29 @@ impl Client {
     fn party_informed(&mut self, info: Info, ask: &mut Ask) {
         // An invitation that is gone was answered or ran out: nothing more to remember of it.
         let there = |id: &String| info.rooms.iter().any(|room| room.id == *id);
-        self.party.declined.retain(there);
+        let kept = self.party_declined();
+        self.party.declined = kept.iter().filter(|id| there(id)).cloned().collect();
+        if self.party.declined != kept {
+            self.party_keep_declined();
+        }
         self.party.told.retain(there);
+        self.party.banner.take_if(|banner| !there(&banner.room));
         if self.party.seat.is_none() && info.can_join {
-            let fresh: Vec<_> = pages::invitations(&info, &self.party.declined)
+            let declined: Vec<String> = self.party.declined.iter().cloned().collect();
+            let fresh: Vec<_> = pages::invitations(&info, &declined)
                 .filter(|room| !self.party.told.contains(&room.id))
                 .cloned()
                 .collect();
             for room in fresh {
                 if !matches!(self.screen, Screen::Party(_)) {
-                    let words = format!("{} invited you to {}. Join it from Watch party.", room.host_name, room.name);
-                    ask.announce(words.clone());
-                    self.toast = Some((words, false, Instant::now() + TOAST));
+                    let words = format!("{} invited you to {}.", room.host_name, room.name);
+                    ask.announce(format!("{words} Join or decline it at the top of the screen."));
+                    let until = Instant::now() + BANNER;
+                    self.party.banner = Some(Banner { room: room.id.clone(), words, until, entered: false });
                 }
                 self.party.told.push(room.id);
             }
         }
-        // Nobody can be invited while they are off, or while the app is put away.
-        let every = if info.enabled { INVITES } else { INVITES * 5 };
-        self.party.ask_at = (!self.remote.is_away()).then(|| Instant::now() + every);
         self.party.info = Some(info);
     }
 
@@ -650,8 +939,32 @@ impl Client {
 
     pub(super) fn party_alarm(&self) -> Option<Instant> {
         let look = self.party.seat.as_ref().and_then(|seat| seat.look_at);
-        [look, self.party.ask_at].into_iter().flatten().min()
+        let banner = self.party.banner.as_ref().map(|banner| banner.until);
+        [look, banner].into_iter().flatten().min()
     }
+}
+
+/// How wide the party is beside the picture.
+fn panel_of(viewport: &Viewport) -> f32 {
+    (viewport.size.0 * 0.4).clamp(360.0, 620.0)
+}
+
+/// Moves a page that was laid out for its own part of the window to the right edge, and puts the picture beside it.
+fn put_beside(scene: &mut Scene, viewport: &Viewport, panel: f32) {
+    let (width, height) = viewport.size;
+    let left = width - panel;
+    for node in scene.nodes.iter_mut().filter(|node| node.scroller.is_none()) {
+        node.rect = node.rect.translated(left, 0.0);
+    }
+    for list in scene.scrollers.iter_mut().filter(|list| list.parent.is_none()) {
+        list.viewport = list.viewport.translated(left, 0.0);
+    }
+    scene.size = viewport.size;
+    let picture = Rect::new(0.0, 0.0, left, height);
+    let black = Paint::Box { fill: Fill::Solid(screens::black(255)), radius: 0.0, border: None };
+    scene.push("party/behind", picture, None, black);
+    let node = scene.push("party/picture", picture, None, Paint::Video);
+    node.access = Some(witty_scene::Access::new(witty_scene::Role::Image, "What the party plays"));
 }
 
 impl Seat {

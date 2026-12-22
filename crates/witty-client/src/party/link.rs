@@ -66,6 +66,11 @@ impl Link {
         let _ = self.say.send((ready, rev));
     }
 
+    /// The device may have slept, and its clock with it: what was worked out of the server's is no use any more.
+    pub fn woke(&self) {
+        self.clock.lock().unwrap_or_else(PoisonError::into_inner).forget();
+    }
+
     /// The server's clock now, in milliseconds, as far as this device can tell.
     pub fn server_ms(&self) -> f64 {
         self.clock.lock().unwrap_or_else(PoisonError::into_inner).server(clock_ms())

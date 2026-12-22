@@ -46,7 +46,7 @@ use crate::engine::{Engine, Fit, ThreeD};
 use crate::remote::rules::{self, CANT, NO_TRACK};
 use crate::remote::wire::{Command as Asked, State as Said, Status as Doing, Track as Named};
 use crate::screens::{self, CHOOSE, Look, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
-use crate::video::pages::ELSEWHERE;
+use crate::video::pages::{ELSEWHERE, PARTY};
 use crate::work::Work;
 
 pub use draw::BACK;
@@ -190,6 +190,8 @@ pub struct Deck {
     pub keep: bool,
     /// The list of other devices was asked for.
     pub elsewhere: bool,
+    /// The same, for the watch party's screen.
+    pub party: bool,
 }
 
 fn button_names() -> &'static [&'static str] {
@@ -266,6 +268,7 @@ impl Deck {
             fullscreen: false,
             keep: false,
             elsewhere: false,
+            party: false,
             route,
             link,
         };
@@ -925,6 +928,10 @@ impl Deck {
                     self.elsewhere = true;
                     return self.close_panel(&choices, now);
                 }
+                if pick == prefs::Pick::Party {
+                    self.party = true;
+                    return self.close_panel(&choices, now);
+                }
                 hands.discs.pick(&self.key, pick);
                 self.keep = true;
                 self.show.obey = self.choices(hands).locks;
@@ -969,6 +976,8 @@ impl Deck {
         let mut lines = prefs::lines(hands.discs, &self.key, shows);
         let row = Row { label: ELSEWHERE.into(), works: true, look: Look::Link, ..Row::default() };
         lines.push((row, Some(prefs::Pick::Elsewhere)));
+        let row = Row { label: PARTY.into(), works: true, look: Look::Link, ..Row::default() };
+        lines.push((row, Some(prefs::Pick::Party)));
         let notes = self.show.info.as_ref().map(|info| info.notes.clone()).unwrap_or_default();
         for note in notes.into_iter().take(3) {
             lines.push((Row { label: note, look: Look::Text, ..Row::default() }, None));

@@ -20,6 +20,8 @@ pub struct Info {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Limits {
+    /// How many letters and digits a room's code has.
+    pub code_length: usize,
     pub ping_every_sec: f64,
     pub drift_still_sec: f64,
     pub drift_settled_sec: f64,
@@ -30,6 +32,7 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
+            code_length: 6,
             ping_every_sec: 5.0,
             drift_still_sec: 0.12,
             drift_settled_sec: 0.04,
@@ -157,19 +160,46 @@ pub struct Draft {
     pub items: Vec<String>,
     pub index: usize,
     pub position_sec: f64,
+    /// Left out, the server names it after its host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub policy: Policy,
+    pub wait_for_all: bool,
     pub window: String,
 }
 
-/// How a party is joined: by one of its code and its id.
+/// What the host changes about a room.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// Whose it is is added when it is sent.
+    pub member: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub policy: Option<Policy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wait_for_all: Option<bool>,
+}
+
+/// How a party is joined: by one of its code, the secret of an invitation's link, and its id.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Join {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub room_id: Option<String>,
     pub window: String,
+}
+
+/// An invitation's link, which the server shows once.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Invite {
+    pub secret: String,
 }
 
 /// What a member asks of the room.

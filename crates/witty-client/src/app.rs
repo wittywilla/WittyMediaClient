@@ -58,6 +58,7 @@ use crate::video::shortcuts::Command;
 use crate::video::{self, Session};
 use crate::work::Work;
 
+mod away;
 mod connecting;
 mod diagnosing;
 mod disc;
@@ -175,6 +176,8 @@ enum Done {
     Remote(u32, Box<remote::Arrived>),
     /// Something about watch parties came back, for the sign-in of this number.
     Party(u32, Box<party::Arrived>),
+    /// What the server said of private connections, and in which sign-in.
+    Away(u32, Box<away::Arrived>),
     /// Something of connecting came back: a server said what it is, a code was tried, a camera looked.
     Connect(Box<connecting::Arrived>),
     /// Something about searching came back.
@@ -302,6 +305,8 @@ enum Screen {
     Remote(Box<remote::Over>),
     /// The watch party, or how to start or join one, over the screen it was opened from.
     Party(Box<party::Over>),
+    /// The private connection: whether the server is reached from away, or that it is being looked for.
+    Away(Box<away::Over>),
 }
 
 /// The list of servers, and how it is shown.
@@ -674,6 +679,7 @@ pub struct Client {
     /// Playing on other devices, and theirs here.
     remote: remote::Remote,
     party: party::Party,
+    away: away::Away,
     /// The server can't be reached: why, and when to ask again. The app is on what is kept on the device meanwhile.
     offline: Option<Offline>,
     /// What plays, in the full player or in the bar over the pages.
@@ -758,6 +764,7 @@ impl Client {
             diag: diagnosing::Diag::new(folder.as_deref()),
             remote: remote::Remote::default(),
             party: party::Party::default(),
+            away: away::Away::default(),
             offline: None,
             viewport: None,
             tv: false,
@@ -903,6 +910,7 @@ impl Client {
     /// Lets go of a server used before, and of everything kept for it.
     fn forget_server(&mut self, saved: &Saved) {
         self.book.remove(&saved.url);
+        self.away_forget(&saved.url);
         // Forgetting a server lets go of what was kept from it.
         self.downloads.forget_server(&saved.url);
         if let Some(folder) = &self.folder {
@@ -1037,6 +1045,7 @@ impl Client {
             });
         }
         self.reset_session();
+        self.away_signed_out();
         self.screen = Screen::Connect { problem, busy: false };
     }
 
@@ -1096,6 +1105,7 @@ impl Client {
         self.pull_others();
         self.remote_ask();
         self.party_ask();
+        self.away_learn();
     }
 
     /// The server is in the list of those used before, first, with what it said it is and when it was reached. What was
@@ -1287,6 +1297,7 @@ impl Client {
             || self.diagnostics_route(to)
             || self.remote_route(to)
             || self.party_route(to)
+            || self.away_route(to)
             || self.photo_route(to)
             || self.module_route(to)
             || self.search_route(to)
@@ -1526,6 +1537,9 @@ impl Client {
     }
 
     fn sign_in(&mut self) {
+        if self.away_invited(&self.address.clone()) {
+            return;
+        }
         match address::normalise(&self.address) {
             Ok(server) => self.reach(server, connecting::Next::SignIn),
             Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
@@ -1729,7 +1743,7 @@ impl Client {
         if matches!(self.screen, Screen::Remote(_)) {
             return self.remote_back();
         }
-        if self.leave_party_screen() {
+        if self.leave_party_screen() || self.away_back() {
             return true;
         }
         // A page of the settings goes back to the one it was opened from.
@@ -1781,7 +1795,8 @@ impl Client {
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_)
-            | Screen::Party(_) => {}
+            | Screen::Party(_)
+            | Screen::Away(_) => {}
             // Back to the first step, with what was typed kept.
             Screen::Code { .. } => {
                 self.code.clear();
@@ -2956,6 +2971,7 @@ impl Client {
             Done::Photo(item, result) => self.photo_arrived(&item, result),
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
+            Done::Away(turn, arrived) => return self.away_arrived(turn, *arrived, ask),
             Done::Command(pending, result) => self.commanded(*pending, result, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
@@ -2994,7 +3010,7 @@ impl App for Client {
         // The picture goes where the scene has its video: the player, a disc, or the corner of a page.
         let page = matches!(self.screen, Screen::Page);
         let small = self.disc_in_corner() || self.film.as_ref().is_some_and(|film| film.view.corner);
-        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small;
+        let shown = matches!(self.screen, Screen::Player | Screen::Disc) || page && small || self.party_beside();
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -3091,6 +3107,7 @@ impl App for Client {
         if matches!(self.screen, Screen::Disc) {
             return self.disc_focused(id);
         }
+        self.remote.focus = Some(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
             && let Some(film) = &mut self.film
@@ -3197,6 +3214,9 @@ impl App for Client {
         if let Some(card) = self.withheld_scene(viewport, text) {
             return card;
         }
+        if let Some(whole) = self.party_banner(viewport, before, text) {
+            return whole;
+        }
         if let Some(over) = self.over_scene(viewport, before, text) {
             return over;
         }
@@ -3274,7 +3294,7 @@ impl App for Client {
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
-                    line: Book::reached(saved, now),
+                    line: away::line_of(&self.here, &saved.url, Book::reached(saved, now)),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
                     logo,
@@ -3365,6 +3385,7 @@ impl App for Client {
             Screen::Search => self.search_scene(viewport, text),
             Screen::Remote(_) => self.remote_scene(viewport, before, text),
             Screen::Party(_) => self.party_scene(viewport, before, text),
+            Screen::Away(_) => self.away_scene(viewport, before, text),
             Screen::Loading => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
@@ -3535,6 +3556,8 @@ impl App for Client {
                     scene: scene_name.as_deref(),
                     remote: film.view.remote && features.disc_menu,
                     can_remote: features.disc_menu,
+                    party: self.party.on_button(),
+                    elsewhere: self.remote.offered(),
                 };
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
@@ -3635,6 +3658,7 @@ impl App for Client {
                     || self.diagnosing(name, ask)
                     || self.remote_act(name, ask)
                     || self.party_act(name, ask)
+                    || self.away_act(name, ask)
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
@@ -3787,9 +3811,13 @@ impl App for Client {
         self.remote.stir();
         if matches!(event, Event::Hidden | Event::Shown) {
             self.remote_away(event == Event::Hidden);
+            self.away_shown(event == Event::Shown);
             if event == Event::Shown {
-                self.party_ask();
+                self.party_shown();
             }
+        }
+        if self.party_banner_key(&event, ask) {
+            return true;
         }
         if self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
@@ -3820,6 +3848,7 @@ impl App for Client {
             Event::Right if playing && !sheet => self.step(self.habits.forward),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
+            Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
             Event::Up | Event::Down if playing && !sheet => {
                 let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
                 self.player_command(command, ask);
@@ -3830,6 +3859,8 @@ impl App for Client {
             Event::Erase(field) if self.connect_typing(field, None) => {}
             Event::Type(field, words) if self.party_typed(field, Some(&words)) => {}
             Event::Erase(field) if self.party_typed(field, None) => {}
+            Event::Type(field, words) if self.away_typed(field, Some(&words)) => {}
+            Event::Erase(field) if self.away_typed(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {
                 if !self.typed_in_preferences(field, Some(&words)) {
                     return false;
@@ -3898,7 +3929,8 @@ impl App for Client {
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_)
-            | Screen::Party(_) => true,
+            | Screen::Party(_)
+            | Screen::Away(_) => true,
             Screen::Downloads(_) => !self.trail.is_empty(),
             Screen::Page => {
                 self.trail.len() > 1
@@ -3939,6 +3971,8 @@ impl App for Client {
                     }
                     self.pull_others();
                 }
+                Heard::Party => self.party_ask(),
+                Heard::Lost => self.away_lost(),
                 Heard::Offline => self.downloads.offline_changed(),
                 Heard::Module(module) => {
                     if let Some(api) = &self.api {
@@ -3978,6 +4012,7 @@ impl App for Client {
         self.search_wake(ask);
         self.remote_wake(ask);
         self.party_wake(ask);
+        self.away_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -4038,6 +4073,7 @@ impl App for Client {
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())
             .chain(self.party_alarm())
+            .chain(self.away_alarm())
             .chain(self.clock_due)
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))

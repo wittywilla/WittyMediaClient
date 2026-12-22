@@ -133,12 +133,13 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
             "Content filters",
             "3D",
             "Play on another device",
+            "Watch party",
             "How this is playing",
             "Viewing settings",
             "Keys"
         ]
     );
-    for line in menu.iter().filter(|line| line.pick != Some(Pick::Elsewhere)) {
+    for line in menu.iter().filter(|line| !matches!(line.pick, Some(Pick::Elsewhere | Pick::Party))) {
         let Some(Pick::Open(page)) = &line.pick else { panic!("{} doesn't open a page", line.label) };
         let lines = pages::lines(*page, &ctx);
         assert!(!lines.is_empty(), "{page:?}");

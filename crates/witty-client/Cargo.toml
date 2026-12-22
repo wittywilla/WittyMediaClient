@@ -23,6 +23,7 @@ witty-scene.workspace = true
 witty-screens.workspace = true
 witty-page.workspace = true
 witty-paint.workspace = true
+witty-away.workspace = true
 witty-player.workspace = true
 witty-visualizer.workspace = true
 witty-shell.workspace = true

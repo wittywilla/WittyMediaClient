@@ -50,6 +50,7 @@ pub fn agent() -> Agent {
         .timeout_per_read(Some(SILENCE))
         .http_status_as_error(false)
         .user_agent(concat!("WittyMediaClient/", env!("CARGO_PKG_VERSION")))
+        .middleware(crate::way::ByWay)
         .build()
         .into()
 }

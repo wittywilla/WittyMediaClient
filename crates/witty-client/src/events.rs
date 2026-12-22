@@ -27,6 +27,10 @@ pub enum Heard {
     Module(String),
     /// A module's settings changed.
     ModuleSettings(String),
+    /// The server stopped answering, more than once.
+    Lost,
+    /// This profile was invited to a watch party, or an invitation is over.
+    Party,
     /// A copy kept for offline was made or changed: the downloads waiting for it ask again.
     Offline,
 }
@@ -100,6 +104,7 @@ fn meaning(data: &str) -> Option<Heard> {
     let event: ServerEvent =
         serde_json::from_str(data).map_err(|error| log::warn!("An event that can't be read: {error}")).ok()?;
     match event.kind {
+        EventKind::Unknown if data.contains("\"syncplay\"") => Some(Heard::Party),
         EventKind::Libraries => Some(Heard::Changed),
         EventKind::Resync | EventKind::Me | EventKind::Server => Some(Heard::Rules),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),
@@ -116,6 +121,7 @@ fn meaning(data: &str) -> Option<Heard> {
 fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
     let mut last = None;
     let mut pause = FIRST_PAUSE;
+    let mut failed = 0_u32;
     loop {
         match api.events(last.as_deref()) {
             Stream::SignedOut => {
@@ -123,9 +129,20 @@ fn run(api: &Api, tell: &Sender<Heard>, stopped: &Receiver<()>, waker: &Waker) {
                 waker.wake();
                 return;
             }
-            Stream::Failed(error) => log::debug!("No live updates: {error}"),
+            Stream::Failed(error) => {
+                log::debug!("No live updates: {error}");
+                failed += 1;
+                // Said once each time it stops: the device may have left home.
+                if failed == 2 {
+                    if tell.send(Heard::Lost).is_err() {
+                        return;
+                    }
+                    waker.wake();
+                }
+            }
             Stream::Open(body) => {
                 log::debug!("Live updates are on");
+                failed = 0;
                 pause = FIRST_PAUSE;
                 let mut lines = Lines::default();
                 let mut line = String::new();

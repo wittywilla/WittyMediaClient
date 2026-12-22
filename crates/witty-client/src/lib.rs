@@ -4,6 +4,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod away;
 mod brand;
 mod built;
 mod command;

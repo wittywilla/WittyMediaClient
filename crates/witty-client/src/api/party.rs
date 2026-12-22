@@ -7,7 +7,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{Api, Failed, Stream, encode};
-use crate::party::wire::{Command, Draft, Info, Join, Policy, Pong, Room};
+use crate::party::pages::Offered;
+use crate::party::wire::{Change, Command, Draft, Info, Invite, Join, Pong, Room};
+use witty_client_api::types::{Item, ItemKind, ListItemsQuery};
 
 const BASE: &str = "/api/v2/syncplay";
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -48,20 +50,8 @@ impl Api {
         self.open_stream(&format!("{BASE}{}?member={}", of(room, "/events"), encode(seat)), None)
     }
 
-    pub(crate) fn change_party(
-        &self,
-        (room, seat): (&str, &str),
-        policy: Option<Policy>,
-        wait_for_all: Option<bool>,
-    ) -> Result<Room, Failed> {
-        let mut body = json!({"member": seat});
-        if let Some(policy) = policy {
-            body["policy"] = json!(policy);
-        }
-        if let Some(wait) = wait_for_all {
-            body["waitForAll"] = json!(wait);
-        }
-        self.party("PATCH", &of(room, ""), Some(&body))
+    pub(crate) fn change_party(&self, room: &str, change: &Change) -> Result<Room, Failed> {
+        self.party("PATCH", &of(room, ""), Some(change))
     }
 
     pub(crate) fn tell_party(&self, room: &str, command: &Command) -> Result<Room, Failed> {
@@ -83,9 +73,9 @@ impl Api {
         self.party("POST", &of(room, "/ping"), Some(&body))
     }
 
-    pub(crate) fn invite_to_party(&self, (room, seat): (&str, &str), accounts: &[String]) -> Result<(), Failed> {
+    pub(crate) fn invite_to_party(&self, (room, seat): (&str, &str), accounts: &[String]) -> Result<Invite, Failed> {
         let body = json!({"member": seat, "accounts": accounts});
-        self.party_quiet("POST", &of(room, "/invites"), Some(&body)).map(drop)
+        self.party("POST", &of(room, "/invites"), Some(&body))
     }
 
     pub(crate) fn hand_over_party(&self, (room, seat): (&str, &str), to: &str) -> Result<(), Failed> {
@@ -104,4 +94,64 @@ impl Api {
         let path = format!("{}?member={}", of(room, ""), encode(seat));
         self.party_quiet("DELETE", &path, None::<&Value>).map(drop)
     }
+
+    fn inside(&self, parent: &str) -> Result<Vec<Item>, String> {
+        let query = ListItemsQuery { parent: Some(parent.to_owned()), limit: Some(200), ..Default::default() };
+        let mut inside = self.call(async |client| client.list_items(&query).await)?.items;
+        // A season has its episodes and an album its tracks in the order of their numbers.
+        inside.sort_by_key(|item| item.index.unwrap_or(i32::MAX));
+        Ok(inside)
+    }
+
+    /// What is played when a title's page sends the title to a party or to another device: the title itself, with what
+    /// comes after it in its season or on its album. A show goes on with the first episode that wasn't watched.
+    pub(crate) fn offered(&self, id: &str) -> Result<Offered, String> {
+        let item = self.call(async |client| client.get_item(id).await)?;
+        let music = matches!(item.kind, ItemKind::Track | ItemKind::Album);
+        let name = item.title.clone();
+        let (list, at) = match item.kind {
+            ItemKind::Episode | ItemKind::Track => {
+                let list = item.parent_id.as_deref().and_then(|parent| self.inside(parent).ok()).unwrap_or_default();
+                match list.iter().position(|one| one.id == item.id) {
+                    Some(at) => (list, at),
+                    None => (vec![item], 0),
+                }
+            }
+            ItemKind::Season | ItemKind::Album | ItemKind::Show => {
+                let mut lists = Vec::new();
+                if item.kind == ItemKind::Show {
+                    // The specials come after the seasons.
+                    let mut seasons = self.inside(&item.id)?;
+                    seasons.sort_by_key(|season| season.index.filter(|at| *at > 0).unwrap_or(i32::MAX));
+                    for season in seasons {
+                        lists.push(self.inside(&season.id)?);
+                        if lists.last().is_some_and(|list| next_of(list).is_some()) {
+                            break;
+                        }
+                    }
+                } else {
+                    lists.push(self.inside(&item.id)?);
+                }
+                let next = lists.iter().rev().find_map(|list| Some((list.clone(), next_of(list)?)));
+                next.or_else(|| Some((lists.into_iter().find(|list| !list.is_empty())?, 0)))
+                    .ok_or("There is nothing to play in it.")?
+            }
+            _ => (vec![item], 0),
+        };
+        let Some(first) = list.get(at) else { return Err("There is nothing to play in it.".into()) };
+        let title = if first.title == name { name } else { format!("{name} · {}", first.title) };
+        Ok(Offered {
+            item: first.id.clone(),
+            name: title,
+            music,
+            disc: first.disc.as_ref().map(|disc| (disc.kind, first.source)),
+            items: list.iter().map(|one| one.id.clone()).collect(),
+            index: at,
+        })
+    }
+}
+
+/// The first that wasn't watched. An album has none, and begins at its beginning.
+fn next_of(list: &[Item]) -> Option<usize> {
+    list.iter().position(|one| one.progress.as_ref().is_none_or(|progress| !progress.watched))
 }

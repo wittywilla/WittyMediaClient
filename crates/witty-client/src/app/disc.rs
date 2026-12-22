@@ -88,6 +88,7 @@ impl Client {
     pub(super) fn disc_asked(&mut self, ask: &mut Ask) {
         let Some(deck) = &mut self.disc else { return };
         let elsewhere = std::mem::take(&mut deck.elsewhere);
+        let party = std::mem::take(&mut deck.party);
         let (said, focus) = deck.told();
         let (leaving, fullscreen) = (deck.leaving, std::mem::take(&mut deck.fullscreen));
         if !deck.corner && !matches!(self.screen, Screen::Disc) {
@@ -109,6 +110,8 @@ impl Client {
         } else if elsewhere {
             let now = self.handed();
             self.open_remote(now);
+        } else if party {
+            self.open_party();
         }
     }
 

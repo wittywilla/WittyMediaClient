@@ -260,6 +260,7 @@ impl Client {
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
             Effect::Party(what) => self.party_do(what),
+            Effect::Away(what) => self.away_do(what),
             Effect::Next => {}
         }
         ask.refresh();
