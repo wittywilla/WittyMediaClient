@@ -58,6 +58,7 @@ use crate::video::{self, Session};
 use crate::work::Work;
 
 mod connecting;
+pub mod covers;
 mod diagnosing;
 mod disc;
 mod keeping;
@@ -1345,7 +1346,8 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.playback_route(to)
+        if self.page_route(to)
+            || self.playback_route(to)
             || self.disc_route(to)
             || self.keeping_route(to)
             || self.connect_route(to)
@@ -2999,11 +3001,13 @@ impl App for Client {
     }
 
     fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id)
+        self.holds(id) || self.covers_hold(id)
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        self.held(id, x, y, done, ask);
+        if !self.covers_pulled(id, x, done, ask) {
+            self.held(id, x, y, done, ask);
+        }
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -3029,6 +3033,7 @@ impl App for Client {
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
         let mut scene = self.dressed(scene, &viewport, before, text);
+        self.draw_covers(&mut scene, &viewport);
         self.polish(&mut scene, &viewport);
         scene
     }
@@ -3130,6 +3135,7 @@ impl App for Client {
         let stop = self.chrome.as_ref().and_then(|chrome| chrome.stop_of(id));
         self.in_frame = stop.is_some();
         self.tv_focused(scene, id);
+        self.paging.focused = Some(id);
         if let Some(node) = scene.node(id) {
             self.focus_rect = scene.on_screen(node).0;
             self.modules_focused(self.focus_rect);

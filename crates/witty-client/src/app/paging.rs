@@ -32,7 +32,11 @@ pub(super) struct State {
     /// A newer server is ready, which an administrator hasn't been told of here.
     newer: Option<Box<UpdateStatus>>,
     /// The colour the window's title bar was last set to go with.
-    dark: Option<bool>,
+    dark: Option<(bool, [u32; 3])>,
+    /// The covers of a music library, where a page has room for them.
+    pub(super) covers: covers::Covers,
+    /// What has focus.
+    pub(super) focused: Option<NodeId>,
 }
 
 /// Something a page asked for came back.
@@ -48,6 +52,8 @@ pub(super) enum Arrived {
     /// A file of the server's was kept on this device.
     Kept(Result<PathBuf, String>),
     Views(Result<Vec<SavedView>, String>),
+    /// Covers of a music library.
+    Covers(covers::Came),
     /// What the server says of a newer version of itself.
     Newer(Result<Box<UpdateStatus>, String>),
     /// Something about the saved views was done, with words for it.
@@ -285,6 +291,7 @@ impl Client {
 
     pub(super) fn paged(&mut self, arrived: Arrived, ask: &mut Ask) {
         match arrived {
+            Arrived::Covers(came) => self.covers_came(came),
             Arrived::Items { id, epoch, result: Ok(items), .. } => self.items.push((id, epoch, *items)),
             Arrived::Items { id, url, result: Err(problem), .. } => {
                 log::warn!("No items at {url}: {problem}");
@@ -416,6 +423,9 @@ impl Client {
         if self.page().is_none() {
             return false;
         }
+        if self.covers_event(event, ask) {
+            return true;
+        }
         let admin = self.api.as_ref().is_some_and(Api::admin) && !self.shown_only();
         let in_frame = self.in_frame;
         let Some(page) = self.page_mut() else { return false };
@@ -441,7 +451,7 @@ impl Client {
 
     /// Whether left and right are the page's own at a node: a slider's.
     pub(super) fn page_keeps(&self, from: NodeId, direction: Direction) -> bool {
-        self.page().is_some_and(|page| page.keeps(from, direction))
+        self.covers_keep(from, direction) || self.page().is_some_and(|page| page.keeps(from, direction))
     }
 
     /// Back closes what is open over the page first.
@@ -521,9 +531,11 @@ impl Client {
         let page = pref::surfaces(&self.page_theme).first().map(|(_, colour)| colour.map(u32::from));
         let Some([r, g, b]) = page else { return };
         let dark = r * 3 + g * 6 + b < 1280;
-        if self.paging.dark != Some(dark) {
-            self.paging.dark = Some(dark);
-            ask.dark_window(dark);
+        if self.paging.dark != Some((dark, [r, g, b])) {
+            self.paging.dark = Some((dark, [r, g, b]));
+            let part = |token: &str| self.page_theme.colour(token).over(self.page_theme.colour("bg")).parts();
+            let [ground, text, line] = ["bg", "fg", "border"].map(|token| witty_scene::Rgba(part(token)));
+            ask.dark_window(dark, [ground, text, line]);
         }
     }
 
@@ -561,7 +573,7 @@ impl Client {
     /// Lays the theme's finish over a scene.
     pub(super) fn polish(&mut self, scene: &mut Scene, viewport: &Viewport) {
         let plain = crate::finish::Plain {
-            panels: ["bg2", "bg3"].map(|token| Rgba(self.page_theme.colour(token).parts())),
+            panels: ["bg2", "bg3"].map(|token| witty_scene::Rgba(self.page_theme.colour(token).parts())),
             button: self.theme.accent,
             high_contrast: viewport.comfort.high_contrast,
             reduce_motion: viewport.comfort.reduce_motion,
@@ -632,9 +644,32 @@ impl Client {
         self.do_page(outcomes.unwrap_or_default(), ask);
     }
 
+    /// The places of the catalogue a page or the menu names, that are asked about first or have another name here.
+    pub(super) fn page_route(&mut self, to: &str) -> bool {
+        if matches!(to, "/sign-out" | "native:signOut") {
+            if self.api.is_none() {
+                return true;
+            }
+            let entries = vec![entry("Sign out", "app.signOut", ""), entry("Stay signed in", "app.stay", "")];
+            if let Some(page) = self.page_mut() {
+                page.menu("Sign out of this device?".into(), entries);
+            }
+            return true;
+        }
+        for (own, place) in [("native:reader/", "/read/"), ("native:game/", crate::modview::GAME)] {
+            if let Some(item) = to.strip_prefix(own) {
+                self.go(&format!("{place}{item}"));
+                return true;
+            }
+        }
+        false
+    }
+
     /// One of the app's own things from a menu.
     fn own(&mut self, op: &str, item: &str, ask: &mut Ask) {
         match op {
+            "app.signOut" => self.ask_to_leave(leaving::Then::Out, ask),
+            "app.stay" => {}
             "app.menu.pin" => {
                 let open = self.prefs.menu_open != Some(true);
                 self.keep_prefs(Prefs { menu_open: open.then_some(true), ..self.prefs.clone() }, ask);

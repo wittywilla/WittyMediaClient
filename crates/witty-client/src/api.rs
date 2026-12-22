@@ -420,7 +420,7 @@ impl Api {
             } else {
                 vec!["visualizer".into()]
             }),
-            native_views: None,
+            native_views: Some(vec![crate::app::covers::VIEW.into()]),
             params,
         }
     }
