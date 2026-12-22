@@ -100,10 +100,25 @@ fn uses_system(folder: &Path) -> bool {
 mod system {
     use super::SERVICE;
 
-    fn entry(server: &str) -> Option<keyring::Entry> {
-        keyring::Entry::new(SERVICE, server)
-            .map_err(|error| log::warn!("The system's secret store isn't there: {error}"))
-            .ok()
+    #[cfg(not(target_os = "ios"))]
+    use keyring::{Entry, Result};
+    #[cfg(target_os = "ios")]
+    use keyring_core::{Entry, Result};
+
+    #[cfg(not(target_os = "ios"))]
+    fn open(server: &str) -> Result<Entry> {
+        Entry::new(SERVICE, server)
+    }
+
+    /// The app's own part of the Keychain, on this device only.
+    #[cfg(target_os = "ios")]
+    fn open(server: &str) -> Result<Entry> {
+        let store = apple_native_keyring_store::protected::Store::new()?;
+        Entry::new_in_store(&(store as _), SERVICE, server)
+    }
+
+    fn entry(server: &str) -> Option<Entry> {
+        open(server).map_err(|error| log::warn!("The system's secret store isn't there: {error}")).ok()
     }
 
     pub fn get(server: &str) -> Option<String> {
