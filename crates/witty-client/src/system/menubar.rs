@@ -1,5 +1,4 @@
-//! The menu bar of a Mac. There is no Edit menu: its keys would be taken from the fields, which are drawn by the app and
-//! do them themselves.
+//! The menu bar of a Mac. Its Edit menu takes no keys: the fields are drawn by the app and do them themselves.
 
 use tray_icon::menu::accelerator::{Accelerator, CMD_OR_CTRL, Code, Modifiers};
 use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -35,6 +34,8 @@ impl Bar {
                 &item("quit", "Quit WittyMediaClient", key(Code::KeyQ)),
             ],
         );
+        // No key equivalent: the fields are the app's own and take their keys themselves, Command and V among them.
+        let edit = Submenu::with_items("Edit", true, &[&item("paste", "Paste", None)]);
         let full = Accelerator::new(Modifiers::META | Modifiers::CONTROL, Code::KeyF);
         let view = Submenu::with_items(
             "View",
@@ -47,7 +48,11 @@ impl Bar {
                 &item("full", "Full Screen", Some(full)),
             ],
         );
-        let server = Submenu::with_items("Server", true, &[&item("servers", "Change Server…", None)]);
+        let server = Submenu::with_items(
+            "Server",
+            true,
+            &[&item("servers", "Change or Manage Servers…", None), &item("away", "Away from Home…", None)],
+        );
         let window =
             Submenu::with_items("Window", true, &[&PredefinedMenuItem::minimize(None), &PredefinedMenuItem::maximize(None)]);
         let help = Submenu::with_items("Help", true, &[
@@ -57,8 +62,9 @@ impl Bar {
                 &item("open-logs", "Open Logs Folder", None),
             ]);
         let made = |menu: Result<Submenu, _>| menu.map_err(|error: tray_icon::menu::Error| error.to_string());
+        let edit = made(edit)?;
         let (app, view, server, window, help) = (made(app)?, made(view)?, made(server)?, made(window)?, made(help)?);
-        let menu = Menu::with_items(&[&app, &view, &server, &window, &help]).map_err(|error| error.to_string())?;
+        let menu = Menu::with_items(&[&app, &edit, &view, &server, &window, &help]).map_err(|error| error.to_string())?;
         super::tray::listen();
         menu.init_for_nsapp();
         window.set_as_windows_menu_for_nsapp();

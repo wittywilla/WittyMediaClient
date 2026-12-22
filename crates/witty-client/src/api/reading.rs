@@ -7,6 +7,7 @@ use std::io::Read;
 use bytes::Bytes;
 use serde_json::{Map, Value, json};
 use ureq::http::Request;
+use witty_client_api::types::{GetReaderChapterQuery, ProgressInput, SearchReaderQuery};
 
 use super::{Api, Failed, encode};
 use crate::readers::{Entry, Hit, Note, Reading, Senses};
@@ -43,13 +44,25 @@ fn own(module: &str, rest: &str) -> String {
 impl Api {
     /// What a book or comic is made of, and which module reads it.
     pub fn reading(&self, item: &str) -> Result<Reading, Closed> {
-        let bytes = self
-            .exchange_raw(Request::get(format!("/api/v2/items/{}/reader", word(item))), Bytes::new())
-            .map_err(|failed: Failed| match failed.status {
+        let said = self.attempt(async |client| client.get_reader(item).await).map_err(|failed: Failed| {
+            match failed.status {
                 404 => Closed::NoReader(failed.words),
                 _ => Closed::Failed(failed.words),
-            })?;
-        read_as(&bytes).map_err(Closed::Failed)
+            }
+        })?;
+        let entry = |entry: witty_client_api::types::ReaderEntry| Entry { title: entry.title, href: entry.href };
+        Ok(Reading {
+            format: said.format,
+            title: said.title,
+            module: said.module,
+            pages: said.pages.and_then(|pages| usize::try_from(pages).ok()),
+            spine: said.spine.unwrap_or_default(),
+            toc: said.toc.unwrap_or_default().into_iter().map(entry).collect(),
+            words: said.words.unwrap_or_default().into_iter().map(|words| u64::try_from(words).unwrap_or_default()).collect(),
+            author: said.author,
+            language: said.language,
+            direction: said.direction,
+        })
     }
 
     /// Where the person stopped: the book's own number, a comic's page or a chapter and how far into it.
@@ -60,35 +73,43 @@ impl Api {
 
     /// Keeps where the person is. `done` once the end was reached.
     pub fn save_place(&self, item: &str, place: f64, done: bool) -> Result<(), String> {
-        let mut body = json!({"positionMs": (place * 1000.0).round() as i64});
-        if done {
-            body["watched"] = json!(true);
-        }
-        self.send_json("PUT", &format!("/api/v2/items/{}/progress", word(item)), &body).map(drop)
+        let body = ProgressInput { position_ms: (place * 1000.0).round() as i64, watched: done.then_some(true) };
+        self.call(async |client| client.save_progress(item, &body).await)
     }
 
     /// A page of a comic, as the picture it is.
     pub fn book_page(&self, item: &str, page: usize) -> Result<Vec<u8>, String> {
-        self.read(&format!("/api/v2/items/{}/reader/pages/{page}", word(item))).map(|bytes| bytes.to_vec())
+        let path = self.call(async |client| client.get_reader_page_path(item, &page.to_string()))?;
+        self.read(&path).map(|bytes| bytes.to_vec())
     }
 
     /// A chapter of a book as HTML, or a picture a chapter names.
     pub fn book_part(&self, item: &str, path: &str) -> Result<Vec<u8>, String> {
-        self.read(&format!("/api/v2/items/{}/reader/chapter?path={}", word(item), word(path))).map(|bytes| bytes.to_vec())
+        let query = GetReaderChapterQuery { path: path.to_owned() };
+        let address = self.call(async |client| client.get_reader_chapter_path(item, &query))?;
+        self.read(&address).map(|bytes| bytes.to_vec())
     }
 
     pub fn search_book(&self, item: &str, words: &str) -> Result<Vec<Hit>, String> {
-        #[derive(serde::Deserialize)]
-        struct Hits {
-            hits: Vec<Hit>,
-        }
-        let bytes = self.read(&format!("/api/v2/items/{}/reader/search?q={}", word(item), word(words)))?;
-        read_as::<Hits>(&bytes).map(|found| found.hits)
+        let query = SearchReaderQuery { q: words.to_owned() };
+        let found = self.call(async |client| client.search_reader(item, &query).await)?;
+        let hit = |hit: witty_client_api::types::ReaderHit| Hit {
+            chapter: usize::try_from(hit.chapter).unwrap_or_default(),
+            snippet: hit.snippet,
+            quote: hit.quote,
+            prefix: hit.prefix,
+        };
+        Ok(found.hits.into_iter().map(hit).collect())
+    }
+
+    /// Where the book's own file is.
+    fn book_address(&self, item: &str) -> Result<String, String> {
+        self.call(async |client| client.get_item_file_path(item)).map(|path| self.url(&path))
     }
 
     /// The book's own file, whole.
     pub fn book_file(&self, item: &str) -> Result<Vec<u8>, String> {
-        let mut request = self.transfer_agent().get(self.url(&format!("/api/v2/items/{}/file", word(item))));
+        let mut request = self.transfer_agent().get(self.book_address(item)?);
         if let Some(token) = self.token() {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }
@@ -110,7 +131,8 @@ impl Api {
 
     /// Whether the book's file is a PDF, by how it starts.
     pub fn is_pdf(&self, item: &str) -> bool {
-        let mut request = self.transfer_agent().get(self.url(&format!("/api/v2/items/{}/file", word(item))));
+        let Ok(address) = self.book_address(item) else { return false };
+        let mut request = self.transfer_agent().get(address);
         if let Some(token) = self.token() {
             request = request.header("Authorization", format!("Bearer {}", token.expose()));
         }

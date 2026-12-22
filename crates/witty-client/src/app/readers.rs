@@ -410,6 +410,8 @@ impl Client {
             (_, Event::Key { key: Key::Named(NamedKey::Home), .. }) => return self.reader_act("first", ask),
             (_, Event::Key { key: Key::Named(NamedKey::End), .. }) => return self.reader_act("last", ask),
             (_, Event::Key { key: Key::Named(NamedKey::ContextMenu), .. }) => return self.reader_act("menu", ask),
+            // OK on a page that is being read brings the menu: a remote may have no other button for it.
+            (_, Event::PlayPause) => return self.reader_act("menu", ask),
             (Body::Book(_), Event::Context(_)) => {
                 let (x, y) = self.pointing;
                 return self.reader_pick(x, y, ask);

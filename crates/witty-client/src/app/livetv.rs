@@ -1972,15 +1972,9 @@ impl Client {
 
     /// Keeps one of the guide's settings for this person, and shows the guide with it.
     fn live_setting(&mut self, key: &'static str, value: serde_json::Value) {
-        // Which of the module's settings pages is the guide's is what the guide on screen links to.
-        let linked = self.page().and_then(|page| page.link_under("/settings/"));
-        let Some(page) = linked.as_deref().and_then(guide_settings).map(str::to_owned) else {
-            log::warn!("The guide says nowhere to keep {key}");
-            return;
-        };
         let Some(api) = self.api.clone() else { return };
         self.work.start(move || {
-            let kept = api.keep_setting(MODULE, &page, "profile", key, &value);
+            let kept = api.keep_setting(MODULE, "profile", key, &value);
             let (words, bad) = kept.err().map(|problem| (problem, true)).unwrap_or_default();
             Done::Live(Box::new(Arrived::Said(words, bad)))
         });

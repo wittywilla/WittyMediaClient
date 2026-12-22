@@ -113,7 +113,8 @@ pub(super) struct State {
     /// The room the note takes over the page on screen, and where that page started without it.
     pub(super) lift: f32,
     pub(super) top: f32,
-    hand: Hand,
+    pub(super) hand: Hand,
+    pub(super) about: super::reach::About,
     legend: Option<Instant>,
     /// What the field being typed in holds, and what Return does in it.
     value: String,
@@ -228,6 +229,14 @@ impl Client {
             line("Change server", television::CHANGE),
             line("Manage servers", television::SERVERS),
         ];
+        if self.api.is_some() {
+            lines.push(line("Away from home", television::AWAY));
+        }
+        // Where the server can be reached from away, that is stopped or taken up again from here.
+        if let Some(on) = self.away_on() {
+            let words = if on { "Stop connecting away from home" } else { "Connect again away from home" };
+            lines.push(line(words, television::AWAY_TURN));
+        }
         if self.tv_mode() {
             lines.push(line("Leave TV mode", television::LEAVE));
         }
@@ -295,6 +304,11 @@ impl Client {
         had
     }
 
+    /// What was used last.
+    pub(super) fn tv_hand_now(&self) -> Hand {
+        self.television.hand
+    }
+
     /// An event for what is over the screen, or for getting something there. `false` leaves it to the screen.
     pub(super) fn tv_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
         let taken = match event {
@@ -304,9 +318,13 @@ impl Client {
             }
             // A list of the menu's closes first, on every device.
             Event::Back if !self.tv && matches!(self.screen, Screen::Page) => {
-                self.chrome.as_mut().is_some_and(witty_page::Chrome::close_list)
+                self.chrome.as_mut().is_some_and(witty_page::Chrome::close_list) || self.back_to_stage(ask)
             }
-            Event::Back => self.tv_back(ask).is_some(),
+            Event::Back => self.back_to_stage(ask) || self.tv_back(ask).is_some(),
+            Event::Key { key: Key::Named(NamedKey::Delete), ctrl: false, .. } => self.delete_saved(ask),
+            Event::Key { key: Key::Named(NamedKey::F6), ctrl: false, shift, alt: false } => {
+                self.next_region(*shift, ask)
+            }
             Event::Typing(field) => self.open_keys(*field),
             Event::Button(button) if self.tv_over() => {
                 if matches!(self.television.over, Some(Over::Keys(_))) {
@@ -344,6 +362,12 @@ impl Client {
 
     /// The keys that go about the app from anywhere on its pages.
     fn shortcut(&mut self, key: &Key, ctrl: bool, ask: &mut Ask) -> bool {
+        if let (Key::Char(letter), false) = (key, ctrl)
+            && letter.is_alphanumeric()
+            && self.jump_letter(*letter, ask)
+        {
+            return true;
+        }
         if !matches!(self.screen, Screen::Page | Screen::Search) {
             return false;
         }
@@ -437,6 +461,14 @@ impl Client {
         let Action::App(name) = action else { return false };
         match *name {
             television::CLOSE_LIST => self.close_over(),
+            television::AWAY => {
+                self.close_over();
+                self.go("native:away");
+            }
+            television::AWAY_TURN => {
+                self.close_over();
+                self.away_toggle();
+            }
             television::CHANGE | television::SERVERS => {
                 self.close_over();
                 self.choose_server();
@@ -604,7 +636,8 @@ impl Client {
                 Direction::Right => Some(last),
                 Direction::Up | Direction::Previous => self.chrome.as_ref().and_then(|chrome| chrome.enter(rect)),
                 Direction::Down | Direction::Next => {
-                    self.page().and_then(|page| page.towards(scene, rect, Direction::Down))
+                    let page = self.page().and_then(|page| page.towards(scene, rect, Direction::Down));
+                    page.or_else(|| witty_scene::step(scene, Some(from), Direction::Down))
                 }
             };
             return found.or(Some(from));
@@ -613,7 +646,10 @@ impl Client {
         match direction {
             Direction::Down if in_menu && self.tv_into(scene, direction).is_none_or(of_banner) => Some(first),
             Direction::Up if !in_menu => {
-                let above = self.found_in_page(scene, from, direction);
+                let above = self.found_in_page(scene, from, direction).or_else(|| {
+                    // The headings of a page that is only shown.
+                    witty_scene::spatial::nearest(scene, from, direction, false, |node| !of_banner(node.id))
+                });
                 let leaves = above.is_none_or(|to| {
                     to == from || self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(to).is_some())
                 });
@@ -643,6 +679,7 @@ impl Client {
                 scene = screens::reaching::fits(viewport, before, scene);
             }
             scene.far = true;
+            television::at_a_distance(&mut scene, &self.theme);
             // Growing is movement, which some people ask to be spared.
             scene.lift = if viewport.comfort.reduce_motion { 1.0 } else { LIFT };
         }
@@ -763,8 +800,8 @@ impl Client {
                 Button::RightBumper => Command::Forward,
                 Button::LeftTrigger => Command::PreviousScene,
                 Button::RightTrigger => Command::NextScene,
-                Button::Search => Command::Info,
-                Button::Options | Button::Menu => {
+                Button::Options | Button::Search => Command::PlayPause,
+                Button::Menu => {
                     self.open_sheet(Tab::Audio);
                     return true;
                 }
