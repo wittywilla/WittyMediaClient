@@ -44,6 +44,37 @@ public final class Views {
         activity.runOnUiThread(() -> activity.startActivity(new android.content.Intent(activity, PickImage.class)));
     }
 
+    /** Asks for leave to show notifications, on the versions of Android that want it asked for. */
+    public static void askToNotify(Activity activity) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            String wanted = "android.permission.POST_NOTIFICATIONS";
+            activity.runOnUiThread(() -> activity.requestPermissions(new String[] {wanted}, 2));
+        }
+    }
+
+    /** Shows what is new. The system leaves it out when it was told to. A press on it opens the app. */
+    public static void notify(Activity activity, String title, String body) {
+        android.app.NotificationManager all =
+                (android.app.NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+        android.app.Notification.Builder one;
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            all.createNotificationChannel(new android.app.NotificationChannel(
+                    "news", "What is new", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            one = new android.app.Notification.Builder(activity, "news");
+        } else {
+            one = new android.app.Notification.Builder(activity);
+        }
+        android.content.Intent open = new android.content.Intent(activity, activity.getClass())
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        one.setContentTitle(title)
+                .setContentText(body)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setAutoCancel(true)
+                .setContentIntent(android.app.PendingIntent.getActivity(
+                        activity, 0, open, android.app.PendingIntent.FLAG_IMMUTABLE));
+        all.notify((title + body).hashCode(), one.build());
+    }
+
     /** What the page says, as the bridge's text. {@code id} is the view's number in Rust. */
     public static native void heard(long id, String message);
 
