@@ -2263,15 +2263,18 @@ fn music_shows_the_visualizer_and_nothing_ticks_after_it_stops() {
         Action::Play { item: "song-1".into(), resume: false, queue: Vec::new(), start: None },
         &mut Ask::default(),
     );
-    sam.until("the note about flashing", |scene| words(scene).contains(&"A note about flashing"));
+    sam.until("the note about flashing", |scene| words(scene).contains(&"Before you turn this on"));
     sam.waits_for("the module's files", |sam| sam.saw("GET /api/v2/modules/wittyvisualizer/files/effects.json"));
+    assert!(visualizer(&sam.scene));
 
-    // Once the note is read, the show runs and asks to be woken for its frames.
-    sam.press("Show the visualizer");
-    sam.until("the visualizer", visualizer);
-    assert!(!words(&sam.scene).contains(&"A note about flashing"));
+    // Once the note is read there is still nothing to draw until the flash guard has proved itself on the window's
+    // graphics card, and with none there is no picture at all: a card says why.
+    sam.press("Show it");
+    sam.app.views(None, &mut witty_paint::Views::default());
     sam.app.wake(&mut Ask::default());
-    assert!(sam.app.alarm().is_some(), "a show that plays has frames due");
+    sam.until("why it can't be shown", |scene| words(scene).contains(&"The visualizer can't be shown here"));
+    sam.press("Close");
+    sam.until("the player without it", |scene| !visualizer(scene));
 
     // Back leaves the player for the page, and the music goes on in the bar over it: there the show isn't drawn.
     assert!(sam.app.event(Event::Back, &mut Ask::default()));
@@ -3115,7 +3118,7 @@ fn plays_songs(sam: &mut Person, start: usize) {
     sam.app.act(Action::Play { item, resume: false, queue, start: Some(start) }, &mut Ask::default());
     // The first music asks about flashing, before the player on some machines and over it on others; the show isn't
     // wanted here.
-    let note = "Don't show the visualizer";
+    let note = "Not now";
     sam.until("the note", |scene| words(scene).contains(&note));
     sam.press(note);
     sam.until("the controls", |scene| words(scene).contains(&"Up next") && !words(scene).contains(&note));
