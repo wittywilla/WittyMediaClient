@@ -153,7 +153,7 @@ impl Routes {
                     .params
                     .iter()
                     .filter_map(|(name, value)| {
-                        let name = *PARAMS.iter().find(|known| *known == name.as_str())?;
+                        let name = *PARAMS.iter().find(|known| **known == name.as_str())?;
                         let value = match (braced(value), value.strip_prefix('?')) {
                             (Some(part), _) => from(&captured, part)?,
                             (None, Some(asked)) => from(&query, asked)?,

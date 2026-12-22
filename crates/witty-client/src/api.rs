@@ -470,18 +470,6 @@ impl Api {
         }
         let params = Some(about).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
-        let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
-        let body = Self::asking(window, params);
-        if let Some(page) = self.screen_about(target, &body) {
-            return page;
-        }
-        // A server that has no place for a page's filters yet shows it without them.
-        if !target.query.is_empty() {
-            match self.screen_with(&target.page, &body, &target.query) {
-                Err(refused) if matches!(refused.status, 400 | 422) => log::warn!("No filters: {}", refused.words),
-                page => return page,
-            }
-        }
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
