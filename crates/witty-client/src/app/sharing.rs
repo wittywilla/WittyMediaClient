@@ -4,16 +4,18 @@
 use witty_shell::system as around;
 
 use super::*;
-use crate::api::{Share, What};
+use witty_client_api::types::Share;
+
+use crate::api::What;
 use crate::downloads::epoch_secs;
 use crate::readers::sheet::{self, Line};
 
 /// How long a link may work: days, and what the choice is called.
-const SPANS: [(u32, &str); 4] = [(1, "A day"), (7, "A week"), (30, "A month"), (0, "Until taken back")];
+const SPANS: [(i32, &str); 4] = [(1, "A day"), (7, "A week"), (30, "A month"), (0, "Until taken back")];
 
 pub(super) struct Sharing {
     what: What,
-    days: u32,
+    days: i32,
     download: bool,
     /// The person's own links, once the server said them.
     links: Option<Result<Vec<Share>, String>>,
@@ -21,12 +23,12 @@ pub(super) struct Sharing {
     taking: Option<(String, String)>,
     making: bool,
     /// The address of the link that was made, which is said this once.
-    made: Option<String>,
+    made: Option<Secret>,
 }
 
 pub(super) enum Told {
     Links(Result<Vec<Share>, String>),
-    Made(Result<String, String>),
+    Made(Result<Secret, String>),
     Gone(Result<(), String>),
 }
 
@@ -45,9 +47,19 @@ impl Sharing {
         let mut lines = vec![Line::Words("Whoever has the link can open it, without signing in.".into())];
         if let Some(address) = &self.made {
             lines.push(Line::Title("The new link".into()));
-            lines.push(Line::Words(address.clone()));
+            lines.push(Line::Words(address.expose().to_owned()));
             lines.push(Line::row(if around::can_share() { "Send it" } else { "Copy it" }, "share/send"));
         }
+        // Nothing is offered before the server said that this person may.
+        match &self.links {
+            None => lines.push(Line::Words("Getting your links…".into())),
+            Some(Err(words)) => {
+                lines.push(Line::Words(words.clone()));
+                lines.push(Line::row("Try again", "share/again"));
+            }
+            Some(Ok(_)) => {}
+        }
+        let Some(Ok(links)) = &self.links else { return ("Share links", lines) };
         lines.push(Line::Chips {
             label: "It works for".into(),
             options: SPANS.map(|(days, words)| (words.into(), format!("share/days/{days}"), self.days == days)).into(),
@@ -61,27 +73,30 @@ impl Sharing {
         });
         lines.push(Line::row(if self.making { "Making the link…" } else { "Make a link" }, "share/make"));
         lines.push(Line::Title("Your links".into()));
-        match &self.links {
-            None => lines.push(Line::Words("Getting your links…".into())),
-            Some(Err(words)) => lines.push(Line::Words(words.clone())),
-            Some(Ok(links)) if links.is_empty() => lines.push(Line::Words("You have no links.".into())),
-            Some(Ok(links)) => lines.extend(links.iter().map(|link| Line::Row {
-                label: if link.title.is_empty() { "A photo".into() } else { link.title.clone() },
-                note: note(link, now),
-                part: format!("share/take/{}", link.id),
-                on: false,
-                inset: 0,
-                more: vec![("Take back", format!("share/take/{}", link.id))],
-            })),
+        if links.is_empty() {
+            lines.push(Line::Words("You have no links.".into()));
         }
+        lines.extend(links.iter().map(|link| Line::Row {
+            label: name(link),
+            note: note(link, now),
+            part: format!("share/take/{}", link.id),
+            on: false,
+            inset: 0,
+            more: vec![("Take back", format!("share/take/{}", link.id))],
+        }));
         ("Share links", lines)
     }
 }
 
+/// What a link is called. The server leaves the title out when its one photo can't be seen any more.
+fn name(link: &Share) -> String {
+    link.title.clone().filter(|title| !title.is_empty()).unwrap_or_else(|| "A photo".into())
+}
+
 /// How often a link was opened, and how long it still works.
 fn note(link: &Share, now: u64) -> String {
-    let opened = match link.views {
-        0 => "Not opened yet".to_owned(),
+    let opened = match link.opened {
+        ..=0 => "Not opened yet".to_owned(),
         1 => "Opened once".to_owned(),
         times => format!("Opened {times} times"),
     };
@@ -147,14 +162,18 @@ impl Client {
                 }
             }
             ("download", on) => sharing.download = on == "on",
-            ("make", _) if !sharing.making => {
+            ("again", _) => {
+                sharing.links = None;
+                self.share_ask();
+            }
+            ("make", _) if !sharing.making && matches!(sharing.links, Some(Ok(_))) => {
                 sharing.making = true;
                 let (what, days, download) = (sharing.what.clone(), sharing.days, sharing.download);
                 self.work.start(move || Done::Shared(Told::Made(api.share_link(&what, days, download))));
             }
             ("send", _) => {
                 if let Some(address) = sharing.made.clone() {
-                    self.share_send(&address, ask);
+                    self.share_send(address.expose(), ask);
                 }
             }
             ("take", id) => {
@@ -162,7 +181,7 @@ impl Client {
                 sharing.taking = links
                     .into_iter()
                     .find(|link| link.id == id)
-                    .map(|link| (link.id.clone(), link.title.clone()));
+                    .map(|link| (link.id.clone(), name(link)));
             }
             ("keep", _) => sharing.taking = None,
             ("gone", _) => {
@@ -228,7 +247,8 @@ impl Client {
         for node in &mut scene.nodes {
             node.focus = None;
         }
-        let state = (sharing.taking.is_some(), sharing.made.is_some());
+        let links = sharing.links.as_ref().map(Result::is_ok);
+        let state = (sharing.taking.is_some(), sharing.made.is_some(), links);
         scene.id = NodeId::of(&format!("Share links/{state:?}"));
         let (title, lines) = sharing.lines(now() / 1000);
         let size = crate::readers::letters(viewport);
@@ -245,10 +265,26 @@ mod tests {
         rows.filter_map(|line| if let Line::Row { part, .. } = line { Some(part) } else { None }).collect()
     }
 
+    fn share() -> Share {
+        serde_json::from_value(serde_json::json!({"id": "9", "kind": "photos", "title": "Made up", "items": 2,
+            "allowDownload": false, "createdAt": "1970-01-01T00:00:00Z", "opened": 2, "by": {"id": "1", "name": "Sam"}}))
+        .unwrap()
+    }
+
+    #[test]
+    fn nothing_is_offered_until_the_server_said_this_person_may() {
+        let mut sharing = Sharing::of(What::One("1".into()));
+        assert!(parts(&sharing).is_empty());
+        sharing.links = Some(Err("No.".into()));
+        assert_eq!(parts(&sharing), ["share/again"]);
+        sharing.links = Some(Ok(Vec::new()));
+        assert_eq!(parts(&sharing), ["share/make"]);
+    }
+
     #[test]
     fn a_link_is_only_taken_back_by_its_own_button_after_the_question() {
         let mut sharing = Sharing::of(What::One("1".into()));
-        sharing.links = Some(Ok(vec![Share { id: "9".into(), ..Share::default() }]));
+        sharing.links = Some(Ok(vec![share()]));
         assert!(parts(&sharing).contains(&"share/take/9".to_owned()));
         assert!(!parts(&sharing).contains(&"share/gone".to_owned()));
         sharing.taking = Some(("9".into(), "Made up".into()));
@@ -257,7 +293,7 @@ mod tests {
 
     #[test]
     fn a_link_says_how_long_it_still_works() {
-        let mut link = Share { views: 2, ..Share::default() };
+        let mut link = share();
         assert_eq!(note(&link, 0), "Opened 2 times, works until taken back");
         link.expires_at = Some("1970-01-04T00:00:00Z".into());
         assert_eq!(note(&link, 0), "Opened 2 times, 3 days left");
