@@ -264,6 +264,10 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libudev-dev zstd
           libs="$(bash scripts/freebsd-libs.sh ~/.witty-freebsd-libs)"
+          # Without this machine's own library folder, which the crates ask for: it has Linux's C library.
+          printf '#!/bin/sh\nunset PKG_CONFIG_ALLOW_SYSTEM_LIBS\nexec pkg-config "$@"\n' > ~/pkg-config-freebsd
+          chmod +x ~/pkg-config-freebsd
+          export PKG_CONFIG="$HOME/pkg-config-freebsd"
           export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
           cargo build --locked --release -p witty-client --target x86_64-unknown-freebsd
           mkdir -p dist

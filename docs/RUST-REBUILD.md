@@ -259,7 +259,7 @@ on it, set by the coordinator:
 
 **Clean-machine check.** `witty-client --selftest-play <clip>` plays a clip with no window and no sound, and fails unless
 pictures came and the clock ran. CI's `clean` job builds the release app, bundles FFmpeg, and runs it: on Linux in a bare
-Ubuntu 22.04 container with no FFmpeg, mpv or VLC (only the system's sound library), on macOS after checking `otool -L` loads
+Ubuntu 22.04 container with no FFmpeg, mpv or VLC (only the system's sound library and web view), on macOS after checking `otool -L` loads
 nothing from Homebrew, and on Windows after checking `llvm-objdump` lists only Windows' own DLLs and the bundled ones. The
 clip is made up (a test pattern and a tone, in `crates/witty-player/tests/data`), as are the HLS segments the tests serve. A
 Linux program needs a C library at least as new as the one it was built with, so Linux releases are built inside Ubuntu
@@ -378,7 +378,7 @@ Everything the viewer sees and presses over a film that is not the picture itsel
 A DVD or Blu-ray is played by its module on the server; `crates/witty-client/src/disc` is the player for it. The route is `/play/disc/<module>/<item>`, and its query says how to start (`mode`, `menu`, `ttn`, `chapter`, `episode`, `t`, `resume`, `fx`, `angle`, `audio`, `subtitle`).
 
 - **What decides is pure.** `show.rs` takes the module's answers, the player's state, the time and the viewer's keys, and gives orders back (open this stream, seek, send this action, play that sound). `plan.rs`, `subs.rs`, `stall.rs`, `remote.rs`, `route.rs` and `prefs.rs` hold the other rules. `mod.rs` (`Deck`) carries the orders out, and `draw.rs` draws plain values.
-- **`stage.rs` is the only file that touches the engine**: it opens the stream, places the picture and passes the 3D choice on.
+- **`stage.rs` is the only file that touches the engine**: it opens the stream and passes the 3D choice on. The picture goes where the scene has its video.
 - **Sessions.** Opening waits 60 seconds. A disc that opens after the viewer left is closed as soon as it has; leaving, signing out, playing something else and closing the app close it too.
 - **Menus.** The module's overlay and highlight pictures are layers of the scene over the picture, asked for in the pixels they are seen in. Each button is a node named "Menu option N of M", and the arrows follow the disc's links. An arrow that leads nowhere goes to the controls. The highlights next to the lit one are fetched ahead.
 - **A disc's own programs** (Blu-ray Java) are polled on a thread of their own, only while they are on screen. The arrows and Enter go to them while focus is on the picture; Tab, a tap or the remote reaches the controls.
