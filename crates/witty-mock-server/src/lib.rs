@@ -15,6 +15,7 @@ mod account;
 mod connect;
 mod disc;
 mod looks;
+mod search;
 pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -108,6 +109,8 @@ struct State {
     queues: Mutex<queue::Queues>,
     /// What the made-up disc says, and what was asked of it.
     disc: disc::Kept,
+    /// What was searched for, and how searching goes.
+    search: search::Kept,
 }
 
 impl State {
@@ -227,8 +230,11 @@ fn page_for(screen: &str, form: &str, about: &str, own: Option<&Personal>) -> Op
     }
 }
 
-/// The numbers that stand in for titles: 101 is Film 1.
+/// The numbers that stand in for titles: 101 is Film 1. Those that can be searched for have names of their own.
 fn title(item: &str) -> Option<String> {
+    if let Some(name) = search::named(item) {
+        return Some(name);
+    }
     let number = item.parse::<u32>().ok()?;
     Some(format!("Film {}", number % 100))
 }
@@ -984,6 +990,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
         _ if views::handles(path) => views::answer(request, path, state),
+        _ if search::handles(path) => search::answer(request, path, query, state, me),
         _ if connect::handles(path) => connect::answer(request, path, state),
         "/api/v2/me" => {
             let mut json = account_json(me);
