@@ -41,6 +41,8 @@ impl Room {
             Page::List => self.list(),
             Page::New => self.new_page(idle),
             Page::Devices => self.devices(idle),
+            Page::Over => self.over(),
+            Page::Parent => self.parent(idle),
             _ => {
                 let Some(person) = self.person() else { return vec![quiet("This profile isn't there any more.")] };
                 match page {
@@ -57,6 +59,51 @@ impl Room {
                 }
             }
         }
+    }
+
+    fn over(&self) -> Vec<Item> {
+        let mut items = Vec::new();
+        let time = self.time.as_ref();
+        if let Some(message) = time.and_then(|time| time.message.clone()).filter(|_| time.is_some_and(|time| !time.allowed)) {
+            items.push(Item::Text(message, Tone::Plain));
+        }
+        items.extend(time.into_iter().flat_map(today).map(quiet));
+        if time.is_some_and(|time| time.allowed) {
+            items.push(Item::Chips(vec![chip("Go on watching", Do::Leave).main()]));
+            return items;
+        }
+        items.push(Item::Chips(vec![
+            chip("Ask a parent", Do::Open(Page::Parent)).main(),
+            chip("Switch profile", Do::SwitchProfile),
+        ]));
+        items
+    }
+
+    fn parent(&self, idle: bool) -> Vec<Item> {
+        let minutes = EXTRA.iter().map(|minutes| {
+            chip(limits::length(*minutes), Do::Minutes(*minutes)).chosen(self.minutes == *minutes)
+        });
+        let mut items = vec![
+            heading("How much more, today"),
+            Item::Chips(minutes.collect()),
+            heading("A parent says yes with"),
+            Item::Chips(vec![
+                chip("Name and password", Do::ByPin(false)).chosen(!self.by_pin),
+                chip("The parents' PIN", Do::ByPin(true)).chosen(self.by_pin),
+            ]),
+        ];
+        if self.by_pin {
+            items.push(self.line(Line::ParentPin, "Parents' PIN"));
+        } else {
+            items.push(self.line(Line::Parent, "A parent's name"));
+            items.push(self.line(Line::ParentPassword, "Their password"));
+            if self.code_needed {
+                items.push(self.line(Line::ParentCode, "The code from their authenticator app"));
+            }
+            items.push(quiet("The parent is only asked: this device stays signed in as you."));
+        }
+        items.push(Item::Chips(vec![chip("Give the time", Do::Give).main().works(idle)]));
+        items
     }
 
     fn list(&self) -> Vec<Item> {
@@ -139,6 +186,11 @@ impl Room {
         if mine {
             items.push(Item::Row { label: "Password".into(), value: String::new(), press: Press::Open(crate::settings::Page::Password) });
             items.push(row("Devices signed in", "", Page::Devices));
+            if let Some(time) = self.time.as_ref().filter(|time| super::over::limited(time)) {
+                items.push(heading("Screen time"));
+                items.extend(today(time).into_iter().map(quiet));
+                items.push(Item::Chips(vec![chip("Ask a parent for more", Do::Open(Page::Parent))]));
+            }
             return items;
         }
         items.push(row("Password", if person.has_password { "Set" } else { "None" }, Page::Password));

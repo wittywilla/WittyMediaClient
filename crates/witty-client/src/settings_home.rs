@@ -1,0 +1,187 @@
+//! The first page of the settings: the groups and rows of the settings menu every app shares, from the catalogue. A row
+//! this app has a screen for opens it. Any other opens the server's own page, so nothing is written twice; on a
+//! television, one that isn't offered there shows a code to scan instead.
+
+use witty_client_api::types::{Account, FormFactor, Role};
+use witty_screens::{MenuRow, settings_menu};
+
+use crate::diagnostics;
+use crate::people::{self, avatar::Avatar};
+use crate::settings::{Chip, Context, Item, Page, Press, Tone};
+
+/// What the page knows besides [`Context`].
+pub struct Home<'a> {
+    pub account: Option<&'a Account>,
+    pub admin: bool,
+    pub looks_after: bool,
+}
+
+/// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
+fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
+    let adult = home.admin || home.account.is_some_and(|account| matches!(account.role, Role::Adult | Role::Admin));
+    let has = |start: &str| cx.destinations.iter().any(|(route, _)| route.starts_with(start));
+    row.when.iter().all(|when| match when.as_str() {
+        "admin" => home.admin,
+        "adult" | "twoStep" => adult,
+        "tv" => cx.form == FormFactor::Tv,
+        "notTv" => cx.form != FormFactor::Tv,
+        "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" => true,
+        "moduleSettings" => adult,
+        "games" => home.admin || has("/games"),
+        // What a profile may not do isn't told to the app: the server's page says so when it is opened.
+        other => other.starts_with("notOff:"),
+    })
+}
+
+/// The app's own screen for a row, under the name it has there, and what it holds now.
+fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str, String, Press)> {
+    let people = |page| Press::Open(Page::People(page));
+    let two = match home.account {
+        Some(account) if account.two_factor => "On",
+        Some(_) => "Off",
+        None => "",
+    };
+    Some(match row.id.as_str() {
+        "password" => ("Password", String::new(), Press::Open(Page::Password)),
+        "twoStep" => ("Two-step sign-in", two.into(), Press::Open(Page::TwoFactor)),
+        "devices" => ("Your devices", String::new(), people(people::Page::Devices)),
+        "signInTv" => ("Sign in another device", String::new(), Press::ApproveDevice),
+        "profiles" if home.looks_after => ("Profiles", "And parental limits".into(), people(people::Page::List)),
+        "remoteControl" => {
+            ("Playing on other devices", String::new(), Press::Remote(crate::remote::pages::Do::Show))
+        }
+        // The layout and its colours are on one page.
+        "look" => ("Look and theme", String::new(), Press::Open(Page::Look)),
+        "playingHere" => {
+            ("While watching", crate::settings::playing_summary(cx.habits), Press::Open(Page::Playing))
+        }
+        "servers" => ("Servers on this device", cx.server_name.into(), Press::Servers),
+        "network" => ("Network", String::new(), Press::Open(Page::Network)),
+        "nameAndLogo" => ("Server name and badge", cx.server_name.into(), Press::Open(Page::Name)),
+        "licences" => ("About and licences", cx.version.into(), Press::Open(Page::About)),
+        "appLog" => {
+            let press = Press::Diagnostics(diagnostics::Do::Show(diagnostics::Page::Home));
+            ("Help and diagnostics", String::new(), press)
+        }
+        _ => return None,
+    })
+}
+
+/// The rows this app has beside the menu's, at the start of a group.
+fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
+    let row = |label: &str, value: String, press: Press| Item::Row { label: label.into(), value, press };
+    match group {
+        "account" => {
+            let mut items = vec![Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet)];
+            if let Some(account) = home.account {
+                items.push(Item::Person {
+                    avatar: Avatar::of(account),
+                    label: people::avatar::called(account).to_owned(),
+                    value: "Your profile".into(),
+                    press: Press::People(people::Do::Person(account.id.clone())),
+                });
+            }
+            items
+        }
+        "yours" => vec![
+            row("New for you", String::new(), Press::Route("/notifications".into())),
+            row("Notifications", String::new(), Press::Open(Page::Notes)),
+        ],
+        "device" => vec![row("This device", crate::settings::device_summary(cx), Press::Open(Page::Device))],
+        "server" if home.admin => vec![row("Signing in and kids", String::new(), Press::Open(Page::Household))],
+        _ => Vec::new(),
+    }
+}
+
+pub fn items(home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
+    let mut items = Vec::new();
+    for group in &settings_menu().groups {
+        let mut rows = beside(&group.id, home, cx);
+        for row in group.rows.iter().filter(|row| holds(row, home, cx)) {
+            // The account's names are on its profile, and the theme is on the page of the look.
+            if matches!(row.id.as_str(), "names" | "theme") {
+                continue;
+            }
+            if let Some((label, value, press)) = own(row, home, cx) {
+                rows.push(Item::Row { label: label.into(), value, press });
+            } else if !row.path.is_empty() {
+                let press = Press::Route(row.path.clone());
+                rows.push(Item::Row { label: row.title.clone(), value: String::new(), press });
+            }
+        }
+        if !rows.is_empty() {
+            items.push(Item::Heading(group.title.clone()));
+            items.append(&mut rows);
+        }
+    }
+    items.push(Item::Heading("Signing out".into()));
+    items.push(Item::Chips(vec![
+        Chip::new("Sign out", Press::SignOut).danger(),
+        Chip::new("Sign out everywhere", Press::Open(Page::Everywhere)).danger(),
+        Chip::new("Switch profile", Press::People(people::Do::SwitchProfile)),
+        Chip::new("Choose another server", Press::ChooseServer),
+    ]));
+    items
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::habits::Habits;
+    use crate::prefs::Prefs;
+
+    fn labels(admin: bool, role: &str) -> Vec<String> {
+        let account: Account = serde_json::from_value(serde_json::json!({
+            "id": "1", "name": "sam", "role": role, "hasPassword": true, "twoFactor": false,
+            "createdAt": "2030-01-01T00:00:00Z",
+        }))
+        .unwrap();
+        let (prefs, habits) = (Prefs::default(), Habits::default());
+        let cx = Context {
+            prefs: &prefs,
+            habits: &habits,
+            viewing: &Default::default(),
+            destinations: &[],
+            who: "sam",
+            server_name: "Home",
+            address: "http://localhost",
+            version: "1",
+            look: "",
+            form: FormFactor::Desktop,
+            arranged: None,
+            shows: Default::default(),
+            fingerprint: None,
+        };
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids" };
+        items(&home, &cx)
+            .into_iter()
+            .filter_map(|item| match item {
+                Item::Row { label, .. } => Some(label),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_child_sees_nothing_that_is_an_adults_or_an_administrators() {
+        let rows = labels(false, "kids");
+        for hidden in ["Password", "Two-step sign-in", "Profiles", "Network", "Module store", "Reset", "Backup"] {
+            assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
+        }
+        for shown in ["Your devices", "Look and theme", "This device", "About and licences"] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}");
+        }
+    }
+
+    #[test]
+    fn an_administrator_has_every_group_and_no_row_twice() {
+        let mut rows = labels(true, "admin");
+        for shown in ["Password", "Profiles", "Network", "Module store", "Libraries", "Backup", "Help"] {
+            assert!(rows.iter().any(|row| row == shown), "{shown}");
+        }
+        let count = rows.len();
+        rows.sort();
+        rows.dedup();
+        assert_eq!(rows.len(), count);
+    }
+}

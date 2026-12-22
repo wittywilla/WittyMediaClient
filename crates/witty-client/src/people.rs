@@ -7,6 +7,7 @@
 
 pub mod avatar;
 pub mod limits;
+pub mod over;
 mod pages;
 pub mod when;
 #[cfg(test)]
@@ -43,6 +44,10 @@ pub enum Page {
     Delete,
     /// The devices this account is signed in on.
     Devices,
+    /// One's own time is over.
+    Over,
+    /// A parent gives more, here.
+    Parent,
 }
 
 impl Page {
@@ -62,6 +67,8 @@ impl Page {
             Self::Time => "Screen time",
             Self::Delete => "Delete this profile",
             Self::Devices => "Devices signed in",
+            Self::Over => "Screen time is over",
+            Self::Parent => "Ask a parent",
         }
     }
 
@@ -81,17 +88,32 @@ pub enum Line {
     Tags,
     Genre,
     Find,
+    /// The parent's name, password and code, and the parents' PIN.
+    Parent,
+    ParentPassword,
+    ParentCode,
+    ParentPin,
 }
 
 impl Line {
     pub fn secret(self) -> bool {
-        matches!(self, Self::Password | Self::Again)
+        matches!(self, Self::Password | Self::Again | Self::ParentPassword | Self::ParentPin)
+    }
+
+    pub fn takes(self, letter: char) -> bool {
+        match self {
+            Self::ParentPin => letter.is_ascii_digit(),
+            Self::ParentCode => letter.is_ascii_alphanumeric() || letter == '-',
+            _ => !letter.is_control(),
+        }
     }
 
     pub fn most(self) -> usize {
         match self {
-            Self::Name | Self::Shown => 64,
-            Self::Password | Self::Again => 256,
+            Self::Name | Self::Shown | Self::Parent => 64,
+            Self::Password | Self::Again | Self::ParentPassword => 256,
+            Self::ParentCode => 32,
+            Self::ParentPin => 12,
             Self::Tags => 1000,
             Self::Genre => 60,
             Self::Find => 100,
@@ -145,6 +167,14 @@ pub enum Do {
     SignOutDevice(String),
     SignOutOthers,
     Again,
+    // One's own time.
+    /// A parent says yes with the PIN, and not with a name and password.
+    ByPin(bool),
+    Minutes(i32),
+    Give,
+    SwitchProfile,
+    /// Done with the page that says the time is over.
+    Leave,
 }
 
 /// What is asked of the server.
@@ -168,6 +198,15 @@ pub enum Ask {
     Extra(String, i32),
     Sessions,
     SignOut(Vec<String>),
+    /// A parent who is here gives this account more time.
+    More { whose: String, minutes: i32, parent: Parent },
+}
+
+/// How a parent who is here says who they are.
+#[derive(Clone, Debug)]
+pub enum Parent {
+    Account { name: String, password: Secret, code: Option<String> },
+    Pin(Secret),
 }
 
 /// What there is to choose from in limits.
@@ -191,6 +230,8 @@ pub enum Told {
     Found(Vec<(Named, String, String)>),
     ScreenTime(Box<ScreenTime>),
     Sessions(Vec<Session>),
+    /// The parent's account wants a code as well.
+    CodeNeeded,
     Done,
 }
 
@@ -203,6 +244,10 @@ pub enum Turn {
     /// Back to the page before, with something to say.
     Back(String),
     Say(String, bool),
+    /// Who's watching?
+    Switch,
+    /// Out of the settings.
+    Leave,
 }
 
 fn say(words: &str) -> Turn {
@@ -245,6 +290,9 @@ pub struct Room {
     found: Option<Vec<(Named, String, String)>>,
     time: Option<ScreenTime>,
     sessions: Read<Vec<Session>>,
+    minutes: i32,
+    by_pin: bool,
+    code_needed: bool,
     texts: std::collections::BTreeMap<Line, String>,
 }
 
@@ -263,8 +311,16 @@ impl Room {
             found: None,
             time: None,
             sessions: Read::Waiting,
+            minutes: EXTRA[0],
+            by_pin: false,
+            code_needed: false,
             texts: Default::default(),
         }
+    }
+
+    /// Opened because this profile's time is over.
+    pub fn time_over(&mut self, time: ScreenTime) {
+        self.time = Some(time);
     }
 
     /// Whether this person looks after others at all: the server says no to a child or a guest.
@@ -322,6 +378,10 @@ impl Room {
             Page::One => {
                 (self.limits, self.time, self.found) = (Read::Waiting, None, None);
                 let person = self.person()?;
+                // A child sees how their own time stands.
+                if self.mine() && !matches!(person.role, Role::Admin) {
+                    return Some(Ask::ScreenTime(person.id.clone()));
+                }
                 // One's own limits aren't one's own to see, and an administrator has none.
                 let limited = !self.mine() && person.role != Role::Admin;
                 limited.then(|| Ask::Limits(person.id.clone()))
@@ -340,7 +400,11 @@ impl Room {
                 self.sessions = Read::Waiting;
                 Some(Ask::Sessions)
             }
-            Page::Password | Page::Sees | Page::Does | Page::Delete => None,
+            Page::Parent => {
+                (self.minutes, self.code_needed) = (EXTRA[0], false);
+                None
+            }
+            Page::Password | Page::Sees | Page::Does | Page::Delete | Page::Over => None,
         }
     }
 
@@ -492,6 +556,14 @@ impl Room {
                 }
                 return Turn::Ask(Ask::SignOut(others));
             }
+            Do::ByPin(on) => {
+                self.by_pin = on;
+                self.texts.clear();
+            }
+            Do::Minutes(minutes) => self.minutes = minutes,
+            Do::Give => return self.give(),
+            Do::SwitchProfile => return Turn::Switch,
+            Do::Leave => return Turn::Leave,
             Do::Again => {
                 self.people = Read::Waiting;
                 return Turn::Ask(Ask::List);
@@ -545,6 +617,29 @@ impl Room {
         Turn::Ask(Ask::Create(Box::new(NewAccount { name, password, role, picture: None }), limits))
     }
 
+    /// A parent who is here says yes to more time.
+    fn give(&mut self) -> Turn {
+        let Some(whose) = self.me.as_ref().map(|me| me.id.clone()) else { return Turn::None };
+        let parent = if self.by_pin {
+            let pin = self.text(Line::ParentPin);
+            if pin.is_empty() {
+                return say("Type the parents' PIN.");
+            }
+            Parent::Pin(Secret::new(pin))
+        } else {
+            let (name, password) = (self.text(Line::Parent).trim().to_owned(), self.text(Line::ParentPassword));
+            if name.is_empty() || password.is_empty() {
+                return say("Type a parent's name and password.");
+            }
+            let code = Some(self.text(Line::ParentCode)).filter(|code| self.code_needed && !code.is_empty());
+            if self.code_needed && code.is_none() {
+                return say("Type the code from the parent's authenticator app.");
+            }
+            Parent::Account { name, password: Secret::new(password), code }
+        };
+        Turn::Ask(Ask::More { whose, minutes: self.minutes, parent })
+    }
+
     fn save_names(&mut self) -> Turn {
         let (name, shown) = (self.text(Line::Name).trim().to_owned(), self.text(Line::Shown).trim().to_owned());
         if name.is_empty() {
@@ -580,6 +675,8 @@ impl Room {
             (Page::New, Line::Again) => self.press(Do::Create),
             (Page::Password, Line::Again) => self.press(Do::SavePassword),
             (Page::Names, Line::Shown) => self.press(Do::SaveNames),
+            (Page::Parent, Line::ParentPin | Line::ParentCode) => self.press(Do::Give),
+            (Page::Parent, Line::ParentPassword) if !self.code_needed => self.press(Do::Give),
             (_, Line::Find) => self.press(Do::Find),
             (_, Line::Genre) => self.press(Do::AddGenre),
             (_, Line::Tags) => self.press(Do::SaveLimits),
@@ -594,6 +691,12 @@ impl Room {
             // Never "no limits": they aren't known.
             Ask::Limits(id) if self.whose.as_ref() == Some(id) => self.limits = Read::Failed(words.to_owned()),
             Ask::Sessions => self.sessions = Read::Failed(words.to_owned()),
+            // A wrong password isn't left there to be tried again by somebody else.
+            Ask::More { .. } => {
+                for line in [Line::ParentPassword, Line::ParentCode, Line::ParentPin] {
+                    self.texts.remove(&line);
+                }
+            }
             _ => {}
         }
         Turn::Say(words.to_owned(), true)
@@ -669,6 +772,15 @@ impl Room {
             (Ask::Extra(id, minutes), Told::ScreenTime(time)) if self.whose.as_ref() == Some(&id) => {
                 self.time = Some(*time);
                 return Turn::Say(format!("{} more today.", limits::length(minutes)), false);
+            }
+            (Ask::More { .. }, Told::CodeNeeded) => {
+                self.code_needed = true;
+                return Turn::Say("That account wants a code from its authenticator app as well.".into(), false);
+            }
+            (Ask::More { minutes, .. }, Told::ScreenTime(time)) => {
+                self.texts.clear();
+                self.time = Some(*time);
+                return Turn::Back(format!("{} more today.", limits::length(minutes)));
             }
             (Ask::Sessions, Told::Sessions(sessions)) => self.sessions = Read::Here(sessions),
             (Ask::SignOut(ids), Told::Sessions(sessions)) => {

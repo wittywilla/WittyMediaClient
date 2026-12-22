@@ -7,7 +7,7 @@ use url::Url;
 use witty_client_api::types::FormFactor;
 use witty_page::{Chrome, Page};
 use witty_scene::{NodeId, Scene};
-use witty_screens::Menu;
+use witty_screens::{Menu, PersonalInfo};
 use witty_shell::{Ask, Key, Viewport};
 
 use super::{Client, Done, Screen};
@@ -19,6 +19,7 @@ use crate::ops::{Answer, Op, Refused};
 use crate::router;
 use crate::settings::{Act, Context, Effect, Press, Settled, View};
 use crate::settings_screens::{self, Show};
+use crate::style::{Chosen, File};
 
 /// What is kept of who was asked which look they like, in `device.json`.
 const FIRST: &str = "app";
@@ -44,9 +45,9 @@ pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
 }
 
 /// The look the server draws with here, and the kind of device it draws for.
-fn wearing(menu: Option<&Menu>, form: Option<FormFactor>) -> (&str, FormFactor) {
+fn wearing(menu: Option<&Menu>, form: Option<FormFactor>) -> (&str, FormFactor, Option<&PersonalInfo>) {
     let look = menu.and_then(|menu| menu.shell.as_ref()).map_or("", |shell| &shell.experience);
-    (look, form.unwrap_or(FormFactor::Desktop))
+    (look, form.unwrap_or(FormFactor::Desktop), menu.and_then(|menu| menu.personal.as_ref()))
 }
 
 /// The addresses a server may come back at after a restart: where it was, and with the port it was told to take, when
@@ -119,7 +120,7 @@ impl Client {
         }
         let Some(there) = self.welcome.take() else { return };
         self.was_asked();
-        let (look, form) = wearing(self.menu.as_ref(), self.frame_form);
+        let (look, form, _) = wearing(self.menu.as_ref(), self.frame_form);
         let (view, effect) = View::first(First::new(*there, look, form));
         self.screen = Screen::Preferences(Box::new(view));
         self.effect(effect, ask);
@@ -136,11 +137,12 @@ impl Client {
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
             &self.prefs,
-            &self.habits,
+            (&self.habits, &self.viewing),
             &destinations,
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
+            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
@@ -171,17 +173,22 @@ impl Client {
     /// What the pages know of the app, to show.
     pub(super) fn context<'a>(
         prefs: &'a crate::prefs::Prefs,
-        habits: &'a crate::habits::Habits,
+        (habits, viewing): (&'a crate::habits::Habits, &'a crate::video::viewing::Kept),
         destinations: &'a [(String, String)],
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
-        (look, form): (&'a str, FormFactor),
+        (look, form, arranged): (&'a str, FormFactor, Option<&'a PersonalInfo>),
+        (shows, fingerprint): (crate::notes::Shows, Option<&'a str>),
     ) -> Context<'a> {
         Context {
             look,
             form,
+            arranged,
+            shows,
+            fingerprint,
             prefs,
             habits,
+            viewing,
             destinations,
             who: api.and_then(Api::name).unwrap_or_default(),
             server_name: &server.name,
@@ -196,11 +203,12 @@ impl Client {
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
             &self.prefs,
-            &self.habits,
+            (&self.habits, &self.viewing),
             &destinations,
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
+            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
@@ -248,6 +256,15 @@ impl Client {
                 self.keep_habits();
                 ask.announce("Saved on this device.");
             }
+            Effect::Viewing(kept) => {
+                self.viewing = *kept;
+                if let Some(folder) = &self.folder {
+                    crate::video::viewing::save(folder, &self.viewing);
+                }
+                ask.announce("Saved on this device.");
+            }
+            Effect::Wipe => self.wipe(ask),
+            Effect::Notes(what) => self.notes_do(&what),
             Effect::SignOut => self.sign_out(),
             Effect::Leave => self.settle(),
             Effect::ChooseServer => {
@@ -255,13 +272,127 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
+            Effect::SignedOutEverywhere => self.sign_out(),
+            Effect::Servers => self.choose_server(),
+            Effect::Choose(file) => self.choose_file(file),
+            Effect::Copy(words) => {
+                let copied = crate::diagnostics::outside::get().copy(&words);
+                if let Screen::Preferences(view) = &mut self.screen {
+                    match copied {
+                        Ok(()) => view.told("Copied.", false),
+                        Err(words) => view.told(&words, true),
+                    }
+                    ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
+                }
+            }
+            Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Remote(what) => self.remote_do(what),
+            Effect::SwitchProfile => {
+                self.settle();
+                self.switch_profile();
+            }
             Effect::Next => {}
         }
         ask.refresh();
+    }
+
+    /// Opens a page of the server from the settings, which are there again on the way back.
+    fn visit(&mut self, route: &str) {
+        let screen = std::mem::replace(&mut self.screen, Screen::Loading);
+        self.settle();
+        let from = self.trail.len();
+        self.go(route);
+        let opened = self.trail.len() > from || !matches!(self.screen, Screen::Page | Screen::Loading | Screen::Failed);
+        if let (Screen::Preferences(mut view), true) = (screen, opened) {
+            view.fresh = false;
+            self.under = Some((from, view));
+        }
+    }
+
+    /// The settings a page was opened from, once Back is where they were.
+    pub(super) fn settings_under(&mut self) -> Option<Screen> {
+        let (from, _) = self.under.as_ref()?;
+        if self.trail.len() > *from {
+            return None;
+        }
+        let (from, view) = self.under.take()?;
+        (self.trail.len() == from && self.api.is_some()).then_some(Screen::Preferences(view))
+    }
+
+    /// Deletes everything the app keeps on this device, and starts as it did the first time. The servers are told that
+    /// the sign-ins are over, where they answer.
+    fn wipe(&mut self, ask: &mut Ask) {
+        // A removal that could still be undone is done.
+        self.finish_removal();
+        let Some(folder) = self.folder.clone() else { return };
+        let mut servers = crate::wipe::servers(&folder);
+        servers.extend(self.book.list().iter().map(|saved| saved.url.clone()));
+        servers.sort();
+        servers.dedup();
+        let here = self.current_server();
+        for server in &servers {
+            // The one in use is told by signing out.
+            if here.as_ref() != Some(server)
+                && let Some(kept) = keep::load(&folder, server)
+            {
+                self.tell_forgotten(kept);
+            }
+        }
+        self.sign_out();
+        for server in &servers {
+            self.downloads.forget_server(server);
+        }
+        let wiped = crate::wipe::wipe(&folder, &servers);
+        let tv = self.tv_mode();
+        self.here = Here::default();
+        (self.habits, self.viewing) = Default::default();
+        self.prefs = crate::prefs::Prefs::load(&self.here);
+        self.book = Default::default();
+        self.shows = Default::default();
+        self.last = None;
+        self.diag = super::diagnosing::Diag::new(Some(&folder));
+        self.connect = super::connecting::State::new(Some(&folder));
+        self.address.clear();
+        self.name.clear();
+        self.used_before = false;
+        if self.tv_mode() != tv {
+            ask.fullscreen(self.tv_mode());
+        }
+        let words = match wiped {
+            Ok(()) => "Everything was deleted from this device.".to_owned(),
+            Err(left) => format!("Not everything could be deleted: {} is still here.", left.join(", ")),
+        };
+        ask.announce(words.clone());
+        self.screen = Screen::Connect { problem: Some(words), busy: false };
+    }
+
+    /// Asks the system for a file. It is read away from the window, and comes back as [`Done::Chosen`].
+    fn choose_file(&mut self, file: File) {
+        let (tell, waker) = (self.work.sender(), self.waker.clone());
+        match file {
+            File::Logo => crate::picker::pick(Box::new(move |picked| {
+                let Some((kind, data)) = picked else { return };
+                if tell.send(Done::Chosen(file, Ok((String::new(), kind, data)))).is_ok() {
+                    waker.wake();
+                }
+            })),
+            File::Theme(_) => {
+                let Some(path) = crate::picker::theme() else { return };
+                self.work.start(move || Done::Chosen(file, crate::picker::read_theme(&path)));
+            }
+        }
+    }
+
+    pub(super) fn chosen_file(&mut self, file: File, chosen: Result<Chosen, String>, ask: &mut Ask) {
+        let Screen::Preferences(view) = &mut self.screen else { return };
+        let effect = view.chosen(file, chosen);
+        if let Some(note) = &view.note {
+            ask.announce(note.words.clone());
+        }
+        self.effect(effect, ask);
     }
 
     /// Keeps what this device was told about the app. A computer that becomes a television fills its screen.
@@ -335,7 +466,9 @@ impl Client {
             self.frame_stale = true;
         }
         // Another look is another menu, theme and set of pages.
-        if matches!(&settled, Settled::Op(Op::ChooseLook(_) | Op::ResetLook(_), Ok(_))) {
+        if matches!(&settled, Settled::Op(Op::ChooseLook(_) | Op::ResetLook(_), Ok(_)))
+            || matches!(&settled, Settled::Op(Op::Style(ask), Ok(_)) if ask.changes())
+        {
             self.changed();
         }
         let Screen::Preferences(view) = &mut self.screen else { return };
@@ -378,11 +511,12 @@ impl Client {
         let destinations = destinations(self.menu.as_ref());
         let cx = Self::context(
             &self.prefs,
-            &self.habits,
+            (&self.habits, &self.viewing),
             &destinations,
             self.api.as_ref(),
             &self.server,
             wearing(self.menu.as_ref(), self.frame_form),
+            (self.shows, self.connect.fingerprint(&self.book, self.api.as_ref().map(Api::server))),
         );
         let items = view.items(&cx);
         let show = Show {

@@ -102,11 +102,6 @@ impl Appearance {
     }
 }
 
-/// The colour a theme is told by: its accent.
-pub fn accent(theme: &ThemeSummary) -> Option<&str> {
-    theme.design.get("colors")?.get("accent")?.as_str()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
