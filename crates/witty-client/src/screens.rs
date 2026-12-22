@@ -22,6 +22,7 @@ pub use playing::{
 };
 pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
+pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
