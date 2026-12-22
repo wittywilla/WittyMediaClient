@@ -119,6 +119,21 @@ fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Opt
     }
 }
 
+/// Starts the system's chooser of a picture (`PickImage.java`, which `witty-client` hears from). `false` when it
+/// couldn't be started.
+pub fn pick_image() -> bool {
+    with_java(|env, activity, class| {
+        env.call_static_method(
+            class,
+            jni_str!("pickImage"),
+            jni_sig!("(Landroid/app/Activity;)V"),
+            &[JValue::Object(activity)],
+        )?;
+        Ok(())
+    })
+    .is_some()
+}
+
 /// Calls a static method of the Java class that takes the activity and the view's name first, then a flag or none.
 fn call_flag(key: &str, show: Option<bool>, method: &str) -> bool {
     with_java(|env, activity, class| {

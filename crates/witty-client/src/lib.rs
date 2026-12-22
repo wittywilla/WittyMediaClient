@@ -24,6 +24,7 @@ mod modform;
 mod modview;
 mod ops;
 mod photo;
+mod picker;
 mod prefs;
 mod queue;
 mod range;
@@ -129,5 +130,20 @@ mod views_java {
             env.byte_array_from_slice(&served)
         })
         .resolve::<LogErrorAndDefault>()
+    }
+
+    /// What the chooser of a picture says (`PickImage.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_PickImage_picked<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        kind: JString<'local>,
+        data: JByteArray<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::picker::picked(&kind.try_to_string(env)?, env.convert_byte_array(&data)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
     }
 }

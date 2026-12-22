@@ -22,6 +22,7 @@ use witty_webview::{
 };
 
 use crate::api::{Api, Operation, ReaderOpen, ViewInfo};
+use crate::picker;
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
@@ -181,12 +182,18 @@ struct Fetched {
     got: Result<(ViewInfo, Option<ReaderOpen>), String>,
 }
 
+/// What a view that asked for a picture is told: its name, the call's number and the answer.
+type Chosen = (String, u64, Result<Reply, Problem>);
+
 /// The views of the app.
 pub struct Views {
     host: Box<dyn Host>,
     live: HashMap<String, Live>,
     arrived: Receiver<Fetched>,
     tell: Sender<Fetched>,
+    /// Answers to views that waited for the person to choose a picture.
+    chosen: Receiver<Chosen>,
+    choose: Sender<Chosen>,
     waker: Waker,
 }
 
@@ -217,12 +224,15 @@ impl Backend for Server {
 impl Views {
     pub fn new(waker: &Waker) -> Self {
         let (tell, arrived) = channel();
+        let (choose, chosen) = channel();
         let wake = waker.clone();
         Self {
             host: Box::new(WebHost::new(Arc::new(move || wake.wake()))),
             live: HashMap::new(),
             arrived,
             tell,
+            chosen,
+            choose,
             waker: waker.clone(),
         }
     }
@@ -364,6 +374,11 @@ impl Views {
             }
             self.opened(fetched, &mut outcomes);
         }
+        while let Ok((key, id, answer)) = self.chosen.try_recv() {
+            if self.live.contains_key(&key) {
+                self.host.answer(&key, id, answer);
+            }
+        }
         for (key, event) in self.host.pump(now) {
             self.heard(key, event, context, now, &mut outcomes);
         }
@@ -447,8 +462,9 @@ impl Views {
             Event::Control(_) => {}
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
-                let answer = self.wanted(wants, context);
-                self.host.answer(&key, id, answer);
+                if let Some(answer) = self.wanted(&key, id, wants, context) {
+                    self.host.answer(&key, id, answer);
+                }
             }
         }
     }
@@ -464,19 +480,15 @@ impl Views {
     }
 
     /// What the app answers a view that asks it something. A file goes to the person's downloads, a logo is chosen
-    /// with the system's own file dialog (on a computer; a phone's picker isn't wired yet, and says nothing was chosen
-    /// as the contract allows), and a device for casting isn't offered yet: nothing chosen.
-    fn wanted(&mut self, wants: Wants, context: &Context) -> Result<Reply, Problem> {
+    /// with the system's own picker ([`crate::picker`]), and a device for casting isn't offered yet: nothing chosen.
+    /// `None`: the answer comes later, through [`Views::pump`].
+    fn wanted(&mut self, key: &str, id: u64, wants: Wants, context: &Context) -> Option<Result<Reply, Problem>> {
         match wants {
-            Wants::Cast { .. } => Ok(Reply::Json(serde_json::json!({"cancelled": true}))),
-            Wants::PickImage { .. } => match pick_image() {
-                Some((kind, data)) => context
-                    .api
-                    .upload_logo(kind, data)
-                    .map(|reference| Reply::Json(serde_json::json!({"ref": reference}))),
-                // Nothing chosen, or nothing to choose with.
-                None => Ok(Reply::Json(Value::Null)),
-            },
+            Wants::Cast { .. } => Some(Ok(Reply::Json(serde_json::json!({"cancelled": true})))),
+            Wants::PickImage { .. } => {
+                self.pick_image(key.to_owned(), id, context.api.clone());
+                None
+            }
             Wants::Save { name, data, .. } => {
                 let saved = save_folder(context.folder.as_deref())
                     .ok_or_else(|| std::io::Error::other("there is nowhere to put it"))
@@ -484,50 +496,32 @@ impl Views {
                 if let Err(error) = &saved {
                     log::warn!("A file a view made couldn't be saved: {error}");
                 }
-                Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()})))
+                Some(Ok(Reply::Json(serde_json::json!({"saved": saved.is_ok()}))))
             }
         }
     }
-}
 
-/// The most a logo may be, so that a wrong pick can't fill the server.
-const LARGEST_LOGO: u64 = 8 * 1024 * 1024;
-
-/// The picture's type, from its name.
-fn image_kind(name: &str) -> Option<&'static str> {
-    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
-        "png" => Some("image/png"),
-        "jpg" | "jpeg" => Some("image/jpeg"),
-        "webp" => Some("image/webp"),
-        "gif" => Some("image/gif"),
-        "svg" => Some("image/svg+xml"),
-        _ => None,
+    /// Has the person choose a picture, sends it to the server as a logo and answers the view with its reference, or
+    /// with nothing when nothing was chosen, as the contract allows. The upload is on a thread of its own.
+    fn pick_image(&mut self, key: String, id: u64, api: Api) {
+        let (tell, waker) = (self.choose.clone(), self.waker.clone());
+        picker::pick(Box::new(move |picked| {
+            let answer = move || {
+                let answer = match picked {
+                    Some((kind, data)) => {
+                        api.upload_logo(kind, data).map(|reference| Reply::Json(serde_json::json!({"ref": reference})))
+                    }
+                    None => Ok(Reply::Json(Value::Null)),
+                };
+                if tell.send((key, id, answer)).is_ok() {
+                    waker.wake();
+                }
+            };
+            if let Err(error) = std::thread::Builder::new().name("witty-view-logo".into()).spawn(answer) {
+                log::warn!("A chosen picture couldn't be sent: {error}");
+            }
+        }));
     }
-}
-
-/// The picture the person chooses with the system's file dialog, as its type and bytes. `None` when nothing was
-/// chosen, or when this system has no such dialog here.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
-fn pick_image() -> Option<(&'static str, Vec<u8>)> {
-    if cfg!(test) {
-        return None;
-    }
-    let chosen = rfd::FileDialog::new()
-        .set_title("Choose a picture")
-        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "gif", "svg"])
-        .pick_file()?;
-    let kind = image_kind(&chosen.to_string_lossy())?;
-    if std::fs::metadata(&chosen).ok()?.len() > LARGEST_LOGO {
-        log::warn!("A picture chosen as a logo is too big.");
-        return None;
-    }
-    Some((kind, std::fs::read(&chosen).ok()?))
-}
-
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
-fn pick_image() -> Option<(&'static str, Vec<u8>)> {
-    let _ = (image_kind(""), LARGEST_LOGO);
-    None
 }
 
 /// The bridge's name for this system.

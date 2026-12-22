@@ -61,6 +61,14 @@ libc = "0.2"
 crash-handler = "0.8"
 minidumper = "0.11"
 
+# The system's photo picker, for a picture a module's view asks for.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-photos-ui = "0.3"
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { version = "0.22", default-features = false }
 tracing-android = "0.2"

@@ -39,6 +39,11 @@ public final class Views {
 
     private Views() {}
 
+    /** Asks the person for a picture: {@link PickImage} tells Rust what came. */
+    public static void pickImage(Activity activity) {
+        activity.runOnUiThread(() -> activity.startActivity(new android.content.Intent(activity, PickImage.class)));
+    }
+
     /** What the page says, as the bridge's text. {@code id} is the view's number in Rust. */
     public static native void heard(long id, String message);
 
