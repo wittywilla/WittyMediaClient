@@ -1,10 +1,15 @@
 //! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
 //! the song, the buttons, and one panel at a time for everything there is to choose.
 
+use std::cell::RefCell;
+
+use witty_visualizer::core::look::Frame;
+
 use super::*;
 use crate::music::karaoke::MONO;
 use crate::music::lyrics::Lyrics;
 use crate::queue::Steps;
+use crate::visualizer::Show;
 
 pub const SCENE: &str = "Listening";
 /// Back to the page, with the sound going on in the bar.
@@ -190,8 +195,13 @@ pub struct Listening<'a> {
     pub chips: &'a [Chip],
     pub note: Option<&'a str>,
     pub panel: Option<Panel<'a>>,
-    /// The note about flashing has to be read first.
-    pub notice: bool,
+}
+
+/// The visualizer behind it all, whose controls are drawn over the player.
+pub struct Visual<'a> {
+    pub show: &'a mut Show,
+    /// How far its open sheet is scrolled.
+    pub scrolled: f32,
 }
 
 fn blend(from: Rgba, to: Rgba, part: f32) -> Rgba {
@@ -204,7 +214,13 @@ fn words_wide(words: &str) -> f32 {
     words.chars().count() as f32 * 0.6 + 2.0
 }
 
-pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now: &Listening<'_>) -> Scene {
+pub fn scene(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    now: &Listening<'_>,
+    visual: Option<Visual<'_>>,
+) -> Scene {
     let (width, height) = viewport.size;
     let size = base(viewport);
     let mut scene = Scene::new(SCENE, viewport.size, theme);
@@ -224,10 +240,6 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now
             scene.push("behind", everything, None, paint);
         }
         (Behind::Cover, None) => {}
-    }
-    if now.notice {
-        flash_notice(&mut scene, viewport, theme, size);
-        return scene;
     }
     // Dark enough over any picture for the words to be read.
     let dark = match (&now.behind, &now.middle) {
@@ -269,6 +281,23 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, now
             Some(Access::new(if note == MONO { Role::Text } else { Role::Status }, note));
     }
     scene.default_focus = Some(NodeId::of(PLAY_PAUSE));
+    if let Some(Visual { show, scrolled }) = visual {
+        // The controls stand between the buttons at the top and the title; a card or a sheet may have it all.
+        let foot = if now.note.is_some() { foot - size * 2.2 } else { foot };
+        let insets = if show.modal() {
+            [inset.top, inset.right, inset.bottom, inset.left]
+        } else {
+            [room.y, inset.right, (height - foot).max(0.0), inset.left]
+        };
+        let frame = Frame { width, height, unit: size, insets, rtl: false };
+        let words = RefCell::new(&mut *text);
+        let view = show.lay(frame, &|words_of, points, bold| {
+            let style = TextStyle::new(points, WHITE);
+            let style = if bold { style.bold() } else { style };
+            words.borrow_mut().measure(&words_of.text(), &style, f32::MAX).width
+        });
+        crate::screens::visualizer::draw(&mut scene, theme, text, view, size, scrolled);
+    }
     if let Some(shown) = &now.panel {
         panel(&mut scene, viewport, theme, size, shown);
     }
@@ -315,7 +344,9 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     }
     let y = match now.behind {
         Behind::Cover => room.y + (room.h - side) / 2.0,
-        _ => room.bottom() - side,
+        // The visualizer's bar stands at the foot of the room.
+        Behind::View(_) => room.y,
+        Behind::Video => room.bottom() - side,
     };
     let x = match now.behind {
         Behind::Cover => room.x + (room.w - side) / 2.0,

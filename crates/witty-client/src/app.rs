@@ -49,7 +49,7 @@ use crate::screens::{
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
     REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
-    SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY, VISUALIZER_ACCEPT, VISUALIZER_DECLINE,
+    SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
 use crate::screens::face::{At, Face};
 use crate::servers::{self, Book, Saved};
@@ -93,6 +93,7 @@ mod timing;
 mod title_art;
 mod titlebar;
 mod viewing;
+mod visualizing;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -733,6 +734,8 @@ pub struct Client {
     visualizer_settings: Settings,
     pack_asked: bool,
     show: Option<Show>,
+    /// The window can't be seen: the visualizer makes no frames.
+    unseen: bool,
     /// The profile this device last signed in as, where "Who's watching?" starts.
     last: Option<keep::Last>,
     /// The account that is signed in is kept on this device, so leaving it takes the parents' PIN: the profiles offer
@@ -931,6 +934,7 @@ impl Client {
             visualizer_settings: visualizer::defaults(),
             pack_asked: false,
             show: None,
+            unseen: false,
             last: folder_last,
             used_before: false,
             kept_on_device: false,
@@ -2504,37 +2508,6 @@ impl Client {
         }
     }
 
-    /// Starts the visualizer for the music on the player screen, once its files are here.
-    /// Whether the flashing note was read on this device.
-    fn notice_read(&self) -> bool {
-        self.here.get(visualizer::MODULE, visualizer::NOTICE).and_then(serde_json::Value::as_bool).unwrap_or(false)
-    }
-
-    fn show_if_music(&mut self) {
-        let (Some(film), Some(pack), Some(api)) = (&self.film, &self.pack, &self.api) else {
-            return;
-        };
-        if matches!(self.screen, Screen::Player)
-            && film.audio_only
-            && !film.declined
-            && self.show.is_none()
-            && self.listening.visualizes()
-            && (film.local.is_none() || self.listening.sound().is_some())
-        {
-            let calm = self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion);
-            let accent = Some(visualizer::hex(self.theme.accent));
-            self.show = Some(Show::new(
-                pack.clone(),
-                self.visualizer_settings.clone(),
-                api.clone(),
-                film.url.clone(),
-                calm,
-                accent,
-                self.listening.sound(),
-            ));
-        }
-    }
-
     fn save(&mut self) {
         let Some(film) = &mut self.film else { return };
         film.saved = Instant::now();
@@ -3912,7 +3885,6 @@ impl App for Client {
                 scene
             }
             Screen::Player => {
-                let notice_read = self.notice_read();
                 let queue = self.queue.as_ref();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -3940,7 +3912,6 @@ impl App for Client {
                         rows
                     })
                     .unwrap_or_default();
-                let slot = self.show.as_ref().filter(|_| film.audio_only).map(Show::slot);
                 // The queue's buttons are there while the title is the queue's current entry.
                 let queue = queue.filter(|queue| queue::is_playing(queue, &film.item));
                 let entries: Vec<screens::Place> = match (&film.sheet, queue) {
@@ -4028,8 +3999,6 @@ impl App for Client {
                         }),
                         scrolled: sheet.scrolled,
                     }),
-                    visualizer: slot.as_deref(),
-                    notice: slot.is_some() && !notice_read,
                     title: if film.title.is_empty() { "Playing" } else { &film.title },
                     subtitle: film.subtitle.as_deref().filter(|sub| !sub.is_empty()),
                     music: film.audio_only,
@@ -4085,6 +4054,7 @@ impl App for Client {
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         self.remote.stir();
         if matches!(event, Event::Hidden | Event::Shown) {
+            self.visual_seen(event == Event::Shown);
             self.remote_away(event == Event::Hidden);
             self.out_of_sight(event == Event::Hidden);
             self.away_shown(event == Event::Shown);
@@ -4369,16 +4339,7 @@ impl App for Client {
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
-        let read = self.notice_read();
-        if let Some(show) = &mut self.show {
-            let playing = read && self.player.as_ref().is_some_and(|player| player.status().state == State::Playing);
-            let position = self.player.as_ref().map_or(0.0, |player| player.status().position);
-            match show.wake(playing, position) {
-                (_, true) => ask.refresh(),
-                (true, false) => ask.redraw(),
-                (false, false) => {}
-            }
-        }
+        self.visual_wake(ask);
         // Only when the engine says there's a new picture: a film that's paused, or isn't there, draws nothing. The
         // subtitles are looked at with each picture, and the scene is made again when their words change.
         if let Some(player) = self.player.as_ref().filter(|player| player.waiting()) {
@@ -4579,17 +4540,6 @@ impl Client {
                 }
             }
             Action::App(CLOSE) => drop(self.back()),
-            Action::App(VISUALIZER_ACCEPT) => {
-                self.here.set(self.folder.as_deref(), visualizer::MODULE, visualizer::NOTICE, true.into());
-                ask.refresh();
-            }
-            Action::App(VISUALIZER_DECLINE) => {
-                self.show = None;
-                if let Some(film) = &mut self.film {
-                    film.declined = true;
-                }
-                ask.refresh();
-            }
             Action::App(SHEET) => {}
             Action::App(name) if name.starts_with(SEEK) => self.seek_to(screens::numbered_by(name, SEEK).unwrap_or(0)),
             Action::App(name) if name.starts_with(CHOOSE) => {
