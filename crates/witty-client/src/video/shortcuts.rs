@@ -46,6 +46,8 @@ pub enum Command {
     Small,
     /// What this device does with the app when it is left.
     Leaving,
+    /// On its side, or as the phone is held.
+    Turn,
 }
 
 /// One line of the sheet: the keys, and what they do.
