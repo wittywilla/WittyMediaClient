@@ -212,6 +212,9 @@ enum Done {
     Shared(sharing::Told),
     /// What a job for the book that is open brought.
     Reader(String, Box<crate::readers::Arrived>),
+    /// A photo was turned, or deleted.
+    PhotoTurned(String, Result<(), String>),
+    PhotoGone(String, Result<(), String>),
     /// A photo, and the two beside it.
     Photo(String, Result<Box<crate::photo::Shown>, String>),
     /// Something about playing on other devices came back, for the sign-in of this number.
@@ -3154,6 +3157,8 @@ impl Client {
             Done::Offer(item, result) => self.offer_arrived(&item, result),
             Done::Gallery(library, brought) => self.gallery_brought(&library, *brought, ask),
             Done::PhotoSaid(item, result) => self.photo_said(&item, result, ask),
+            Done::PhotoTurned(item, result) => self.photo_turned(&item, result, ask),
+            Done::PhotoGone(item, result) => self.photo_gone(&item, result, ask),
             Done::Shared(told) => self.share_said(told, ask),
             Done::Reader(item, arrived) => self.reader_arrived(&item, *arrived, ask),
             Done::Photo(item, result) => self.photo_arrived(&item, result),

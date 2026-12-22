@@ -45,6 +45,12 @@ impl Artwork {
         true
     }
 
+    /// Forgets every picture, so what the server has changed is fetched again.
+    pub fn forget(&mut self) {
+        self.known.clear();
+        self.pictures.retain(|_| false);
+    }
+
     /// Keeps a picture, and lets go of those seen longest ago if there are too many. One that couldn't be had never
     /// arrives and stays known, so it isn't asked for again on every frame.
     pub fn arrived(&mut self, url: String, picture: Arc<Pixmap>) {

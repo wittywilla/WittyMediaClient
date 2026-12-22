@@ -1,7 +1,7 @@
 //! Photos: one with what its file says, the picture of one at a size, and the photo module's own person routes for the
 //! timeline, albums, folders and places. The photos beside one are the server's to name
-//! (`GET /api/v2/items/{id}/neighbours?in=library|album`, not in the contract yet); where it doesn't, they are the ones
-//! beside it in its library's timeline.
+//! (`getItemNeighbours`); where the server has no such route, they are the ones beside it in its library's timeline.
+//! Those, deleting a photo's file and turning it are written by hand until the pinned contract has them.
 
 use std::collections::BTreeMap;
 
@@ -43,18 +43,41 @@ impl Api {
     pub fn photo(&self, id: &str, scope: Scope, beside: bool) -> Result<Shown, String> {
         let item = self.call(async |client| client.get_item(id).await)?;
         let detail = self.photo_detail(id).ok();
-        let around = if beside {
-            let path = format!("/api/v2/items/{}/neighbours?in={}", encode(id), scope.word());
-            self.read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or_default()
-        } else {
-            Value::Null
-        };
-        let one = |name: &str| around.get(name).and_then(|item| serde_json::from_value::<Item>(item.clone()).ok());
-        let (previous, next) = (one("previous"), one("next"));
-        let roll = (beside && previous.is_none() && next.is_none())
-            .then(|| self.roll_around(&item.library_id, id, detail.as_ref()?))
-            .flatten();
+        let around = if beside { self.neighbours(id, scope) } else { Ok(Neighbours::default()) };
+        // No such route (or nothing for this photo): the timeline is stepped through instead.
+        let roll = matches!(around, Err(404)).then(|| self.roll_around(&item.library_id, id, detail.as_ref()?)).flatten();
+        let Neighbours { previous, next } = around.unwrap_or_default();
         Ok(Shown { item, previous, next, detail, roll: roll.map(Box::new) })
+    }
+
+    /// The photos before and after one, or the status the server refused with (0 when there was none).
+    fn neighbours(&self, id: &str, scope: Scope) -> Result<Neighbours, i32> {
+        let path = format!("/api/v2/items/{}/neighbours?in={}", encode(id), scope.word());
+        let bytes = self.exchange_raw(Request::get(path), Bytes::new()).map_err(|failed| failed.status)?;
+        read_as(&bytes).map_err(|_| 0)
+    }
+
+    /// Deletes a photo's own file. Only for an administrator: nothing is asked of the server for anyone else, or when
+    /// it isn't known who this is.
+    pub fn delete_photo_file(&self, id: &str) -> Result<(), String> {
+        if !self.admin() {
+            return Err("Only an administrator can delete a photo.".into());
+        }
+        let path = format!("/api/v2/photos/{}/file", encode(id));
+        self.exchange(Request::builder().method("DELETE").uri(path), Bytes::new()).map(drop)
+    }
+
+    /// Turns a photo by so many degrees clockwise, and says how it is turned now. Only for an administrator.
+    pub fn rotate_photo(&self, id: &str, degrees: i32) -> Result<i32, String> {
+        #[derive(serde::Deserialize)]
+        struct Turned {
+            rotation: i32,
+        }
+        if !self.admin() {
+            return Err("Only an administrator can turn a photo.".into());
+        }
+        let path = format!("/api/v2/photos/{}/rotate", encode(id));
+        read_as::<Turned>(&self.send_json("POST", &path, &json!({"degrees": degrees}))?).map(|turned| turned.rotation)
     }
 
     /// The part of a library's timeline a photo is in.
@@ -210,6 +233,15 @@ impl Api {
     }
 }
 
+/// The photos on either side of one.
+#[derive(Default, serde::Deserialize)]
+struct Neighbours {
+    #[serde(default)]
+    previous: Option<Item>,
+    #[serde(default)]
+    next: Option<Item>,
+}
+
 /// A name a file can have on every system: nothing of a path, and nothing Windows refuses.
 fn safe_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -244,6 +276,15 @@ mod tests {
         drop(mock);
         assert!(api.save_photo("photo-1", "a.jpg", &folder).is_err());
         assert!(!folder.exists());
+    }
+
+    #[test]
+    fn nobody_not_known_to_be_an_administrator_deletes_or_turns_a_photo() {
+        let mock = witty_mock_server::Mock::start("127.0.0.1:0", None).unwrap();
+        let api = Api::resume(mock.url(), "A person".to_owned(), witty_client_api::Secret::new("made-up-token"));
+        assert!(api.delete_photo_file("photo-1").is_err());
+        assert!(api.rotate_photo("photo-1", 90).is_err());
+        assert!(!mock.seen().iter().any(|seen| seen.contains("/api/v2/photos/")), "{:?}", mock.seen());
     }
 
     #[test]
