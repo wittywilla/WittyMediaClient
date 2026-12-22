@@ -1139,7 +1139,7 @@ fn someone_who_is_not_an_administrator_is_not_offered_everyone_and_is_refused_it
         None,
         Some(serde_json::json!({"name": name, "password": password, "device": "a test"})),
     );
-    assert_eq!(status, 200);
+    assert_eq!(status, 201, "{signed}");
     let token = serde_json::from_str::<serde_json::Value>(&signed).unwrap()["token"].as_str().unwrap().to_owned();
     let path = "/api/v2/screens/home/personal?for=everyone";
     let (status, said) =
