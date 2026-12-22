@@ -344,21 +344,18 @@ impl Api {
     }
 
     /// Whether leaving this account takes the parents' PIN, so that this device offers to switch to another profile
-    /// and not to sign out. Not knowing counts as no: the server refuses a sign-out that isn't allowed anyway.
+    /// and not to sign out. Not knowing counts as yes, but for a grown-up.
     pub fn kept_on_device(&self) -> bool {
-        self.limits()
-            .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
-            .is_ok_and(|limits| limits.kept_on_device == Some(true))
+        !self.grown_up()
+            && self
+                .limits()
+                .map_err(|failed| log::warn!("The limits of this account weren't had: {}", failed.words))
+                .map_or(true, |limits| limits.kept_on_device != Some(false))
     }
 
-    /// What this account is limited to: `getLimits` for the account `getMe` names, which is asked once for the id when
-    /// the sign-in has not said it yet.
+    /// What this account is limited to, by what `GET /me/limits` says that it may do.
     pub(crate) fn limits(&self) -> Result<Limits, Failed> {
-        let account = match &self.account {
-            Some(account) => account.clone(),
-            None => self.attempt(async |client| client.get_me().await)?.id,
-        };
-        self.attempt(async |client| client.get_limits(&account).await)
+        self.mine().map(|mine| mine.as_limits())
     }
 
     /// Ends this sign-in on the server.

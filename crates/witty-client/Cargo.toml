@@ -92,6 +92,8 @@ version = "0.6"
 tray-icon = { version = "0.28", default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+# The desktop's own notifications.
+notify-rust = "4"
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
@@ -103,10 +105,6 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "
 block2 = "0.6"
 objc2-foundation = "0.3"
 objc2-media-player = "0.3"
-
-# The desktop's own notifications.
-[target.'cfg(any(windows, target_os = "linux", target_os = "freebsd"))'.dependencies]
-notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"

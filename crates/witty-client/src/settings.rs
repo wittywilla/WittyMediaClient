@@ -26,6 +26,7 @@ use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
 use crate::prefs::{Letters, Prefs, TEXT_SIZES};
+use crate::app::leaving::Then;
 use crate::settings_home;
 use crate::{notes, style, watching};
 
@@ -113,6 +114,8 @@ pub enum Field {
     NewPassword,
     RepeatPassword,
     TwoCode,
+    /// The password, for new recovery codes.
+    TwoPassword,
     ConfirmPassword,
     ConfirmCode,
     ServerName,
@@ -142,6 +145,7 @@ impl Field {
                 | Self::NewPassword
                 | Self::RepeatPassword
                 | Self::ConfirmPassword
+                | Self::TwoPassword
                 | Self::Pin
                 | Self::AwayPassword
         ) || matches!(self, Self::People(line) if line.secret())
@@ -149,7 +153,9 @@ impl Field {
 
     fn most(self) -> usize {
         match self {
-            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword => MOST_PASSWORD,
+            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::TwoPassword => {
+                MOST_PASSWORD
+            }
             Self::TwoCode => 8,
             Self::ConfirmCode => 32,
             Self::ServerName => brand::MOST_LETTERS,
@@ -191,6 +197,9 @@ pub enum Press {
     TwoStart,
     TwoTurnOn,
     TwoOff,
+    /// New recovery codes: first the password and a code, then the asking.
+    TwoRenew,
+    TwoRenewGo,
     TwoCancel,
     TwoDone,
     /// The recovery codes go to the clipboard.
@@ -512,6 +521,8 @@ pub enum Effect {
     /// One of this device's switches of what it shows.
     Notes(notes::Do),
     SignOut,
+    /// The profile was let go with the parents' PIN, so its sign-in is over.
+    Left(Then),
     ChooseServer,
     /// Every other device is signed out: this one follows.
     SignedOutEverywhere,
@@ -580,6 +591,8 @@ enum Two {
     Status(TwoFactor),
     /// A secret to scan, and a code from it to type.
     Setup(TwoFactorSetup),
+    /// The password and a code, for new recovery codes.
+    Renewing,
     /// Recovery codes, shown once.
     Saved(Vec<String>),
 }
@@ -625,6 +638,9 @@ pub struct View {
     style: style::Room,
     /// The kinds a profile is told about: asked for, and then what the server has, if anything.
     told_of: Option<Option<Vec<notes::Choice>>>,
+    news: notes::News,
+    /// What happens once the parents' PIN let the profile go.
+    leaving: Option<Then>,
     two: Two,
     texts: BTreeMap<Field, String>,
     confirming: Option<Confirming>,
@@ -665,6 +681,8 @@ impl View {
             people: Room::new(admin),
             style: style::Room::new(admin),
             told_of: None,
+            news: notes::News::default(),
+            leaving: None,
             two: Two::Loading,
             texts: BTreeMap::new(),
             confirming: None,
@@ -779,7 +797,7 @@ impl View {
             Page::People(page) => self.people.enter(page).map(Op::People),
             Page::Style(page) => self.style.enter(page).map(Op::Style),
             Page::Notes => {
-                self.told_of = None;
+                (self.told_of, self.news) = (None, notes::News::default());
                 Some(Op::NoteChoices)
             }
             _ => None,
@@ -803,7 +821,7 @@ impl View {
         self.texts.clear();
         self.people.forget_typed();
         self.confirming = None;
-        if matches!(self.two, Two::Setup(_) | Two::Saved(_)) {
+        if matches!(self.two, Two::Setup(_) | Two::Saved(_) | Two::Renewing) {
             self.two = Two::Loading;
         }
         self.page = page;
@@ -884,7 +902,7 @@ impl View {
             Page::Wipe => self.wipe_page(),
             Page::Notes => {
                 let choices = self.told_of.as_ref().map(Option::as_deref);
-                notes::items(cx.shows, choices, self.busy == 0)
+                notes::items(cx.shows, &self.news, choices, self.busy == 0)
             }
             Page::Everywhere => self.everywhere_page(),
             Page::Activity => self.doing.items(),
@@ -904,6 +922,7 @@ impl View {
             admin: self.admin,
             looks_after: self.people.looks_after(),
             features: &self.features,
+            mine: &self.people.mine,
         };
         settings_home::items(&home, cx)
     }
@@ -962,7 +981,19 @@ impl View {
                     Tone::Good,
                 ),
                 Item::Text(format!("{} recovery codes left. Each works once.", state.recovery_left), Tone::Quiet),
-                Item::Chips(vec![Chip::new("Turn off", Press::TwoOff).danger().works(self.busy == 0)]),
+                Item::Chips(vec![
+                    Chip::new("New recovery codes", Press::TwoRenew),
+                    Chip::new("Turn off", Press::TwoOff).danger().works(self.busy == 0),
+                ]),
+            ],
+            Two::Renewing => vec![
+                Item::Text("The codes you have now stop working once there are new ones.".into(), Tone::Plain),
+                self.line(Field::TwoPassword, "Your password"),
+                self.line(Field::TwoCode, "The six digits your authenticator app shows"),
+                Item::Chips(vec![
+                    Chip::new("Get new codes", Press::TwoRenewGo).main().works(self.busy == 0),
+                    Chip::new("Cancel", Press::TwoCancel),
+                ]),
             ],
             Two::Status(_) => vec![
                 Item::Text(
@@ -1588,6 +1619,15 @@ impl View {
                 }
                 return self.run(Op::SetNoteChoices(choices));
             }
+            Press::Notes(notes::Do::ReadAll) => return self.run(Op::Notes(notes::Ask::Read(None))),
+            Press::Notes(notes::Do::Remove(id)) => return self.run(Op::Notes(notes::Ask::Remove(id))),
+            Press::Notes(notes::Do::Removing(on)) => self.news.removing = on,
+            Press::Notes(notes::Do::Clear(asked)) => self.news.clears = asked,
+            Press::Notes(notes::Do::ClearGo) => {
+                if self.news.clears {
+                    return self.run(Op::Notes(notes::Ask::Clear));
+                }
+            }
             Press::Notes(what) => return Effect::Notes(what),
             Press::SignOut => return Effect::SignOut,
             Press::SignOutEverywhere => return self.run(Op::SignOutEverywhere),
@@ -1605,6 +1645,17 @@ impl View {
                 return self.run(Op::TurnOnTwoFactor(code));
             }
             Press::TwoOff => return self.run(Op::TurnOffTwoFactor),
+            Press::TwoRenew => {
+                self.texts.clear();
+                self.two = Two::Renewing;
+            }
+            Press::TwoRenewGo => {
+                let (password, code) = (self.text_of(Field::TwoPassword), self.text_of(Field::TwoCode));
+                if password.is_empty() || code.chars().count() != 6 {
+                    return self.say("Type your password and the six digits the app shows.", true);
+                }
+                return self.run(Op::NewCodes { password: Secret::new(password), code: Secret::new(code) });
+            }
             Press::TwoCopy => {
                 if let Two::Saved(codes) = &self.two {
                     return Effect::Copy(codes.join("\n"));
@@ -1808,6 +1859,7 @@ impl View {
             Turn::Say(words, bad) => self.say(&words, bad),
             Turn::Switch => Effect::SwitchProfile,
             Turn::Leave => Effect::Leave,
+            Turn::Left => Effect::Left(self.leaving.take().unwrap_or(Then::Out)),
         }
     }
 
@@ -1831,6 +1883,14 @@ impl View {
     pub fn chosen(&mut self, file: style::File, chosen: Result<style::Chosen, String>) -> Effect {
         let turn = self.style.chosen(file, chosen);
         self.styled(turn)
+    }
+
+    /// The profile is kept on this device: the page that takes the parents' PIN to leave it, and go on to `then`.
+    pub fn ask_pin(&mut self, then: Then) {
+        self.leaving = Some(then);
+        if self.page != Page::People(people::Page::LeaveByPin) {
+            _ = self.go(Page::People(people::Page::LeaveByPin));
+        }
     }
 
     /// Something the app did for a page, or couldn't.
@@ -1910,7 +1970,9 @@ impl View {
     pub fn enter(&mut self, field: Field, cx: &Context<'_>) -> Effect {
         match field {
             Field::RepeatPassword => self.press(Press::ChangePassword, cx),
+            Field::TwoCode if self.two == Two::Renewing => self.press(Press::TwoRenewGo, cx),
             Field::TwoCode => self.press(Press::TwoTurnOn, cx),
+            Field::TwoPassword => Effect::Next,
             Field::ConfirmPassword | Field::ConfirmCode => self.press(Press::ConfirmGo, cx),
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
@@ -2023,6 +2085,14 @@ impl View {
                 if matches!(op, Op::NoteChoices) {
                     self.told_of = Some(None);
                 }
+                if matches!(op, Op::Notes(notes::Ask::List)) {
+                    self.news.list = Some(notes::List::default());
+                }
+                // Neither is left there for somebody else to send again.
+                if matches!(op, Op::NewCodes { .. }) {
+                    self.texts.remove(&Field::TwoPassword);
+                    self.texts.remove(&Field::TwoCode);
+                }
                 if matches!(op, Op::TwoFactor) {
                     self.two = Two::Status(TwoFactor { on: false, recovery_left: 0, available: false });
                 }
@@ -2033,6 +2103,8 @@ impl View {
             (Op::Me, Answer::Me(account)) => {
                 self.people.me = Some(account.clone());
                 self.account = Some(account);
+                // What it may do is asked for next.
+                return self.run(Op::People(people::Ask::Mine));
             }
             (Op::People(ask), Answer::People(told)) => {
                 let turn = self.people.told(ask, told);
@@ -2048,7 +2120,14 @@ impl View {
                 }
                 self.two = Two::Status(state);
             }
-            (Op::NoteChoices, Answer::NoteChoices(choices)) => self.told_of = Some(choices),
+            (Op::NoteChoices, Answer::NoteChoices(choices)) => {
+                self.told_of = Some(choices);
+                return self.run(Op::Notes(notes::Ask::List));
+            }
+            (Op::Notes(ask), Answer::Notes(list)) => {
+                self.news.removing &= !list.notifications.is_empty() && ask != notes::Ask::Clear;
+                (self.news.list, self.news.clears) = (Some(list), false);
+            }
             (Op::SetNoteChoices(choices), Answer::Done) => self.told_of = Some(Some(choices)),
             (Op::SignOutEverywhere, Answer::Done) => return Effect::SignedOutEverywhere,
             (Op::StartTwoFactor, Answer::Setup(setup)) => {
@@ -2060,6 +2139,10 @@ impl View {
                 if let Some(account) = &mut self.account {
                     account.two_factor = true;
                 }
+                self.two = Two::Saved(codes.codes);
+            }
+            (Op::NewCodes { .. }, Answer::Codes(codes)) => {
+                self.texts.clear();
                 self.two = Two::Saved(codes.codes);
             }
             (Op::TurnOffTwoFactor, Answer::Done) => {

@@ -141,3 +141,37 @@ fn a_parent_is_asked_for_a_code_when_their_account_wants_one_and_a_wrong_passwor
     assert_eq!(room.text(Line::ParentPassword), "");
     assert_eq!(room.text(Line::Parent), "ada");
 }
+
+#[test]
+fn a_wrong_pin_does_not_let_a_profile_go_and_is_not_left_there() {
+    let mut room = Room::new(false);
+    room.me = Some(account("mia", "kids"));
+    room.enter(Page::LeaveByPin);
+    assert!(matches!(room.press(Do::LeaveByPin), Turn::Say(_, true)), "there is no PIN yet");
+    room.store(Line::ParentPin, "2468".into());
+    let Turn::Ask(ask) = room.press(Do::LeaveByPin) else { panic!("it is asked") };
+    assert!(!format!("{ask:?}").contains("2468"));
+    assert!(matches!(room.refused(&ask, "That isn't the PIN."), Turn::Say(_, true)));
+    assert_eq!(room.text(Line::ParentPin), "");
+    assert!(matches!(room.told(ask, Told::Done), Turn::Left));
+}
+
+#[test]
+fn limits_that_could_not_be_read_take_away_what_was_allowed() {
+    let mut room = Room::new(false);
+    let mine = mine::Mine::read(br#"{"features":{"editProfile":true},"parentsPinSet":true}"#).unwrap();
+    room.told(Ask::Mine, Told::Mine(mine));
+    assert!(room.mine.may("editProfile"));
+    assert!(matches!(room.refused(&Ask::Mine, "No answer."), Turn::None));
+    assert!(!room.mine.may("editProfile"));
+}
+
+#[test]
+fn a_history_is_deleted_only_once_that_is_meant_and_only_of_whose_page_is_open() {
+    let mut room = room();
+    assert!(matches!(room.enter(Page::History), Some(Ask::History(want)) if want.whose.as_deref() == Some("mia")));
+    assert!(matches!(room.press(Do::HistoryClearGo), Turn::None));
+    room.press(Do::HistoryClear(true));
+    let Turn::Ask(Ask::ClearHistory(whose)) = room.press(Do::HistoryClearGo) else { panic!("it is asked") };
+    assert_eq!(whose.as_deref(), Some("mia"));
+}

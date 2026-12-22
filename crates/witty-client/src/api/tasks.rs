@@ -1,5 +1,5 @@
-//! The calls about what the server is doing. The contract has the list and cancelling; pausing, taking up again and trying
-//! again are the routes it should have, offered only for a task the server says can do them.
+//! The calls about what the server is doing. Pausing, taking up again, trying again and cancelling are for administrators, and offered
+//! only for a task the server says can do them.
 
 use std::time::Duration;
 
