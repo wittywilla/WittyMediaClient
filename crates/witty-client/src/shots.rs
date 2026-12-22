@@ -88,6 +88,7 @@ fn all(
         chosen: None,
     };
     let playing = Playing {
+        skip: None,
         status: "",
         paused: true,
         position: 1500.0,

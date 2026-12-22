@@ -1,24 +1,7 @@
 //! A double tap at the left or right third of the picture skips back or on: the rule ([`TapRun`]) and the mark it
 //! leaves over the picture ([`draw`]). The same as the web's player, on every platform.
 //!
-//! The hooks, for whoever wires it (app.rs, the film's player):
-//! - State: `taps: TapRun` beside the film.
-//! - Where a tap arrives: `Action::App("controls")` (the "picture" node). Only a finger's or a pen's tap comes here
-//!   (a mouse keeps what it does now), with the point in the window; not while a sheet or a disc's menu is up.
-//!   `let at = (x / width, y / height); let rtl = space(viewport, 0).right_to_left;`
-//!   `match film.taps.tap(Instant::now(), at, rtl, paused, film.controls_until.is_none())`
-//!     - `Step::ToggleControls`: what the "controls" arm does now.
-//!     - `Step::Skip { seconds, hide_controls, .. }` (the seek; `step` brings the controls up, so put them back):
-//!       `let was = film.controls_until; self.step(f64::from(seconds));`
-//!       `film.controls_until = if hide_controls { None } else { was };`
-//!     - `Step::Nothing`: nothing.
-//! - Drawing, at the end of building the player's scene:
-//!   `if let Some(mark) = film.taps.mark(Instant::now()) { skip_mark::draw(&mut scene, viewport, theme, size, &mark) }`
-//! - Redraw: every frame while `film.taps.mark(Instant::now()).is_some()`.
-//! - While `film.taps.lets_through(Instant::now())`, a tap on one of the controls' buttons is handled as a tap on
-//!   "picture" (their actions are not carried out).
-
-#![allow(dead_code)]
+//! A finger's or a pen's taps come here from `app/playing.rs`; a mouse's clicks don't.
 
 use std::f32::consts::TAU;
 use std::fmt::Write as _;
@@ -69,6 +52,7 @@ pub enum Step {
         /// Ten on, or ten back (negative).
         seconds: i32,
         /// What the run has skipped so far.
+        #[allow(dead_code)]
         total: i32,
         /// The skip begins: the controls the first tap may have brought go.
         hide_controls: bool,
