@@ -3109,12 +3109,12 @@ impl App for Client {
         self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
-    fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id) || self.covers_hold(id)
+    fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
+        self.remote_grabs(scene, id) || self.holds(id) || self.covers_hold(id)
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        if !self.covers_pulled(id, x, done, ask) {
+        if !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
     }
