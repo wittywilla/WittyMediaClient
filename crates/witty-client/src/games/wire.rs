@@ -25,6 +25,16 @@ pub struct Session {
     pub safe_mode: bool,
     pub max_speed: f64,
     pub notices: Vec<String>,
+    /// For a console with two screens: how they can be shown, and are.
+    pub screens: Option<Screens>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Screens {
+    pub layouts: Vec<String>,
+    pub layout: String,
+    pub swapped: bool,
 }
 
 impl Session {
@@ -337,6 +347,8 @@ pub struct Want {
     /// Another person's game that runs, to take a seat in.
     pub join: Option<String>,
     pub invite: Option<String>,
+    /// The standalone emulator that is to play it.
+    pub emulator: Option<String>,
 }
 
 impl Want {
@@ -358,6 +370,7 @@ impl Want {
             slot: words("slot").and_then(|slot| slot.parse().ok()),
             join: words("join"),
             invite: words("invite"),
+            emulator: words("emulator"),
         })
     }
 }

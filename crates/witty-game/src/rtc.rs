@@ -54,7 +54,8 @@ fn own_address(server: SocketAddr) -> io::Result<IpAddr> {
 }
 
 impl Peer {
-    pub fn open(poll: &mut Poll, server: SocketAddr, exchange: Exchange) -> Result<(Self, Value), Loss> {
+    /// `pc` asks for the channels of a game on a PC: `control` for what mustn't be lost, and `input`.
+    pub fn open(poll: &mut Poll, server: SocketAddr, exchange: Exchange, pc: bool) -> Result<(Self, Value), Loss> {
         let own = own_address(server).map_err(failed)?;
         let bound = std::net::UdpSocket::bind((own, 0)).map_err(failed)?;
         bound.set_nonblocking(true).map_err(failed)?;
@@ -83,8 +84,8 @@ impl Peer {
             ..ChannelConfig::default()
         };
         let input = changes.add_channel_with_config(loose("input"));
-        let events = changes.add_channel("events".into());
-        let timing = changes.add_channel_with_config(loose("timing"));
+        let events = changes.add_channel(if pc { "control" } else { "events" }.into());
+        let timing = if pc { events } else { changes.add_channel_with_config(loose("timing")) };
         let (offer, pending) = changes.apply().ok_or_else(|| failed("no offer"))?;
         let (stream, answer) = exchange(offer.to_sdp_string())?;
         let answer = SdpAnswer::from_sdp_string(&answer).map_err(failed)?;
@@ -207,6 +208,7 @@ impl Line for Peer {
     fn send(&mut self, out: Out) -> Result<(), Loss> {
         match out {
             Out::Input(data) => self.write(0, true, &data),
+            Out::Reliable(data) => self.write(1, true, &data),
             Out::Timing(data) => self.write(2, true, &data),
             Out::Words(words) if self.channels[1].1 => self.write(1, false, words.as_bytes()),
             Out::Words(words) => self.early.push(words),

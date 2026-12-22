@@ -112,9 +112,11 @@ pub fn run(
         key_pads: crate::key_pads::KeyPads::default(),
         #[cfg(target_os = "android")]
         pads_told: None,
+        #[cfg(any(target_os = "android", target_os = "macos"))]
+        senses_motion: false,
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         pads_seen: Vec::new(),
-        #[cfg(any(target_os = "ios", target_os = "tvos"))]
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
         apple_pads: crate::apple_pads::ApplePads::default(),
         fingers: Vec::new(),
         power_read: None,
@@ -204,9 +206,11 @@ struct Shell {
     /// How many controllers there were when the system was last asked about them, and when that was.
     #[cfg(target_os = "android")]
     pads_told: Option<(usize, Instant)>,
+    #[cfg(any(target_os = "android", target_os = "macos"))]
+    senses_motion: bool,
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     pads_seen: Vec<crate::Held>,
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
     apple_pads: crate::apple_pads::ApplePads,
     /// The fingers a game took when they went down: the rest of what they do is its own.
     fingers: Vec<u64>,
@@ -437,15 +441,35 @@ impl Shell {
         for rumble in ask.rumble {
             self.pads.rumble(rumble);
         }
+        #[cfg(target_os = "macos")]
+        if let Some(sense) = ask.sense {
+            self.apple_pads.sense(sense);
+            self.senses_motion = sense.motion;
+        }
         #[cfg(target_os = "android")]
         for rumble in ask.rumble {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             self.key_pads.each(|device, held| {
                 if let Some(device) = device.filter(|_| held.id == rumble.pad) {
-                    let strength = rumble.strong.max(rumble.weak);
-                    crate::android_pads::shake(event_loop.android_app(), device.into_raw(), strength, rumble.ms);
+                    let (app, id) = (event_loop.android_app(), device.into_raw());
+                    crate::android_pads::shake(app, id, rumble.strong, rumble.weak, rumble.ms);
                 }
             });
+        }
+        #[cfg(target_os = "android")]
+        if let Some(sense) = ask.sense {
+            use winit::platform::android::ActiveEventLoopExtAndroid;
+            if let Some(share) = sense.light {
+                self.key_pads.each(|device, _| {
+                    if let Some(device) = device {
+                        crate::android_pads::light(event_loop.android_app(), device.into_raw(), share);
+                    }
+                });
+            }
+            if self.senses_motion && !sense.motion {
+                crate::android_pads::rest(event_loop.android_app());
+            }
+            self.senses_motion = sense.motion;
         }
         #[cfg(any(target_os = "ios", target_os = "tvos"))]
         {
@@ -931,7 +955,15 @@ impl Shell {
         let plays = self.app.plays();
         self.pads.whole(plays);
         if plays {
-            let held = self.pads.held();
+            #[cfg_attr(not(target_os = "macos"), expect(unused_mut, reason = "only a Mac adds to them"))]
+            let mut held = self.pads.held();
+            // The same controllers in the same order, as the two readers both find them.
+            #[cfg(target_os = "macos")]
+            if self.senses_motion {
+                for (pad, other) in held.iter_mut().zip(self.apple_pads.read()) {
+                    pad.motion = other.motion;
+                }
+            }
             if self.play(Input::Pads(held), event_loop) {
                 self.pads.take();
                 return;
@@ -1713,15 +1745,42 @@ impl ApplicationHandler for Shell {
         {
             crate::android_pads::listen(self.app.plays());
             let moved = crate::android_pads::moved();
-            if !moved.is_empty() {
+            let motion = self.senses_motion && self.app.plays();
+            if !moved.is_empty() || motion {
                 for (device, axes) in moved {
                     self.key_pads.moved(Some(winit::event::DeviceId::from_raw(device)), axes);
                 }
                 self.tell_pads(event_loop);
+                if motion {
+                    use winit::platform::android::ActiveEventLoopExtAndroid;
+                    self.key_pads.each(|device, held| {
+                        if let Some(device) = device {
+                            held.motion = crate::android_pads::motion(event_loop.android_app(), device.into_raw());
+                        }
+                    });
+                }
                 let held = self.key_pads.all();
                 self.play(Input::Pads(held), event_loop);
             }
         }
+        // While movement is read, the sensors are asked as often as the module takes it.
+        #[cfg(target_os = "android")]
+        let held = if self.senses_motion && self.app.plays() {
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            held
+        };
+        // While movement is read, a Mac's controllers are asked as often as the module takes it.
+        #[cfg(target_os = "macos")]
+        let held = if self.senses_motion && self.app.plays() {
+            self.controllers(event_loop);
+            let next = Instant::now() + Duration::from_millis(16);
+            Some(held.map_or(next, |held| held.min(next)))
+        } else {
+            self.apple_pads.rest();
+            held
+        };
         // A game that starts or stops says how controllers are to be read.
         #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         self.pads.whole(self.app.plays());

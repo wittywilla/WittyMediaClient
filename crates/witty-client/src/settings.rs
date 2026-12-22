@@ -230,6 +230,7 @@ pub enum Press {
     Captioned(Option<bool>),
     Described(Option<bool>),
     TvMode(Option<bool>),
+    OwnGames(Option<bool>),
     Letters(Option<Letters>),
     Language(Option<String>),
     // The look.
@@ -1304,6 +1305,8 @@ impl View {
             items.push(Item::Text(words.into(), Tone::Quiet));
             items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
         }
+        items.push(Item::Heading("Play games in".into()));
+        items.push(tri(prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]));
         items.push(Item::Heading("What is kept here".into()));
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
@@ -1655,6 +1658,7 @@ impl View {
             Press::Solid(on) => return Effect::Prefs(Prefs { solid: on, ..cx.prefs.clone() }),
             Press::Captioned(on) => return Effect::Prefs(Prefs { captions: on, ..cx.prefs.clone() }),
             Press::Described(on) => return Effect::Prefs(Prefs { described: on, ..cx.prefs.clone() }),
+            Press::OwnGames(on) => return Effect::Prefs(Prefs { own_games: on, ..cx.prefs.clone() }),
             Press::LookFor(whose) => (self.look_for, self.trying) = (whose, None),
             Press::LookOn(device) => (self.look_on, self.trying) = (Some(device), None),
             Press::Look(look) => {

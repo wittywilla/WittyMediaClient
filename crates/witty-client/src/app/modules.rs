@@ -40,7 +40,7 @@ impl Client {
 
     /// Whether a window of this kind can hold a web view: a television can't, and a window the system won't put one
     /// in can't either.
-    fn can_show_views(&self) -> bool {
+    pub(super) fn can_show_views(&self) -> bool {
         self.viewport.as_ref().is_some_and(|viewport| !viewport.tv) && self.modules.available()
     }
 
@@ -55,9 +55,13 @@ impl Client {
             self.open_web(path);
             return true;
         }
+        if let Some((item, name)) = crate::games::pc::route(to) {
+            self.play_pc(item, name);
+            return true;
+        }
         let Some(want) = modview::route(to) else { return false };
-        // Where this device can't show the module's view, the app plays the game itself.
-        if want.game && !self.can_show_views() {
+        // The app plays the game itself where this device can't show the module's view, or the person chose so.
+        if want.game && (self.prefs.own_games == Some(true) || !self.can_show_views()) {
             self.play_game(&want);
             return true;
         }
@@ -65,7 +69,7 @@ impl Client {
         true
     }
 
-    fn open_module(&mut self, want: Want) {
+    pub(super) fn open_module(&mut self, want: Want) {
         if !self.can_show_views() {
             return self.not_here();
         }

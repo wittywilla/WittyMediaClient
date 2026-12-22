@@ -6,7 +6,9 @@
 mod access;
 #[cfg(target_os = "android")]
 mod activity;
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+// On a Mac only a controller's light and movement are the framework's: the rest is read as on other computers.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod apple_pads;
 #[cfg(target_os = "android")]
 mod android_pads;
