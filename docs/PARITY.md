@@ -47,6 +47,427 @@ one row per thing a person can do or see, with every option it offers.
 | [Diagnostics](#diagnostics) | 23 |
 | [Other](#other) | 49 |
 
+## Capabilities
+
+The owner's rule (2026-12-22): parity is **what a person can do**, built once in shared Rust and the better way, not once
+per old app. So the rows below, which list the same feature once per old app, are merged here into capabilities. Each is
+built once, drawn the same on every platform, and proven by tests; pages the server draws cover whatever they can. The old
+rows stay under [Rows](#rows) with their ids, so no option is lost: a capability is done only when every row it merges is.
+
+The groupings are in `docs/parity/caps-*.txt`; `python3 docs/parity/build.py` writes the tables from them and from the
+rows' own states, and `--check` fails when a row is in no capability or the tables are stale.
+
+**One system for televisions and remotes.** TV mode is not a set of separate screens: it is the same pages with the
+television form of the frame (the server's menu for `tv`), one focus system that moves by direction on every page and
+screen, one table of what a television offers of each page (WittyScreens' `tvLevels`), and one set of keys (Back, bumpers,
+Search, Options, media keys) that every screen answers through the same commands. Playing on other devices and the remote
+are the same commands sent over the server. The server's `docs/plans/parity/tv-mode.md` rows are proven through these.
+
+<!-- capabilities -->
+
+279 capabilities merge the 1091 rows: 9 done, 136 partly, 134 not yet.
+
+**Connect**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-001 | Find servers on the local network and list them, with looking and none-found states | CON-030, CON-031, CON-032, CON-033, CON-036 | Partly (0 of 5 rows proven) |
+| C-002 | Remembered servers: list, cards with logo and name, saved shown first | CON-002, CON-007, CON-046, CON-048, CON-049, CON-050, CON-062, CON-064, CON-071 | Partly (3 of 9 rows proven) |
+| C-003 | Choose a server, also one that moved to a new address | CON-005, CON-006, CON-058 | Partly (0 of 3 rows proven) |
+| C-004 | Type a server address, safely (https for public names, no plain http outside the local network) | CON-028, CON-029, CON-047, CON-075 | Partly (0 of 4 rows proven) |
+| C-005 | Remove one server, all servers, or those not reached for a while, with Undo | CON-024, CON-034, CON-035, CON-042, CON-051, CON-052, CON-053, CON-054, CON-076 | Partly (0 of 9 rows proven) |
+| C-006 | Check and trust the server's identity; warn when the key changed | CON-004, CON-037, CON-059, CON-074 | Partly (2 of 4 rows proven) |
+| C-007 | Connecting progress with steps, elapsed time and a way out | CON-016, CON-017, CON-018, CON-019, CON-040 | Partly (1 of 5 rows proven) |
+| C-008 | Connection check with a report when connecting fails | CON-020, CON-021, CON-022, CON-067 | Partly (1 of 4 rows proven) |
+| C-009 | Clear messages: certificate problem, offline, lost contact | CON-003, CON-041, CON-043 | Partly (0 of 3 rows proven) |
+| C-010 | Server not set up, just updated, or too old for this app | CON-060, CON-061, CON-065, CON-066, CON-068, CON-069, CON-070 | Partly (3 of 7 rows proven) |
+| C-011 | Connect or sign in with a code typed on the device | CON-015, CON-025, CON-026, CON-027, CON-072, CON-073 | Partly (0 of 6 rows proven) |
+| C-012 | Connect by scanning a QR code | CON-010, CON-055 | Partly (0 of 2 rows proven) |
+| C-013 | Approve another device's sign-in (QR code, code and PIN) | CON-001 | Partly (0 of 1 rows proven) |
+| C-014 | The server's brand on connect and sign-in: logo, mark, name colouring | CON-056, CON-057, CON-063 | Partly (0 of 3 rows proven) |
+| C-015 | Keys, remote and controller on the connect screens | CON-039 | Partly (0 of 1 rows proven) |
+| C-016 | Open the logs from the connect screen | CON-044 | Partly (0 of 1 rows proven) |
+| C-017 | Connect away from home: private connection, invite links, TV code | CON-008, CON-009, CON-011, CON-012, CON-013, CON-023, CON-038, CON-045 | Not yet (0 of 8 rows proven) |
+| C-018 | Connect page in a plain web browser | CON-014 | Not yet (0 of 1 rows proven) |
+
+**Sign-in**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-019 | Sign in with username and password | SGN-026, SGN-027, SGN-035, SGN-020 | Partly (2 of 4 rows proven) |
+| C-020 | Two-step sign-in: authenticator and recovery codes, and setting it up | SGN-014, SGN-033, SGN-034 | Partly (1 of 3 rows proven) |
+| C-021 | Sign in with a code shown on the server or another device (typed, number pad, boxes) | SGN-004, SGN-005, SGN-006, SGN-012, SGN-022, SGN-023, SGN-025, SGN-029 | Partly (0 of 8 rows proven) |
+| C-022 | Sign in with a QR code and changing PIN, approved from a signed-in device | SGN-002, SGN-003, SGN-008, SGN-015, SGN-016, SGN-017, SGN-019, SGN-021, SGN-024 | Partly (0 of 9 rows proven) |
+| C-023 | Sign-in kept safely by the system, one per server and account | SGN-009, SGN-010, SGN-030, SGN-031, SGN-011 | Partly (1 of 5 rows proven) |
+| C-024 | Sign out of this device; asked to sign in again when the sign-in ends | SGN-013, SGN-028 | Partly (1 of 2 rows proven) |
+| C-025 | Administrator actions ask for the password again | SGN-001 | Partly (0 of 1 rows proven) |
+| C-026 | Who's watching: pick a profile, also one with no password | SGN-036, SGN-037 | Done (2 of 2 rows proven) |
+| C-027 | Sign-in page layouts for every kind of device | SGN-032 | Partly (0 of 1 rows proven) |
+| C-028 | First-run look and theme choice | SGN-007 | Done (1 of 1 rows proven) |
+| C-029 | Sign in from away with a one-time invite | SGN-018 | Not yet (0 of 1 rows proven) |
+
+**Accounts and profiles**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-030 | Who's watching and switching profile, with password, PIN or authenticator code | ACC-055, ACC-070, ACC-072, ACC-073, ACC-074, ACC-075, ACC-076, ACC-081 | Partly (2 of 8 rows proven) |
+| C-031 | Sign out and leave a server | ACC-071 | Partly (0 of 1 rows proven) |
+| C-032 | Change own password, two-step sign-in, and see or sign out devices | ACC-009, ACC-010, ACC-066 | Partly (0 of 3 rows proven) |
+| C-033 | Parents' PIN: set, change, remove; needed to leave a children's profile | ACC-032, ACC-033, ACC-034, ACC-035, ACC-036 | Partly (0 of 5 rows proven) |
+| C-034 | Manage profiles: add (kinds), rename, username, password or PIN, remove | ACC-002, ACC-016, ACC-027, ACC-028, ACC-029, ACC-037, ACC-040, ACC-046, ACC-047, ACC-048, ACC-056, ACC-057, ACC-058 | Not yet (0 of 13 rows proven) |
+| C-035 | Profile picture and colour | ACC-039, ACC-049, ACC-050, ACC-051, ACC-067, ACC-083 | Not yet (0 of 6 rows proven) |
+| C-036 | Profile limits: age, kinds, libraries, collections, genres, tags, exceptions per title | ACC-005, ACC-006, ACC-011, ACC-012, ACC-015, ACC-019, ACC-020, ACC-021, ACC-024, ACC-031, ACC-041, ACC-042, ACC-043, ACC-045, ACC-059 | Not yet (0 of 15 rows proven) |
+| C-037 | Profile limits: what they can do (feature switches) | ACC-017, ACC-044, ACC-080 | Partly (0 of 3 rows proven) |
+| C-038 | Screen time: allowance, bedtime, warnings, asking a parent for more | ACC-007, ACC-008, ACC-030, ACC-054, ACC-060, ACC-061, ACC-062, ACC-063, ACC-064, ACC-065 | Not yet (0 of 10 rows proven) |
+| C-039 | Activity and watch report for a profile; forget its history | ACC-001, ACC-018, ACC-052, ACC-053, ACC-079 | Not yet (0 of 5 rows proven) |
+| C-040 | Look and theme: per device, per profile, for everyone, or required by an administrator | ACC-004, ACC-023, ACC-025, ACC-026, ACC-077 | Partly (1 of 5 rows proven) |
+| C-041 | Personal colours, theme maker and importing a theme file | ACC-022, ACC-038, ACC-078 | Not yet (0 of 3 rows proven) |
+| C-042 | Customise a page and the main menu; administrator placement settings | ACC-003, ACC-013, ACC-014 | Partly (0 of 3 rows proven) |
+| C-043 | Shell layout editor and wireframe layouts | ACC-069, ACC-082 | Partly (0 of 2 rows proven) |
+| C-044 | Channel sets shared with every profile | ACC-068 | Not yet (0 of 1 rows proven) |
+
+**Home**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-045 | Home drawn from the server's layout: rows, sections, modules' sections | HOM-017, HOM-018, HOM-019, HOM-020, HOM-027, HOM-035 | Partly (0 of 6 rows proven) |
+| C-046 | Hero: featured banner, rotation, facts, main button, picture fade | HOM-008, HOM-010, HOM-011, HOM-015 | Not yet (0 of 4 rows proven) |
+| C-047 | Greeting by time of day | HOM-009, HOM-014 | Not yet (0 of 2 rows proven) |
+| C-048 | Cards: badges and progress | HOM-004 | Partly (0 of 1 rows proven) |
+| C-049 | Rows: recommendations, on TV now, random pick | HOM-003, HOM-030, HOM-031, HOM-034 | Partly (0 of 4 rows proven) |
+| C-050 | Home that cannot load, and empty library states | HOM-007, HOM-013 | Partly (0 of 2 rows proven) |
+| C-051 | Customise Home: arrange, hide, card size and density per row, layout experiences | HOM-005, HOM-006, HOM-016, HOM-021, HOM-022, HOM-023, HOM-024, HOM-025, HOM-032 | Partly (0 of 9 rows proven) |
+| C-052 | Menu style and position, per kind of device (bars, tabs, TV menu) | HOM-001, HOM-026, HOM-033, HOM-037 | Partly (1 of 4 rows proven) |
+| C-053 | Brand name, logo, colours and the coloured server name on every bar | HOM-002, HOM-036 | Partly (1 of 2 rows proven) |
+| C-054 | Newer server notice | HOM-028, HOM-029 | Not yet (0 of 2 rows proven) |
+| C-055 | Continue watching on the TV's own home screen (top shelf) | HOM-012, HOM-038 | Not yet (0 of 2 rows proven) |
+
+**Browse and libraries**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-056 | Libraries: list, kinds, and each opening as the right kind of page | BRW-005, BRW-016, BRW-020, BRW-022 | Partly (0 of 4 rows proven) |
+| C-057 | Library page: cards, sizes, long lists loading as you scroll, title counts | BRW-006, BRW-011, BRW-017, BRW-027, BRW-044 | Partly (0 of 5 rows proven) |
+| C-058 | Library layout: grid or shelves | BRW-019 | Not yet (0 of 1 rows proven) |
+| C-059 | Sort and filter a library; saved views | BRW-012, BRW-014, BRW-018, BRW-023, BRW-024, BRW-025, BRW-035 | Not yet (0 of 7 rows proven) |
+| C-060 | Library that doesn't load | BRW-021 | Not yet (0 of 1 rows proven) |
+| C-061 | Collections, playlists and smart playlists; Watch later | BRW-008, BRW-009, BRW-040, BRW-046 | Not yet (0 of 4 rows proven) |
+| C-062 | Art for categories, collections, studios, networks and services | BRW-007, BRW-042 | Not yet (0 of 2 rows proven) |
+| C-063 | Music library: tabs, views and sorts for albums, artists and songs | BRW-028, BRW-029, BRW-030, BRW-031, BRW-032, BRW-033, BRW-041 | Not yet (0 of 7 rows proven) |
+| C-064 | Album, artist and author pages; track lists | BRW-002, BRW-003, BRW-004, BRW-045 | Not yet (0 of 4 rows proven) |
+| C-065 | Show seasons and episodes choice | BRW-038 | Not yet (0 of 1 rows proven) |
+| C-066 | Shuffle a library | BRW-039 | Not yet (0 of 1 rows proven) |
+| C-067 | Pin a library in the menu | BRW-026, BRW-034 | Partly (0 of 2 rows proven) |
+| C-068 | Administrators: add or scan a library, titles awaiting a match check | BRW-001, BRW-036, BRW-043 | Not yet (0 of 3 rows proven) |
+| C-069 | Games shelf sorts | BRW-013 | Not yet (0 of 1 rows proven) |
+| C-070 | Cover flow | BRW-010 | Not yet (0 of 1 rows proven) |
+| C-071 | Item page reached from a library | BRW-015 | Partly (0 of 1 rows proven) |
+| C-072 | Search box on a library | BRW-037 | Not yet (0 of 1 rows proven) |
+
+**Layouts and views**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-073 | Look (the whole layout), chosen per device and at first run | LAY-013, LAY-015, LAY-016 | Partly (2 of 3 rows proven) |
+| C-074 | Theme (colours), custom colours, theme maker and importing a theme file | LAY-005, LAY-012, LAY-027, LAY-028, LAY-029, LAY-030 | Partly (0 of 6 rows proven) |
+| C-075 | Finish: scene background, glass panels, buttons, type | LAY-010 | Partly (0 of 1 rows proven) |
+| C-076 | Menu style: side menu, rail, drawer, bottom or top tabs, TV menus | LAY-014, LAY-019, LAY-020, LAY-025, LAY-026, LAY-032 | Partly (0 of 6 rows proven) |
+| C-077 | Brand mark, name and the server name coloured in every frame | LAY-001, LAY-002, LAY-021, LAY-022 | Partly (0 of 4 rows proven) |
+| C-078 | Density and card sizes | LAY-004, LAY-006, LAY-007 | Partly (0 of 3 rows proven) |
+| C-079 | Edit a page's layout | LAY-008, LAY-009 | Partly (0 of 2 rows proven) |
+| C-080 | Grid, list or shelves on library and collection pages; views and filters on Home | LAY-003, LAY-011, LAY-036 | Not yet (0 of 3 rows proven) |
+| C-081 | Settings menu layout; show episode layout | LAY-023, LAY-024 | Not yet (0 of 2 rows proven) |
+| C-082 | The page's dock at the side | LAY-017 | Done (1 of 1 rows proven) |
+| C-083 | A module's view keeps playing in a corner | LAY-018 | Done (1 of 1 rows proven) |
+| C-084 | Title bar colours follow the page | LAY-031 | Not yet (0 of 1 rows proven) |
+| C-085 | TV guide: row height, preview size, highlight and theme | LAY-033, LAY-034, LAY-035 | Not yet (0 of 3 rows proven) |
+
+**Item pages**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-086 | Title page: hero with backdrop, title logo, facts, technical details, crumb trail | ITM-006, ITM-015, ITM-016, ITM-018, ITM-019, ITM-021, ITM-037, ITM-038, ITM-040, ITM-043 | Partly (0 of 10 rows proven) |
+| C-087 | Play, resume and start over from a title | ITM-020, ITM-029, ITM-030 | Partly (0 of 3 rows proven) |
+| C-088 | Mark watched or unwatched, like, watch later, save to a collection | ITM-023, ITM-031 | Not yet (0 of 2 rows proven) |
+| C-089 | Cast, crew, guests and credits | ITM-004, ITM-005 | Not yet (0 of 2 rows proven) |
+| C-090 | Seasons and episodes on a show's page | ITM-034, ITM-035 | Not yet (0 of 2 rows proven) |
+| C-091 | Other versions, editions, extras, bonus features and trailers | ITM-003, ITM-014, ITM-027, ITM-039, ITM-042 | Not yet (0 of 5 rows proven) |
+| C-092 | Where to watch: streaming services, rent or buy | ITM-024, ITM-044, ITM-045 | Not yet (0 of 3 rows proven) |
+| C-093 | Scene pictures, moving artwork (canvas), skip points and background loops | ITM-002, ITM-025, ITM-026, ITM-032 | Not yet (0 of 4 rows proven) |
+| C-094 | Disc pages: copies, menus and titles, encrypted discs, why a title was picked | ITM-007, ITM-008, ITM-010, ITM-011, ITM-013, ITM-046, ITM-047 | Partly (0 of 7 rows proven) |
+| C-095 | Play on another device or start a watch party from a title | ITM-028, ITM-036 | Not yet (0 of 2 rows proven) |
+| C-096 | Title not found or not allowed | ITM-041 | Partly (0 of 1 rows proven) |
+| C-097 | Administrator tools on a title: match, artwork, disc choice, scene names, intros and credits, canvas | ITM-001, ITM-009, ITM-012, ITM-017, ITM-022 | Partly (0 of 5 rows proven) |
+| C-098 | Server task progress card | ITM-033 | Not yet (0 of 1 rows proven) |
+
+**Search**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-099 | Search the whole server as you type, with results grouped by kind | SRC-005, SRC-008, SRC-009, SRC-010, SRC-011, SRC-012, SRC-014, SRC-015 | Partly (0 of 8 rows proven) |
+| C-100 | Search states: guidance when empty, nothing found, failed | SRC-001 | Not yet (0 of 1 rows proven) |
+| C-101 | Search filters | SRC-006 | Not yet (0 of 1 rows proven) |
+| C-102 | Find within a library: songs, videos, artists, authors, by words | SRC-003, SRC-013 | Not yet (0 of 2 rows proven) |
+| C-103 | Find a channel by number or name; search upcoming programmes | SRC-002, SRC-016 | Not yet (0 of 2 rows proven) |
+| C-104 | Find lyrics online and other versions of lyrics | SRC-004, SRC-007 | Not yet (0 of 2 rows proven) |
+
+**Playback (video)**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-105 | Play a video full screen with controls that hide by themselves | VID-019, VID-021, VID-025, VID-026, VID-055, VID-056, VID-118, VID-119 | Partly (0 of 8 rows proven) |
+| C-106 | Play, pause, step back and forward, seek bar with chapter marks and loaded part | VID-014, VID-054, VID-081, VID-082, VID-083, VID-084, VID-085 | Partly (0 of 7 rows proven) |
+| C-107 | Resume where left off, start over, progress saved and marked watched | VID-072, VID-073, VID-074, VID-100, VID-128 | Partly (0 of 5 rows proven) |
+| C-108 | Sound and subtitle track choice, ordered by language and recent use, matched on load | VID-009, VID-010, VID-011, VID-016, VID-107, VID-108, VID-109, VID-115, VID-116 | Partly (0 of 9 rows proven) |
+| C-109 | Subtitle size and look | VID-110, VID-111 | Partly (0 of 2 rows proven) |
+| C-110 | Playback speed up to the server's maximum | VID-060, VID-061, VID-062, VID-063, VID-099 | Partly (0 of 5 rows proven) |
+| C-111 | Quality: Auto, Original or a size; automatic drop when the server can't keep up | VID-012, VID-067, VID-068, VID-069, VID-070, VID-102, VID-120 | Partly (0 of 7 rows proven) |
+| C-112 | Streaming mode per device | VID-104, VID-105, VID-106 | Not yet (0 of 3 rows proven) |
+| C-113 | Picture fit, fill and zoom; viewing settings per title or for everything | VID-049, VID-050, VID-121, VID-122, VID-123, VID-124 | Partly (0 of 6 rows proven) |
+| C-114 | 3D films: shown as 2D, side by side, over-under or red and cyan | VID-006, VID-007, VID-008 | Partly (0 of 3 rows proven) |
+| C-115 | Scenes and chapters panel with pictures | VID-015, VID-076, VID-077, VID-078, VID-079 | Partly (0 of 5 rows proven) |
+| C-116 | Skip intros, recaps, adverts, credits and marked parts, by button or by itself, set per kind | VID-088, VID-089, VID-090, VID-091, VID-092, VID-093, VID-094, VID-095, VID-096 | Done (9 of 9 rows proven) |
+| C-117 | Content filters over a title: mute or skip marked scenes | VID-001 | Done (1 of 1 rows proven) |
+| C-118 | Next episode and watch next: card, countdown, recommendation when nothing follows | VID-039, VID-040, VID-041, VID-042, VID-043, VID-065, VID-126, VID-129 | Partly (0 of 8 rows proven) |
+| C-119 | How this is playing: source, picture, sound, direct play or conversion | VID-002, VID-003, VID-004, VID-029 | Partly (1 of 4 rows proven) |
+| C-120 | Mini player: keep watching in a corner while browsing | VID-036, VID-037, VID-038 | Partly (0 of 3 rows proven) |
+| C-121 | More menu, keyboard shortcuts and their sheet, controller and remote keys | VID-005, VID-020, VID-028, VID-033, VID-034, VID-035, VID-071 | Partly (0 of 7 rows proven) |
+| C-122 | Touch: tap, double-tap, gestures, the on-screen remote | VID-017, VID-024, VID-044, VID-048, VID-113, VID-114 | Partly (1 of 6 rows proven) |
+| C-123 | Volume and mute | VID-125 | Partly (0 of 1 rows proven) |
+| C-124 | Failure and recovery: retry by itself, clear messages, Try again, stalls, pace notice | VID-013, VID-018, VID-045, VID-057, VID-059, VID-064, VID-103 | Partly (0 of 7 rows proven) |
+| C-125 | Screen stays awake, system bars hide, rotation and pointer while playing | VID-031, VID-032, VID-047, VID-066, VID-075 | Not yet (0 of 5 rows proven) |
+| C-126 | Picture in picture, background playback, pausing on leaving or on a call | VID-027, VID-030, VID-046, VID-051, VID-052, VID-053, VID-058 | Partly (0 of 7 rows proven) |
+| C-127 | System Now Playing info and media keys | VID-112 | Not yet (0 of 1 rows proven) |
+| C-128 | The display matches the film: frame rate and HDR | VID-117 | Not yet (0 of 1 rows proven) |
+| C-129 | Stopped by screen time | VID-080, VID-101 | Not yet (0 of 2 rows proven) |
+| C-130 | Watch party in the player | VID-127, VID-130 | Not yet (0 of 2 rows proven) |
+| C-131 | Disc feature and bonus-feature choice | VID-022 | Partly (0 of 1 rows proven) |
+| C-132 | The server's own web player page | VID-086, VID-087 | Partly (0 of 2 rows proven) |
+| C-133 | Sound shaping on the media side: levelling, equaliser, effects | VID-023, VID-097, VID-098 | Not yet (0 of 3 rows proven) |
+
+**Playback (audio and music)**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-134 | Now Playing: bar, full screen, background picture, show modes | AUD-008, AUD-020, AUD-042, AUD-049, AUD-050, AUD-063 | Partly (0 of 6 rows proven) |
+| C-135 | Background audio with lock-screen and system media controls | AUD-004, AUD-007, AUD-046 | Partly (0 of 3 rows proven) |
+| C-136 | Queue: view, reorder, remove, clear, shuffle, repeat, previous-track rule | AUD-055, AUD-056, AUD-057, AUD-058, AUD-059, AUD-064 | Partly (1 of 6 rows proven) |
+| C-137 | Music playback speed | AUD-043, AUD-044, AUD-045, AUD-053 | Partly (0 of 4 rows proven) |
+| C-138 | Audiobooks and podcasts: chapters, kept place, resume or start over | AUD-005, AUD-006, AUD-012, AUD-061, AUD-062 | Partly (0 of 5 rows proven) |
+| C-139 | Converted audio when a track can't play directly | AUD-013 | Partly (0 of 1 rows proven) |
+| C-140 | Sound visualizer, effects and calm mode | AUD-071, AUD-072, AUD-076, AUD-077, AUD-078 | Partly (0 of 5 rows proven) |
+| C-141 | Sound settings: gapless, crossfade, equaliser, volume levelling, mono check | AUD-015, AUD-016, AUD-017, AUD-018, AUD-019, AUD-021, AUD-036, AUD-040, AUD-070, AUD-082, AUD-083 | Not yet (0 of 11 rows proven) |
+| C-142 | Lyrics: show, follow, timing, search, correct | AUD-037, AUD-038, AUD-039, AUD-069, AUD-075 | Not yet (0 of 5 rows proven) |
+| C-143 | Karaoke: voice and music separated, sliders, key and speed change, voice settings | AUD-023, AUD-024, AUD-025, AUD-026, AUD-027, AUD-028, AUD-029, AUD-030, AUD-079, AUD-080, AUD-081 | Not yet (0 of 11 rows proven) |
+| C-144 | Like songs; playlists and lists | AUD-031, AUD-032, AUD-033, AUD-034, AUD-054 | Not yet (0 of 5 rows proven) |
+| C-145 | Sleep timer | AUD-065, AUD-066, AUD-067, AUD-068 | Not yet (0 of 4 rows proven) |
+| C-146 | Station from a song; play all my music | AUD-051, AUD-073, AUD-074 | Not yet (0 of 3 rows proven) |
+| C-147 | Go to the artist, album or book from the player; artist information | AUD-002, AUD-022 | Not yet (0 of 2 rows proven) |
+| C-148 | Moving artwork (canvas) behind songs | AUD-001, AUD-011, AUD-041 | Not yet (0 of 3 rows proven) |
+| C-149 | Album booklet and text | AUD-009, AUD-010, AUD-060 | Partly (0 of 3 rows proven) |
+| C-150 | Music videos | AUD-047, AUD-048 | Not yet (0 of 2 rows proven) |
+| C-151 | Cover browsing | AUD-014 | Not yet (0 of 1 rows proven) |
+| C-152 | Audio CD in the server's drive | AUD-003 | Not yet (0 of 1 rows proven) |
+| C-153 | Play music on another device | AUD-052 | Not yet (0 of 1 rows proven) |
+| C-154 | Listening report | AUD-035 | Partly (0 of 1 rows proven) |
+
+**Live TV**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-155 | Programme guide: grid, hero for the highlighted programme, logos, look and themes | LTV-004, LTV-027, LTV-029, LTV-045, LTV-055, LTV-071, LTV-072, LTV-073 | Not yet (0 of 8 rows proven) |
+| C-156 | Move in the guide: paging, channels per page, half hours, days, keeping your place | LTV-010, LTV-011, LTV-028, LTV-031, LTV-032, LTV-033, LTV-036 | Not yet (0 of 7 rows proven) |
+| C-157 | Guide controls dock, actions and hold menu on a programme | LTV-012, LTV-023, LTV-025, LTV-037, LTV-049, LTV-054 | Not yet (0 of 6 rows proven) |
+| C-158 | Find a channel by name or number; filter and search the guide | LTV-005, LTV-019, LTV-020, LTV-021, LTV-022, LTV-035 | Not yet (0 of 6 rows proven) |
+| C-159 | Watch a channel: full screen, banner, last channel, tracks, leaving stops it | LTV-038, LTV-039, LTV-040, LTV-070, LTV-074, LTV-075, LTV-076 | Not yet (0 of 7 rows proven) |
+| C-160 | Live preview of the highlighted channel | LTV-001, LTV-034, LTV-042 | Not yet (0 of 3 rows proven) |
+| C-161 | Start over, catch-up and time-shift | LTV-007, LTV-068, LTV-069, LTV-077 | Not yet (0 of 4 rows proven) |
+| C-162 | Live quality and picture guards | LTV-041, LTV-043, LTV-044, LTV-053 | Not yet (0 of 4 rows proven) |
+| C-163 | Channel sets: choose, make, edit, share | LTV-002, LTV-008, LTV-009, LTV-013, LTV-015, LTV-024, LTV-050 | Not yet (0 of 7 rows proven) |
+| C-164 | Favourite channels | LTV-018 | Not yet (0 of 1 rows proven) |
+| C-165 | Programme details, reminders | LTV-003, LTV-051, LTV-056, LTV-057, LTV-066, LTV-067 | Not yet (0 of 6 rows proven) |
+| C-166 | Record a programme or a series; recordings list | LTV-058, LTV-059, LTV-060, LTV-061, LTV-062, LTV-063, LTV-064, LTV-065 | Not yet (0 of 8 rows proven) |
+| C-167 | Guide and channel problems: empty, gaps, failures with actions | LTV-006, LTV-016, LTV-017, LTV-026, LTV-030 | Not yet (0 of 5 rows proven) |
+| C-168 | Administrators and limits: channel lineup, tuner settings, per-profile Live TV | LTV-014, LTV-046, LTV-048, LTV-052 | Not yet (0 of 4 rows proven) |
+| C-169 | Live TV on a television without a web guide | LTV-047 | Not yet (0 of 1 rows proven) |
+
+**Photos**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-170 | Photo libraries and viewing with neighbours, on every device | PHO-002, PHO-003, PHO-004, PHO-005 | Partly (3 of 4 rows proven) |
+| C-171 | Keep a photo or video on this device | PHO-001 | Partly (0 of 1 rows proven) |
+| C-172 | Share links | PHO-006 | Not yet (0 of 1 rows proven) |
+
+**Books and comics**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-173 | Read books and comics: reader, chapters, notes, page position, resume | BOK-001, BOK-005, BOK-006, BOK-007 | Partly (0 of 4 rows proven) |
+| C-174 | Books and podcasts libraries, book ratings | BOK-002, BOK-003, BOK-004 | Not yet (0 of 3 rows proven) |
+
+**Games**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-175 | Games library: shelves, per console, sorts, search, home shelves | GAM-003, GAM-017, GAM-018, GAM-032, GAM-033, GAM-034, GAM-036, GAM-037 | Not yet (0 of 8 rows proven) |
+| C-176 | Game page: details, background picture, actions, resume choice | GAM-011, GAM-015, GAM-023, GAM-024, GAM-049, GAM-052 | Not yet (0 of 6 rows proven) |
+| C-177 | Play a game in the app (console cores): preparation, loading, problems, in-game menu | GAM-020, GAM-025, GAM-026, GAM-038, GAM-040, GAM-046 | Not yet (0 of 6 rows proven) |
+| C-178 | Save slots and save moments | GAM-021, GAM-050, GAM-051 | Not yet (0 of 3 rows proven) |
+| C-179 | Play a game that runs on a PC: connection and picture modes, video stream, sound delay | GAM-012, GAM-030, GAM-035, GAM-042, GAM-043, GAM-044, GAM-045, GAM-047, GAM-054, GAM-055 | Not yet (0 of 10 rows proven) |
+| C-180 | Controllers: input, mapping profiles, settings, remote and keyboard mapping, held shortcuts | GAM-006, GAM-009, GAM-010, GAM-013, GAM-014, GAM-053, GAM-058 | Partly (0 of 7 rows proven) |
+| C-181 | Controller extras: battery, lights, motion, rumble | GAM-001, GAM-002, GAM-004, GAM-005, GAM-007, GAM-008 | Not yet (0 of 6 rows proven) |
+| C-182 | Touch controls: layout, editing, on-screen pads | GAM-031, GAM-041, GAM-056, GAM-057 | Not yet (0 of 4 rows proven) |
+| C-183 | Multiplayer: invites, joining, ports and players, a device as a player seat | GAM-016, GAM-022, GAM-029, GAM-039, GAM-048 | Not yet (0 of 5 rows proven) |
+| C-184 | Game limits and settings | GAM-019, GAM-028 | Not yet (0 of 2 rows proven) |
+| C-185 | The server's game pages shown in the app | GAM-027, GAM-059 | Partly (0 of 2 rows proven) |
+
+**Downloads and offline**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-186 | Keep titles on the device: the downloads page, messages, removal with the server | DLD-002, DLD-003, DLD-004, DLD-009 | Done (4 of 4 rows proven) |
+| C-187 | Offline mode: the app starts and plays with no server | DLD-006, DLD-007, DLD-008 | Partly (2 of 3 rows proven) |
+| C-188 | Save a file a page offers (a song, a document, a log) | DLD-005, DLD-010, DLD-011, DLD-012 | Partly (2 of 4 rows proven) |
+| C-189 | What is kept is cleared on sign-out or a change of profile | DLD-001 | Partly (0 of 1 rows proven) |
+| C-190 | Recent titles on the TV's own home screen | DLD-013 | Not yet (0 of 1 rows proven) |
+
+**Remote and casting**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-191 | Play on another device: the list of devices, sending a title or queue, moving it here | RMT-001, RMT-002, RMT-018, RMT-019, RMT-020, RMT-021, RMT-040 | Partly (0 of 7 rows proven) |
+| C-192 | Remote for another device: transport, seek, volume, speed, tracks, queue, direction pad | RMT-011, RMT-022, RMT-023, RMT-024, RMT-029, RMT-030, RMT-031, RMT-032, RMT-034, RMT-035, RMT-036, RMT-037, RMT-043 | Partly (0 of 13 rows proven) |
+| C-193 | This device takes commands from others, reports its state, and can refuse | RMT-008, RMT-009, RMT-010, RMT-012, RMT-014, RMT-015, RMT-016, RMT-027, RMT-033, RMT-039, RMT-041 | Not yet (0 of 11 rows proven) |
+| C-194 | Remote keys and navigation on every kind of remote | RMT-004, RMT-005, RMT-026, RMT-042 | Partly (0 of 4 rows proven) |
+| C-195 | Remote control settings, limits and failure messages | RMT-003, RMT-025, RMT-028, RMT-038 | Not yet (0 of 4 rows proven) |
+| C-196 | Casting to other makers' receivers | RMT-006, RMT-007 | Not yet (0 of 2 rows proven) |
+| C-197 | Pair a TV from the phone | RMT-017 | Done (1 of 1 rows proven) |
+| C-198 | Game streaming from a PC to this or another device | RMT-013 | Not yet (0 of 1 rows proven) |
+
+**Watch together**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-199 | Start a watch party from a title or the player | WTG-023, WTG-024, WTG-025, WTG-026, WTG-032, WTG-033 | Not yet (0 of 6 rows proven) |
+| C-200 | Join a party by code, from the list, or by invitation | WTG-001, WTG-004, WTG-005, WTG-006, WTG-007, WTG-013 | Not yet (0 of 6 rows proven) |
+| C-201 | Party room: code, members, invitations, host controls | WTG-002, WTG-003, WTG-014, WTG-015, WTG-020, WTG-030, WTG-031, WTG-034 | Not yet (0 of 8 rows proven) |
+| C-202 | Party queue | WTG-018, WTG-019 | Not yet (0 of 2 rows proven) |
+| C-203 | Players keep in step, and the party steers the player | WTG-011, WTG-016, WTG-017, WTG-021, WTG-022, WTG-027 | Not yet (0 of 6 rows proven) |
+| C-204 | Leave or end a party | WTG-008, WTG-009, WTG-010, WTG-012 | Not yet (0 of 4 rows proven) |
+| C-205 | Watch parties turned off | WTG-028, WTG-029 | Not yet (0 of 2 rows proven) |
+
+**Settings**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-206 | The settings menu: grouped lists, rows the app adds, You tab, TV-only rows | SET-009, SET-043, SET-044, SET-045, SET-046, SET-047, SET-048, SET-058 | Partly (0 of 8 rows proven) |
+| C-207 | Appearance: looks, themes, automatic theme, personal colours, typefaces | SET-002, SET-003, SET-005, SET-027, SET-056, SET-060 | Partly (0 of 6 rows proven) |
+| C-208 | Account: password, two-step sign-in, signed-in devices | SET-007, SET-049, SET-055, SET-059 | Partly (1 of 4 rows proven) |
+| C-209 | Servers on this device and what is remembered per server and person | SET-033, SET-036, SET-037, SET-041 | Partly (2 of 4 rows proven) |
+| C-210 | Server details, name and mark (administrators), server settings pages | SET-022, SET-023, SET-038, SET-039, SET-040 | Partly (0 of 5 rows proven) |
+| C-211 | Playback settings: streaming choice, subtitle size, automatic skips, picture in picture, rotation | SET-004, SET-028, SET-030, SET-052, SET-053 | Partly (0 of 5 rows proven) |
+| C-212 | Music and sound settings, karaoke defaults | SET-010, SET-021, SET-050, SET-051 | Partly (0 of 4 rows proven) |
+| C-213 | Module settings and the modules' menu entries; layout settings | SET-011, SET-018, SET-019, SET-020, SET-042 | Partly (0 of 5 rows proven) |
+| C-214 | Live TV and recording settings | SET-016, SET-029, SET-032 | Not yet (0 of 3 rows proven) |
+| C-215 | Notification choices | SET-024, SET-025, SET-026 | Not yet (0 of 3 rows proven) |
+| C-216 | Remote control and away-from-home settings | SET-006, SET-034, SET-035 | Not yet (0 of 3 rows proven) |
+| C-217 | Game settings | SET-008 | Not yet (0 of 1 rows proven) |
+| C-218 | Activity: the server's background tasks | SET-001 | Not yet (0 of 1 rows proven) |
+| C-219 | Licences, legal notices, version, this app's log, server logs | SET-012, SET-013, SET-014, SET-015, SET-017, SET-054, SET-057 | Partly (4 of 7 rows proven) |
+| C-220 | Profiles and limits apply everywhere | SET-031 | Not yet (0 of 1 rows proven) |
+
+**Accessibility**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-221 | Screen reader: roles, names, values and announcements on every screen | A11-001, A11-015, A11-028, A11-029, A11-030, A11-031, A11-032, A11-038 | Partly (0 of 8 rows proven) |
+| C-222 | Keys, remote and controller reach everything; focus memory, ring and Escape | A11-004, A11-005, A11-007, A11-010, A11-011, A11-016, A11-024, A11-025, A11-026, A11-037 | Partly (0 of 10 rows proven) |
+| C-223 | Text size, large TV layout and touch-sized targets | A11-012, A11-023, A11-035, A11-036 | Partly (0 of 4 rows proven) |
+| C-224 | Reduce motion and reduce transparency; modest devices | A11-017, A11-018, A11-019, A11-020, A11-021, A11-022 | Partly (0 of 6 rows proven) |
+| C-225 | High contrast, forced colours and contrast checks | A11-002, A11-003, A11-006 | Partly (0 of 3 rows proven) |
+| C-226 | The layout editor by keys, remote and spoken words | A11-008, A11-013, A11-014, A11-027 | Partly (0 of 4 rows proven) |
+| C-227 | Subtitle size, caption style and player shortcuts sheet | A11-009, A11-033, A11-034 | Partly (0 of 3 rows proven) |
+
+**Notifications**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-228 | Notifications list: read, clear, open what it is about | NTF-001, NTF-003, NTF-005, NTF-007, NTF-008, NTF-009, NTF-010, NTF-016 | Not yet (0 of 8 rows proven) |
+| C-229 | Choose what you are told about, per device | NTF-002, NTF-011 | Not yet (0 of 2 rows proven) |
+| C-230 | The system's own notifications: new server news, downloads | NTF-004, NTF-006 | Partly (0 of 2 rows proven) |
+| C-231 | Programme reminders | NTF-012, NTF-013 | Not yet (0 of 2 rows proven) |
+| C-232 | Screen time warnings | NTF-014 | Not yet (0 of 1 rows proven) |
+| C-233 | Notices over the picture: skips with Undo, parties, news | NTF-015, NTF-017 | Partly (1 of 2 rows proven) |
+
+**System integration**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-234 | TV home screen: channels, Watch Next and top shelf | SYS-001, SYS-002, SYS-039, SYS-040 | Not yet (0 of 4 rows proven) |
+| C-235 | Background sound, media session, system Now Playing and remote keys | SYS-003, SYS-004, SYS-012, SYS-023, SYS-036 | Not yet (0 of 5 rows proven) |
+| C-236 | Picture in picture | SYS-031 | Not yet (0 of 1 rows proven) |
+| C-237 | Links into the app, and opening links outside it | SYS-008, SYS-015, SYS-016, SYS-026, SYS-028, SYS-034, SYS-044 | Partly (0 of 7 rows proven) |
+| C-238 | Clipboard, share, camera, permissions | SYS-005, SYS-006, SYS-030, SYS-033 | Partly (1 of 4 rows proven) |
+| C-239 | Window: title bar, buttons, full screen, size remembered, single window, zoom | SYS-007, SYS-010, SYS-011, SYS-021, SYS-035, SYS-038, SYS-045, SYS-047 | Partly (0 of 8 rows proven) |
+| C-240 | Menus: Mac menu bar, Help menu, TV menu, help and licences | SYS-013, SYS-020, SYS-025, SYS-041 | Partly (1 of 4 rows proven) |
+| C-241 | TV mode on a computer | SYS-042 | Partly (0 of 1 rows proven) |
+| C-242 | Open this on a phone or computer | SYS-027 | Partly (0 of 1 rows proven) |
+| C-243 | Right-to-left and mixed text | SYS-032 | Partly (0 of 1 rows proven) |
+| C-244 | Controllers with swapped buttons | SYS-024 | Partly (0 of 1 rows proven) |
+| C-245 | Packages, installers and uninstallers for every system | SYS-009, SYS-017, SYS-022, SYS-046 | Not yet (0 of 4 rows proven) |
+| C-246 | Assistants, shortcuts and widgets | SYS-037 | Not yet (0 of 1 rows proven) |
+| C-247 | Local network and shared storage; logo for light or dark | SYS-018, SYS-019 | Partly (0 of 2 rows proven) |
+| C-248 | Away-from-home helper and reconnecting after sleep | SYS-014, SYS-043 | Not yet (0 of 2 rows proven) |
+| C-249 | Album booklet as a PDF | SYS-029 | Not yet (0 of 1 rows proven) |
+
+**Away from home**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-250 | Reach the server from away without opening a port | AWY-004, AWY-007, AWY-008, AWY-009, AWY-010, AWY-011, AWY-019 | Not yet (0 of 7 rows proven) |
+| C-251 | Invites: make, share, join with a code, a code for a TV | AWY-002, AWY-006, AWY-014, AWY-016 | Partly (0 of 4 rows proven) |
+| C-252 | The connection stays alive: network changes, background, sleep, return home | AWY-001, AWY-005, AWY-012, AWY-023 | Not yet (0 of 4 rows proven) |
+| C-253 | Status of the away connection | AWY-003, AWY-013, AWY-018 | Not yet (0 of 3 rows proven) |
+| C-254 | Devices allowed from away: list and remove | AWY-021, AWY-022 | Not yet (0 of 2 rows proven) |
+| C-255 | Sign-in and the server remembered from away; lower quality | AWY-015, AWY-020, AWY-024 | Not yet (0 of 3 rows proven) |
+| C-256 | Notices for the away-from-home libraries | AWY-017 | Not yet (0 of 1 rows proven) |
+
+**Diagnostics**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-257 | This app's log: view, copy, share, open the folder, send to the server | DGN-001, DGN-002, DGN-007, DGN-013, DGN-014, DGN-015, DGN-021, DGN-023 | Partly (4 of 8 rows proven) |
+| C-258 | Connection check with a report to copy and share | DGN-004, DGN-005, DGN-006 | Done (3 of 3 rows proven) |
+| C-259 | Crash handling and reports | DGN-008, DGN-009, DGN-010 | Partly (1 of 3 rows proven) |
+| C-260 | Problems said clearly, with what to do and a retry | DGN-003, DGN-016, DGN-017, DGN-019 | Partly (0 of 4 rows proven) |
+| C-261 | Errors reported to the server; server features check | DGN-012, DGN-020, DGN-022 | Partly (0 of 3 rows proven) |
+| C-262 | Design gallery; reading and selecting text | DGN-011, DGN-018 | Not yet (0 of 2 rows proven) |
+
+**Other**
+
+| Capability | What a person can do | Rows it merges | State |
+|---|---|---|---|
+| C-263 | Server pages inside the app, refreshed while open, redrawn per server and person | OTH-027, OTH-037, OTH-038, OTH-040, OTH-041, OTH-044 | Partly (0 of 6 rows proven) |
+| C-264 | Pages with no screen of the app's own: said clearly, or opened elsewhere | OTH-004, OTH-008, OTH-009, OTH-026, OTH-033, OTH-049 | Partly (3 of 6 rows proven) |
+| C-265 | Tabs keep their own place; phone bars, menu sheet, mini player above the bar | OTH-015, OTH-022, OTH-023, OTH-029, OTH-030, OTH-042 | Partly (1 of 6 rows proven) |
+| C-266 | Activity: the server's background work, with pause, resume, cancel and history | OTH-001, OTH-002, OTH-003, OTH-028, OTH-046 | Not yet (0 of 5 rows proven) |
+| C-267 | Server unreachable, updating, or changed identity; error and empty states with actions | OTH-016, OTH-031, OTH-036, OTH-039 | Partly (1 of 4 rows proven) |
+| C-268 | Up next, autoplay and continuing from another device | OTH-050, OTH-051 | Partly (1 of 2 rows proven) |
+| C-269 | Help, About, version footer and legal text | OTH-017, OTH-018, OTH-019, OTH-021 | Partly (0 of 4 rows proven) |
+| C-270 | Screen stays awake and the screen saver waits while playing | OTH-034, OTH-035, OTH-047 | Not yet (0 of 3 rows proven) |
+| C-271 | TV focus ring and lift; input-in-use indicator | OTH-007, OTH-020 | Partly (0 of 2 rows proven) |
+| C-272 | Theme follows the system's light or dark | OTH-012 | Not yet (0 of 1 rows proven) |
+| C-273 | Notices at the top for remote and party events; links to them | OTH-025, OTH-048 | Not yet (0 of 2 rows proven) |
+| C-274 | Moving artwork on pages; sign-in backdrop | OTH-006, OTH-045 | Not yet (0 of 2 rows proven) |
+| C-275 | Privacy of what the app stores: no cloud backup, network rules | OTH-013, OTH-024 | Not yet (0 of 2 rows proven) |
+| C-276 | Copy text; alerts that close; shake on error | OTH-005, OTH-011, OTH-043 | Partly (0 of 3 rows proven) |
+| C-277 | Recording start and finish margins | OTH-032 | Not yet (0 of 1 rows proven) |
+| C-278 | Debug touch preview | OTH-014 | Not yet (0 of 1 rows proven) |
+| C-279 | The TV's own home screen shows the server's picks | OTH-010 | Not yet (0 of 1 rows proven) |
+
+<!-- /capabilities -->
+
 ## Rows
 
 ### Connect
