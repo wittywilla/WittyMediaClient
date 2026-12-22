@@ -172,7 +172,7 @@ impl Api {
             .ok()
             .and_then(|all| all.libraries.into_iter().find(|each| each.id == library))
             .is_some_and(|library| matches!(library.kind, LibraryKind::Audiobooks | LibraryKind::Podcasts));
-        let large = GetPictureQuery { w: Some(1200), h: Some(1200) };
+        let large = GetPictureQuery { w: Some(1200), h: Some(1200), strict: None };
         known.cover =
             picture.and_then(|id| self.call(async |client| client.get_picture_path(&id, &large)).ok());
         if !known.spoken {
@@ -304,6 +304,8 @@ impl Api {
                 let query = ListItemsQuery {
                     library: Some(library.id.clone()),
                     kind: Some(ItemKind::Artist),
+                    module: None,
+                    module_kind: None,
                     parent: None,
                     search: None,
                     sort: None,

@@ -430,9 +430,6 @@ impl Api {
     fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
-        if let Some(page) = self.screen_about(target, &body) {
-            return page;
-        }
         self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
@@ -670,7 +667,7 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
-        let query = GetPictureQuery { w: Some(160), h: Some(160) };
+        let query = GetPictureQuery { w: Some(160), h: Some(160), strict: None };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
 
@@ -713,7 +710,7 @@ impl Api {
 
     /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
     pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
-        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()) };
+        let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()), hidden: None, discs: None };
         self.call(async |client| client.list_folder(&query).await)
     }
 
@@ -819,7 +816,8 @@ fn says(problem: &Problem) -> String {
     }
 }
 
-/// What a page is about, as the contract names it. A route's parameter the contract has no name for is left out.
+/// What a page is about, as the contract names it. What it has no name of its own for goes in `query`, which takes up
+/// to 40 texts of 300 characters.
 fn params(from: &[(&'static str, String)]) -> ScreenParams {
     let mut out = ScreenParams::default();
     for (name, value) in from {
@@ -833,8 +831,12 @@ fn params(from: &[(&'static str, String)]) -> ScreenParams {
             "artist" => &mut out.artist,
             "name" => &mut out.name,
             "q" => &mut out.q,
+            "tab" => &mut out.tab,
             other => {
-                log::warn!("The server has no place for the page's {other}");
+                let query = out.query.get_or_insert_default();
+                if query.len() < 40 {
+                    query.insert(other.to_owned(), value.chars().take(300).collect::<String>().into());
+                }
                 continue;
             }
         };

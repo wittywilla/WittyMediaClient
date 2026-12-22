@@ -25,6 +25,6 @@ impl Api {
     pub fn photo_url(&self, item: &Item, width: i32, height: i32) -> Option<String> {
         let pictures = item.pictures.as_ref()?;
         let id = pictures.poster.as_deref().or(pictures.backdrop.as_deref()).or(pictures.thumbnail.as_deref())?;
-        self.call(async |client| client.get_picture_path(id, &GetPictureQuery { w: Some(width), h: Some(height) })).ok()
+        self.call(async |client| client.get_picture_path(id, &GetPictureQuery { w: Some(width), h: Some(height), strict: None })).ok()
     }
 }
