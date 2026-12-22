@@ -33,7 +33,7 @@ witty-shell.workspace = true
 witty-game.workspace = true
 witty-credits.workspace = true
 witty-webview.workspace = true
-rspolib = "0.1"
+rspolib = "0.2"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 log.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
