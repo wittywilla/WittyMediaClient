@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use witty_client_api::Secret;
-use witty_client_api::types::{Confirmation, PasswordChange, PortChange, RecoveryCodes, ResetLookQuery, TwoFactorCode};
+use witty_client_api::types::{
+    Confirmation, PasswordChange, PortChange, RecoveryCodes, RecoveryCodesRequest, ResetLookQuery, TwoFactorCode,
+};
 
 use super::{Api, Failed};
 use crate::looks::Appearance;
@@ -80,15 +82,8 @@ impl Api {
 
     /// New recovery codes. They are told once, and never logged or kept.
     fn new_codes(&self, password: &Secret, code: &Secret) -> Result<RecoveryCodes, Failed> {
-        let body = serde_json::json!({ "password": password.expose(), "code": code.expose() });
-        let answer = self.within(LIMIT, "POST", "/api/v2/me/two-factor/recovery-codes", Some(&body))?;
-        serde_json::from_slice(&answer).map_err(|_| Failed {
-            words: "The new codes can't be read, and the old ones may not work any more. Ask for new ones again.".into(),
-            status: 0,
-            code: String::new(),
-            field: None,
-            current: None,
-        })
+        let body = RecoveryCodesRequest { password: Some(password.clone()), code: Some(code.expose().to_owned()) };
+        self.attempt_within(LIMIT, async |client| client.renew_recovery_codes(&body).await)
     }
 
     /// Gives the server the password again (and a code, for an account that has them), for what it wants confirmed.

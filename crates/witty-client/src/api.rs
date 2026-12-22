@@ -40,6 +40,7 @@ mod notes;
 mod ops;
 mod party;
 mod drawn;
+pub mod extras;
 pub mod pages;
 mod people;
 mod style;

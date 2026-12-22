@@ -107,6 +107,10 @@ pub enum Edit {
     },
     Shuffle(bool),
     Repeat(RepeatMode),
+    /// Start over with a station: a song, an artist or an album, then others like it.
+    Station {
+        item: String,
+    },
 }
 
 impl Edit {

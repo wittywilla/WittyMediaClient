@@ -286,6 +286,8 @@ pub(super) enum Arrived {
     Songs(Result<Vec<String>, String>, bool, Then),
     Said(Result<String, String>),
     Conditions(conditions::State),
+    /// What the server says of the loudness of the title of this turn of the sound.
+    Loudness(u64, Option<witty_sound::Loudness>),
 }
 
 impl State {
@@ -499,12 +501,17 @@ impl Client {
     }
 
     /// Tells the sound how loud this title was found to be before.
-    fn hear_level(&self, item: &str, turn: u64) {
+    fn hear_level(&mut self, item: &str, turn: u64) {
         let kept = self.here.get(LOUDNESS, item).and_then(|kept| serde_json::from_value::<[f32; 2]>(kept.clone()).ok());
         if let (Some([db, peak]), Some(sound)) = (kept, &self.listening.sound) {
             let loudness =
                 witty_sound::Loudness { track_db: Some(db), track_peak: Some(peak), ..Default::default() };
             sound.level_by(turn, loudness);
+        }
+        // The server's own facts come after what was measured here, and take its place.
+        if let Some(api) = self.api.clone().filter(|_| !item.is_empty()) {
+            let item = item.to_owned();
+            self.work.start(move || Done::Listening(Box::new(Arrived::Loudness(turn, api.loudness(&item)))));
         }
     }
 
@@ -992,6 +999,11 @@ impl Client {
                     Err(why) => self.troubled(Some(why)),
                 }
             }
+            Arrived::Loudness(turn, found) => {
+                if let (Some(found), Some(sound)) = (found, &self.listening.sound) {
+                    sound.level_by(turn, found);
+                }
+            }
             Arrived::Conditions(said) => {
                 self.listening.conditions = said;
                 self.hear_clip_fetch();
@@ -1358,6 +1370,11 @@ impl Client {
     /// Something was pressed. `false` when it isn't from here.
     pub(super) fn hear_act(&mut self, action: &Action, ask: &mut Ask) -> bool {
         match action {
+            Action::Command { op, item, .. } if op == witty_page::STATION => {
+                ask.announce("Looking for songs like this…");
+                self.edit_queue(Edit::Station { item: item.clone() }, Then::Play { resume: false });
+                return true;
+            }
             Action::Command { op, params, .. } if op == SHUFFLED => {
                 let items: Vec<String> = serde_json::from_str(params).unwrap_or_default();
                 if !items.is_empty() {
@@ -1709,12 +1726,8 @@ impl Client {
             }
             Do::Like => self.hear_like(),
             Do::Station => {
-                let (Some(api), Some(known)) = (api, state.about.known.clone()) else { return };
                 ask.announce("Looking for songs like this one…");
-                self.work.start(move || {
-                    let songs = api.station(&item, &known);
-                    Done::Listening(Box::new(Arrived::Songs(songs, false, Then::Nothing)))
-                });
+                self.edit_queue(Edit::Station { item }, Then::Nothing);
             }
             Do::AllMusic => {
                 let Some(api) = api else { return };
@@ -2191,6 +2204,9 @@ impl Client {
                 add(out, Look::Button, words, Do::Like);
                 add(out, Look::Button, "Add to a playlist", Do::Open(Panel::Playlists));
                 add(out, Look::Button, "Start a station from this song", Do::Station);
+                if let Some((album, _)) = known.and_then(|known| known.album.as_ref()) {
+                    add(out, Look::Button, "The album, with its booklet", Do::Go(format!("/item/{album}")));
+                }
                 add(out, Look::Button, "Lyrics", Do::Open(Panel::Words));
                 add(out, Look::Button, "Play all my music", Do::AllMusic);
             }

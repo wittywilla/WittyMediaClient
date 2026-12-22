@@ -1,7 +1,5 @@
 //! What an account has watched, day by day: one's own, or that of somebody this person looks after.
 
-use serde::Deserialize;
-
 use super::{Do, limits};
 use crate::settings::{Chip, Item, Press, Tile, Tone};
 
@@ -9,23 +7,19 @@ use crate::settings::{Chip, Item, Press, Tile, Tone};
 const DAYS: [(i32, &str); 3] = [(7, "7 days"), (30, "30 days"), (365, "A year")];
 pub const FIRST: i32 = DAYS[0].0;
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub day: String,
     pub item_id: String,
     pub title: String,
-    #[serde(default)]
     pub show: Option<String>,
-    #[serde(default)]
     pub seconds: f64,
 }
 
 /// What the server answers: some of it, and where the rest starts.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Part {
     pub entries: Vec<Entry>,
-    #[serde(default)]
     pub next: Option<String>,
 }
 
@@ -35,21 +29,6 @@ pub struct Want {
     pub whose: Option<String>,
     pub days: i32,
     pub cursor: Option<String>,
-}
-
-impl Want {
-    pub fn path(whose: Option<&str>) -> String {
-        whose.map_or_else(|| "/api/v2/me/history".to_owned(), |id| format!("/api/v2/accounts/{}/history", coded(id)))
-    }
-
-    pub fn address(&self) -> String {
-        let mut to = format!("{}?days={}&limit=50", Self::path(self.whose.as_deref()), self.days);
-        if let Some(cursor) = &self.cursor {
-            to.push_str("&cursor=");
-            to.push_str(&coded(cursor));
-        }
-        to
-    }
 }
 
 fn coded(word: &str) -> String {
@@ -119,14 +98,6 @@ fn length(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn one_s_own_and_another_s_are_asked_for_at_their_own_places() {
-        let mine = Want { whose: None, days: 7, cursor: None };
-        assert_eq!(mine.address(), "/api/v2/me/history?days=7&limit=50");
-        let theirs = Want { whose: Some("4".into()), days: 30, cursor: Some("a&b".into()) };
-        assert_eq!(theirs.address(), "/api/v2/accounts/4/history?days=30&limit=50&cursor=a%26b");
-    }
 
     #[test]
     fn deleting_it_is_asked_about_first() {
