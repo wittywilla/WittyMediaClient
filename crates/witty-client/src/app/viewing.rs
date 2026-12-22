@@ -456,7 +456,8 @@ impl Client {
             | Command::Scenes
             | Command::Stop
             | Command::Small
-            | Command::Leaving => return false,
+            | Command::Leaving
+            | Command::Turn => return false,
             Command::Fit | Command::Zoom | Command::ThreeD if music => return false,
             Command::Fit => {
                 let to = video::next_fit(self.viewing.of(&item).fit);
