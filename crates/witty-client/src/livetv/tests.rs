@@ -170,3 +170,38 @@ fn a_recording_with_minutes_around_it_is_the_programmes() {
     let over = Recording { status: "done".into(), ..recording };
     assert!(!over.covers("tun-1", &programme(1000, 2000)));
 }
+
+#[test]
+fn what_is_of_a_channel_that_is_not_allowed_is_not_shown() {
+    let reminder = |channel: &str| Reminder { channel: channel.into(), ..Reminder::default() };
+    let recording = |channel: &str| Recording { channel_key: channel.into(), ..Recording::default() };
+    let both = || (vec![reminder("lib-1"), reminder("tun-1")], vec![recording("lib-2"), recording("tun-2")]);
+    let (mut reminders, mut recordings) = both();
+    trim(Allowed { library: true, tuner: false, record: true }, &mut reminders, &mut recordings);
+    assert_eq!((reminders.len(), recordings.len()), (1, 1));
+    assert_eq!(reminders[0].channel, "lib-1");
+    let (mut reminders, mut recordings) = both();
+    trim(Allowed::of(None), &mut reminders, &mut recordings);
+    assert!(reminders.is_empty() && recordings.is_empty(), "nothing is known, so nothing is shown");
+}
+
+#[test]
+fn a_channel_is_found_by_its_name_or_its_number() {
+    let one = Channel { number: "4.1".into(), name: "Harbour News".into(), ..Channel::default() };
+    for typed in ["", "harbour", "news har", "4", "4.1", "4-1"] {
+        assert!(finds(&one, typed), "{typed}");
+    }
+    for typed in ["5", "harbour sport", "1"] {
+        assert!(!finds(&one, typed), "{typed}");
+    }
+}
+
+#[test]
+fn the_look_is_the_persons_then_the_themes_then_the_apps_then_modern() {
+    use super::look::tv_look;
+    assert_eq!(tv_look(&["teletext"], "classic", "satellite"), "teletext");
+    assert_eq!(tv_look(&["", "custom"], "classic", "satellite"), "custom");
+    assert_eq!(tv_look(&["made-up"], "classic", "satellite"), "classic");
+    assert_eq!(tv_look(&[], "custom", "satellite"), "satellite");
+    assert_eq!(tv_look(&[], "", ""), "modern");
+}

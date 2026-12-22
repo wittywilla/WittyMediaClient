@@ -125,7 +125,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | C-041 | Personal colours, theme maker and importing a theme file | ACC-022, ACC-038, ACC-078 | Partly (0 of 3 rows proven) |
 | C-042 | Customise a page and the main menu; administrator placement settings | ACC-003, ACC-013, ACC-014 | Partly (0 of 3 rows proven) |
 | C-043 | Shell layout editor and wireframe layouts | ACC-069, ACC-082 | Built, untested (0 of 2 rows proven) |
-| C-044 | Channel sets shared with every profile | ACC-068 | Not yet (0 of 1 rows proven) |
+| C-044 | Channel sets shared with every profile | ACC-068 | Built, untested (0 of 1 rows proven) |
 
 **Home**
 
@@ -181,7 +181,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | C-082 | The page's dock at the side | LAY-017 | Done (1 of 1 rows proven) |
 | C-083 | A module's view keeps playing in a corner | LAY-018 | Done (1 of 1 rows proven) |
 | C-084 | Title bar colours follow the page | LAY-031 | Built, untested (0 of 1 rows proven) |
-| C-085 | TV guide: row height, preview size, highlight and theme | LAY-033, LAY-034, LAY-035 | Not yet (0 of 3 rows proven) |
+| C-085 | TV guide: row height, preview size, highlight and theme | LAY-033, LAY-034, LAY-035 | Built, untested (0 of 3 rows proven) |
 
 **Item pages**
 
@@ -209,7 +209,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | C-100 | Search states: guidance when empty, nothing found, failed | SRC-001 | Built, untested (0 of 1 rows proven) |
 | C-101 | Search filters | SRC-006 | Built, untested (0 of 1 rows proven) |
 | C-102 | Find within a library: songs, videos, artists, authors, by words | SRC-003, SRC-013 | Built, untested (0 of 2 rows proven) |
-| C-103 | Find a channel by number or name; search upcoming programmes | SRC-002, SRC-016 | Not yet (0 of 2 rows proven) |
+| C-103 | Find a channel by number or name; search upcoming programmes | SRC-002, SRC-016 | Built, untested (0 of 2 rows proven) |
 | C-104 | Find lyrics online and other versions of lyrics | SRC-004, SRC-007 | Built, untested (0 of 2 rows proven) |
 
 **Playback (video)**
@@ -277,17 +277,17 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | Capability | What a person can do | Rows it merges | State |
 |---|---|---|---|
 | C-155 | Programme guide: grid, hero for the highlighted programme, logos, look and themes | LTV-004, LTV-027, LTV-029, LTV-045, LTV-055, LTV-071, LTV-072, LTV-073 | Built, untested (0 of 8 rows proven) |
-| C-156 | Move in the guide: paging, channels per page, half hours, days, keeping your place | LTV-010, LTV-011, LTV-028, LTV-031, LTV-032, LTV-033, LTV-036 | Built, untested (0 of 7 rows proven) |
-| C-157 | Guide controls dock, actions and hold menu on a programme | LTV-012, LTV-023, LTV-025, LTV-037, LTV-049, LTV-054 | Built, untested (0 of 6 rows proven) |
+| C-156 | Move in the guide: paging, channels per page, half hours, days, keeping your place | LTV-010, LTV-011, LTV-028, LTV-031, LTV-032, LTV-033, LTV-036 | Partly (0 of 7 rows proven) |
+| C-157 | Guide controls dock, actions and hold menu on a programme | LTV-012, LTV-023, LTV-025, LTV-037, LTV-049, LTV-054 | Partly (0 of 6 rows proven) |
 | C-158 | Find a channel by name or number; filter and search the guide | LTV-005, LTV-019, LTV-020, LTV-021, LTV-022, LTV-035 | Built, untested (0 of 6 rows proven) |
 | C-159 | Watch a channel: full screen, banner, last channel, tracks, leaving stops it | LTV-038, LTV-039, LTV-040, LTV-070, LTV-074, LTV-075, LTV-076 | Built, untested (0 of 7 rows proven) |
 | C-160 | Live preview of the highlighted channel | LTV-001, LTV-034, LTV-042 | Built, untested (0 of 3 rows proven) |
 | C-161 | Start over, catch-up and time-shift | LTV-007, LTV-068, LTV-069, LTV-077 | Built, untested (0 of 4 rows proven) |
 | C-162 | Live quality and picture guards | LTV-041, LTV-043, LTV-044, LTV-053 | Built, untested (0 of 4 rows proven) |
-| C-163 | Channel sets: choose, make, edit, share | LTV-002, LTV-008, LTV-009, LTV-013, LTV-015, LTV-024, LTV-050 | Built, untested (0 of 7 rows proven) |
+| C-163 | Channel sets: choose, make, edit, share | LTV-002, LTV-008, LTV-009, LTV-013, LTV-015, LTV-024, LTV-050 | Partly (0 of 7 rows proven) |
 | C-164 | Favourite channels | LTV-018 | Built, untested (0 of 1 rows proven) |
-| C-165 | Programme details, reminders | LTV-003, LTV-051, LTV-056, LTV-057, LTV-066, LTV-067 | Built, untested (0 of 6 rows proven) |
-| C-166 | Record a programme or a series; recordings list | LTV-058, LTV-059, LTV-060, LTV-061, LTV-062, LTV-063, LTV-064, LTV-065 | Built, untested (0 of 8 rows proven) |
+| C-165 | Programme details, reminders | LTV-003, LTV-051, LTV-056, LTV-057, LTV-066, LTV-067 | Partly (0 of 6 rows proven) |
+| C-166 | Record a programme or a series; recordings list | LTV-058, LTV-059, LTV-060, LTV-061, LTV-062, LTV-063, LTV-064, LTV-065 | Partly (0 of 8 rows proven) |
 | C-167 | Guide and channel problems: empty, gaps, failures with actions | LTV-006, LTV-016, LTV-017, LTV-026, LTV-030 | Built, untested (0 of 5 rows proven) |
 | C-168 | Administrators and limits: channel lineup, tuner settings, per-profile Live TV | LTV-014, LTV-046, LTV-048, LTV-052 | Built, untested (0 of 4 rows proven) |
 | C-169 | Live TV on a television without a web guide | LTV-047 | Built, untested (0 of 1 rows proven) |
@@ -370,7 +370,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | C-211 | Playback settings: streaming choice, subtitle size, automatic skips, picture in picture, rotation | SET-004, SET-028, SET-030, SET-052, SET-053 | Partly (0 of 5 rows proven) |
 | C-212 | Music and sound settings, karaoke defaults | SET-010, SET-021, SET-050, SET-051 | Partly (0 of 4 rows proven) |
 | C-213 | Module settings and the modules' menu entries; layout settings | SET-011, SET-018, SET-019, SET-020, SET-042 | Built, untested (0 of 5 rows proven) |
-| C-214 | Live TV and recording settings | SET-016, SET-029, SET-032 | Not yet (0 of 3 rows proven) |
+| C-214 | Live TV and recording settings | SET-016, SET-029, SET-032 | Partly (0 of 3 rows proven) |
 | C-215 | Notification choices | SET-024, SET-025, SET-026 | Built, untested (0 of 3 rows proven) |
 | C-216 | Remote control and away-from-home settings | SET-006, SET-034, SET-035 | Partly (0 of 3 rows proven) |
 | C-217 | Game settings | SET-008 | Not yet (0 of 1 rows proven) |
@@ -474,7 +474,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | C-274 | Moving artwork on pages; sign-in backdrop | OTH-006, OTH-045 | Partly (0 of 2 rows proven) |
 | C-275 | Privacy of what the app stores: no cloud backup, network rules | OTH-013, OTH-024 | Built, untested (0 of 2 rows proven) |
 | C-276 | Copy text; alerts that close; shake on error | OTH-005, OTH-011, OTH-043 | Partly (0 of 3 rows proven) |
-| C-277 | Recording start and finish margins | OTH-032 | Not yet (0 of 1 rows proven) |
+| C-277 | Recording start and finish margins | OTH-032 | Built, untested (0 of 1 rows proven) |
 | C-278 | Debug touch preview | OTH-014 | Not yet (0 of 1 rows proven) |
 | C-279 | The TV's own home screen shows the server's picks | OTH-010 | Built, untested (0 of 1 rows proven) |
 
@@ -676,7 +676,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | ACC-065 | Screen-time warnings | Notices when 10, 5, 2 and 1 minutes are left; comes back if more time is given | all | Apple kit | WittyKit/Household.swift | Built, untested |
 | ACC-066 | See and sign out sign-in devices | Lists each device with name, kind (phone, tablet, TV, computer, browser), place (machine, home, VPN, internet), last seen, this device marked; sign out one or all others | all | Apple kit | WittyKit/Account.swift, WittyKit/WittyClient.swift | Built, untested |
 | ACC-067 | Set your own picture (shown on Who's watching and around the app); nothing is uploaded, each app draws its own | Save button, enabled only when changed; "Your picture is changed." confirmation | all | Apple app | apple/App/ProfileSwitch.swift | Built, untested |
-| ACC-068 | Shared channel sets with every profile on the server | "Shared with everyone" / "Share with every profile on this server" (channel sets) | Android TV | Android app | tv/TvSets.kt, net/GuideSets.kt | Not yet |
+| ACC-068 | Shared channel sets with every profile on the server | "Shared with everyone" / "Share with every profile on this server" (channel sets) | Android TV | Android app | tv/TvSets.kt, net/GuideSets.kt | Built, untested |
 | ACC-069 | Shell layout editor | Move regions (server name, menu, search, You, clock, Dock, key legend, spotlight) by pick up, step, drop; hide or show regions that allow it; undo, redo, reset; For me or For everyone (administrator); save and share presets as text | all | Apple kit | WittyKit/LayoutEditing.swift | Built, untested |
 | ACC-070 | Sign in with another account from the Who's watching screen | Button, quiet style | all | Apple app | apple/App/ProfileSwitch.swift | Done: Use another account on the Who's watching screen goes to the name and password form (test: using_another_account_goes_to_the_name_and_password_form) |
 | ACC-071 | Sign out and leave a server | "Change server" signs this device out of the server (session ended on the server, cookie removed, away connection closed) and returns to the connect screen | Desktop | Desktop app | desktop/main.js (leaveServer), shared/data/strings.en.json (changeServer) | Built, untested |
@@ -823,9 +823,9 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LAY-030 | Theme maker | Name, scheme (dark or light), accent, tint, corner style (soft or round); outputs colour set and corner radius (10 or 18 px examples) | Desktop | Desktop app | shared/data/theme-maker-examples.json, shared/data/strings.en.json (themeMadeByYou) | Built, untested |
 | LAY-031 | Title bar colours follow the server page | The app's title bar takes the page's background, text and border colours; checked against a strict colour pattern; default dark colours until a server says otherwise | Desktop | Desktop app | desktop/preload.js (report), desktop/main.js (theme), desktop/titlebar/titlebar.js (onTheme) | Built, untested |
 | LAY-032 | Top tab bar entries show selected tab and open their page or entry, with teletext key colours | Chosen-tab marks: tinted pill, glass pill, flat accent band, bevelled key, coloured key, large icon | iPhone, iPad, Vision Pro, Mac | Apple app | apple/App/ShellFrame.swift | Built, untested |
-| LAY-033 | TV guide row height and preview size | Row height from shape, row size chosen by viewer; preview starts on left or right; preview width sizes | Apple TV | Apple kit | WittyKit/TvLook.swift | Not yet |
-| LAY-034 | TV highlight and background choices | Highlight and background as dark or light; Now-playing highlight: highlight, last or off | Apple TV | Apple kit | WittyKit/TvLook.swift | Not yet |
-| LAY-035 | TV theme for the guide | Modern (follows app), Classic, Satellite, Teletext, Newspaper, Big picture, Outline, Compact, Custom; Custom: layout, type and colours chosen | Apple TV | Apple kit | WittyKit/TvLook.swift | Not yet |
+| LAY-033 | TV guide row height and preview size | Row height from shape, row size chosen by viewer; preview starts on left or right; preview width sizes | Apple TV | Apple kit | WittyKit/TvLook.swift | Built, untested |
+| LAY-034 | TV highlight and background choices | Highlight and background as dark or light; Now-playing highlight: highlight, last or off | Apple TV | Apple kit | WittyKit/TvLook.swift | Built, untested |
+| LAY-035 | TV theme for the guide | Modern (follows app), Classic, Satellite, Teletext, Newspaper, Big picture, Outline, Compact, Custom; Custom: layout, type and colours chosen | Apple TV | Apple kit | WittyKit/TvLook.swift | Built, untested |
 | LAY-036 | Views and filters on Home page | Layouts drawn by the page's card sizes and density | all | Android app | net/SduiScreen.kt, net/SduiPage.kt | Built, untested |
 
 ### Item pages
@@ -885,7 +885,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | ID | Feature | Options and variants | Today on | Old app | Where | Rust client |
 |---|---|---|---|---|---|---|
 | SRC-001 | Empty-state guidance and result messages: "Find anything on this server", "No results", "The search didn't work" with the reason, and a legal notice on results | Messages only | all | Apple app | apple/App/ShellParts.swift | Built, untested |
-| SRC-002 | Find a channel by number or name | Typed number or name; subchannels by dot or dash; number not in current set offers all channels | Apple TV, iPhone, iPad (channel picker) | Apple kit | WittyKit/ChannelSets.swift | Not yet |
+| SRC-002 | Find a channel by number or name | Typed number or name; subchannels by dot or dash; number not in current set offers all channels | Apple TV, iPhone, iPad (channel picker) | Apple kit | WittyKit/ChannelSets.swift | Built, untested |
 | SRC-003 | Find a song, video, artist, author in a library | "Find a song…", "Find a video or an artist…", "Find an artist…", "Find an author…", "Nobody by that name here" empty result | all | Apple app | App/MusicPages.swift | Built, untested |
 | SRC-004 | Find lyrics online and "Other versions" lyrics | "Search for lyrics", "Find"; "Nothing found. Try fewer words." ; "Other versions" tab; "Lyrics saved" | iPhone, iPad, Mac, Vision Pro | Apple app | App/MusicPanels.swift, App/LyricsModel.swift | Built, untested |
 | SRC-005 | Search covers movies, shows, episodes, music, books and games | Search across all libraries | all | Apple app | apple/App/ShellParts.swift | Done: every library at once, under a heading for each kind (test: typing_finds_titles_and_groups_them_in_order) |
@@ -899,7 +899,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | SRC-013 | Search songs and music videos by words | Matching words on Songs tab and music videos | all | Apple kit | WittyKit/MusicPagesLook.swift, WittyKit/MusicVideos.swift | Built, untested |
 | SRC-014 | Search tab | Server's Search tab in the bottom tabs | Desktop (server page) | Desktop app | shared/data/strings.en.json (searchTab) | Done: the server's Search entry, in the bottom tabs and every other menu, opens it (test: the_menus_search_opens_the_search_and_back_leaves_it) |
 | SRC-015 | Search the library | Results grouped as Films, Shows, Discs, Videos, Music, Audiobooks, Podcasts, Books, Games, Photos, Radio; anything else under Everything else | all | Apple kit | WittyKit/Browse.swift, WittyKit/WittyClient.swift | Built, untested |
-| SRC-016 | Search upcoming programmes | Finds programmes coming up that match words | all | Apple kit | WittyKit/WittyClient.swift, WittyKit/GuideRules.swift | Not yet |
+| SRC-016 | Search upcoming programmes | Finds programmes coming up that match words | all | Apple kit | WittyKit/WittyClient.swift, WittyKit/GuideRules.swift | Built, untested |
 
 ### Playback (video)
 
@@ -1139,7 +1139,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LTV-009 | Channel sets: choose which channels the guide shows (set picker lists sets with channel counts, "Shared" tag; the choice is remembered on this TV) | Set list per server and account | Apple TV | Apple app | apple/App/TvSets.swift | Built, untested |
 | LTV-010 | Channels per page | Page size choice; "Previous page" / "Next page" buttons when paged | Android TV | Android app | tv/TvGuide.kt, net/GuideRules.kt | Built, untested |
 | LTV-011 | Day jump: Now, earlier/later jumps, half an hour earlier or later, Today, Tomorrow, then the next 14 days by weekday | Day list | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
-| LTV-012 | Dock of guide controls | Shortcuts row (toggle on or off, remembered): Look, Day, Channels, Filter, Recordings, Record, More info, Help; colour keys: Red/Green = day back/forward, Yellow = next set, Blue = find channel | Android TV | Android app | tv/TvGuideDock.kt, tv/TvGuide.kt | Built, untested |
+| LTV-012 | Dock of guide controls | Shortcuts row (toggle on or off, remembered): Look, Day, Channels, Filter, Recordings, Record, More info, Help; colour keys: Red/Green = day back/forward, Yellow = next set, Blue = find channel | Android TV | Android app | tv/TvGuideDock.kt, tv/TvGuide.kt | Partly: the module's guide controls can't be hidden and remembered; the dock and colour keys work |
 | LTV-013 | Edit a set's channels: search all channels by name or number, toggle each, reorder with up/down, remove | Channel search; channel count | Apple TV | Apple app | apple/App/TvSets.swift | Built, untested |
 | LTV-014 | Edit channel lineup (admin) | Opens "Edit channels" on server page from the Channels menu (admins only) | Android TV | Android app | tv/TvGuide.kt | Built, untested |
 | LTV-015 | Edit channel sets | Rename; add or remove channels; move set up or down; cycle to next or previous set with remote; names must be unique | all | Apple kit | WittyKit/ChannelSets.swift | Built, untested |
@@ -1151,7 +1151,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LTV-021 | Find a channel: search by name or number; show only matching channels in the guide, or show every channel again | Filter on/off | Apple TV | Apple app | apple/App/TvSets.swift | Built, untested |
 | LTV-022 | Go to channel by number or name | Digit keys on remote dial a channel number after a short pause; Find a channel by number or words; "Go to channel N"; not-found message offers "Show all channels" or "Stay here" | Android TV | Android app | tv/TvGuide.kt, tv/TvFind.kt | Built, untested |
 | LTV-023 | Guide actions for the highlighted programme: Watch full screen, Watch from the start (catch-up where allowed), Start over and Open the show/film (recorded titles), Record, Favourite (star), channel up/down, More info, Day | Buttons shown by what the programme allows | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
-| LTV-024 | Guide channel sets | Pick a set (All channels, Favourites, own sets, shared sets, sources, groups); Previous/Next set; Find a set; New set; Edit sets (rename, move up or down, delete); set remembered per server and account | Android TV | Android app | tv/TvSets.kt, net/GuideSets.kt, tv/TvGuide.kt | Built, untested |
+| LTV-024 | Guide channel sets | Pick a set (All channels, Favourites, own sets, shared sets, sources, groups); Previous/Next set; Find a set; New set; Edit sets (rename, move up or down, delete); set remembered per server and account | Android TV | Android app | tv/TvSets.kt, net/GuideSets.kt, tv/TvGuide.kt | Partly: the module's set pages offer no Delete button, and the guide has Next set but no Previous set |
 | LTV-025 | Guide dock (controls row): Look, Day, Channels, Filter, Recordings (profile permitting), Record (profile permitting), Legend; colour keys A–D on teletext-style looks | Look choices (7 looks); coloured keys on receiver/teletext/box looks | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
 | LTV-026 | Guide gap and back-soon pages | Channel's own "back soon" slate; gaps shown | all | Apple kit | WittyKit/GuideRules.swift, WittyKit/ServerPages.swift | Built, untested |
 | LTV-027 | Guide hero panel for the highlighted programme: channel number, logo, name; title, sub-title, year, genre, rating and HD/ATSC/clear tags; "when" with progress bar and time left; next programme; description; encryption and notices | Looks change layout (modern, receiver, listings, cinema, outline, teletext, box, compact) | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
@@ -1163,8 +1163,8 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LTV-033 | Guide paging: previous/next page buttons when paging is on | Page size 25, 50, 75, 100 or all | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
 | LTV-034 | Guide preview | Preview of highlighted channel (or last watched, or off); preview sound on/off; preview size Small / Medium / Large / Extra large / Huge | Android TV | Android app | net/TvLook.kt, tv/TvGuide.kt, tv/TvGuideHero.kt | Built, untested |
 | LTV-035 | Guide search, Go to channel by number (channel not in current set offers to show all channels), filter by words, sets, and Channels menu (Sets, Find, Go, Edit channels) | Sheets | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
-| LTV-036 | Half-hour and day movement | Half an hour earlier / later; "Now"; quick jumps "Tonight 8 PM", "Tomorrow 8 PM", "Tomorrow morning"; Day list of 15 days (Today, Tomorrow, then day names) | Android TV | Android app | tv/TvGuide.kt, net/GuideRules.kt | Built, untested |
-| LTV-037 | Hold Select menu on a cell | More about this; The whole day; Watch now; Watch from the start; Remind me or Remove the reminder; Record this; Record every airing; Add to or Remove from favourites; Add to set; Take out of set | Android TV | Android app | tv/TvGuide.kt (CellMenu) | Built, untested |
+| LTV-036 | Half-hour and day movement | Half an hour earlier / later; "Now"; quick jumps "Tonight 8 PM", "Tomorrow 8 PM", "Tomorrow morning"; Day list of 15 days (Today, Tomorrow, then day names) | Android TV | Android app | tv/TvGuide.kt, net/GuideRules.kt | Partly: no "Tomorrow 8 PM" jump on the module's day page (Tonight and each day's morning, afternoon and evening are there) |
+| LTV-037 | Hold Select menu on a cell | More about this; The whole day; Watch now; Watch from the start; Remind me or Remove the reminder; Record this; Record every airing; Add to or Remove from favourites; Add to set; Take out of set | Android TV | Android app | tv/TvGuide.kt (CellMenu) | Partly: "Take out of set" is in the set editor, not in the programme's menu |
 | LTV-038 | Last channel remembered and go back | Last channel (LastChannel) resumed | Apple TV, iPhone, iPad | Apple app | App/LiveTv.swift | Built, untested |
 | LTV-039 | Live audio and subtitle tracks | Menu: Audio, Subtitles, Quality; "Automatic" or chosen track | Android TV | Android app | tv/TvChannel.kt, tv/LiveTvTracks.kt | Built, untested |
 | LTV-040 | Live channel stops when leaving the guide for Home | Automatic | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
@@ -1177,13 +1177,13 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LTV-047 | Live TV on Apple TV without a web guide | Guide drawn natively; editors show a card with the QR address to use on a computer or in a browser | Apple TV | Apple kit | WittyKit/TvLevels.swift | Built, untested |
 | LTV-048 | Live TV tab and tuner settings | Live TV tab; server's Live TV and tuners settings; antenna, cable and internet TV channels; channels made from this server's libraries; recording rules (permission "Recording Live TV") | Desktop (server page) | Desktop app | shared/data/strings.en.json (liveTvTab, limitsTunerChannels, feature_recordings), shared/data/settingsmenu.json (liveTv) | Built, untested |
 | LTV-049 | Long-press / context menu on a guide programme: Watch now, Watch from the start, Remind me or Remove the reminder, Record this, Record every airing, Add to favourites or Remove, Add to set | Menu items shown by what the channel and programme allow | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
-| LTV-050 | Manage my channel sets: New set, Edit (name, channels, share with everyone on this server if allowed), move sets up/down, Delete (confirm; shared sets vanish for everyone) | Limits on number of sets and channels per set | Apple TV | Apple app | apple/App/TvSets.swift | Built, untested |
-| LTV-051 | More-info sheet for a TV programme: Watch now, Watch from the start, Record, Remind me / Remove reminder, Open its item page, Add to / Remove from Watch later, open a person's page, play a trailer, other airings (channel) | Action buttons; result messages ("Recording…", "Added to Watch later") | Apple TV | Apple app | apple/App/TvMoreInfoView.swift | Built, untested |
+| LTV-050 | Manage my channel sets: New set, Edit (name, channels, share with everyone on this server if allowed), move sets up/down, Delete (confirm; shared sets vanish for everyone) | Limits on number of sets and channels per set | Apple TV | Apple app | apple/App/TvSets.swift | Partly: the module's set pages offer no Delete button; new, rename, channels, sharing and order work |
+| LTV-051 | More-info sheet for a TV programme: Watch now, Watch from the start, Record, Remind me / Remove reminder, Open its item page, Add to / Remove from Watch later, open a person's page, play a trailer, other airings (channel) | Action buttons; result messages ("Recording…", "Added to Watch later") | Apple TV | Apple app | apple/App/TvMoreInfoView.swift | Partly: Watch later and trailers are on the title's own page, not on the programme's |
 | LTV-052 | Per-profile Live TV controls: Live TV on/off, channels made from this server's libraries, antenna/cable/internet TV channels | Three toggles, dependent on Live TV being on | all | Apple app | apple/App/ProfileSettings.swift | Built, untested |
 | LTV-053 | Picture stall guard | Sound silenced while picture stands still; seek to put it right | all | Apple kit | WittyKit/LiveAuto.swift | Built, untested |
 | LTV-054 | Play/Pause on the remote in the guide starts watching the highlighted channel | Remote button | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
 | LTV-055 | Programme guide grid | Channels as rows, half-hour columns; highlight moves cell by cell; past either edge moves time; "Now" line; Day -/+ keys; Previous/Next page | Android TV | Android app | tv/TvGuide.kt, tv/TvGuideGrid.kt | Built, untested |
-| LTV-056 | Programme more info | Logo, title, times, description, actions (watch, record, remind, from start, watch later, open), cast and crew, where to watch, trailers, other airings | Apple TV, iPhone, iPad | Apple kit | WittyKit/TvMoreInfo.swift | Built, untested |
+| LTV-056 | Programme more info | Logo, title, times, description, actions (watch, record, remind, from start, watch later, open), cast and crew, where to watch, trailers, other airings | Apple TV, iPhone, iPad | Apple kit | WittyKit/TvMoreInfo.swift | Partly: trailers, Watch later and where to watch are on the title's own page, not on the programme's |
 | LTV-057 | Programme reminders | "Remind me" / "Remove the reminder" on guide cells, sheets and banner; a reminder alert fires when a programme starts; "Tell me when this starts" | Android TV | Android app | tv/TvGuide.kt, tv/TvSheets.kt, tv/TvStores.kt (TvReminders) | Built, untested |
 | LTV-058 | Record a programme | Minutes of padding before and after (No padding, 1 min before, 5 min after); cancel; delete file (administrators) | all | Apple kit | WittyKit/ChannelSets.swift, WittyKit/Notes.swift, WittyKit/GuideRules.swift | Built, untested |
 | LTV-059 | Record a series | Keep all or newest N; skip episodes already recorded; record on any channel the show is on; options changeable | all | Apple kit | WittyKit/ChannelSets.swift | Built, untested |
@@ -1192,7 +1192,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | LTV-062 | Recordings | Recordings screen on TV (finished recordings) | Android TV | Android app | TvRoute.kt | Built, untested |
 | LTV-063 | Recordings and series from live TV | Recordings page; "This programme is no longer kept, so it can't be watched from the start." | Apple TV, iPhone, iPad | Apple app | App/LiveTv.swift, App/AppModel.swift | Built, untested |
 | LTV-064 | Recordings list | Recordings (Series section and list); "More info"; Remove from list (keeps file); Cancel recording or Keep recording; Delete file (admin only, finished files); conflict warning "No tuner will be free when this starts"; rules listed with Change and stop | Android TV | Android app | tv/TvRecordings.kt | Built, untested |
-| LTV-065 | Recordings list | Statuses scheduled, recording, done, failed, cancelled; file size; More info | all | Apple kit | WittyKit/GuideRules.swift | Built, untested |
+| LTV-065 | Recordings list | Statuses scheduled, recording, done, failed, cancelled; file size; More info | all | Apple kit | WittyKit/GuideRules.swift | Partly: cancelled recordings aren't listed |
 | LTV-066 | Remind me / remove reminder on a programme; reminded programmes marked in the grid | Toggle | Apple TV | Apple app | apple/App/TvGuide.swift | Built, untested |
 | LTV-067 | Reminders | Comes up before a programme starts and stays after it starts | all | Apple kit | WittyKit/GuideRules.swift | Built, untested |
 | LTV-068 | Start over and back to live on a channel | Start over (channels that keep a stream), Back to live, Watch live; "Skip break" for ad breaks on start-over streams | Android TV | Android app | tv/TvChannel.kt, tv/LiveTv.kt, net/TimeShift.kt | Built, untested |
@@ -1417,7 +1417,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | SET-013 | Licences | Licences text page | all | Android app | Shell.kt | Done: Settings, About and licences opens Open-source credits (also in the sign-in footer): a searchable list of every crate and native library with its licence text, a copy button and the source in the browser (test: the_settings_reach_the_credits_through_about; a_known_crate_is_found_and_its_licence_text_opens) |
 | SET-014 | Licences | Native row "Licences" showing the licence list | Desktop | Desktop app | shared/data/settingsmenu.json (licences), shared/data/NOTICE.txt | Done: Settings, About and licences opens Open-source credits (also in the sign-in footer): a searchable list of every crate and native library with its licence text, a copy button and the source in the browser (test: the_settings_reach_the_credits_through_about; a_known_crate_is_found_and_its_licence_text_opens) |
 | SET-015 | Licences screen listing open-source licence notes (plus connect-from-away library notices when available) | Read-only text | all | Apple app | apple/App/Shell.swift | Done: Settings, About and licences opens Open-source credits (also in the sign-in footer): a searchable list of every crate and native library with its licence text, a copy button and the source in the browser (test: the_settings_reach_the_credits_through_about; a_known_crate_is_found_and_its_licence_text_opens) |
-| SET-016 | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), Help | Look panel: theme choice, preview on/off and size, preview sound, logos; channels per page from the Channels menu | Android TV | Android app | tv/TvSheets.kt, net/TvLook.kt, tv/TvGuide.kt | Partly: the player's panel and the preview switch; theme, channels per page and logos only as far as the guide's own settings have them |
+| SET-016 | Live TV settings: channel sets, channels per page, Look (theme, preview, logos), Help | Look panel: theme choice, preview on/off and size, preview sound, logos; channels per page from the Channels menu | Android TV | Android app | tv/TvSheets.kt, net/TvLook.kt, tv/TvGuide.kt | Partly: theme, channels per page, preview, sound and logos are there; the module offers no Help page |
 | SET-017 | Logs and diagnoser pages on the server | Server log and diagnoser pages reached through the server's website (administrator) | all | Android app | OnAComputer.kt | Built, untested |
 | SET-018 | Module settings | Each module's settings page: switches, choice chips, number with minus and plus, secret fields, text fields, read-only info; changes saved as made; refusal keeps old value and says why | all | Android app | ModuleSettingsScreens.kt | Built, untested |
 | SET-019 | Module settings | Settings from installed modules shown in app | all | Android app | net/ModuleSettings.kt | Built, untested |
@@ -1672,7 +1672,7 @@ are the same commands sent over the server. The server's `docs/plans/parity/tv-m
 | OTH-029 | Phone bottom bar | Home, TV guide, Search, Menu, You; Back on pages | Android phone, Android tablet | Android app | PhoneShell.kt | Built, untested |
 | OTH-030 | Phone menu sheet | Menu sheet lists libraries, Collections and server-added pages; "No libraries yet" | Android phone, Android tablet | Android app | PhoneShell.kt, App.kt | Partly: the server's menu opens as a list on a phone, with its libraries, Collections and added pages; missing: the words for a server with no libraries |
 | OTH-031 | Post-update wait screen: "update in progress" with a Check button and an "Other" button; checks again every 15 seconds; admins see a QR code and address to finish the update on the server | Check, Other (other action); admin-only finish instructions and QR | all | Apple app | apple/App/PostUpdateView.swift | Built, untested |
-| OTH-032 | Record a programme: start early and finish late (On time, or padding minutes); record every airing of a series with options: new episodes only, any channel, keep all or the newest N | Padding choices; keep choices (All, newest N); options saved as "Record" | Apple TV | Apple app | apple/App/TvSets.swift | Not yet |
+| OTH-032 | Record a programme: start early and finish late (On time, or padding minutes); record every airing of a series with options: new episodes only, any channel, keep all or the newest N | Padding choices; keep choices (All, newest N); options saved as "Record" | Apple TV | Apple app | apple/App/TvSets.swift | Built, untested |
 | OTH-033 | Retry screen when a server page fails to open ("This page couldn't open…") with Try again and Back | — | iPhone, iPad, Vision Pro | Apple app | apple/App/WebPlayerView.swift | Done: a page that fails shows Retry, and Back returns (test: a_page_that_fails_says_why_and_can_be_tried_again) |
 | OTH-034 | Screen saver blocked during playback | Keeps screen on while picture plays (phone and TV) | all | Android app | player/PlayerScreen.kt, tv/LiveTv.kt | Built, untested |
 | OTH-035 | Screen stays awake while a server page or game is open | Automatic | iPhone, iPad, Vision Pro | Apple app | apple/App/WebPlayerView.swift | Built, untested |

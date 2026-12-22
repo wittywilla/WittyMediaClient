@@ -169,6 +169,8 @@ pub struct Finish {
     glowing: Much,
     /// The lines of an old screen over everything.
     textured: Much,
+    /// The look of live TV the theme suggests (`tvTheme`), empty when it says none.
+    pub tv_theme: String,
     /// How arrows choose, where the theme says (`nav.weights`).
     pub nav: witty_scene::spatial::Weights,
 }
@@ -211,6 +213,8 @@ impl Finish {
         struct Theme {
             finish: Option<witty_screens::themes::Finish>,
             scene: Option<witty_screens::themes::Scene>,
+            #[serde(rename = "tvTheme")]
+            tv_theme: String,
         }
         let theme: Theme = serde_json::from_str(json).unwrap_or_default();
         let written = theme.scene.map(|scene| scene.layers).unwrap_or_default();
@@ -235,9 +239,7 @@ impl Finish {
             [_, upper, lower, _, edge] => rgba(upper).zip(rgba(lower)).zip(rgba(edge)).map(|((a, b), c)| [a, b, c]),
             _ => None,
         };
-        Self {
-            nav: weights(json),
-            layers, mark, glass, gloss, ..Self::default() }
+        Self { tv_theme: theme.tv_theme, nav: weights(json), layers, mark, glass, gloss, ..Self::default() }
     }
 
     /// How far the look goes, by its name.

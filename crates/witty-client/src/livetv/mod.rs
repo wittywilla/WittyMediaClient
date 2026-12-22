@@ -4,6 +4,7 @@
 //! is, when the picture gets smaller or larger, and what may be watched at all.
 
 pub mod guard;
+pub mod look;
 pub mod watch;
 
 #[cfg(test)]
@@ -386,6 +387,20 @@ impl Allowed {
             _ => self.library && self.tuner,
         }
     }
+}
+
+/// Takes away what is of channels this profile may not watch: a reminder or a recording of one isn't shown.
+pub fn trim(allowed: Allowed, reminders: &mut Vec<Reminder>, recordings: &mut Vec<Recording>) {
+    reminders.retain(|one| allowed.channel(&one.channel));
+    recordings.retain(|one| allowed.channel(&one.channel_key));
+}
+
+/// Whether what was typed finds a channel: every word is in its name, or it is how its number begins (a dash is a
+/// point). Nothing typed finds every one.
+pub fn finds(channel: &Channel, typed: &str) -> bool {
+    let typed = typed.trim().to_lowercase();
+    let name = channel.name.to_lowercase();
+    typed.split_whitespace().all(|word| name.contains(word)) || channel.number.starts_with(&typed.replace('-', "."))
 }
 
 /// Adds what was typed to a number being dialled: digits, and one point (a dash is one too) for a subchannel.
