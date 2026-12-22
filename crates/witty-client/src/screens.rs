@@ -969,7 +969,22 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         SubtitleColor::Cyan => Rgba([110, 230, 255, 255]),
         SubtitleColor::Green => Rgba([120, 235, 120, 255]),
     };
-    let points = size * scale * viewport.comfort.caption_scale;
+    // The system's caption style stands where nothing else was chosen here.
+    let comfort = &viewport.comfort;
+    let color = match comfort.caption_color {
+        Some([r, g, b]) if captions.look.color == SubtitleColor::default() => Rgba([r, g, b, 255]),
+        _ => color,
+    };
+    let edged = match comfort.caption_edge {
+        Some(edge) if captions.look.style == SubtitleStyle::default() => match edge {
+            0 => SubtitleStyle::Plain,
+            1 => SubtitleStyle::Outline,
+            2 => SubtitleStyle::Shadow,
+            _ => SubtitleStyle::Box,
+        },
+        _ => captions.look.style,
+    };
+    let points = size * scale * comfort.caption_scale;
     let high = points * 1.35 * lines as f32;
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
     let x = (width - wide) / 2.0;
@@ -977,7 +992,7 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
-    match captions.look.style {
+    match edged {
         SubtitleStyle::Plain => {}
         SubtitleStyle::Box => {
             let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 0.4, border: None };

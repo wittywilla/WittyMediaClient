@@ -134,6 +134,8 @@ impl Prefs {
             captions: self.captions.unwrap_or(system.captions),
             described: self.described.unwrap_or(system.described),
             caption_scale: system.caption_scale,
+            caption_color: system.caption_color,
+            caption_edge: system.caption_edge,
             // Choosing the usual contrast here puts the app's own colours back.
             forced: system.forced.filter(|_| self.contrast != Some(false)),
         }

@@ -762,7 +762,7 @@ Text size is kept between half and twice the usual. What each does:
   until the next tap or click (always on a TV).
 
 Also read: reduce transparency (macOS, iOS with Low Power Mode, Windows), captions on (iOS, Android), the caption
-text size and audio description (Android), and the contrast theme's colours (Windows). Each can be set for the app alone
+text size and audio description (Android), the caption style's colour and edge (Android, Windows), and the contrast theme's colours (Windows). Each can be set for the app alone
 under Settings > This device. A device that asks for captions or description starts a film with them.
 
 Not checked: only the tests of the readers' parts (text sizes, GNOME's and KDE's files) and compiling for every target.

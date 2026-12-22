@@ -32,6 +32,10 @@ pub struct Comfort {
     pub described: bool,
     /// How much larger the system's caption style makes captions. 1 is usual.
     pub caption_scale: f32,
+    /// The colour the system's caption style gives the words.
+    pub caption_color: Option<[u8; 3]>,
+    /// What it sets behind or around them: 0 nothing, 1 an outline, 2 a shadow, 3 a box.
+    pub caption_edge: Option<u8>,
     /// Colours the system insists on, such as a Windows contrast theme.
     pub forced: Option<Forced>,
 }
@@ -54,6 +58,8 @@ impl Comfort {
         captions: false,
         described: false,
         caption_scale: 1.0,
+        caption_color: None,
+        caption_edge: None,
         forced: None,
     };
 
@@ -236,7 +242,23 @@ mod system {
             let system = env.find_class(jni_str!(jni = jni, "android/provider/Settings$System"))?;
             let secure = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Secure"))?;
             let global = env.find_class(jni_str!(jni = jni, "android/provider/Settings$Global"))?;
+            // The caption style counts only while captions are on; a colour with no alpha is one that wasn't set.
+            let captioned = int(env, &resolver, &secure, "accessibility_captioning_enabled")? != 0;
+            let mut argb = |name: &str| -> Jni<[u8; 4]> {
+                Ok(if captioned { int(env, &resolver, &secure, name)?.to_be_bytes() } else { [0; 4] })
+            };
+            let [ink_alpha, r, g, b] = argb("accessibility_captioning_foreground_color")?;
+            let [behind, ..] = argb("accessibility_captioning_background_color")?;
+            // Android's 1 is an outline and 2 a drop shadow.
+            let edge = if captioned { int(env, &resolver, &secure, "accessibility_captioning_edge_type")? } else { 0 };
             Ok(Comfort {
+                caption_color: (ink_alpha > 0).then_some([r, g, b]),
+                caption_edge: match edge {
+                    _ if behind > 0 => Some(3),
+                    1 => Some(1),
+                    2 => Some(2),
+                    _ => None,
+                },
                 text_scale: float(env, &resolver, &system, "font_scale", 1.0)?,
                 // Developer options and Remove animations both set this to nothing.
                 reduce_motion: float(env, &resolver, &global, "animator_duration_scale", 1.0)? == 0.0,
@@ -312,6 +334,11 @@ mod system {
         Forced { background: colour(5), text: colour(8), highlight: colour(13), highlight_text: colour(14) }
     }
 
+    /// A choice of Settings > Accessibility > Captions.
+    fn captioning(value: &str) -> Option<u32> {
+        registry("Software\\Microsoft\\Windows\\CurrentVersion\\ClosedCaptioning", value)
+    }
+
     /// Settings > Accessibility > Text size, as a percent.
     fn text_percent() -> Option<f32> {
         registry("Software\\Microsoft\\Accessibility", "TextScaleFactor").map(|percent| percent as f32 / 100.0)
@@ -355,6 +382,27 @@ mod system {
                 "EnableTransparency",
             ) == Some(0),
             forced: (high != 0 && contrast.flags & HCF_HIGHCONTRASTON != 0).then(colours),
+            caption_color: captioning("CaptionColor").and_then(|at| {
+                // White, black, red, green, blue, yellow, magenta, cyan; 0 is "as the app has it".
+                const COLOURS: [[u8; 3]; 8] = [
+                    [255, 255, 255],
+                    [0, 0, 0],
+                    [255, 0, 0],
+                    [0, 255, 0],
+                    [0, 0, 255],
+                    [255, 255, 0],
+                    [255, 0, 255],
+                    [0, 255, 255],
+                ];
+                COLOURS.get((at as usize).checked_sub(1)?).copied()
+            }),
+            // None, raised, depressed, uniform, drop shadow.
+            caption_edge: captioning("CaptionEdgeEffect").and_then(|at| match at {
+                1 => Some(0),
+                4 => Some(1),
+                2 | 3 | 5 => Some(2),
+                _ => None,
+            }),
             ..Comfort::default()
         }
     }
