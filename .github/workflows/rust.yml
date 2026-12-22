@@ -156,9 +156,9 @@ jobs:
           cargo install --locked cargo-about@0.9.3 --features cli
           cargo install --locked cargo-deny
       - name: Every crate of every target has a licence and its text, and crates.json is current
-        run: cargo run --locked -p witty-credits -- generate --check
+        run: cargo run --locked -p tools --bin witty-credits -- generate --check
       - name: Every native library that is linked is answered for in native.toml
-        run: cargo run --locked -p witty-credits -- check-native
+        run: cargo run --locked -p tools --bin witty-credits -- check-native
       - name: Licences, desktop (any open-source licence)
         run: cargo deny --locked --exclude-dev --config deny.toml check licenses sources
       - name: Licences, store (permissive and LGPL only)
@@ -174,7 +174,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ffmpeg
       - run: sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libxkbcommon-x11-0 libwebkit2gtk-4.1-dev libudev-dev
-      - run: cargo build --locked --release -p witty-client -p witty-webview-gtk -p witty-mock-server
+      - run: cargo build --locked --release -p witty-client -p web-view-library -p tools
       - name: Memory, processor, start and key presses are within their limits
         env:
           WITTY_DRAW: memory
@@ -293,7 +293,7 @@ jobs:
       - uses: ./.github/actions/ffmpeg
         with:
           target: x86_64-unknown-freebsd
-      # The web view's library (witty-webview-gtk) uses the system's: this machine's pkg-config says which, and FreeBSD's
+      # The web view's library (web-view-library) uses the system's: this machine's pkg-config says which, and FreeBSD's
       # own packages are what is linked.
       - name: The app, with FFmpeg beside it
         env:
@@ -306,7 +306,7 @@ jobs:
           chmod +x ~/pkg-config-freebsd
           export PKG_CONFIG="$HOME/pkg-config-freebsd"
           export CARGO_TARGET_X86_64_UNKNOWN_FREEBSD_RUSTFLAGS="-L native=$libs"
-          cargo build --locked --release -p witty-client -p witty-webview-gtk --target x86_64-unknown-freebsd
+          cargo build --locked --release -p witty-client -p web-view-library --target x86_64-unknown-freebsd
           mkdir -p dist
           cp target/x86_64-unknown-freebsd/release/{witty-client,libwitty_webview_gtk.so} dist/
           bash scripts/bundle-ffmpeg.sh "$FFMPEG_DIR" dist/witty-client

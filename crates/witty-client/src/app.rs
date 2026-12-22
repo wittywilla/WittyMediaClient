@@ -1726,6 +1726,10 @@ impl Client {
                 return;
             }
         };
+        // It may ask for its sections to be read again faster for a while.
+        if let Some(page) = self.page_mut() {
+            page.answered(&answer);
+        }
         for step in answer.steps() {
             match step {
                 Step::Errors(errors) => {
@@ -4454,9 +4458,9 @@ impl Client {
             }
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
-            Action::Command { op, item, .. } if op == witty_page::OVERVIEW => {
-                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
-                    page.toggle_overview(&item);
+            Action::Command { op, item, .. } if op == witty_page::OVERVIEW || op == witty_page::PAUSE => {
+                if let Some(page) = self.page_mut() {
+                    if op == witty_page::PAUSE { page.toggle_pause(&item) } else { page.toggle_overview(&item) }
                 }
             }
             Action::Command { op, item, section, params, confirm } => {

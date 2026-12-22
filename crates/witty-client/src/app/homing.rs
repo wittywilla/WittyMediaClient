@@ -50,6 +50,7 @@ impl Client {
                 rect: whole,
                 scroller: None,
                 paint,
+                look: Default::default(),
                 when: When::Always,
                 focus: None,
                 action: None,
