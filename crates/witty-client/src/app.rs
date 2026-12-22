@@ -3032,7 +3032,11 @@ impl Client {
                         // It's asked for again when the row next comes near.
                         log::warn!("No items at {url}: {problem}");
                         entry.asked.remove(&url);
-                        return;
+                        // A part with nothing in it says it couldn't be had, with a button to try again.
+                        match entry.page.as_deref().and_then(|page| page.lost(&url)) {
+                            Some(lost) => self.items.push((id, epoch, lost)),
+                            None => return,
+                        }
                     }
                 }
             }
@@ -3733,7 +3737,7 @@ impl App for Client {
                     if title {
                         return screens::playing::no_title(viewport, theme, text, words);
                     }
-                    screens::message(viewport, theme, text, words, true, true)
+                    screens::trouble::failed(viewport, theme, text, words, self.trail.len() > 1)
                 })
             }
             Screen::Page => {

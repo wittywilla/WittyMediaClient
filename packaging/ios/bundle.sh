@@ -23,5 +23,21 @@ plutil -insert CFBundleSupportedPlatforms -xml "<array><string>$platform</string
 # The colour of the window until the app draws.
 xcrun actool packaging/ios/Assets.xcassets --compile "$out" --platform "$sdk" --minimum-deployment-target 16.0 \
 	--output-format human-readable-text >/dev/null
-codesign --force --sign - "$out"
+# An Apple TV's home screen: the extension that reads the rows the app writes, in a folder the two share.
+case $target in
+*tvos*)
+	shelf="$out/PlugIns/TopShelf.appex"
+	mkdir -p "$shelf"
+	xcrun --sdk "$sdk" swiftc -target arm64-apple-tvos16.0-simulator -module-name TopShelf -parse-as-library \
+		-application-extension -O -Xlinker -e -Xlinker _NSExtensionMain -framework TVServices \
+		-o "$shelf/TopShelf" packaging/ios/TopShelf/ContentProvider.swift
+	cp packaging/ios/TopShelf/Info.plist "$shelf/"
+	plutil -insert CFBundleShortVersionString -string "$APPLE_SHORT_VERSION" "$shelf/Info.plist"
+	plutil -insert CFBundleVersion -string "$APPLE_BUNDLE_VERSION" "$shelf/Info.plist"
+	plutil -insert CFBundleSupportedPlatforms -xml "<array><string>$platform</string></array>" "$shelf/Info.plist"
+	codesign --force --sign - --entitlements packaging/ios/TopShelf/group.entitlements "$shelf"
+	codesign --force --sign - --entitlements packaging/ios/TopShelf/group.entitlements "$out"
+	;;
+*) codesign --force --sign - "$out" ;;
+esac
 echo "$out"

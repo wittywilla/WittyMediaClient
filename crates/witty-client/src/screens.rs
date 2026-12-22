@@ -26,6 +26,7 @@ pub mod music;
 pub mod reaching;
 pub mod search;
 pub mod television;
+pub mod trouble;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
@@ -260,6 +261,7 @@ fn entry_top<'a>(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
@@ -360,7 +362,8 @@ pub fn connect(
     let foot = form.y;
     // In a wide window what is pressed stands beside what is typed.
     let both = codes::is_wide(viewport).then(|| {
-        let top = form.scene.nodes.first().map_or(form.y, |title| title.rect.y);
+        let title = form.scene.nodes.iter().find(|node| node.id == NodeId::of("title"));
+        let top = title.map_or(form.y, |title| title.rect.y);
         codes::beside(&mut form, top)
     });
     entry_buttons(&mut form, theme, page.buttons);
@@ -414,6 +417,7 @@ pub fn who(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
     form.y += size * 0.8;
@@ -581,6 +585,7 @@ pub fn pair(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 40.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
     let beside = width >= size * 30.0;
     form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);

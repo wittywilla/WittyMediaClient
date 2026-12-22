@@ -58,7 +58,11 @@ impl Client {
         };
         if !matches!(
             self.screen,
-            Screen::Connect { .. } | Screen::Page | Screen::Diagnostics(_) | Screen::Preferences(_)
+            Screen::Connect { .. }
+                | Screen::Page
+                | Screen::Failed
+                | Screen::Diagnostics(_)
+                | Screen::Preferences(_)
         ) {
             return true;
         }
@@ -122,6 +126,11 @@ impl Client {
             can_folder: outside.can_show_folder(),
             crashes: &found,
             has_folder: self.folder.is_some(),
+            hands: match self.viewport.as_ref().map(form_for) {
+                Some(FormFactor::Tv) => pages::Hands::Remote,
+                Some(FormFactor::Phone | FormFactor::Tablet) => pages::Hands::Touch,
+                _ => pages::Hands::Keys,
+            },
         };
         let report =
             view.check.as_ref().map(|shared| shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone());

@@ -577,6 +577,7 @@ impl Client {
         }
         self.own.shelf_due = Some(now + SHELF_EVERY);
         let Some(folder) = self.folder.clone() else { return };
+        self.own.system.shelf_pictures(&folder.join("shelf"));
         self.work.start(move || Done::Playing(playing::Got::Shelf(api.shelf(&folder))));
     }
 

@@ -149,6 +149,11 @@ fn add(document: &mut Document, mut items: SectionItems) {
     if items.replace {
         section.children.clear();
     }
+    // Nothing came at all: the section says so and offers to try again, at the address it keeps.
+    if items.state == "error" && section.children.is_empty() {
+        section.state = "error".into();
+        return;
+    }
     if items.state == "empty" && section.children.is_empty() {
         document.root.children.retain(|section| section.id != items.section);
         // One inside another part of the page stays, and says that it is empty.
@@ -170,6 +175,15 @@ fn add(document: &mut Document, mut items: SectionItems) {
     number(&mut document.root, &mut order);
 }
 
+/// The section that waits for the items at `url` and has none yet.
+fn waiting_for<'n>(node: &'n Node, url: &str) -> Option<&'n Node> {
+    let more = node.props.get("more").and_then(|more| more.get("url")).and_then(serde_json::Value::as_str);
+    if more == Some(url) && node.children.is_empty() {
+        return Some(node);
+    }
+    node.children.iter().find_map(|child| waiting_for(child, url))
+}
+
 /// Numbers what takes focus in the order it's read, which is where Tab goes. Items that came later have no number yet.
 fn number(node: &mut Node, order: &mut u32) {
     if let Some(focus) = &mut node.focus {
@@ -185,6 +199,14 @@ impl Page {
     /// Where the items are that the page needs soon, for what was last drawn.
     pub fn wanted(&self) -> impl Iterator<Item = &str> {
         self.sheet.borrow_dependent().scene.wanted.iter().map(|wanted| wanted.url)
+    }
+
+    /// What to fill in when the items at `url` couldn't be had: a section with nothing to show says so. `None` when
+    /// no section is empty for it, as when it was the rest of a row.
+    pub fn lost(&self, url: &str) -> Option<SectionItems> {
+        let section = waiting_for(&self.now().root, url)?.id.clone();
+        let items = serde_json::json!({ "version": witty_screens::VERSION, "section": section, "state": "error" });
+        serde_json::from_value(items).ok()
     }
 
     /// Takes items that came.
