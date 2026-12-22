@@ -80,6 +80,27 @@ impl Own {
     }
 }
 
+/// Where a screen of the app's own is, when the server names it by what it is.
+fn place(named: &str) -> Option<String> {
+    let place = match named {
+        "/you" | "/profiles" => "native:profiles",
+        "/pair" | "native:pair" => "native:approve",
+        "native:guide" => "/tv/guide",
+        "native:collections" => "/collections",
+        _ => {
+            let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
+            let at = match screen {
+                "livePlayer" => "/tv/watch/",
+                "reader" => "/read/",
+                "game" => "/game/",
+                _ => return None,
+            };
+            return Some(format!("{at}{about}"));
+        }
+    };
+    Some(place.to_owned())
+}
+
 /// A line of the page, and what it does.
 #[derive(Clone, Copy, PartialEq)]
 enum Line {
@@ -250,7 +271,11 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
-            Heard::Guide => self.go("/guide"),
+            Heard::Guide => self.go("/tv/guide"),
+            Heard::Words(by) => self.size_words(by, ask),
+            Heard::Full => self.fill_screen(ask),
+            Heard::Go(to) => self.go(to),
+            Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();
                 match links::read(&text) {
@@ -424,7 +449,7 @@ impl Client {
     pub(super) fn playback_route(&mut self, to: &str) -> bool {
         let (path, query) = to.split_once('?').unwrap_or((to, ""));
         let item = |from: &str| path.strip_prefix(from).filter(|item| !item.is_empty() && !item.contains('/'));
-        if let Some(item) = item("/watch/").or_else(|| item("native:player/")) {
+        if let Some(item) = ["/watch/", "/play/", "native:player/"].into_iter().find_map(item) {
             let start = query.split('&').any(|part| matches!(part, "start=1" | "resume=0" | "restart=1"));
             self.play(item.to_owned(), !start, None);
         } else if let Some(item) = item("native:share/") {
@@ -445,6 +470,10 @@ impl Client {
             } else {
                 self.toast = Some(("Nothing is playing.".into(), false, Instant::now() + TOAST));
             }
+        } else if let Some(place) = place(path) {
+            self.go(&if query.is_empty() { place } else { format!("{place}?{query}") });
+        } else if path == "native:credits" {
+            self.open_credits();
         } else if path == ROUTE {
             self.screen = Screen::Own;
         } else if ["https://", "http://", "mailto:"].iter().any(|scheme| to.starts_with(scheme)) {
@@ -526,21 +555,29 @@ impl Client {
 
     /// The keys that are the window's, whatever is on screen: the size of the words, and the whole screen.
     pub(super) fn window_key(&mut self, key: &Key, ctrl: bool, ask: &mut Ask) -> bool {
-        let step = match key {
-            Key::Named(NamedKey::F11) => {
-                self.fullscreen = !self.fullscreen;
-                ask.fullscreen(self.fullscreen);
-                return true;
-            }
-            Key::Char('+' | '=') if ctrl => Some(0.1),
-            Key::Char('-') if ctrl => Some(-0.1),
-            Key::Char('0') if ctrl => None,
+        match key {
+            Key::Named(NamedKey::F11) => self.fill_screen(ask),
+            Key::Char('+' | '=') if ctrl => self.size_words(1, ask),
+            Key::Char('-') if ctrl => self.size_words(-1, ask),
+            Key::Char('0') if ctrl => self.size_words(0, ask),
             _ => return false,
-        };
-        let now = self.prefs.comfort(witty_shell::Comfort::USUAL).text_scale;
-        let text = step.map(|by: f32| ((now + by) * 10.0).round() / 10.0).map(|size| size.clamp(0.5, 3.0));
-        self.keep_prefs(crate::prefs::Prefs { text, ..self.prefs.clone() }, ask);
-        ask.announce(text.map_or_else(|| "Words at the system's size".to_owned(), |size| format!("Words at {:.0}%", size * 100.0)));
+        }
         true
+    }
+
+    fn fill_screen(&mut self, ask: &mut Ask) {
+        self.fullscreen = !self.fullscreen;
+        ask.fullscreen(self.fullscreen);
+    }
+
+    /// Makes every word a step larger or smaller, or the size the system has.
+    fn size_words(&mut self, by: i8, ask: &mut Ask) {
+        let now = self.prefs.comfort(witty_shell::Comfort::USUAL).text_scale;
+        let text = (by != 0).then(|| (((now + f32::from(by) * 0.1) * 10.0).round() / 10.0).clamp(0.5, 3.0));
+        self.keep_prefs(crate::prefs::Prefs { text, ..self.prefs.clone() }, ask);
+        ask.announce(match text {
+            Some(size) => format!("Words at {:.0}%", size * 100.0),
+            None => "Words at the system's size".to_owned(),
+        });
     }
 }

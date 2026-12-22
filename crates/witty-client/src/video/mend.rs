@@ -94,10 +94,6 @@ impl Mending {
     pub fn at_once(&mut self) {
         *self = Self { due: Some(Instant::now()), ..Self::default() };
     }
-
-    pub const fn tried(&self) -> usize {
-        self.tried
-    }
 }
 
 #[cfg(test)]

@@ -224,7 +224,7 @@ pub struct Request {
 }
 
 /// How long the controls stay when nobody uses them, unless something else was chosen.
-pub const CONTROLS_STAY: Duration = Duration::from_secs(4);
+const CONTROLS_STAY: Duration = Duration::from_secs(4);
 
 /// How long what the filters say stays on the screen.
 const NOTE_STAYS: Duration = Duration::from_secs(4);

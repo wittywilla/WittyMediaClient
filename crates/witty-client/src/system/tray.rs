@@ -14,6 +14,29 @@ pub struct Tray {
     next: MenuItem,
 }
 
+/// Hears what is chosen in the app's menus: the icon's, and a Mac's menu bar.
+pub(super) fn listen() {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(|event: MenuEvent| {
+        let heard = match event.id().as_ref() {
+            "show" => Heard::Front,
+            "play" => Heard::PlayPause,
+            "next" => Heard::Next,
+            "quit" => Heard::Quit,
+            "size" => Heard::Words(0),
+            "larger" => Heard::Words(1),
+            "smaller" => Heard::Words(-1),
+            "full" => Heard::Full,
+            "settings" => Heard::Go("native:settings"),
+            "this-app" => Heard::Go("native:this-app"),
+            "credits" => Heard::Go("native:credits"),
+            "servers" => Heard::Servers,
+            "help" => Heard::Go("native:help"),
+            _ => return,
+        };
+        Inbox::shared().put(heard);
+    })));
+}
+
 impl Tray {
     pub fn new() -> Result<Self, String> {
         let menu = Menu::new();
@@ -26,16 +49,7 @@ impl Tray {
         );
         let lines = [PredefinedMenuItem::separator(), PredefinedMenuItem::separator()];
         menu.append_items(&[&show, &lines[0], &play, &next, &lines[1], &quit]).map_err(|error| error.to_string())?;
-        MenuEvent::set_event_handler(Some(std::sync::Arc::new(|event: MenuEvent| {
-            let heard = match event.id().as_ref() {
-                "show" => Heard::Front,
-                "play" => Heard::PlayPause,
-                "next" => Heard::Next,
-                "quit" => Heard::Quit,
-                _ => return,
-            };
-            Inbox::shared().put(heard);
-        })));
+        listen();
         TrayIconEvent::set_event_handler(Some(|event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
                 Inbox::shared().put(Heard::Front);

@@ -57,13 +57,19 @@ fn ours(url: &Url) -> Option<Link> {
     let id = || (!rest.is_empty() && rest.len() <= 64 && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
         .then(|| rest.to_owned());
     match url.host_str()? {
-        "item" | "show" => Some(Link::Route(format!("/item/{}", id()?))),
+        "item" => Some(Link::Route(format!("/item/{}", id()?))),
+        "show" => Some(Link::Route(format!("/show/{}", id()?))),
         "play" => Some(Link::Play(id()?)),
         "route" => {
             let route = percent(rest)?;
             // A place of the server's, and never an address of another.
             let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
-            let known = route == "/" || crate::router::resolve(&route).is_some() || route.starts_with("/watch/");
+            // Those the app draws itself, beside the server's pages.
+            const OWN: [&str; 11] = [
+                "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
+                "/pair",
+            ];
+            let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
             (plain && known).then_some(Link::Route(route))
         }
         _ => None,
@@ -85,16 +91,6 @@ fn percent(text: &str) -> Option<String> {
     String::from_utf8(out).ok().filter(|text| !text.chars().any(char::is_control))
 }
 
-/// The link that opens a title.
-pub fn to_item(id: &str) -> String {
-    format!("{SCHEME}://item/{id}")
-}
-
-/// The link that plays one.
-pub fn to_play(id: &str) -> String {
-    format!("{SCHEME}://play/{id}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,7 +98,7 @@ mod tests {
     #[test]
     fn links_choose_a_screen_and_nothing_else() {
         assert_eq!(read("wittymedia://item/12"), Some(Link::Route("/item/12".into())));
-        assert_eq!(read(&to_play("ab-1")), Some(Link::Play("ab-1".into())));
+        assert_eq!(read("wittymedia://play/ab-1"), Some(Link::Play("ab-1".into())));
         for bad in [
             "wittymedia://route/%2F%2Felsewhere.example",
             "wittymedia://route/https%3A%2F%2Felsewhere.example",

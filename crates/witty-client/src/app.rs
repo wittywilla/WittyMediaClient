@@ -122,6 +122,8 @@ enum Done {
         id: u64,
         started: u32,
         result: Result<Box<Document>, String>,
+        /// The copy kept on this device: the server didn't answer.
+        kept: bool,
     },
     /// Some of a row's items, for the document of that time.
     Items {
@@ -1051,6 +1053,9 @@ impl Client {
             player.stop();
         }
         self.offline = None;
+        if let Some(folder) = &self.folder {
+            crate::api::pages::forget(folder);
+        }
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
@@ -1206,14 +1211,17 @@ impl Client {
             scale: viewport.scale,
             views: !viewport.tv && self.modules.available(),
         };
+        let folder = self.folder.clone();
         self.work.start(move || {
-            let result = api.screen(&target, window).and_then(|page| {
+            let mut from_here = false;
+            let result = api.screen_or_kept(folder.as_deref(), &target, window).and_then(|(page, kept)| {
+                from_here = kept;
                 witty_page::parse(&page).map_err(|error| {
                     log::warn!("A page that can't be read: {error}");
                     "The server's page can't be read. The server or this app may need an update.".to_owned()
                 })
             });
-            Done::Page { id, started, result: result.map(Box::new) }
+            Done::Page { id, started, result: result.map(Box::new), kept: from_here }
         });
     }
 
@@ -2805,7 +2813,7 @@ impl Client {
             {
                 return;
             }
-            Done::Page { id, started, result } => {
+            Done::Page { id, started, result, kept } => {
                 // Back may have left it while it was on its way.
                 let Some(entry) = self.trail.iter_mut().find(|entry| entry.id == id) else { return };
                 (entry.flying, entry.fresh) = (false, started);
@@ -2813,6 +2821,11 @@ impl Client {
                     Ok(document) => {
                         log::info!("{} is here", entry.route);
                         entry.again = next_ask(document.meta.refresh_sec);
+                        if kept {
+                            entry.again = Some((Instant::now() + RETRY_PAGE, RETRY_PAGE));
+                            let words = "The server doesn't answer. This is the page as it was.".to_owned();
+                            self.toast = Some((words, false, Instant::now() + TOAST));
+                        }
                         self.arrived.push((id, document));
                     }
                     Err(problem) if entry.page.is_none() => {

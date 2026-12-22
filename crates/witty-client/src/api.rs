@@ -31,6 +31,7 @@ use crate::router::Target;
 
 mod connect;
 mod ops;
+pub mod pages;
 mod photos;
 mod playing;
 mod queue;
@@ -407,10 +408,10 @@ impl Api {
     }
 
     /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
-    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
+    fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
-        self.call(async |client| client.render_screen(&target.page, &body).await)
+        self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
     /// The main menu, for this window.

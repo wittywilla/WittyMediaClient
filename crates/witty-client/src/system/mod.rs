@@ -17,6 +17,8 @@ pub mod android;
 mod apple;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod computer;
+#[cfg(target_os = "macos")]
+mod menubar;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -70,6 +72,14 @@ pub enum Heard {
     Small(bool),
     /// The Guide key of a television's remote.
     Guide,
+    /// Larger words, smaller, or 0 for the size the system has.
+    Words(i8),
+    /// The whole screen, or the window again.
+    Full,
+    /// A place in the app.
+    Go(&'static str),
+    /// The list of servers to choose from.
+    Servers,
 }
 
 /// What this system can do.

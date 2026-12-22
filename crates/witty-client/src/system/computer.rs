@@ -21,6 +21,8 @@ pub struct Computer {
     awake: Option<(bool, keepawake::KeepAwake)>,
     tray: Option<tray::Tray>,
     launch: Option<AutoLaunch>,
+    #[cfg(target_os = "macos")]
+    bar: Option<super::menubar::Bar>,
 }
 
 impl Computer {
@@ -66,6 +68,10 @@ impl System for Computer {
     }
 
     fn attach(&mut self, window: RawWindowHandle) {
+        #[cfg(target_os = "macos")]
+        if self.bar.is_none() {
+            self.bar = super::menubar::Bar::new().map_err(|error| log::warn!("The menu bar: {error}")).ok();
+        }
         if self.controls.is_some() {
             return;
         }

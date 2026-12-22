@@ -43,13 +43,15 @@ fn heard(event: MediaControlEvent) -> Option<Heard> {
 
 /// Sound that goes on with the app out of sight and the ringer off, as a player's does.
 fn sound(on: bool) {
-    use objc2_avf_audio::{AVAudioSession, AVAudioSessionCategoryPlayback, AVAudioSessionModeMoviePlayback};
+    use objc2_avf_audio::{
+        AVAudioSession, AVAudioSessionCategoryOptions, AVAudioSessionCategoryPlayback, AVAudioSessionModeMoviePlayback,
+    };
     // SAFETY: the app's one audio session, on the main thread, with the system's own names.
     let result = unsafe {
         let session = AVAudioSession::sharedInstance();
         if on
             && let (Some(category), Some(mode)) = (AVAudioSessionCategoryPlayback, AVAudioSessionModeMoviePlayback)
-            && let Err(error) = session.setCategory_mode_options_error(category, mode, Default::default())
+            && let Err(error) = session.setCategory_mode_options_error(category, mode, AVAudioSessionCategoryOptions::empty())
         {
             log::info!("The sound's kind wasn't taken: {error}");
         }

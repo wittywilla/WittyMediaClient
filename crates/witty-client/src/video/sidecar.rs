@@ -60,19 +60,6 @@ impl Lines {
             .collect()
     }
 
-    /// When what shows next changes, in seconds of the title.
-    pub fn next_change(&self, position: f64, delay: i64) -> Option<f64> {
-        let now = (position * 1000.0) as i64 - delay;
-        let from = self.lines.partition_point(|line| line.start < now - self.longest);
-        self.lines[from..]
-            .iter()
-            .take_while(|line| line.start <= now + self.longest.max(600_000))
-            .flat_map(|line| [line.start, line.end])
-            .filter(|moment| *moment > now)
-            .min()
-            .map(|moment| (moment + delay) as f64 / 1000.0)
-    }
-
     /// The lines with these words in them, whatever their case, and where in the title each is said.
     pub fn find(&self, words: &str, delay: i64, most: usize) -> Vec<(f64, String)> {
         let wanted = words.trim().to_lowercase();
@@ -166,8 +153,6 @@ mod tests {
         assert_eq!(lines.at(1.5, 0), ["Good morning\n& hello"]);
         assert_eq!(lines.at(2.6, 0), ["Good morning\n& hello", "Second"]);
         assert!(lines.at(0.5, 0).is_empty() && lines.at(4.0, 0).is_empty());
-        assert_eq!(lines.next_change(0.0, 0), Some(1.0));
-        assert_eq!(lines.next_change(2.6, 0), Some(3.0));
     }
 
     #[test]
