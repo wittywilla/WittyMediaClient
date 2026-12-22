@@ -34,6 +34,7 @@ mod ops;
 mod photos;
 mod queue;
 mod search;
+mod remote;
 mod views;
 
 pub use connect::{Answered, Logo, Redeemed};
@@ -155,6 +156,11 @@ impl Api {
         api.token = Some(token);
         api.name = Some(name);
         api
+    }
+
+    /// The same sign-in, for work that may go on after it ended: being refused then ends nobody's.
+    pub fn apart(&self) -> Self {
+        Self { ended: Arc::default(), ..self.clone() }
     }
 
     pub fn server(&self) -> &str {
@@ -331,11 +337,16 @@ impl Api {
 
     /// Asks for the live stream, from after the last event seen.
     pub fn events(&self, last: Option<&str>) -> Stream {
-        let (Some(token), Ok(path)) = (&self.token, self.call(async |client| client.stream_events_path())) else {
-            return Stream::Failed("no sign-in".into());
-        };
-        let mut request =
-            self.stream.get(self.url(&path)).header("Authorization", format!("Bearer {}", token.expose()));
+        match self.call(async |client| client.stream_events_path()) {
+            Ok(path) => self.open_stream(&path, last),
+            Err(error) => Stream::Failed(error),
+        }
+    }
+
+    /// Opens a stream that is quiet for long, from after the last event seen where it can be.
+    fn open_stream(&self, path: &str, last: Option<&str>) -> Stream {
+        let Some(token) = &self.token else { return Stream::Failed("no sign-in".into()) };
+        let mut request = self.stream.get(self.url(path)).header("Authorization", format!("Bearer {}", token.expose()));
         if let Some(last) = last {
             request = request.header("Last-Event-ID", last);
         }

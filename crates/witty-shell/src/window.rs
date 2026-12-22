@@ -338,6 +338,10 @@ impl Shell {
         if self.layout || ask.redraw {
             self.redraw();
         }
+        for key in ask.press {
+            let Some(key) = crate::keys::pressed(key) else { continue };
+            self.key(&Key::Named(key), None, false, event_loop);
+        }
     }
 
     fn set_title(&mut self, title: String) {

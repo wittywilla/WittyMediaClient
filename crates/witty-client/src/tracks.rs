@@ -13,6 +13,8 @@ pub struct Choice {
     pub language: Option<String>,
     /// What the engine knows it by. `None` when it can't switch to this one, yet.
     pub id: Option<i64>,
+    /// The server's number for it, which every device knows it by. `None` when only the engine knows of it.
+    pub served: Option<i32>,
     pub chosen: bool,
     pub forced: bool,
 }
@@ -58,6 +60,7 @@ pub fn choices(served: &[Served], found: &[Found]) -> Vec<Choice> {
                 label: label(at + 1, track.language.as_deref(), track.title.as_deref(), None, false),
                 language: track.language.clone(),
                 id: Some(track.id),
+                served: None,
                 chosen: track.selected,
                 forced: false,
             })
@@ -87,6 +90,7 @@ pub fn choices(served: &[Served], found: &[Found]) -> Vec<Choice> {
             label: label(at + 1, track.language.as_deref(), track.title.as_deref(), track.channels, track.forced),
             language: track.language.clone(),
             id: engine.map(|engine| found[engine].id),
+            served: Some(track.index),
             chosen: engine.is_some_and(|engine| found[engine].selected),
             forced: track.forced,
         });

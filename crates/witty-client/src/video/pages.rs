@@ -76,6 +76,8 @@ pub enum Pick {
     ForgetTitle,
     /// A key of the player, done from its line in the list of keys.
     Do(shortcuts::Command),
+    /// The other devices, to play this on one of them.
+    Elsewhere,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -373,6 +375,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
     out
 }
 
+/// What the way to other devices is called, in the film's settings and a disc's.
+pub const ELSEWHERE: &str = "Play on another device";
+
 fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     let mine = ctx.kept.of(ctx.item);
     let session = ctx.session;
@@ -408,6 +413,7 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     if session.served.stereo3d.is_some() {
         out.push(Line::link(Page::ThreeD.label(), Some(mine.three_d.words().to_owned()), Page::ThreeD));
     }
+    out.push(Line { label: ELSEWHERE.into(), detail: None, kind: Body::Link, pick: Some(Pick::Elsewhere) });
     out.push(Line::link(Page::Info.label(), None, Page::Info));
     out.push(Line::link(Page::Viewing.label(), None, Page::Viewing));
     out.push(Line::link(Page::Shortcuts.label(), None, Page::Shortcuts));

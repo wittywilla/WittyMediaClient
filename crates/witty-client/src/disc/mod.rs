@@ -43,7 +43,10 @@ use wire::{Act, Answer, Kind, Open, Poll, Start, Stream, SubEvent};
 use crate::api::Api;
 use crate::artwork::{Artwork, decode};
 use crate::engine::{Engine, Fit, ThreeD};
+use crate::remote::rules::{self, CANT, NO_TRACK};
+use crate::remote::wire::{Command as Asked, State as Said, Status as Doing, Track as Named};
 use crate::screens::{self, CHOOSE, Look, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
+use crate::video::pages::ELSEWHERE;
 use crate::work::Work;
 
 pub use draw::BACK;
@@ -68,6 +71,8 @@ const POLL_AGAIN: Duration = Duration::from_secs(2);
 const CLOSING: Duration = Duration::from_secs(2);
 /// Pictures of a menu fetched before they're needed: the frames of the lit button, and its neighbours'.
 const AHEAD: usize = 4;
+/// The most tracks of a kind a remote is told of, as many as the server takes.
+const MOST_SAID: usize = 64;
 
 /// What the app lends the deck while it works.
 pub struct Hands<'a> {
@@ -183,6 +188,8 @@ pub struct Deck {
     pub fullscreen: bool,
     /// A choice was made that is to be kept.
     pub keep: bool,
+    /// The list of other devices was asked for.
+    pub elsewhere: bool,
 }
 
 fn button_names() -> &'static [&'static str] {
@@ -258,6 +265,7 @@ impl Deck {
             leaving: false,
             fullscreen: false,
             keep: false,
+            elsewhere: false,
             route,
             link,
         };
@@ -319,7 +327,7 @@ impl Deck {
     }
 
     /// What it is called: its name in the library, or what is printed on the disc.
-    fn heading(&self) -> &str {
+    pub fn heading(&self) -> &str {
         let label = self.show.info.as_ref().map(|info| info.label.as_str()).filter(|label| !label.is_empty());
         self.name.as_deref().filter(|name| !name.is_empty()).or(label).unwrap_or_else(|| self.kind())
     }
@@ -913,6 +921,10 @@ impl Deck {
             Some(Panel::Settings) => {
                 let lines = self.settings(hands);
                 let Some(pick) = lines.get(at).and_then(|(_, pick)| *pick) else { return };
+                if pick == prefs::Pick::Elsewhere {
+                    self.elsewhere = true;
+                    return self.close_panel(&choices, now);
+                }
                 hands.discs.pick(&self.key, pick);
                 self.keep = true;
                 self.show.obey = self.choices(hands).locks;
@@ -955,6 +967,8 @@ impl Deck {
     fn settings(&self, hands: &mut Hands<'_>) -> Vec<(Row, Option<prefs::Pick>)> {
         let shows = hands.player.as_ref().is_some_and(|player| stage::shows_3d(*player));
         let mut lines = prefs::lines(hands.discs, &self.key, shows);
+        let row = Row { label: ELSEWHERE.into(), works: true, look: Look::Link, ..Row::default() };
+        lines.push((row, Some(prefs::Pick::Elsewhere)));
         let notes = self.show.info.as_ref().map(|info| info.notes.clone()).unwrap_or_default();
         for note in notes.into_iter().take(3) {
             lines.push((Row { label: note, look: Look::Text, ..Row::default() }, None));
@@ -1056,6 +1070,95 @@ impl Deck {
             _ => return false,
         }
         true
+    }
+
+    // ---- For a remote on another device ---------------------------------------------------------------------------
+
+    /// The disc's number in the library.
+    pub fn item(&self) -> &str {
+        &self.route.item
+    }
+
+    /// What it does, as another device is told it: in a menu it has no place and no tracks.
+    pub fn said(&self, status: &Status) -> Said {
+        let held = if self.show.has_clip() { status.state == State::Paused } else { self.show.music_held };
+        let doing = match self.stage {
+            Stage::Opening => Doing::Buffering,
+            Stage::Failed(_) => Doing::Idle,
+            Stage::On if self.show.on.kind == Kind::Stop => Doing::Idle,
+            Stage::On if held || self.show.stopped => Doing::Paused,
+            Stage::On if self.show.has_clip() && status.state == State::Loading => Doing::Buffering,
+            Stage::On => Doing::Playing,
+        };
+        let Some(title) = self.show.title() else { return Said { status: doing, ..Said::default() } };
+        let named = |tracks: &[wire::Track], words: fn(&wire::Track) -> String| {
+            let name = |track: &wire::Track| Named {
+                id: track.n.to_string(),
+                label: Some(words(track)),
+                lang: Some(track.language.clone()).filter(|language| !language.is_empty()),
+            };
+            tracks.iter().take(MOST_SAID).map(name).collect::<Vec<_>>()
+        };
+        let length = status.duration.filter(|all| *all > 0.0).or(Some(title.duration_sec).filter(|all| *all > 0.0));
+        let off = title.subtitle_stream < 0;
+        Said {
+            status: doing,
+            position_sec: length.map(|_| status.position.max(0.0)),
+            duration_sec: length,
+            audio: Some(title.audio_stream.to_string()).filter(|_| !title.audio.is_empty()),
+            subtitle: Some(if off { "off".to_owned() } else { title.subtitle_stream.to_string() }),
+            audio_tracks: named(&title.audio, |track| {
+                let sound = plan::sound_words(track);
+                let words = plan::track_words(track);
+                if sound.is_empty() { words } else { format!("{words} · {sound}") }
+            }),
+            subtitle_tracks: named(&title.subtitles, plan::track_words),
+            ..Said::default()
+        }
+    }
+
+    /// Does what a remote asked, or says in words why the disc won't.
+    pub fn steer(&mut self, command: &Asked, hands: &mut Hands<'_>, now: Instant) -> Result<(), String> {
+        self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
+        let has = |kind: Tracks, id: Option<&String>| {
+            let title = self.show.title().ok_or(NO_TRACK)?;
+            let tracks = if kind == Tracks::Audio { &title.audio } else { &title.subtitles };
+            let id = id.and_then(|id| id.parse::<i64>().ok()).ok_or(NO_TRACK)?;
+            tracks.iter().any(|track| track.n == id).then_some(id).ok_or(NO_TRACK)
+        };
+        let orders = match command.kind.as_str() {
+            "resume" => self.show.play(),
+            "pause" => self.show.pause(),
+            "next" | "previous" => self.show.chapter(command.kind == "next", &self.status),
+            "seek" => {
+                let title = self.show.title().ok_or(CANT)?;
+                let length = self.status.duration.or(Some(title.duration_sec).filter(|all| *all > 0.0));
+                let to = rules::seek_to(command, self.status.position, length).ok_or(CANT)?;
+                self.show.seek_to(to)
+            }
+            "audio" => {
+                let stream = has(Tracks::Audio, command.audio.as_ref())?;
+                self.show.choose(Tracks::Audio, stream, &self.status)
+            }
+            "subtitle" => {
+                let off = command.subtitle.as_deref() == Some("off");
+                let stream = if off { -1 } else { has(Tracks::Subtitles, command.subtitle.as_ref())? };
+                self.show.choose(Tracks::Subtitles, stream, &self.status)
+            }
+            _ => return Err(CANT.into()),
+        };
+        // What the disc forbids is said to whoever asked, and not over the picture here.
+        if let [Order::Say(words)] = orders.as_slice() {
+            return Err(words.clone());
+        }
+        self.run(orders, hands, now);
+        Ok(())
+    }
+
+    /// Out of the menus, to the disc's film.
+    pub fn to_film(&mut self, hands: &mut Hands<'_>, now: Instant) {
+        let order = self.show.play_film();
+        self.run(vec![order], hands, now);
     }
 
     fn toggle(&mut self, hands: &mut Hands<'_>, now: Instant) {

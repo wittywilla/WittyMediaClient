@@ -22,6 +22,7 @@ use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 use witty_screens::Personal;
 
 pub mod queue;
+mod remote;
 
 /// An administrator.
 pub const NAME: &str = "Sam";
@@ -111,6 +112,8 @@ struct State {
     disc: disc::Kept,
     /// What was searched for, and how searching goes.
     search: search::Kept,
+    /// Playing on other devices.
+    remote: remote::Kept,
 }
 
 impl State {
@@ -995,6 +998,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if disc::handles(path) => disc::answer(request, path, query, state),
+        _ if remote::handles(path) => remote::answer(request, path, state),
         _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
         _ if views::handles(path) => views::answer(request, path, state),

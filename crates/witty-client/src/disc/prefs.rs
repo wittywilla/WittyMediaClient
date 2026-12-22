@@ -209,6 +209,8 @@ pub enum Pick {
     Forced(bool),
     Locks(bool),
     ThreeD(ThreeD),
+    /// The other devices, to play the disc on one of them.
+    Elsewhere,
 }
 
 impl Discs {
@@ -216,6 +218,7 @@ impl Discs {
         match pick {
             Pick::Scope(scope) => self.set_scope(disc, scope),
             Pick::ThreeD(mode) => self.keep(disc, |own| own.three_d = mode),
+            Pick::Elsewhere => {}
             _ => self.choose(disc, |now| match pick {
                 Pick::Begin(begin) => now.begin = begin,
                 Pick::InsertAnimation(on) => now.insert_animation = on,
@@ -229,7 +232,7 @@ impl Discs {
                 Pick::Subtitles(size) => now.subtitles = size,
                 Pick::Forced(on) => now.forced = on,
                 Pick::Locks(on) => now.locks = on,
-                Pick::Scope(_) | Pick::ThreeD(_) => {}
+                Pick::Scope(_) | Pick::ThreeD(_) | Pick::Elsewhere => {}
             }),
         }
     }

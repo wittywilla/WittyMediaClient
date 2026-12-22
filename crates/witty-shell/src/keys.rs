@@ -152,6 +152,20 @@ pub(crate) fn key_of(key: &Pressed) -> Option<Key> {
     })
 }
 
+/// The window's name for a key that a remote on another device presses here. `None` for one no remote has.
+pub(crate) fn pressed(key: NamedKey) -> Option<Named> {
+    Some(match key {
+        NamedKey::ArrowUp => Named::ArrowUp,
+        NamedKey::ArrowDown => Named::ArrowDown,
+        NamedKey::ArrowLeft => Named::ArrowLeft,
+        NamedKey::ArrowRight => Named::ArrowRight,
+        NamedKey::Enter => Named::Enter,
+        NamedKey::Escape => Named::Escape,
+        NamedKey::ContextMenu => Named::ContextMenu,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
