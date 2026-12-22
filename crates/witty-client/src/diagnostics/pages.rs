@@ -17,6 +17,19 @@ pub struct Cx<'a> {
     pub can_folder: bool,
     pub crashes: &'a [Crash],
     pub has_folder: bool,
+    /// What the app is used with, for the words of the help.
+    pub hands: Hands,
+}
+
+/// What a person holds the app with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hands {
+    /// A keyboard and a mouse.
+    #[default]
+    Keys,
+    Touch,
+    /// A television's remote or a controller.
+    Remote,
 }
 
 fn go(page: Page) -> Press {
@@ -68,7 +81,7 @@ pub fn items(
         Page::Crashes => crashes(cx),
         Page::Crash(id) => crash_page(cx, id, crash),
         Page::Reports => reports(cx),
-        Page::Help => help(),
+        Page::Help => help(cx.hands),
     }
 }
 
@@ -279,19 +292,36 @@ fn reports(cx: &Cx<'_>) -> Vec<Item> {
     items
 }
 
-fn help() -> Vec<Item> {
+fn help(hands: Hands) -> Vec<Item> {
     let text = |words: &str| Item::Text(words.into(), Tone::Plain);
-    vec![
-        Item::Heading("Moving around".into()),
-        text("Use the arrow keys, a remote's direction pad, or touch. Enter or Select presses what has focus."),
-        text("Escape, Back or a remote's Menu button goes back one step. On the first page it leaves the app."),
-        text("C, or Menu held down on a remote, arranges the page you are on."),
-        text("Space or Play/Pause plays and pauses. A screen reader describes every button and line."),
+    let moving: &[&str] = match hands {
+        Hands::Touch => &[
+            "Tap to open or press. Hold a finger on something to see what else can be done with it.",
+            "Swipe to scroll. Swipe in from the left edge, or press Back, to go back one step.",
+            "While something plays, tap the picture for the controls.",
+            "A screen reader describes every button and line.",
+        ],
+        Hands::Remote => &[
+            "Use the direction pad to move, and Select to press what has focus. Hold Select for what else can be done.",
+            "Back or Menu goes back one step. On the first page it leaves the app.",
+            "Play/Pause plays and pauses. Hold Menu to arrange the page you are on.",
+            "A controller does the same, and the line at the bottom says what its buttons do.",
+        ],
+        Hands::Keys => &[
+            "Click, or move with the arrow keys and press Enter.",
+            "Escape or Back goes back one step. C arranges the page you are on.",
+            "Space plays and pauses. A screen reader describes every button and line.",
+        ],
+    };
+    let mut items = vec![Item::Heading("Moving around".into())];
+    items.extend(moving.iter().map(|words| text(words)));
+    items.extend([
         Item::Heading("When it doesn't work".into()),
         text("Connection check follows the way to your server one step at a time and says what to try."),
         text("This app's log has what the app wrote about itself. It stays on this device until you send or share it."),
         text("If the app stopped unexpectedly, its report is under Crash reports."),
         Item::Heading("Licences".into()),
         text("The licences of everything this app ships are in Settings, under About and licences."),
-    ]
+    ]);
+    items
 }

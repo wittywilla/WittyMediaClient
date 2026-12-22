@@ -127,6 +127,11 @@ impl Kept {
             let words = "You can see what the server is doing here. Only an administrator can change it.";
             items.push(Item::Text(words.into(), Tone::Quiet));
         }
+        if self.admin {
+            // Task by task, with the server's own log beside them.
+            let press = Press::Route("/activity".into());
+            items.push(Item::Chips(vec![Chip::new("Activity on the server", press)]));
+        }
         items.push(Item::Chips(vec![
             Chip::new(now, tell(Do::History(false))).chosen(!self.history),
             Chip::new("History", tell(Do::History(true))).chosen(self.history),

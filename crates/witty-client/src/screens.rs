@@ -26,6 +26,7 @@ pub mod music;
 pub mod reaching;
 pub mod search;
 pub mod television;
+pub mod trouble;
 
 pub const CONNECT: &str = "connect";
 pub const PLAY_PAUSE: &str = "play-pause";
@@ -260,6 +261,7 @@ fn entry_top<'a>(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
     // High up, so an on-screen keyboard covers less of it.
     form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
@@ -360,7 +362,8 @@ pub fn connect(
     let foot = form.y;
     // In a wide window what is pressed stands beside what is typed.
     let both = codes::is_wide(viewport).then(|| {
-        let top = form.scene.nodes.first().map_or(form.y, |title| title.rect.y);
+        let title = form.scene.nodes.iter().find(|node| node.id == NodeId::of("title"));
+        let top = title.map_or(form.y, |title| title.rect.y);
         codes::beside(&mut form, top)
     });
     entry_buttons(&mut form, theme, page.buttons);
@@ -414,6 +417,7 @@ pub fn who(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let mut form = Form { scene: Scene::new("Who", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     form.y = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
     form.y += size * 0.8;
@@ -453,6 +457,7 @@ pub fn who(
             (false, true) => format!("{}, asks for a password", profile.name),
             (false, false) => format!("{}, no password", profile.name),
         };
+        let label = if profile.last && !profile.current { format!("{label}, last used") } else { label };
         let label = match (profile.kind, profile.signs_in_as) {
             (None, None) => label,
             (kind, handle) => {
@@ -580,6 +585,7 @@ pub fn pair(
     let size = base(viewport);
     let (x, width) = column(viewport, size * 40.0);
     let mut form = Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size };
+    reaching::glow(&mut form.scene, theme);
     // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
     let beside = width >= size * 30.0;
     form.y = (viewport.size.1 * if beside { 0.16 } else { 0.05 }).max(viewport.insets.top + size);
@@ -606,7 +612,8 @@ pub fn pair(
         form.y += size;
         form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
         if let Some(node) = form.scene.nodes.last_mut() {
-            node.access = Some(Access::new(Role::Text, format!("PIN {}", spelled(pin))));
+            // Said again each time it changes.
+            node.access = Some(Access::new(Role::Status, format!("PIN {}", spelled(pin))));
         }
         let words = "The PIN changes every 30 seconds.";
         form.line("pin-note", words, TextStyle::new(size * 0.9, theme.text_secondary).lines(2), Role::Text);
@@ -716,7 +723,8 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let rect = Rect::new(x, viewport.size.1 - height - size * 2.0, width, height);
     let line = if bad { theme.danger } else { theme.accent };
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
-    scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let role = if bad { Role::Alert } else { Role::Status };
+    scene.push("toast", rect, None, card).access = Some(Access::new(role, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
     let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
     let side = size * 2.6;
@@ -967,7 +975,22 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
         SubtitleColor::Cyan => Rgba([110, 230, 255, 255]),
         SubtitleColor::Green => Rgba([120, 235, 120, 255]),
     };
-    let points = size * scale;
+    // The system's caption style stands where nothing else was chosen here.
+    let comfort = &viewport.comfort;
+    let color = match comfort.caption_color {
+        Some([r, g, b]) if captions.look.color == SubtitleColor::default() => Rgba([r, g, b, 255]),
+        _ => color,
+    };
+    let edged = match comfort.caption_edge {
+        Some(edge) if captions.look.style == SubtitleStyle::default() => match edge {
+            0 => SubtitleStyle::Plain,
+            1 => SubtitleStyle::Outline,
+            2 => SubtitleStyle::Shadow,
+            _ => SubtitleStyle::Box,
+        },
+        _ => captions.look.style,
+    };
+    let points = size * scale * comfort.caption_scale;
     let high = points * 1.35 * lines as f32;
     let wide = (width - viewport.insets.left - viewport.insets.right - size * 4.0).max(size * 4.0);
     let x = (width - wide) / 2.0;
@@ -975,7 +998,7 @@ fn captions(scene: &mut Scene, viewport: &Viewport, size: f32, captions: &Captio
     let rect = Rect::new(x, bottom - high, wide, high);
     let style = TextStyle::new(points, color).bold().centered().lines(lines);
     let dark = TextStyle { color: black(230), ..style };
-    match captions.look.style {
+    match edged {
         SubtitleStyle::Plain => {}
         SubtitleStyle::Box => {
             let paint = Paint::Box { fill: Fill::Solid(black(170)), radius: size * 0.4, border: None };
@@ -1138,6 +1161,9 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     if !playing.music {
         captions(&mut scene, viewport, size, &playing.captions, playing.controls);
     }
+    // What the player is doing, for those who can't see it: heard when it changes.
+    let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
+    scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if let Some(ended) = &playing.view.over {
         playing::over(&mut scene, viewport, theme, size, playing.title, ended);
         return scene;
@@ -1197,7 +1223,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         off: false,
         key: SETTINGS,
         words: "Settings",
-        spoken: "Audio, subtitles and speed",
+        spoken: "Settings: audio, subtitles and speed",
         rect: Rect::new(edge, top, settings_w, tall),
         action: Action::App(SETTINGS),
         fill: glass,
@@ -1228,7 +1254,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
             off: false,
             key: MINI,
             words: "Mini",
-            spoken: "Keep playing in the corner",
+            spoken: "Mini: keep playing in the corner",
             rect: Rect::new(edge, top, wide, tall),
             action: Action::App(MINI),
             fill: glass,
@@ -1535,9 +1561,11 @@ fn next_card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, c
     let high = size * 9.6;
     let rect = Rect::new(width - inset.right - size * 2.0 - wide, inset.top + size * 8.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(black(200)), radius: size, border: Some((1.0, theme.border)) };
-    let spoken = match (card.subtitle, card.seconds) {
-        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Plays in {secs} seconds", card.title),
-        (None, Some(secs)) => format!("Up next: {}. Plays in {secs} seconds", card.title),
+    // Told in steps of five, so that a screen reader isn't told every second.
+    let said = card.seconds.map(|seconds| seconds.div_ceil(5) * 5);
+    let spoken = match (card.subtitle, said) {
+        (Some(sub), Some(secs)) => format!("Up next: {}, {sub}. Next episode in {secs} seconds", card.title),
+        (None, Some(secs)) => format!("Up next: {}. Next episode in {secs} seconds", card.title),
         (Some(sub), None) => format!("Up next: {}, {sub}", card.title),
         (None, None) => format!("Up next: {}", card.title),
     };
@@ -1624,7 +1652,10 @@ pub(crate) fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32,
     let part = track.w / SEEK_PARTS as f32;
     for (at, name) in seek_names().iter().enumerate() {
         let rect = Rect::new(track.x + part * at as f32, hit.y, part, hit.h);
-        scene.push(name, rect, None, Paint::None).action = Some(Action::App(name));
+        // For a pointer only: a screen reader has the bar as one slider.
+        let node = scene.push(name, rect, None, Paint::None);
+        node.action = Some(Action::App(name));
+        node.access = Some(Access::hidden());
     }
 }
 
@@ -2376,7 +2407,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     if !presets.is_empty() {
         let card = Rect::new(0.0, 0.0, list.w, presets_h - between);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push("customise/presets", card, scroller, paint);
+        scene.push("customise/presets", card, scroller, paint).access =
+            Some(Access::new(Role::Group, "Presets"));
         let inner = Rect::new(pad, pad, list.w - pad * 2.0, title_h);
         let paint = Paint::Text { text: "Start from a preset".into(), style: TextStyle::new(size, theme.text).bold() };
         scene.push("customise/presets/title", inner, scroller, paint).access =
@@ -2413,7 +2445,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         let carried = view.carrying() == Some(at);
         let edge = if carried { (3.0, theme.accent) } else { (1.0, theme.border) };
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some(edge) };
-        scene.push(&format!("customise/row/{at}"), card, scroller, paint);
+        scene.push(&format!("customise/row/{at}"), card, scroller, paint).access =
+            Some(Access::new(Role::Group, row.title.clone()));
         let off = matches!(row.top, Some((_, false)));
 
         let mut notes = Vec::new();
@@ -2560,7 +2593,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     // The arrangements this device keeps, and putting everything back.
     let card = Rect::new(0.0, top, list.w, mine_h - between);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-    scene.push("customise/mine/card", card, scroller, paint);
+    scene.push("customise/mine/card", card, scroller, paint).access =
+        Some(Access::new(Role::Group, "My arrangements"));
     let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
     let paint = Paint::Text { text: "My arrangements".into(), style: TextStyle::new(size, theme.text).bold() };
     scene.push("customise/mine/title", inner, scroller, paint).access =
@@ -2637,6 +2671,11 @@ pub fn own(
 pub fn comfortable(comfort: &Comfort, theme: &Theme) -> Theme {
     let mut theme = theme.clone();
     if comfort.high_contrast {
+        // Black or white behind, the opposite in front.
+        let dark = u32::from(theme.background.0[0]) + u32::from(theme.background.0[1]) + u32::from(theme.background.0[2]) < 384;
+        let (ground, ink) = (Rgba([0, 0, 0, 255]), Rgba([255; 4]));
+        let (ground, ink) = if dark { (ground, ink) } else { (ink, ground) };
+        (theme.background, theme.card, theme.text) = (ground, ground, ink);
         theme.text_secondary = theme.text;
         theme.border = theme.text;
     }
@@ -2860,7 +2899,9 @@ pub fn module_settings(
         }
         let height = height_of(at, row);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint);
+        let held = if row.label.is_empty() { "Setting" } else { row.label.as_str() };
+        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint).access =
+            Some(Access::new(Role::Group, held));
         let mut line = top + pad;
         if row.kind != "info" {
             let may = form.may(row);

@@ -23,9 +23,18 @@ const MOST_TILES: usize = 160;
 pub const PRESS: &str = "game/press/";
 /// The buttons for moving the drawn pad, by their place in [`EDITS`].
 pub const EDIT: &str = "game/edit/";
-pub const EDITS: [&str; 13] = [
+pub const EDITS: [&str; 14] = [
     "Next button", "Left", "Up", "Down", "Right", "Smaller", "Larger", "Fainter", "Clearer", "Hide", "Reset", "Cancel", "Done",
+    "Face together",
 ];
+/// The choices of a PC's plan, by their place.
+pub const WAY: &str = "game/way/";
+const MOST_WAYS: usize = 10;
+
+fn way_names() -> &'static [&'static str] {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    numbered(&NAMES, WAY, MOST_WAYS)
+}
 
 fn tile_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
@@ -77,6 +86,40 @@ fn picture_rect(room: Rect, frame: (u32, u32), aspect: f32, turned: bool, values
     Rect::new(room.x + (room.w - width) / 2.0, room.y + (room.h - height) / 2.0, width, height)
 }
 
+/// The screen effects the person's settings ask for, for a picture of `out` pixels; `None` when they ask for none.
+/// `time` moves the flicker, which is left out for whoever wants less motion.
+fn effects(values: &Values, out: [u32; 2], time: f32, still: bool) -> Option<witty_paint::Effects> {
+    let get = |key: &str, off: f32| values.number(key, f64::from(off)) as f32;
+    let cut = |key: &str| (get(key, 0.0) / 100.0).clamp(0.0, 0.4);
+    let sample = match values.words("display.scaling") {
+        "pixel" => 0,
+        "sharp" => 1,
+        _ => 2,
+    };
+    let part = |key: &str| get(key, 0.0).clamp(0.0, 1.0);
+    let flicker = if still { 0.0 } else { part("display.flicker") };
+    let effects = witty_paint::Effects {
+        out,
+        crop: [cut("display.cropX"), cut("display.cropY")],
+        sample,
+        curve: part("display.curve"),
+        glow: part("display.glow"),
+        scanlines: part("display.scanlines"),
+        grid: part("display.lcdGrid"),
+        mask: part("display.mask"),
+        vignette: part("display.vignette"),
+        contrast: get("display.contrast", 1.0),
+        brightness: get("display.brightness", 1.0) * (1.0 - flicker * (0.5 + (time / 70.0).sin() / 2.0) * 0.03),
+        saturation: get("display.saturation", 1.0),
+        gamma: get("display.gamma", 1.0).max(0.1),
+    };
+    let e = effects;
+    let plain = [e.curve, e.glow, e.scanlines, e.grid, e.mask, e.vignette, flicker] == [0.0; 7]
+        && [e.contrast, e.brightness, e.saturation, e.gamma] == [1.0; 4]
+        && sample == 2;
+    (!plain).then_some(effects)
+}
+
 /// The whole screen of a game.
 pub fn game(
     viewport: &Viewport,
@@ -109,6 +152,8 @@ pub fn game(
     };
     let pixels = |points: f32| (points * viewport.scale) as u32;
     game.placed(whole, picture, (pixels(viewport.size.0), pixels(viewport.size.1)));
+    let out = [pixels(picture.w), pixels(picture.h)];
+    game.effects = effects(&game.values, out, game.age(), viewport.comfort.reduce_motion);
     if let Some(url) = game.background().filter(|_| drawn_pad) {
         let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
         let cover = game.controls.background.fit != "contain";
@@ -125,6 +170,21 @@ pub fn game(
     }
 
     match game.stage.clone() {
+        Stage::Choose(plan) => {
+            let choices = game.choices();
+            let mut buttons: Vec<(&'static str, &str)> =
+                way_names().iter().zip(&choices).map(|(name, (_, words))| (*name, words.as_str())).collect();
+            buttons.push((LEAVE, "Back"));
+            let mut words = vec![plan.message.clone()];
+            if game.setup_shown {
+                words.extend(plan.setup.iter().enumerate().map(|(at, step)| format!("{}. {step}", at + 1)));
+            } else {
+                words.extend(plan.methods.iter().map(|method| method.note.clone()));
+            }
+            words.retain(|each| !each.is_empty());
+            words.dedup();
+            told(&mut scene, viewport, theme, text, &game.item.title, &words.join("\n"), None, &buttons);
+        }
         Stage::Coming(step) => {
             let buttons = [(LEAVE, "Cancel")];
             told(&mut scene, viewport, theme, text, &game.item.title, &step.words, step.share, &buttons);
@@ -139,14 +199,15 @@ pub fn game(
                 buttons.push((DEFAULTS, "Start with default settings"));
             }
             if problem.settings {
-                buttons.push((SETTINGS_OF, "Open settings"));
+                let words = if problem.page.is_some() { "Install a core" } else { "Open settings" };
+                buttons.push((SETTINGS_OF, words));
             }
             buttons.push((LEAVE, "Back"));
             told(&mut scene, viewport, theme, text, &problem.title, &problem.body, None, &buttons);
         }
         Stage::Over(words) => {
             let buttons = [(AGAIN, "Play again"), (LEAVE, "Back")];
-            let buttons = if game.seat.is_some() { &buttons[1..] } else { &buttons[..] };
+            let buttons = if game.seat.is_some() || game.apart.is_some() { &buttons[1..] } else { &buttons[..] };
             told(&mut scene, viewport, theme, text, &words, "", None, buttons);
         }
         Stage::Again => told(&mut scene, viewport, theme, text, "Reconnecting…", "The game waits for you.", None, &[(LEAVE, "Leave the game")]),

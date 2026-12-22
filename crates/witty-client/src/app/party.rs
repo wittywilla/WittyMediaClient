@@ -104,6 +104,13 @@ pub(super) struct Party {
 }
 
 impl Party {
+    /// The party this device sits in, and who else is in it, by id and name.
+    pub(super) fn others(&self) -> Option<(String, Vec<(String, String)>)> {
+        let room = &self.seat.as_ref()?.room;
+        let others = room.members.iter().filter(|member| !member.you);
+        Some((room.id.clone(), others.map(|member| (member.id.clone(), member.name.clone())).collect()))
+    }
+
     /// How many are in the party this device sits in, for the player's button. `None` where there are no parties.
     pub(super) fn on_button(&self) -> Option<usize> {
         let there = self.info.as_ref().is_some_and(|info| info.enabled && (info.can_start || info.can_join));

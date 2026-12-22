@@ -324,7 +324,9 @@ impl Laying<'_> {
                     border: Some((1.0, self.theme.border)),
                 };
                 // No stop for the keys, and nothing for a screen reader: the buttons under it say what they are.
-                self.scene.push(PAD, rect, self.scroller, paint).action = Some(Action::App(PAD));
+                let pad = self.scene.push(PAD, rect, self.scroller, paint);
+                pad.action = Some(Action::App(PAD));
+                pad.access = Some(Access::hidden());
                 let style = TextStyle { align: witty_scene::Align::Center, ..TextStyle::new(size * 0.9, self.theme.text_secondary) };
                 let words = Paint::Text { text: "Swipe to move, tap for OK".into(), style };
                 let middle = Rect::new(0.0, self.top + size * 5.3, self.width, size * 1.4);
@@ -559,7 +561,10 @@ impl Laying<'_> {
         let part = track.w / PLACES as f32;
         for (place, name) in slide_names().iter().skip(self.bars * PLACES).take(PLACES).enumerate() {
             let rect = Rect::new(track.x + part * place as f32, self.top, part, tall);
-            self.scene.push(name, rect, self.scroller, Paint::None).action = Some(Action::App(name));
+            // For a pointer only: a screen reader has the slider whole.
+            let node = self.scene.push(name, rect, self.scroller, Paint::None);
+            node.action = Some(Action::App(name));
+            node.access = Some(Access::hidden());
         }
         self.bars += 1;
         self.top += tall + size * 0.4;

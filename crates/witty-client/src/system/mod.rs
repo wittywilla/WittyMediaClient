@@ -16,10 +16,14 @@ pub mod android;
 mod apple;
 #[cfg(target_os = "tvos")]
 mod apple_now;
+#[cfg(target_os = "tvos")]
+mod apple_shelf;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 mod computer;
 #[cfg(target_os = "macos")]
 mod menubar;
+#[cfg(any(target_os = "tvos", test))]
+mod shelf_file;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -134,6 +138,9 @@ pub trait System {
 
     /// The titles for the system's home screen: carry on watching, and what is new. Empty rows clear them.
     fn shelf(&mut self, _rows: &[Shelf]) {}
+
+    /// Where the pictures named in the rows are, for a system that has to copy them.
+    fn shelf_pictures(&mut self, _folder: &std::path::Path) {}
 }
 
 /// A row of titles for a television's home screen.

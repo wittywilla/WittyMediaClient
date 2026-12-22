@@ -126,6 +126,9 @@ pub(super) fn over(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
             focus: focus(11),
         };
         pill(scene, size, button);
+        // Said when it comes up, as it goes away again by itself.
+        scene.push("player/prompt/said", Rect::default(), None, Paint::None).access =
+            Some(Access::new(Role::Status, format!("{words} is offered")));
         if !controls {
             scene.default_focus = Some(NodeId::of(SKIP));
         }
