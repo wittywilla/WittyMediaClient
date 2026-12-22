@@ -36,6 +36,9 @@ const REWIND: Duration = Duration::from_secs(3);
 const NOTE: Duration = Duration::from_secs(4);
 /// The players one device can hold.
 const PLAYERS: u8 = 4;
+/// The most the module has players for, and the most a memory card file may be.
+const MOST_PORTS: u64 = 8;
+const LARGEST_CARD: u64 = 64 * 1024 * 1024;
 /// A controller says that its battery is low from here down.
 const LOW: u8 = 20;
 
@@ -83,6 +86,10 @@ pub enum Page {
     /// Naming a save: a new one in this slot, or one that is there.
     Name { slot: i64, new: bool, words: String },
     Discs,
+    /// The game's own save: its memory card or cartridge.
+    Card,
+    /// Typing the code of another person's game.
+    Code { words: String },
     Connection,
     Picture,
     Players,
@@ -97,6 +104,8 @@ pub enum Sure {
     Replace(i64),
     Load(i64),
     Delete(i64),
+    /// To put the chosen file in place of the game's own save.
+    Card,
     /// To close a PC's or an emulator's game.
     End,
     /// It couldn't be saved.
@@ -127,6 +136,11 @@ enum Done {
     PcBegun(Result<Session, Problem>),
     PcStarted(Result<String, Problem>),
     Emulating(Result<Box<Emulated>, Problem>),
+    /// The game's own save, to be kept on this device.
+    CardOut(Result<Vec<u8>, Refused>),
+    /// A file that was chosen to go in its place.
+    CardChosen(Result<Option<Vec<u8>>, String>),
+    CardIn(Result<(), String>),
 }
 
 /// What is said or done once the module did what was asked.
@@ -148,6 +162,8 @@ pub enum Next {
     /// The module's own view is to be opened in place of this screen.
     Module(String),
     Link(String),
+    /// A file of the game's to keep on this device, with its name.
+    Keep(String, Vec<u8>),
 }
 
 struct Hooked {
@@ -181,6 +197,8 @@ pub struct Game {
     pub values: Values,
     /// The seat in someone else's game.
     pub seat: Option<i64>,
+    /// The file that waits for a yes to become the game's own save.
+    card: Option<Vec<u8>>,
 
     stream: Option<Stream>,
     pub line: Line,
@@ -301,6 +319,7 @@ impl Game {
             controls: Controls::default(),
             values: Values::default(),
             seat: None,
+            card: None,
             stream: None,
             line: Line::Direct,
             chosen_line: None,
@@ -512,6 +531,9 @@ impl Game {
     fn came(&mut self, begun: Begun) {
         let Begun { link, item, session, controls, values, seat } = begun;
         self.link = Some(link);
+        if self.want.code.is_some() && !item.id.is_null() {
+            self.want.item = item.id.as_str().map_or_else(|| item.id.to_string(), str::to_owned);
+        }
         (self.item, self.session, self.controls, self.values, self.seat) = (item, session, controls, values, seat);
         self.hotkeys = Hotkeys::new(&self.values);
         self.keyboard = keys::Way::keyboard(&self.controls, true);
@@ -762,6 +784,40 @@ impl Game {
                 }
             }
             Done::Players(Err(refused)) => self.say(refused.words, true),
+            Done::CardOut(Ok(file)) if !file.is_empty() => {
+                let title = if self.item.title.is_empty() { &self.session.title } else { &self.item.title };
+                let kept: String = title.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
+                let kept = if kept.trim().is_empty() { "game" } else { kept.trim() };
+                self.next.push(Next::Keep(format!("{kept}.srm"), file));
+            }
+            Done::CardOut(Ok(_)) => self.say("This game hasn’t saved anything of its own yet.".into(), true),
+            Done::CardOut(Err(refused)) => {
+                let words = if refused.words.is_empty() {
+                    "This game has no save of its own yet.".into()
+                } else {
+                    refused.words
+                };
+                self.say(words, true);
+            }
+            Done::CardChosen(Ok(Some(file))) if !file.is_empty() => {
+                // The game waits behind the question.
+                self.open_menu();
+                if self.menu.is_some() {
+                    self.card = Some(file);
+                    self.open_page(Page::Sure(Sure::Card));
+                }
+            }
+            Done::CardChosen(Ok(_)) => {}
+            Done::CardChosen(Err(words)) => self.say(words, true),
+            Done::CardIn(result) => {
+                // The game was closed with a state saved: it goes on from there when the file didn't go in, and starts
+                // from its title screen when it did, so that the new save is read.
+                let failed = result.is_err();
+                if let Err(words) = result {
+                    self.say(words, true);
+                }
+                self.start_again(failed, self.want.safe);
+            }
             Done::Code(Ok(code)) => self.table.code = code,
             Done::Code(Err(refused)) => self.say(refused.words, true),
             Done::Left(Err(refused), true) if refused.status != 404 => {
@@ -1167,7 +1223,7 @@ impl Game {
             }
             let first = self.first_port();
             let taken = self.taken();
-            let free = (first..PLAYERS.max(first + 1))
+            let free = (first..self.most_players().max(first + 1))
                 .find(|port| !taken.contains(port) && self.pads.iter().all(|pad| pad.port != *port));
             // In someone else's game there is the one seat.
             let port = if self.seat.is_some() { first } else { free.unwrap_or(first) };
@@ -1239,6 +1295,12 @@ impl Game {
         self.pads.iter().map(|pad| (pad.held.name.clone(), pad.port, pad.held.battery)).collect()
     }
 
+    /// How many players the game takes, as the stream says; four where it says nothing.
+    fn most_players(&self) -> u8 {
+        let said = self.info.get("ports").and_then(Value::as_u64).filter(|ports| *ports > 0);
+        said.map_or(PLAYERS, |ports| ports.min(MOST_PORTS) as u8)
+    }
+
     /// Makes a controller the next player, and whoever was that player gets its place.
     pub fn next_player(&mut self, at: usize) {
         if self.seat.is_some() {
@@ -1246,7 +1308,8 @@ impl Game {
         }
         let taken = self.taken();
         let Some(from) = self.pads.get(at).map(|pad| pad.port) else { return };
-        let to = (1..=PLAYERS).map(|by| (from + by) % PLAYERS).find(|port| !taken.contains(port)).unwrap_or(from);
+        let most = self.most_players().max(from + 1);
+        let to = (1..=most).map(|by| (from + by) % most).find(|port| !taken.contains(port)).unwrap_or(from);
         if let Some(other) = self.pads.iter_mut().find(|pad| pad.port == to) {
             other.port = from;
         }
@@ -1664,7 +1727,7 @@ impl Game {
     }
 
     pub fn type_name(&mut self, more: Option<&str>) {
-        if let Some(Page::Name { words, .. }) = &mut self.menu {
+        if let Some(Page::Name { words, .. } | Page::Code { words }) = &mut self.menu {
             match more {
                 Some(more) => words.extend(more.chars().filter(|c| !c.is_control())),
                 None => _ = words.pop(),
@@ -1673,6 +1736,59 @@ impl Game {
                 words.truncate(at);
             }
         }
+    }
+
+    /// Joins the game a typed code was made for. This person's own game is saved and closed first, or their seat in
+    /// another's given up.
+    pub fn join_by_code(&mut self) {
+        let Some(Page::Code { words }) = self.menu.clone() else { return };
+        let code: String = words.chars().filter(|c| !c.is_whitespace()).collect();
+        if code.is_empty() {
+            return self.say("Type the code first.".into(), true);
+        }
+        self.let_go();
+        if let (Some(link), false) = (self.link.clone(), self.session.id.is_empty()) {
+            let (sid, seat) = (self.session.id.clone(), self.seat);
+            std::thread::spawn(move || match seat {
+                Some(_) => _ = link.leave_seat(&sid),
+                None => _ = link.stop(&sid, true),
+            });
+        }
+        self.seat = None;
+        (self.want.code, self.want.join) = (Some(code), None);
+        self.start_again(false, false);
+    }
+
+    /// Asks for the game's own save, to keep it here.
+    pub fn save_card(&mut self) {
+        let (Some(link), item) = (self.link.clone(), self.want.item.clone()) else { return };
+        self.close_menu();
+        self.work.start(move || Done::CardOut(link.card(&item)));
+    }
+
+    /// Has a file chosen to put in place of the game's own save.
+    pub fn choose_card(&mut self) {
+        self.close_menu();
+        let (say, waker) = (self.work.sender(), self.waker.clone());
+        let done = Box::new(move |chosen| {
+            _ = say.send(Done::CardChosen(chosen));
+            waker.wake();
+        });
+        crate::picker::file(&[".srm".to_owned()], Some(LARGEST_CARD), done);
+    }
+
+    /// The game is closed with its state saved, and the file takes the place of its own save.
+    fn put_card(&mut self) {
+        let (Some(link), Some(file)) = (self.link.clone(), self.card.take()) else { return };
+        let (sid, item) = (self.session.id.clone(), self.want.item.clone());
+        self.let_go();
+        self.menu = None;
+        self.stream = None;
+        self.stage = Stage::Leaving("Putting the save in…");
+        self.work.start(move || {
+            let closed = link.stop(&sid, true).map_err(|refused| refused.words);
+            Done::CardIn(closed.and_then(|()| link.put_card(&item, file)))
+        });
     }
 
     pub fn load_now(&mut self, slot: i64) {
@@ -1685,6 +1801,7 @@ impl Game {
         let Some(Page::Sure(sure)) = self.menu.clone() else { return };
         match sure {
             Sure::QuitUnsaved | Sure::SaveFailed => self.quit(false),
+            Sure::Card => self.put_card(),
             Sure::End => self.quit(true),
             Sure::Reset => {
                 self.close_menu();
@@ -1815,7 +1932,8 @@ impl Game {
         self.menu = None;
         self.touch = Some(true);
         self.turned = true;
-        self.editing = Some(Editing { layout: self.layout.clone(), chosen: None, finger: None, together: false });
+        let together = self.kept_layout().get("faceTogether").and_then(Value::as_bool) == Some(true);
+        self.editing = Some(Editing { layout: self.layout.clone(), chosen: None, finger: None, together });
     }
 
     fn edit_finger(&mut self, id: u64, x: f32, y: f32, phase: Phase) -> bool {
@@ -1883,9 +2001,40 @@ impl Game {
     }
 
     /// Keeps the layout for this kind of device, or puts the console's own back.
+    /// The name the module has for this shape of device.
+    fn shape(&self) -> String {
+        match self.device {
+            "phone" | "tablet" if self.portrait => format!("{}-portrait", self.device),
+            "phone" | "tablet" => format!("{}-landscape", self.device),
+            device => device.to_owned(),
+        }
+    }
+
+    /// What is arranged for this shape of device, empty where nothing is.
+    fn kept_layout(&self) -> serde_json::Map<String, Value> {
+        let kept = self.controls.saved.layouts.get(&self.shape()).and_then(Value::as_object);
+        kept.cloned().unwrap_or_default()
+    }
+
+    /// Keeps "Face buttons together" for this shape of device, in every game, beside whatever else is arranged.
+    fn keep_together(&mut self, on: bool) {
+        let mut layout = self.kept_layout();
+        if (layout.get("faceTogether").and_then(Value::as_bool) == Some(true)) == on {
+            return;
+        }
+        layout.insert("faceTogether".into(), on.into());
+        let (shape, layout) = (self.shape(), Value::Object(layout));
+        self.controls.saved.layouts.insert(shape.clone(), layout.clone());
+        let (Some(link), console) = (self.link.clone(), self.item.console.clone()) else { return };
+        self.work.start(move || {
+            Done::Acted(link.keep_layout(&console, &shape, &layout).map(|()| Value::Null), After::Nothing)
+        });
+    }
+
     pub fn edit_done(&mut self, reset: bool) {
         let Some(editing) = self.editing.take() else { return };
         self.turned = true;
+        self.keep_together(editing.together);
         let portrait = self.portrait;
         let layout = (!reset).then_some(editing.layout);
         let kept = &mut self.controls.saved.touch;
