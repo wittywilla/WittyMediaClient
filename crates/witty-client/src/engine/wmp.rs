@@ -37,30 +37,42 @@ impl Wmp {
     }
 }
 
-/// Where a frame's part goes, from what the viewer chose. `whole` is the shape of the whole frame.
-pub fn placement(picture: Picture, three_d: ThreeD, whole: f32) -> Placement {
+/// A frame narrower than this holds two whole pictures over each other.
+const FULL_OVER_UNDER: f32 = 1.2;
+/// A frame wider than this holds two whole pictures side by side (the widest film is about 2.4).
+const FULL_SIDE_BY_SIDE: f32 = 2.6;
+
+/// Where a frame's part goes, from what the viewer chose. `size` is the frame's in pixels, and `sample` the shape of
+/// one of them (width over height): not square in anamorphic video, such as a DVD's.
+pub fn placement(picture: Picture, three_d: ThreeD, size: (u32, u32), sample: (u32, u32)) -> Placement {
+    let stored = size.0 as f32 / size.1.max(1) as f32;
+    let square = sample.0 == sample.1 || sample.0 == 0 || sample.1 == 0;
+    let whole = if square { stored } else { stored * sample.0 as f32 / sample.1 as f32 };
     // Red and cyan mix a pair stored side by side or over-under. Which it is the file doesn't say: a frame narrower
     // than about square holds two eyes over each other (full over-under), anything else two side by side (full or half).
-    let pair = if whole < 1.2 { Eyes::OverUnder } else { Eyes::SideBySide };
+    let pair = if whole < FULL_OVER_UNDER { Eyes::OverUnder } else { Eyes::SideBySide };
     let anaglyph = (three_d == ThreeD::Anaglyph).then_some(pair);
-    // One eye of a 3D picture is half of it, shown in the shape of the whole: a half-width or half-height pair. The
-    // mixed red and cyan picture is drawn into the left eye's half.
-    let (source, half) = match (three_d, anaglyph) {
-        (ThreeD::SideBySide, _) | (_, Some(Eyes::SideBySide)) => ([0.0, 0.0, 0.5, 1.0], true),
-        (ThreeD::OverUnder, _) | (_, Some(Eyes::OverUnder)) => ([0.0, 0.0, 1.0, 0.5], true),
-        (ThreeD::Stored | ThreeD::Anaglyph | ThreeD::Flat, None) => ([0.0, 0.0, 1.0, 1.0], false),
+    // One eye of a 3D picture is half of the frame. A pair squeezed into one picture's frame is shown in the shape of the
+    // whole; a pair of whole pictures, in the shape of its half. The mixed red and cyan picture is drawn into the left
+    // eye's half.
+    let (source, eye) = match (three_d, anaglyph) {
+        (ThreeD::SideBySide, _) | (_, Some(Eyes::SideBySide)) => {
+            ([0.0, 0.0, 0.5, 1.0], Some(if whole > FULL_SIDE_BY_SIDE { whole / 2.0 } else { whole }))
+        }
+        (ThreeD::OverUnder, _) | (_, Some(Eyes::OverUnder)) => {
+            ([0.0, 0.0, 1.0, 0.5], Some(if whole < FULL_OVER_UNDER { whole * 2.0 } else { whole }))
+        }
+        (ThreeD::Stored | ThreeD::Anaglyph | ThreeD::Flat, None) => ([0.0, 0.0, 1.0, 1.0], None),
     };
     let shape = match picture.aspect {
-        // TODO(WittyMediaPlayer #42, not merged yet): an anamorphic file's display shape. When `VideoFrame::sar` lands,
-        // Auto is the frame's width times its sample aspect over its height (and a 3D half keeps that shape).
-        Aspect::Auto => None,
+        Aspect::Auto => eye.or((!square).then_some(whole)),
         Aspect::Square => Some(4.0 / 3.0),
         Aspect::Wide => Some(16.0 / 9.0),
         Aspect::Cinema => Some(21.0 / 9.0),
     };
     Placement {
         source,
-        shape: shape.or(half.then_some(whole)),
+        shape,
         fit: match picture.fit {
             Fit::Whole => Drawn::Contain,
             Fit::Fill => Drawn::Cover,
@@ -167,7 +179,7 @@ impl Engine for Wmp {
             })
             .collect();
         let frame = self.player.frame()?;
-        let placement = placement(picture, three_d, frame.width as f32 / frame.height.max(1) as f32);
+        let placement = placement(picture, three_d, (frame.width, frame.height), frame.sar);
         fn planes(planes: &witty_player::Planes) -> Planes<'_> {
             let witty_player::Planes { y, y_stride, uv, uv_stride } = planes;
             Planes { y, y_stride: *y_stride, uv, uv_stride: *uv_stride }
@@ -249,30 +261,51 @@ impl Engine for Wmp {
 mod tests {
     use super::*;
 
+    const PLAIN: Picture = Picture { fit: Fit::Whole, zoom: 100, aspect: Aspect::Auto };
+    const SQUARE: (u32, u32) = (1, 1);
+
     #[test]
     fn what_was_chosen_places_the_picture() {
-        let plain = Picture { fit: Fit::Whole, zoom: 100, aspect: Aspect::Auto };
-        assert_eq!(placement(plain, ThreeD::Stored, 2.0), Placement::default());
-        let eye = placement(Picture { fit: Fit::Fill, zoom: 150, aspect: Aspect::Auto }, ThreeD::SideBySide, 2.0);
+        let size = (2000, 1000);
+        assert_eq!(placement(PLAIN, ThreeD::Stored, size, SQUARE), Placement::default());
+        let filled = Picture { fit: Fit::Fill, zoom: 150, aspect: Aspect::Auto };
+        let eye = placement(filled, ThreeD::SideBySide, size, SQUARE);
         assert_eq!((eye.source, eye.shape), ([0.0, 0.0, 0.5, 1.0], Some(2.0)));
         assert_eq!((eye.fit, eye.zoom), (Drawn::Cover, 1.5));
-        let wide = placement(Picture { aspect: Aspect::Wide, ..plain }, ThreeD::OverUnder, 2.0);
+        let wide = placement(Picture { aspect: Aspect::Wide, ..PLAIN }, ThreeD::OverUnder, size, SQUARE);
         assert_eq!((wide.source, wide.shape), ([0.0, 0.0, 1.0, 0.5], Some(16.0 / 9.0)));
         assert_eq!(wide.anaglyph, None);
     }
 
-    // Was: red and cyan were refused, and the picture shown as stored.
+    // Was: a DVD was shown in the shape of its pixels, 3:2, whatever shape it said it is.
+    #[test]
+    fn an_anamorphic_picture_is_shown_in_its_own_shape() {
+        let near = |shape: Option<f32>, want: f32| (shape.unwrap() - want).abs() < 0.001;
+        assert!(near(placement(PLAIN, ThreeD::Stored, (720, 480), (32, 27)).shape, 16.0 / 9.0));
+        assert!(near(placement(PLAIN, ThreeD::Stored, (720, 480), (8, 9)).shape, 4.0 / 3.0));
+        // What the viewer chose wins, and an unknown sample shape is square.
+        let chosen = placement(Picture { aspect: Aspect::Cinema, ..PLAIN }, ThreeD::Stored, (720, 480), (32, 27));
+        assert!(near(chosen.shape, 21.0 / 9.0));
+        assert_eq!(placement(PLAIN, ThreeD::Stored, (720, 480), (0, 1)).shape, None);
+        // A squeezed pair that says it is twice as wide: each eye is an ordinary wide picture.
+        assert!(near(placement(PLAIN, ThreeD::SideBySide, (1920, 1080), (2, 1)).shape, 16.0 / 9.0));
+    }
+
+    // Was: red and cyan were refused, and the picture shown as stored; an eye of a full pair was shown twice as wide.
     #[test]
     fn red_and_cyan_mix_the_pair_into_one_eye() {
-        let plain = Picture { fit: Fit::Whole, zoom: 100, aspect: Aspect::Auto };
-        let wide = placement(plain, ThreeD::Anaglyph, 32.0 / 9.0);
+        let wide = placement(PLAIN, ThreeD::Anaglyph, (3840, 1080), SQUARE);
         assert_eq!(
             (wide.source, wide.shape, wide.anaglyph),
-            ([0.0, 0.0, 0.5, 1.0], Some(32.0 / 9.0), Some(Eyes::SideBySide))
+            ([0.0, 0.0, 0.5, 1.0], Some(16.0 / 9.0), Some(Eyes::SideBySide))
         );
-        let half = placement(plain, ThreeD::Anaglyph, 16.0 / 9.0);
+        let half = placement(PLAIN, ThreeD::Anaglyph, (1920, 1080), SQUARE);
         assert_eq!(half.anaglyph, Some(Eyes::SideBySide), "half side by side has the shape of an ordinary film");
-        let tall = placement(plain, ThreeD::Anaglyph, 1920.0 / 2160.0);
-        assert_eq!((tall.source, tall.anaglyph), ([0.0, 0.0, 1.0, 0.5], Some(Eyes::OverUnder)));
+        assert_eq!(half.shape, Some(16.0 / 9.0));
+        let tall = placement(PLAIN, ThreeD::Anaglyph, (1920, 2160), SQUARE);
+        assert_eq!(
+            (tall.source, tall.shape, tall.anaglyph),
+            ([0.0, 0.0, 1.0, 0.5], Some(16.0 / 9.0), Some(Eyes::OverUnder))
+        );
     }
 }

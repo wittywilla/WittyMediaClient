@@ -242,14 +242,13 @@ on it, set by the coordinator:
 6. **What the device says it plays is the engine's list,** the same everywhere (`device::plays`): the build's containers,
    H.264, HEVC, AV1 and VP9 to 10 bits with HDR10 and HLG (tone-mapped by the client's shader), VP8, MPEG-2, MPEG-4, VC-1,
    and every sound codec it decodes, mixed down to what the device plays.
-7. **Not yet:** the display aspect of anamorphic files (`VideoFrame::sar` comes with WittyMediaPlayer #42, not merged
-   at the time of writing: then `Placement::shape` takes it), disc menus (the server sends titles, not menus), surround
-   passthrough, and hardware decoding on FreeBSD.
+7. **Not yet:** disc menus (the server sends titles, not menus), surround passthrough, and hardware decoding on FreeBSD.
+   Anamorphic video (a DVD, many broadcasts) is shown in its own shape: `VideoFrame::sar` goes into `Placement::shape`.
 8. **Red and cyan** are mixed where the frame is turned into colour: `Placement::anaglyph` makes the shader (and the
    CPU's `Video::to_rgba`, its reference) put the left eye's red with the right eye's green and blue into the left eye's
    half, which the placement then shows. Plain SDR RGBA frames go through the converter too while it is on. The file
    doesn't say how its pair is stored: a frame narrower than about square is taken as over-under, any other as side by
-   side.
+   side. An eye of a squeezed (half) pair is shown in the frame's shape, one of a full pair in its half's.
 9. **iPhone, iPad and Apple TV link FFmpeg statically**, so each build makes a relink kit (`packaging/ios/relink-kit.sh`):
    the app as a static library without FFmpeg (WittyMediaPlayer's `ffmpeg-sys-next` links FFmpeg `static:-bundle`
    there), a three-line `main` and the link command. CI links the kit again with the same FFmpeg and plays a clip with
