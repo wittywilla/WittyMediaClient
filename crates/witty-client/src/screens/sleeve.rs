@@ -1,6 +1,6 @@
 //! The looks a song's cover can be shown in, chosen on this device: plain, round, on a record, as a disc, or as the
-//! sleeve of a record that stands half out of its right side (the left where the language reads right to left). A
-//! record turns by the phase it is given, so whoever gives none, or one that stays, shows a still picture.
+//! sleeve of a record that stands half out of its right side (the left where the language reads right to left), or
+//! as a cassette whose reels fill as the song goes on. A record turns by the phase it is given, so whoever gives none, or one that stays, shows a still picture.
 
 use super::*;
 use crate::prefs::ArtLook;
@@ -41,7 +41,7 @@ fn circle(fill: Rgba, side: f32, edge: bool) -> Paint {
 
 /// Whether the look has a record that turns.
 pub fn turns(look: ArtLook) -> bool {
-    matches!(look, ArtLook::Sleeve | ArtLook::Record)
+    matches!(look, ArtLook::Sleeve | ArtLook::Record | ArtLook::Cassette)
 }
 
 /// Two glints across from each other on the grooves, `turn` of the way round from the top: what is seen to move.
@@ -65,6 +65,38 @@ fn record(scene: &mut Scene, theme: &Theme, at: Rect, cover: Option<&str>, label
     scene.push("hear/disc/hole", middle(at, hole), None, circle(black(255), hole, false));
 }
 
+/// A cassette across the middle of `art`, the cover on its label: the tape goes from the left reel to the right as
+/// the song goes `through`, and the reels turn.
+fn cassette(scene: &mut Scene, theme: &Theme, art: Rect, cover: Option<&str>, said: Option<Access>, turn: f32, through: f32) {
+    let side = art.w.min(art.h);
+    let high = side * 0.66;
+    let shell = Rect::new(art.x + (art.w - side) / 2.0, art.y + (art.h - high) / 2.0, side, high);
+    let body = Paint::Box { fill: Fill::Solid(black(245)), radius: side * 0.04, border: Some((1.0, WHITE.with_opacity(0.2))) };
+    scene.push("hear/cover", shell, None, body).access = said;
+    let label = Rect::new(shell.x + side * 0.06, shell.y + side * 0.05, side * 0.88, side * 0.3);
+    scene.push("hear/tape/label", label, None, picture(theme, cover, side * CORNER));
+    // What is wound on a reel covers an area, so its width grows with the root of the length.
+    let (empty, full) = (side * 0.11, side * 0.26);
+    let wound = |part: f32| (empty * empty + (full * full - empty * empty) * part).sqrt();
+    let through = through.clamp(0.0, 1.0);
+    let reels = [
+        (["hear/tape/left", "hear/tape/left/hub", "hear/tape/left/tooth"], 0.3, 1.0 - through),
+        (["hear/tape/right", "hear/tape/right/hub", "hear/tape/right/tooth"], 0.7, through),
+    ];
+    for ([tape, hub, tooth], along, part) in reels {
+        let (x, y) = (shell.x + side * along, shell.y + side * 0.5);
+        let around = |x: f32, y: f32, wide: f32| Rect::new(x - wide / 2.0, y - wide / 2.0, wide, wide);
+        let wide = wound(part);
+        scene.push(tape, around(x, y, wide), None, circle(WHITE.with_opacity(0.18), wide, true));
+        let core = side * 0.09;
+        scene.push(hub, around(x, y, core), None, circle(WHITE.with_opacity(0.85), core, false));
+        let angle = turn * std::f32::consts::TAU;
+        let (far, dot) = (core * 0.28, side * 0.025);
+        let at = around(x + far * angle.sin(), y - far * angle.cos(), dot);
+        scene.push(tooth, at, None, circle(black(255), dot, false));
+    }
+}
+
 /// Draws the cover into `art` in the look chosen; the picture is `wide(look)` times as wide as `art`, so the one who
 /// places it leaves that room. `said` is what a screen reader hears for it.
 pub fn draw(
@@ -74,7 +106,7 @@ pub fn draw(
     cover: Option<&str>,
     said: &str,
     look: ArtLook,
-    (rtl, turn): (bool, f32),
+    (rtl, turn, slid, through): (bool, f32, f32, f32),
 ) {
     let side = art.w.min(art.h);
     let said = Some(Access::new(Role::Image, said));
@@ -82,8 +114,11 @@ pub fn draw(
         ArtLook::Sleeve => {
             // Under the sleeve, so that only its outer half shows.
             let disc = side * DISC;
-            let out = if rtl { art.x } else { art.right() };
-            let at = Rect::new(out - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
+            let edge = if rtl { art.x } else { art.right() };
+            // All the way in it lies under the middle of the sleeve; all the way out, half of it shows.
+            let middle_x = art.x + art.w / 2.0;
+            let center = middle_x + (edge - middle_x) * slid.clamp(0.0, 1.0);
+            let at = Rect::new(center - disc / 2.0, art.y + (art.h - disc) / 2.0, disc, disc);
             record(scene, theme, at, cover, side * LABEL, turn);
             scene.push("hear/cover", art, None, picture(theme, cover, side * CORNER)).access = said;
         }
@@ -93,6 +128,7 @@ pub fn draw(
             scene.push("hear/cover", art, None, circle(black(245), side, true)).access = said;
             record(scene, theme, art, cover, side * RECORD_LABEL, turn);
         }
+        ArtLook::Cassette => cassette(scene, theme, art, cover, said, turn, through),
         ArtLook::Disc => {
             scene.push("hear/cover", art, None, picture(theme, cover, side / 2.0)).access = said;
             let ring = side * (DISC_HOLE + 0.1);

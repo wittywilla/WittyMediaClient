@@ -246,6 +246,7 @@ pub(super) struct State {
     lists: Reply<Vec<(String, String)>>,
     said: Option<(String, Instant)>,
     look: Option<Instant>,
+    slide: Option<Slide>,
     /// Where a title that is about to start goes first.
     place: Option<(String, f64)>,
     /// What the device said of itself, and when it was asked.
@@ -279,6 +280,16 @@ pub(super) enum Arrived {
 /// How often a turning record is drawn anew, and how long it takes to go round: 33 turns a minute.
 const FRAME: f64 = 1.0 / 30.0;
 const ONE_TURN: f64 = 60.0 / 33.0;
+/// How long the record takes to slide out of its sleeve, or back in, in seconds.
+const SLIDE: f32 = 0.5;
+
+/// The record on its way out of its sleeve or back in: whose it is, from where to where, and since when.
+struct Slide {
+    item: String,
+    from: f32,
+    to: f32,
+    since: Instant,
+}
 
 /// How far round the record is at this place in the song, so that it stops where the song stops. It stays at the top
 /// where less motion is asked for.
@@ -302,6 +313,7 @@ impl State {
             face: kept.face,
             kept,
             panels: Vec::new(),
+            slide: None,
             lines: Vec::new(),
             panel_at: None,
             words_at: None,
@@ -408,6 +420,7 @@ impl Client {
         self.listening.about = About::default();
         self.listening.panels.clear();
         (self.listening.look, self.listening.sleep) = (None, Sleep::Off);
+        self.listening.slide = None;
         self.hear_dim(1.0);
     }
 
@@ -1212,6 +1225,38 @@ impl Client {
         }
     }
 
+    /// How far the record is out of its sleeve now. It comes out when a song starts or the sleeve is first shown, and
+    /// goes back in when playback stops; while it moves, the next picture is asked for.
+    fn hear_slide(&mut self, viewport: &Viewport) -> f32 {
+        let sleeve = self.listening.face == Face::Cover && self.prefs.art.unwrap_or_default() == crate::prefs::ArtLook::Sleeve;
+        let Some(film) = self.film.as_ref().filter(|_| sleeve) else {
+            self.listening.slide = None;
+            return 0.0;
+        };
+        let going = matches!(film.status.state, Going::Loading | Going::Playing | Going::Paused);
+        let to = if going { 1.0 } else { 0.0 };
+        if viewport.comfort.reduce_motion {
+            self.listening.slide = None;
+            return to;
+        }
+        let now = Instant::now();
+        let held = self.listening.slide.take().filter(|slide| slide.item == film.item);
+        let mut slide = held.unwrap_or_else(|| Slide { item: film.item.clone(), from: 0.0, to, since: now });
+        let at = |slide: &Slide| {
+            let part = (now.saturating_duration_since(slide.since).as_secs_f32() / SLIDE).min(1.0);
+            (slide.from + (slide.to - slide.from) * part * part * (3.0 - 2.0 * part), part < 1.0)
+        };
+        if slide.to != to {
+            (slide.from, slide.to, slide.since) = (at(&slide).0, to, now);
+        }
+        let (out, moving) = at(&slide);
+        if moving {
+            self.listening.look = Some(now + Duration::from_secs_f64(FRAME));
+        }
+        self.listening.slide = Some(slide);
+        out
+    }
+
     /// Whether a record is on the screen and turning.
     fn hear_turning(&self) -> bool {
         let state = &self.listening;
@@ -1413,6 +1458,7 @@ impl Client {
         }
         match *name {
             drawn::COLLAPSE => drop(self.back()),
+            drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             drawn::FACE_ART => self.hear_face(Face::Cover, ask),
             drawn::FACE_LYRICS => self.hear_face(Face::Lyrics, ask),
             drawn::FACE_KARAOKE => self.hear_face(Face::Karaoke, ask),
@@ -2321,6 +2367,7 @@ impl Client {
         self.listening.lines = does;
         let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
+        let out = self.hear_slide(viewport);
         let state = &self.listening;
         let Some(film) = &self.film else {
             return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2376,6 +2423,8 @@ impl Client {
             art: self.prefs.art.unwrap_or_default(),
             rtl: super::space(viewport, 0).right_to_left,
             turn: hear_turn(viewport, position),
+            out,
+            full: (!viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0).then_some(self.fullscreen),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),
