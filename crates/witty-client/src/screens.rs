@@ -34,6 +34,7 @@ pub mod search;
 pub mod skip_mark;
 pub mod television;
 pub mod trouble;
+pub mod player_sheet;
 pub mod visualizer;
 
 pub const CONNECT: &str = "connect";
