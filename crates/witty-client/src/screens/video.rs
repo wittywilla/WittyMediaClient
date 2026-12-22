@@ -90,6 +90,8 @@ pub struct View<'a> {
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.
     pub no_queue: bool,
+    /// How it plays, in a word or two. `None`: not said.
+    pub method: Option<&'static str>,
     /// The seek bar was turned off.
     pub no_bar: bool,
 }

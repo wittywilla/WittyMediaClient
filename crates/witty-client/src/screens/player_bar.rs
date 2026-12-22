@@ -335,19 +335,19 @@ fn timeline(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, playing: &Pla
 
 /// The title and what it is from, at the left beside Back.
 fn title(scene: &mut Scene, u: f32, area: Rect, playing: &Playing<'_>) {
-    let spoken = match playing.subtitle {
-        Some(subtitle) => format!("{}, {subtitle}", playing.title),
-        None => playing.title.to_owned(),
-    };
+    // The year (or what else it is from) and how it plays, in one line.
+    let method = playing.view.method.filter(|_| !playing.music);
+    let under: Vec<&str> = playing.subtitle.into_iter().chain(method).collect();
+    let spoken = [&[playing.title], under.as_slice()].concat().join(", ");
     let (title_h, sub_h) = (u * 1.4, u * 1.05);
-    let top = area.y + (area.h - title_h - if playing.subtitle.is_some() { sub_h } else { 0.0 }).max(0.0) / 2.0;
+    let top = area.y + (area.h - title_h - if under.is_empty() { 0.0 } else { sub_h }).max(0.0) / 2.0;
     let style = TextStyle::new(u, WHITE).bold();
     let paint = Paint::Text { text: playing.title.to_owned(), style };
     scene.push("title", Rect::new(area.x, top, area.w, title_h), None, paint).access =
         Some(Access::new(Role::Heading, spoken));
-    if let Some(subtitle) = playing.subtitle {
+    if !under.is_empty() {
         let style = TextStyle::new(u * 0.75, WHITE.with_opacity(0.78));
         let rect = Rect::new(area.x, top + title_h, area.w, sub_h);
-        scene.push("title/sub", rect, None, Paint::Text { text: subtitle.to_owned(), style });
+        scene.push("title/sub", rect, None, Paint::Text { text: under.join(" · "), style });
     }
 }

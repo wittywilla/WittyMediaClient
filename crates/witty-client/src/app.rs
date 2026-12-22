@@ -3985,6 +3985,13 @@ impl App for Client {
                     full: self.fullscreen,
                     can_full: !viewport.tv,
                     no_queue: queue.is_none(),
+                    method: match film.view.served.method {
+                        _ if film.local.is_some() => None,
+                        video::Method::Direct => Some("Direct play"),
+                        video::Method::Remux => Some("Rewrapped"),
+                        video::Method::Transcode => Some("Transcoding"),
+                        video::Method::Other => None,
+                    },
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
