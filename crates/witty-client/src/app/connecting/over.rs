@@ -104,6 +104,9 @@ impl Client {
 
     fn remove_said(&mut self, servers: Vec<Saved>, ask: &mut Ask) {
         self.remove_servers(servers);
+        if let Some(words) = self.connect.staying.iter().next().and_then(|server| self.connect.stays(server)) {
+            ask.announce(words);
+        }
         if let Some(words) = self.connect.undo_words() {
             ask.announce(format!("{words}. Undo is at the end of the list, for ten seconds."));
         }

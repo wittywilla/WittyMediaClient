@@ -88,7 +88,7 @@ mod tests {
     fn everything_the_app_keeps_goes_and_nothing_else() {
         let folder = scratch("all");
         let server = "http://10.0.0.2:9797";
-        let kept = Kept { server: server.into(), name: "sam".into(), token: "a-made-up-token".into() };
+        let kept = Kept { server: server.into(), name: "sam".into(), token: "a-made-up-token".into(), grown_up: true };
         keep::save(&folder, &kept);
         for name in FILES {
             std::fs::write(folder.join(name), b"{}").unwrap();

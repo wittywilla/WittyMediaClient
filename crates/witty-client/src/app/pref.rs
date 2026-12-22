@@ -432,7 +432,12 @@ impl Client {
                     let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
                     keep::save(
                         folder,
-                        &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() },
+                        &Kept {
+                            server: api.server().to_owned(),
+                            name,
+                            token: token.expose().to_owned(),
+                            grown_up: api.grown_up(),
+                        },
                     );
                 }
                 self.address = api.server().to_owned();
