@@ -17,7 +17,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REV="$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")"
+# WMP_REV takes the scripts of another player commit, where the pinned one's can't build (a download that moved).
+REV="${WMP_REV:-$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")}"
 [ -n "$REV" ] || { echo "Cargo.toml pins no wmp-media commit." >&2; exit 1; }
 T="${1:-${WMP_TOOLCHAIN:-$HOME/.witty-ffmpeg}}"
 mkdir -p "$T"
@@ -40,7 +41,10 @@ if [ -n "${2:-}" ]; then
   want="$(sed -n 's/^FFMPEG_VERSION=//p' "$SRC/scripts/setup-toolchain-cross.sh")"
   built="$T/cross/$2/ffmpeg-min/include/libavutil/ffversion.h"
   [ ! -f "$built" ] || grep -q "FFMPEG_VERSION \"$want\"" "$built" || rm -rf "$T/cross/$2/ffmpeg-min"
-  WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
+  # The system's compiler names the oldest version itself. With these set, the programs FFmpeg runs on the building
+  # machine are built for the device too, and macOS kills them.
+  WMP_TOOLCHAIN="$T/cross" exec env -u IPHONEOS_DEPLOYMENT_TARGET -u TVOS_DEPLOYMENT_TARGET \
+    bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
 # The oldest macOS the app is for (packaging/macos/Info.plist): without it FFmpeg's libraries load only on a system as
