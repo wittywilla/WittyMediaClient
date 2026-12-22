@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use witty_client_api::Secret;
-use witty_client_api::types::{AddThemeQuery, Confirmation, PasswordChange, PortChange, ResetLookQuery, TwoFactorCode};
+use witty_client_api::types::{Confirmation, PasswordChange, PortChange, ResetLookQuery, TwoFactorCode};
 
 use super::{Api, Failed};
 use crate::looks::Appearance;
@@ -17,6 +17,11 @@ impl Api {
     /// Does one thing the settings screens ask. A server that wants the password again says so, and nothing was done.
     pub fn run(&self, op: &Op) -> Result<Answer, Refused> {
         let done = match op {
+            Op::SignOutEverywhere => self.sign_out_others().map(|()| Answer::Done),
+            Op::People(ask) => self.people(ask).map(Answer::People),
+            Op::NoteChoices => self.note_choices().map(Answer::NoteChoices),
+            Op::SetNoteChoices(choices) => self.set_note_choices(choices).map(|()| Answer::Done),
+            Op::Style(ask) => self.style(ask).map(Answer::Style),
             Op::Me => self.attempt(async |client| client.get_me().await).map(Answer::Me),
             Op::TwoFactor => self.attempt(async |client| client.get_two_factor().await).map(Answer::TwoFactor),
             Op::StartTwoFactor => self.attempt(async |client| client.start_two_factor().await).map(Answer::Setup),
@@ -55,17 +60,6 @@ impl Api {
                     client.reset_look(&ResetLookQuery { r#for: scope.whose, form_factor: scope.device }).await
                 })
                 .map(|()| Answer::Done),
-            Op::MakeTheme(made) => self.attempt(async |client| client.make_theme(made).await).map(|_| Answer::Done),
-            Op::AddTheme(whose, data) => {
-                let query = AddThemeQuery { r#for: *whose, name: None };
-                self.attempt(async |client| client.add_theme(&query, "application/zip", data.clone()).await)
-                    .map(|_| Answer::Done)
-            }
-            Op::DeleteTheme(id) => self.attempt(async |client| client.delete_theme(id).await).map(|()| Answer::Done),
-            Op::SetLogo(kind, data) => self
-                .attempt(async |client| client.set_server_logo(kind, data.clone()).await)
-                .map(|()| Answer::Done),
-            Op::RemoveLogo => self.attempt(async |client| client.remove_server_logo().await).map(|()| Answer::Done),
             Op::ChangePort(port) => {
                 let body = PortChange { port: *port };
                 self.attempt(async |client| client.change_port(&body).await).map(Answer::Network)

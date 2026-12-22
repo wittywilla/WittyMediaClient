@@ -44,6 +44,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry", "tracing-log"] }
 tracing-appender = "0.2"
 webpki-roots = "1"
+# The server's times on the clock where the person is.
+jiff = "0.2"
 # A theme's typefaces come as WOFF and WOFF2.
 wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
 
@@ -54,7 +56,7 @@ keyring = "4"
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSData", "NSError", "NSItemProvider", "NSObject", "NSProgress", "NSString", "block2"] }
 objc2-photos-ui = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
 keyring-core = "1.1"
@@ -64,6 +66,18 @@ apple-native-keyring-store = { version = "1", features = ["protected"] }
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
 open = "5"
 rfd = "0.18"
+
+# The desktop's own notifications.
+[target.'cfg(any(windows, target_os = "linux", target_os = "freebsd"))'.dependencies]
+notify-rust = "4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

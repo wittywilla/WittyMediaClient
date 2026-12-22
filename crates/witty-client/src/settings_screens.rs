@@ -211,6 +211,30 @@ impl Laying<'_> {
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
             }
             Item::Row { label, value, press: _ } => self.row(at, label, value, None),
+            Item::Person { avatar, label, value, press: _ } => {
+                let (top, key) = (self.top, act_name(self.act));
+                self.row(at, label, value, None);
+                if let Some(key) = key {
+                    let side = size * 2.0;
+                    let rect = Rect::new(size * 0.6, top + size * 0.5, side, side);
+                    avatar.draw(self.scene, &format!("{key}/avatar"), rect, self.scroller, None);
+                    // The words make room for the picture.
+                    let label = NodeId::of(&format!("pref/item/{at}/label"));
+                    if let Some(node) = self.scene.nodes.iter_mut().find(|node| node.id == label) {
+                        node.rect.x = size * 3.2;
+                    }
+                }
+            }
+            Item::Avatar(avatar, whose) => {
+                let side = size * 6.0;
+                let rect = Rect::new((self.width - side) / 2.0, self.top, side, side);
+                let key = format!("pref/item/{at}");
+                avatar.draw(self.scene, &key, rect, self.scroller, None);
+                if let Some(node) = self.scene.nodes.iter_mut().find(|node| node.id == NodeId::of(&key)) {
+                    node.access = Some(Access::new(Role::Image, whose.clone()));
+                }
+                self.top += side + size * 0.8;
+            }
             Item::Switch { label, on, works, .. } => self.switch(at, label, *on, *works),
             Item::Chips(chips) => self.chips(at, chips),
             Item::Letters(letters) => self.letters(at, letters),
@@ -313,7 +337,11 @@ impl Laying<'_> {
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         for chip_of in chips {
-            let swatch = if chip_of.swatch.is_some() { size * 1.76 } else { 0.0 };
+            let swatch = if !chip_of.swatches.is_empty() || chip_of.shape.is_some() {
+                size * (1.76 + 0.7 * chip_of.swatches.len().saturating_sub(1) as f32)
+            } else {
+                0.0
+            };
             let wanted =
                 (wide(self.text, &chip_of.words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
             if left > 0.0 && left + wanted > self.width {
@@ -344,10 +372,17 @@ impl Laying<'_> {
                 plain,
             };
             chip(self.scene, self.theme, size, button);
-            if let Some(hex) = &chip_of.swatch {
+            for (nth, hex) in chip_of.swatches.iter().enumerate() {
+                let left = rect.x + size * (0.5 + 0.7 * nth as f32);
+                let square = Rect::new(left, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);
+                sample(self.scene, &format!("{key}/swatch{nth}"), square, hex, self.theme, self.scroller);
+            }
+            if let Some(outline) = chip_of.shape {
                 let square =
                     Rect::new(rect.x + size * 0.5, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);
-                sample(self.scene, &format!("{key}/swatch"), square, hex, self.theme, self.scroller);
+                let color = if chip_of.chosen { self.theme.on_accent } else { self.theme.text };
+                let paint = Paint::Icon { name: format!("outline:{outline}"), color };
+                self.scene.push(&format!("{key}/shape"), square, self.scroller, paint);
             }
             left += wanted + gap;
         }

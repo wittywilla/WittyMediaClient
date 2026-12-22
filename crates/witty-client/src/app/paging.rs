@@ -48,8 +48,6 @@ pub(super) enum Arrived {
     /// A file of the server's was kept on this device.
     Kept(Result<PathBuf, String>),
     Views(Result<Vec<SavedView>, String>),
-    /// A file was chosen on a page of the settings.
-    Picked(crate::settings::making::Wanted, Result<Vec<u8>, String>),
     /// What the server says of a newer version of itself.
     Newer(Result<Box<UpdateStatus>, String>),
     /// Something about the saved views was done, with words for it.
@@ -323,11 +321,6 @@ impl Client {
             Arrived::Views(Ok(views)) => {
                 self.paging.views = views;
                 self.list_views(ask);
-            }
-            Arrived::Picked(wanted, data) => {
-                let Screen::Preferences(view) = &mut self.screen else { return };
-                let effect = view.chosen(wanted, data);
-                self.effect(effect, ask);
             }
             Arrived::Newer(Ok(status)) => {
                 let new = status.latest.as_ref().is_some_and(|latest| {

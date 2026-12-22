@@ -27,8 +27,6 @@ pub struct Prefs {
     pub bold: Option<bool>,
     /// Whether a computer is laid out as a television.
     pub tv: Option<bool>,
-    /// The theme follows the device's own light or dark.
-    pub follow_dark: Option<bool>,
     /// A menu that opens when it is reached stays open.
     pub menu_open: Option<bool>,
     /// Whether other devices may play on this one. `None`: they may.
@@ -45,7 +43,6 @@ impl Prefs {
             contrast: get("highContrast").and_then(Value::as_bool),
             bold: get("boldText").and_then(Value::as_bool),
             tv: get("tvMode").and_then(Value::as_bool),
-            follow_dark: get("followDark").and_then(Value::as_bool),
             menu_open: get("menuOpen").and_then(Value::as_bool),
             steered: get("othersPlayHere").and_then(Value::as_bool),
         }
@@ -60,7 +57,6 @@ impl Prefs {
             ("highContrast", self.contrast.map_or(Value::Null, Value::from)),
             ("boldText", self.bold.map_or(Value::Null, Value::from)),
             ("tvMode", self.tv.map_or(Value::Null, Value::from)),
-            ("followDark", self.follow_dark.map_or(Value::Null, Value::from)),
             ("menuOpen", self.menu_open.map_or(Value::Null, Value::from)),
             ("othersPlayHere", self.steered.map_or(Value::Null, Value::from)),
         ];
@@ -78,7 +74,7 @@ impl Prefs {
             reduce_motion: self.motion.unwrap_or(system.reduce_motion),
             high_contrast: self.contrast.unwrap_or(system.high_contrast),
             bold_text: self.bold.unwrap_or(system.bold_text),
-            dark: system.dark,
+            light: system.light,
         }
     }
 
