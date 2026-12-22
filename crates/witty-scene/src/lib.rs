@@ -7,8 +7,9 @@
 //! Server-driven pages are laid out by WittyScreens; `witty-page` turns what it makes into a [`Scene`].
 
 mod focus;
+pub mod spatial;
 
-pub use focus::{Direction, step};
+pub use focus::{Direction, step, step_with};
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -556,6 +557,8 @@ pub struct Scene {
     pub scrollers: Vec<Scroller>,
     /// Where focus starts.
     pub default_focus: Option<NodeId>,
+    /// Where focus goes now, whatever has it: something opened over the screen, or a page was opened from the menu.
+    pub claim: Option<NodeId>,
 }
 
 impl Scene {
@@ -570,6 +573,7 @@ impl Scene {
             nodes: Vec::new(),
             scrollers: Vec::new(),
             default_focus: None,
+            claim: None,
         }
     }
 

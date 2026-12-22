@@ -151,8 +151,18 @@ pub fn start() -> Result<(), String> {
     }
     let folder = keep::folder();
     diagnostics::start(folder.as_deref());
-    let result = witty_shell::run(TITLE, witty_shell::Options::default(), |waker| {
+    // `--tv` starts as a television and `--no-tv` as a computer, whatever was chosen before; the last one counts.
+    let forced = std::env::args_os().skip(1).filter_map(|arg| match arg.to_str() {
+        Some("--tv") => Some(true),
+        Some("--no-tv") => Some(false),
+        _ => None,
+    });
+    let forced = forced.last();
+    let result = witty_shell::run(TITLE, witty_shell::Options::default(), move |waker| {
         let mut client = Client::new(&waker, engine(), folder);
+        if let Some(on) = forced {
+            client.force_tv(on);
+        }
         client.set_player_maker(engine);
         Box::new(client)
     });
