@@ -308,6 +308,18 @@ impl Client {
         }
     }
 
+    /// Files the shell gave the app: the first that plays does.
+    pub(super) fn open_files(&mut self, paths: Vec<PathBuf>, ask: &mut Ask) {
+        match paths.into_iter().find_map(links::file) {
+            Some(link) => self.follow(link),
+            None => {
+                let words = "That isn't a film or music this app plays.".to_owned();
+                ask.announce(words.clone());
+                self.toast = Some((words, true, Instant::now() + TOAST));
+            }
+        }
+    }
+
     /// Plays a file of this device's, which no server knows of.
     fn play_file(&mut self, path: &std::path::Path) {
         use witty_client_api::Secret;
