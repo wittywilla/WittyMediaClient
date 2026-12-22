@@ -2199,6 +2199,9 @@ impl Client {
                 add(out, Look::Button, words, Do::Like);
                 add(out, Look::Button, "Add to a playlist", Do::Open(Panel::Playlists));
                 add(out, Look::Button, "Start a station from this song", Do::Station);
+                if let Some((album, _)) = known.and_then(|known| known.album.as_ref()) {
+                    add(out, Look::Button, "The album, with its booklet", Do::Go(format!("/item/{album}")));
+                }
                 add(out, Look::Button, "Lyrics", Do::Open(Panel::Words));
                 add(out, Look::Button, "Play all my music", Do::AllMusic);
             }
