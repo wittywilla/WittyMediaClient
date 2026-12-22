@@ -49,6 +49,8 @@ const ROUTES: &[Row] = &[
     ("/year", "year", &[]),
     ("/activity", "activity", &[]),
     ("/notifications", "notifications", &[]),
+    // The legal words are a page of the server's, drawn like any other.
+    ("/legal", "you/legal", &[]),
     ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name"), ("of", "?of"), ("tab", "?tab")]),
     ("/podcast/{item}", "wittyradio-podcast", &[("item", "{item}"), ("name", "?name")]),
     ("/radio/{item}", "wittyradio-station", &[("item", "{item}"), ("name", "?name")]),

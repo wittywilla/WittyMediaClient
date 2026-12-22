@@ -29,6 +29,8 @@ const SLOP: f64 = 10.0;
 const NOTCH: f32 = 60.0;
 /// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
 const SWIPE: f32 = 48.0;
+/// How near the left edge a swipe has to start to mean Back, in points.
+const EDGE: f64 = 28.0;
 /// The height of a TV, in points.
 const TV: (f64, f64) = (1920.0, 1080.0);
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
@@ -1144,6 +1146,12 @@ impl Shell {
                     && let Some(on) = press.on
                     && self.tell(Event::Swiped(on), event_loop)
                 {
+                    return;
+                }
+                // In from the left edge is one step back, as a phone's own swipe is.
+                let from_edge = press.start.x / self.scale() < EDGE;
+                if along > 0.0 && from_edge && self.app.goes_back() {
+                    self.tell(Event::Back, event_loop);
                     return;
                 }
                 self.tell(if along < 0.0 { Event::Right } else { Event::Left }, event_loop);
