@@ -29,6 +29,51 @@ pub fn usable(kind: Option<&'static str>, data: Vec<u8>) -> Picked {
     Some((kind?, data)).filter(|(_, data)| !data.is_empty())
 }
 
+/// Whether pictures can be chosen here.
+pub const PICTURES: bool = cfg!(not(target_os = "tvos"));
+
+/// Whether any other file can be.
+pub const FILES: bool = cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"));
+
+/// The most a theme's file may be, as the server has it.
+const LARGEST_THEME: u64 = 25 * 1024 * 1024;
+
+/// The file of a theme, chosen in the system's dialog. On the window's thread, as macOS wants.
+#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+pub fn theme() -> Option<std::path::PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    rfd::FileDialog::new().set_title("Choose a theme").add_filter("Themes", &["zip"]).pick_file()
+}
+
+/// Phones and televisions have no dialog for other files.
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+pub fn theme() -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Reads the theme's file: its name and what is in it. Its size is looked at first, as a wrong pick may be huge.
+pub fn read_theme(path: &std::path::Path) -> Result<(String, &'static str, Vec<u8>), String> {
+    let read = || {
+        if std::fs::metadata(path)?.len() > LARGEST_THEME {
+            return Ok(None);
+        }
+        std::fs::read(path).map(Some)
+    };
+    match read() {
+        Ok(Some(data)) => {
+            let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            Ok((name, "application/zip", data))
+        }
+        Ok(None) => Err("A theme's file may be up to 25 MB.".into()),
+        Err(error) => {
+            log::warn!("A theme's file couldn't be read: {error}");
+            Err("That file couldn't be read.".into())
+        }
+    }
+}
+
 #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
 pub fn pick(done: Done) {
     done(dialog());

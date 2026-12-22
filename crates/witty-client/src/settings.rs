@@ -26,6 +26,8 @@ use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
 use crate::prefs::{Prefs, TEXT_SIZES};
+use crate::settings_home;
+use crate::{notes, style, watching};
 
 /// How fast a film may play, and how far the buttons step.
 pub const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
@@ -62,6 +64,14 @@ pub enum Page {
     Household,
     /// The profiles, their limits, and the devices signed in.
     People(people::Page),
+    /// Colours, themes, the frame and the menu.
+    Style(style::Page),
+    /// Deleting everything the app keeps here.
+    Wipe,
+    /// What to be told about, and where.
+    Notes,
+    /// Signing out on every device.
+    Everywhere,
     About,
 }
 
@@ -81,6 +91,10 @@ impl Page {
             Self::Playing => "While watching",
             Self::Household => "Signing in and kids",
             Self::People(page) => page.title(),
+            Self::Style(page) => page.title(),
+            Self::Wipe => "Delete everything on this device",
+            Self::Notes => "Notifications",
+            Self::Everywhere => "Sign out everywhere",
             Self::About => "About and licences",
         }
     }
@@ -102,6 +116,7 @@ pub enum Field {
     Pin,
     /// A line of a page about people.
     People(people::Line),
+    Style(style::Line),
 }
 
 impl Field {
@@ -124,6 +139,7 @@ impl Field {
             Self::Port => 5,
             Self::Pin => 12,
             Self::People(line) => line.most(),
+            Self::Style(line) => line.most(),
         }
     }
 
@@ -134,6 +150,8 @@ impl Field {
             Self::ConfirmCode => letter.is_ascii_alphanumeric() || letter == '-',
             Self::Hex => letter.is_ascii_hexdigit() || letter == '#',
             Self::MarkText | Self::ServerName => !letter.is_control(),
+            Self::People(line) => line.takes(letter),
+            Self::Style(line) => line.takes(letter),
             _ => !letter.is_control(),
         }
     }
@@ -210,7 +228,12 @@ pub enum Press {
     RemovePin,
     // The session.
     SignOut,
+    SignOutEverywhere,
     ChooseServer,
+    /// The servers this device knows, with this sign-in kept.
+    Servers,
+    /// A page of the server, by its route.
+    Route(String),
     /// Sign in another device from this one.
     ApproveDevice,
     /// A button of the help and diagnostics pages.
@@ -219,6 +242,11 @@ pub enum Press {
     Remote(crate::remote::pages::Do),
     /// A button of a page about people.
     People(people::Do),
+    Style(style::Do),
+    /// Something every film on this device goes by.
+    Watching(watching::Set),
+    Wipe,
+    Notes(notes::Do),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,8 +275,8 @@ pub struct Chip {
     /// One of several choices, of which one is chosen, rather than a button that does something.
     pub radio: bool,
     pub works: bool,
-    /// A colour shown in the button, as `#rrggbb`.
-    pub swatch: Option<String>,
+    /// Colours shown in the button, each as `#rrggbb`.
+    pub swatches: Vec<String>,
     /// A shape shown in the button, as an outline on a grid of 24.
     pub shape: Option<&'static str>,
     /// The one most likely wanted.
@@ -266,7 +294,7 @@ impl Chip {
             chosen: false,
             radio: false,
             works: true,
-            swatch: None,
+            swatches: Vec::new(),
             shape: None,
             main: false,
             danger: false,
@@ -300,7 +328,12 @@ impl Chip {
     }
 
     pub(crate) fn swatch(mut self, hex: &str) -> Self {
-        self.swatch = Some(hex.to_owned());
+        self.swatches = vec![hex.to_owned()];
+        self
+    }
+
+    pub(crate) fn swatches(mut self, colours: Vec<String>) -> Self {
+        self.swatches = colours;
         self
     }
 
@@ -405,8 +438,21 @@ pub enum Effect {
     },
     Prefs(Prefs),
     Habits(Habits),
+    Viewing(Box<crate::video::viewing::Kept>),
+    /// Delete everything the app keeps on this device.
+    Wipe,
+    /// One of this device's switches of what it shows.
+    Notes(notes::Do),
     SignOut,
     ChooseServer,
+    /// Every other device is signed out: this one follows.
+    SignedOutEverywhere,
+    Servers,
+    Route(String),
+    /// Ask the system for a file, for [`View::chosen`].
+    Choose(style::File),
+    /// Put words on the clipboard.
+    Copy(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -417,6 +463,8 @@ pub enum Effect {
     Diagnostics(crate::diagnostics::Do),
     /// The screen of other devices, which the app opens over the settings.
     Remote(crate::remote::pages::Do),
+    /// Who's watching?
+    SwitchProfile,
     /// Return in a field with nothing to send: on to the next.
     Next,
 }
@@ -432,6 +480,7 @@ pub struct Note {
 pub struct Context<'a> {
     pub prefs: &'a Prefs,
     pub habits: &'a Habits,
+    pub viewing: &'a crate::video::viewing::Kept,
     /// The places the main menu has, as a route and its name.
     pub destinations: &'a [(String, String)],
     /// The account's sign-in name, and the server's name and address.
@@ -442,6 +491,12 @@ pub struct Context<'a> {
     /// The look the server draws with here, and the kind of device this is.
     pub look: &'a str,
     pub form: FormFactor,
+    /// The main menu's entries and what may be changed about them.
+    pub arranged: Option<&'a witty_screens::PersonalInfo>,
+    /// The server's fingerprint, to compare with the one it shows.
+    pub fingerprint: Option<&'a str>,
+    /// What this device shows in the system's notifications.
+    pub shows: notes::Shows,
 }
 
 /// How far two-step sign-in is.
@@ -493,6 +548,9 @@ pub struct View {
     admin: bool,
     account: Option<Account>,
     people: Room,
+    style: style::Room,
+    /// The kinds a profile is told about: asked for, and then what the server has, if anything.
+    told_of: Option<Option<Vec<notes::Choice>>>,
     two: Two,
     texts: BTreeMap<Field, String>,
     confirming: Option<Confirming>,
@@ -526,6 +584,8 @@ impl View {
             admin,
             account: None,
             people: Room::new(admin),
+            style: style::Room::new(admin),
+            told_of: None,
             two: Two::Loading,
             texts: BTreeMap::new(),
             confirming: None,
@@ -544,6 +604,14 @@ impl View {
             fresh: true,
         };
         (view, Op::Me)
+    }
+
+    /// The page that says a profile's screen time is over, over whatever was on the screen.
+    pub fn time_over(time: witty_client_api::types::ScreenTime) -> Self {
+        let (mut view, _) = Self::open(false);
+        view.page = Page::People(people::Page::Over);
+        view.people.time_over(time);
+        view
     }
 
     /// The first time somebody uses the app here: the look, then the theme.
@@ -583,6 +651,7 @@ impl View {
     pub fn may(&self, page: Page) -> bool {
         match page {
             Page::Name | Page::Network | Page::Household => self.admin,
+            Page::Style(page) => self.admin || !page.admins(),
             _ => true,
         }
     }
@@ -621,6 +690,11 @@ impl View {
                 Some(Op::Looks)
             }
             Page::People(page) => self.people.enter(page).map(Op::People),
+            Page::Style(page) => self.style.enter(page).map(Op::Style),
+            Page::Notes => {
+                self.told_of = None;
+                Some(Op::NoteChoices)
+            }
             _ => None,
         };
         match op {
@@ -657,6 +731,7 @@ impl View {
             Field::ServerName => self.naming.draft.as_ref().map(|draft| draft.name.clone()).unwrap_or_default(),
             Field::MarkText => self.naming.draft.as_ref().map(|draft| draft.mark.text.clone()).unwrap_or_default(),
             Field::People(line) => self.people.text(line),
+            Field::Style(line) => self.style.text(line),
             _ => self.texts.get(&field).cloned().unwrap_or_default(),
         }
     }
@@ -692,6 +767,7 @@ impl View {
                 }
             }
             Field::People(line) => self.people.store(line, text),
+            Field::Style(line) => self.style.store(line, text),
             _ => {
                 self.texts.insert(field, text);
             }
@@ -717,6 +793,13 @@ impl View {
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::People(page) => self.people.items(page, self.busy == 0),
+            Page::Style(page) => self.style.items(page, self.busy == 0),
+            Page::Wipe => self.wipe_page(),
+            Page::Notes => {
+                let choices = self.told_of.as_ref().map(Option::as_deref);
+                notes::items(cx.shows, choices, self.busy == 0)
+            }
+            Page::Everywhere => self.everywhere_page(),
             Page::About => about_page(cx),
         }
     }
@@ -727,60 +810,32 @@ impl View {
     }
 
     fn home(&self, cx: &Context<'_>) -> Vec<Item> {
-        let row =
-            |label: &str, value: String, page: Page| Item::Row { label: label.into(), value, press: Press::Open(page) };
-        let two = match &self.account {
-            Some(account) if account.two_factor => "On".to_owned(),
-            Some(_) => "Off".to_owned(),
-            None => String::new(),
+        let home = settings_home::Home {
+            account: self.account.as_ref(),
+            admin: self.admin,
+            looks_after: self.people.looks_after(),
         };
-        let mut items = vec![
-            Item::Heading("Your account".into()),
-            Item::Text(format!("Signed in as {}.", cx.who), Tone::Quiet),
-            row("Password", String::new(), Page::Password),
-            row("Two-step sign-in", two, Page::TwoFactor),
-            Item::Chips(vec![Chip::new("Sign in another device", Press::ApproveDevice)]),
-            Item::Heading("This device".into()),
-            row("This device", device_summary(cx), Page::Device),
-            row("Look and theme", String::new(), Page::Look),
-            row("While watching", playing_summary(cx.habits), Page::Playing),
-            Item::Row {
-                label: "Playing on other devices".into(),
-                value: String::new(),
-                press: Press::Remote(crate::remote::pages::Do::Show),
-            },
-        ];
-        if let Some(account) = &self.account {
-            let mine = Item::Person {
-                avatar: Avatar::of(account),
-                label: people::avatar::called(account).to_owned(),
-                value: "Your profile and devices".into(),
-                press: Press::People(people::Do::Person(account.id.clone())),
-            };
-            items.insert(2, mine);
-        }
-        if self.people.looks_after() {
-            items.push(Item::Heading("Everyone here".into()));
-            items.push(row("Profiles", String::new(), Page::People(people::Page::List)));
-        }
-        if self.admin {
-            items.push(Item::Heading("This server".into()));
-            items.push(row("Server name and badge", cx.server_name.to_owned(), Page::Name));
-            items.push(row("Network", String::new(), Page::Network));
-            items.push(row("Signing in and kids", String::new(), Page::Household));
-        }
-        items.push(Item::Heading("The app".into()));
-        items.push(row("About and licences", cx.version.to_owned(), Page::About));
-        items.push(Item::Row {
-            label: "Help and diagnostics".into(),
-            value: String::new(),
-            press: Press::Diagnostics(crate::diagnostics::Do::Show(crate::diagnostics::Page::Home)),
-        });
-        items.push(Item::Chips(vec![
-            Chip::new("Sign out", Press::SignOut).danger(),
-            Chip::new("Choose another server", Press::ChooseServer),
-        ]));
-        items
+        settings_home::items(&home, cx)
+    }
+
+    /// Signing out everywhere: what it does, and the button.
+    fn wipe_page(&self) -> Vec<Item> {
+        let words = "Every sign-in, everything downloaded, every choice and the app's own log are deleted from this \
+            device, for everybody who uses it. Nothing on a server is deleted. This can't be undone.";
+        let delete = Chip::new("Delete everything", Press::Wipe).spoken("Delete everything on this device");
+        vec![
+            Item::Text(words.into(), Tone::Plain),
+            Item::Chips(vec![delete.danger().works(self.busy == 0)]),
+        ]
+    }
+
+    fn everywhere_page(&self) -> Vec<Item> {
+        let words = "Every device that is signed in as you is signed out, and this one last. What is kept on this \
+            device to play without the server goes too.";
+        vec![
+            Item::Text(words.into(), Tone::Plain),
+            Item::Chips(vec![Chip::new("Sign out everywhere", Press::SignOutEverywhere).danger().works(self.busy == 0)]),
+        ]
     }
 
     /// A line to type into, with what it holds.
@@ -970,10 +1025,9 @@ impl View {
             mark(NameMarkKind::Letter, "First letter"),
             mark(NameMarkKind::Initials, "Initials"),
             mark(NameMarkKind::Text, "Your own"),
-            // The upload route comes from the server later: until then the option says so and can't be pressed.
-            mark(NameMarkKind::Image, "Picture").works(false).spoken("Picture, needs a newer server"),
+            mark(NameMarkKind::Image, "Server logo"),
         ]));
-        items.push(Item::Text("Picture: needs a newer server".into(), Tone::Quiet));
+        items.push(Item::Chips(vec![Chip::new("Choose the logo", Press::Open(Page::Style(style::Page::Logo)))]));
         if draft.mark.kind == NameMarkKind::Text {
             items.push(self.line(Field::MarkText, "One or two characters"));
         }
@@ -1124,6 +1178,12 @@ impl View {
             items.push(Item::Text(words.into(), Tone::Quiet));
             items.push(tri(prefs.tv, Press::TvMode, ["On", "Off"]));
         }
+        items.push(Item::Heading("What is kept here".into()));
+        items.push(Item::Row {
+            label: Page::Wipe.title().into(),
+            value: String::new(),
+            press: Press::Open(Page::Wipe),
+        });
         items
     }
 
@@ -1141,7 +1201,7 @@ impl View {
         subtitles.extend(language_chips(subtitles_now, |tag| Press::Subtitles(Subtitles::Language(tag))));
         let mut sound = vec![Chip::new("The server's choice", Press::Sound(None)).chosen(habits.audio.is_none())];
         sound.extend(language_chips(habits.audio.as_deref(), |tag| Press::Sound(Some(tag))));
-        vec![
+        let mut items = vec![
             Item::Text(
                 "What this device does when a film starts. A film's own choice, made while it plays, comes first."
                     .into(),
@@ -1181,7 +1241,9 @@ impl View {
             Item::Chips(subtitles),
             Item::Heading("Language of the sound".into()),
             Item::Chips(sound),
-        ]
+        ];
+        items.extend(watching::items(cx.viewing));
+        items
     }
 
     /// Whom and what a choice of look is for: this kind of device, until told otherwise.
@@ -1291,10 +1353,7 @@ impl View {
                 .spoken(format!("{}, {}", one.name, one.scheme))
                 .chosen(theme == Some(&one.id))
                 .works(idle && there.may_theme(scope, Some(&one.id)));
-            match looks::accent(one) {
-                Some(hex) => chip.swatch(hex),
-                None => chip,
-            }
+            chip.swatches(style::preview(one))
         });
         items.push(Item::Chips(std::iter::once(own).chain(themes).collect()));
         if let Some(trying) = trying {
@@ -1315,6 +1374,20 @@ impl View {
                 _ => "Use the server's choice",
             };
             items.push(Item::Chips(vec![Chip::new(words, Press::ResetLook).works(idle)]));
+        }
+        items.push(Item::Heading("Make it your own".into()));
+        for page in [
+            style::Page::Colours,
+            style::Page::Themes,
+            style::Page::Regions,
+            style::Page::Menu,
+            style::Page::Policy,
+            style::Page::Logo,
+        ] {
+            if self.may(Page::Style(page)) {
+                let press = Press::Open(Page::Style(page));
+                items.push(Item::Row { label: page.title().into(), value: String::new(), press });
+            }
         }
         items
     }
@@ -1367,7 +1440,10 @@ impl View {
     pub fn press(&mut self, press: Press, cx: &Context<'_>) -> Effect {
         self.note = None;
         match press {
-            Press::Open(page) => return self.go(page),
+            Press::Open(page) => {
+                self.style.around(style::Around { form: cx.form, look: cx.look, menu: cx.arranged });
+                return self.go(page);
+            }
             Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
@@ -1375,8 +1451,27 @@ impl View {
                 let turn = self.people.press(what);
                 return self.turn(turn);
             }
+            Press::Style(what) => {
+                let Page::Style(page) = self.page else { return Effect::None };
+                let turn = self.style.press(page, what);
+                return self.styled(turn);
+            }
+            Press::Watching(set) => return Effect::Viewing(Box::new(watching::with(cx.viewing, set))),
+            Press::Wipe => return Effect::Wipe,
+            Press::Notes(notes::Do::Kind(kind, on)) => {
+                let Some(Some(choices)) = &self.told_of else { return Effect::None };
+                let mut choices = choices.clone();
+                if let Some(choice) = choices.iter_mut().find(|choice| choice.kind == kind) {
+                    choice.on = on;
+                }
+                return self.run(Op::SetNoteChoices(choices));
+            }
+            Press::Notes(what) => return Effect::Notes(what),
             Press::SignOut => return Effect::SignOut,
+            Press::SignOutEverywhere => return self.run(Op::SignOutEverywhere),
             Press::ChooseServer => return Effect::ChooseServer,
+            Press::Servers => return Effect::Servers,
+            Press::Route(route) => return Effect::Route(route),
             Press::ApproveDevice => return Effect::ApproveDevice,
             Press::ChangePassword => return self.change_password(),
             Press::TwoStart => return self.run(Op::StartTwoFactor),
@@ -1582,7 +1677,36 @@ impl View {
                 self.say(&words, false)
             }
             Turn::Say(words, bad) => self.say(&words, bad),
+            Turn::Switch => Effect::SwitchProfile,
+            Turn::Leave => Effect::Leave,
         }
+    }
+
+    /// The same, for the pages about how the app looks.
+    fn styled(&mut self, turn: style::Turn) -> Effect {
+        match turn {
+            style::Turn::None => Effect::None,
+            style::Turn::Ask(ask) => self.run(Op::Style(ask)),
+            style::Turn::Go(page) => self.go(Page::Style(page)),
+            style::Turn::Back(words) => {
+                self.back();
+                self.say(&words, false)
+            }
+            style::Turn::Say(words, bad) => self.say(&words, bad),
+            style::Turn::Copy(words) => Effect::Copy(words),
+            style::Turn::Choose(file) => Effect::Choose(file),
+        }
+    }
+
+    /// The file that was asked for came, or why it can't be used.
+    pub fn chosen(&mut self, file: style::File, chosen: Result<style::Chosen, String>) -> Effect {
+        let turn = self.style.chosen(file, chosen);
+        self.styled(turn)
+    }
+
+    /// Something the app did for a page, or couldn't.
+    pub fn told(&mut self, words: &str, bad: bool) {
+        self.say(words, bad);
     }
 
     fn run(&mut self, op: Op) -> Effect {
@@ -1668,6 +1792,11 @@ impl View {
                     Some(turn) => self.turn(turn),
                     None => Effect::Next,
                 }
+            }
+            Field::Style(line) => {
+                let Page::Style(page) = self.page else { return Effect::Next };
+                let turn = self.style.enter_line(page, line);
+                self.styled(turn)
             }
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
         }
@@ -1758,6 +1887,9 @@ impl View {
                     let turn = self.people.refused(ask, &words);
                     return self.turn(turn);
                 }
+                if matches!(op, Op::NoteChoices) {
+                    self.told_of = Some(None);
+                }
                 if matches!(op, Op::TwoFactor) {
                     self.two = Two::Status(TwoFactor { on: false, recovery_left: 0, available: false });
                 }
@@ -1773,12 +1905,19 @@ impl View {
                 let turn = self.people.told(ask, told);
                 return self.turn(turn);
             }
+            (Op::Style(ask), Answer::Style(told)) => {
+                let turn = self.style.told(ask, told);
+                return self.styled(turn);
+            }
             (Op::TwoFactor, Answer::TwoFactor(state)) => {
                 if let Some(account) = &mut self.account {
                     account.two_factor = state.on;
                 }
                 self.two = Two::Status(state);
             }
+            (Op::NoteChoices, Answer::NoteChoices(choices)) => self.told_of = Some(choices),
+            (Op::SetNoteChoices(choices), Answer::Done) => self.told_of = Some(Some(choices)),
+            (Op::SignOutEverywhere, Answer::Done) => return Effect::SignedOutEverywhere,
             (Op::StartTwoFactor, Answer::Setup(setup)) => {
                 self.texts.clear();
                 self.two = Two::Setup(setup);
@@ -1866,7 +2005,7 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
     out
 }
 
-fn device_summary(cx: &Context<'_>) -> String {
+pub(crate) fn device_summary(cx: &Context<'_>) -> String {
     let opens = cx
         .prefs
         .opens_on
@@ -1876,7 +2015,7 @@ fn device_summary(cx: &Context<'_>) -> String {
     format!("Opens on {opens}")
 }
 
-fn playing_summary(habits: &Habits) -> String {
+pub(crate) fn playing_summary(habits: &Habits) -> String {
     format!("{}, back {:.0} s, on {:.0} s", speed_words(habits.speed), habits.back, habits.forward)
 }
 
@@ -1905,8 +2044,12 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
     let mut items = vec![
         Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Plain),
         Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
-        Item::Heading("Licences".into()),
     ];
+    if let Some(fingerprint) = cx.fingerprint {
+        items.push(Item::Text("The server's fingerprint, to compare with the one it shows:".into(), Tone::Quiet));
+        items.push(Item::Mono(vec![fingerprint.to_owned()]));
+    }
+    items.push(Item::Heading("Licences".into()));
     // Only the notice's own part: the rest of the file is for the other apps, and this one's list is the credits.
     let own = NOTICE.split("Third-party components").next().unwrap_or(NOTICE);
     items.extend(

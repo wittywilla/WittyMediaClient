@@ -337,7 +337,11 @@ impl Laying<'_> {
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
         for chip_of in chips {
-            let swatch = if chip_of.swatch.is_some() || chip_of.shape.is_some() { size * 1.76 } else { 0.0 };
+            let swatch = if !chip_of.swatches.is_empty() || chip_of.shape.is_some() {
+                size * (1.76 + 0.7 * chip_of.swatches.len().saturating_sub(1) as f32)
+            } else {
+                0.0
+            };
             let wanted =
                 (wide(self.text, &chip_of.words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
             if left > 0.0 && left + wanted > self.width {
@@ -368,10 +372,10 @@ impl Laying<'_> {
                 plain,
             };
             chip(self.scene, self.theme, size, button);
-            if let Some(hex) = &chip_of.swatch {
-                let square =
-                    Rect::new(rect.x + size * 0.5, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);
-                sample(self.scene, &format!("{key}/swatch"), square, hex, self.theme, self.scroller);
+            for (nth, hex) in chip_of.swatches.iter().enumerate() {
+                let left = rect.x + size * (0.5 + 0.7 * nth as f32);
+                let square = Rect::new(left, rect.y + (height - size * 1.1) / 2.0, size * 1.1, size * 1.1);
+                sample(self.scene, &format!("{key}/swatch{nth}"), square, hex, self.theme, self.scroller);
             }
             if let Some(outline) = chip_of.shape {
                 let square =
