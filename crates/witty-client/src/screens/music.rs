@@ -1,8 +1,5 @@
 //! The full player for what is only heard: the cover, the moving picture or the visualizer behind, the words that follow
 //! the song, the buttons, and one panel at a time for everything there is to choose.
-//!
-//! The record in its sleeve (screens/sleeve.rs) is not hooked in: there is no setting for art looks yet. With one, the
-//! hook in `cover` is, in place of its own picture: `sleeve::draw(scene, theme, rect, now.cover, label, &said, on)`.
 
 use std::cell::RefCell;
 
@@ -11,6 +8,8 @@ use witty_visualizer::core::look::Frame;
 use super::*;
 use crate::music::karaoke::MONO;
 use crate::music::lyrics::Lyrics;
+use crate::prefs::ArtLook;
+use crate::screens::sleeve;
 use crate::queue::Steps;
 use crate::visualizer::Show;
 
@@ -181,6 +180,8 @@ pub struct Listening<'a> {
     pub title: &'a str,
     pub line: Option<&'a str>,
     pub cover: Option<&'a str>,
+    /// The look this device shows the cover in.
+    pub art: ArtLook,
     pub behind: Behind,
     pub middle: Middle<'a>,
     pub loading: bool,
@@ -489,7 +490,8 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
         Behind::Cover => size * 30.0,
         _ => size * 9.0,
     };
-    let side = room.w.min(room.h).min(most);
+    let wide = sleeve::wide(now.art);
+    let side = (room.w / wide).min(room.h).min(most);
     if side < size * 4.0 {
         return;
     }
@@ -499,17 +501,13 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
         Behind::View(_) => room.y,
         Behind::Video => room.bottom() - side,
     };
+    // Whatever stands out of the sleeve is centred with it.
     let x = match now.behind {
-        Behind::Cover => room.x + (room.w - side) / 2.0,
+        Behind::Cover => room.x + (room.w - side * wide) / 2.0,
         _ => room.x,
     };
     let rect = Rect::new(x, y, side, side);
-    let paint = match now.cover {
-        Some(url) => Paint::Image { url: url.to_owned(), fill: true, radius: size, placeholder: theme.card },
-        None => Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) },
-    };
-    scene.push("hear/cover", rect, None, paint).access =
-        Some(Access::new(Role::Image, format!("Cover of {}", now.title)));
+    sleeve::draw(scene, theme, rect, now.cover, &format!("Cover of {}", now.title), now.art);
 }
 
 /// The buttons under the others that are a shape instead of words.
