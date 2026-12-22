@@ -14,6 +14,7 @@ use crate::customise::{Customise, Density, Line, Size};
 mod video;
 pub(crate) use video::marks;
 pub use video::{MINI, Mini, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
+pub mod games;
 pub mod reaching;
 pub mod search;
 pub mod television;
