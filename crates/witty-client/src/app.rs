@@ -1086,7 +1086,8 @@ impl Client {
     fn signed_in(&mut self, api: Api, keeping: bool) {
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
-            keep::save(folder, &Kept { server: api.server().to_owned(), name, token: token.expose().to_owned() });
+            let (server, token) = (api.server().to_owned(), token.expose().to_owned());
+            keep::save(folder, &Kept { server, name, token, grown_up: api.grown_up() });
         }
         self.used_before = true;
         self.notes.look();
@@ -3286,7 +3287,7 @@ impl App for Client {
                     self.book.list().iter().map(|saved| connecting::logo_peek(&self.artwork, &saved.url)).collect();
                 let card = |(saved, logo): (&Saved, Option<String>)| screens::Card {
                     name: if saved.name.is_empty() { host_of(&saved.url) } else { saved.name.clone() },
-                    line: self.book.said(saved, now),
+                    line: self.connect.stays(&saved.url).unwrap_or_else(|| self.book.said(saved, now)),
                     stale: Book::stale(saved, now),
                     lost: self.connect.is_down(&saved.url),
                     logo,
