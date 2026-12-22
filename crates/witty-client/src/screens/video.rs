@@ -48,6 +48,10 @@ pub const PLAY_ON: &str = "player/play-on";
 /// What is over the picture besides the controls.
 #[derive(Default)]
 pub struct View<'a> {
+    /// The queue's next entry is an episode of the show that plays.
+    pub next_episode: bool,
+    /// The file's own data rate, when the server knows it.
+    pub source_kbps: Option<u32>,
     /// The words of the skip button, while there is a stretch to skip.
     pub prompt: Option<&'a str>,
     /// What was just skipped, with the way to undo it.
