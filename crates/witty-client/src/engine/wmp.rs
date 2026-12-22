@@ -211,6 +211,12 @@ impl Engine for Wmp {
                 witty_player::Pixels::Nv12(two) => Pixels::Nv12(planes(two)),
                 witty_player::Pixels::P010(two) => Pixels::P010(planes(two)),
             },
+            // What the frame itself says, as the player read it (standard definition is not HD's matrix).
+            matrix: match frame.matrix {
+                witty_player::Matrix::Bt601 => witty_paint::Matrix::Bt601,
+                witty_player::Matrix::Bt709 => witty_paint::Matrix::Bt709,
+                witty_player::Matrix::Bt2020 => witty_paint::Matrix::Bt2020,
+            },
             hdr: frame.hdr.map(|hdr| Hdr {
                 transfer: match hdr.transfer {
                     witty_player::Transfer::Pq => Transfer::Pq,

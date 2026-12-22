@@ -66,7 +66,7 @@ impl Kind {
 }
 
 /// What a profile can be kept from doing, in the order the page has them, and what it is about.
-pub const FEATURES: [(LimitFeature, &str); 10] = [
+pub const FEATURES: [(LimitFeature, &str); 11] = [
     (LimitFeature::Games, "Games"),
     (LimitFeature::Recordings, "Recordings"),
     (LimitFeature::Downloads, "Downloads"),
@@ -77,6 +77,7 @@ pub const FEATURES: [(LimitFeature, &str); 10] = [
     (LimitFeature::Away, "Watching away from home"),
     (LimitFeature::EditProfile, "Changing its own name and picture"),
     (LimitFeature::EditLayout, "Arranging its own pages"),
+    (LimitFeature::Activity, "Seeing its own history"),
 ];
 
 /// How a title, a show or a collection is treated.

@@ -77,7 +77,7 @@ impl Api {
                 self.attempt(async |client| client.reset_colours(&query).await)
             }
             Ask::Make(whose, made) => {
-                let body = ThemeMade { r#for: *whose, theme: object(made) };
+                let body = ThemeMade { r#for: *whose, theme: object(made), scale: None };
                 let theme = self.attempt(async |client| client.make_theme(&body).await)?;
                 return Ok(Told::Theme(Box::new(theme)));
             }
