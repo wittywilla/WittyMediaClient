@@ -31,6 +31,7 @@ pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
 pub mod search;
+pub mod skip_mark;
 pub mod television;
 pub mod trouble;
 pub mod visualizer;
