@@ -67,7 +67,12 @@ fn heard(event: MediaControlEvent) -> Option<Heard> {
 
 impl System for Computer {
     fn has(&self) -> Has {
-        Has { tray: true, starts: self.launch.is_some(), ..Has::default() }
+        Has {
+            tray: true,
+            starts: self.launch.is_some(),
+            frame: cfg!(not(target_os = "freebsd")),
+            ..Has::default()
+        }
     }
 
     fn attach(&mut self, window: RawWindowHandle) {

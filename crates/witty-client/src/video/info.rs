@@ -88,6 +88,7 @@ pub fn lines(facts: &Facts<'_>) -> Vec<(String, String)> {
             (false, false) => format!("By the processor: {}", stats.hardware_note),
         };
         line("Decoded", decoding);
+        line("Screen", crate::system::screen_words().into());
         line("Pictures shown", stats.shown.to_string());
         line("Pictures dropped", stats.dropped.to_string());
     }

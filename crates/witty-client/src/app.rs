@@ -83,6 +83,8 @@ pub mod television;
 mod noting;
 mod leaving;
 mod timing;
+mod title_art;
+mod titlebar;
 mod viewing;
 
 /// The place a corner's view is drawn in.
@@ -773,6 +775,9 @@ pub struct Client {
     disc_advancing: bool,
     /// Makes players beside the main one, for a disc's own sounds.
     maker: Option<crate::disc::Maker>,
+    /// The title bar the app draws, and the moving picture behind a title.
+    frame_bar: titlebar::Bar,
+    title_art: title_art::TitleArt,
     /// What a title asked for again is to come back as.
     replaying: Option<viewing::Replay>,
     /// What goes on around what plays: the sleep timer, screen time, starting it again.
@@ -916,6 +921,8 @@ impl Client {
             disc_hushed: false,
             disc_advancing: false,
             maker: None,
+            frame_bar: Default::default(),
+            title_art: Default::default(),
             replaying: None,
             search: searching::State::default(),
             paging: paging::State::default(),
@@ -3138,6 +3145,9 @@ impl App for Client {
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
         }
+        if page && !shown && self.title_art.playing {
+            return (&mut self.artwork.pictures, self.title_art.frame());
+        }
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -3167,10 +3177,17 @@ impl App for Client {
     }
 
     fn grabs(&self, _scene: &Scene, id: NodeId) -> bool {
-        self.holds(id) || self.covers_hold(id)
+        self.holds(id) || self.covers_hold(id) || self.frame_grabs(id)
+    }
+
+    fn title_bar(&self) -> f32 {
+        self.frame_height()
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
+        if self.frame_held(id, done, ask) {
+            return;
+        }
         if !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
@@ -3199,8 +3216,10 @@ impl App for Client {
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
         let viewport = Viewport { comfort: self.prefs.comfort(viewport.comfort), ..*viewport };
         let mut scene = self.dressed(scene, &viewport, before, text);
+        self.draw_title_art(&mut scene);
         self.draw_covers(&mut scene, &viewport);
         self.polish(&mut scene, &viewport);
+        self.draw_frame(&mut scene, &viewport);
         scene
     }
 
@@ -3980,6 +3999,7 @@ impl App for Client {
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
             Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
+            Action::App(name) if self.frame_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -4164,6 +4184,7 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
+            Event::Back if self.frame_back(ask) => {}
             Event::Back if self.page_back(ask) => {}
             Event::Back => {
                 if !self.back() && !self.back_out_of_tv() {
@@ -4307,6 +4328,7 @@ impl App for Client {
             self.finish(done, ask);
         }
         self.welcome_newcomer(ask);
+        self.title_art_wake(ask);
         // A server that was heard, or let go of, changes the list.
         if matches!(self.screen, Screen::Servers(_)) {
             ask.refresh();
@@ -4342,6 +4364,7 @@ impl App for Client {
                 }
                 Heard::Found => {
                     self.say_contact("The server answers again.", false, ask);
+                    self.mend_now();
                     self.changed();
                 }
                 Heard::Module(module) => {

@@ -75,6 +75,9 @@ pub struct Options {
     /// Opens full screen, as [`App::closing`] was told it was; `size` and `position` are then where it goes back to.
     /// Not on a phone or TV, which are always full screen.
     pub fullscreen: bool,
+    /// The app draws its own title bar ([`App::title_bar`]), and the system's is taken away. A Mac keeps its three
+    /// buttons, over the app's bar. The window's edges are still pulled to size it. Not on a phone or TV.
+    pub own_frame: bool,
 }
 
 /// Opens a window and runs an app in it until it quits. On a phone or TV this never returns.
@@ -148,6 +151,8 @@ pub fn run(
         drag: None,
         bare: false,
         small: None,
+        title_bar: 0.0,
+        edge: None,
         wants_keyboard: cfg!(not(any(target_os = "android", target_os = "ios", target_os = "tvos"))),
         layout: true,
         retry: None,
@@ -197,6 +202,10 @@ impl Press {
 }
 
 struct Shell {
+    /// How tall the app's title bar was when the screen was last laid out.
+    title_bar: f32,
+    /// The edge of a window without the system's frame that the pointer is over.
+    edge: Option<winit::window::ResizeDirection>,
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     pads: crate::pads::Pads,
     #[cfg(target_os = "android")]
@@ -350,7 +359,7 @@ impl Shell {
             size: (points(size.width), points(size.height)),
             scale,
             insets: Insets {
-                top: points(covered.top).max(end),
+                top: points(covered.top).max(end).max(self.app.title_bar()),
                 right: points(covered.right).max(side),
                 bottom: points(covered.bottom).max(end),
                 left: points(covered.left).max(side),
@@ -386,6 +395,31 @@ impl Shell {
         }
         if let Some(on) = ask.fullscreen {
             self.set_fullscreen(on);
+        }
+        #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+        if let (Some(what), Some(window)) = (ask.frame, self.window.clone()) {
+            match what {
+                crate::FrameDo::Drag => {
+                    // The system takes the button from here on: its release may never be heard.
+                    self.press = None;
+                    if let Err(error) = window.drag_window() {
+                        log::warn!("The window can't be moved: {error}");
+                    }
+                }
+                crate::FrameDo::Minimize => window.set_minimized(true),
+                crate::FrameDo::ToggleMaximize => window.set_maximized(!window.is_maximized()),
+                crate::FrameDo::Close => {
+                    let mut ask = Ask::default();
+                    if self.app.may_close(&mut ask) {
+                        self.close(event_loop);
+                    } else {
+                        self.after(ask, event_loop);
+                    }
+                }
+            }
+        }
+        if ask.paste {
+            self.paste(event_loop);
         }
         if let Some(url) = ask.link
             && let Err(error) = crate::system::open_link(&url)
@@ -514,7 +548,7 @@ impl Shell {
                 }
             } else if let Some(place) = self.small.take() {
                 window.set_window_level(WindowLevel::Normal);
-                window.set_decorations(true);
+                window.set_decorations(cfg!(target_os = "macos") || !self.options.own_frame);
                 let (width, height) = place.size;
                 let _ = window.request_surface_size(LogicalSize::new(width, height).into());
                 if let Some((x, y)) = place.position {
@@ -815,6 +849,10 @@ impl Shell {
                 shell.tell(Event::Key { key, ctrl, shift, alt }, event_loop);
             }
         };
+        // Paste goes into the field that has focus.
+        if command && self.field().is_some() && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("v")) {
+            return self.paste(event_loop);
+        }
         // Shortcuts are the app's, whatever has focus.
         if command {
             return tell(self, plain);
@@ -890,6 +928,29 @@ impl Shell {
             }
             _ => tell(self, plain),
         }
+    }
+
+    /// Types the words of the clipboard, on one line, as a field takes them.
+    fn paste(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if self.field().is_none() {
+            return;
+        }
+        match crate::system::paste() {
+            Ok(words) => {
+                let words: String = words.chars().filter(|c| !c.is_control()).collect();
+                if !words.is_empty() {
+                    self.typed(&words, event_loop);
+                }
+            }
+            Err(error) => log::info!("Nothing to paste: {error}"),
+        }
+    }
+
+    /// Whether the window has no frame of the system's and may be sized by its edges now.
+    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+    fn pullable(&self) -> Option<&Arc<dyn Window>> {
+        let free = self.options.own_frame && self.small.is_none();
+        self.window.as_ref().filter(|window| free && !window.is_maximized() && window.fullscreen().is_none())
     }
 
     /// Asks the app what can be done with what has focus. `false` when it has nothing to say to that.
@@ -1354,6 +1415,8 @@ impl ApplicationHandler for Shell {
                     None => attributes,
                 }
             };
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            let attributes = if self.options.own_frame { crate::frame::framed(attributes) } else { attributes };
             let window: Arc<dyn Window> = match event_loop.create_window(attributes) {
                 Ok(window) => window.into(),
                 Err(error) => {
@@ -1509,6 +1572,17 @@ impl ApplicationHandler for Shell {
                 }
             }
             WindowEvent::Ime(Ime::Commit(words)) => self.typed(&words, event_loop),
+            #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+            WindowEvent::PointerButton { state, position, button: ButtonSource::Mouse(MouseButton::Left), .. }
+                if state == ElementState::Pressed && self.edge.is_some() && self.pullable().is_some() =>
+            {
+                self.pointer = position;
+                if let (Some(edge), Some(window)) = (self.edge, self.pullable())
+                    && let Err(error) = window.drag_resize_window(edge)
+                {
+                    log::warn!("The window can't be sized: {error}");
+                }
+            }
             WindowEvent::PointerMoved { position, ref source, .. }
                 if self.game_finger(moved_by(source), position, Phase::Moved, event_loop) => {}
             WindowEvent::PointerButton { state, position, ref button, .. }
@@ -1542,6 +1616,21 @@ impl ApplicationHandler for Shell {
                 self.after(ask, event_loop);
             }
             WindowEvent::PointerMoved { position, primary: true, source, .. } => {
+                #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+                if self.options.own_frame && matches!(source, PointerSource::Mouse) {
+                    let scale = self.scale();
+                    let edge = self.pullable().and_then(|window| {
+                        let size = window.surface_size();
+                        let at = (position.x / scale, position.y / scale);
+                        crate::frame::edge(at, (f64::from(size.width) / scale, f64::from(size.height) / scale))
+                    });
+                    if edge != self.edge {
+                        self.edge = edge;
+                        if let Some(window) = &self.window {
+                            window.set_cursor(crate::frame::pointer(edge).into());
+                        }
+                    }
+                }
                 if let (PointerSource::Touch { .. }, None) = (&source, &self.press) {
                     return;
                 }
@@ -1645,6 +1734,13 @@ impl ApplicationHandler for Shell {
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.bare();
+        // The title bar comes and goes with what is on the screen, which is then laid out again.
+        let title_bar = self.app.title_bar();
+        if title_bar != self.title_bar {
+            self.title_bar = title_bar;
+            self.layout = true;
+            self.redraw();
+        }
         let alarm = self.app.alarm();
         if alarm.is_some_and(|alarm| alarm <= Instant::now() + Duration::from_millis(1)) {
             let mut ask = Ask::default();

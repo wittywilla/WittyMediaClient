@@ -17,6 +17,8 @@ pub(super) struct Opened {
     pub handoff: bool,
     /// The view is a dialog, over the page it was opened from.
     pub dialog: bool,
+    /// A film of the server's page is playing: the bar over it makes way.
+    pub video: bool,
 }
 
 impl Client {
@@ -75,7 +77,7 @@ impl Client {
             Want { view, .. } => view.clone(),
         };
         self.screen =
-            Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false, dialog: false }));
+            Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false, dialog: false, video: false }));
         self.module_open = Some(want.clone());
         self.modules.open(modview::PAGE, want, context);
     }
@@ -93,6 +95,7 @@ impl Client {
                 web: Some(url),
                 handoff: true,
                 dialog: false,
+                video: false,
             };
             self.screen = Screen::Module(Box::new(opened));
             return;
@@ -103,7 +106,7 @@ impl Client {
         match self.modules.open_page(modview::PAGE, api.server(), path, &token, (r, g, b, 255), saved) {
             Ok(()) => {
                 let opened =
-                    Opened { title: String::new(), opening: false, web: Some(url), handoff: false, dialog: false };
+                    Opened { title: String::new(), opening: false, web: Some(url), handoff: false, dialog: false, video: false };
                 self.screen = Screen::Module(Box::new(opened));
             }
             Err(words) => self.screen = Screen::Message(words),
@@ -160,6 +163,16 @@ impl Client {
                     }
                 }
                 Outcome::Opened { .. } => {}
+                Outcome::Media(on) => {
+                    if let Screen::Module(opened) = &mut self.screen {
+                        opened.video = on;
+                        // What is heard in the app gives way to the page's film.
+                        if on && self.film.as_ref().is_some_and(|film| film.status.state == State::Playing) {
+                            self.play_pause();
+                        }
+                        ask.refresh();
+                    }
+                }
                 Outcome::Failed { key, words } if key == modview::PAGE => {
                     self.modules.close(modview::PAGE);
                     self.screen = Screen::Message(words);
@@ -313,6 +326,18 @@ impl Client {
             let Screen::Module(opened) = &self.screen else { return under };
             self.modules.place(modview::PAGE, (!opened.opening).then_some(modview::dialog_bounds(card)));
             return modview::dialog(under, viewport, card, &self.theme, text, &opened.title, opened.opening);
+        }
+        // A film of the page has the window, but for what the system covers.
+        if opened.video {
+            let insets = viewport.insets;
+            let at = witty_webview::Bounds {
+                x: insets.left,
+                y: insets.top,
+                width: (viewport.size.0 - insets.left - insets.right).max(1.0),
+                height: (viewport.size.1 - insets.top - insets.bottom).max(1.0),
+            };
+            self.modules.place(modview::PAGE, Some(at));
+            return Scene::new("WittyMediaClient", viewport.size, &self.theme);
         }
         let at = modview::page_bounds(viewport);
         self.modules.place(modview::PAGE, (!opened.opening).then_some(at));

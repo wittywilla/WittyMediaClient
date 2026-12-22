@@ -88,6 +88,8 @@ pub enum Event {
     /// The view's answer to back: whether it handled it.
     Back(bool),
     Control(bool),
+    /// A film of a page of the server started playing, or stopped.
+    Media(bool),
 }
 
 /// Where text for the view goes.

@@ -258,7 +258,7 @@ impl Client {
         }
     }
 
-    fn diag_copy(&self, what: &What) -> (String, bool) {
+    pub(super) fn diag_copy(&self, what: &What) -> (String, bool) {
         let Some(text) = self.diag_text(what) else { return ("There is nothing to copy yet.".into(), true) };
         match outside::get().copy(&text) {
             Ok(()) => ("Copied.".into(), false),

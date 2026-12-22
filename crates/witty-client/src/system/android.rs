@@ -5,7 +5,7 @@ use jni::errors::Result as Jni;
 use jni::objects::{JClass, JObject, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 
-use super::{Has, Heard, Inbox, Now, Shelf, System};
+use super::{Format, Has, Heard, Inbox, Now, Range, Shelf, System};
 
 const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
 
@@ -13,6 +13,7 @@ const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
 pub struct Phone {
     awake: Option<bool>,
     sideways: bool,
+    no_bars: bool,
     small: Option<(u32, u32)>,
 }
 
@@ -93,6 +94,22 @@ impl System for Phone {
         if self.awake.replace(on) != Some(on) {
             flag("awake", on);
         }
+    }
+
+    fn bars_hidden(&mut self, on: bool) {
+        if std::mem::replace(&mut self.no_bars, on) != on {
+            flag("bars", on);
+        }
+    }
+
+    fn match_display(&mut self, format: Option<Format>) -> bool {
+        let (rate, hdr) = format.map_or((0.0, false), |format| (format.rate, format.range != Range::Sdr));
+        with_java(|env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Float(rate), JValue::Bool(hdr)];
+            let sig = jni_sig!("(Landroid/app/Activity;FZ)Z");
+            env.call_static_method(class, jni_str!("display"), sig, &args)?.z()
+        })
+        .unwrap_or(false)
     }
 
     fn sideways(&mut self, on: bool) {

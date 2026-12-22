@@ -25,6 +25,8 @@ import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Rational;
+import android.view.Display;
+import android.view.View;
 import android.view.WindowManager;
 
 /**
@@ -165,6 +167,12 @@ public final class Playing extends Service {
                 } else {
                     activity.getWindow().clearFlags(flag);
                 }
+            } else if (what.equals("bars")) {
+                // Deprecated from Android 11, and still what every version does: a swipe shows the bars for a moment.
+                activity.getWindow().getDecorView().setSystemUiVisibility(on
+                        ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        : 0);
             } else if (what.equals("sideways")) {
                 activity.setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
@@ -194,6 +202,36 @@ public final class Playing extends Service {
 
     static boolean canBeSmall(Activity activity) {
         return activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    /** Asks the screen for the mode of its size whose rate suits a film, or for its own with a rate of 0. */
+    static boolean display(Activity activity, float rate, boolean hdr) {
+        Display screen = activity.getWindowManager().getDefaultDisplay();
+        Display.Mode now = screen.getMode();
+        int best = 0;
+        float off = 0.1f;
+        for (Display.Mode mode : screen.getSupportedModes()) {
+            if (mode.getPhysicalWidth() != now.getPhysicalWidth() || mode.getPhysicalHeight() != now.getPhysicalHeight()) {
+                continue;
+            }
+            // A whole number of screen pictures to one of the film's suits it as well.
+            float times = rate > 0 ? mode.getRefreshRate() / rate : 0;
+            float away = Math.abs(times - Math.round(times));
+            if (Math.round(times) >= 1 && away < off) {
+                off = away;
+                best = mode.getModeId();
+            }
+        }
+        final int mode = best;
+        activity.runOnUiThread(() -> {
+            WindowManager.LayoutParams params = activity.getWindow().getAttributes();
+            params.preferredDisplayModeId = mode;
+            if (Build.VERSION.SDK_INT >= 26) {
+                activity.getWindow().setColorMode(hdr ? ActivityInfo.COLOR_MODE_HDR : ActivityInfo.COLOR_MODE_DEFAULT);
+            }
+            activity.getWindow().setAttributes(params);
+        });
+        return rate == 0 || mode != 0;
     }
 
     static void shelf(Activity activity, String rows) {

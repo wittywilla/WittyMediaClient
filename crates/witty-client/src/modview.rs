@@ -170,6 +170,8 @@ pub enum Outcome {
         dialog: bool,
     },
     /// It couldn't be opened, in words.
+    /// A film of the server's own page started, or stopped.
+    Media(bool),
     Failed {
         key: String,
         words: String,
@@ -558,6 +560,11 @@ impl Views {
                 }
             }
             Event::Control(_) => {}
+            Event::Media(on) => {
+                if key == PAGE {
+                    outcomes.push(Outcome::Media(on));
+                }
+            }
             Event::Do(effect) => self.effect(key, effect, outcomes),
             Event::Ask { id, wants } => {
                 if let Some(answer) = self.wanted(&key, id, wants, context) {

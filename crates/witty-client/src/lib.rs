@@ -187,8 +187,11 @@ pub fn start() -> Result<(), String> {
     });
     let forced = forced.last();
     let options = system::prefs::Prefs::load(folder.as_deref()).options();
+    let (framed, full) = (options.own_frame, options.fullscreen);
     let result = witty_shell::run(TITLE, options, move |waker| {
         let mut client = Client::new(&waker, engine(), folder);
+        client.set_framed(framed);
+        client.opened_full(full);
         if let Some(on) = forced {
             client.force_tv(on);
         }

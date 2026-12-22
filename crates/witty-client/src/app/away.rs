@@ -327,6 +327,12 @@ impl Client {
         ask.refresh();
     }
 
+    /// How the server is reached now, in words, while that is through a private connection.
+    pub(super) fn away_words(&self, server: &str) -> Option<&'static str> {
+        let road = self.away.road.as_ref().filter(|road| road.server == server && road.path.through())?;
+        Some(crate::away::words(road.path))
+    }
+
     /// Whether this server proved who it is by the connection itself: nothing else can answer at the other end of it.
     pub(super) fn away_proves(&self, server: &str) -> bool {
         self.away.road.as_ref().is_some_and(|road| road.server == server && road.path.through())

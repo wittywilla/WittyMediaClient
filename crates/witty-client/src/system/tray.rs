@@ -30,6 +30,10 @@ pub(super) fn listen() {
             "this-app" => Heard::Go("native:this-app"),
             "credits" => Heard::Go("native:credits"),
             "servers" => Heard::Servers,
+            "away" => Heard::Go("/away"),
+            "paste" => Heard::Paste,
+            "logs" => Heard::Logs,
+            "copy-info" => Heard::CopyInfo,
             "help" => Heard::Go("native:help"),
             _ => return,
         };

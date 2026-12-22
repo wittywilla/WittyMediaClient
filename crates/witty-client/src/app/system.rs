@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use super::*;
 use crate::system::links::{self, Link};
 use crate::system::prefs::Prefs as OwnPrefs;
-use crate::system::{self, Heard, Inbox, Now, Shelf, System};
+use crate::system::{self, Format, Heard, Inbox, Now, Shelf, System};
 use witty_shell::{Key, NamedKey, system as around};
 
 /// The page of what this device does with the app.
@@ -32,6 +32,14 @@ pub(super) struct Own {
     last_art: Option<PathBuf>,
     /// The film goes on in a small window of the system's.
     pub small: bool,
+    /// A call or an alarm paused what was playing.
+    interrupted: bool,
+    /// What was counted of the film to find its frame rate: pictures and where it was.
+    counted: Option<(i64, f64)>,
+    /// What the screen was set to for this film.
+    matched: Option<Format>,
+    /// The app is out of sight.
+    away: bool,
     /// The same on a computer: the app's own window, small and over the others.
     pub floating: bool,
     /// The film was paused because the app went out of sight.
@@ -56,6 +64,10 @@ impl Own {
             art: None,
             last_art: None,
             small: false,
+            interrupted: false,
+            counted: None,
+            matched: None,
+            away: false,
             floating: false,
             paused: false,
             turned: None,
@@ -113,6 +125,7 @@ enum Line {
     Small,
     Turn,
     Words,
+    SystemBar,
 }
 
 impl Client {
@@ -142,6 +155,10 @@ impl Client {
         if has.small {
             let words = "Picture in picture when the app is left";
             lines.push((switch(words, self.viewing.small_on_leave), Line::Small));
+        }
+        if has.frame {
+            let words = "The system's title bar, from the next start";
+            lines.push((switch(words, self.own.prefs.system_bar), Line::SystemBar));
         }
         if has.turns {
             lines.push((switch("Turn on its side for a film", self.viewing.turn), Line::Turn));
@@ -195,6 +212,7 @@ impl Client {
             Line::Small => self.viewing.small_on_leave = on,
             Line::Turn => self.viewing.turn = on,
             Line::Words => {}
+            Line::SystemBar => self.own.prefs.system_bar = on,
         }
         self.own.prefs.save(self.folder.as_deref());
         self.viewing_changed(ask);
@@ -248,6 +266,8 @@ impl Client {
     /// The device woke, or the app came back on the screen: what the network took away is asked for again.
     fn awake_again(&mut self) {
         self.mend_now();
+        // The way in from away is looked at again: the network may not be the one it was.
+        self.away_lost();
         if let Some(offline) = &mut self.offline {
             offline.next_try = Instant::now();
         }
@@ -276,10 +296,26 @@ impl Client {
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
+            Heard::Interrupted(true) => {
+                self.own.interrupted = matches!(state, Some(State::Playing | State::Loading));
+                if self.own.interrupted {
+                    self.play_pause();
+                }
+            }
+            // It goes on only if it was playing and can be seen or heard by choice.
+            Heard::Interrupted(false) => {
+                let seen = !self.own.away || self.own.small || self.viewing.background;
+                if std::mem::take(&mut self.own.interrupted) && seen && state == Some(State::Paused) {
+                    self.play_pause();
+                }
+            }
             Heard::Guide => self.go("/tv/guide"),
             Heard::Words(by) => self.size_words(by, ask),
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
+            Heard::Paste => ask.paste(),
+            Heard::Logs => self.open_logs(ask),
+            Heard::CopyInfo => self.copy_diagnostics(ask),
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();
@@ -412,11 +448,58 @@ impl Client {
             self.own.turned = None;
         }
         self.own.system.sideways(self.own.turned.unwrap_or(turns && !tall));
+        // A film with nothing over it, and karaoke, have the whole screen.
+        let bare = self.only_picture() || on_player && self.karaoke_on();
+        self.own.system.bars_hidden(bare);
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
+        // A small window that the app feeds gets each picture, on screen or not.
+        if film && on_player && self.own.system.wants_pictures()
+            && let Some(frame) = self.player.as_mut().and_then(|player| player.frame())
+        {
+            self.own.system.picture(&frame);
+        }
+        self.match_screen(film && on_player && going);
         // The small window is only for a film.
         if !(film && on_player) {
             self.own.floating = false;
+        }
+    }
+
+    /// Sets the screen to the film's frame rate and range, once enough of it has gone by to count its pictures, and
+    /// back when the film is left.
+    fn match_screen(&mut self, watching: bool) {
+        if !system::matches_display() {
+            return;
+        }
+        if self.film.is_none() {
+            self.own.counted = None;
+            if self.own.matched.take().is_some() {
+                self.own.system.match_display(None);
+                system::screen_was_set(None);
+            }
+            return;
+        }
+        if !watching || self.own.matched.is_some() {
+            return;
+        }
+        let Some(player) = &self.player else { return };
+        let (Some(stats), position) = (player.stats(), player.status().position) else { return };
+        let pictures = stats.shown + stats.dropped;
+        let Some((first, from)) = self.own.counted else {
+            self.own.counted = Some((pictures, position));
+            return;
+        };
+        let (gone, more) = (position - from, pictures - first);
+        // A jump starts the count again.
+        if gone < 0.0 || gone > 20.0 {
+            self.own.counted = Some((pictures, position));
+        } else if gone >= 4.0
+            && let Some(rate) = system::standard_rate(more as f64 / gone)
+        {
+            let format = Format { rate, range: player.range() };
+            system::screen_was_set(Some(self.own.system.match_display(Some(format))));
+            self.own.matched = Some(format);
         }
     }
 
@@ -449,8 +532,10 @@ impl Client {
             return;
         }
         let state = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
+        self.own.away = away;
         if away {
-            if state == Some(State::Playing) && !self.viewing.background && !self.own.small {
+            let goes_small = self.viewing.small_on_leave && self.own.system.goes_small();
+            if state == Some(State::Playing) && !self.viewing.background && !self.own.small && !goes_small {
                 self.own.paused = true;
                 self.play_pause();
             }

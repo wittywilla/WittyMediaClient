@@ -147,7 +147,7 @@ impl Default for Pad {
 /// The sizes of the remote.
 pub const PAD_SIZES: [u16; 5] = [60, 80, 100, 130, 160];
 /// How long the controls stay, in seconds. 0: until they are put away.
-pub const HIDES: [u16; 6] = [2, 4, 6, 10, 20, 0];
+pub const HIDES: [u16; 7] = [2, 4, 5, 6, 10, 20, 0];
 /// The most subtitles are moved by, in milliseconds.
 pub const MOST_DELAY: i32 = 60_000;
 
