@@ -15,6 +15,8 @@ $env:MSYSTEM = 'MINGW64'
 $env:CHERE_INVOKING = '1'
 function Unix([string]$path) { & "$Msys\usr\bin\cygpath.exe" -u $path }
 function Run([string]$line) {
+  # Progress on stderr is no failure: the exit code says.
+  $ErrorActionPreference = 'Continue'
   & "$Msys\usr\bin\bash.exe" -lc $line
   if ($LASTEXITCODE) { throw "Failed: $line" }
 }
@@ -40,7 +42,6 @@ Run "bash scripts/bundle-ffmpeg.sh '$(Unix $ff)' '$(Unix (Join-Path $dist 'witty
 $objdump = "$Msys\mingw64\bin\objdump.exe"
 $here = (Get-ChildItem $dist -Filter *.dll).Name
 foreach ($file in Get-ChildItem $dist -Include *.exe, *.dll -Recurse) {
-  Run 'true'
   $needs = & $objdump -p $file.FullName | Select-String 'DLL Name: (.*)' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() }
   foreach ($dll in $needs) {
     if ($here -contains $dll -or $dll -like 'api-ms-win-*' -or $dll -like 'ext-ms-win-*') { continue }
