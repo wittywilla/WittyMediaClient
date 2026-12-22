@@ -7,7 +7,7 @@
 //! was chosen (see "Video controls" in docs/RUST-REBUILD.md).
 
 use witty_paint::Video;
-pub use witty_player::{Chapter, Kind, Snapshot, State, Status, Track};
+pub use witty_player::{Chapter, Kind, LiveStart, LiveWindow, Snapshot, State, Status, Track};
 
 /// How the picture sits in the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -191,6 +191,16 @@ pub trait Engine {
 
     /// Opens an address (`file://` for a copy on this device) and plays it from `start` seconds.
     fn open(&mut self, url: &str, start: f64) -> Result<(), String>;
+
+    /// Opens a live channel, whose times are its own clock's. See [`Engine::live`].
+    fn open_live(&mut self, _url: &str, _from: LiveStart) -> Result<(), String> {
+        Err("This device can't play a live channel.".into())
+    }
+
+    /// What of the live channel is kept, to go back in. `None` when nothing live plays, or it hasn't started.
+    fn live(&self) -> Option<LiveWindow> {
+        None
+    }
 
     /// Ends playback and lets go of the picture.
     fn stop(&mut self);
