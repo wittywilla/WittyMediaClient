@@ -152,10 +152,15 @@ fn the_menus_search_opens_the_search_and_back_leaves_it() {
     mock_only!();
     for view in [DESKTOP, VIEW, TV] {
         let mut sam = Person::framed(view, "lumen");
-        // A phone's tabs have no room for it, so it is among the rest.
-        if view.size == VIEW.size {
-            let more = |node: &&witty_scene::Node| node.access.as_ref().is_some_and(|access| access.label == "More");
-            let more = sam.scene.nodes.iter().find(more).expect("a tab for the rest").id;
+        // A menu without room for it has it among the rest, as a phone's and a television's do here.
+        let entry = |sam: &Person, label: &str| {
+            let named = |node: &&witty_scene::Node| {
+                node.action.is_some() && node.access.as_ref().is_some_and(|access| access.label == label)
+            };
+            sam.scene.nodes.iter().find(named).map(|node| node.id)
+        };
+        if entry(&sam, "Search").is_none() {
+            let more = entry(&sam, "More").expect("a way to the rest of the menu");
             sam.pressing(more);
         }
         sam.press("Search");
