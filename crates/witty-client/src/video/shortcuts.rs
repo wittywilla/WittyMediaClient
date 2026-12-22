@@ -42,6 +42,8 @@ pub enum Command {
     /// The list of scenes.
     Scenes,
     Stop,
+    /// A small window over the others.
+    Small,
 }
 
 /// One line of the sheet: the keys, and what they do.
@@ -80,6 +82,7 @@ pub const LINES: &[Line] = &[
     line("X", "Picture: zoom in steps", Command::Zoom),
     line("V", "3D: the next way of showing it", Command::ThreeD),
     line("W", "Keep it playing in the corner", Command::Mini),
+    line("O", "A small window over the others", Command::Small),
     line("F", "Full screen", Command::Fullscreen),
     line("I", "How this is playing", Command::Info),
     line("? or H", "This list", Command::Sheet),
@@ -127,6 +130,7 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
             'i' => Command::Info,
             'r' => Command::Remote,
             'g' => Command::Scenes,
+            'o' => Command::Small,
             '?' | 'h' | '/' => Command::Sheet,
             _ => return None,
         },

@@ -17,6 +17,8 @@ mod pads;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
+#[cfg(target_os = "macos")]
+mod links;
 pub mod system;
 mod window;
 
@@ -120,6 +122,33 @@ pub enum Button {
     Menu,
     /// The right stick, pressed in.
     RightStick,
+}
+
+/// Who hears of the links and files the system opens the app with, and those that came before anyone did.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+static OPENED: std::sync::Mutex<(Option<fn(String)>, Vec<String>)> = std::sync::Mutex::new((None, Vec::new()));
+
+/// Says who hears of the links and files the system opens the app with. Elsewhere than on Apple's systems they come as
+/// the program's arguments.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub fn on_open(hears: fn(String)) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    opened.0 = Some(hears);
+    let waiting = std::mem::take(&mut opened.1);
+    drop(opened);
+    waiting.into_iter().for_each(hears);
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+pub(crate) fn opened(link: String) {
+    let mut opened = OPENED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match opened.0 {
+        Some(hears) => {
+            drop(opened);
+            hears(link);
+        }
+        None => opened.1.push(link),
+    }
 }
 
 /// What an app may ask of the shell.
@@ -289,6 +318,11 @@ pub trait App {
     /// [`Event::Right`] when the finger lifts.
     fn dragged(&mut self, _dx: f32, _dy: f32, _ask: &mut Ask) -> bool {
         false
+    }
+
+    /// Someone closes the window. `false`: the app goes on without it, and has asked for it to be hidden.
+    fn may_close(&mut self, _ask: &mut Ask) -> bool {
+        true
     }
 
     /// Whether a press on this node holds on to it, such as the knob of a bar: until it is let go, where the finger or

@@ -558,6 +558,7 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
     out.push(Line::link(Page::Sleep.label(), Some(ctx.sleep.words(ctx.now)), Page::Sleep));
     out.push(Line::does("Sound off or on", None, Pick::Do(shortcuts::Command::Mute)));
     out.push(Line::does("Full screen", None, Pick::Do(shortcuts::Command::Fullscreen)));
+    out.push(Line::does("Small window over the others", None, Pick::Do(shortcuts::Command::Small)));
     out.push(Line::does("Remote on the screen", None, Pick::Do(shortcuts::Command::Remote)));
     out.push(Line::does(ELSEWHERE, None, Pick::Elsewhere));
     out.push(Line::link(Page::Streaming.label(), Some(ctx.kept.streaming.words().to_owned()), Page::Streaming));

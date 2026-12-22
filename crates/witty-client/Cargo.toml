@@ -14,6 +14,7 @@ default-run = "witty-client"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+raw-window-handle = "0.6"
 bytes = "1"
 pollster = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -60,12 +61,31 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-photos-ui = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2"] }
 keyring-core = "1.1"
+souvlaki = { version = "0.9", default-features = false }
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 # A page of the server that is a game or a player opens in the person's own browser from a button.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
 open = "5"
 rfd = "0.18"
+# The card and the keys for what plays, the tray, starting with the computer, and one window however often it is started.
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+auto-launch = "0.6"
+interprocess = "2.4"
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies.keepawake]
+version = "0.6"
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.28", default-features = false }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+
+[target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+objc2 = "0.6"
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -79,6 +99,7 @@ minidumper = "0.11"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { version = "0.22", default-features = false }
 tracing-android = "0.2"
+ndk-context = "0.1"
 
 [build-dependencies]
 witty-credits.workspace = true

@@ -94,6 +94,8 @@ pub fn run(
         builder.with_android_app(android);
     }
     let event_loop = builder.build().map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    crate::links::listen();
     let waker = Waker::new({
         let proxy = event_loop.create_proxy();
         move || proxy.wake_up()
@@ -1052,7 +1054,14 @@ impl ApplicationHandler for Shell {
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => self.close(event_loop),
+            WindowEvent::CloseRequested => {
+                let mut ask = Ask::default();
+                if self.app.may_close(&mut ask) {
+                    self.close(event_loop);
+                } else {
+                    self.after(ask, event_loop);
+                }
+            }
             WindowEvent::Moved(_) => self.remember(),
             WindowEvent::SurfaceResized(_) | WindowEvent::ScaleFactorChanged { .. } => {
                 self.remember();

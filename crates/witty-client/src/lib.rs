@@ -39,6 +39,7 @@ mod router;
 mod screens;
 mod search;
 mod servers;
+mod system;
 mod settings;
 mod settings_screens;
 mod tracks;
@@ -150,8 +151,18 @@ pub fn start() -> Result<(), String> {
         return Ok(());
     }
     let folder = keep::folder();
+    // Another start of the app gives what it was opened with to the one that runs, and is gone.
+    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    {
+        let opened: Vec<String> = std::env::args().skip(1).filter(|one| system::links::read(one).is_some()).collect();
+        if folder.as_deref().is_some_and(|folder| system::single::handed_over(folder, &opened)) {
+            return Ok(());
+        }
+        opened.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
+    }
     diagnostics::start(folder.as_deref());
-    let result = witty_shell::run(TITLE, witty_shell::Options::default(), |waker| {
+    let options = system::prefs::Prefs::load(folder.as_deref()).options();
+    let result = witty_shell::run(TITLE, options, |waker| {
         let mut client = Client::new(&waker, engine(), folder);
         client.set_player_maker(engine);
         Box::new(client)
@@ -221,6 +232,35 @@ mod views_java {
             env.byte_array_from_slice(&served)
         })
         .resolve::<LogErrorAndDefault>()
+    }
+
+    /// What the system says of what plays (`Playing.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_heard<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        what: JString<'local>,
+        value: jlong,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::system::android::heard(&what.try_to_string(env)?, value);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// The link the app was opened with.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Playing_opened<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        link: JString<'local>,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            crate::system::android::opened(link.try_to_string(env)?);
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
     }
 
     /// What the chooser of a picture says (`PickImage.java`).

@@ -2,9 +2,11 @@
 
 use std::time::Instant;
 
-use witty_client_api::types::{GetSpeedTestQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork, ScreenTime, StreamingMode};
+use witty_client_api::types::{GetSpeedTestQuery, GetTopShelfQuery, ListRecommendedQuery, PlaybackRate, PlaybackRequest, PlaybackWork, ScreenTime, StreamingMode};
 
 use super::Api;
+use crate::system::links::SCHEME;
+use crate::system::{Shelf, ShelfItem};
 use crate::video::viewing::Streaming;
 use crate::video::{Offered, Over, Request, sidecar};
 
@@ -84,5 +86,90 @@ impl Api {
             })
             .collect();
         Ok(Over { because: found.because, next })
+    }
+}
+
+/// What the server puts on a television's home screen.
+#[derive(serde::Deserialize)]
+struct TopShelf {
+    #[serde(default)]
+    sections: Vec<TopSection>,
+}
+
+#[derive(serde::Deserialize)]
+struct TopSection {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    items: Vec<TopItem>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TopItem {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    display_route: String,
+    #[serde(default)]
+    play_route: String,
+    #[serde(default)]
+    image: Option<TopImage>,
+    #[serde(default)]
+    progress: f64,
+}
+
+#[derive(serde::Deserialize)]
+struct TopImage {
+    #[serde(default)]
+    url: String,
+}
+
+impl Api {
+    /// The rows for a television's home screen. The pictures are fetched here and kept in the app's folder, as the home
+    /// screen has no sign-in to ask with.
+    pub fn shelf(&self, folder: &std::path::Path) -> Result<Vec<Shelf>, String> {
+        let query = GetTopShelfQuery { device_class: Some("hd".to_owned()) };
+        let path = self.call(async |client| client.get_top_shelf_path(&query))?;
+        let shelf: TopShelf = serde_json::from_slice(&self.fetch(&path)?).map_err(|error| error.to_string())?;
+        let pictures = folder.join("shelf");
+        // The last ones go: they may be of titles this person no longer has.
+        let _ = std::fs::remove_dir_all(&pictures);
+        std::fs::create_dir_all(&pictures).map_err(|error| error.to_string())?;
+        let mut count = 0;
+        let mut item = |item: TopItem| {
+            count += 1;
+            let name = format!("{count}.img");
+            let kept = item
+                .image
+                .and_then(|image| self.fetch(&image.url).ok())
+                .is_some_and(|bytes| std::fs::write(pictures.join(&name), bytes).is_ok());
+            let route = if item.progress > 0.0 && !item.play_route.is_empty() { item.play_route } else { item.display_route };
+            let route = url::form_urlencoded::byte_serialize(route.as_bytes()).collect::<String>();
+            ShelfItem {
+                id: item.id,
+                title: item.title,
+                line: String::new(),
+                picture: if kept { name } else { String::new() },
+                link: format!("{SCHEME}://route/{}", route.replace('+', "%20")),
+                // Only the part that was watched is known: a thousandth of it is a second of a made-up whole.
+                position_ms: (item.progress * 1_000_000.0) as i64,
+                duration_ms: if item.progress > 0.0 { 1_000_000 } else { 0 },
+            }
+        };
+        Ok(shelf
+            .sections
+            .into_iter()
+            .map(|section| {
+                let started = section.items.iter().any(|item| item.progress > 0.0);
+                Shelf {
+                    kind: if started { "continue" } else { "new" }.to_owned(),
+                    title: section.title,
+                    items: section.items.into_iter().map(&mut item).collect(),
+                }
+            })
+            .collect())
     }
 }

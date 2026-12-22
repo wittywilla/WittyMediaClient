@@ -66,6 +66,7 @@ mod photos;
 mod playing;
 mod searching;
 mod remote;
+mod system;
 pub mod television;
 mod viewing;
 
@@ -276,6 +277,8 @@ enum Screen {
     Module(Box<modules::Opened>),
     /// A photo, full screen: its neighbours are a swipe away.
     Photo(Box<crate::photo::Photo>),
+    /// What this device does with the app.
+    Own,
     /// The servers used before and those found on the network, to choose one from.
     Servers(Choosing),
     /// What is kept on this device, over the page that's under it, or alone when the server can't be reached.
@@ -699,6 +702,8 @@ pub struct Client {
     replaying: Option<viewing::Replay>,
     /// What goes on around what plays: the sleep timer, screen time, starting it again.
     playing: playing::Watch,
+    /// What the system is told and says.
+    own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
 }
@@ -754,6 +759,7 @@ impl Client {
             connect: connecting::State::new(folder.as_deref()),
             diag: diagnosing::Diag::new(folder.as_deref()),
             playing: playing::Watch::new(folder.as_deref()),
+            own: system::Own::new(waker, folder.as_deref()),
             remote: remote::Remote::default(),
             offline: None,
             viewport: None,
@@ -1276,7 +1282,8 @@ impl Client {
             self.open_preferences();
             return;
         }
-        if self.disc_route(to)
+        if self.playback_route(to)
+            || self.disc_route(to)
             || self.keeping_route(to)
             || self.connect_route(to)
             || self.diagnostics_route(to)
@@ -1769,6 +1776,7 @@ impl Client {
             | Screen::Downloads(_)
             | Screen::Sizes(_)
             | Screen::Photo(_)
+            | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_) => {}
@@ -2971,6 +2979,7 @@ impl App for Client {
 
     fn attach(&mut self, window: RawWindowHandle) {
         self.modules.attach(window);
+        self.own.attach(window);
     }
 
     fn pictures(&mut self) -> &mut Pictures {
@@ -3024,8 +3033,14 @@ impl App for Client {
         self.search_types(focused, words)
     }
 
-    fn closing(&mut self, _geometry: &witty_shell::Geometry) {
+    fn may_close(&mut self, ask: &mut Ask) -> bool {
+        self.closes(ask)
+    }
+
+    fn closing(&mut self, geometry: &witty_shell::Geometry) {
         self.end_disc(true);
+        self.save();
+        self.own.closing(geometry, self.folder.as_deref());
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
@@ -3358,6 +3373,7 @@ impl App for Client {
             }
             Screen::Preferences(_) => self.preferences_scene(viewport, before, text),
             Screen::Downloads(_) | Screen::Sizes(_) => self.keeping_scene(viewport, before, text),
+            Screen::Own => self.own_scene(viewport, before),
             Screen::Credits(_) => self.credits_scene(viewport, before, text),
             Screen::Module(_) => self.modules_scene(viewport, text),
             Screen::Photo(_) => self.photo_scene(viewport, text),
@@ -3568,7 +3584,7 @@ impl App for Client {
                     paused: state == State::Paused,
                     position: film.view.held.unwrap_or(film.status.position),
                     duration: film.duration,
-                    controls: film.visible(),
+                    controls: film.visible() && !self.own.small,
                     back: self.habits.back,
                     forward: self.habits.forward,
                     sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
@@ -3668,7 +3684,7 @@ impl App for Client {
                     || self.remote_act(name, ask)
                     || self.photo_act(name)
                     || self.module_act(name, ask) => {}
-            Action::App(name) if self.playing_act(name, ask) => {}
+            Action::App(name) if self.own_act(name, ask) || self.playing_act(name, ask) => {}
             Action::App(name) if self.video_action(name, ask) => {}
             Action::App(name) if self.arranging(name, ask) || self.forming(name, ask) || self.preferring(name, ask) => {
             }
@@ -3819,6 +3835,7 @@ impl App for Client {
         self.remote.stir();
         if matches!(event, Event::Hidden | Event::Shown) {
             self.remote_away(event == Event::Hidden);
+            self.out_of_sight(event == Event::Hidden);
         }
         if self.disc.is_some() && self.disc_event(&event, ask) || self.search_event(&event, ask) {
             return true;
@@ -3876,6 +3893,7 @@ impl App for Client {
             Event::Remove(node) if self.server_delete(node, ask) => {}
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
+            Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
@@ -3927,6 +3945,7 @@ impl App for Client {
             | Screen::Sizes(_)
             | Screen::Credits(_)
             | Screen::Photo(_)
+            | Screen::Own
             | Screen::Module(_)
             | Screen::Diagnostics(_)
             | Screen::Remote(_) => true,
@@ -4008,6 +4027,7 @@ impl App for Client {
         self.search_wake(ask);
         self.remote_wake(ask);
         self.playing_wake(ask);
+        self.system_wake(ask);
         if !matches!(self.screen, Screen::Player) {
             self.show = None;
         }
@@ -4069,6 +4089,7 @@ impl App for Client {
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())
             .chain(self.playing_alarm())
+            .chain(self.system_alarm())
             .chain(self.clock_due)
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
