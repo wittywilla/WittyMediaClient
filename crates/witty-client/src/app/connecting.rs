@@ -20,8 +20,10 @@ use crate::connect::scan::{self, Link};
 use crate::connect::trust::{Offered, Pin, Trusted, Verdict};
 use crate::screens::reaching::{self, Approving as Step, Brand, ScanState};
 
+mod editing;
 mod moving;
 mod over;
+mod two_factor;
 
 use over::Over;
 
@@ -41,6 +43,9 @@ const PENDING: &str = "removing.json";
 
 /// What the card of a server says that can't be taken off the list yet.
 const STAYS: &str = "A child's or guest's profile is signed in here. Switch it or sign it out first";
+
+/// What is said of a QR code that is something else.
+const NOT_OURS: &str = "That QR code isn't from a WittyMediaServer. Look for the one under Sign in another device.";
 
 /// What is done once a server has been reached and trusted.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -196,6 +201,8 @@ pub(super) struct Scanning {
     preview: Option<String>,
     looked: Option<Instant>,
     serial: u64,
+    /// What is said of a code that was read and isn't one to follow.
+    other: Option<String>,
 }
 
 enum Starting {
@@ -247,6 +254,11 @@ pub(super) struct State {
     said_found: std::collections::HashSet<String>,
     /// The profile that was picked, when it was asked for a code.
     picked: Option<Box<Picked>>,
+    /// How many codes of an authenticator app were wrong, and whether a recovery code is typed instead.
+    tries: u32,
+    recovery: bool,
+    /// When a wrong code began to shake the boxes, and how far they are.
+    shook: Option<Instant>,
 }
 
 impl State {
@@ -280,8 +292,7 @@ impl State {
         let undo = self.undo.as_ref()?;
         Some(match undo.removed.as_slice() {
             [one] => {
-                let name = if one.saved.name.is_empty() { host_of(&one.saved.url) } else { one.saved.name.clone() };
-                format!("Removed {name}")
+                format!("Removed {}", one.saved.shown())
             }
             many => format!("Removed {} servers", many.len()),
         })
@@ -332,6 +343,12 @@ pub(super) enum Arrived {
     Accounts(Result<Vec<Account>, String>),
     /// A code to type on another device, or why there is none.
     Made(Result<String, Answered>),
+    /// Whether the server at the address typed for one of the list is that one, and where it is.
+    Edited {
+        from: String,
+        name: String,
+        result: Result<String, String>,
+    },
     /// A server of the list answered, or didn't.
     Listed {
         server: String,
@@ -575,6 +592,7 @@ impl Client {
             // The device can still be signed in as the person who approves.
             Arrived::Accounts(Err(error)) => log::warn!("Whom this person looks after isn't known: {error}"),
             Arrived::Made(result) => self.made_code(result),
+            Arrived::Edited { from, name, result } => self.edited(&from, &name, result, ask),
             Arrived::Listed { server, trouble } => {
                 if let Some(lost) = self.connect.lost.get_mut(&server) {
                     lost.asking = false;
@@ -604,6 +622,9 @@ impl Client {
 
     fn redeemed(&mut self, api: Api, result: Redeemed, ask: &mut Ask) {
         let (Screen::Status(_) | Screen::Enter(_)) = &self.screen else { return };
+        if matches!(result, Redeemed::Wrong) {
+            self.connect.shook = Some(Instant::now());
+        }
         let words = match result {
             Redeemed::SignedIn => return self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask),
             Redeemed::Wrong => {
@@ -700,6 +721,22 @@ impl Client {
 
     /// Something was typed in the boxes, or the code to approve.
     pub(super) fn connect_typing(&mut self, field: NodeId, words: Option<&str>) -> bool {
+        if let Some(Over::Edit(editing)) = &mut self.connect.over {
+            let Some(value) = editing.field(field) else { return false };
+            match words {
+                Some(words) => value.push_str(words),
+                None => drop(value.pop()),
+            }
+            return true;
+        }
+        // A link that is pasted where a code or an address goes is followed.
+        let takes_links = [reaching::BOXES, ADDRESS, reaching::APPROVE_CODE].map(NodeId::of);
+        if takes_links.contains(&field) && words.is_some_and(|words| self.link_typed(words)) {
+            return true;
+        }
+        if let Some(taken) = self.code_typing(field, words) {
+            return taken;
+        }
         match &mut self.screen {
             Screen::Enter(entering) if field == NodeId::of(reaching::BOXES) && !entering.busy => {
                 entering.problem = None;
@@ -851,7 +888,7 @@ impl Client {
         self.password.clear();
         self.code.clear();
         self.connect.picked = Some(picked);
-        let problem = wrong.then(|| "That code was wrong, or it had already been used. Try again.".to_owned());
+        let problem = self.connect.tried(wrong);
         self.screen = Screen::Code { api, problem, busy: false };
     }
 
@@ -878,7 +915,7 @@ impl Client {
         } else {
             Starting::Unavailable("This device has no camera the app can use. Type the code instead.".to_owned())
         };
-        self.screen = Screen::Scan(Box::new(Scanning { state, preview: None, looked: None, serial: 0 }));
+        self.screen = Screen::Scan(Box::new(Scanning { state, preview: None, looked: None, serial: 0, other: None }));
         if let Some(camera) = &mut self.connect.camera {
             camera.start();
         }
@@ -926,8 +963,16 @@ impl Client {
                     if text.as_deref().is_some_and(|text| witty_away::looks_like(text) && self.api.is_none()) {
                         self.stop_camera();
                         self.away_invited(&text.unwrap_or_default());
-                    } else if let Some(link) = text.and_then(|text| scan::parse(&text)) {
-                        self.scanned(link);
+                        return;
+                    }
+                    match text.map(|text| scan::parse_code(&text)) {
+                        Some(Some(link)) => self.scanned(link),
+                        // Said once: the camera sees the same code in every picture.
+                        Some(None) if scanning.other.as_deref() != Some(NOT_OURS) => {
+                            scanning.other = Some(NOT_OURS.to_owned());
+                            ask.announce(NOT_OURS);
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -1143,7 +1188,7 @@ impl Client {
     /// A button of these screens. `true` when it was one.
     pub(super) fn connecting(&mut self, name: &str, ask: &mut Ask) -> bool {
         let on_status = matches!(self.screen, Screen::Status(_));
-        if self.over_pressed(name, ask) {
+        if self.over_pressed(name, ask) || self.code_pressed(name, ask) {
             return true;
         }
         match name {
@@ -1156,7 +1201,9 @@ impl Client {
             reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
             reaching::LOGS => self.open_logs_folder(),
-            reaching::BOXES => {}
+            reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
+            reaching::EDIT_SAVE => self.save_edited(ask),
+            reaching::PASTE => self.paste_code(ask),
             reaching::APPROVE_FIND => self.find_device(),
             reaching::APPROVE_YES => self.answer_device(true),
             reaching::APPROVE_NO => self.answer_device(false),
@@ -1255,6 +1302,7 @@ impl Client {
     /// The camera, the lost servers and the way back are looked after in the window's own time.
     pub(super) fn connect_wake(&mut self, ask: &mut Ask) {
         self.camera_heard(ask);
+        self.shaking(ask);
         self.listing();
         self.say_found(ask);
         let now = Instant::now();
@@ -1296,7 +1344,7 @@ impl Client {
                 self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min()
             })
             .flatten();
-        status.into_iter().chain(lost).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
+        status.into_iter().chain(lost).chain(self.connect.shakes()).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
     }
 
     /// What is on the screen for connecting.
@@ -1380,6 +1428,7 @@ impl Client {
                     brand: Brand { name: &name, logo: logo.as_deref() },
                     boxes: &boxes,
                     spoken: &spoken,
+                    aside: self.connect.aside(comfort.reduce_motion),
                     problem: entering.problem.as_deref(),
                     busy: entering.busy,
                     whereto: &whereto,
@@ -1417,7 +1466,7 @@ impl Client {
                     Starting::Looking => ScanState::Looking,
                     Starting::Unavailable(why) => ScanState::Unavailable(why),
                 };
-                let view = reaching::Scan { preview: scanning.preview.as_deref(), state };
+                let view = reaching::Scan { preview: scanning.preview.as_deref(), state, other: scanning.other.as_deref() };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::scan(viewport, theme, text, &view))
             }
             _ => unreachable!("only the screens of connecting come here"),
@@ -1431,9 +1480,7 @@ impl Client {
             .list()
             .iter()
             .find(|saved| saved.url == server)
-            .map(|saved| saved.name.clone())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| host_of(server));
+            .map_or_else(|| host_of(server), Saved::shown);
         (name, self.logo_of(server))
     }
 }
