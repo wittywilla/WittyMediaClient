@@ -72,7 +72,7 @@ fn all(
         tags: Vec::new(),
         found,
         asked: None,
-        lost: false,
+        reach: screens::Reach::Unknown,
     };
     let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
     let found = [card("Attic", "On this network", true)];

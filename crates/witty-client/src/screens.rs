@@ -3279,7 +3279,7 @@ pub enum Tag {
 impl Tag {
     pub fn words(self) -> &'static str {
         match self {
-            Self::InUse => "In use",
+            Self::InUse => "This server",
             Self::LastUsed => "Last used",
             Self::Private => "Private connection",
             Self::Stale => "Not reached lately",
@@ -3334,6 +3334,9 @@ pub enum Search {
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 
+/// What to do about a server on the list that doesn't answer.
+const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
+
 /// What to do when no server is found.
 const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
 
@@ -3385,7 +3388,14 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let mut used: Vec<Item<'_>> = Vec::new();
     if !page.saved.is_empty() {
         used.push(Item::Heading("Used before"));
-        for (at, card) in page.saved.iter().enumerate().take(MOST_SERVERS) {
+        if page.saved.iter().any(|card| card.reach == Reach::Offline) {
+            let height = text.measure(IS_OFFLINE, &note_style(size, theme), width).height;
+            used.push(Item::Note(IS_OFFLINE, Role::Text, height));
+        }
+        // The one signed in to comes first, and the others stay newest first. Each keeps its own place's key.
+        let mut listed: Vec<(usize, &Card)> = page.saved.iter().enumerate().take(MOST_SERVERS).collect();
+        listed.sort_by_key(|(_, card)| !card.tags.contains(&Tag::InUse));
+        for (at, card) in listed {
             used.push(Item::Card(saved_names()[at], card, Some(remove_names()[at])));
         }
     }
@@ -3406,7 +3416,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
             }
         }
     } else {
-        heard.push(Item::Heading("Found on your network"));
+        heard.push(Item::Heading("Found on this network"));
         for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
             heard.push(Item::Card(found_names()[at], card, None));
         }
