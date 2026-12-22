@@ -63,6 +63,22 @@ pub fn pad_command(name: &str) -> Option<Command> {
     PAD.get(numbered_by(name, PAD_KEYS)?).map(|(command, ..)| *command)
 }
 
+/// The volume's slider, and the places along it a pointer can press, from silent to full.
+pub const VOLUME: &str = "video/volume";
+pub const VOLUME_STEPS: [&str; 11] = [
+    "video/volume/0",
+    "video/volume/1",
+    "video/volume/2",
+    "video/volume/3",
+    "video/volume/4",
+    "video/volume/5",
+    "video/volume/6",
+    "video/volume/7",
+    "video/volume/8",
+    "video/volume/9",
+    "video/volume/10",
+];
+
 /// Whether a press on this holds the knob of the seek bar.
 pub fn is_seek(id: NodeId) -> bool {
     id == NodeId::of("seek") || seek_names().iter().any(|name| NodeId::of(name) == id)

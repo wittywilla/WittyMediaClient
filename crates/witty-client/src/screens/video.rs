@@ -98,6 +98,8 @@ pub struct View<'a> {
     /// There are sound tracks, and subtitles, to choose from.
     pub audio: bool,
     pub subtitles: bool,
+    /// How loud, from 0 to 1.
+    pub volume: f32,
     /// The seek bar was turned off.
     pub no_bar: bool,
 }

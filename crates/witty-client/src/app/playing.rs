@@ -540,6 +540,29 @@ impl Client {
         film.view.said(inside, position, delay)
     }
 
+    fn set_volume(&mut self, volume: f64, ask: &mut Ask) {
+        let Some(player) = &mut self.player else { return };
+        let volume = volume.clamp(0.0, 1.0);
+        player.set_volume(volume);
+        ask.announce(format!("Volume {}%", (volume * 100.0).round()));
+        self.playing_wake(ask);
+    }
+
+    /// Left and right on the volume's slider, or a screen reader setting it. `true` when it was for the slider.
+    pub(super) fn volume_bar(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        let id = if let Event::SetValue(id, _) = event { Some(*id) } else { self.remote.focus };
+        if id != Some(NodeId::of(screens::VOLUME)) {
+            return false;
+        }
+        match event {
+            Event::Left => drop(self.player_command(Command::VolumeDown, ask)),
+            Event::Right => drop(self.player_command(Command::VolumeUp, ask)),
+            Event::SetValue(_, to) => self.set_volume(*to / 100.0, ask),
+            _ => return false,
+        }
+        true
+    }
+
     /// One of the buttons here. `true` when it was.
     pub(super) fn playing_act(&mut self, name: &str, ask: &mut Ask) -> bool {
         match name {
@@ -563,6 +586,12 @@ impl Client {
                 self.play(item, false, Some(named));
             }
             screens::HUSH => drop(self.player_command(Command::Mute, ask)),
+            // The slider itself only brings the controls; a place along it sets how loud.
+            screens::VOLUME => self.playing_wake(ask),
+            step if screens::VOLUME_STEPS.contains(&step) => {
+                let at = screens::VOLUME_STEPS.iter().position(|one| *one == step).unwrap_or_default();
+                self.set_volume(at as f64 / 10.0, ask);
+            }
             screens::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             screens::OPEN_AUDIO => self.open_sheet(Tab::Audio),
             screens::OPEN_SUBTITLES => self.open_sheet(Tab::Subtitles),

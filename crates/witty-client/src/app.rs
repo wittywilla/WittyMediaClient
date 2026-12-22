@@ -3998,6 +3998,7 @@ impl App for Client {
                         || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
                     subtitles: !film.subtitles.is_empty()
                         || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
+                    volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
@@ -4149,6 +4150,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.

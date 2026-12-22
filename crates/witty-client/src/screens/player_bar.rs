@@ -283,8 +283,14 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let mut hush = Control::icon(playing::HUSH, mark, spoken, u);
     hush.order = 4;
     let hush_x = left + time_w + u * 0.5;
-    let left_end = hush_x + hush.wide;
+    let mut left_end = hush_x + hush.wide;
     hush.draw(scene, theme, u, hush_x, row, "player/row");
+    // A television's loudness is the set's own.
+    if !viewport.tv {
+        let track = Rect::new(left_end + u * 0.5, row - u * 0.1, u * 6.0, u * 0.2);
+        volume(scene, theme, u, track, view);
+        left_end = track.right() + u * 0.4;
+    }
 
     let middle_w = row_width(&middle_part, gap);
     let ends_start = right - row_width(&ends, gap);
@@ -318,6 +324,35 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
 
     if !view.no_bar {
         timeline(scene, theme, u, Rect::new(left, row - u * 2.5, right - left, u * 0.25), playing);
+    }
+}
+
+/// A thin track with a round knob. It is one stop, which left and right step.
+fn volume(scene: &mut Scene, theme: &Theme, u: f32, track: Rect, view: &View<'_>) {
+    let level = if view.hushed { 0.0 } else { view.volume.clamp(0.0, 1.0) };
+    let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 2.0, border: None };
+    scene.push("volume/track", track, None, line(WHITE.with_opacity(0.35)));
+    if level > 0.0 {
+        scene.push("volume/done", Rect { w: track.w * level, ..track }, None, line(theme.accent));
+    }
+    let knob = u * 0.75;
+    let at = Rect::new(track.x + track.w * level - knob / 2.0, track.y + (track.h - knob) / 2.0, knob, knob);
+    scene.push("volume/knob", at, None, Paint::Box { fill: Fill::Solid(WHITE), radius: knob / 2.0, border: None });
+    let tall = u * 2.35;
+    let hit = Rect::new(track.x - knob / 2.0, track.y + (track.h - tall) / 2.0, track.w + knob, tall);
+    let percent = (level * 100.0).round();
+    let node = scene.push(playing::VOLUME, hit, None, Paint::None);
+    node.focus = Some(Focus { order: 4, group: None });
+    node.action = Some(Action::App(playing::VOLUME));
+    let range = Range::new(0.0, 100.0, f64::from(percent));
+    node.access = Some(Access::new(Role::Slider, "Volume").value(format!("{percent}%")).range(range));
+    // Each place takes the half step on both sides of its level.
+    let part = track.w / 10.0;
+    for (step, name) in playing::VOLUME_STEPS.iter().enumerate() {
+        let x = track.x + part * (step as f32 - 0.5);
+        let node = scene.push(name, Rect::new(x, hit.y, part, hit.h), None, Paint::None);
+        node.action = Some(Action::App(name));
+        node.access = Some(Access::hidden());
     }
 }
 
