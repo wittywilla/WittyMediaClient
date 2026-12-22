@@ -191,6 +191,7 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     let view = &playing.view;
     let (left, right) = across(viewport, u);
     let gap = u * 0.25;
+    let first = scene.nodes.len();
 
     let shade = Rect::new(0.0, height - inset.bottom - u * 11.0, width, inset.bottom + u * 11.0);
     let paint = Paint::Box { fill: Fill::Vertical(black(0), black(210)), radius: 0.0, border: None };
@@ -325,6 +326,17 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
 
     if !view.no_bar {
         timeline(scene, theme, u, Rect::new(left, row - u * 2.5, right - left, u * 0.25), playing);
+    }
+    // As the web does: the whole bar, its timeline too, runs the other way.
+    if view.rtl {
+        for node in &mut scene.nodes[first..] {
+            node.rect.x = width - node.rect.x - node.rect.w;
+            if let Paint::Text { style, .. } = &mut node.paint
+                && style.align != Align::Center
+            {
+                style.align = Align::Right;
+            }
+        }
     }
 }
 

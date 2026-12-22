@@ -59,6 +59,8 @@ pub(super) struct Watch {
     pub track: Rect,
     /// The part of the timeline the mouse is over, or was let go at.
     pub aim: Option<f32>,
+    /// The timeline runs from right to left.
+    pub flipped: bool,
     /// Where the last tap on the picture was.
     tapped: Option<(Instant, f32)>,
     /// A mouse has moved over the window and no finger has been felt since, so a press is a click.
@@ -83,6 +85,7 @@ impl Watch {
             counted: None,
             track: Rect::default(),
             aim: None,
+            flipped: false,
             tapped: None,
             mouse: false,
             mark_due: None,
@@ -720,7 +723,8 @@ impl Client {
             let track = self.playing.track;
             let Some(film) = &mut self.film else { return };
             let Some(all) = film.status.duration.or(film.duration).filter(|_| track.w > 0.0) else { return };
-            let to = f64::from(((x - track.x) / track.w).clamp(0.0, 1.0)) * all;
+            let along = ((x - track.x) / track.w).clamp(0.0, 1.0);
+            let to = f64::from(if self.playing.flipped { 1.0 - along } else { along }) * all;
             film.view.held = (!done).then_some(to);
             // A mouse stays where it let go; a finger is gone.
             self.playing.aim = (done && self.playing.mouse).then_some((to / all) as f32);

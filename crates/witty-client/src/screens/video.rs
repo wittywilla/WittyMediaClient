@@ -119,6 +119,8 @@ pub struct View<'a> {
     /// The seek bar was turned off.
     pub no_bar: bool,
     pub aim: Option<Aim<'a>>,
+    /// The language reads from right to left.
+    pub rtl: bool,
 }
 
 /// The skip button, its undo, the note about what the filters did, and the remote. `controls` says whether the buttons

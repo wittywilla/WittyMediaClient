@@ -4013,6 +4013,7 @@ impl App for Client {
                         chapter: aim_name.as_deref(),
                         picture: aim_picture.as_deref(),
                     }),
+                    rtl: space(viewport, 0).right_to_left,
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
                     note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
@@ -4138,6 +4139,10 @@ impl App for Client {
                     screens::heavy(&viewport.comfort, &mut scene);
                     self.playing.window = viewport.size;
                     self.playing.track = scene.node(NodeId::of("track")).map(|node| node.rect).unwrap_or_default();
+                    let track = self.playing.track;
+                    self.playing.flipped = scene
+                        .node(NodeId::of(&format!("{SEEK}0")))
+                        .is_some_and(|node| node.rect.x > track.x + track.w / 2.0);
                     scene
                 }
             }
