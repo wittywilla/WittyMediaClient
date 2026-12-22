@@ -182,6 +182,10 @@ pub struct Listening<'a> {
     pub cover: Option<&'a str>,
     /// The look this device shows the cover in.
     pub art: ArtLook,
+    /// The language reads right to left: the record comes out on the other side.
+    pub rtl: bool,
+    /// How far round a record is, from 0 to 1.
+    pub turn: f32,
     pub behind: Behind,
     pub middle: Middle<'a>,
     pub loading: bool,
@@ -229,8 +233,13 @@ const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
 const LOUDER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h2.5V8.5h2V11H22v2h-2.5v2.5h-2V13H15z";
 const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
 const MUTE_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 9.4L16.4 8l2.6 2.6L21.6 8L23 9.4L20.4 12l2.6 2.6l-1.4 1.4l-2.6-2.6l-2.6 2.6l-1.4-1.4l2.6-2.6z";
+const HEART_SHAPE: &str = "M12 21l-8-8a5 5 0 0 1 8-7a5 5 0 0 1 8 7z";
+const MORE_SHAPE: &str = "M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
 const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
+/// An arrow most of the way round, open at the top: anticlockwise for back, clockwise for on.
+const BACK_SHAPE: &str = "M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+const ON_SHAPE: &str = "M12 5V1l5 5l-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z";
 
 /// A round button with a shape in it. The words it is given are what a screen reader says.
 fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
@@ -267,6 +276,7 @@ pub(super) fn bar(
         high,
     );
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let drawn_from = scene.nodes.len();
     scene.push("bar", rect, None, paint).access = Some(Access::new(Role::Region, "Now playing"));
     if let Some(done) = bar.done {
         let track = Rect::new(rect.x + size, rect.y, (rect.w - size * 2.0).max(0.0), 3.0);
@@ -319,12 +329,13 @@ pub(super) fn bar(
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
     };
-    let style = TextStyle::new(size, theme.text).bold();
+    let align = |style: TextStyle| if bar.rtl { TextStyle { align: Align::Right, ..style } } else { style };
+    let style = align(TextStyle::new(size, theme.text).bold());
     let title = Paint::Text { text: bar.title.to_owned(), style };
     scene.push("bar/title", Rect::new(text_x, y, text_w, size * 1.4), None, title).access =
         Some(Access::new(Role::Text, spoken));
     if let Some(subtitle) = bar.subtitle {
-        let style = TextStyle::new(size * 0.85, theme.text_secondary);
+        let style = align(TextStyle::new(size * 0.85, theme.text_secondary));
         let sub = Paint::Text { text: subtitle.to_owned(), style };
         scene.push("bar/sub", Rect::new(text_x, y + size * 1.5, text_w, size * 1.2), None, sub);
     }
@@ -347,6 +358,7 @@ pub(super) fn bar(
         round(scene, button, shape);
         ids.push(NodeId::of(key));
     };
+    let moving_from = scene.nodes.len();
     let mut x = moving_x;
     if steps.is_some() {
         put(scene, BAR_PREVIOUS, PREVIOUS_SHAPE, "Previous", x, false, false);
@@ -358,10 +370,36 @@ pub(super) fn bar(
     if let Some(steps) = steps {
         put(scene, BAR_NEXT, NEXT_SHAPE, "Next", x, false, !steps.next);
     }
+    let moving_to = scene.nodes.len();
     for (at, (key, shape, spoken)) in right.into_iter().enumerate() {
         put(scene, key, shape, spoken, right_x + at as f32 * (tall + gap), false, false);
     }
+    if bar.rtl {
+        // Every part goes to the other side; previous, play and next keep their own order, as they do everywhere.
+        let across = |x: f32, wide: f32| rect.x + rect.right() - x - wide;
+        let moved = across(moving_x, moving_w) - moving_x;
+        for (at, node) in scene.nodes.iter_mut().enumerate().skip(drawn_from) {
+            let to = &mut node.rect;
+            to.x = if (moving_from..moving_to).contains(&at) { to.x + moved } else { across(to.x, to.w) };
+        }
+    }
     ids
+}
+
+/// A button that jumps: the arrow round, with the seconds small inside it.
+fn jump(scene: &mut Scene, button: Pill<'_>, shape: &str, seconds: &str) {
+    let Pill { off, key, rect, color, .. } = button;
+    let color = if off { color.with_opacity(0.45) } else { color };
+    round(scene, button, "");
+    scene.nodes.pop();
+    let side = rect.h * 0.66;
+    let inside = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + (rect.h - side) / 2.0, side, side);
+    scene.push(&format!("{key}/icon"), inside, None, Paint::Icon { name: format!("outline:{shape}"), color });
+    // The middle of the arrow's circle is a little under the middle of its square.
+    let small = side * 0.27;
+    let at = Rect::new(inside.x, inside.y + side * 13.0 / 24.0 - small * 0.65, side, small * 1.3);
+    let style = TextStyle::new(small, color).bold().centered();
+    scene.push(&format!("{key}/seconds"), at, None, Paint::Text { text: seconds.to_owned(), style });
 }
 
 fn words_wide(words: &str) -> f32 {
@@ -458,6 +496,9 @@ pub fn scene(
     scene
 }
 
+/// The buttons that stand in the top row beside closing, in this order: volume, like, queue and the rest.
+const TOP: [&str; 4] = [crate::screens::HUSH, LIKE, QUEUE, MORE];
+
 fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<'_>) {
     let tall = size * 2.6;
     let group = || Some("hear/top".to_owned());
@@ -477,10 +518,38 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
         };
         round(scene, button, shape);
     }
+    // Before the button that stops, from it outwards.
+    let mut x = free.right() - tall;
+    let mut right = 1.0;
+    for (at, name) in (0..).zip(TOP.into_iter().rev()) {
+        let Some((chip, shape)) = now.chips.iter().find(|chip| chip.name == name).zip(chip_shape(name)) else {
+            continue;
+        };
+        x -= tall + size * 0.4;
+        right += 1.0;
+        let on = chip.on == Some(true);
+        let button = Pill {
+            off: false,
+            key: chip.name,
+            words: "",
+            spoken: chip.spoken.as_deref().unwrap_or(&chip.words),
+            rect: Rect::new(x, free.y, tall, tall),
+            action: Action::App(chip.name),
+            fill: if on { theme.accent } else { black(150) },
+            color: if on { theme.on_accent } else { WHITE },
+            focus: Some(Focus { order: 8 - at, group: group() }),
+        };
+        round(scene, button, shape);
+        if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of(chip.name)) {
+            node.access = node.access.take().map(|access| access.selected(on));
+        }
+    }
     let words = if now.loading { "Loading…" } else { now.chapter.unwrap_or("Now playing") };
     let style = TextStyle::new(size * 0.9, theme.text_secondary.with_opacity(1.0)).centered();
     let style = TextStyle { color: WHITE.with_opacity(0.85), ..style };
-    let rect = Rect::new(free.x + size * 7.0, free.y + size * 0.7, (free.w - size * 14.0).max(0.0), size * 1.3);
+    // Between the two ends; a narrow window has no room for it, and a screen reader still hears it.
+    let aside = right * (tall + size * 0.4);
+    let rect = Rect::new(free.x + aside, free.y + size * 0.7, (free.w - aside * 2.0).max(0.0), size * 1.3);
     scene.push("hear/heading", rect, None, Paint::Text { text: words.to_owned(), style }).access =
         Some(Access::new(Role::Status, words));
 }
@@ -504,16 +573,20 @@ fn cover(scene: &mut Scene, theme: &Theme, size: f32, room: Rect, now: &Listenin
     };
     // Whatever stands out of the sleeve is centred with it.
     let x = match now.behind {
-        Behind::Cover => room.x + (room.w - side * wide) / 2.0,
+        Behind::Cover => room.x + (room.w - side * wide) / 2.0 + if now.rtl { side * (wide - 1.0) } else { 0.0 },
+        _ if now.rtl => room.right() - side,
         _ => room.x,
     };
     let rect = Rect::new(x, y, side, side);
-    sleeve::draw(scene, theme, rect, now.cover, &format!("Cover of {}", now.title), now.art);
+    let said = format!("Cover of {}", now.title);
+    sleeve::draw(scene, theme, rect, now.cover, &said, now.art, (now.rtl, now.turn));
 }
 
 /// The buttons under the others that are a shape instead of words.
 fn chip_shape(name: &str) -> Option<&'static str> {
     match name {
+        LIKE => Some(HEART_SHAPE),
+        MORE => Some(MORE_SHAPE),
         QUEUE => Some(QUEUE_SHAPE),
         FACE_LYRICS => Some(LYRICS_SHAPE),
         SOUND => Some(VOLUME_SHAPE),
@@ -541,7 +614,7 @@ fn controls(
     let style = TextStyle::new(small, WHITE).bold();
     let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
     let mut used = 0.0;
-    for (at, chip) in now.chips.iter().enumerate() {
+    for (at, chip) in now.chips.iter().enumerate().filter(|(_, chip)| !TOP.contains(&chip.name)) {
         let wide = match chip_shape(chip.name) {
             Some(_) => tall,
             None => (text.measure(&chip.words, &style, widest).width + size * 1.8).min(widest),
@@ -586,8 +659,8 @@ fn controls(
         y += tall + gap;
     }
 
-    // The buttons that move it: a shape, or the seconds that it jumps.
-    let mut buttons: Vec<(&'static str, Result<&str, &str>, &str, bool, bool)> = Vec::new();
+    // The buttons that move it: a shape, or an arrow with the seconds that it jumps.
+    let mut buttons: Vec<(&'static str, Result<&str, (&str, &str)>, &str, bool, bool)> = Vec::new();
     let play = if now.paused { (PLAY_SHAPE, "Play") } else { (PAUSE_SHAPE, "Pause") };
     if let Some(on) = now.shuffle.filter(|_| !now.spoken) {
         let spoken = if on { "Shuffle is on" } else { "Shuffle is off" };
@@ -596,19 +669,19 @@ fn controls(
     if let Some(steps) = now.steps {
         buttons.push((PREVIOUS, Ok(PREVIOUS_SHAPE), "Previous", false, false));
         if now.spoken {
-            buttons.push((REWIND, Err("−15"), "Back 15 seconds", false, false));
+            buttons.push((REWIND, Err((BACK_SHAPE, "15")), "Back 15 seconds", false, false));
         }
         buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         if now.spoken {
-            buttons.push((FORWARD, Err("+30"), "Forward 30 seconds", false, false));
+            buttons.push((FORWARD, Err((ON_SHAPE, "30")), "Forward 30 seconds", false, false));
         }
         buttons.push((NEXT, Ok(NEXT_SHAPE), "Next", false, !steps.next));
     } else {
-        let (back, on) = if now.spoken { ("−15", "Back 15 seconds") } else { ("−10", "Back") };
-        buttons.push((REWIND, Err(back), on, false, false));
+        let (back, on) = if now.spoken { ("15", "Back 15 seconds") } else { ("10", "Back") };
+        buttons.push((REWIND, Err((BACK_SHAPE, back)), on, false, false));
         buttons.push((PLAY_PAUSE, Ok(play.0), play.1, true, false));
         let on = if now.spoken { "Forward 30 seconds" } else { "Forward" };
-        buttons.push((FORWARD, Err("+30"), on, false, false));
+        buttons.push((FORWARD, Err((ON_SHAPE, "30")), on, false, false));
     }
     if let Some(repeat) = now.repeat.filter(|_| !now.spoken) {
         let (shape, spoken) = match repeat {
@@ -629,7 +702,7 @@ fn controls(
         let button = Pill {
             off,
             key,
-            words: shown.err().unwrap_or_default(),
+            words: "",
             spoken,
             rect: Rect::new(x, row + (big - wide) / 2.0, wide, wide),
             action: Action::App(key),
@@ -639,7 +712,7 @@ fn controls(
         };
         match shown {
             Ok(shape) => round(scene, button, shape),
-            Err(_) => pill(scene, unit, button),
+            Err((shape, seconds)) => jump(scene, button, shape, seconds),
         }
         x += wide + apart;
     }
@@ -647,7 +720,7 @@ fn controls(
     // The bar, with how far it is and how long it all is.
     let times = size * 4.6;
     let bar_y = row - size * 1.7;
-    let track = Rect::new(left + times, bar_y, (widest - times * 2.0).max(size), 6.0);
+    let track = Rect::new(left + times, bar_y, (widest - times * 2.0).max(size), 4.0);
     let all = now.duration.filter(|all| *all > 0.0);
     let done = all.map_or(0.0, |all| (now.position / all).clamp(0.0, 1.0) as f32);
     let said = match all {
