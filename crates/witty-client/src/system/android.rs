@@ -1,0 +1,158 @@
+//! Android and Android TV. The system's own things are done in `packaging/android/java/.../Playing.java`, which says what
+//! it hears through [`heard`] and [`opened`].
+
+use jni::errors::Result as Jni;
+use jni::objects::{JClass, JObject, JValue};
+use jni::{Env, JavaVM, jni_sig, jni_str};
+
+use super::{Has, Heard, Inbox, Now, Shelf, System};
+
+const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
+
+#[derive(Default)]
+pub struct Phone {
+    awake: Option<bool>,
+    sideways: bool,
+    small: Option<(u32, u32)>,
+}
+
+/// Runs something in the class, with the activity.
+fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Option<T> {
+    let context = ndk_context::android_context();
+    if context.vm().is_null() || context.context().is_null() {
+        return None;
+    }
+    // SAFETY: the VM and the activity the system gave the app, which live as long as the app does.
+    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) };
+    let done = vm.attach_current_thread(|env| {
+        let activity = unsafe { JObject::from_raw(env, context.context().cast()) };
+        let done = (|| {
+            // This thread may have only the system's loader; the activity has the app's.
+            let loader =
+                env.call_method(&activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?.l()?;
+            let name = env.new_string(CLASS)?;
+            let found = env
+                .call_method(
+                    &loader,
+                    jni_str!("loadClass"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+                    &[JValue::Object(&name)],
+                )?
+                .l()?;
+            let class = env.cast_local::<JClass>(found)?;
+            then(env, &activity, &class)
+        })();
+        if done.is_err() {
+            env.exception_clear();
+        }
+        // It isn't ours to let go of.
+        let _ = activity.into_raw();
+        done
+    });
+    done.map_err(|error| log::warn!("The system couldn't be reached: {error}")).ok()
+}
+
+impl System for Phone {
+    fn has(&self) -> Has {
+        Has { small: true, turns: true, hides: true, shelf: true, ..Has::default() }
+    }
+
+    fn now(&mut self, now: Option<&Now>) {
+        with_java(|env, activity, class| {
+            let Some(now) = now else {
+                let sig = jni_sig!("(Landroid/app/Activity;)V");
+                return env.call_static_method(class, jni_str!("over"), sig, &[JValue::Object(activity)]).map(drop);
+            };
+            let (title, line) = (env.new_string(&now.title)?, env.new_string(&now.line)?);
+            let picture = env.new_string(now.picture.as_ref().map(|path| path.to_string_lossy()).unwrap_or_default())?;
+            let ms = |seconds: f64| (seconds.clamp(0.0, 1e9) * 1000.0) as i64;
+            env.call_static_method(
+                class,
+                jni_str!("now"),
+                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJFZZZ)V"),
+                &[
+                    JValue::Object(activity),
+                    JValue::Object(&title),
+                    JValue::Object(&line),
+                    JValue::Object(&picture),
+                    JValue::Long(now.duration.map_or(-1, ms)),
+                    JValue::Long(ms(now.position)),
+                    JValue::Float(now.speed as f32),
+                    JValue::Bool(now.playing),
+                    JValue::Bool(now.next),
+                    JValue::Bool(now.film),
+                ],
+            )
+            .map(drop)
+        });
+    }
+
+    fn awake(&mut self, on: bool, screen: bool) {
+        // The service keeps the device itself awake; this is the screen.
+        let on = on && screen;
+        if self.awake.replace(on) != Some(on) {
+            flag("awake", on);
+        }
+    }
+
+    fn sideways(&mut self, on: bool) {
+        if std::mem::replace(&mut self.sideways, on) != on {
+            flag("sideways", on);
+        }
+    }
+
+    fn small_when_left(&mut self, shape: Option<(u32, u32)>) {
+        if self.small == shape {
+            return;
+        }
+        self.small = shape;
+        let (wide, high) = shape.unwrap_or((0, 0));
+        with_java(|env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Int(wide as i32), JValue::Int(high as i32)];
+            env.call_static_method(class, jni_str!("small"), jni_sig!("(Landroid/app/Activity;II)V"), &args).map(drop)
+        });
+    }
+
+    fn shelf(&mut self, rows: &[Shelf]) {
+        let Ok(rows) = serde_json::to_string(rows) else { return };
+        with_java(|env, activity, class| {
+            let rows = env.new_string(&rows)?;
+            let args = [JValue::Object(activity), JValue::Object(&rows)];
+            let sig = jni_sig!("(Landroid/app/Activity;Ljava/lang/String;)V");
+            env.call_static_method(class, jni_str!("shelf"), sig, &args).map(drop)
+        });
+    }
+}
+
+fn flag(what: &str, on: bool) {
+    with_java(|env, activity, class| {
+        let what = env.new_string(what)?;
+        let args = [JValue::Object(activity), JValue::Object(&what), JValue::Bool(on)];
+        let sig = jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Z)V");
+        env.call_static_method(class, jni_str!("flag"), sig, &args).map(drop)
+    });
+}
+
+/// What `Playing.java` heard, by its names, with a place in milliseconds for those that have one.
+pub fn heard(what: &str, value: i64) {
+    let heard = match what {
+        "toggle" => Heard::PlayPause,
+        "play" => Heard::Play,
+        "pause" => Heard::Pause,
+        "stop" => Heard::Stop,
+        "next" => Heard::Next,
+        "previous" => Heard::Previous,
+        "back" => Heard::Back,
+        "on" => Heard::On,
+        "seek" => Heard::Seek(value as f64 / 1000.0),
+        "small" => Heard::Small(value != 0),
+        "guide" => Heard::Guide,
+        _ => return,
+    };
+    Inbox::shared().put(heard);
+}
+
+/// A link or a file the app was opened with.
+pub fn opened(link: String) {
+    Inbox::shared().put(Heard::Open(link));
+}

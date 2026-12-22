@@ -1,0 +1,125 @@
+//! What the app may be opened with from outside: `wittymedia:` links, pairing links and media files. A link only ever
+//! chooses a screen or a title: it can't name a server to send anything to, and carries no sign-in.
+
+use std::path::PathBuf;
+
+use url::Url;
+
+pub const SCHEME: &str = "wittymedia";
+
+/// What to open.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Link {
+    /// A page of the server's, by its route.
+    Route(String),
+    /// Plays a title.
+    Play(String),
+    /// A pairing link, as a scanned code has it.
+    Pair(String),
+    /// An invite to a server that is reached from away. It is only put where an address is typed: the person joins.
+    Invite(String),
+    /// A film or a song on this device.
+    File(PathBuf),
+}
+
+/// The files the app says it opens, by their endings.
+pub const KINDS: [&str; 24] = [
+    "mkv", "mp4", "m4v", "mov", "webm", "avi", "ts", "m2ts", "mts", "mpg", "mpeg", "wmv", "flv", "ogv", "3gp", "mp3",
+    "m4a", "m4b", "flac", "ogg", "opus", "wav", "aac", "wma",
+];
+
+/// The longest link that is looked at.
+const LONGEST: usize = 2048;
+
+pub fn read(text: &str) -> Option<Link> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > LONGEST || text.chars().any(char::is_control) {
+        return None;
+    }
+    let Ok(url) = Url::parse(text) else { return file(PathBuf::from(text)) };
+    match url.scheme() {
+        SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
+        SCHEME => ours(&url),
+        "wms" => Some(Link::Pair(text.to_owned())),
+        "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
+        "file" => file(url.to_file_path().ok()?),
+        // `C:\Films\one.mkv` reads as a link of the scheme `c`.
+        drive if drive.len() == 1 => file(PathBuf::from(text)),
+        _ => None,
+    }
+}
+
+fn file(path: PathBuf) -> Option<Link> {
+    let kind = path.extension()?.to_str()?.to_ascii_lowercase();
+    (path.is_absolute() && KINDS.contains(&kind.as_str())).then_some(Link::File(path))
+}
+
+/// `wittymedia://item/12`, `wittymedia://show/12`, `wittymedia://play/12` and `wittymedia://route/%2Falbum%2F5`.
+fn ours(url: &Url) -> Option<Link> {
+    let rest = url.path().strip_prefix('/')?;
+    let id = || (!rest.is_empty() && rest.len() <= 64 && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .then(|| rest.to_owned());
+    match url.host_str()? {
+        "item" => Some(Link::Route(format!("/item/{}", id()?))),
+        "show" => Some(Link::Route(format!("/show/{}", id()?))),
+        "play" => Some(Link::Play(id()?)),
+        "route" => {
+            let route = percent(rest)?;
+            // A place of the server's, and never an address of another.
+            let plain = route.starts_with('/') && !route.starts_with("//") && !route.contains(['\\', '\n', '\r']);
+            // Those the app draws itself, beside the server's pages.
+            const OWN: [&str; 12] = [
+                "/watch/", "/play/", "/read/", "/game/", "/tv/", "/settings", "/you", "/downloads", "/remote", "/now-playing",
+                "/pair", "/party",
+            ];
+            let known = crate::router::resolve(&route).is_some() || OWN.iter().any(|own| route.starts_with(own));
+            (plain && known).then_some(Link::Route(route))
+        }
+        _ => None,
+    }
+}
+
+/// Without its percent signs. `None` when that isn't text.
+fn percent(text: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut bytes = text.bytes();
+    while let Some(byte) = bytes.next() {
+        if byte == b'%' {
+            let pair = [bytes.next()?, bytes.next()?];
+            out.push(u8::from_str_radix(std::str::from_utf8(&pair).ok()?, 16).ok()?);
+        } else {
+            out.push(byte);
+        }
+    }
+    String::from_utf8(out).ok().filter(|text| !text.chars().any(char::is_control))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_choose_a_screen_and_nothing_else() {
+        assert_eq!(read("wittymedia://item/12"), Some(Link::Route("/item/12".into())));
+        assert_eq!(read("wittymedia://play/ab-1"), Some(Link::Play("ab-1".into())));
+        for bad in [
+            "wittymedia://route/%2F%2Felsewhere.example",
+            "wittymedia://route/https%3A%2F%2Felsewhere.example",
+            "wittymedia://item/../../x",
+            "wittymedia://settings/1",
+            "https://elsewhere.example/item/1",
+            "javascript:alert(1)",
+            "/etc/passwd",
+            "",
+        ] {
+            assert_eq!(read(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_media_file_is_opened_and_a_pairing_link_goes_to_pairing() {
+        #[cfg(unix)]
+        assert_eq!(read("file:///films/one%20two.mkv"), Some(Link::File("/films/one two.mkv".into())));
+        assert!(matches!(read("wms://pair?c=123456"), Some(Link::Pair(_))));
+    }
+}

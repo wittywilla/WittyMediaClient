@@ -936,7 +936,7 @@ impl Client {
     }
 
     /// A QR code was read. Signed in, it is a device to approve; not, it is a server to connect to.
-    fn scanned(&mut self, link: Link) {
+    pub(super) fn scanned(&mut self, link: Link) {
         self.stop_camera();
         if let Some(api) = &self.api {
             if link.server.as_deref().is_some_and(|server| server != api.server()) {

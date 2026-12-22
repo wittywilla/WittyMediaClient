@@ -448,6 +448,21 @@ impl Client {
         true
     }
 
+    /// An invite's link was opened outside the app. Whoever opened it may not have meant to join, so it only stands where
+    /// the address is typed until they say so.
+    pub(super) fn away_offered(&mut self, link: String, ask: &mut Ask) {
+        let words = if self.api.is_some() {
+            "That is an invite to a server. Choose another server first, then open it again."
+        } else {
+            self.address = link;
+            self.screen = Screen::Connect { problem: None, busy: false };
+            "The invite is in the address line. Sign in to use it."
+        };
+        ask.announce(words);
+        self.toast = Some((words.into(), false, Instant::now() + TOAST));
+        ask.refresh();
+    }
+
     fn away_show_code(&mut self) {
         (self.away.code, self.away.problem) = (None, String::new());
         match Key::new() {

@@ -1,0 +1,587 @@
+//! The app and the system around it: what the system is told of what plays, what it says back, the links and files the
+//! app is opened with, and the page of what this device does with the app. What a system can do is in `crate::system`.
+
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use super::*;
+use crate::remote::pages::Handed;
+use crate::system::links::{self, Link};
+use crate::system::prefs::Prefs as OwnPrefs;
+use crate::system::{self, Heard, Inbox, Now, Shelf, System};
+use witty_shell::{Key, NamedKey, system as around};
+
+/// The page of what this device does with the app.
+pub(super) const ROUTE: &str = "native:this-app";
+const CLOSE_PAGE: &str = "own/close";
+/// The clock went on this much further than the app did: the device slept.
+const SLEPT: Duration = Duration::from_secs(45);
+/// How often a television's home screen gets new rows.
+const SHELF_EVERY: Duration = Duration::from_secs(900);
+/// No more links than this are opened outside the app in half a minute, whatever a page asks.
+const MOST_LINKS: usize = 5;
+const LINKS_WITHIN: Duration = Duration::from_secs(30);
+
+/// What is kept of the system.
+pub(super) struct Own {
+    system: Box<dyn System>,
+    pub prefs: OwnPrefs,
+    /// What the system was last told plays, and when.
+    told: Option<(Now, Instant)>,
+    /// The picture of what plays: its number, and the file once it is there.
+    art: Option<(String, Option<PathBuf>)>,
+    last_art: Option<PathBuf>,
+    /// The film goes on in a small window of the system's.
+    pub small: bool,
+    /// The same on a computer: the app's own window, small and over the others.
+    pub floating: bool,
+    /// The film was paused because the app went out of sight.
+    paused: bool,
+    clock: Option<(SystemTime, Instant)>,
+    /// A link that waits for someone to be signed in.
+    waiting: Option<Link>,
+    opened: Vec<Instant>,
+    shelf_due: Option<Instant>,
+    /// Whether the home screen has rows of the app's.
+    shelved: bool,
+}
+
+impl Own {
+    pub(super) fn new(waker: &Waker, folder: Option<&std::path::Path>) -> Self {
+        Self {
+            system: system::open(waker),
+            prefs: OwnPrefs::load(folder),
+            told: None,
+            art: None,
+            last_art: None,
+            small: false,
+            floating: false,
+            paused: false,
+            clock: None,
+            waiting: None,
+            opened: Vec::new(),
+            shelf_due: None,
+            shelved: false,
+        }
+    }
+
+    pub(super) fn attach(&mut self, window: RawWindowHandle) {
+        self.system.attach(window);
+        if self.prefs.tray {
+            self.system.tray(true);
+        }
+    }
+
+    /// The window is closing for good.
+    pub(super) fn closing(&mut self, at: &witty_shell::Geometry, folder: Option<&std::path::Path>) {
+        self.system.now(None);
+        self.prefs.closed(at);
+        self.prefs.save(folder);
+    }
+}
+
+/// Where a screen of the app's own is, when the server names it by what it is.
+fn place(named: &str) -> Option<String> {
+    let place = match named {
+        "/you" | "/profiles" => "native:profiles",
+        "/pair" | "native:pair" => "native:approve",
+        "native:guide" => "/tv/guide",
+        "native:collections" => "/collections",
+        _ => {
+            let (screen, about) = named.strip_prefix("native:")?.split_once('/')?;
+            let at = match screen {
+                "livePlayer" => "/tv/watch/",
+                "reader" => "/read/",
+                "game" => "/game/",
+                _ => return None,
+            };
+            return Some(format!("{at}{about}"));
+        }
+    };
+    Some(place.to_owned())
+}
+
+/// A line of the page, and what it does.
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    Starts,
+    Tray,
+    Stay,
+    Background,
+    Small,
+    Turn,
+    Words,
+}
+
+impl Client {
+    fn own_lines(&self) -> Vec<(Row, Line)> {
+        let has = self.own.system.has();
+        let switch = |label: &str, chosen: bool| Row {
+            label: label.into(),
+            chosen,
+            works: true,
+            look: screens::Look::Switch,
+            ..Row::default()
+        };
+        let mut lines = Vec::new();
+        if has.starts {
+            lines.push((switch("Start with the computer", self.own.system.starts()), Line::Starts));
+        }
+        if has.tray {
+            lines.push((switch("Show an icon in the tray or menu bar", self.own.prefs.tray), Line::Tray));
+            if self.own.prefs.tray {
+                lines.push((switch("Closing the window keeps the app there", self.own.prefs.stay), Line::Stay));
+            }
+        }
+        if has.hides {
+            let words = "A film's sound goes on when the app is out of sight";
+            lines.push((switch(words, self.viewing.background), Line::Background));
+        }
+        if has.small {
+            let words = "Picture in picture when the app is left";
+            lines.push((switch(words, self.viewing.small_on_leave), Line::Small));
+        }
+        if has.turns {
+            lines.push((switch("Turn on its side for a film", self.viewing.turn), Line::Turn));
+        }
+        if lines.is_empty() {
+            let label = "This device has nothing to choose here.".to_owned();
+            lines.push((Row { label, look: screens::Look::Text, ..Row::default() }, Line::Words));
+        }
+        lines
+    }
+
+    pub(super) fn own_scene(&mut self, viewport: &Viewport, before: Option<&Scene>) -> Scene {
+        let rows: Vec<Row> = self.own_lines().into_iter().map(|(row, _)| row).collect();
+        let theme = screens::comfortable(&viewport.comfort, &self.theme);
+        let mut scene = Scene::new("This app", viewport.size, &theme);
+        let scrolled = before
+            .filter(|before| before.id == NodeId::of("This app"))
+            .and_then(|before| before.scrollers.first())
+            .map(|list| list.offset);
+        screens::list_panel(&mut scene, viewport, &theme, "This app", &rows, scrolled, CLOSE_PAGE);
+        scene
+    }
+
+    /// Something on the page was pressed. `false` when it wasn't from there.
+    pub(super) fn own_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        if !matches!(self.screen, Screen::Own) {
+            return false;
+        }
+        if name == CLOSE_PAGE {
+            self.back();
+            return true;
+        }
+        let Some((row, line)) = screens::numbered_by(name, CHOOSE).and_then(|at| self.own_lines().into_iter().nth(at))
+        else {
+            return false;
+        };
+        let on = !row.chosen;
+        match line {
+            Line::Starts => {
+                if let Err(problem) = self.own.system.set_starts(on) {
+                    log::warn!("Starting with the computer: {problem}");
+                    self.toast = Some(("The computer didn't take that.".into(), true, Instant::now() + TOAST));
+                }
+            }
+            Line::Tray => {
+                self.own.prefs.tray = self.own.system.tray(on);
+                self.own.prefs.stay &= self.own.prefs.tray;
+            }
+            Line::Stay => self.own.prefs.stay = on,
+            Line::Background => self.viewing.background = on,
+            Line::Small => self.viewing.small_on_leave = on,
+            Line::Turn => self.viewing.turn = on,
+            Line::Words => {}
+        }
+        self.own.prefs.save(self.folder.as_deref());
+        self.viewing_changed(ask);
+        ask.announce(format!("{} {}", row.label, if on { "on" } else { "off" }));
+        true
+    }
+
+    /// Whether closing the window closes the app. Otherwise it goes on in the tray.
+    pub(super) fn closes(&mut self, ask: &mut Ask) -> bool {
+        let stays = self.own.prefs.stay && self.own.prefs.tray && self.own.system.tray(true);
+        if stays {
+            self.save();
+            ask.show_window(false);
+        }
+        !stays
+    }
+
+    /// Everything that goes between the app and the system, each time the window wakes.
+    pub(super) fn system_wake(&mut self, ask: &mut Ask) {
+        for heard in Inbox::shared().take() {
+            self.system_said(heard, ask);
+            ask.refresh();
+        }
+        if self.api.is_some()
+            && let Some(link) = self.own.waiting.take()
+        {
+            self.follow(link);
+            ask.refresh();
+        }
+        self.notice_sleep();
+        self.tell_system();
+        self.fill_shelf();
+    }
+
+    pub(super) fn system_alarm(&self) -> Option<Instant> {
+        self.own.shelf_due.filter(|_| self.api.is_some())
+    }
+
+    /// Whether the device slept since the last look. What it was doing is taken up again then.
+    fn notice_sleep(&mut self) {
+        let now = (SystemTime::now(), Instant::now());
+        let Some((clock, then)) = self.own.clock.replace(now) else { return };
+        let clock = now.0.duration_since(clock).unwrap_or_default();
+        if clock.saturating_sub(now.1.saturating_duration_since(then)) < SLEPT {
+            return;
+        }
+        log::info!("The device slept for {} s", clock.as_secs());
+        self.awake_again();
+    }
+
+    /// The device woke, or the app came back on the screen: what the network took away is asked for again.
+    fn awake_again(&mut self) {
+        self.mend_now();
+        if let Some(offline) = &mut self.offline {
+            offline.next_try = Instant::now();
+        }
+        if self.api.is_some() {
+            self.changed();
+        }
+    }
+
+    fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
+        let state = self.film.as_ref().map(|film| film.status.state);
+        match heard {
+            Heard::PlayPause => drop(self.event(Event::PlayPause, ask)),
+            Heard::Play if state == Some(State::Paused) => self.play_pause(),
+            Heard::Pause if matches!(state, Some(State::Playing | State::Loading)) => self.play_pause(),
+            Heard::Play | Heard::Pause => {}
+            Heard::Stop => self.stop_film(),
+            Heard::Next => self.next_entry(),
+            Heard::Previous => self.previous(),
+            Heard::Seek(to) => self.seek_seconds(to),
+            Heard::Step(by) => self.step(by),
+            Heard::Back => self.step(-self.habits.back),
+            Heard::On => self.step(self.habits.forward),
+            Heard::Front => ask.front(),
+            Heard::Quit => ask.quit(),
+            Heard::Small(on) => self.own.small = on,
+            Heard::Guide => self.go("/tv/guide"),
+            Heard::Words(by) => self.size_words(by, ask),
+            Heard::Full => self.fill_screen(ask),
+            Heard::Go(to) => self.go(to),
+            Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
+            Heard::Open(text) => {
+                ask.front();
+                match links::read(&text) {
+                    Some(link) => self.follow(link),
+                    None if text.is_empty() => {}
+                    None => log::info!("The app was opened with something it doesn't open"),
+                }
+            }
+        }
+    }
+
+    /// Goes where a link from outside says. What needs a server waits until someone is signed in.
+    fn follow(&mut self, link: Link) {
+        match link {
+            Link::Pair(text) => {
+                if let Some(link) = crate::connect::scan::parse(&text) {
+                    self.scanned(link);
+                }
+            }
+            Link::Invite(text) => self.away_offered(text, ask),
+            Link::File(path) => self.play_file(&path),
+            link if self.api.is_none() => self.own.waiting = Some(link),
+            Link::Route(route) => self.go(&route),
+            Link::Play(item) => self.play(item, true, None),
+        }
+    }
+
+    /// Plays a file of this device's, which no server knows of.
+    fn play_file(&mut self, path: &std::path::Path) {
+        use witty_client_api::Secret;
+        use witty_client_api::types::{PlaybackKind, PlaybackMethod};
+        let Ok(url) = url::Url::from_file_path(path) else { return };
+        if self.over_limit() {
+            return;
+        }
+        let ending = path.extension().map(|kind| kind.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let music = ["mp3", "m4a", "m4b", "flac", "ogg", "opus", "wav", "aac", "wma"].contains(&ending.as_str());
+        let title = path.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let playback = Playback {
+            id: String::new(),
+            method: PlaybackMethod::Direct,
+            reasons: Vec::new(),
+            url: Secret::new(String::from(url)),
+            mime_type: String::new(),
+            position_ms: 0,
+            runtime_ms: None,
+            audio_track: None,
+            subtitle_track: None,
+            audio_tracks: Vec::new(),
+            subtitle_tracks: Vec::new(),
+            kind: if music { PlaybackKind::Music } else { PlaybackKind::Film },
+            has_video: !music,
+            next: None,
+            segments: Vec::new(),
+            filters: None,
+            aspect_ratio: None,
+            stereo3d: None,
+            route: None,
+            chapters: Vec::new(),
+        };
+        self.start(String::new(), playback, Named { title, ..Named::default() }, true);
+        if let Some(film) = &mut self.film {
+            // Its place is nobody's to keep: there is no copy of that name.
+            film.local = Some(String::new());
+            film.view.served.local = true;
+        }
+    }
+
+    /// Tells the system what plays, when that is another thing than it was last told, and keeps the device awake for it.
+    fn tell_system(&mut self) {
+        self.fetch_art();
+        let now = Instant::now();
+        let picture = self.own.art.as_ref().and_then(|(_, file)| file.clone());
+        let next = self.film.as_ref().is_some_and(|film| {
+            film.next.is_some()
+                || self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
+        });
+        let playing = self.film.as_ref().filter(|film| film.view.over.is_none()).map(|film| Now {
+            title: if film.title.is_empty() { "Playing".into() } else { film.title.clone() },
+            line: film.subtitle.clone().unwrap_or_default(),
+            picture,
+            duration: film.status.duration.or(film.duration),
+            position: film.status.position,
+            speed: film.speed,
+            playing: film.status.state == State::Playing,
+            next,
+            film: !film.audio_only,
+        });
+        let same = match (&self.own.told, &playing) {
+            (None, None) => true,
+            (Some((told, when)), Some(playing)) => {
+                // The system counts on by itself from the place it was told.
+                let gone = if told.playing { now.saturating_duration_since(*when).as_secs_f64() * told.speed } else { 0.0 };
+                (playing.position - told.position - gone).abs() < 2.5
+                    && Now { position: told.position, ..playing.clone() } == *told
+            }
+            _ => false,
+        };
+        if !same {
+            self.own.system.now(playing.as_ref());
+            self.own.told = playing.clone().map(|playing| (playing, now));
+        }
+        let on_player = matches!(self.screen, Screen::Player);
+        let going = playing.as_ref().is_some_and(|now| now.playing);
+        let film = playing.as_ref().is_some_and(|now| now.film);
+        let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
+        self.own.system.awake(going || disc, film && going || disc);
+        let leaves_small = film && going && on_player && self.viewing.small_on_leave;
+        let turns = film && on_player && self.viewing.turn;
+        let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
+        // A tall picture has its place on a phone held upright.
+        let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
+        self.own.system.sideways(turns && !tall);
+        let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
+        self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
+        // The small window is only for a film.
+        if !(film && on_player) {
+            self.own.floating = false;
+        }
+    }
+
+    /// The picture of what plays, put in a file for the system.
+    fn fetch_art(&mut self) {
+        let wanted = self.film.as_ref().and_then(|film| film.picture.clone());
+        if self.own.art.as_ref().map(|(id, _)| id) == wanted.as_ref() {
+            return;
+        }
+        self.own.art = wanted.clone().map(|id| (id, None));
+        let (Some(id), Some(api), Some(folder)) = (wanted, self.api.clone(), self.folder.clone()) else { return };
+        let last = self.own.last_art.clone();
+        self.work.start(move || {
+            let bytes = api.picture_url(&id).and_then(|url| api.fetch(&url).ok());
+            let file = bytes.and_then(|bytes| system::files::put(&folder, last.as_deref(), &bytes));
+            Done::Playing(playing::Got::Art(id, file))
+        });
+    }
+
+    pub(super) fn got_art(&mut self, id: &str, file: Option<PathBuf>) {
+        if let Some((_, kept)) = self.own.art.as_mut().filter(|(wanted, _)| wanted == id) {
+            self.own.last_art.clone_from(&file);
+            *kept = file;
+        }
+    }
+
+    /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small.
+    pub(super) fn out_of_sight(&mut self, away: bool) {
+        if !self.own.system.has().hides {
+            return;
+        }
+        let state = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
+        if away {
+            if state == Some(State::Playing) && !self.viewing.background && !self.own.small {
+                self.own.paused = true;
+                self.play_pause();
+            }
+        } else {
+            if std::mem::take(&mut self.own.paused) && state == Some(State::Paused) {
+                self.play_pause();
+            }
+            self.awake_again();
+        }
+    }
+
+    /// The film in a small window over the others, or back.
+    pub(super) fn float(&mut self, ask: &mut Ask) {
+        if self.own.system.has().hides {
+            return ask.announce("Leave the app while a film plays for picture in picture.");
+        }
+        self.own.floating = !self.own.floating;
+        ask.small_window(self.own.floating);
+        ask.announce(if self.own.floating { "Small window" } else { "The window as it was" });
+    }
+
+    /// The places a title's page goes to that aren't pages of the server's.
+    pub(super) fn playback_route(&mut self, to: &str) -> bool {
+        let (path, query) = to.split_once('?').unwrap_or((to, ""));
+        let item = |from: &str| path.strip_prefix(from).filter(|item| !item.is_empty() && !item.contains('/'));
+        if let Some(item) = ["/watch/", "/play/", "native:player/"].into_iter().find_map(item) {
+            let start = query.split('&').any(|part| matches!(part, "start=1" | "resume=0" | "restart=1"));
+            self.play(item.to_owned(), !start, None);
+        } else if let Some(item) = item("native:share/") {
+            self.share(item.to_owned());
+        } else if let Some(item) = item("native:playOn/") {
+            let (item, Some(api)) = (item.to_owned(), self.api.clone()) else { return true };
+            self.work.start(move || {
+                let title = api.title(&item).unwrap_or_default();
+                Done::Playing(playing::Got::PlayOn(Handed { item, title, kind: "video" }))
+            });
+        } else if matches!(path, "/now-playing" | "native:nowPlaying") {
+            if self.film.is_some() {
+                self.screen = Screen::Player;
+                if let Some(film) = &mut self.film {
+                    film.view.corner = false;
+                }
+                self.show_if_music();
+            } else {
+                self.toast = Some(("Nothing is playing.".into(), false, Instant::now() + TOAST));
+            }
+        } else if let Some(place) = place(path) {
+            self.go(&if query.is_empty() { place } else { format!("{place}?{query}") });
+        } else if path == "native:credits" {
+            self.open_credits();
+        } else if path == ROUTE {
+            self.screen = Screen::Own;
+        } else if ["https://", "http://", "mailto:"].iter().any(|scheme| to.starts_with(scheme)) {
+            self.outside(to);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Opens an address in the system's browser or its mail app.
+    fn outside(&mut self, to: &str) {
+        let now = Instant::now();
+        self.own.opened.retain(|then| now.saturating_duration_since(*then) < LINKS_WITHIN);
+        if self.own.opened.len() >= MOST_LINKS {
+            log::warn!("Too many links in a row: one wasn't opened");
+            return;
+        }
+        self.own.opened.push(now);
+        if let Err(problem) = around::open_link(to) {
+            log::info!("The browser: {problem}");
+            self.toast = Some(("This device has nothing to open that with.".into(), true, now + TOAST));
+        }
+    }
+
+    /// Hands a title's address on this server to the system's share sheet, or puts it on the clipboard.
+    fn share(&mut self, item: String) {
+        let Some(api) = &self.api else { return };
+        let address = format!("{}/item/{item}", api.server().trim_end_matches('/'));
+        let done = if around::can_share() {
+            around::share("WittyMediaClient", &address).map(|()| None)
+        } else {
+            around::copy(&address).map(|()| Some("The title's address is on the clipboard."))
+        };
+        let until = Instant::now() + TOAST;
+        match done {
+            Ok(None) => {}
+            Ok(Some(words)) => self.toast = Some((words.into(), false, until)),
+            Err(problem) => {
+                log::info!("Sharing: {problem}");
+                self.toast = Some(("This device can't share a title.".into(), true, until));
+            }
+        }
+    }
+
+    /// The rows for a television's home screen, now and then.
+    fn fill_shelf(&mut self) {
+        if !self.own.system.has().shelf {
+            return;
+        }
+        let Some(api) = self.api.clone() else {
+            // Signed out, or the server forgotten: nothing of it stays there.
+            if std::mem::take(&mut self.own.shelved) {
+                self.own.system.shelf(&[]);
+            }
+            self.own.shelf_due = None;
+            return;
+        };
+        let now = Instant::now();
+        if self.own.shelf_due.is_some_and(|due| due > now) {
+            return;
+        }
+        self.own.shelf_due = Some(now + SHELF_EVERY);
+        let Some(folder) = self.folder.clone() else { return };
+        self.work.start(move || Done::Playing(playing::Got::Shelf(api.shelf(&folder))));
+    }
+
+    pub(super) fn got_shelf(&mut self, rows: Result<Vec<Shelf>, String>) {
+        match rows {
+            // Someone may have signed out while it was on its way.
+            Ok(rows) if self.api.is_some() => {
+                self.own.shelved = true;
+                self.own.system.shelf(&rows);
+            }
+            Ok(_) => {}
+            Err(problem) => log::info!("No rows for the home screen: {problem}"),
+        }
+    }
+
+    /// The keys that are the window's, whatever is on screen: the size of the words, and the whole screen.
+    pub(super) fn window_key(&mut self, key: &Key, ctrl: bool, ask: &mut Ask) -> bool {
+        match key {
+            Key::Named(NamedKey::F11) => self.fill_screen(ask),
+            Key::Char('+' | '=') if ctrl => self.size_words(1, ask),
+            Key::Char('-') if ctrl => self.size_words(-1, ask),
+            Key::Char('0') if ctrl => self.size_words(0, ask),
+            _ => return false,
+        }
+        true
+    }
+
+    fn fill_screen(&mut self, ask: &mut Ask) {
+        self.fullscreen = !self.fullscreen;
+        ask.fullscreen(self.fullscreen);
+    }
+
+    /// Makes every word a step larger or smaller, or the size the system has.
+    fn size_words(&mut self, by: i8, ask: &mut Ask) {
+        let now = self.prefs.comfort(witty_shell::Comfort::USUAL).text_scale;
+        let text = (by != 0).then(|| (((now + f32::from(by) * 0.1) * 10.0).round() / 10.0).clamp(0.5, 3.0));
+        self.keep_prefs(crate::prefs::Prefs { text, ..self.prefs.clone() }, ask);
+        ask.announce(match text {
+            Some(size) => format!("Words at {:.0}%", size * 100.0),
+            None => "Words at the system's size".to_owned(),
+        });
+    }
+}

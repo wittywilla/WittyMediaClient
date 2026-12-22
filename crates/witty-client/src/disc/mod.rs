@@ -990,7 +990,7 @@ impl Deck {
         let Some(title) = self.show.title() else { return Vec::new() };
         let text = |label: &str| (Row { label: label.into(), look: Look::Text, ..Row::default() }, None);
         let line = |label: String, detail: Option<String>, chosen, stream| {
-            (Row { label, chosen, works: true, look: Look::Radio, detail }, Some(stream))
+            (Row { label, chosen, works: true, look: Look::Radio, detail, ..Row::default() }, Some(stream))
         };
         let own = |words: String| Some(words).filter(|words| !words.is_empty());
         match kind {

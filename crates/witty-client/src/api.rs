@@ -34,9 +34,11 @@ mod connect;
 mod notes;
 mod ops;
 mod party;
+pub mod pages;
 mod people;
 mod style;
 mod photos;
+mod playing;
 mod queue;
 mod search;
 mod remote;
@@ -423,10 +425,10 @@ impl Api {
     }
 
     /// A page, for this window. Home is `home`; the others are what [`crate::router`] says a route is.
-    pub fn screen(&self, target: &Target, window: Window) -> Result<Bytes, String> {
+    fn try_screen(&self, target: &Target, window: Window) -> Result<Bytes, Failed> {
         let params = Some(params(&target.params)).filter(|found| *found != ScreenParams::default());
         let body = Self::asking(window, params);
-        self.call(async |client| client.render_screen(&target.page, &body).await)
+        self.attempt(async |client| client.render_screen(&target.page, &body).await)
     }
 
     /// The main menu, for this window.
@@ -628,12 +630,11 @@ impl Api {
         if let Some(at) = at_ms {
             body.position_ms = Some(at.max(0));
         }
-        body.quality = want.quality.code().map(str::to_owned);
+        self.wanting(&mut body, want);
         // From away it starts small. Whoever chose a quality gets that one.
-        if body.quality.is_none() {
+        if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
             body.max_bitrate_kbps = witty_player::way::most(self.server());
         }
-        body.flatten3d = want.flatten.then_some(true);
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }
