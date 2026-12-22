@@ -732,7 +732,8 @@ fn account_json(name: &str) -> Value {
         _ => "adult",
     };
     json!({"id": format!("made-up-{name}"), "name": name, "role": role,
-        "hasPassword": !matches!(name, KIDS | GUEST), "twoFactor": name == TWO_FACTOR, "createdAt": "2026-01-01T00:00:00Z"})
+        "hasPassword": !matches!(name, KIDS | GUEST), "twoFactor": name == TWO_FACTOR, "showUsername": true,
+        "createdAt": "2026-01-01T00:00:00Z"})
 }
 
 fn signed_in_as(name: &str) -> Value {

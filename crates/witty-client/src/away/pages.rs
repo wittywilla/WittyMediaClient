@@ -355,6 +355,10 @@ mod tests {
         }
     }
 
+    fn on() -> Info {
+        serde_json::from_value(serde_json::json!({"enabled": true})).expect("an answer")
+    }
+
     fn presses(items: &[Item]) -> Vec<Do> {
         let asks = crate::settings::acts_of(items).into_iter();
         asks.filter_map(|act| if let Act::Press(Press::Away(what)) = act { Some(what) } else { None }).collect()
@@ -362,8 +366,11 @@ mod tests {
 
     #[test]
     fn stopping_and_removing_ask_first() {
-        let info = Info { enabled: true, ..Info::default() };
-        let devices = [Device { id: "d".into(), name: "Phone".into(), ..Device::default() }];
+        let info = on();
+        let device = serde_json::json!({"id": "d", "accountId": "1", "name": "Phone", "platform": "android",
+            "how": "signed-in", "createdAt": "2026-01-01T00:00:00Z", "connected": false, "pending": false,
+            "mine": true});
+        let devices: [Device; 1] = [serde_json::from_value(device).expect("a device")];
         let cx = Cx { devices: &devices, ..cx(Some(&info), &[]) };
         let mut view = View::new(For::Settings);
         let all = presses(&items(&view, &cx));
@@ -375,7 +382,7 @@ mod tests {
 
     #[test]
     fn only_who_may_invite_is_offered_it_and_an_administrator_proves_who_they_are() {
-        let info = Info { enabled: true, ..Info::default() };
+        let info = on();
         let view = View::new(For::Settings);
         assert!(!presses(&items(&view, &cx(Some(&info), &[]))).contains(&Do::Invite));
         let people = [Person { id: "1".into(), name: "Ada".into() }, Person { id: "2".into(), name: "Kit".into() }];

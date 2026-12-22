@@ -242,6 +242,28 @@ impl Api {
         pollster::block_on(work(client)).map_err(|error| self.failed(error))
     }
 
+    /// [`Api::attempt`] with a time limit of its own. A call that runs out of it is [`OUT_OF_TIME`].
+    pub(crate) fn attempt_within<A>(
+        &self,
+        limit: Duration,
+        work: impl AsyncFnOnce(Client<Http>) -> Result<A, Error>,
+    ) -> Result<A, Failed> {
+        let client = Client::new(Http { agent: self.agent.clone(), server: self.server.clone(), limit: Some(limit) });
+        let client = match &self.token {
+            Some(token) => client.with_token(token.clone()),
+            None => client,
+        };
+        pollster::block_on(work(client)).map_err(|error| {
+            let late = matches!(&error, Error::Transport(why)
+                if matches!(why.downcast_ref::<ureq::Error>(), Some(ureq::Error::Timeout(_))));
+            let mut failed = self.failed(error);
+            if late {
+                failed.code = OUT_OF_TIME.into();
+            }
+            failed
+        })
+    }
+
     fn failed(&self, error: Error) -> Failed {
         match error {
             Error::Problem(problem) => {

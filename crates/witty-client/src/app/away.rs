@@ -695,14 +695,15 @@ impl Client {
         if let Some((server, mut known)) = server.and_then(|server| Some((server.clone(), self.away_known(&server)?)))
             && info.enabled
             && known.on
-            && (known.server_id.is_empty() || known.server_id == info.server_id)
+            && let Some(id) = &info.server_id
+            && (known.server_id.is_empty() || known.server_id == *id)
         {
             let before = known.clone();
-            known.server_id.clone_from(&info.server_id);
-            if !info.addrs.is_empty() {
-                known.addrs.clone_from(&info.addrs);
+            known.server_id.clone_from(id);
+            if let Some(addrs) = info.addrs.as_ref().filter(|addrs| !addrs.is_empty()) {
+                known.addrs.clone_from(addrs);
             }
-            known.relays.clone_from(&info.static_relays);
+            known.relays = info.static_relays.clone().unwrap_or_default();
             if known != before {
                 self.away_remember(&server, &known);
             }
