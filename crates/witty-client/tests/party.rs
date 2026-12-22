@@ -235,6 +235,17 @@ fn a_code_joins_and_leaving_gives_the_seat_back() {
 }
 
 #[test]
+fn a_link_joins_by_its_code_or_by_its_secret() {
+    for link in ["/party/ABC234", "/party/ABC234#invite=made-up-party-secret"] {
+        let mut sam = Person::new();
+        let room = sam.mock.party_room("Ana", "Evening", &["1"], None);
+        sam.goes(link);
+        sam.until("the room", |sam| sam.shows("Leave the party"));
+        assert_eq!(sam.seats(&room), 2);
+    }
+}
+
+#[test]
 fn the_host_leaving_hands_the_party_over() {
     let mut sam = Person::new();
     let room = sam.mock.party_room("Ana", "Evening", &["1"], None);

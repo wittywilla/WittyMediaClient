@@ -1510,7 +1510,7 @@ impl Client {
             if self.server_route(to) {
                 return;
             }
-            log::warn!("Nothing opens {to} yet");
+            log::warn!("Nothing opens {} yet", to.split('#').next().unwrap_or_default());
             return;
         }
         // One that's still on its way gives way to this.
