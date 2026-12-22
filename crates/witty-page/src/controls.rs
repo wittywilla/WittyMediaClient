@@ -71,6 +71,10 @@ enum Purpose {
     Select(String),
     Slider(String),
     Colour { node: String, text: String },
+    /// A list of words, one to a line in the control's value: added to, taken from and put in order.
+    Lines { node: String, lines: Vec<String> },
+    /// One of those words, while it is changed.
+    Line { node: String, lines: Vec<String>, at: usize },
     /// Words for something of the app's own, such as a name.
     Words { title: String, label: String, text: String, what: String },
     /// A question before something is done, with the password, the code and the words it takes.
@@ -373,6 +377,13 @@ impl Page {
     /// Closes what is open over the page. Focus goes back to where it was.
     pub fn close(&mut self) -> Vec<Outcome> {
         let Some(open) = self.hand.open.take() else { return Vec::new() };
+        // Leaving one word goes back to its list; an empty one isn't kept.
+        if let Purpose::Line { node, lines, .. } = &open.purpose {
+            let node = node.clone();
+            let lines = lines.iter().map(|line| line.trim().to_owned()).filter(|line| !line.is_empty()).collect();
+            self.hand.open = Some(Open { purpose: Purpose::Lines { node, lines }, fresh: true, from: open.from });
+            return self.card().map(|card| Outcome::Focus(card.first())).into_iter().collect();
+        }
         if let Purpose::Slider(node) = &open.purpose
             && matches!(&self.hand.due, Some((_, Waiting::Save(at))) if at == node)
         {
@@ -474,6 +485,29 @@ impl Page {
                 }));
                 items.push(Item::Field { label: "Another, as #rrggbb".into(), value: text.clone(), secret: false });
                 items.push(Item::main("Use this colour"));
+                Card::new(title, items)
+            }
+            Purpose::Lines { node, lines } => {
+                let (title, _) = named(node)?;
+                let mut items: Vec<Item> = if lines.is_empty() {
+                    vec![Item::Words("Nothing is listed yet.".into())]
+                } else {
+                    lines.iter().map(Item::deed).collect()
+                };
+                items.extend([Item::button("Add one"), Item::main("Done"), Item::button("Cancel")]);
+                Card::new(title, items)
+            }
+            Purpose::Line { node, lines, at } => {
+                let (title, _) = named(node)?;
+                let value = lines.get(*at)?.clone();
+                let mut items = vec![Item::Field { label: title.clone(), value, secret: false }];
+                if *at > 0 {
+                    items.push(Item::button("Move up"));
+                }
+                if at + 1 < lines.len() {
+                    items.push(Item::button("Move down"));
+                }
+                items.extend([Item::button("Remove"), Item::main("Done")]);
                 Card::new(title, items)
             }
             Purpose::Words { title, label, text, .. } => {
@@ -975,6 +1009,10 @@ impl Page {
             "colour" => {
                 self.open(Purpose::Colour { node: row.id.clone(), text: pressed.text("value").to_owned() })
             }
+            "field" if pressed.flag("multiline", false) => {
+                let lines = words_of(pressed.get("value")).lines().map(str::to_owned).collect();
+                self.open(Purpose::Lines { node: row.id.clone(), lines })
+            }
             // Return in a field: what was typed is sent. In a form, on to the next field, or its button.
             _ => {
                 let mut out = self.leave_field();
@@ -1113,6 +1151,40 @@ impl Page {
                 out.extend(self.save(&node));
                 out
             }
+            Purpose::Lines { node, mut lines } => match card.items.get(at) {
+                Some(Item::Choice { .. }) if at < lines.len() => self.open(Purpose::Line { node, lines, at }),
+                Some(Item::Button { label, .. }) if label == "Add one" => {
+                    lines.push(String::new());
+                    let at = lines.len() - 1;
+                    self.open(Purpose::Line { node, lines, at })
+                }
+                Some(Item::Button { main: true, .. }) => {
+                    self.change(&node, lines.join("\n").into());
+                    let mut out = self.close();
+                    out.extend(self.save(&node));
+                    out
+                }
+                Some(Item::Button { .. }) => self.close(),
+                _ => Vec::new(),
+            },
+            Purpose::Line { node, mut lines, at: place } => {
+                match card.items.get(at) {
+                    Some(Item::Button { label, .. }) if label == "Move up" && place > 0 => {
+                        lines.swap(place, place - 1);
+                        self.open(Purpose::Line { node, lines, at: place - 1 })
+                    }
+                    Some(Item::Button { label, .. }) if label == "Move down" && place + 1 < lines.len() => {
+                        lines.swap(place, place + 1);
+                        self.open(Purpose::Line { node, lines, at: place + 1 })
+                    }
+                    Some(Item::Button { label, .. }) if label == "Remove" => {
+                        lines.remove(place);
+                        self.open(Purpose::Lines { node, lines })
+                    }
+                    // Done, or Return in the field.
+                    _ => self.close(),
+                }
+            }
             Purpose::Words { text, what, .. } => {
                 let words = text.trim().to_owned();
                 match at {
@@ -1181,6 +1253,7 @@ impl Page {
             let Item::Field { label, .. } = &card.items[at] else { return None };
             let held = match &mut self.hand.open.as_mut()?.purpose {
                 Purpose::Colour { text, .. } | Purpose::Words { text, .. } => text,
+                Purpose::Line { lines, at, .. } => lines.get_mut(*at)?,
                 Purpose::Sure { password, code, phrase, problem, .. } => {
                     problem.clear();
                     match label.as_str() {
@@ -1205,7 +1278,8 @@ impl Page {
             return Some(Vec::new());
         }
         let field = control(row)?;
-        if !part.is_empty() || !matches!(field.text("type"), "field" | "secret" | "path") {
+        // A list is changed in its card, not typed into as one line.
+        if !part.is_empty() || !matches!(field.text("type"), "field" | "secret" | "path") || field.flag("multiline", false) {
             return None;
         }
         if !enabled(row, &parent.children) {
@@ -1561,6 +1635,13 @@ mod tests {
     fn form(rows: Value) -> Node {
         serde_json::from_value(json!({"type": "Form", "id": "form", "action": {"type": "command", "op": "x"}, "children": rows}))
             .unwrap()
+    }
+
+    #[test]
+    fn a_list_of_words_is_one_to_a_line() {
+        let control: Props = serde_json::from_value(json!({"type": "field", "multiline": true, "value": "a\nb"})).unwrap();
+        let lines: Vec<String> = words_of(control.get("value")).lines().map(str::to_owned).collect();
+        assert_eq!(lines, ["a", "b"]);
     }
 
     #[test]
