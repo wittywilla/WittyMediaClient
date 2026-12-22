@@ -17,7 +17,7 @@ import java.util.ArrayList;
 
 /** The app's window. It says which links it is opened with, and goes small when it is left with a film playing. */
 public final class Main extends NativeActivity {
-    private static final int MICROPHONE = 7;
+    private static final int MICROPHONE = 8;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -39,15 +39,6 @@ public final class Main extends NativeActivity {
         Uri link = intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ? null : intent.getData();
         if (link != null) {
             Playing.opened(link.toString());
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int asked, String[] what, int[] answers) {
-        super.onRequestPermissionsResult(asked, what, answers);
-        if (asked == QrCamera.ASKED) {
-            boolean yes = answers.length > 0 && answers[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            QrCamera.answered(this, yes);
         }
     }
 
@@ -99,6 +90,9 @@ public final class Main extends NativeActivity {
     @Override
     public void onRequestPermissionsResult(int request, String[] asked, int[] given) {
         super.onRequestPermissionsResult(request, asked, given);
+        if (request == QrCamera.ASKED) {
+            QrCamera.answered(this, given.length > 0 && given[0] == PackageManager.PERMISSION_GRANTED);
+        }
         if (request != MICROPHONE) {
             return;
         }
