@@ -72,7 +72,7 @@ struct State {
     look: Mutex<String>,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
-    /// A module's view Home ends with, as `<module>.<name>` in a `NativeView` section.
+    /// A module's view that is all of Home, as `<module>.<name>` in a `NativeView` section.
     view_in_page: Mutex<Option<String>>,
     /// Once set, the look puts the dock at the side, as a column at the end edge.
     dock_side: AtomicBool,
@@ -385,7 +385,7 @@ impl Mock {
         self.state.dock.store(on, Ordering::Relaxed);
     }
 
-    /// Has Home end with a module's view in the page (a `NativeView` of library 1), or not.
+    /// Has Home be a module's view (a `NativeView` of library 1), or not.
     pub fn view_in_page(&self, view: Option<&str>) {
         *self.state.view_in_page.lock().unwrap() = view.map(str::to_owned);
     }
@@ -1021,10 +1021,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 }
                 if screen == "home"
                     && let Some(view) = state.view_in_page.lock().unwrap().clone()
-                    && let Some(children) = page["root"]["children"].as_array_mut()
+                    && page["root"]["children"].is_array()
                 {
-                    children.push(json!({"type": "NativeView", "id": "own-view",
-                        "props": {"view": view, "library": "1"}}));
+                    page["root"]["children"] = json!([{"type": "NativeView", "id": "own-view",
+                        "props": {"view": view, "library": "1"}}]);
                 }
                 if state.dock.load(Ordering::Relaxed) {
                     let button = |id: &str, label: &str, order: u32| {

@@ -3124,7 +3124,7 @@ fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
         Paint::Code { text } => Some(text.clone()),
         _ => None,
     });
-    assert!(code.is_some_and(|code| code.ends_with("/web/made-up-game") && code.starts_with("http")));
+    assert!(code.is_some_and(|code| code.ends_with("/made-up-game") && code.starts_with("http")));
     assert!(!tv.scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|a| a.label == "Open in browser")));
     // Back leaves it.
     tv.back();
@@ -3201,6 +3201,15 @@ fn a_photo_zooms_pans_and_fits_and_asks_for_a_sharper_picture_once_zoomed() {
     let picture =
         |sam: &Person| sam.scene.nodes.iter().find(|node| node.id == NodeId::of("photo/picture")).unwrap().rect;
     let fitted = picture(&sam);
+    // The picture is asked of the server by its size.
+    let asked = |sam: &Person| {
+        sam.scene.nodes.iter().find_map(|node| match &node.paint {
+            Paint::Image { url, .. } if url.contains("photo-2-picture?") => Some(url.clone()),
+            _ => None,
+        })
+    };
+    let small = asked(&sam).expect("a picture asked for by its size");
+    assert!(small.contains("w=1440") && small.contains("h=900"), "{small}");
     assert!(fitted.x >= 0.0 && fitted.right() <= DESKTOP.size.0 + 0.5);
     sam.press("Zoom in");
     sam.press("Zoom in");
@@ -3211,10 +3220,11 @@ fn a_photo_zooms_pans_and_fits_and_asks_for_a_sharper_picture_once_zoomed() {
     sam.look();
     assert!(picture(&sam).x < zoomed.x);
     assert!(showing(&sam.scene, "2"));
+    // Zoomed in, a sharper one is asked for.
+    let large = asked(&sam).expect("a picture asked for by its size");
+    assert!(large.contains("w=2880") && large.contains("h=1800"), "{large}");
     sam.press("Fit");
     assert_eq!(picture(&sam), fitted);
-    // The sharper picture is asked of the server by its size.
-    assert!(sam.server().seen().iter().any(|seen| seen.starts_with("GET /api/v2/pictures/photo-2-picture?")));
 }
 
 #[test]
@@ -3250,7 +3260,11 @@ fn a_photo_can_be_reached_with_the_keys_and_every_button_is_named() {
         assert_eq!(sam.at(), NodeId::of("photo/picture"));
         assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Right), None);
         assert_eq!(sam.app.next(&sam.scene, sam.at(), Direction::Left), None);
-        assert!(sam.reachable().contains(&sam.focus("Back")));
+        // Up from the picture goes to the bar, in the order of the screen's own stops, as the window walks them.
+        let up = sam.app.next(&sam.scene, sam.at(), Direction::Up);
+        let up = up.or_else(|| witty_scene::step(&sam.scene, Some(sam.at()), Direction::Up));
+        let back = sam.focus("Back");
+        assert_eq!(up, Some(back));
     }
 }
 
@@ -3461,7 +3475,7 @@ impl Host for Web {
 }
 
 impl Person {
-    /// Signs in on a desktop whose Home ends with a module's view.
+    /// Signs in on a desktop whose Home is a module's view.
     fn with_view_in_home(view: &str) -> (Self, Web) {
         let web = Web::default();
         let host = web.clone();

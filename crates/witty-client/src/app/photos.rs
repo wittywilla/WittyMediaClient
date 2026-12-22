@@ -36,19 +36,24 @@ impl Client {
 
     /// The server said what a photo is, and what is beside it.
     pub(super) fn photo_arrived(&mut self, item: &str, result: Result<Box<Shown>, String>) {
-        if let Screen::Photo(photo) = &mut self.screen {
-            photo.arrived(item, result.map(|shown| *shown), Instant::now());
+        let Screen::Photo(photo) = &mut self.screen else { return };
+        if photo.arrived(item, result.map(|shown| *shown), Instant::now()) {
+            let (item, scope) = (photo.item.clone(), photo.scope);
+            self.ask_photo(&item, scope);
         }
     }
 
     /// Goes to the photo beside this one.
     fn photo_step(&mut self, way: Way) -> bool {
         let Screen::Photo(photo) = &mut self.screen else { return false };
+        let asked = photo.item.clone();
         if !photo.step(way) {
             return false;
         }
-        let (item, scope) = (photo.item.clone(), photo.scope);
-        self.ask_photo(&item, scope);
+        if photo.item != asked {
+            let (item, scope) = (photo.item.clone(), photo.scope);
+            self.ask_photo(&item, scope);
+        }
         true
     }
 

@@ -2738,6 +2738,10 @@ impl App for Client {
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        // These cover the page they were opened from: the order of their own stops says where focus goes.
+        if matches!(self.screen, Screen::Photo(_) | Screen::Module(_)) {
+            return None;
+        }
         let page = self.page()?;
         let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
         // Along the buttons of the bar, and up out of it into the page.

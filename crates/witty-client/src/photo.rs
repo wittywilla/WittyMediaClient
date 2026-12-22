@@ -80,6 +80,8 @@ pub struct Photo {
     /// The photo being opened or shown.
     pub item: String,
     pub shown: Option<Shown>,
+    /// Steps pressed while the photo asked for wasn't there yet: forward, or back when negative.
+    queued: i32,
     /// Why it couldn't be had, in words.
     pub problem: Option<String>,
     /// 1 is the picture fitted to the screen.
@@ -97,6 +99,7 @@ impl Photo {
             scope,
             item: item.to_owned(),
             shown: None,
+            queued: 0,
             problem: None,
             zoom: 1.0,
             pan: (0.0, 0.0),
@@ -105,10 +108,11 @@ impl Photo {
         }
     }
 
-    /// The server's answer for the photo asked for. Another that was asked for since is not this one's.
-    pub fn arrived(&mut self, item: &str, result: Result<Shown, String>, now: Instant) {
+    /// The server's answer for the photo asked for. Another that was asked for since is not this one's. `true` when
+    /// steps pressed in the meantime go on from it: [`Photo::item`] is then the next one to ask for.
+    pub fn arrived(&mut self, item: &str, result: Result<Shown, String>, now: Instant) -> bool {
         if item != self.item {
-            return;
+            return false;
         }
         match result {
             Ok(shown) => {
@@ -120,11 +124,28 @@ impl Photo {
             }
             Err(words) => {
                 self.shown = None;
+                self.queued = 0;
                 self.problem = Some(words);
                 // A slideshow that can't go on stops.
                 self.slideshow = None;
             }
         }
+        let way = match self.queued.signum() {
+            1 => Way::Next,
+            -1 => Way::Previous,
+            _ => return false,
+        };
+        self.queued -= self.queued.signum();
+        let went = self.step(way);
+        if !went {
+            self.queued = 0;
+        }
+        went
+    }
+
+    /// Whether the photo asked for hasn't come yet, so what is shown is another.
+    fn waiting(&self) -> bool {
+        self.shown.as_ref().is_some_and(|shown| shown.item.id != self.item)
     }
 
     /// The neighbour a step goes to, if there is one.
@@ -139,6 +160,11 @@ impl Photo {
     /// Goes to the photo beside this one: it is asked for, and the one on screen stays until it comes. The zoom starts
     /// again. `false` when there is none that way.
     pub fn step(&mut self, way: Way) -> bool {
+        // The neighbours of a photo that hasn't come aren't known: the step is taken when it does.
+        if self.waiting() {
+            self.queued += if way == Way::Next { 1 } else { -1 };
+            return true;
+        }
         let Some(id) = self.neighbour(way).map(|item| item.id.clone()) else { return false };
         self.item = id;
         self.zoom = 1.0;
@@ -175,6 +201,11 @@ impl Photo {
     /// The slideshow's turn to show the next picture has come: whether it goes on. At the last one it stops.
     pub fn slide(&mut self, now: Instant) -> bool {
         if self.slideshow.is_none_or(|due| due > now) {
+            return false;
+        }
+        // A slow picture is waited for.
+        if self.waiting() {
+            self.slideshow = Some(now + SLIDE);
             return false;
         }
         if self.step(Way::Next) {
