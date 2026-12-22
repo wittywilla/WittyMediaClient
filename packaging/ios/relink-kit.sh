@@ -10,6 +10,11 @@ set -eu
 cd "$(dirname "$0")/../.."
 target=$1
 : "${FFMPEG_DIR:?set FFMPEG_DIR to the FFmpeg the app was built with}"
+# The oldest system the app is for, as the app itself was built (see the `apple` job in .github/workflows/rust.yml).
+case $target in
+*tvos*) export TVOS_DEPLOYMENT_TARGET="${TVOS_DEPLOYMENT_TARGET:-16.0}" ;;
+*) export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}" ;;
+esac
 target_dir=${CARGO_TARGET_DIR:-target}
 out="$target_dir/$target/release/relink-kit"
 rm -rf "$out"

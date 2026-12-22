@@ -209,6 +209,11 @@ the colour was stuck to the last library's name (`-lm`), so the linker looked fo
 now asks cargo for no colour and takes any codes out. Nothing has played on an iPhone, iPad, Apple TV or their simulators
 with this engine in CI yet.
 
+The oldest iPhone and Apple TV system the app is for is 16.0, as its FFmpeg's. A build for one of them sets
+`IPHONEOS_DEPLOYMENT_TARGET=16.0` or `TVOS_DEPLOYMENT_TARGET=16.0` (only its own; CI's `apple` job and `relink-kit.sh`
+do). They were in `.cargo/config.toml`, which set both for every build, and the C compiler then refused to build for
+macOS ("conflicting deployment targets"): the macOS jobs failed on it.
+
 **How it is split.**
 
 - `witty-player` is the client's side of the engine, and small: `remote` reads what the server sends (a file by HTTP

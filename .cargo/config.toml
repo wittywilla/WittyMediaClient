@@ -5,9 +5,3 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
-
-# The oldest iOS and tvOS the app is for, the same as its FFmpeg's (WittyMediaPlayer's setup-toolchain-cross.sh): Rust's
-# own defaults are older, and lack what the C compiler expects of the system.
-[env]
-IPHONEOS_DEPLOYMENT_TARGET = "16.0"
-TVOS_DEPLOYMENT_TARGET = "16.0"

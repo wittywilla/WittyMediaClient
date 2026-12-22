@@ -196,6 +196,11 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup target add "$TARGET"
+      # The oldest system the app is for, the same as its FFmpeg's: Rust's own default is older, and lacks what the C
+      # compiler expects of the system. Only this target's: the C compiler refuses two of them at once, and with
+      # either set it refuses to build for macOS, so they can't be in .cargo/config.toml.
+      - run: |
+          case $TARGET in *tvos*) echo TVOS_DEPLOYMENT_TARGET=16.0 ;; *) echo IPHONEOS_DEPLOYMENT_TARGET=16.0 ;; esac >> "$GITHUB_ENV"
       - uses: ./.github/actions/ffmpeg
         with:
           target: ${{ matrix.target }}
