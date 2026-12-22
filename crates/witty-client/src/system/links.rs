@@ -43,8 +43,22 @@ pub fn read(text: &str) -> Option<Link> {
         SCHEME => ours(&url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
+        "http" | "https" => party(&url),
         _ => None,
     }
+}
+
+/// `<server>/party`, a party's `<server>/party/<code>`, and an invitation's secret after `#`.
+fn party(url: &Url) -> Option<Link> {
+    let path = url.path().trim_end_matches('/');
+    let place = &path[path.rfind("/party")?..];
+    let code = place.strip_prefix("/party")?;
+    let code = if code.is_empty() { "" } else { code.strip_prefix('/')? };
+    if !code.chars().all(|letter| letter.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let fragment = url.fragment().map(|fragment| format!("#{fragment}")).unwrap_or_default();
+    Some(Link::Route(format!("{place}{fragment}")))
 }
 
 /// A film or music on this device, by its ending.
@@ -79,7 +93,7 @@ fn ours(url: &Url) -> Option<Link> {
 }
 
 /// Without its percent signs. `None` when that isn't text.
-fn percent(text: &str) -> Option<String> {
+pub(crate) fn percent(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(text.len());
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {
@@ -120,6 +134,8 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(file("/films/one two.mkv".into()), Some(Link::File("/films/one two.mkv".into())));
         assert_eq!(read("file:///films/one%20two.mkv"), None);
+        let party = read("https://home.example/party/ABC234#invite=s3");
+        assert_eq!(party, Some(Link::Route("/party/ABC234#invite=s3".into())));
         assert!(matches!(read("wms://pair?c=123456"), Some(Link::Pair(_))));
     }
 }
