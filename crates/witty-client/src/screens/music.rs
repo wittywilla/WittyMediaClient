@@ -229,6 +229,7 @@ const QUIETER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h7v2h-7z";
 const LOUDER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h2.5V8.5h2V11H22v2h-2.5v2.5h-2V13H15z";
 const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
+const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
 
 /// A round button with a shape in it. The words it is given are what a screen reader says.
 fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
@@ -459,22 +460,21 @@ pub fn scene(
 fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<'_>) {
     let tall = size * 2.6;
     let group = || Some("hear/top".to_owned());
-    let buttons = [(COLLAPSE, "Close", "Close the full player", 0), (BAR_STOP, "Stop", "Stop playing and close", 1)];
-    for (key, words, spoken, at) in buttons {
-        let wide = words_wide(words) * size;
-        let x = if at == 0 { free.x } else { free.right() - wide };
+    let buttons = [(COLLAPSE, COLLAPSE_SHAPE, "Close the full player"), (BAR_STOP, STOP_SHAPE, "Stop playing and close")];
+    for (at, (key, shape, spoken)) in (0..).zip(buttons) {
+        let x = if at == 0 { free.x } else { free.right() - tall };
         let button = Pill {
             off: false,
             key,
-            words,
+            words: "",
             spoken,
-            rect: Rect::new(x, free.y, wide, tall),
+            rect: Rect::new(x, free.y, tall, tall),
             action: Action::App(key),
             fill: black(150),
             color: WHITE,
             focus: Some(Focus { order: 1 + at, group: group() }),
         };
-        pill(scene, size, button);
+        round(scene, button, shape);
     }
     let words = if now.loading { "Loading…" } else { now.chapter.unwrap_or("Now playing") };
     let style = TextStyle::new(size * 0.9, theme.text_secondary.with_opacity(1.0)).centered();
