@@ -7,8 +7,8 @@ use bytes::Bytes;
 use serde_json::{Map, Value};
 use ureq::http::Request;
 use witty_client_api::types::{
-    GetMenuPersonalQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery, SaveMenuPersonalQuery, SavedView,
-    SavedViewChange, SavedViewInput, ScreenRequest, UpdateStatus, ViewFilter,
+    EpisodeLayout, EpisodeLayoutChoice, GetMenuPersonalQuery, PersonalChange, PersonalFor, ResetMenuPersonalQuery, SaveMenuPersonalQuery, SavedView,
+    SavedViewChange, SavedViewInput, ScreenRequest, SettingsChange, UpdateStatus, ViewFilter,
 };
 use witty_screens::Personal;
 
@@ -127,6 +127,22 @@ impl Api {
 
     pub fn update_server(&self) -> Result<(), String> {
         self.call(async |client| client.apply_update().await).map(drop)
+    }
+
+    /// How the episodes of a show are listed for everybody who has no view of their own. None: the server's usual way.
+    pub fn list_episodes(&self, show: &str, layout: Option<EpisodeLayout>) -> Result<(), String> {
+        match layout {
+            Some(layout) => {
+                self.call(async |client| client.set_show_episode_layout(show, &EpisodeLayoutChoice { layout }).await)
+            }
+            None => self.call(async |client| client.reset_show_episode_layout(show).await),
+        }
+    }
+
+    /// How the episodes of every show are listed that has no way of its own.
+    pub fn list_all_episodes(&self, layout: EpisodeLayout) -> Result<(), String> {
+        let change = SettingsChange { episode_layout: Some(layout), ..SettingsChange::default() };
+        self.call(async |client| client.change_settings(&change).await).map(drop)
     }
 
     pub fn saved_views(&self) -> Result<Vec<SavedView>, String> {
