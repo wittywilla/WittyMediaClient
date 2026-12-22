@@ -1,6 +1,8 @@
 //! The video player's controls on a wide window, the same layout as the web's: a top line with the title, the timeline
 //! over the full width, and under it one row in three parts (time and sound; the transport; the pickers).
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// Outlines on a 24 by 24 grid.
@@ -39,7 +41,7 @@ struct Control<'a> {
     key: &'static str,
     icon: Option<&'static str>,
     words: Option<String>,
-    spoken: &'a str,
+    spoken: Cow<'a, str>,
     wide: f32,
     order: u32,
     off: bool,
@@ -57,11 +59,13 @@ impl<'a> Control<'a> {
         let least = if words.is_some() && icon.is_none() { u * 3.0 } else { u * 2.35 };
         let wide = (letters + pictured + between + u * 1.1).max(least);
         let words = words.map(str::to_owned);
+        let spoken = spoken.into();
         Self { key, icon, words, spoken, wide, order: 0, off: false, on: false, boxed: true }
     }
 
     fn icon(key: &'static str, icon: &'static str, spoken: &'a str, u: f32) -> Self {
         let wide = u * 2.5;
+        let spoken = spoken.into();
         Self { key, icon: Some(icon), words: None, spoken, wide, order: 0, off: false, on: false, boxed: false }
     }
 
@@ -120,9 +124,16 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
         ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
     }
     if film && view.served {
-        ends.push(Control::chip(playing::OPEN_QUALITY, None, Some("Quality"), "Choose the quality", u));
+        let size = if view.quality.is_empty() { "Auto" } else { view.quality };
+        let mut quality = Control::chip(playing::OPEN_QUALITY, None, Some(size), "Choose the quality", u);
+        quality.spoken = format!("Quality: {size}").into();
+        ends.push(quality);
     }
-    ends.push(Control::chip(playing::OPEN_SPEED, None, Some("Speed"), "Choose the speed", u));
+    // Nothing said is the normal speed.
+    let pace = format!("{}×", if view.speed > 0.0 { view.speed } else { 1.0 });
+    let mut speed = Control::chip(playing::OPEN_SPEED, None, Some(&pace), "Choose the speed", u);
+    speed.spoken = format!("Speed: {pace}").into();
+    ends.push(speed);
     if film && view.scenes {
         ends.push(Control::chip(playing::OPEN_SCENES, Some(CHAPTERS), said("Chapters"), "Choose a scene", u));
     }

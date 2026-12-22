@@ -3992,6 +3992,8 @@ impl App for Client {
                         video::Method::Transcode => Some("Transcoding"),
                         video::Method::Other => None,
                     },
+                    quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
+                    speed: film.speed,
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {

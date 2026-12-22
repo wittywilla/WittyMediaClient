@@ -92,6 +92,9 @@ pub struct View<'a> {
     pub no_queue: bool,
     /// How it plays, in a word or two. `None`: not said.
     pub method: Option<&'static str>,
+    /// The size asked for, in a word, and the speed.
+    pub quality: &'static str,
+    pub speed: f64,
     /// The seek bar was turned off.
     pub no_bar: bool,
 }
