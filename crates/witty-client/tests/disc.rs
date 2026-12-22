@@ -744,7 +744,6 @@ fn on_a_small_window_the_remote_is_always_the_card_and_has_every_key() {
     for key in ["Top menu", "Return", "Camera angle", "Forward 30 seconds", "Stop"] {
         assert!(sam.shows(key), "{key}");
     }
-    assert!(!sam.shows("Play movie"), "it has the foot of the window to itself");
     let window = Rect::new(0.0, 0.0, 393.0, 852.0);
     for node in sam.scene.nodes.iter().filter(|node| node.focus.is_some()) {
         assert!(node.rect.x >= 0.0 && node.rect.right() <= window.w, "{:?} is off the window", node.access);
@@ -756,6 +755,22 @@ fn on_a_small_window_the_remote_is_always_the_card_and_has_every_key() {
     assert_eq!(sam.heard("press", 1)["button"], 3);
     assert!(sam.event(Event::Back));
     assert!(!sam.shows("Disc remote") && sam.shows("Menu option 1 of 3"), "Back puts the remote away first");
+}
+
+#[test]
+fn the_remote_never_lies_on_the_controls_of_a_film() {
+    for size in [DESK, (393.0, 852.0), (852.0, 393.0)] {
+        let mut sam = Person::at(size);
+        sam.inserts(film(1));
+        sam.until("the film", |sam| sam.shows("Pause"));
+        sam.typed('r');
+        let card = sam.node("Disc remote").unwrap().rect;
+        let foot = |node: &&witty_scene::Node| matches!(&node.action, Some(Action::App(name)) if ["disc/next", "disc/subtitles", "disc/title-menu"].contains(name));
+        for node in sam.scene.nodes.iter().filter(foot) {
+            let apart = node.rect.y >= card.bottom() || node.rect.right() <= card.x;
+            assert!(apart, "{:?} is under the remote at {size:?}", node.access);
+        }
+    }
 }
 
 #[test]
