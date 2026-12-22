@@ -4003,6 +4003,12 @@ impl App for Client {
             Event::Right if playing && !sheet => self.step(self.habits.forward),
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
+            // A television's remote has its own volume keys: these bring the controls, to go along them.
+            Event::Up | Event::Down if playing && !sheet && self.tv => {
+                if let Some(film) = &mut self.film {
+                    film.show_controls();
+                }
+            }
             Event::Up | Event::Down if playing && !sheet => {
                 let command = if event == Event::Up { Command::VolumeUp } else { Command::VolumeDown };
                 self.player_command(command, ask);
@@ -4028,6 +4034,8 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::FilesOver(_) => {}
+            Event::FilesDropped(paths) => self.open_files(paths, ask),
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
