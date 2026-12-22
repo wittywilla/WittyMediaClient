@@ -2305,6 +2305,18 @@ fn a_wrong_password_says_so_and_keeps_nothing() {
 }
 
 #[test]
+fn a_password_without_a_name_is_not_sent() {
+    mock_only!();
+    let mut sam = Person::new();
+    let address = sam.address();
+    sam.type_in("Server address", &address);
+    sam.type_in("Password", "made-up");
+    sam.press("Sign in");
+    assert!(words(&sam.scene).iter().any(|words| words.starts_with("Type the name")), "{:?}", words(&sam.scene));
+    assert!(!sam.saw("POST /api/v2/sessions"));
+}
+
+#[test]
 fn a_menu_entry_opens_its_page_and_back_comes_to_home_as_it_was_left() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
     let (home_id, offset) = (sam.scene.id, scrolled(&sam.scene));

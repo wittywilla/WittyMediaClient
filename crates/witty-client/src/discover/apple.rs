@@ -77,9 +77,12 @@ const FLAG_ADD: u32 = 2;
 /// Addresses of the first kind only (IPv4): that's what the servers announce.
 const PROTOCOL_IPV4: u32 = 1;
 const KIND: &str = "_wittymedia._tcp";
+/// `kDNSServiceErr_PolicyDenied`: the person hasn't let the app look at the local network.
+const DENIED: Code = -65570;
 
 /// What the system's answers amount to, noted by the replies and taken by the loop.
 enum Event {
+    Denied,
     Browsed { add: bool, name: String, interface: u32, domain: String },
     Resolved { op: usize, host: String, port: u16, text: Vec<u8> },
     Address { op: usize, address: Ipv4Addr },
@@ -111,11 +114,14 @@ unsafe extern "C" fn browsed(
     domain: *const c_char,
     context: *mut c_void,
 ) {
+    // SAFETY: the context is the one made for this browse, and its queue outlives it.
+    let queue = unsafe { &*(*context.cast::<Context>()).queue };
+    if code == DENIED {
+        queue.borrow_mut().push(Event::Denied);
+    }
     if code != 0 {
         return;
     }
-    // SAFETY: the context is the one made for this browse, and its queue outlives it.
-    let queue = unsafe { &*(*context.cast::<Context>()).queue };
     queue.borrow_mut().push(Event::Browsed {
         add: flags & FLAG_ADD != 0,
         name: string(name),
@@ -210,7 +216,13 @@ struct Known {
     id: Option<String>,
 }
 
-pub(super) fn listen(socket: &UdpSocket, rules: Rules, found: &Mutex<List>, stop: &AtomicBool, waker: &Waker) {
+pub(super) fn listen(
+    socket: &UdpSocket,
+    rules: Rules,
+    found: &Mutex<List>,
+    (stop, denied): (&AtomicBool, &AtomicBool),
+    waker: &Waker,
+) {
     let queue: Queue = RefCell::new(Vec::new());
     let kind = CString::new(KIND).unwrap_or_default();
     let browse_context = Box::into_raw(Box::new(Context { queue: &queue, op: 0 }));
@@ -220,6 +232,10 @@ pub(super) fn listen(socket: &UdpSocket, rules: Rules, found: &Mutex<List>, stop
         unsafe { DNSServiceBrowse(&mut browse, 0, 0, kind.as_ptr(), std::ptr::null(), browsed, browse_context.cast()) };
     if code != 0 {
         log::warn!("The system wouldn't look for servers: {code}");
+        if code == DENIED {
+            denied.store(true, Ordering::Relaxed);
+            waker.wake();
+        }
         // SAFETY: made above and not used by anything.
         drop(unsafe { Box::from_raw(browse_context) });
         return;
@@ -261,9 +277,12 @@ pub(super) fn listen(socket: &UdpSocket, rules: Rules, found: &Mutex<List>, stop
         let mut changed = false;
         for event in queue.take() {
             match event {
+                Event::Denied => changed |= !denied.swap(true, Ordering::Relaxed),
                 Event::Browsed { add: true, name, interface, domain } => {
                     let op = next;
                     next += 1;
+                    // It was let after all.
+                    changed |= denied.swap(false, Ordering::Relaxed);
                     let context = Box::into_raw(Box::new(Context { queue: &queue, op }));
                     let (instance, domain) = (CString::new(name.clone()), CString::new(domain));
                     let mut service: Service = std::ptr::null_mut();

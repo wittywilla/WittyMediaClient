@@ -979,4 +979,54 @@ mod tests {
         assert_eq!(at(Stage::Reaching, "https://a", true), [Done, Failed, Waiting, Waiting, Waiting]);
         assert_eq!(at(Stage::Identity, "http://10.0.0.2:1", true), [Done, Done, Skipped, Failed, Waiting]);
     }
+
+    struct Even;
+
+    impl TextMeasure for Even {
+        fn measure(&mut self, text: &str, style: &TextStyle, max_width: f32) -> witty_scene::TextSize {
+            let wide = text.chars().count() as f32 * style.size * 0.55;
+            let lines = (wide / max_width.max(1.0)).ceil().clamp(1.0, style.max_lines as f32);
+            witty_scene::TextSize { width: wide.min(max_width), height: lines * style.size * 1.25, lines: lines as u32 }
+        }
+    }
+
+    #[test]
+    fn a_device_without_a_network_says_so_and_can_try_again() {
+        let trouble = crate::connect::reach::Trouble::Offline;
+        let (title, body) = trouble.words("http://10.0.0.2:1");
+        let face = Face::new("Den".into(), None, None, &witty_screens::scene::Theme::default());
+        let view = Status {
+            brand: &face,
+            steps: Steps {
+                first: None,
+                stage: Stage::Reaching,
+                last: "Signing in",
+                server: "http://10.0.0.2:1",
+                secure: false,
+                failed: true,
+                turn: None,
+            },
+            what: What::Trouble(self::Trouble {
+                title,
+                body: &body,
+                code: None,
+                browser: false,
+                again: Some("Try again"),
+                secure: false,
+                by_itself: true,
+                busy: false,
+                can_show_logs: false,
+            }),
+            copy: None,
+        };
+        for (size, tv) in [((390.0, 844.0), false), ((1440.0, 900.0), false), ((1920.0, 1080.0), true)] {
+            let comfort = witty_shell::Comfort::USUAL;
+            let viewport = Viewport { size, scale: 1.0, insets: witty_scene::Insets::default(), tv, comfort };
+            let scene = status(&viewport, &Theme::default(), &mut Even, &view);
+            let said = |words: &str| scene.nodes.iter().filter_map(|n| n.access.as_ref()).any(|a| a.label.contains(words));
+            assert!(said("offline") && said("failed"));
+            let again = scene.node(NodeId::of(RETRY)).expect("a way to try again");
+            assert!(again.focus.is_some() && again.action.is_some());
+        }
+    }
 }

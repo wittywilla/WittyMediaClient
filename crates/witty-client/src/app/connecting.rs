@@ -34,6 +34,8 @@ use over::Over;
 
 /// How long a removal can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(10);
+/// How often it is noted that a kept sign-in is in use.
+const NOTE_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 /// The least time between two pictures from the camera that are looked at.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 /// The side the camera's preview is shrunk to fit.
@@ -289,6 +291,12 @@ pub(super) struct State {
     /// Since when servers are looked for, and what of it was said.
     looking: Option<Instant>,
     said_none: bool,
+    /// The system doesn't let the app look for servers.
+    denied: bool,
+    /// The server of the list that was chosen last: the list opens on it.
+    pub(super) chosen: Option<String>,
+    /// When the kept sign-in was last noted as used.
+    noted: Option<Instant>,
     said_found: std::collections::HashSet<String>,
     /// The profile that was picked, when it was asked for a code.
     picked: Option<Box<Picked>>,
@@ -1419,6 +1427,18 @@ impl Client {
         true
     }
 
+    /// A kept sign-in ends when it hasn't been used for long, so its use is noted now and then while the app is open.
+    fn note_use(&mut self, now: Instant) {
+        let (Some(api), Some(folder)) = (&self.api, &self.folder) else {
+            self.connect.noted = None;
+            return;
+        };
+        if self.connect.noted.is_none_or(|noted| now.duration_since(noted) >= NOTE_EVERY) {
+            self.connect.noted = Some(now);
+            keep::used(folder, api.server());
+        }
+    }
+
     /// The camera, the lost servers and the way back are looked after in the window's own time.
     pub(super) fn connect_wake(&mut self, ask: &mut Ask) {
         self.camera_heard(ask);
@@ -1428,6 +1448,7 @@ impl Client {
         self.listing();
         self.say_found(ask);
         let now = Instant::now();
+        self.note_use(now);
         if self.connect.undo.as_ref().is_some_and(|undo| undo.until <= now) {
             self.finish_removal();
             ask.refresh();

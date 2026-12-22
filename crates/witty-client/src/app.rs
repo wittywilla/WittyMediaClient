@@ -998,6 +998,7 @@ impl Client {
 
     /// Goes on with a server from the list: back in if its sign-in was kept, otherwise to asking who's watching.
     fn use_server(&mut self, url: String) {
+        self.connect.chosen = Some(url.clone());
         self.name.clear();
         self.password.clear();
         self.last = self.folder.as_deref().and_then(|folder| keep::last(folder, &url));
@@ -1690,6 +1691,11 @@ impl Client {
 
     fn sign_in(&mut self) {
         if self.away_invited(&self.address.clone()) {
+            return;
+        }
+        if self.name.trim().is_empty() && !self.password.is_empty() {
+            let words = "Type the name that goes with the password, or leave both empty to see who's watching.";
+            self.screen = Screen::Connect { problem: Some(words.to_owned()), busy: false };
             return;
         }
         match address::normalise(&self.address) {
@@ -3567,6 +3573,7 @@ impl App for Client {
                     scrolled: choosing.scrolled,
                     undo: undo.as_deref(),
                     search: self.connect.search(),
+                    chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)

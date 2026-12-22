@@ -145,6 +145,8 @@ impl List {
 pub struct Browser {
     found: Arc<Mutex<List>>,
     stop: Arc<AtomicBool>,
+    /// The person hasn't let the app look at the local network.
+    denied: Arc<AtomicBool>,
     /// Where the thread listens, so that dropping can wake it.
     own: Option<SocketAddr>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -155,6 +157,7 @@ impl Browser {
     pub fn start(group: SocketAddr, rules: Rules, waker: &Waker) -> Self {
         let found = Arc::new(Mutex::new(List::default()));
         let stop = Arc::new(AtomicBool::new(false));
+        let denied = Arc::new(AtomicBool::new(false));
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok();
         let own = socket.as_ref().and_then(|socket| socket.local_addr().ok()).map(|at| match at {
             SocketAddr::V4(at) => SocketAddr::from((Ipv4Addr::LOCALHOST, at.port())),
@@ -162,21 +165,28 @@ impl Browser {
         });
         let thread = socket.filter(|_| !rules.quiet).map(|socket| {
             let (found, stop, waker) = (found.clone(), stop.clone(), waker.clone());
+            #[cfg(target_vendor = "apple")]
+            let denied = denied.clone();
             std::thread::spawn(move || {
                 #[cfg(not(target_vendor = "apple"))]
                 multicast::listen(&socket, group, rules, &found, &stop, &waker);
                 // The system's own DNS-SD finds them; no group is asked.
                 #[cfg(target_vendor = "apple")]
-                apple::listen(&socket, rules, &found, &stop, &waker);
+                apple::listen(&socket, rules, &found, (&stop, &denied), &waker);
                 #[cfg(target_vendor = "apple")]
                 let _ = group;
             })
         });
-        Self { found, stop, own, thread }
+        Self { found, stop, denied, own, thread }
     }
 
     pub fn list(&self) -> Vec<Found> {
         self.found.lock().map(|list| list.all()).unwrap_or_default()
+    }
+
+    /// Whether the system keeps the app from looking, because the person hasn't let it.
+    pub fn is_denied(&self) -> bool {
+        self.denied.load(Ordering::Relaxed)
     }
 }
 
@@ -200,6 +210,12 @@ mod tests {
     #[test]
     fn the_list_has_a_most() {
         let now = Instant::now();
+        let mut list = List::default();
+        // Rows stay where they are as others come, whatever they are called and however often each is heard.
+        for (at, id) in ["b", "c", "a", "b", "a"].into_iter().enumerate() {
+            list.heard(Found { id: id.into(), name: at.to_string(), url: String::new() }, now);
+        }
+        assert_eq!(list.all().iter().map(|server| server.id.as_str()).collect::<Vec<_>>(), ["b", "c", "a"]);
         let mut list = List::default();
         for number in 0..MOST + 5 {
             let server = Found { id: number.to_string(), name: String::new(), url: String::new() };

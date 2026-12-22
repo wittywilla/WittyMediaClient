@@ -3192,6 +3192,8 @@ pub struct Servers<'a> {
     /// What was just taken off the list, said with a button to put it back.
     pub undo: Option<&'a str>,
     pub search: Search,
+    /// The server chosen last, by its place among those used before: a remote starts there.
+    pub chosen: Option<usize>,
 }
 
 /// How looking for servers on the network goes.
@@ -3200,7 +3202,12 @@ pub enum Search {
     Looking,
     /// Long enough for every server to have answered. The list says so when there is none.
     Looked,
+    /// The system doesn't let the app look, as the person hasn't allowed it.
+    Denied,
 }
+
+/// What to do when the system doesn't let the app look for servers.
+const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
 
 /// What to do when no server is found.
 const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
@@ -3257,6 +3264,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         };
         match page.search {
             Search::Looking => note("Looking for servers…", Role::Status),
+            Search::Denied => note(NOT_ALLOWED, Role::Status),
             Search::Looked => {
                 note(if page.saved.is_empty() { "No servers found" } else { "No other servers found" }, Role::Status);
                 note(TO_TRY, Role::Text);
@@ -3420,7 +3428,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         }
         y += step;
     }
-    scene.default_focus = scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id);
+    let chosen = page.chosen.filter(|at| *at < page.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
+    scene.default_focus =
+        chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
     if let Some(words) = page.undo {
         let bar = Rect::new(x, viewport.size.1 - viewport.insets.bottom - size * 4.0, width, size * 3.4);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };

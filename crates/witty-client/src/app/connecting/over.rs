@@ -34,6 +34,7 @@ impl State {
 
     pub(in crate::app) fn search(&self) -> Search {
         match self.looking {
+            _ if self.denied => Search::Denied,
             Some(since) if since.elapsed() >= LOOK_FOR => Search::Looked,
             _ => Search::Looking,
         }
@@ -163,6 +164,10 @@ impl Client {
     pub(super) fn say_found(&mut self, ask: &mut Ask) {
         if !matches!(self.screen, Screen::Servers(_)) {
             return;
+        }
+        let denied = self.browser.as_ref().is_some_and(Browser::is_denied);
+        if std::mem::replace(&mut self.connect.denied, denied) != denied {
+            ask.refresh();
         }
         let found = self.found_servers();
         let new: Vec<&str> = found
