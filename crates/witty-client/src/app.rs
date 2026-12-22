@@ -4181,6 +4181,9 @@ impl App for Client {
         if self.game_event(&event, ask) {
             return true;
         }
+        if self.game_event(&event, ask) {
+            return true;
+        }
         if self.tv_event(&event, ask) {
             return true;
         }
