@@ -196,7 +196,7 @@ on it, set by the coordinator:
 
 | Platform | FFmpeg | Hardware decoding | Sound | Proven in CI by |
 |---|---|---|---|---|
-| Windows (x86-64), macOS | `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit), bundled beside the app by `scripts/bundle-ffmpeg.sh` | D3D11VA; VideoToolbox | WASAPI; Core Audio | `clean`: `--selftest-play` with only the system's own libraries |
+| Windows (x86-64), macOS | `scripts/ffmpeg.sh` (WittyMediaPlayer's scripts at the pinned commit), bundled beside the app by `scripts/bundle-ffmpeg.sh`, on Windows with the MinGW thread library it needs | D3D11VA; VideoToolbox | WASAPI; Core Audio | `clean`: `--selftest-play` with only the system's own libraries |
 | Linux | The same, built inside Ubuntu 22.04 (`scripts/linux-baseline.sh`) | VA-API where the engine has it | ALSA | `clean-linux`: built in Ubuntu 22.04, played in a bare Ubuntu 22.04 container |
 | iPhone, iPad, Apple TV | WittyMediaPlayer's `setup-toolchain-cross.sh`, static, store profile (LGPL only) | VideoToolbox | Core Audio (tvOS too) | `apple`: device and simulator builds; the simulators play a clip, and so does the app linked again from its relink kit |
 | Android (64- and 32-bit ARM, x86-64) | The same, shared libraries in the APK, store profile, built with the NDK | MediaCodec (NDK, buffer output) | AAudio | `android`: the x86-64 build plays a clip in an emulator |
