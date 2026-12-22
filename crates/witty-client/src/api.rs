@@ -56,7 +56,7 @@ pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
 pub use reading::{Closed, level};
-pub use sharing::{Share, What};
+pub use sharing::What;
 pub use livetv::Set;
 pub use search::Kinds;
 

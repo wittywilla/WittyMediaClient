@@ -17,6 +17,7 @@ mod connect;
 mod disc;
 mod looks;
 mod search;
+mod sharing;
 pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -101,6 +102,11 @@ struct State {
     downloads_off: AtomicBool,
     /// Once set, the profile may not play games.
     games_off: AtomicBool,
+    /// Once set, the server lets nobody make share links.
+    sharing_off: AtomicBool,
+    /// The share links there are, and how many were ever made.
+    shares: Mutex<Vec<Value>>,
+    shares_made: AtomicU64,
     /// Milliseconds the film waits between its pieces, so that a download can be stopped half way.
     throttle_ms: AtomicU64,
     /// What `Range` said at each request of the film.
@@ -573,6 +579,11 @@ impl Mock {
         self.state.games_off.store(off, Ordering::Relaxed);
     }
 
+    /// Turns share links off on the server, or on again.
+    pub fn sharing_off(&self, off: bool) {
+        self.state.sharing_off.store(off, Ordering::Relaxed);
+    }
+
     /// Turns downloads off for every profile, or on again.
     pub fn downloads_off(&self, off: bool) {
         self.state.downloads_off.store(off, Ordering::Relaxed);
@@ -1015,6 +1026,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         _ if remote::handles(path) => remote::answer(request, path, state),
         _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
+        _ if sharing::handles(path) => sharing::answer(request, path, state, me),
         _ if views::handles(path) => views::answer(request, path, state),
         _ if search::handles(path) => search::answer(request, path, query, state, me),
         _ if connect::handles(path) => connect::answer(request, path, state),
