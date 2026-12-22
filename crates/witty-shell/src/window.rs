@@ -407,7 +407,11 @@ impl Shell {
                     }
                 }
                 crate::FrameDo::Minimize => window.set_minimized(true),
-                crate::FrameDo::ToggleMaximize => window.set_maximized(!window.is_maximized()),
+                crate::FrameDo::ToggleMaximize => match double_click() {
+                    DoubleClick::Zoom => window.set_maximized(!window.is_maximized()),
+                    DoubleClick::Minimise => window.set_minimized(true),
+                    DoubleClick::Nothing => {}
+                },
                 crate::FrameDo::Close => {
                     let mut ask = Ask::default();
                     if self.app.may_close(&mut ask) {
@@ -1847,6 +1851,31 @@ fn pressed_by(button: &ButtonSource) -> Option<u64> {
         ButtonSource::Mouse(MouseButton::Left) => Some(MOUSE),
         _ => None,
     }
+}
+
+/// What a double click of the title bar does.
+enum DoubleClick {
+    Zoom,
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
+    Minimise,
+    #[cfg_attr(not(target_os = "macos"), expect(dead_code, reason = "only a Mac lets it be chosen"))]
+    Nothing,
+}
+
+/// A Mac does what its System Settings say; others maximise, or restore.
+fn double_click() -> DoubleClick {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSString, NSUserDefaults};
+        let chosen = NSUserDefaults::standardUserDefaults()
+            .stringForKey(&NSString::from_str("AppleActionOnDoubleClick"));
+        match chosen.map(|chosen| chosen.to_string()).as_deref() {
+            Some("Minimize") => return DoubleClick::Minimise,
+            Some("None") => return DoubleClick::Nothing,
+            _ => {}
+        }
+    }
+    DoubleClick::Zoom
 }
 
 #[cfg(test)]

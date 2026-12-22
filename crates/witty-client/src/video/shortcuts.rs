@@ -105,6 +105,7 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
         Key::Named(NamedKey::Home) => Command::Start,
         Key::Named(NamedKey::End) => Command::End,
         // The keys of a keyboard, a remote or a headset.
+        Key::Named(NamedKey::ClosedCaptionToggle) => Command::Subtitles,
         Key::Named(NamedKey::MediaRewind) => Command::Back,
         Key::Named(NamedKey::MediaFastForward) => Command::Forward,
         Key::Named(NamedKey::MediaNextTrack) => Command::Next,

@@ -531,7 +531,11 @@ impl WebHost {
                         .strip_prefix(&inside)
                         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
             })
-            .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+            // A link of the page that asks for a window of its own, to the web or to mail, goes to the system's program.
+            .with_new_window_req_handler(|url, _| {
+                open_outside(&url);
+                NewWindowResponse::Deny
+            })
             // The page is the server's own and can't leave it, so it may hold the mouse for a game. Camera,
             // microphone, location and the rest are refused.
             .with_permission_handler(|kind| match kind {
@@ -611,4 +615,14 @@ fn response(served: Served) -> Response<Vec<u8>> {
         builder = builder.header(name.as_str(), value.as_str());
     }
     builder.body(served.body).unwrap_or_else(|_| Response::new(Vec::new()))
+}
+
+fn open_outside(url: &str) {
+    if !["https://", "http://", "mailto:"].iter().any(|kind| url.starts_with(kind)) {
+        return;
+    }
+    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    if let Err(error) = open::that_detached(url) {
+        log::warn!("The link couldn't be opened: {error}");
+    }
 }

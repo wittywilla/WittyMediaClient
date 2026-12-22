@@ -11151,6 +11151,7 @@ dependencies = [
  "gilrs",
  "gtk",
  "log",
+ "open",
  "raw-window-handle",
  "serde_json",
  "witty-webview",
