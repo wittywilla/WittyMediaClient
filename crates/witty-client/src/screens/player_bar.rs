@@ -121,8 +121,10 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
     if steps.is_some() && !view.no_queue {
         ends.push(Control::chip(UP_NEXT, Some(LIST), said("Up next"), "Up next", u));
     }
-    if film {
+    if film && view.audio {
         ends.push(Control::chip(playing::OPEN_AUDIO, Some(AUDIO), said("Audio"), "Choose the sound track", u));
+    }
+    if film && view.subtitles {
         ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
     }
     if film && view.served {

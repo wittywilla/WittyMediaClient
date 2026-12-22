@@ -95,6 +95,9 @@ pub struct View<'a> {
     /// The size asked for, in a word, and the speed.
     pub quality: &'static str,
     pub speed: f64,
+    /// There are sound tracks, and subtitles, to choose from.
+    pub audio: bool,
+    pub subtitles: bool,
     /// The seek bar was turned off.
     pub no_bar: bool,
 }

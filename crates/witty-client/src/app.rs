@@ -3994,6 +3994,10 @@ impl App for Client {
                     },
                     quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
                     speed: film.speed,
+                    audio: !film.audio.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
+                    subtitles: !film.subtitles.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
                     no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
