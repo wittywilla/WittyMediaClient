@@ -186,7 +186,7 @@ impl Client {
             who: api.and_then(Api::name).unwrap_or_default(),
             server_name: &server.name,
             address: api.map_or("", Api::server),
-            version: env!("CARGO_PKG_VERSION"),
+            version: crate::built::SHOWN,
         }
     }
 

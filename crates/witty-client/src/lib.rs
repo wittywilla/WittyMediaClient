@@ -5,6 +5,7 @@ mod api;
 mod app;
 mod artwork;
 mod brand;
+mod built;
 mod command;
 mod connect;
 mod corner;
@@ -41,6 +42,8 @@ mod settings_screens;
 mod tracks;
 mod typefaces;
 mod vault;
+#[doc(hidden)]
+pub mod version;
 mod video;
 mod visualizer;
 mod work;

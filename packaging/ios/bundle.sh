@@ -14,6 +14,10 @@ case $target in
 *tvos*) platform=AppleTVSimulator sdk=appletvsimulator family='<array><integer>3</integer></array>' ;;
 *) platform=iPhoneSimulator sdk=iphonesimulator family='<array><integer>1</integer><integer>2</integer></array>' ;;
 esac
+# The version's numbers, as the build of the app wrote them.
+. "$target_dir/$target/release/witty-version.env"
+plutil -insert CFBundleShortVersionString -string "$APPLE_SHORT_VERSION" "$out/Info.plist"
+plutil -insert CFBundleVersion -string "$APPLE_BUNDLE_VERSION" "$out/Info.plist"
 plutil -insert UIDeviceFamily -xml "$family" "$out/Info.plist"
 plutil -insert CFBundleSupportedPlatforms -xml "<array><string>$platform</string></array>" "$out/Info.plist"
 # The colour of the window until the app draws.
