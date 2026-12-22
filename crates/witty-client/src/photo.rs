@@ -6,6 +6,9 @@
 //! it is off). The picture is asked of the server at the size of the screen, and decoded once at that size, as every
 //! picture of the app is; zoomed in past what that holds, the next size up is asked for.
 //!
+//! A slideshow goes forward, back or anywhere, at the pace that was chosen; clips are passed over in it, and play in the
+//! app's player when they are opened.
+//!
 //! This holds the state and draws the scene. What it asks of the server, and the keys, are `app/photos.rs`.
 
 use std::time::{Duration, Instant};
@@ -14,12 +17,16 @@ use witty_client_api::types::Item;
 use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
+use crate::roll::{Beside, Detail, Roll, taken};
+
 /// The most a picture is magnified.
 pub const MOST_ZOOM: f32 = 8.0;
 /// What one press of zoom does, as a multiple.
 pub const ZOOM_STEP: f32 = 1.5;
 /// How long a slideshow shows each picture.
 pub const SLIDE: Duration = Duration::from_secs(5);
+/// How long it can show each, in seconds.
+pub const PACES: [u64; 5] = [2, 3, 5, 8, 15];
 /// How far a key pans a zoomed picture, as a share of the screen.
 pub const PAN_STEP: f32 = 0.2;
 /// Past this zoom the picture of twice the size is the one drawn.
@@ -33,6 +40,10 @@ pub const ZOOM_OUT: &str = "photo/zoom-out";
 pub const FIT: &str = "photo/fit";
 pub const PREVIOUS: &str = "photo/previous";
 pub const NEXT: &str = "photo/next";
+pub const FAVORITE: &str = "photo/favorite";
+pub const SAVE: &str = "photo/save";
+pub const OPTIONS: &str = "photo/options";
+pub const PLAY: &str = "photo/play";
 pub const PICTURE: &str = "photo/picture";
 
 /// Where a photo is looked at from: which photos are its neighbours.
@@ -65,6 +76,19 @@ pub struct Shown {
     pub item: Item,
     pub previous: Option<Item>,
     pub next: Option<Item>,
+    /// What its file says of it.
+    pub detail: Option<Detail>,
+    /// The photos it is one of, when the server doesn't name the ones beside it.
+    pub roll: Option<Box<Roll>>,
+}
+
+/// Which photo a slideshow goes on with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Order {
+    #[default]
+    Forward,
+    Backward,
+    Shuffle,
 }
 
 /// Which way a step goes.
@@ -91,6 +115,17 @@ pub struct Photo {
     pub info: bool,
     /// When a slideshow shows the next picture; none when there is no slideshow.
     pub slideshow: Option<Instant>,
+    pub pace: Duration,
+    pub order: Order,
+    /// The photos this one is gone through with.
+    pub roll: Option<Box<Roll>>,
+    /// A month of them that is to be asked for, and the step that waits for it.
+    pub wants: Option<usize>,
+    pub after: Option<Way>,
+    /// The choices of the slideshow are open.
+    pub options: bool,
+    /// Its file is on its way to this device.
+    pub saving: bool,
 }
 
 impl Photo {
@@ -105,7 +140,41 @@ impl Photo {
             pan: (0.0, 0.0),
             info: false,
             slideshow: None,
+            pace: SLIDE,
+            order: Order::Forward,
+            roll: None,
+            wants: None,
+            after: None,
+            options: false,
+            saving: false,
         }
+    }
+
+    /// Whether it is a clip, which plays.
+    pub fn is_video(&self) -> bool {
+        self.detail().is_some_and(|detail| detail.kind == "video")
+    }
+
+    pub fn detail(&self) -> Option<&Detail> {
+        self.shown.as_ref()?.detail.as_ref()
+    }
+
+    /// Whether there is a photo that way, as far as is known.
+    pub fn goes(&self, way: Way) -> bool {
+        match self.roll.as_ref().and_then(|roll| roll.beside(&self.item, way == Way::Next)) {
+            Some(beside) => beside != Beside::End,
+            None => self.neighbour(way).is_some(),
+        }
+    }
+
+    /// Zooms by a multiple, and keeps what is at a place of the screen there.
+    pub fn zoom_at(&mut self, by: f32, at: (f32, f32), size: (f32, f32)) {
+        let before = self.zoom;
+        self.zoom = (self.zoom * by).clamp(1.0, MOST_ZOOM);
+        let by = self.zoom / before;
+        let (x, y) = (at.0 - size.0 / 2.0, at.1 - size.1 / 2.0);
+        self.pan = (x - (x - self.pan.0) * by, y - (y - self.pan.1) * by);
+        self.pan_by(0.0, 0.0, size);
     }
 
     /// The server's answer for the photo asked for. Another that was asked for since is not this one's. `true` when
@@ -115,11 +184,14 @@ impl Photo {
             return false;
         }
         match result {
-            Ok(shown) => {
+            Ok(mut shown) => {
+                if self.roll.is_none() {
+                    self.roll = shown.roll.take();
+                }
                 self.shown = Some(shown);
                 self.problem = None;
                 if self.slideshow.is_some() {
-                    self.slideshow = Some(now + SLIDE);
+                    self.slideshow = Some(now + self.pace);
                 }
             }
             Err(words) => {
@@ -165,11 +237,61 @@ impl Photo {
             self.queued += if way == Way::Next { 1 } else { -1 };
             return true;
         }
-        let Some(id) = self.neighbour(way).map(|item| item.id.clone()) else { return false };
+        let id = match self.roll.as_ref().and_then(|roll| roll.beside(&self.item, way == Way::Next)) {
+            Some(Beside::Shot(shot)) => shot.id.to_string(),
+            Some(Beside::Month(month)) => {
+                (self.wants, self.after) = (Some(month), Some(way));
+                return true;
+            }
+            Some(Beside::End) => return false,
+            None => match self.neighbour(way) {
+                Some(item) => item.id.clone(),
+                None => return false,
+            },
+        };
+        self.show(id);
+        true
+    }
+
+    fn show(&mut self, id: String) {
         self.item = id;
         self.zoom = 1.0;
         self.pan = (0.0, 0.0);
-        true
+    }
+
+    /// Goes on with a slideshow: `chance` is where a shuffled one goes.
+    fn slide_on(&mut self, chance: u64) -> bool {
+        let way = if self.order == Order::Backward { Way::Previous } else { Way::Next };
+        if self.order == Order::Shuffle
+            && let Some(shot) = self.roll.as_ref().and_then(|roll| roll.any(&self.item, chance))
+        {
+            self.show(shot.id.to_string());
+            return true;
+        }
+        let start = self.item.clone();
+        loop {
+            if !self.step(way) {
+                self.item = start;
+                return false;
+            }
+            // A clip is passed over: a slideshow doesn't wait for one to end.
+            let clip = self.roll.as_ref().and_then(|roll| roll.shot(&self.item)).is_some_and(|shot| shot.kind == "video");
+            if !clip || self.wants.is_some() {
+                return true;
+            }
+            // `step` waits for a photo that was only just gone to: this one isn't asked for.
+            let shown = self.shown.take();
+            let went = self.step(way);
+            self.shown = shown;
+            if !went {
+                self.item = start;
+                return false;
+            }
+            let clip = self.roll.as_ref().and_then(|roll| roll.shot(&self.item)).is_some_and(|shot| shot.kind == "video");
+            if !clip || self.wants.is_some() {
+                return true;
+            }
+        }
     }
 
     /// Zooms by a multiple, about the middle of the screen, and keeps the picture on it.
@@ -195,20 +317,21 @@ impl Photo {
 
     /// Starts the slideshow, or stops it.
     pub fn toggle_slideshow(&mut self, now: Instant) {
-        self.slideshow = if self.slideshow.is_some() { None } else { Some(now + SLIDE) };
+        self.slideshow = if self.slideshow.is_some() { None } else { Some(now + self.pace) };
     }
 
     /// The slideshow's turn to show the next picture has come: whether it goes on. At the last one it stops.
-    pub fn slide(&mut self, now: Instant) -> bool {
+    pub fn slide(&mut self, now: Instant, chance: u64) -> bool {
         if self.slideshow.is_none_or(|due| due > now) {
             return false;
         }
         // A slow picture is waited for.
-        if self.waiting() {
-            self.slideshow = Some(now + SLIDE);
+        if self.waiting() || self.after.is_some() {
+            self.slideshow = Some(now + self.pace);
             return false;
         }
-        if self.step(Way::Next) {
+        if self.slide_on(chance) {
+            self.slideshow = Some(now + self.pace);
             return true;
         }
         self.slideshow = None;
@@ -228,7 +351,38 @@ impl Photo {
         let Some(shown) = &self.shown else { return Vec::new() };
         let item = &shown.item;
         let mut facts = vec![("Name".to_owned(), item.title.clone())];
-        if let Some(year) = item.year {
+        if let Some(detail) = &shown.detail {
+            let mut fact = |name: &str, value: String| {
+                if !value.trim().is_empty() {
+                    facts.push((name.to_owned(), value));
+                }
+            };
+            fact("Taken", if detail.taken_at == 0 { String::new() } else { taken(detail.taken_at) });
+            fact("Camera", format!("{} {}", detail.make, detail.model).trim().to_owned());
+            fact("Lens", detail.lens.clone());
+            let mut how = Vec::new();
+            if !detail.exposure.is_empty() {
+                how.push(format!("{} s", detail.exposure.trim_end_matches(" s")));
+            }
+            if detail.f_number > 0.0 {
+                how.push(format!("f/{}", (detail.f_number * 10.0).round() / 10.0));
+            }
+            if detail.iso > 0.0 {
+                how.push(format!("ISO {:.0}", detail.iso));
+            }
+            if detail.focal_mm > 0.0 {
+                how.push(format!("{:.0} mm", detail.focal_mm));
+            }
+            fact("Settings", how.join(", "));
+            if detail.width > 0 && detail.height > 0 {
+                fact("Size", format!("{} × {}, {:.1} MB", detail.width, detail.height, detail.size_bytes as f64 / 1e6));
+            }
+            fact("File", detail.file_name.clone());
+            fact("Folder", detail.folder.clone());
+            if let (Some(lat), Some(lon)) = (detail.lat, detail.lon) {
+                fact("Place", format!("{lat:.5}, {lon:.5}"));
+            }
+        } else if let Some(year) = item.year {
             facts.push(("Year".into(), year.to_string()));
         }
         facts.push(("Added".into(), item.added_at.get(..10).unwrap_or(&item.added_at).to_owned()));
@@ -313,6 +467,14 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
                 if photo.slideshow.is_some() { "Stop slideshow" } else { "Slideshow" }.to_owned(),
                 SLIDESHOW,
             ));
+            if photo.is_video() {
+                buttons.insert(1, ("play", "Play".to_owned(), PLAY));
+            }
+            if let Some(detail) = photo.detail() {
+                buttons.push(("favorite", if detail.favorite { "Not a favourite" } else { "Favourite" }.into(), FAVORITE));
+                buttons.push(("save", if photo.saving { "Saving…" } else { "Save to device" }.to_owned(), SAVE));
+            }
+            buttons.push(("options", "Options".to_owned(), OPTIONS));
             buttons.push(("zoom-out", "Zoom out".to_owned(), ZOOM_OUT));
             buttons.push(("zoom-in", "Zoom in".to_owned(), ZOOM_IN));
             if photo.zoomed() {
@@ -332,7 +494,7 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
         },
     );
     node.focus = Some(Focus { order: picture_order, group: None });
-    node.action = Some(Action::App(INFO));
+    node.action = Some(Action::App(if photo.is_video() { PLAY } else { INFO }));
     node.access = Some(Access::new(Role::Image, if title.is_empty() { "Photo" } else { title }));
     scene.default_focus = Some(NodeId::of(PICTURE));
 
@@ -340,8 +502,8 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
     if !viewport.tv {
         let round = size * 3.0;
         for (key, label, has, x) in [
-            (PREVIOUS, "Previous photo", photo.neighbour(Way::Previous).is_some(), insets.left + 12.0),
-            (NEXT, "Next photo", photo.neighbour(Way::Next).is_some(), width - insets.right - 12.0 - round),
+            (PREVIOUS, "Previous photo", photo.goes(Way::Previous), insets.left + 12.0),
+            (NEXT, "Next photo", photo.goes(Way::Next), width - insets.right - 12.0 - round),
         ] {
             if !has {
                 continue;
@@ -359,28 +521,39 @@ pub fn scene(viewport: &Viewport, text: &mut dyn TextMeasure, photo: &Photo, loo
     }
 
     // The bar over the picture.
-    let bar_h = insets.top + size * 3.4;
+    let height_of = size * 2.4;
+    // As many buttons to a line as fit; the rest go under them.
+    let (mut x, mut y) = (insets.left + 12.0, insets.top + size * 0.6);
+    let mut places = Vec::new();
+    for (_, words, _) in &buttons {
+        let wide = text.measure(words, &TextStyle::new(size, WHITE).bold(), 10_000.0).width + size * 2.0;
+        if x + wide > width - insets.right - 12.0 && x > insets.left + 12.0 {
+            (x, y) = (insets.left + 12.0, y + height_of + size * 0.4);
+        }
+        places.push(Rect::new(x, y, wide, height_of));
+        x += wide + size * 0.5;
+    }
+    // The name goes after the buttons, or under them where there is no room for it.
+    if width - insets.right - x < size * 10.0 {
+        (x, y) = (insets.left + 12.0 - size * 0.5, y + height_of);
+    }
+    let bar_h = y + height_of + size * 0.4;
     scene.push(
         "photo/bar",
         Rect::new(0.0, 0.0, width, bar_h),
         None,
         Paint::Box { fill: Fill::Vertical(SHADE, Rgba([0, 0, 0, 0])), radius: 0.0, border: None },
     );
-    let height_of = size * 2.4;
-    let mut x = insets.left + 12.0;
-    for (key, words, action) in &buttons {
+    for ((key, words, action), rect) in buttons.iter().zip(places) {
         order += 1;
-        let measured = text.measure(words, &TextStyle::new(size, WHITE).bold(), 10_000.0).width;
-        let rect = Rect::new(x, insets.top + size * 0.6, measured + size * 2.0, height_of);
         pill(&mut scene, &format!("photo/{key}"), words, rect, order, action, size);
-        x += rect.w + size * 0.5;
     }
     if !title.is_empty() {
         let style = TextStyle::new(size, WHITE).bold();
         let left = x + size * 0.5;
         let room = (width - left - insets.right - 12.0).max(1.0);
         let measured = text.measure(title, &style, room).height.max(size * 1.3);
-        let at = Rect::new(left, insets.top + size * 0.6 + (height_of - measured) / 2.0, room, measured);
+        let at = Rect::new(left, y + (height_of - measured) / 2.0, room, measured);
         scene.push("photo/title", at, None, Paint::Text { text: title.into(), style }).access =
             Some(Access::new(Role::Heading, title));
     }
@@ -463,7 +636,7 @@ mod tests {
     }
 
     fn shown(id: &str, previous: Option<&str>, next: Option<&str>) -> Shown {
-        Shown { item: item(id), previous: previous.map(item), next: next.map(item) }
+        Shown { item: item(id), previous: previous.map(item), next: next.map(item), detail: None, roll: None }
     }
 
     fn photo() -> Photo {
@@ -515,12 +688,12 @@ mod tests {
         let mut photo = photo();
         let start = Instant::now();
         photo.toggle_slideshow(start);
-        assert!(!photo.slide(start));
-        assert!(photo.slide(start + SLIDE));
+        assert!(!photo.slide(start, 0));
+        assert!(photo.slide(start + SLIDE, 0));
         assert_eq!(photo.item, "3");
         photo.arrived("3", Ok(shown("3", Some("2"), None)), start + SLIDE);
         assert_eq!(photo.slideshow, Some(start + SLIDE + SLIDE));
-        assert!(!photo.slide(start + SLIDE + SLIDE));
+        assert!(!photo.slide(start + SLIDE + SLIDE, 0));
         assert!(photo.slideshow.is_none());
     }
 

@@ -14,7 +14,7 @@ use witty_client_api::types::{
     Account, FormFactor, LookChoice, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange,
     SignInScreen, TwoFactor, TwoFactorSetup,
 };
-use witty_scene::Scene;
+use witty_scene::{Range, Scene};
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
@@ -114,6 +114,14 @@ pub enum Field {
     MarkText,
     Port,
     Pin,
+    /// A watch party's code, or the link of an invitation to one.
+    PartyCode,
+    /// What a watch party is called.
+    PartyName,
+    /// The password again, a code of two-step sign-in, and a television's code, on the private connection's screen.
+    AwayPassword,
+    AwaySecond,
+    AwayCode,
     /// A line of a page about people.
     People(people::Line),
     Style(style::Line),
@@ -124,7 +132,12 @@ impl Field {
     pub fn secret(self) -> bool {
         matches!(
             self,
-            Self::CurrentPassword | Self::NewPassword | Self::RepeatPassword | Self::ConfirmPassword | Self::Pin
+            Self::CurrentPassword
+                | Self::NewPassword
+                | Self::RepeatPassword
+                | Self::ConfirmPassword
+                | Self::Pin
+                | Self::AwayPassword
         ) || matches!(self, Self::People(line) if line.secret())
     }
 
@@ -138,6 +151,11 @@ impl Field {
             Self::MarkText => 2,
             Self::Port => 5,
             Self::Pin => 12,
+            Self::PartyCode => crate::party::pages::LONGEST_LINK,
+            Self::PartyName => crate::party::pages::LONGEST_NAME,
+            Self::AwayPassword => MOST_PASSWORD,
+            Self::AwaySecond => 32,
+            Self::AwayCode => crate::away::pages::CODE + 1,
             Self::People(line) => line.most(),
             Self::Style(line) => line.most(),
         }
@@ -242,6 +260,8 @@ pub enum Press {
     Diagnostics(crate::diagnostics::Do),
     /// A button of the screen of other devices.
     Remote(crate::remote::pages::Do),
+    Party(crate::party::pages::Do),
+    Away(crate::away::pages::Do),
     /// A button of a page about people.
     People(people::Do),
     Style(style::Do),
@@ -381,6 +401,13 @@ pub enum Item {
         press: Press,
         works: bool,
     },
+    /// Something set along a bar: with the arrows a step at a time, or by a press where it is to be.
+    Slider {
+        label: String,
+        value: String,
+        range: Range,
+        press: Press,
+    },
     Letters(Vec<Letter>),
     Field {
         field: Field,
@@ -465,6 +492,8 @@ pub enum Effect {
     Diagnostics(crate::diagnostics::Do),
     /// The screen of other devices, which the app opens over the settings.
     Remote(crate::remote::pages::Do),
+    Party(crate::party::pages::Do),
+    Away(crate::away::pages::Do),
     /// Who's watching?
     SwitchProfile,
     /// Return in a field with nothing to send: on to the next.
@@ -1459,6 +1488,8 @@ impl View {
             Press::Credits => return Effect::Credits,
             Press::Diagnostics(what) => return Effect::Diagnostics(what),
             Press::Remote(what) => return Effect::Remote(what),
+            Press::Party(what) => return Effect::Party(what),
+            Press::Away(what) => return Effect::Away(what),
             Press::People(what) => {
                 let turn = self.people.press(what);
                 return self.turn(turn);
@@ -1803,6 +1834,11 @@ impl View {
             Field::Port => self.press(Press::SavePort, cx),
             Field::Hex => self.press(Press::UseHex, cx),
             Field::Pin => self.press(Press::SetPin, cx),
+            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
+            // These lines are on the party's own screen, which hears of them itself.
+            Field::PartyCode | Field::PartyName | Field::AwayPassword | Field::AwaySecond | Field::AwayCode => {
+                Effect::Next
+            }
             Field::People(line) => {
                 let Page::People(page) = self.page else { return Effect::Next };
                 match self.people.enter_line(page, line) {
@@ -1815,7 +1851,6 @@ impl View {
                 let turn = self.style.enter_line(page, line);
                 self.styled(turn)
             }
-            Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
         }
     }
 
@@ -2011,7 +2046,10 @@ pub fn acts_of(items: &[Item]) -> Vec<Act> {
     let mut out = Vec::new();
     for item in items {
         match item {
-            Item::Row { press, .. } | Item::Switch { press, .. } | Item::Person { press, .. } => out.push(Act::Press(press.clone())),
+            Item::Row { press, .. }
+            | Item::Switch { press, .. }
+            | Item::Person { press, .. }
+            | Item::Slider { press, .. } => out.push(Act::Press(press.clone())),
             Item::Chips(chips) => out.extend(chips.iter().map(|chip| Act::Press(chip.press.clone()))),
             Item::Cards(cards) => out.extend(cards.iter().map(|card| Act::Press(card.press.clone()))),
             Item::Letters(letters) => out.extend(letters.iter().map(|letter| Act::Press(Press::Letter(letter.at)))),

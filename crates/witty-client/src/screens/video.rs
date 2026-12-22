@@ -41,6 +41,10 @@ pub fn remote_key(name: &str) -> Option<DiscKey> {
     REMOTE_KEYS.get(numbered_by(name, REMOTE)?).map(|(key, ..)| *key)
 }
 
+/// The player's buttons for the watch party's screen and the list of other devices.
+pub const PARTY_OPEN: &str = "player/party";
+pub const PLAY_ON: &str = "player/play-on";
+
 /// What is over the picture besides the controls.
 #[derive(Default)]
 pub struct View<'a> {
@@ -60,6 +64,10 @@ pub struct View<'a> {
     pub remote: bool,
     /// There is a remote to bring up: for a disc's menu, or for a film.
     pub can_remote: bool,
+    /// Watch parties are there: how many are in the one this device sits in, or none.
+    pub party: Option<usize>,
+    /// What plays can go on on another device.
+    pub elsewhere: bool,
     /// The film's own remote, while it is up.
     pub pad: Option<crate::video::viewing::Pad>,
     /// It stopped by itself.

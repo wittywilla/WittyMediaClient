@@ -20,7 +20,7 @@ use witty_client_api::types::{
 use witty_client_api::{Client, Error, Secret, Transport};
 use witty_screens::{Document, Menu, Personal};
 
-pub use views::{Operation, ReaderOpen, ViewInfo};
+pub use views::{Operation, ViewInfo};
 
 use crate::command::Answer;
 use crate::connect::guard::AtHome;
@@ -29,12 +29,14 @@ use crate::device;
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
+pub(crate) mod away;
 mod connect;
 pub(crate) mod games;
 pub mod music;
 mod livetv;
 mod notes;
 mod ops;
+mod party;
 mod drawn;
 pub mod pages;
 mod people;
@@ -42,7 +44,9 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod reading;
 mod search;
+mod sharing;
 mod remote;
 mod views;
 mod television;
@@ -50,6 +54,8 @@ mod television;
 pub use drawn::filter_of;
 
 pub use connect::{Answered, Logo, Redeemed};
+pub use reading::{Closed, level};
+pub use sharing::{Share, What};
 pub use livetv::Set;
 pub use search::Kinds;
 
@@ -147,6 +153,7 @@ impl Api {
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .user_agent(crate::built::USER_AGENT)
+                .middleware(witty_player::way::ByWay)
         };
         let agent = |config| Agent::with_parts(config, DefaultConnector::default(), AtHome::default());
         let stream = agent(config().timeout_per_read(Some(SILENCE)).build());
@@ -646,6 +653,10 @@ impl Api {
             body.position_ms = Some(at.max(0));
         }
         self.wanting(&mut body, want);
+        // From away it starts small. Whoever chose a quality gets that one.
+        if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
+            body.max_bitrate_kbps = witty_player::way::most(self.server());
+        }
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
     }
