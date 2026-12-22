@@ -52,6 +52,8 @@ pub struct View<'a> {
     pub next_episode: bool,
     /// The file's own data rate, when the server knows it.
     pub source_kbps: Option<u32>,
+    /// The title's own sizes, as (lines, kbit/s).
+    pub ladder: Vec<(u32, u32)>,
     /// The words of the skip button, while there is a stretch to skip.
     pub prompt: Option<&'a str>,
     /// What was just skipped, with the way to undo it.

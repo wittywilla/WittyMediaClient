@@ -1058,9 +1058,9 @@ fn menu(
     match sheet.tab {
         // The quality page is known by its sizes.
         Tab::More => {
-            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps);
+            let list = player_menus::quality_choices(sheet.rows, playing.view.source_kbps, &playing.view.ladder);
             let Some(chip) = player_bar::quality_chip(viewport, playing) else { return false };
-            if list.iter().filter(|choice| !choice.more).count() < 3 {
+            if list.iter().filter(|choice| !choice.more).count() < 2 {
                 return false;
             }
             player_menus::quality_menu(scene, viewport, theme, size, chip, &list);
