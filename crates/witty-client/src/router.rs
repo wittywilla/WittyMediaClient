@@ -49,7 +49,9 @@ const ROUTES: &[Row] = &[
     ("/year", "year", &[]),
     ("/activity", "activity", &[]),
     ("/notifications", "notifications", &[]),
-    ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name")]),
+    ("/page/{id}", "{id}", &[("item", "?item"), ("name", "?name"), ("of", "?of"), ("tab", "?tab")]),
+    ("/podcast/{item}", "wittyradio-podcast", &[("item", "{item}"), ("name", "?name")]),
+    ("/radio/{item}", "wittyradio-station", &[("item", "{item}"), ("name", "?name")]),
 ];
 
 /// The page a route shows, or `None` for a route this app can't open as a page.
@@ -156,6 +158,12 @@ mod tests {
         let console = resolve("/page/wittyplay-console?item=made-up&name=Made+Up").unwrap();
         assert_eq!(console.page, "wittyplay-console");
         assert_eq!(console.params, [("item", "made-up".to_owned()), ("name", "Made Up".to_owned())]);
+        // The books of one author, in the library they were looked at in.
+        let author = resolve("/page/wittyebook-author?item=made-up&name=Nobody&of=3").unwrap();
+        assert_eq!(author.params[2], ("of", "3".to_owned()));
+        let show = resolve("/podcast/12?name=Made%20Up").unwrap();
+        assert_eq!(show.page, "wittyradio-podcast");
+        assert_eq!(show.params, [("item", "12".to_owned()), ("name", "Made Up".to_owned())]);
         // A parameter that isn't there is left out.
         assert_eq!(resolve("/search").unwrap().params, []);
     }
