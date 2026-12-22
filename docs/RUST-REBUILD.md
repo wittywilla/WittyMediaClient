@@ -531,7 +531,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 
 ### The app's own settings
 
-Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Everything the server's own pages hold (modules, devices, profiles, themes, notifications, away from home) stays on those pages and comes through WittyScreens. The app draws only what the server can't: your account, this device, and for an administrator the server's name, badge and network.
+Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Everything the server's own pages hold (modules, devices, profiles, notifications, away from home) stays on those pages and comes through WittyScreens. The app draws only what the server can't: your account, this device, and for an administrator the server's name, badge and network.
 
 - **One view model, one renderer.** `settings.rs` says what each page holds (`Item`s) and what a press does (`Effect`s), without drawing: it is tested without a window. `settings_screens.rs` lays the items out the same way on every platform. Every button and line is numbered in page order, so keys, a remote and a screen reader reach exactly the same things.
 - **Confirm-me is generic.** Any call that answers 403 `confirm_needed` becomes a "Confirm it's you" page; the password (and a code, when the account has two-step sign-in) goes to `confirmMe`, and the call that was refused is tried again. A confirmation lasts 10 minutes on the server, so one prompt covers what follows.
@@ -539,7 +539,12 @@ Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Ever
 - **Quick colouring.** "Every second word", "All plain" and "Letter by letter" map to `nameColouring` `auto`, `one` and spans. Choosing letters first narrows a colour to them; with none chosen a colour goes on the whole name. Contrast is checked against the frame's background and badge surface and only warns.
 - **Network.** Changing the port warns that every other app and TV needs the new address; neither it nor the restart asks for the password (the server only confirms two-step sign-in, creating, deleting and resetting accounts, and approving a pairing, as an administrator: the client's confirm-me is generic, so it follows whatever the server asks). A restart waits for the server by its id, at the same address and at the new port, and the app follows it (the sign-in is kept at the new address). A server set by flag or variable can't change its port here.
 - **This device** (`prefs.rs`, `device.json` key `app`, never sent): where the app opens (any menu place the app can open), text size, reduce motion, stronger contrast, bold text, each also "as the system sets it". They shadow the system's comfort settings in `Client::scene`, so every screen follows. **While watching** edits `playing.json` (speed, skip steps, subtitles, sound language): the same file the player writes.
-- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu and themes (the server's own pages).
+- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu (the server's own pages).
+
+- **Look and theme** (`looks.rs`). The look comes drawn into the menu and every page. The theme's colours, corners and weights are fetched with the menu, whenever the menu is: `looks::theme` finds which is in force by the server's own rules (required, chosen with the look for this kind of device, chosen for every device, the look's own). Every screen draws with it, and it is kept in `device.json` so the next start is in it from the first picture. The page chooses for this kind of device or every device, and an administrator for everyone. A choice goes to `PUT /looks/current`, and what is chosen is then read back rather than assumed. A look or theme
+  is tried on first: the server draws a made-up Home and menu in it (`GET /setup/look-preview`), and the app shows that
+  page made small (`Scene::embed`), as this window would have it. Nothing is chosen until Use this is pressed. The
+  typefaces a theme brings are not loaded yet.
 
 ### Downloads and offline
 
@@ -676,7 +681,7 @@ AccessKit tree. What's drawn and what's spoken come from the same node, so they 
   | Alert | Alert (polite live) | none | SDUI `alert`, errors |
 
   `witty_page::role_of` is the one table from SDUI's role words to ours, and a test lists every word WittyScreens
-  says (revision 3c0665c) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
+  says (revision 86125d3) and checks none collapses to a group but `group`. A word it doesn't know is a group and a
   warning in the log. A row that is a switch or a menu is found by looking up the page's own node (`Nodes`, made only
   when a page has something to look up), because WittyScreens' accessibility entry for a row says only "button". A
   switch is not drawn two ways: the module forms keep their On and Off buttons (one look on every platform), told as the
@@ -973,7 +978,7 @@ measured by CI yet.
 |---|---|
 | Signing in with a code is offered next to the password, on every device | Typing with a remote is slow. It was only on some apps |
 | One set of icons, from `witty-screens`, on every platform | Each app had its own. Some shapes are Google's Material Icons (Apache 2.0) |
-| The slate and violet theme, from `witty-screens` | It's what the server's pages are designed with. The server's own theme will replace it |
+| The slate and violet theme, from `witty-screens`, until a server says which is worn | It's what the server's pages are designed with |
 | Going to the first line of stops shows the top of the page, by `witty-screens` | Otherwise the title stays cut off above the button |
 | iPhone, iPad and Apple TV start dark | A white flash came before the first drawing |
 
@@ -987,6 +992,74 @@ The owner's coloured server name stays, on every screen that shows it.
 - **NativeActivity handles on-screen keyboards badly.** Only key presses were tried. The system's own field is needed.
 - **winit doesn't say what Android's bars and camera cover.** `witty-shell/src/activity.rs` asks the system.
 - **The test package needs Android 8.** The plan says 6, so that has to be lowered or decided.
+
+## Credits
+
+*Decided 2026-12-18 (owner: "include what we can, and give credit. Especially GPL code").* The app lists everything it is
+built from, with each licence's full text, from data the build makes: nothing about a dependency is typed by hand.
+
+**What holds it** (all in `crates/witty-client/credits`):
+
+- `crates.json` is made by `cargo run -p witty-credits -- generate`, which runs **cargo-about** (MIT or Apache) once for each
+  of the seven targets (Windows, Linux, macOS, iOS, tvOS, Android, FreeBSD; `about.toml` has the list of accepted licences)
+  and merges the answers: a crate lists the targets it is built for, none listed meaning all, and each licence text is kept
+  once, under an id made of the licence and a hash of the words. `generate --check` is what CI runs: it fails when cargo-about
+  fails (a crate under a licence nobody accepted, or with no text) or when the committed file is out of date.
+- `native.toml` is written by hand, for what cargo doesn't list: native libraries and assets (a font, the icon shapes), each
+  with name, version, licence, the full text as a file in `licenses/`, and its source address. FFmpeg and each external
+  library it is built with are added there by the build that bundles them. Its `[[linked]]` list answers, crate by crate,
+  for every crate of the build that links a native library (`links` in its manifest): `own = true` where the library is the
+  crate's own code (credited by cargo-about), or `native = "..."` naming its entry. `witty-credits check-native` fails in CI
+  on a crate that links something not answered for, on an answer for a crate that isn't there, and on an entry with no
+  licence text.
+- `witty-client`'s `build.rs` reads both, keeps what its target has, checks every credit has a licence, a text and a source
+  address (a build that doesn't fails, so an incomplete list can't ship), and embeds the result deflated (`miniz_oxide`, pure
+  Rust). The app inflates it only when the credits screen is opened, and lets it go when it is closed: nothing is in
+  memory otherwise.
+
+**Why these choices.** One merged `crates.json` instead of seven files: it is far smaller (most crates are in every target and
+the texts are shared), a person can see in one diff what changed, and the build still keeps only its own target's. Committed
+instead of made in `build.rs`: a build must work offline and must not need cargo-about, and CI proves the file is current.
+Deflate and not zstd: zstd's Rust crate wraps C; the credits are read once in a while and size doesn't matter.
+
+**The screen** (`credits.rs`, `credits_screens.rs`, `app/credits.rs`): Settings, About and licences, "Open-source credits", and
+a button in the footer of the sign-in screen. A search field (name, version, licence; every word has to match), a count, and
+the list: one button for each part, named and spoken as "name version, licence". The list is virtualised on the scene's own
+mechanism: rows have a fixed height, only those within a screen of what is in sight are drawn, and the scroller's `covers`
+makes the shell ask for another scene when it is scrolled past them; focus kept on a row that has left the scene stays
+(`outgrown_by`). A part's page has its kind, licence, source address as text, "Open source page" and "Copy licence text"
+buttons, and the licence text as paragraphs (lines broken for eighty columns are joined again, indented lines and list items
+keep theirs). Each paragraph can take focus, so keys, a remote and a screen reader scroll through it; the measuring of the
+paragraphs is kept between scenes, so scrolling past what a scene holds doesn't measure the text again. Back goes from the
+page to the list (with its search) and from the list to where it was opened.
+
+*Selectable text.* The scene has no text selection, so "selectable/copyable" is done as a "Copy licence text" button, which is
+the same on every platform and works with keys and a remote.
+
+**Shell: opening and copying** (`witty-shell::system`, the one place for both, used by the credits and the diagnostics;
+`can_open`, `can_copy`). An app asks with `Ask::open_link` and `Ask::copy`; the shell does it. Desktop uses **open** (MIT) and
+**arboard** (MIT/Apache; kept alive between copies, as X11 and Wayland need). Android calls `ACTION_VIEW` and
+`ClipboardManager` through the JNI the shell already has. iOS uses `UIApplication` and `UIPasteboard`. An Apple TV has neither,
+so its page shows the address and has no buttons. Only `http` and `https` addresses are opened. Copying says "Copied." to a
+screen reader.
+
+**After changing dependencies** (a new crate, a new version, `Cargo.lock` regenerated by a merge), one command brings the
+credits up to date; commit what it changes:
+
+    cargo run --locked -p witty-credits -- generate
+
+It needs cargo-about once: `cargo install --locked cargo-about --features cli`. Until it's run, the `credits` job in CI fails:
+`generate --check` compares the committed `crates.json` with what the dependencies make, so a crate with no entry is a
+failure. A crate that links a native library also needs its answer in `native.toml` (`check-native` says which).
+
+**CI and licences** (`rust.yml`, job `credits`): `generate --check`, `check-native`, and **cargo-deny** twice: `deny.toml` for
+desktop (any open-source licence, GPL and AGPL included) and `deny-store.toml` with `--features store` (permissive and LGPL
+only). `store` is a feature of `witty-client` that changes no code yet: it is the switch the store builds will use, and the
+second check is what keeps a GPL or AGPL dependency from getting into them.
+
+**NOTICE.** The Rust client's hand-kept list is gone from `NOTICE`, replaced by a pointer to the screen; the project's own
+header stays and is what About shows. The other apps' lists stay in it (they ship it, and an Android test requires
+`shared/data/NOTICE.txt` to be byte-for-byte the same), until those apps are removed.
 
 ## Windows handoff
 
@@ -1052,7 +1125,7 @@ Where it lives: `connect/` (rules with no screen: `reach`, `backoff`, `trust`, `
 
 - **Reaching a server** always goes through one status screen: `GET /api/v2/server` with a 6 s limit, then the key challenge, then what was asked (sign in, a code, a pairing). It shows three steps and names the trouble when there is one: offline, no answer, certificate (unknown maker, run out, not yet valid, wrong name), not one of ours, server too old (it says API 1), app too old (API 3 or more), set-up needed (with a QR code of the address to finish in a browser), updating (503), updated and waiting for an administrator (503 with `update_pending`, `finish_update` or `update_needs_admin`). The old "server updated" notice screens are not kept: the two 503 screens say the same and check again by themselves.
 - **Asking again** uses waits of 3, 6, 12, 25, 50, 100 s and then 300 s, from `connect/backoff.rs`, as due times (`alarm()`), never a timer. The same ladder is the offline start's. A button asks at once ("Try again", "Check now" for updates). Nothing asks again for a certificate, a server of another kind, or an app that is too old.
-- **The secret of a sign-in** is in the system's store (`keyring`: Keychain, Credential Manager, Secret Service), by server. `sign-in.json` has only the server and the name. When the folder isn't the app's own (tests, `WITTY_DATA`), or on Android and tvOS, a file `secret` (mode 0600) in the server's folder holds it. No migration (alpha). Android Keystore is native glue still to write: until then Android uses the file in the app's private folder.
+- **The secret of a sign-in** is in the system's store (`keyring`: Keychain, Credential Manager, Secret Service), by server. On iOS the app names the Keychain store itself (`keyring-core` with `apple-native-keyring-store`), as `keyring` sets up none there and did not compile. `sign-in.json` has only the server and the name. When the folder isn't the app's own (tests, `WITTY_DATA`), or on Android and tvOS, a file `secret` (mode 0600) in the server's folder holds it. No migration (alpha). Android Keystore is native glue still to write: until then Android uses the file in the app's private folder.
 - **Server identity**: the server shows `fingerprint` in `GET /server`; the app asks `POST /api/v2/identity {nonce}` and checks an Ed25519 signature over `WittyMediaServer identity v1\n<serverId>\n<nonce>` against the key, so a server that shows a fingerprint it can't sign for is refused before anything is sent. Pins are in `trusted.json`, by server id. First time: "Is this your server?" with the fingerprint in groups. Changed key: "This isn't the server you used before" with "This is my server, trust it", "Don't connect" and "Remove this server from this device". A kept sign-in is checked before its token is sent. A server with no fingerprint is used unchecked.
 - **Codes**: six digits typed in one field (so a keyboard, a paste and a screen reader's typing all work) with a number pad under it (digits, erase, clear) for a remote; the last digit sends it. A scanned QR code (`wms://pair?v=1&u=<server>&c=<code>`, or an `http(s)://host/pair?code=` link) signs in when no one is signed in and is approved when someone is. A signed-in device approves another from Settings, "Sign in another device": the code is typed or scanned, the device is shown with its address, then "Sign it in" or "Refuse".
 - **Camera** is a trait (`Camera`) the system's glue implements and installs with `Client::set_camera`; it sends `Started`, `Denied`, `Missing` and brightness frames through a `CameraSink` that keeps only the newest two. The app reads at most four a second with `rqrr` and shows the last as the preview. Apple (`AVCaptureSession`) and Android (CameraX) glue and their permission entries are not written here.
@@ -1136,6 +1209,11 @@ and the mock follow its contract; the hand-written routes of the first draft are
   `moduleSettings` reads the person's settings again and the views hear `on('settings')`.
 - Until core has them: a logo upload answered 404 is "nothing chosen" (`pickImage` answers `null`, after the picker has
   been up), and a reader call answered 404 or 501 is WM4015.
+- A settings address the app has no screen for (`/settings/appearance`, and any other address of the settings menu) opens
+  the server's web page for it, as `/web/` does. A television follows the table in witty-screens (`tvLevels.json`): a page
+  or a part it keeps for a computer is a card with its address as a code, and the words are the table's own. Arranging a
+  page stays possible with a remote, though the table keeps it for a computer: the app's screen for it works with one.
+- A view whose display is `dialog` is a card over its page, with Close; on a phone it fills the screen.
 - On Linux and FreeBSD the web view is a library of its own, `libwitty_webview_gtk.so` (`witty-webview-gtk`), which the app
   opens with the first view (`witty_webview::Library`). Linked in, WebKitGTK brought 135 libraries and 33 MB to every
   start, and the app didn't start where there was no WebKitGTK. Both must come from one build (`cargo build -p witty-client

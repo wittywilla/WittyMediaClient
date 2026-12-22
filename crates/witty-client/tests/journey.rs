@@ -561,6 +561,78 @@ fn a_film_kept_in_the_corner_still_shows_its_picture() {
     assert!(sam.app.sources().1.is_some(), "the corner has a picture to show");
 }
 
+#[test]
+fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chosen() {
+    mock_only!();
+    let dawn = Rgba([0xfd, 0xf6, 0xee, 0xff]);
+    let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
+    assert_ne!(sam.scene.background, dawn);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the themes", |scene| words(scene).contains(&"Dawn, light"));
+    // The look the server drew with is the one chosen, and the theme its own.
+    let chosen = |scene: &Scene| -> Vec<String> {
+        let nodes = scene.nodes.iter().filter_map(|node| node.access.as_ref());
+        nodes.filter(|access| access.checked == Some(Checked::Yes)).map(|access| access.label.clone()).collect()
+    };
+    assert!(chosen(&sam.scene).iter().any(|said| said.starts_with("classic.")), "{:?}", chosen(&sam.scene));
+    assert!(chosen(&sam.scene).iter().any(|said| said == "The look's own"));
+
+    // Trying one on shows Home in it, and chooses nothing.
+    let choices = |sam: &Person| sam.server().sent().iter().filter(|sent| sent.contains("/looks/current")).count();
+    sam.press("Dawn, light");
+    sam.until("Home in the new theme", |scene| {
+        words(scene).contains(&"Home in classic, with made-up titles")
+            && scene
+                .nodes
+                .iter()
+                .any(|node| node.paint == Paint::Box { fill: Fill::Solid(dawn), radius: 0.0, border: None })
+    });
+    assert_ne!(sam.scene.background, dawn);
+    assert!(drawn(&sam.scene, "Films"), "its menu is there");
+    sam.press("Leave it as it was");
+    sam.until("no preview", |scene| !words(scene).contains(&"Use this"));
+    assert_eq!(choices(&sam), 0);
+
+    sam.press("Dawn, light");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in classic")));
+    sam.press("Use this");
+    sam.until("everything in the new theme", |scene| {
+        scene.background == dawn && chosen(scene).iter().any(|said| said == "Dawn, light")
+    });
+    let sent = sam.server().sent();
+    let choice = sent.iter().rev().find(|sent| sent.contains("/api/v2/looks/current")).expect("a choice was sent");
+    assert!(choice.contains(r#""look":"classic""#) && choice.contains(r#""formFactor":"desktop""#), "{choice}");
+
+    // Another look goes on in a theme of its own, and the menu changes with it.
+    sam.press("rail. ");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in rail")));
+    sam.press("Use this");
+    sam.until("the look's own theme", |scene| {
+        scene.background != dawn && chosen(scene).iter().any(|said| said.starts_with("rail."))
+    });
+    sam.press("Dawn, light");
+    sam.until("the preview", |scene| words(scene).iter().any(|said| said.starts_with("Home in rail")));
+    sam.press("Use this");
+    sam.until("the theme again", |scene| scene.background == dawn);
+
+    // The next start is in it from the first picture, before the server says anything.
+    sam.restart();
+    assert_eq!(sam.scene.background, dawn);
+
+    // And the server's own choice comes back when asked for.
+    sam.until("Home", home);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
+    sam.press("Use the server's choice");
+    sam.until("the house theme", |scene| {
+        scene.background != dawn && !words(scene).contains(&"Use the server's choice")
+    });
+}
+
 /// Where Home is scrolled.
 fn scrolled(scene: &Scene) -> f32 {
     scene.scrollers[0].offset
@@ -2182,6 +2254,9 @@ mod connect_journeys;
 #[path = "journey/settings_journeys.rs"]
 mod settings_journeys;
 
+#[path = "journey/credits_journeys.rs"]
+mod credits_journeys;
+
 // Who's watching, and signing in with a tap.
 
 const WHO: &str = "Who's watching?";
@@ -3130,7 +3205,7 @@ fn a_queue_event_for_a_newer_version_asks_for_the_queue_and_an_old_one_doesnt() 
 #[test]
 fn a_module_view_says_so_on_a_television() {
     let Some(mut sam) = Person::framed_as_served(TV, "classic") else { return };
-    for to in ["/view/madeup.shelf?library=1", "/read/900"] {
+    for to in ["/views/madeup/shelf?library=1", "/read/900"] {
         sam.app.act(Action::Navigate(to.into()), &mut Ask::default());
         sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
         // Back leaves the message, to the page it came from.
@@ -3165,7 +3240,7 @@ fn a_web_page_is_a_code_for_a_phone_where_no_web_view_can_be_had() {
 #[test]
 fn a_desktop_without_a_web_view_says_so_for_a_module_view() {
     let Some(mut sam) = Person::framed_as_served(DESKTOP, "classic") else { return };
-    sam.app.act(Action::Navigate("/view/madeup.shelf".into()), &mut Ask::default());
+    sam.app.act(Action::Navigate("/views/madeup/shelf".into()), &mut Ask::default());
     sam.until("the message", |scene| drawn(scene, "This can only be opened on a phone, tablet or computer"));
 }
 
@@ -3440,6 +3515,7 @@ struct Web(Arc<Mutex<Webs>>);
 #[derive(Default)]
 struct Webs {
     opened: Vec<(String, String, String)>,
+    params: Vec<witty_webview::Params>,
     placed: HashMap<String, Option<Bounds>>,
     focused: HashMap<String, bool>,
     closed: Vec<String>,
@@ -3457,6 +3533,7 @@ impl Host for Web {
         let mut web = self.0.lock().unwrap();
         let library = open.params.get("library").map(ToString::to_string).unwrap_or_default();
         web.opened.push((key.to_owned(), format!("{}.{}", open.module, open.view), library));
+        web.params.push(open.params);
         web.events.push((key.to_owned(), witty_webview::Event::Ready));
         Ok(())
     }
@@ -3556,6 +3633,46 @@ impl Person {
             _ => None,
         })
     }
+}
+
+#[test]
+fn a_dialog_view_opens_over_the_page_with_what_the_route_gives_it_and_close_goes_back() {
+    mock_only!();
+    let web = Web::default();
+    let host = web.clone();
+    let mut sam =
+        Person::framed_after(DESKTOP, "classic", move |sam| sam.app.set_web_host(Box::new(host))).expect("a frame");
+    let id = sam.scene.id;
+    let pictures = |scene: &Scene| scene.nodes.iter().filter(|node| matches!(node.paint, Paint::Image { .. })).count();
+    let before = pictures(&sam.scene);
+    assert!(before > 0);
+    go(&mut sam, "/views/madeup/options?item=7");
+    let placed = |web: &Web| web.0.lock().unwrap().placed.get("page").copied().flatten();
+    sam.frames_until("the dialog", |sam| drawn(&sam.scene, "Options") && placed(&web).is_some());
+    assert_eq!(web.0.lock().unwrap().params[0]["item"], 7);
+    // It is a card over the page, which is still seen and can't be reached.
+    let at = placed(&web).unwrap();
+    assert!(at.x > 20.0 && at.y > 20.0 && at.width < DESKTOP.size.0 - 40.0, "{at:?}");
+    assert_eq!(pictures(&sam.scene), before);
+    let reached = sam.scene.nodes.iter().filter(|node| node.focus.is_some() || node.action.is_some()).count();
+    assert_eq!(reached, 1, "only Close");
+    assert!(said_close(&sam.scene));
+
+    // A phone has no room for a card: the dialog fills it.
+    let desktop = std::mem::replace(&mut sam.view, VIEW);
+    sam.frames_until("the whole phone", |_| placed(&web).is_some_and(|at| at.x == 0.0 && at.width == VIEW.size.0));
+    sam.view = desktop;
+    sam.frames_until("the card again", |_| placed(&web).is_some_and(|at| at.x > 20.0));
+
+    // The view is asked before it goes, and one with nothing to say goes.
+    sam.press("Close");
+    web.0.lock().unwrap().events.push(("page".into(), witty_webview::Event::Back(false)));
+    sam.frames_until("the page", |sam| sam.scene.id == id);
+    assert!(web.0.lock().unwrap().closed.contains(&"page".to_owned()));
+}
+
+fn said_close(scene: &Scene) -> bool {
+    scene.nodes.iter().any(|node| node.access.as_ref().is_some_and(|access| access.label == "Close"))
 }
 
 #[test]

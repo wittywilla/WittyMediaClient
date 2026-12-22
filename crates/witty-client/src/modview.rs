@@ -2,7 +2,7 @@
 //!
 //! A module's view is a static web app that runs in the system's web view, in a sandboxed frame, and talks to the app
 //! over the view bridge ([`witty_webview`]). Which view opens is the page's to say: a `NativeView` of the page names
-//! `<module>.<name>`, a route does (`/view/<module>.<name>`), and a book opens in the reader that reads its format
+//! `<module>.<name>`, a route does (`/views/<module>/<name>`), and a book opens in the reader that reads its format
 //! (`/read/<item>`). Apple TV has no web view: it says so, and says where the page can be opened.
 //!
 //! This holds no `Client` state. The client owns one [`Views`], tells it what to open and where it goes on each
@@ -54,6 +54,10 @@ impl Want {
     /// `<module>.<name>`, as a page names a view.
     pub fn of(id: &str, params: Params) -> Option<Self> {
         let (module, view) = id.split_once('.')?;
+        Self::named(module, view, params)
+    }
+
+    fn named(module: &str, view: &str, params: Params) -> Option<Self> {
         let ok =
             |name: &str| !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
         (ok(module) && ok(view)).then(|| Self { module: module.into(), view: view.into(), params, book: None })
@@ -68,19 +72,29 @@ impl Want {
     }
 }
 
-/// What a route that opens a view says: `/view/<module>.<name>?key=value`, or `/read/<item>`.
+/// The most a route may give a view, as JSON: the bridge's own limit.
+const MOST_PARAMS: usize = 16 * 1024;
+
+/// What a route that opens a view says: `/views/<module>/<name>`, with `?key=value` or `?params=<a JSON object>`, or
+/// `/read/<item>`. The web app has the same addresses, so a page of the server opens a view in both.
 pub fn route(to: &str) -> Option<Want> {
     let (path, query) = to.split_once('?').unwrap_or((to, ""));
     if let Some(item) = path.strip_prefix("/read/") {
         return (!item.is_empty() && !item.contains('/')).then(|| Want::book(&decode(item)));
     }
-    let id = path.strip_prefix("/view/")?;
+    let (module, view) = path.strip_prefix("/views/")?.split_once('/')?;
     let mut params = Params::new();
     for pair in query.split('&').filter(|pair| !pair.is_empty()) {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        params.insert(decode(key), param(&decode(value)));
+        let (key, value) = (decode(key), decode(value));
+        if key == "params" {
+            // All of them, in place of a plain query.
+            let whole = serde_json::from_str(&value).ok().filter(|_| value.len() <= MOST_PARAMS)?;
+            return Want::named(module, view, whole);
+        }
+        params.insert(key, param(&value));
     }
-    Want::of(id, params)
+    Want::named(module, view, params)
 }
 
 /// A number or true or false in a route's query is that; anything else is text.
@@ -139,6 +153,8 @@ pub enum Outcome {
         key: String,
         title: String,
         keeps_playing: bool,
+        /// It is a dialog over the page, rather than a page.
+        dialog: bool,
     },
     /// It couldn't be opened, in words.
     Failed {
@@ -473,8 +489,8 @@ impl Views {
             None => (want.module.clone(), want.view.clone(), want.params.clone(), None),
         };
         let id = format!("{module}.{view}");
-        if book.is_none() {
-            // A page may not give a view what only the host knows of a book.
+        if book.is_none() && info.reader {
+            // A page may not give a reader what only the host knows of a book.
             params.remove("item");
         }
         let open = Open {
@@ -500,7 +516,8 @@ impl Views {
                     live.title = info.title.clone();
                     live.keeps_playing = info.keeps_playing;
                 }
-                outcomes.push(Outcome::Opened { key, title: info.title, keeps_playing: info.keeps_playing });
+                let dialog = info.display == "dialog";
+                outcomes.push(Outcome::Opened { key, title: info.title, keeps_playing: info.keeps_playing, dialog });
             }
             Err(words) => {
                 self.live.remove(&key);
@@ -690,6 +707,48 @@ pub fn page_bounds(viewport: &Viewport) -> Bounds {
     }
 }
 
+/// The card of a dialog, over the page it was opened from. `None` where there's no room for one beside the page: a
+/// dialog fills a phone.
+pub fn dialog_card(viewport: &Viewport) -> Option<Rect> {
+    let insets = viewport.insets;
+    let (width, height) = (viewport.size.0 - insets.left - insets.right, viewport.size.1 - insets.top - insets.bottom);
+    let card = (width >= 700.0 && height >= 480.0).then(|| ((width - 64.0).min(960.0), (height - 64.0).min(760.0)));
+    let (w, h) = card?;
+    Some(Rect::new(insets.left + (width - w) / 2.0, insets.top + (height - h) / 2.0, w, h))
+}
+
+/// Where the view of a dialog goes: under its bar, inside the card's corners.
+pub fn dialog_bounds(card: Rect) -> Bounds {
+    Bounds { x: card.x + 1.0, y: card.y + BAR, width: card.w - 2.0, height: card.h - BAR - DIALOG_CORNER }
+}
+
+const DIALOG_CORNER: f32 = 14.0;
+
+/// A dialog over the page it was opened from. What is under it is seen and can't be reached.
+pub fn dialog(
+    mut under: Scene,
+    viewport: &Viewport,
+    card: Rect,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    title: &str,
+    opening: bool,
+) -> Scene {
+    let empty = Scene::new("WittyMediaClient", viewport.size, theme);
+    (under.id, under.title) = (empty.id, empty.title);
+    // A view in the page is drawn by the system over everything, so it would cover the dialog.
+    under.nodes.retain(|node| !matches!(node.paint, Paint::View { .. }));
+    for node in &mut under.nodes {
+        (node.focus, node.action, node.access) = (None, None, None);
+    }
+    let shade = Paint::Box { fill: Fill::Solid(witty_scene::Rgba([0, 0, 0, 150])), radius: 0.0, border: None };
+    under.push("dialog/shade", Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1), None, shade);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: DIALOG_CORNER, border: Some((1.0, theme.border)) };
+    under.push("dialog/card", card, None, paint);
+    bar(&mut under, theme, text, card, title, Bar { back: "Close", opening, browser: false });
+    under
+}
+
 /// The button of a page of the server that opens it in the system's browser.
 pub const OPEN_BROWSER: &str = "view/browser";
 
@@ -716,10 +775,30 @@ pub fn screen(
 ) -> Scene {
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
     let insets = viewport.insets;
+    let ground = Rect::new(0.0, 0.0, viewport.size.0, insets.top + BAR);
+    scene.push("bar", ground, None, Paint::Box { fill: Fill::Solid(theme.card), radius: 0.0, border: None });
+    let within = Rect::new(
+        insets.left,
+        insets.top,
+        viewport.size.0 - insets.left - insets.right,
+        viewport.size.1 - insets.top - insets.bottom,
+    );
+    bar(&mut scene, theme, text, within, title, Bar { back: "Back", opening, browser });
+    scene
+}
+
+/// What the bar over a view has.
+struct Bar {
+    /// What the button that leaves the view says.
+    back: &'static str,
+    opening: bool,
+    browser: bool,
+}
+
+/// The bar along the top of `within`, and what is said in the rest of it while the view opens.
+fn bar(scene: &mut Scene, theme: &Theme, text: &mut dyn TextMeasure, within: Rect, title: &str, with: Bar) {
     let size = 18.0_f32;
-    let bar = Rect::new(0.0, 0.0, viewport.size.0, insets.top + BAR);
-    scene.push("bar", bar, None, Paint::Box { fill: Fill::Solid(theme.card), radius: 0.0, border: None });
-    let button = Rect::new(insets.left + 12.0, insets.top + 8.0, 96.0, BAR - 16.0);
+    let button = Rect::new(within.x + 12.0, within.y + 8.0, 96.0, BAR - 16.0);
     let node = scene.push(
         "back",
         button,
@@ -728,22 +807,22 @@ pub fn screen(
     );
     node.focus = Some(Focus { order: 1, group: None });
     node.action = Some(Action::Back);
-    node.access = Some(Access::new(Role::Button, "Back"));
+    node.access = Some(Access::new(Role::Button, with.back));
     scene.default_focus = Some(NodeId::of("back"));
     let style = TextStyle::new(size, theme.text).bold().centered();
     scene.push(
         "back/label",
         Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3),
         None,
-        Paint::Text { text: "Back".into(), style },
+        Paint::Text { text: with.back.into(), style },
     );
     let name = TextStyle::new(size, theme.text).bold();
     let left = button.x + button.w + 16.0;
-    let mut room = viewport.size.0 - left - insets.right - 12.0;
-    if browser {
+    let mut room = within.x + within.w - left - 12.0;
+    if with.browser {
         let words = "Open in browser";
         let wide = text.measure(words, &TextStyle::new(size, theme.text).bold(), 10_000.0).width + 32.0;
-        let at = Rect::new(viewport.size.0 - insets.right - 12.0 - wide, insets.top + 8.0, wide, BAR - 16.0);
+        let at = Rect::new(within.x + within.w - 12.0 - wide, within.y + 8.0, wide, BAR - 16.0);
         let node = scene.push(
             OPEN_BROWSER,
             at,
@@ -763,19 +842,18 @@ pub fn screen(
     scene
         .push(
             "title",
-            Rect::new(left, insets.top + (BAR - height) / 2.0, width, height),
+            Rect::new(left, within.y + (BAR - height) / 2.0, width, height),
             None,
             Paint::Text { text: title.into(), style: name },
         )
         .access = Some(Access::new(Role::Heading, title));
-    if opening {
+    if with.opening {
         let words = "Opening…";
         let style = TextStyle::new(size, theme.text_secondary).centered();
-        let at = Rect::new(0.0, bar.h + (viewport.size.1 - bar.h) / 2.0 - size, viewport.size.0, size * 1.6);
+        let at = Rect::new(within.x, within.y + BAR + (within.h - BAR) / 2.0 - size, within.w, size * 1.6);
         scene.push("opening", at, None, Paint::Text { text: words.into(), style }).access =
             Some(Access::new(Role::Status, words));
     }
-    scene
 }
 
 /// What a page of the server that can't be shown here says: where it is, as a code to scan with a phone, and where a
@@ -823,16 +901,28 @@ mod tests {
 
     #[test]
     fn a_route_names_the_view_and_what_it_opens_with() {
-        let want = route("/view/wittyphotos.timeline?library=12&dense=true&zoom=2&title=A%20B").unwrap();
+        let want = route("/views/wittyphotos/timeline?library=12&dense=true&zoom=2&title=A%20B").unwrap();
         assert_eq!((want.module.as_str(), want.view.as_str()), ("wittyphotos", "timeline"));
         assert_eq!(want.params["library"], 12);
         assert_eq!(want.params["dense"], true);
         assert_eq!(want.params["zoom"], 2);
         assert_eq!(want.params["title"], "A B");
-        assert_eq!(route("/view/madeup.shelf").unwrap().params.len(), 0);
-        for bad in
-            ["/view/", "/view/nodot", "/view/a.b.c", "/view/a./x", "/view/a b.c", "/read/", "/read/1/2", "/library/1"]
-        {
+        assert_eq!(route("/views/madeup/shelf").unwrap().params.len(), 0);
+        let whole =
+            route("/views/madeup/shelf?params=%7B%22item%22%3A7%2C%22deep%22%3A%7B%22a%22%3A%5B1%5D%7D%7D").unwrap();
+        assert_eq!((&whole.params["item"], &whole.params["deep"]["a"][0]), (&Value::from(7), &Value::from(1)));
+        assert_eq!(route("/views/madeup/shelf?params=7"), None, "params are an object");
+        for bad in [
+            "/views/",
+            "/views/a",
+            "/views/a/b/c",
+            "/views/a/",
+            "/views/a b/c",
+            "/view/a.b",
+            "/read/",
+            "/read/1/2",
+            "/library/1",
+        ] {
             assert_eq!(route(bad), None, "{bad}");
         }
     }

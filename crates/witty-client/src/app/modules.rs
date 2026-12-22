@@ -15,6 +15,8 @@ pub(super) struct Opened {
     pub web: Option<String>,
     /// The page can't be shown on this device: the screen is a code to scan, and the button for a browser.
     pub handoff: bool,
+    /// The view is a dialog, over the page it was opened from.
+    pub dialog: bool,
 }
 
 impl Client {
@@ -64,7 +66,8 @@ impl Client {
         }
         let Some(context) = self.module_context() else { return };
         let title = if want.book.is_some() { "Reading".to_owned() } else { want.view.clone() };
-        self.screen = Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false }));
+        self.screen =
+            Screen::Module(Box::new(Opened { title, opening: true, web: None, handoff: false, dialog: false }));
         self.module_open = Some(want.clone());
         self.modules.open(modview::PAGE, want, context);
     }
@@ -72,12 +75,17 @@ impl Client {
     /// A page the server draws itself (a web game, a web player), in the system's web view with the sign-in as a header.
     /// Where there is no web view (a television) the page is a code to scan with a phone, and a browser's button where
     /// the device has one.
-    fn open_web(&mut self, path: &str) {
+    pub(super) fn open_web(&mut self, path: &str) {
         let Some(api) = self.api.clone() else { return };
         let url = format!("{}/{}", api.server().trim_end_matches('/'), path.trim_start_matches('/'));
         if !self.can_show_views() {
-            let opened =
-                Opened { title: "Open this on another device".into(), opening: false, web: Some(url), handoff: true };
+            let opened = Opened {
+                title: "Open this on another device".into(),
+                opening: false,
+                web: Some(url),
+                handoff: true,
+                dialog: false,
+            };
             self.screen = Screen::Module(Box::new(opened));
             return;
         }
@@ -86,7 +94,8 @@ impl Client {
         let saved = modview::save_folder(self.folder.as_deref());
         match self.modules.open_page(modview::PAGE, api.server(), path, &token, (r, g, b, 255), saved) {
             Ok(()) => {
-                let opened = Opened { title: String::new(), opening: false, web: Some(url), handoff: false };
+                let opened =
+                    Opened { title: String::new(), opening: false, web: Some(url), handoff: false, dialog: false };
                 self.screen = Screen::Module(Box::new(opened));
             }
             Err(words) => self.screen = Screen::Message(words),
@@ -134,9 +143,9 @@ impl Client {
         let Some(context) = self.module_context() else { return };
         for outcome in self.modules.pump(Instant::now(), &context) {
             match outcome {
-                Outcome::Opened { key, title, .. } if key == modview::PAGE => {
+                Outcome::Opened { key, title, dialog, .. } if key == modview::PAGE => {
                     if let Screen::Module(opened) = &mut self.screen {
-                        opened.opening = false;
+                        (opened.opening, opened.dialog) = (false, dialog);
                         if !title.is_empty() {
                             opened.title = title;
                         }
@@ -275,7 +284,7 @@ impl Client {
     }
 
     /// The bar, and the view under it. The view is put where it goes when the scene is made.
-    pub(super) fn modules_scene(&mut self, viewport: &Viewport, text: &mut dyn witty_scene::TextMeasure) -> Scene {
+    pub(super) fn modules_scene(&mut self, viewport: &Viewport, text: &mut Text) -> Scene {
         let Screen::Module(opened) = &self.screen else {
             return Scene::new("WittyMediaClient", viewport.size, &self.theme);
         };
@@ -284,9 +293,22 @@ impl Client {
         if let Some(url) = opened.web.as_ref().filter(|_| opened.handoff) {
             return modview::handoff(viewport, &self.theme, text, url, browser);
         }
+        if let Some(card) = modview::dialog_card(viewport).filter(|_| opened.dialog && self.entry_shown()) {
+            let screen = std::mem::replace(&mut self.screen, Screen::Page);
+            let under = self.scene(viewport, None, text);
+            self.screen = screen;
+            let Screen::Module(opened) = &self.screen else { return under };
+            self.modules.place(modview::PAGE, (!opened.opening).then_some(modview::dialog_bounds(card)));
+            return modview::dialog(under, viewport, card, &self.theme, text, &opened.title, opened.opening);
+        }
         let at = modview::page_bounds(viewport);
         self.modules.place(modview::PAGE, (!opened.opening).then_some(at));
         modview::screen(viewport, &self.theme, text, &opened.title, opened.opening, browser)
+    }
+
+    /// Whether the page a view was opened from has arrived, to be seen under a dialog.
+    fn entry_shown(&self) -> bool {
+        self.trail.last().is_some_and(|entry| entry.page.is_some())
     }
 
     /// The look changed: views are told.

@@ -18,6 +18,8 @@ pub struct Card<'a> {
     pub address: &'a str,
     /// This is a computer in TV mode, which can leave it.
     pub computer: bool,
+    /// Where to change it instead.
+    pub note: &'a str,
 }
 
 pub fn card(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card: &Card<'_>) -> Scene {
@@ -25,12 +27,12 @@ pub fn card(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card
     let size = form.size;
     heading(&mut form, theme, card.title);
     if card.computer {
-        paragraph(&mut form, theme, "body", "Leave TV mode to change this.");
+        paragraph(&mut form, theme, "body", card.note);
         buttons(&mut form, theme, &[(LEAVE, "Leave TV mode", true, true), (BACK, "Back", false, true)]);
         form.scene.default_focus = Some(NodeId::of(LEAVE));
         return form.scene;
     }
-    paragraph(&mut form, theme, "body", "Change this from a computer or phone.");
+    paragraph(&mut form, theme, "body", card.note);
     let side = CODE.min(form.width);
     let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
     let node = form.scene.push("page-code", rect, None, Paint::Code { text: card.address.to_owned() });

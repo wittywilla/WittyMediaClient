@@ -39,6 +39,7 @@ fn list() -> Value {
         "views": [
             {"name": "shelf", "title": "Shelf", "display": "page", "features": []},
             {"name": "player", "title": "Player", "display": "page", "features": ["autoplay"]},
+            {"name": "options", "title": "Options", "display": "dialog", "features": []},
             {"name": "reader", "title": "Reader", "display": "page", "features": []}
         ],
         "players": [{"view": "player", "mediaKinds": ["track"]}],

@@ -238,6 +238,8 @@ pub fn connect(
     ];
     // Servers used before, and those found on the network, are chosen from a list.
     buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
+    // In the footer, as on every sign-in screen: what the app is built from.
+    buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
     let page =
         Entry { scene: "Connect", title: "Connect to your server", intro: None, fields, problem, buttons: &buttons };
     entry(viewport, theme, text, &page)

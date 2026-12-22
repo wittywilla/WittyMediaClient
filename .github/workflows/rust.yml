@@ -9,6 +9,8 @@ on:
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'rustfmt.toml'
+      - 'about.toml'
+      - 'deny*.toml'
       - '.github/workflows/rust.yml'
       - '.github/actions/ffmpeg/**'
       - 'scripts/ffmpeg.sh'
@@ -135,6 +137,31 @@ jobs:
           sudo chown -R "$(id -u)" ~/.witty-baseline dist
       - name: It plays in a bare Ubuntu 22.04
         run: CLEAN_IMAGE=ubuntu:22.04 bash scripts/clean-check.sh dist crates/witty-player/tests/data/clip.mkv
+
+  # What the app ships has a licence and its full text, and nothing is under a licence the build's rules refuse
+  # (docs/RUST-REBUILD.md, "Credits"). The build of witty-client itself also fails for a credit with no text.
+  credits:
+    runs-on: ${{ vars.SELF_HOSTED == 'on' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","linux-box"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust, on our own machine
+        if: runner.environment == 'self-hosted'
+        run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Tools
+        run: |
+          cargo install --locked cargo-about@0.9.3 --features cli
+          cargo install --locked cargo-deny
+      - name: Every crate of every target has a licence and its text, and crates.json is current
+        run: cargo run --locked -p witty-credits -- generate --check
+      - name: Every native library that is linked is answered for in native.toml
+        run: cargo run --locked -p witty-credits -- check-native
+      - name: Licences, desktop (any open-source licence)
+        run: cargo deny --locked --exclude-dev --config deny.toml check licenses sources
+      - name: Licences, store (permissive and LGPL only)
+        run: cargo deny --locked --exclude-dev --features store --config deny-store.toml check licenses sources
 
   # The numbers the document promises for a low-end PC: two processors, no GPU, a small screen.
   budgets:

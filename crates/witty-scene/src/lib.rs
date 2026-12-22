@@ -556,6 +556,51 @@ impl Scene {
         self.nodes.last_mut().expect("just pushed")
     }
 
+    /// Draws another scene, made small, in a box of this one: to be looked at, with nothing in it to press or to read
+    /// but `label`. What scrolls in it stands where it stood.
+    pub fn embed(&mut self, key: &str, small: &Self, at: Rect, scroller: Option<usize>, label: &str) {
+        let k = at.w / small.size.0.max(1.0);
+        // Nothing of it is drawn past the box. A wheel turns what is around the box, so this one doesn't scroll down.
+        self.scrollers.push(Scroller {
+            id: NodeId::of(key),
+            parent: scroller,
+            viewport: at,
+            axis: Axis::Horizontal,
+            content: at.w,
+            offset: 0.0,
+            margin: 0.0,
+            reversed: false,
+            covers: EVERYTHING,
+        });
+        let inside = Some(self.scrollers.len() - 1);
+        let ground = Paint::Box { fill: Fill::Solid(small.background), radius: 0.0, border: None };
+        self.push(key, Rect::new(0.0, 0.0, at.w, at.h), inside, ground).access = Some(Access::new(Role::Image, label));
+        for (number, node) in small.nodes.iter().enumerate() {
+            let (rect, clip) = small.on_screen(node);
+            let hidden = rect.intersect(&clip).is_empty() || node.when != When::Always;
+            let paint = match &node.paint {
+                _ if hidden => continue,
+                Paint::None | Paint::Video | Paint::View { .. } => continue,
+                Paint::Box { fill, radius, border } => Paint::Box {
+                    fill: fill.clone(),
+                    radius: radius * k,
+                    border: border.map(|(width, colour)| (width * k, colour)),
+                },
+                Paint::Text { text, style } => {
+                    let style = TextStyle { size: style.size * k, line: style.line * k, ..*style };
+                    Paint::Text { text: text.clone(), style }
+                }
+                Paint::Image { url, fill, radius, placeholder } => {
+                    let (url, fill, placeholder) = (url.clone(), *fill, *placeholder);
+                    Paint::Image { url, fill, radius: radius * k, placeholder }
+                }
+                other => other.clone(),
+            };
+            let rect = Rect::new(rect.x * k, rect.y * k, rect.w * k, rect.h * k);
+            self.push(&format!("{key}/{number}"), rect, inside, paint);
+        }
+    }
+
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         self.nodes.iter().find(|node| node.id == id)
     }
@@ -708,6 +753,28 @@ mod tests {
         assert_eq!(rect, Rect::new(40.0, 40.0, 50.0, 50.0));
         assert_eq!(rect.intersect(&clip), rect);
         assert_eq!(scene.hit(50.0, 50.0).map(|node| node.id), Some(id));
+    }
+
+    #[test]
+    fn a_scene_in_a_box_is_small_and_nothing_in_it_can_be_pressed() {
+        let mut small = scrolling();
+        small.reveal(NodeId::of("far"));
+        small.push(
+            "words",
+            Rect::new(0.0, 170.0, 80.0, 20.0),
+            Some(0),
+            Paint::Text { text: "Hello".into(), style: TextStyle::new(16.0, Rgba::default()) },
+        );
+        small.push("away", Rect::new(0.0, 300.0, 80.0, 20.0), Some(0), Paint::Code { text: "far down".into() });
+        let mut scene = Scene::new("Around", (200.0, 200.0), &Theme::default());
+        scene.embed("box", &small, Rect::new(10.0, 20.0, 50.0, 50.0), None, "A small one");
+        assert_eq!(scene.nodes.len(), 2, "the ground and the words");
+        let (rect, clip) = scene.on_screen(&scene.nodes[1]);
+        assert_eq!(rect, Rect::new(10.0, 25.0, 40.0, 10.0));
+        assert_eq!(clip, Rect::new(10.0, 20.0, 50.0, 50.0));
+        assert!(matches!(&scene.nodes[1].paint, Paint::Text { style, .. } if style.size == 8.0));
+        assert!(scene.hit(20.0, 30.0).is_none());
+        assert_eq!(scene.nodes.iter().filter(|node| node.access.is_some()).count(), 1);
     }
 
     #[test]

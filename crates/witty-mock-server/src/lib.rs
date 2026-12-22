@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 mod account;
 mod connect;
 mod disc;
+mod looks;
 pub mod views;
 pub use connect::{Challenge, DEVICE_CODE, DEVICE_PIN, MADE_CODE, REDEEM_CODE};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
@@ -73,6 +74,8 @@ struct State {
     arranging_fails: AtomicBool,
     /// The look the menu and the pages are made for.
     look: Mutex<String>,
+    /// What was chosen of looks and themes.
+    looks: looks::Kept,
     /// Once set, every page has a dock of two buttons.
     dock: AtomicBool,
     /// A module's view that is all of Home, as `<module>.<name>` in a `NativeView` section.
@@ -973,6 +976,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
         },
         _ if !signed_in => refuse(request, 401, "Sign in again."),
         _ if disc::handles(path) => disc::answer(request, path, query, state),
+        _ if looks::handles(path) => looks::answer(request, path, query, state),
         _ if account::handles(path) => account::answer(request, path, state, me == NAME),
         _ if views::handles(path) => views::answer(request, path, state),
         _ if connect::handles(path) => connect::answer(request, path, state),

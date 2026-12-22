@@ -1,8 +1,11 @@
 //! The app's own settings, in the app: opening them, doing what a press on them asks, and keeping what they change.
 //! What a page holds and does is in `settings`; how it's drawn is in `settings_screens`.
 
+use std::sync::Arc;
+
 use url::Url;
 use witty_client_api::types::FormFactor;
+use witty_page::{Chrome, Page};
 use witty_scene::{NodeId, Scene};
 use witty_screens::Menu;
 use witty_shell::{Ask, Key, Viewport};
@@ -34,6 +37,12 @@ pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
         .filter(|entry| entry.kind != "native" && router::resolve(&entry.route).is_some())
         .map(|entry| (entry.route.clone(), entry.label.clone()))
         .collect()
+}
+
+/// The look the server draws with here, and the kind of device it draws for.
+fn wearing(menu: Option<&Menu>, form: Option<FormFactor>) -> (&str, FormFactor) {
+    let look = menu.and_then(|menu| menu.shell.as_ref()).map_or("", |shell| &shell.experience);
+    (look, form.unwrap_or(FormFactor::Desktop))
 }
 
 /// The addresses a server may come back at after a restart: where it was, and with the port it was told to take, when
@@ -73,7 +82,14 @@ impl Client {
         }
         let Some(at) = settings_screens::which(name) else { return false };
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
@@ -107,8 +123,11 @@ impl Client {
         destinations: &'a [(String, String)],
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
+        (look, form): (&'a str, FormFactor),
     ) -> Context<'a> {
         Context {
+            look,
+            form,
             prefs,
             habits,
             destinations,
@@ -123,7 +142,14 @@ impl Client {
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
             Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => {
@@ -143,7 +169,10 @@ impl Client {
     pub(super) fn effect(&mut self, effect: Effect, ask: &mut Ask) {
         match effect {
             Effect::None => {}
-            Effect::Run(op) => {
+            Effect::Run(mut op) => {
+                if let (Op::Sample(trial), Some(viewport)) = (&mut op, &self.viewport) {
+                    trial.size = viewport.size;
+                }
                 let Some(api) = self.api.clone() else { return };
                 self.work.start(move || {
                     let result = api.run(&op);
@@ -173,6 +202,7 @@ impl Client {
                 self.address.clear();
                 self.name.clear();
             }
+            Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
             Effect::Diagnostics(what) => self.diagnose(what, ask),
             Effect::Next => {}
@@ -250,6 +280,10 @@ impl Client {
         if matches!(&settled, Settled::Op(Op::SaveSettings(_), Ok(_))) {
             self.frame_stale = true;
         }
+        // Another look is another menu, theme and set of pages.
+        if matches!(&settled, Settled::Op(Op::ChooseLook(_) | Op::ResetLook(_), Ok(_))) {
+            self.changed();
+        }
         let Screen::Preferences(view) = &mut self.screen else { return };
         let effect = view.settled(settled);
         if let Some(note) = &view.note {
@@ -277,8 +311,21 @@ impl Client {
             view.scrolled = before.scrollers.first().map(|list| list.offset);
         }
         view.set_surfaces(surfaces(&self.page_theme));
+        if let Some(trying) = &mut view.trying
+            && let Some(sample) = &trying.sample
+            && trying.drawn.as_ref().is_none_or(|(size, _)| *size != viewport.size)
+        {
+            trying.drawn = Some((viewport.size, Arc::new(draw_sample(sample, viewport, &self.server, text))));
+        }
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let items = view.items(&cx);
         let show = Show {
             title: view.page.title(),
@@ -431,4 +478,23 @@ mod tests {
         assert_eq!(calm(Prefs::default(), system), (true, true));
         assert_eq!(calm(Prefs { motion: Some(false), ..Prefs::default() }, system), (false, false));
     }
+}
+
+/// A made-up Home with its menu, as this window would show it.
+fn draw_sample(
+    sample: &crate::looks::Sample,
+    viewport: &Viewport,
+    server: &witty_screens::ServerName,
+    text: &mut witty_paint::Text,
+) -> Scene {
+    let here = super::space(viewport);
+    let mut chrome = Chrome::new(sample.menu.clone(), server.clone(), &here, &sample.theme, text);
+    let around = chrome.as_ref().map_or(here, |chrome| chrome.page_space(&sample.document));
+    let mut page = Page::new(sample.document.clone(), around.clone(), &sample.theme, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        chrome.show(&sample.document, false);
+        chrome.paint(&mut scene, None, text);
+    }
+    scene
 }

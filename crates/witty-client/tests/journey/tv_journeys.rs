@@ -52,7 +52,7 @@ fn a_page_for_a_computer_says_where_to_open_it_on_a_television() {
     let mut sam = Person::framed(TV, "lumen");
     sam.server().libraries_on_tv("desktopOnly");
     sam.press("Films");
-    sam.until("the card", |scene| words(scene).contains(&"Change this from a computer or phone."));
+    sam.until("the card", |scene| words(scene).iter().any(|w| w.starts_with("To change this, use")));
     let address = format!("{}/library/1", sam.server().url().trim_end_matches('/'));
     let code = sam.scene.nodes.iter().find_map(|node| match &node.paint {
         Paint::Code { text } => Some(text.clone()),
@@ -63,6 +63,41 @@ fn a_page_for_a_computer_says_where_to_open_it_on_a_television() {
     assert!(!film_one(&sam.scene), "nothing of the page itself is shown");
     sam.press("Back");
     sam.until("Home again", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn a_part_for_a_computer_is_a_card_on_a_television_and_its_page_anywhere_else() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    go(&mut sam, "native:nameAndLogo");
+    sam.until("the card", |scene| words(scene).contains(&"Name and logo"));
+    let address = format!("{}/settings/appearance#name", sam.server().url().trim_end_matches('/'));
+    assert!(words(&sam.scene).contains(&address.as_str()));
+    sam.press("Back");
+    sam.until("Home again", |scene| on(scene, "home", "/"));
+
+    let mut desk = Person::framed(DESKTOP, "lumen");
+    go(&mut desk, "native:nameAndLogo");
+    // The journeys have no web view, so the server's page for it is an address to open elsewhere.
+    desk.until("the server's page", |scene| drawn(scene, "Open this on another device"));
+    let code = desk.scene.nodes.iter().find_map(|node| match &node.paint {
+        Paint::Code { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert!(code.is_some_and(|code| code.ends_with("/settings/appearance#name")));
+}
+
+#[test]
+fn a_settings_page_of_the_server_opens_or_says_where_to_on_a_television() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    go(&mut sam, "/settings/network");
+    sam.until("the card", |scene| words(scene).contains(&"Network"));
+    assert!(words(&sam.scene).iter().any(|w| w.starts_with("To change this, use")));
+    sam.press("Back");
+    sam.until("Home again", |scene| on(scene, "home", "/"));
+    go(&mut sam, "/settings/playback");
+    sam.until("the server's page", |scene| drawn(scene, "Open this on another device"));
 }
 
 #[test]

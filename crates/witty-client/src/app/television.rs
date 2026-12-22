@@ -3,7 +3,8 @@
 //! where to go instead.
 
 use witty_scene::Scene;
-use witty_screens::{Document, Node};
+use witty_screens::catalogue::catalogue;
+use witty_screens::{Document, Node, TvLevel, tv_level_of, tv_part_level, tv_screen_for};
 use witty_shell::{App, Ask, Button, Key, NamedKey, Viewport};
 
 use super::{Client, Screen};
@@ -11,10 +12,21 @@ use crate::prefs::Prefs;
 use crate::screens::{self, Tab, television};
 use crate::video::shortcuts::Command;
 
-/// The page is shown on a television, and nothing on it can be changed.
-const VIEW: &str = "view";
-/// The page is not for a television.
-const COMPUTER: &str = "desktopOnly";
+/// How much of a page a television offers: what the page says of itself, else what the table says of its address.
+fn level(document: &Document, route: &str) -> TvLevel {
+    match document.page.tv.as_str() {
+        "full" => TvLevel::Full,
+        "view" => TvLevel::View,
+        "desktopOnly" => TvLevel::DesktopOnly,
+        _ => tv_level_of(route),
+    }
+}
+
+/// What says where to change something instead, on a television or on a computer that is used as one.
+fn note(computer: bool) -> &'static str {
+    let table = &catalogue().tv_levels;
+    if computer { &table.note_desktop } else { &table.note }
+}
 
 /// Whether this system is one whose windows can be a television or not: the rest always are one, or never.
 pub const CHOOSES: bool = !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"));
@@ -25,20 +37,20 @@ pub fn made_for_tv() -> bool {
 }
 
 /// Turns off what would change something on a page that is only shown, and says so at its top.
-pub fn only_shown(document: &mut Document) {
+pub fn only_shown(document: &mut Document, route: &str, computer: bool) {
     fn quiet(node: &mut Node) {
         if let Some(control) = node.props.get_mut("control").and_then(serde_json::Value::as_object_mut) {
             control.insert("disabled".into(), true.into());
         }
         node.children.iter_mut().for_each(quiet);
     }
-    if document.page.tv != VIEW {
+    if level(document, route) != TvLevel::View {
         return;
     }
     quiet(&mut document.root);
     let words = format!("{}: shown only", document.page.title);
     let notice = serde_json::json!({"type": "Notice", "id": "tv-shown-only",
-        "props": {"tone": "info", "title": words, "text": "Change this from a computer or phone."}});
+        "props": {"tone": "info", "title": words, "text": note(computer)}});
     match serde_json::from_value::<Node>(notice) {
         Ok(notice) => document.root.children.insert(0, notice),
         Err(error) => log::error!("The note for a page that is only shown: {error}"),
@@ -135,19 +147,67 @@ impl Client {
             && self.trail.len() <= 1
     }
 
-    /// The page on top, when a television doesn't offer it: its title and route.
+    /// What a television doesn't offer of what is on top, the page or a part of it: its title and address.
     pub(super) fn withheld(&self) -> Option<(&str, &str)> {
         if !self.tv || !matches!(self.screen, Screen::Page) {
             return None;
         }
+        if let Some((title, route)) = &self.tv_part {
+            return Some((title, route));
+        }
         let entry = self.trail.iter().rev().find(|entry| entry.page.is_some())?;
-        let page = &entry.page.as_deref()?.document().page;
-        (page.tv == COMPUTER).then_some((page.title.as_str(), entry.route.as_str()))
+        let document = entry.page.as_deref()?.document();
+        (level(document, &entry.route) == TvLevel::DesktopOnly).then(|| {
+            let named = tv_screen_for(&entry.route).map(|screen| screen.title.as_str());
+            (named.unwrap_or(&document.page.title), entry.route.as_str())
+        })
     }
 
     /// Whether the page on top is one a television only shows.
     pub(super) fn shown_only(&self) -> bool {
-        self.tv && self.page().is_some_and(|page| page.document().page.tv == VIEW)
+        let top = || self.trail.iter().rev().find(|entry| entry.page.is_some());
+        self.tv
+            && self.page().is_some_and(|page| top().is_some_and(|e| level(page.document(), &e.route) == TvLevel::View))
+    }
+
+    /// What says where to change what a television only shows.
+    pub(super) fn tv_note(&self) -> &'static str {
+        note(self.tv_mode())
+    }
+
+    /// A row of the settings menu that names an app's own screen, where this app has none: the server's page for it, or
+    /// the card where a television doesn't offer that part.
+    pub(super) fn menu_route(&mut self, to: &str) -> bool {
+        let Some(name) = to.strip_prefix("native:") else { return false };
+        let Some(row) = catalogue().settings_menu.rows().find(|row| row.native == name) else { return false };
+        if row.path.is_empty() {
+            return false;
+        }
+        if self.tv && !row.part.is_empty() && tv_part_level(&row.part) == TvLevel::DesktopOnly {
+            let title = catalogue().tv_levels.part(&row.part).map_or(&row.title, |part| &part.title);
+            self.tv_part = Some((title.clone(), row.path.clone()));
+        } else {
+            self.go(&row.path);
+        }
+        true
+    }
+
+    /// A page of the settings menu this app has no screen of its own for: the server's web page for it, in the app, or
+    /// the card where a television doesn't offer it.
+    pub(super) fn server_route(&mut self, to: &str) -> bool {
+        let path = |address: &str| address.split(['?', '#']).next().unwrap_or_default().to_owned();
+        let asked = path(to);
+        let in_menu = || catalogue().settings_menu.rows().any(|row| path(&row.path) == asked);
+        if !asked.starts_with("/settings/") && !in_menu() {
+            return false;
+        }
+        match tv_screen_for(to) {
+            Some(screen) if self.tv && screen.level == TvLevel::DesktopOnly => {
+                self.tv_part = Some((screen.title.clone(), to.to_owned()));
+            }
+            _ => self.open_web(to),
+        }
+        true
     }
 
     /// The card that stands in for such a page.
@@ -155,7 +215,8 @@ impl Client {
         let (title, route) = self.withheld()?;
         let server = self.api.as_ref()?.server().trim_end_matches('/');
         let address = format!("{server}{route}");
-        let card = television::Card { title, address: &address, computer: self.tv_mode() };
+        let computer = self.tv_mode();
+        let card = television::Card { title, address: &address, computer, note: note(computer) };
         Some(screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             television::card(viewport, theme, text, &card)
         }))
