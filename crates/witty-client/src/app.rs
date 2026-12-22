@@ -585,6 +585,7 @@ fn space(viewport: &Viewport, letters: u64) -> Space {
         reduce_motion: viewport.comfort.reduce_motion,
         high_contrast: viewport.comfort.high_contrast,
         bold_text: viewport.comfort.bold_text,
+        reduce_transparency: viewport.comfort.reduce_transparency,
         letters,
     }
 }

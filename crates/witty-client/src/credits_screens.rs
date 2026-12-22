@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use witty_credits::app::Entry;
+use witty_app_credits::Entry;
 use witty_scene::{
     Access, Action, Axis, Fill, Focus, NodeId, Paint, Rect, Role, Scene, Scroller, TextMeasure, TextStyle, Theme,
 };
