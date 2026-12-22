@@ -43,6 +43,47 @@ impl Saved {
     }
 }
 
+/// Where a server is from here, as far as the app knows without asking anything more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// Heard on this network just now.
+    AtHome,
+    /// Not heard here, and this device holds a way to it from away.
+    Away,
+    /// It didn't answer when it was last asked.
+    Offline,
+    Unknown,
+}
+
+impl Reach {
+    /// What is said of it, if anything is.
+    pub const fn words(self) -> Option<&'static str> {
+        match self {
+            Self::AtHome => Some("At home"),
+            Self::Away => Some("Away"),
+            Self::Offline => Some("Offline"),
+            Self::Unknown => None,
+        }
+    }
+}
+
+/// The state of a server used before. `heard` is what is on the network now, by id and address; `away`, that there is
+/// a way to it from away; `down`, that it didn't answer at the address it is kept by. That address is the one at home,
+/// so its silence says nothing of one that has moved, or that is reached from away.
+pub fn reach_of<'a>(saved: &Saved, heard: impl IntoIterator<Item = (&'a str, &'a str)>, away: bool, down: bool) -> Reach {
+    let found = heard.into_iter().find(|(id, url)| {
+        // Anyone can say they are a server: one that is known over HTTPS isn't found over plain HTTP.
+        *url == saved.url || (!saved.id.is_empty() && *id == saved.id && crate::keep::may_carry(&saved.url, url))
+    });
+    match found {
+        Some((_, url)) if !(down && url == saved.url) => Reach::AtHome,
+        Some(_) => Reach::Offline,
+        None if away => Reach::Away,
+        None if down => Reach::Offline,
+        None => Reach::Unknown,
+    }
+}
+
 /// The same server: by the identity it proved, or the address it is at.
 fn same(a: &Saved, b: &Saved) -> bool {
     a.url == b.url || (!a.id.is_empty() && a.id == b.id)
@@ -356,5 +397,31 @@ mod tests {
         assert_eq!(book.list().len(), 1);
         assert_eq!(book.list()[0].last_seen, 9);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+#[cfg(test)]
+mod reach_tests {
+    use super::*;
+
+    #[test]
+    fn a_server_is_at_home_away_offline_or_unknown() {
+        let saved = Saved {
+            url: "http://home.example".into(),
+            name: String::new(),
+            id: "0123".into(),
+            last_seen: 0,
+            called: String::new(),
+            look: None,
+        };
+        let here = [("0123", "http://home.example")];
+        let moved = [("0123", "http://moved.example")];
+        let other = [("4567", "http://other.example")];
+        assert_eq!(reach_of(&saved, here, true, false), Reach::AtHome);
+        assert_eq!(reach_of(&saved, here, false, true), Reach::Offline);
+        assert_eq!(reach_of(&saved, moved, false, true), Reach::AtHome);
+        assert_eq!(reach_of(&saved, other, true, true), Reach::Away);
+        assert_eq!(reach_of(&saved, other, false, true), Reach::Offline);
+        assert_eq!(reach_of(&saved, other, false, false), Reach::Unknown);
     }
 }

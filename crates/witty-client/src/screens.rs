@@ -3205,6 +3205,8 @@ fn remove_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE, MOST_SERVERS)
 }
 
+pub use crate::servers::Reach;
+
 /// Something short that a server's card says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tag {
@@ -3237,8 +3239,8 @@ pub struct Card {
     pub found: bool,
     /// It is being asked whether it is there, and which dot of the ring is lit then.
     pub asked: Option<usize>,
-    /// It didn't answer when it was asked just now.
-    pub lost: bool,
+    /// Where it is from here.
+    pub reach: Reach,
 }
 
 /// What the list of servers shows.
@@ -3279,10 +3281,9 @@ fn note_style(size: f32, theme: &Theme) -> TextStyle {
     TextStyle::new(size, theme.text_secondary).lines(8)
 }
 
-/// What is said under a server's name: whether it is here, and when it was last used. A server found on the network is
-/// at home by that; one that didn't answer is offline. Nothing else is known of where it is, so nothing is said.
+/// What is said under a server's name: where it is from here, when that is known, and when it was last used.
 fn state_line(card: &Card) -> String {
-    let state = if card.lost { "Offline" } else if card.found { "At home" } else { "" };
+    let state = card.reach.words().unwrap_or("");
     let told = match card.line.strip_prefix("Reached ") {
         Some(when) => format!("Last used {when}"),
         None => card.line.strip_prefix("Found on your network · ").unwrap_or(&card.line).to_owned(),
@@ -3422,7 +3423,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 // Its mark, then its name, and under it where it is and when it was last used.
                 let line_words = state_line(card);
                 let mut spoken = card.face.name.clone();
-                let silent = if card.lost { "Not answering" } else { "" };
+                let silent = if card.reach == Reach::Offline { "Not answering" } else { "" };
                 let more = card.tags.iter().map(|tag| tag.words());
                 for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(more) {
                     spoken.push_str(", ");
@@ -3449,7 +3450,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     scene.push(&format!("{key}/wifi"), icon, scroller, paint);
                     (line.x, line.w) = (line.x + size * 1.4, line.w - size * 1.4);
                 }
-                let colour = if card.lost { theme.danger } else { theme.text_secondary };
+                let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
                 let style = TextStyle::new(size * 0.8, colour);
                 scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
                 let (mut x, tag_y) = (at, rect.y + card_h - size * 0.5);

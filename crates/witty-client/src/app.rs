@@ -3637,6 +3637,7 @@ impl App for Client {
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let card = |saved: &Saved| {
                     let logo = connecting::logo_peek(&self.artwork, &saved.url);
                     let used = in_use == Some(saved.url.as_str());
@@ -3652,11 +3653,15 @@ impl App for Client {
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        lost: self.connect.is_down(&saved.url),
+                        reach: servers::reach_of(
+                            saved,
+                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
+                            away::has_way(&self.here, &saved.url),
+                            self.connect.is_down(&saved.url),
+                        ),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
-                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
                     .filter(|found| {
@@ -3669,7 +3674,7 @@ impl App for Client {
                         tags: Vec::new(),
                         found: true,
                         asked: None,
-                        lost: false,
+                        reach: screens::Reach::AtHome,
                     })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
