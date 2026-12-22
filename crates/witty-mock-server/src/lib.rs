@@ -880,7 +880,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                 return refuse(request, 401, "That name or password isn't right.");
             }
             if name != TWO_FACTOR {
-                return say(request, 200, &signed_in_as(&name));
+                return say(request, 201, &signed_in_as(&name));
             }
             let problem = |status: u16, code: &str, title: &str| {
                 json!({"title": title, "status": status, "code": code, "detail": "A code is needed."})
@@ -894,10 +894,10 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "application/problem+json",
                     problem(401, "code_needed", "A two-factor code is needed"),
                 ),
-                Some(CODE) => say(request, 200, &signed_in_as(&name)),
+                Some(CODE) => say(request, 201, &signed_in_as(&name)),
                 // A recovery code works once.
                 Some(RECOVERY) if !state.recovery_used.swap(true, Ordering::Relaxed) => {
-                    say(request, 200, &signed_in_as(&name));
+                    say(request, 201, &signed_in_as(&name));
                 }
                 Some(_) => {
                     reply(request, 403, "application/problem+json", problem(403, "code_wrong", "That code isn't right"))
@@ -968,7 +968,7 @@ fn answer(mut request: Request, film: Option<&[u8]>, state: &State) {
                     "detail": "Leaving this profile takes the parents' PIN."});
                 return reply(request, 403, "application/problem+json", problem.to_string().into_bytes());
             }
-            say(request, 200, &signed_in_as(&name));
+            say(request, 201, &signed_in_as(&name));
         }
         "/api/v2/menu" => {
             let asked: Value = body(&mut request, state);
