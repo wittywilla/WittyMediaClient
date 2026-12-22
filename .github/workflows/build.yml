@@ -16,7 +16,7 @@
 # Payload is zipped by hand: xcodebuild -exportArchive isn't used, because it insists on signing.
 # apple/scripts/package-ipas.sh does it, here and in the release.
 #
-# What the release workflow signs and publishes is the owner's job: docs/OWNER-STEPS.md.
+# What the release workflow signs and publishes is the owner's job.
 name: build
 
 on:
@@ -266,7 +266,7 @@ jobs:
           retention-days: 7
 
   # Electron publishes nothing for FreeBSD, so this builds the package there, in a virtual machine on
-  # GitHub's Linux runner, as ci.yml and the release do. The package holds only the app: docs/PORTING.md.
+  # GitHub's Linux runner, as ci.yml and the release do. The package holds only the app.
   desktop-freebsd:
     if: ${{ (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || contains(github.event.pull_request.title, '[full-ci]')) }}
     runs-on: ubuntu-latest

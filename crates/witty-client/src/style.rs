@@ -83,6 +83,8 @@ pub enum Do {
     Pick(String),
     Colour(String),
     UseHex,
+    /// The system's own picker.
+    AskSystem,
     /// Back to the theme's own colour.
     Clear,
     Save,
@@ -206,6 +208,8 @@ pub enum Turn {
 pub enum File {
     Theme(PersonalFor),
     Logo,
+    /// No file, but a colour from the system's picker, for this page. It starts at this one, and comes as `#rrggbb`.
+    Colour(Page, [u8; 3]),
 }
 
 /// A file somebody chose: its name, its type when it's a picture, and its bytes.
@@ -575,6 +579,11 @@ impl Room {
                 self.texts.remove(&Line::Hex);
             }
             Do::Colour(colour) => return self.set_colour(page, &colour),
+            Do::AskSystem => {
+                let now = self.colour(page, &self.pick).and_then(|now| crate::screens::colour_of(&now));
+                let [red, green, blue, _] = now.map_or([128, 128, 128, 255], |now| now.0);
+                return Turn::Choose(File::Colour(page, [red, green, blue]));
+            }
             Do::UseHex => {
                 let turn = self.set_colour(page, &self.text(Line::Hex));
                 if matches!(turn, Turn::None) {
@@ -699,6 +708,7 @@ impl Room {
     pub fn chosen(&mut self, file: File, chosen: Result<Chosen, String>) -> Turn {
         match (file, chosen) {
             (_, Err(words)) => Turn::Say(words, true),
+            (File::Colour(page, _), Ok((colour, ..))) => self.set_colour(page, &colour),
             (File::Theme(whose), Ok((name, _, data))) => Turn::Ask(Ask::Bring(whose, name, data.into())),
             (File::Logo, Ok((_, _, data))) if data.len() > LARGEST_LOGO => say("A logo may be up to 2 MB."),
             (File::Logo, Ok((_, "image/gif", _))) => say("A logo is a PNG, JPEG, WebP or SVG picture."),

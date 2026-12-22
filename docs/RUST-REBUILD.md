@@ -1032,7 +1032,7 @@ Updated 2026-12-18, ahead of the weekly usage reset on Dec 23.
   1. The server's side of the SDUI forms (agreed with core: module settings, `/api/v2/fs`, a list of module page presets).
   2. The visualizer: built, see "The visualizer". Left: each engine's sound tap, the settings page and the first-time flashing notice (in progress).
   3. The remaining layouts, menu personalisation and "opens on tab", keeping `docs/PARITY.md` current. Settings, downloads, servers and the queue are built (see What's built); the badge's picture waits for the server's upload route.
-- **Plans kept in the repo:** [the parity audit](plans/client-parity-audit.md), [the play queue's contract and next steps](plans/client-queue-contract.md) and [the re-pin notes](plans/client-repin-notes.md).
+- **Plans kept in the repo:** the parity audit, the play queue's contract and next steps, and the re-pin notes. They were removed in the old-docs clean-up; git history keeps them.
 - **Done:** WittyMediaPlayer's `wmp-media` is the one engine: see [One engine](#one-engine-wittymediaplayers-wmp-media-2026-12-18). It is on every platform: "What plays where" there says what CI plays.
 - **Open PRs:** this one, #277 (draft, `rust-rebuild` → `testing`).
 

@@ -29,7 +29,7 @@ impl Client {
         let shows = self.shows;
         if shows.downloads {
             for title in self.notes.arrived(&self.downloads.snapshot().rows) {
-                system::show(&title, "It's on this device now.");
+                system::show(&title, "It's on this device now.", Some("/downloads"));
             }
         }
         let Some(api) = self.api.clone().filter(|_| shows.server) else { return };
@@ -52,7 +52,7 @@ impl Client {
         }
         if self.shows.server {
             for note in fresh {
-                system::show(&note.title, &note.body);
+                system::show(&note.title, &note.body, Some(note.route.as_deref().unwrap_or("/notifications")));
             }
         }
     }
