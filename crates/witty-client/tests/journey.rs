@@ -1,5 +1,6 @@
 //! The whole app against a made-up server, with no window and nothing that makes a sound.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, channel};
