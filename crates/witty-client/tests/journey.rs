@@ -17,6 +17,19 @@ use witty_scene::{
 use witty_shell::{App, Ask, Event, Key, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
+/// Draws the screen, and fails on anything on it that a screen reader would have no words for, so that every screen
+/// these tests come to is held to that.
+fn read(app: &mut Client, view: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+    let scene = app.scene(view, before, text);
+    let spoken = app.dress(scene.clone(), view, before, text);
+    let nameless: Vec<_> = witty_shell::unnamed(&spoken)
+        .into_iter()
+        .filter_map(|id| spoken.node(id).map(|node| (node.rect, node.action.clone())))
+        .collect();
+    assert!(nameless.is_empty(), "{} has things with no words for a screen reader: {nameless:?}", spoken.title);
+    scene
+}
+
 /// The real server the journeys run against, when `WITTY_SERVER` says so: the end-to-end harness starts one, with these
 /// accounts. Without it every journey runs against the made-up server.
 struct Real {
@@ -244,7 +257,7 @@ impl Person {
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;
-        let scene = app.scene(&VIEW, None, &mut text);
+        let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, player, woken, text, scene, view: VIEW, folder }
     }
 
@@ -274,7 +287,7 @@ impl Person {
     /// Closes the app and opens it again, with the same folder.
     fn restart(&mut self) {
         (self.app, self.woken, self.player) = Self::open(&self.folder);
-        self.scene = self.app.scene(&self.view, None, &mut self.text);
+        self.scene = read(&mut self.app, &self.view, None, &mut self.text);
     }
 
     /// How many times Home was asked for.
@@ -313,7 +326,7 @@ impl Person {
     }
 
     fn look(&mut self) {
-        let scene = self.app.scene(&self.view, Some(&self.scene), &mut self.text);
+        let scene = read(&mut self.app, &self.view, Some(&self.scene), &mut self.text);
         self.scene = self.app.dress(scene, &self.view, Some(&self.scene), &mut self.text);
     }
 
@@ -1580,7 +1593,7 @@ fn back_on_a_television_goes_to_the_menu_before_it_leaves() {
     let mut ask = Ask::default();
     assert!(tv.app.event(Event::Back, &mut ask));
     let to = ask.focusing().expect("Back asks for focus in the menu");
-    tv.scene = tv.app.scene(&tv.view, Some(&tv.scene), &mut tv.text);
+    tv.scene = read(&mut tv.app, &tv.view, Some(&tv.scene), &mut tv.text);
     assert!(tv.in_frame(to));
     // Still on the same page.
     assert_eq!(tv.scene.id, page);

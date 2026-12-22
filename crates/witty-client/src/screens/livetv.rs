@@ -391,6 +391,11 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     if let Some(now) = now {
         let track = Rect::new(x, card.y + size * 7.2, room, 4.0);
         progress(scene, "live/banner/progress", theme, track, None, now.part(watch.at()), true);
+        let part = f64::from(now.part(watch.at()).clamp(0.0, 1.0)) * 100.0;
+        if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
+            node.access =
+                Some(Access::new(Role::Progress, "How far the programme is").range(Range::percent(part.round())));
+        }
     }
 }
 

@@ -619,6 +619,7 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
     let dim = Paint::Box { fill: Fill::Solid(black(130)), radius: 0.0, border: None };
     let node = scene.push("hear/outside", Rect::new(0.0, 0.0, width, height), None, dim);
     node.action = Some(Action::App(PANEL_CLOSE));
+    node.access = Some(Access::new(Role::Button, "Close"));
     let wide = (size * 28.0).min(width - inset.left - inset.right - size);
     let card = Rect::new(
         width - inset.right - size * 0.5 - wide,

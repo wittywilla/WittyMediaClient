@@ -39,6 +39,8 @@ fn over(top: Rgba, under: Rgba) -> Rgba {
 impl Scene {
     pub fn ease(&mut self, ease: &Ease, text: &mut dyn TextMeasure) {
         self.name_controls();
+        self.group_cards();
+        self.add_landmarks();
         self.mark_chosen(ease.mark);
         if ease.reduce_transparency {
             self.make_solid();
@@ -54,7 +56,7 @@ impl Scene {
     pub fn name_controls(&mut self) {
         let unnamed = |node: &crate::Node| {
             (node.focus.is_some() || node.action.is_some())
-                && node.access.as_ref().is_none_or(|access| access.label.trim().is_empty())
+                && node.access.as_ref().is_none_or(|access| !access.hidden && access.label.trim().is_empty())
         };
         let mut found: Vec<(usize, String)> = Vec::new();
         for (at, node) in self.nodes.iter().enumerate().filter(|(_, node)| unnamed(node)) {
@@ -64,7 +66,7 @@ impl Scene {
                     continue;
                 }
                 let said = match (&other.access, &other.paint) {
-                    (Some(access), _) => access.label.as_str(),
+                    (Some(access), _) if !access.hidden => access.label.as_str(),
                     (None, Paint::Text { text, .. }) => text.as_str(),
                     _ => continue,
                 };
@@ -81,6 +83,71 @@ impl Scene {
                 Some(access) => access.label = words,
                 empty => *empty = Some(Access::new(Role::Button, words)),
             }
+        }
+    }
+
+    /// What is drawn on a card or a panel is read inside it, so that it is one stop with its actions under it.
+    /// A page of the server's says this itself.
+    fn group_cards(&mut self) {
+        if self.has(Role::Main) {
+            return;
+        }
+        for at in 0..self.nodes.len() {
+            let card = &self.nodes[at];
+            let holds = card.access.as_ref().is_some_and(|access| {
+                !access.hidden && matches!(access.role, Role::Group | Role::Region)
+            });
+            if !holds || card.rect.is_empty() {
+                continue;
+            }
+            let (id, rect, scroller) = (card.id, card.rect, card.scroller);
+            for node in &mut self.nodes[at + 1..] {
+                if node.scroller == scroller
+                    && inside(rect, node.rect)
+                    && let Some(access) = &mut node.access
+                    && access.role != Role::Alert
+                    && access.parent.is_none()
+                {
+                    access.parent = Some(id);
+                }
+            }
+        }
+    }
+
+    fn has(&self, role: Role) -> bool {
+        self.nodes.iter().any(|node| node.access.as_ref().is_some_and(|access| access.role == role && !access.hidden))
+    }
+
+    /// Every screen has a heading, and its content is its main part.
+    fn add_landmarks(&mut self) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let main = NodeId::of("landmark/main");
+        if !self.has(Role::Main) {
+            for node in &mut self.nodes {
+                if let Some(access) = &mut node.access
+                    && access.parent.is_none()
+                    && access.role != Role::Navigation
+                {
+                    access.parent = Some(main);
+                }
+            }
+            let whole = Rect::new(0.0, 0.0, self.size.0, self.size.1);
+            self.push("landmark/main", whole, None, Paint::None).access =
+                Some(Access::new(Role::Main, self.title.clone()));
+            // It comes before what is inside it.
+            self.nodes.rotate_right(1);
+        }
+        if !self.has(Role::Heading) && !self.title.trim().is_empty() {
+            let mut access = Access::new(Role::Heading, self.title.clone());
+            access.level = 1;
+            let at = self.nodes.iter().position(|node| node.id == main).map_or(0, |at| at + 1);
+            if at > 0 {
+                access.parent = Some(main);
+            }
+            self.push("landmark/heading", Rect::default(), None, Paint::None).access = Some(access);
+            self.nodes[at..].rotate_right(1);
         }
     }
 

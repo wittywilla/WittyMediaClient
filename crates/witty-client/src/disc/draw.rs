@@ -551,6 +551,7 @@ pub fn insert(scene: &mut Scene, viewport: &Viewport, theme: &Theme, (heading, d
     let paint = Paint::Box { fill: Fill::Solid(black(255)), radius: 0.0, border: None };
     let node = scene.push("disc/insert", Rect::new(0.0, 0.0, width, height), None, paint);
     node.action = Some(Action::App(SKIP_INSERT));
+    node.access = Some(Access::new(Role::Button, "Skip the disc's opening"));
     let part = |from: f32, long: f32| {
         let t = at.map_or(1.0, |at| ((at - from) / long).clamp(0.0, 1.0));
         t * t * (3.0 - 2.0 * t)

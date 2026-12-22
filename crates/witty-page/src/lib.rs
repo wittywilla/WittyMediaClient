@@ -599,9 +599,11 @@ impl Page {
                 Paint::Box { fill: Fill::Solid(Rgba([0, 0, 0, 140])), radius: 0.0, border: None },
             );
             scrim.action = Some(Action::App(OPTIONS));
+            scrim.access = Some(Access::new(Role::Button, "Close the options"));
             let sheet = Rect::new(0.0, height - dock.scene.height, width, dock.scene.height);
             let backing = scene.push("page/options/sheet", sheet, None, Paint::None);
             backing.action = Some(Action::App(OPTIONS_SHEET));
+            backing.access = Some(Access::hidden());
             put(scene);
             let first = scene.nodes.iter().find(|node| node.focus.is_some() && node.rect.y >= sheet.y);
             scene.default_focus = first.map(|node| node.id).or(scene.default_focus);

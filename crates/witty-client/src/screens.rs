@@ -718,7 +718,8 @@ pub fn toast(scene: &mut Scene, viewport: &Viewport, theme: &Theme, words: &str,
     let rect = Rect::new(x, viewport.size.1 - height - size * 2.0, width, height);
     let line = if bad { theme.danger } else { theme.accent };
     let card = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((2.0, line)) };
-    scene.push("toast", rect, None, card).access = Some(Access::new(Role::Alert, words));
+    let role = if bad { Role::Alert } else { Role::Status };
+    scene.push("toast", rect, None, card).access = Some(Access::new(role, words));
     let style = TextStyle::new(size * 0.95, theme.text).lines(2).centered();
     let inside = Rect::new(rect.x + size, rect.y + size * 0.8, rect.w - size * 4.4, rect.h - size * 1.6);
     let side = size * 2.6;
@@ -1631,7 +1632,10 @@ pub(crate) fn seek_bar(scene: &mut Scene, theme: &Theme, track: Rect, done: f32,
     let part = track.w / SEEK_PARTS as f32;
     for (at, name) in seek_names().iter().enumerate() {
         let rect = Rect::new(track.x + part * at as f32, hit.y, part, hit.h);
-        scene.push(name, rect, None, Paint::None).action = Some(Action::App(name));
+        // For a pointer only: a screen reader has the bar as one slider.
+        let node = scene.push(name, rect, None, Paint::None);
+        node.action = Some(Action::App(name));
+        node.access = Some(Access::hidden());
     }
 }
 
@@ -2383,7 +2387,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     if !presets.is_empty() {
         let card = Rect::new(0.0, 0.0, list.w, presets_h - between);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push("customise/presets", card, scroller, paint);
+        scene.push("customise/presets", card, scroller, paint).access =
+            Some(Access::new(Role::Group, "Presets"));
         let inner = Rect::new(pad, pad, list.w - pad * 2.0, title_h);
         let paint = Paint::Text { text: "Start from a preset".into(), style: TextStyle::new(size, theme.text).bold() };
         scene.push("customise/presets/title", inner, scroller, paint).access =
@@ -2420,7 +2425,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         let carried = view.carrying() == Some(at);
         let edge = if carried { (3.0, theme.accent) } else { (1.0, theme.border) };
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some(edge) };
-        scene.push(&format!("customise/row/{at}"), card, scroller, paint);
+        scene.push(&format!("customise/row/{at}"), card, scroller, paint).access =
+            Some(Access::new(Role::Group, row.title.clone()));
         let off = matches!(row.top, Some((_, false)));
 
         let mut notes = Vec::new();
@@ -2567,7 +2573,8 @@ pub fn customise(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     // The arrangements this device keeps, and putting everything back.
     let card = Rect::new(0.0, top, list.w, mine_h - between);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-    scene.push("customise/mine/card", card, scroller, paint);
+    scene.push("customise/mine/card", card, scroller, paint).access =
+        Some(Access::new(Role::Group, "My arrangements"));
     let inner = Rect::new(pad, top + pad, list.w - pad * 2.0, title_h);
     let paint = Paint::Text { text: "My arrangements".into(), style: TextStyle::new(size, theme.text).bold() };
     scene.push("customise/mine/title", inner, scroller, paint).access =
@@ -2872,7 +2879,9 @@ pub fn module_settings(
         }
         let height = height_of(at, row);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint);
+        let held = if row.label.is_empty() { "Setting" } else { row.label.as_str() };
+        scene.push(&format!("modform/row/{at}"), Rect::new(0.0, top, list.w, height), scroller, paint).access =
+            Some(Access::new(Role::Group, held));
         let mut line = top + pad;
         if row.kind != "info" {
             let may = form.may(row);

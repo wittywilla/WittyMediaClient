@@ -398,6 +398,9 @@ pub struct Access {
     pub disabled: bool,
     /// A slider or progress bar, and how far it is.
     pub range: Option<Range>,
+    /// Kept from a screen reader: a picture for looks, or a part only a pointer presses, of something that is read
+    /// as a whole.
+    pub hidden: bool,
 }
 
 impl Access {
@@ -414,7 +417,13 @@ impl Access {
             checked: None,
             disabled: false,
             range: None,
+            hidden: false,
         }
+    }
+
+    /// What a screen reader is not told of.
+    pub fn hidden() -> Self {
+        Self { hidden: true, ..Self::new(Role::Group, "") }
     }
 
     pub fn value(mut self, value: impl Into<String>) -> Self {

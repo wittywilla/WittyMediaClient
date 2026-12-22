@@ -69,6 +69,7 @@ impl Client {
     pub(super) fn say(&mut self, words: impl Into<String>, bad: bool, ask: &mut Ask) {
         let words = words.into();
         ask.announce(words.clone());
+        self.spoken.toast = Some(words.clone());
         self.toast = Some((words, bad, Instant::now() + TOAST));
     }
 
