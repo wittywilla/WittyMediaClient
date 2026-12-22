@@ -334,6 +334,7 @@ impl Renderer {
         let rgba = buffer
             .slice(..)
             .get_mapped_range()
+            .map_err(|_| fault())?
             .chunks(row as usize)
             .take(height as usize)
             .flat_map(|line| line.iter().take(width as usize * 4).copied())
