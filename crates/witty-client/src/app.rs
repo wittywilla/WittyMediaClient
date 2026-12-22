@@ -3918,6 +3918,13 @@ impl App for Client {
                 scene
             }
             Screen::Player => {
+                // For the phone's Options sheet; asked before the film is borrowed to be changed.
+                let (mut heard, mut read) = (None, None);
+                if self.film.as_ref().is_some_and(|film| film.options) && self.player.is_some() {
+                    heard = self.audio_choices().into_iter().find(|one| one.chosen).map(|one| one.label);
+                    let subtitles = self.subtitle_choices().into_iter().find(|one| one.chosen);
+                    read = Some(subtitles.map_or_else(|| "Off".to_owned(), |one| one.label));
+                }
                 let queue = self.queue.as_ref();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -4028,6 +4035,8 @@ impl App for Client {
                 });
                 let playing = Playing {
                     options,
+                    heard,
+                    read,
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
                     position: film.view.held.unwrap_or(film.status.position),

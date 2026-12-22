@@ -903,6 +903,9 @@ pub struct Playing<'a> {
     pub sheet: Option<Sheet<'a>>,
     /// The phone's Options sheet is open, and how far its list is scrolled.
     pub options: Option<Option<f32>>,
+    /// The sound and the subtitles chosen now, for the Options sheet. `None`: not known.
+    pub heard: Option<String>,
+    pub read: Option<String>,
     pub title: &'a str,
     pub subtitle: Option<&'a str>,
     /// Sound alone: the title is drawn in the middle, where a film has its picture.

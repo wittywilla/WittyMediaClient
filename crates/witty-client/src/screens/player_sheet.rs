@@ -11,6 +11,8 @@ pub const OPTIONS_CLOSE: &str = "video/options/close";
 pub const OPTIONS_CARD: &str = "video/options/card";
 /// The least a finger can be asked to hit, in points.
 const TOUCH: f32 = 48.0;
+/// The smallest the buttons over the picture are drawn.
+const SMALLEST: f32 = 44.0;
 
 /// The simple bar over the picture.
 pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, playing: &Playing<'_>) {
@@ -47,12 +49,16 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     let title_x = left + back_w + gap;
     top_title(scene, size, Rect::new(title_x, top, (right - back_w - gap - title_x).max(0.0), tall), playing);
 
-    // -10, play and +30, large and round, inside the middle third: the sides are for the double tap. Only a window too
-    // narrow for three fingers' worth lets them past it.
+    // -10, play and +30, large and round, inside the middle third: the sides are for the double tap. Where three
+    // fingers' worth don't fit there, play stays alone and the other two go to the bottom row.
     let third = width / 3.0;
-    let step = (size * 4.4).max(68.0).min((third - 8.0) / 3.3).max(TOUCH);
-    let big = (size * 5.5).max(88.0).min(third - step * 2.0 - 8.0).max(step);
-    let apart = ((third - big - step * 2.0) / 2.0).clamp(4.0, size * 3.0);
+    let fits = third >= SMALLEST * 3.0;
+    let (step, big, apart) = ((size * 4.4).max(68.0), (size * 5.5).max(88.0), size * 1.5);
+    let scale = (third / (big + step * 2.0 + apart * 2.0)).min(1.0);
+    let step = (step * scale).max(SMALLEST);
+    let room = if fits { third - step * 2.0 } else { third };
+    let big = (big * scale).min(room).max(SMALLEST);
+    let apart = (apart * scale).min((third - big - step * 2.0) / 2.0).max(0.0);
     let middle = height / 2.0;
     let play_x = (width - big) / 2.0;
     let play = if playing.paused { "Play" } else { "Pause" };
@@ -65,6 +71,9 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     ];
     for (key, words, spoken, x, across, order) in buttons {
         let main = key == PLAY_PAUSE;
+        if !main && !fits {
+            continue;
+        }
         let button = Pill {
             off: false,
             key,
@@ -107,6 +116,24 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         };
         pill(scene, size, button);
         edge -= gap;
+    }
+    if !fits {
+        let wide = ((edge - left - gap) / 2.0).clamp(SMALLEST, TOUCH);
+        let ends = [(REWIND, &back_words, &back_spoken, 4), (FORWARD, &on_words, &on_spoken, 6)];
+        for (at, (key, words, spoken, order)) in ends.into_iter().enumerate() {
+            let button = Pill {
+                off: false,
+                key,
+                words,
+                spoken,
+                rect: Rect::new(left + (wide + gap) * at as f32, foot, wide, tall),
+                action: Action::App(key),
+                fill: glass,
+                color: WHITE,
+                focus: focus(order, "player/foot"),
+            };
+            pill(scene, size.min(wide * 0.3), button);
+        }
     }
 
     let line = foot - TOUCH - size * 1.3;
@@ -163,13 +190,16 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
     let queued = playing.steps.is_some();
     let steps = playing.steps.unwrap_or_default();
     let party = view.party.filter(|members| *members > 0).map(|members| members.to_string());
+    // The same words as the wide bar's buttons.
+    let quality = if view.quality.is_empty() { "Auto" } else { view.quality };
+    let speed = format!("{}×", if view.speed > 0.0 { view.speed } else { 1.0 });
     let sound = if view.hushed { "Sound on" } else { "Mute" };
     let chapter = view.scene.map(str::to_owned);
     let all = [
-        (playing::OPEN_AUDIO, "Audio & language", None, film),
-        (playing::OPEN_SUBTITLES, "Subtitles", None, film),
-        (playing::OPEN_QUALITY, "Quality", None, film && view.served),
-        (playing::OPEN_SPEED, "Speed", None, film),
+        (playing::OPEN_AUDIO, "Audio & language", playing.heard.clone(), film),
+        (playing::OPEN_SUBTITLES, "Subtitles", playing.read.clone(), film),
+        (playing::OPEN_QUALITY, "Quality", Some(quality.to_owned()), film && view.served),
+        (playing::OPEN_SPEED, "Speed", Some(speed), film),
         (playing::OPEN_SCENES, "Chapters", chapter, film && view.scenes),
         (PREVIOUS, "Previous", None, queued),
         (NEXT, "Next", None, queued && steps.next),

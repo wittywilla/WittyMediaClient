@@ -98,6 +98,8 @@ fn all(
         forward: 30.0,
         sheet: None,
         options: None,
+        heard: None,
+        read: None,
         title: "Film 1",
         subtitle: Some("1991"),
         music: false,
