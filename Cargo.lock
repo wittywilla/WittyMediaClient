@@ -2430,6 +2430,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6308,6 +6318,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "openssl-probe"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
+
+[[package]]
 name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7637,6 +7653,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustls-native-certs"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a073f5dc7469f984c52ad2752b63b0807745133b6de880b7b64c1ac4c48aec4"
+dependencies = [
+ "openssl-probe",
+ "rustls-pki-types",
+ "schannel",
+ "security-framework",
+]
+
+[[package]]
 name = "rustls-pki-types"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7645,6 +7673,33 @@ dependencies = [
  "web-time",
  "zeroize",
 ]
+
+[[package]]
+name = "rustls-platform-verifier"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1167586491e2b18b8bfbb293e8180ec17c201c4f076d7cb3070ca964e7598f98"
+dependencies = [
+ "core-foundation 0.10.1",
+ "core-foundation-sys",
+ "jni 0.22.5",
+ "log",
+ "once_cell",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-platform-verifier-android",
+ "rustls-webpki",
+ "security-framework",
+ "security-framework-sys",
+ "webpki-root-certs",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rustls-platform-verifier-android"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eec689c0bc40ff2458a5977b6619cb718087084a18e02a131c599b62d05e1a5f"
 
 [[package]]
 name = "rustls-webpki"
@@ -7689,6 +7744,12 @@ checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
 ]
+
+[[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "scoped-tls"
@@ -8815,6 +8876,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
+]
+
+[[package]]
 name = "target-lexicon"
 version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9063,6 +9134,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tokio-rustls"
+version = "0.26.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
+dependencies = [
+ "rustls",
+ "tokio",
 ]
 
 [[package]]
@@ -9918,6 +9999,15 @@ dependencies = [
  "pkg-config",
  "soup3-sys",
  "system-deps 9.0.1",
+]
+
+[[package]]
+name = "webpki-root-certs"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
+dependencies = [
+ "rustls-pki-types",
 ]
 
 [[package]]
@@ -10916,7 +11006,7 @@ dependencies = [
 [[package]]
 name = "witty-client-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=ff17efcb03af7beb35f8d3e29a956bfef7f3290d#ff17efcb03af7beb35f8d3e29a956bfef7f3290d"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "bytes",
  "http",
@@ -11161,7 +11251,7 @@ dependencies = [
 [[package]]
 name = "wittymediaserver-connect"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -11236,7 +11326,7 @@ dependencies = [
 [[package]]
 name = "wms-config"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "clap",
  "rpassword",
@@ -11248,7 +11338,7 @@ dependencies = [
 [[package]]
 name = "wms-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -11269,13 +11359,14 @@ dependencies = [
  "wms-db",
  "wms-instance",
  "wms-settings",
+ "wms-update",
  "wms-words",
 ]
 
 [[package]]
 name = "wms-db"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "rusqlite",
  "sha2 0.11.3",
@@ -11287,7 +11378,7 @@ dependencies = [
 [[package]]
 name = "wms-instance"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -11306,7 +11397,7 @@ dependencies = [
 [[package]]
 name = "wms-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "rustix",
  "serde",
@@ -11317,9 +11408,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-net"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rustls",
+ "rustls-platform-verifier",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "wms-p2p"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -11340,7 +11449,7 @@ dependencies = [
 [[package]]
 name = "wms-settings"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "jiff",
  "serde_json",
@@ -11348,9 +11457,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "wms-update"
+version = "0.10.0-alpha"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "clap",
+ "data-encoding",
+ "ed25519-dalek 2.2.0",
+ "flate2",
+ "http",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tar",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "wms-db",
+ "wms-net",
+ "zip",
+]
+
+[[package]]
 name = "wms-words"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaServer?rev=a5a6a172dc3026263d399c91bb4906476108363b#a5a6a172dc3026263d399c91bb4906476108363b"
+source = "git+https://github.com/wittywilla/WittyMediaServer?rev=98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9#98f1d735a56ce6f9fbcb6a35b2fc6bb62fb067b9"
 dependencies = [
  "flate2",
  "icu_decimal",

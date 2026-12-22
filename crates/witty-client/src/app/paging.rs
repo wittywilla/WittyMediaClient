@@ -274,12 +274,13 @@ impl Client {
         let screen = self.top_page().map_or_else(|| "home".to_owned(), |page| page.document().page.id.clone());
         let action = format!("{screen}/{}", params.text("name"));
         let (sender, waker) = (self.work.sender(), self.waker.clone());
+        let taken = accept.clone();
         let chosen = move |chosen: Result<Option<Vec<u8>>, String>| {
             // Sending takes as long as the file is big, so it has a thread of its own.
             std::thread::spawn(move || {
                 let sent = match chosen {
                     Ok(None) => return,
-                    Ok(Some(data)) => api.upload(&action, data),
+                    Ok(Some(data)) => api.upload(&action, &taken, data),
                     Err(problem) => Err(problem),
                 };
                 _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), sent))));

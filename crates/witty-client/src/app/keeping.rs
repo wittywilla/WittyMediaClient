@@ -154,6 +154,8 @@ impl Client {
             has_video: !local.audio_only,
             next: None,
             segments: Vec::new(),
+            max_speed_percent: None,
+            volume_milli_db: None,
             filters: None,
             aspect_ratio: None,
             stereo3d: None,
