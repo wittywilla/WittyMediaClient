@@ -79,9 +79,13 @@ pub enum Event {
     Type(NodeId, String),
     /// The last character of the field that has focus goes away.
     Erase(NodeId),
-    /// The app is going out of sight, and may be ended there without another word.
     /// A screen reader set a slider, which this names, to a number of its own range.
     SetValue(NodeId, f64),
+    /// Someone asked what else can be done with this: a right click, a finger held on it, or the Menu key while
+    /// it has focus.
+    Menu(NodeId),
+    /// The app is going out of sight, and may be ended there without another word. On a computer: nothing of its window
+    /// can be seen.
     Hidden,
     Shown,
     /// A button of a game controller. The triggers page the screen, and the right stick goes to its top, when the app

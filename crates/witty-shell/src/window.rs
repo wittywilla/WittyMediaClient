@@ -27,6 +27,8 @@ const SLOP: f64 = 10.0;
 const NOTCH: f32 = 60.0;
 /// How far a finger has to go sideways, over what scrolls nowhere, to be a swipe, in points.
 const SWIPE: f32 = 48.0;
+/// How long a finger stays where it is to ask for the menu of what it is on.
+const HOLD: Duration = Duration::from_millis(500);
 /// The height of a TV, in points.
 const TV: f64 = 1080.0;
 /// What a TV may cut off at the sides, and at the top and bottom. Apple TV says so itself; the rest don't.
@@ -143,6 +145,8 @@ struct Press {
     loose: (f32, f32),
     /// What it began on.
     on: Option<NodeId>,
+    /// When a finger that stays where it is has been held down. `None` once that was said, and for a mouse.
+    held: Option<Instant>,
 }
 
 struct Shell {
@@ -535,6 +539,7 @@ impl Shell {
                 self.tell(Event::Back, event_loop);
             }
             NamedKey::ContextMenu if held => drop(self.tell(Event::Customise, event_loop)),
+            NamedKey::ContextMenu if !own && self.menu(self.focused, event_loop) => {}
             NamedKey::MediaPlayPause if own => tell(self, plain),
             NamedKey::MediaPlayPause | NamedKey::MediaPlay | NamedKey::MediaPause => {
                 self.tell(Event::PlayPause, event_loop);
@@ -635,6 +640,9 @@ impl Shell {
         let far = (position.x - press.start.x).hypot(position.y - press.start.y) > SLOP * scale;
         press.scrolling |= far;
         if press.scrolling {
+            press.held = None;
+        }
+        if press.scrolling {
             let (dx, dy) = ((press.last.x - position.x) / scale, (press.last.y - position.y) / scale);
             press.last = position;
             let start = press.start;
@@ -648,6 +656,26 @@ impl Shell {
                     press.loose = (press.loose.0 - dx as f32, press.loose.1 - dy as f32);
                 }
             }
+        }
+    }
+
+    /// Asks the app for the menu of what can be done with a node. `true` when it has one.
+    fn menu(&mut self, on: Option<NodeId>, event_loop: &dyn ActiveEventLoop) -> bool {
+        let there = |id: &NodeId| {
+            self.scene.as_ref().and_then(|scene| scene.node(*id)).is_some_and(|node| node.focus.is_some())
+        };
+        let Some(id) = on.filter(there) else { return false };
+        self.focus(id);
+        self.tell(Event::Menu(id), event_loop)
+    }
+
+    /// A finger has stayed where it is for a while: what it is on has a menu, or it is a press like any other.
+    fn held(&mut self, event_loop: &dyn ActiveEventLoop) {
+        let Some(on) = self.press.as_mut().map(|press| (press.held.take(), press.on).1) else { return };
+        if self.menu(on, event_loop) {
+            // Lifting it presses nothing.
+            self.press = None;
+            self.redraw();
         }
     }
 
@@ -894,7 +922,11 @@ impl ApplicationHandler for Shell {
                 self.layout = true;
                 self.redraw();
             }
-            WindowEvent::Occluded(false) => self.redraw(),
+            WindowEvent::Occluded(true) => drop(self.tell(Event::Hidden, event_loop)),
+            WindowEvent::Occluded(false) => {
+                self.tell(Event::Shown, event_loop);
+                self.redraw();
+            }
             WindowEvent::RedrawRequested => {
                 #[cfg(target_os = "android")]
                 {
@@ -929,6 +961,12 @@ impl ApplicationHandler for Shell {
             }
             WindowEvent::PointerButton { state, position, primary: true, button, .. } => {
                 let touch = matches!(button, ButtonSource::Touch { .. });
+                if matches!(button, ButtonSource::Mouse(MouseButton::Right)) && state == ElementState::Pressed {
+                    let (x, y) = self.points(position);
+                    let on = self.scene.as_ref().and_then(|scene| scene.hit(x, y)).map(|node| node.id);
+                    self.menu(on, event_loop);
+                    return;
+                }
                 if !touch && !matches!(button, ButtonSource::Mouse(MouseButton::Left)) {
                     if matches!(button, ButtonSource::Mouse(MouseButton::Back)) && state == ElementState::Pressed {
                         self.tell(Event::Back, event_loop);
@@ -947,6 +985,7 @@ impl ApplicationHandler for Shell {
                             scrolling: false,
                             loose: (0.0, 0.0),
                             on,
+                            held: touch.then(|| Instant::now() + HOLD),
                         });
                         self.redraw();
                     }
@@ -982,11 +1021,15 @@ impl ApplicationHandler for Shell {
             self.app.wake(&mut ask);
             self.after(ask, event_loop);
         }
+        if self.press.as_ref().and_then(|press| press.held).is_some_and(|held| held <= Instant::now()) {
+            self.held(event_loop);
+        }
         if self.retry.is_some_and(|retry| retry <= Instant::now()) {
             self.retry = None;
             self.redraw();
         }
-        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).min() {
+        let held = self.press.as_ref().and_then(|press| press.held);
+        event_loop.set_control_flow(match self.app.alarm().into_iter().chain(self.retry).chain(held).min() {
             Some(alarm) => ControlFlow::WaitUntil(alarm),
             None => ControlFlow::Wait,
         });

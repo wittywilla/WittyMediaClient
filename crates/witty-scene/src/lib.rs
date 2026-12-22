@@ -481,6 +481,12 @@ pub enum Action {
         /// A question to ask before sending it; empty when it needs none.
         confirm: String,
     },
+    /// A control of a page that the app changes itself: a field, a choice, a filter. The page knows what it is by the
+    /// ID of its node and the part of it that was pressed.
+    Control {
+        node: String,
+        part: String,
+    },
     /// One of the app's own, by name.
     App(&'static str),
     /// A stop of the frame around the page, by its place in the frame's stops: the app asks the frame what it does.
