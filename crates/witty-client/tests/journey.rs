@@ -11,7 +11,7 @@ use witty_client::{Client, CornerView, ViewHost};
 use witty_mock_server::{ADULT, CODE, GUEST, KIDS, Mock, NAME, PASSWORD, PIN, RECOVERY, TWO_FACTOR};
 use witty_paint::Text;
 use witty_player::{Kind, Player, State, Status, Track};
-use witty_scene::{Access, Action, Checked, Direction, Insets, NodeId, Paint, Rgba, Role, Scene};
+use witty_scene::{Access, Action, Checked, Direction, Fill, Insets, NodeId, Paint, Rgba, Role, Scene};
 use witty_shell::{App, Ask, Event, Key, RawWindowHandle, Viewport, Waker};
 use witty_webview::{Backend, Bounds, Host, Open};
 
