@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use witty_page::timegrid::{self, DAY, STEP};
 use witty_scene::{Direction, NodeId, Rect, Scene, TextMeasure};
-use witty_screens::PropsExt as _;
 use witty_shell::{App as _, Ask, Button, Event, Key, NamedKey, Viewport};
 
 use super::{Client, Done, HERE, Screen, TOAST};
 use crate::engine::{Cue, Kind, LiveStart, State};
 use crate::livetv::guard::{self, Do};
+use crate::livetv::keys;
 use crate::livetv::watch::{self, EDGE, KEEP, Land, PADDING, Panel, Place, TWICE, Watch, When, Wish};
 use crate::livetv::{
     Allowed, DIAL, Guide, MODULE, Recording, Refusal, Reminder, SKIP, Span, Timeline, Tuned, beside,
@@ -1699,21 +1699,17 @@ impl Client {
                 NamedKey::PageUp | NamedKey::ChannelUp => return self.live_paged(-PAGE, ask),
                 NamedKey::PageDown | NamedKey::ChannelDown => return self.live_paged(PAGE, ask),
                 NamedKey::Home => self.live_shift(Shift::Now),
-                NamedKey::Red => self.live_shift(Shift::By(-DAY)),
-                NamedKey::Green => self.live_shift(Shift::By(DAY)),
-                NamedKey::Yellow => self.live_next_set(1),
-                // Finds a channel, where the guide's page says which page does; else the programmes to come.
-                NamedKey::Blue => match self
-                    .page()
-                    .and_then(|page| finding(&page.document().root))
-                    .or_else(|| self.routes.address(MODULE, Role::Search))
-                {
-                    Some(find) => self.go(&find),
-                    None => return false,
-                },
+                // The colour keys do what the page says they do.
+                NamedKey::Red => return self.live_page_key("red", ask),
+                NamedKey::Green => return self.live_page_key("green", ask),
+                NamedKey::Yellow => return self.live_page_key("yellow", ask),
+                NamedKey::Blue => return self.live_page_key("blue", ask),
                 NamedKey::MediaRewind => self.live_shift(Shift::By(-STEP * 4)),
                 NamedKey::MediaFastForward => self.live_shift(Shift::By(STEP * 4)),
                 NamedKey::Info => {
+                    if self.live_page_key("info", ask) {
+                        return true;
+                    }
                     let Some(id) = self.live.focused else { return false };
                     return self.live_menu(id, ask);
                 }
@@ -1723,6 +1719,20 @@ impl Client {
             _ => return false,
         }
         true
+    }
+
+    /// Does what the guide's page gives a key. `false` when it gives it nothing.
+    fn live_page_key(&mut self, key: &str, ask: &mut Ask) -> bool {
+        let slot = self.live_slot();
+        let Some(page) = self.page() else { return false };
+        let Some(grid) = page.grid() else { return false };
+        let root = &page.document().root;
+        let (row, name) = slot.map_or_else(Default::default, |slot| {
+            let name = keys::named(root, &slot.row, slot.start);
+            (slot.row, name)
+        });
+        let does = keys::declared(root, key, &row, &name).and_then(|does| witty_page::action(&does, &grid.node));
+        does.map(|does| self.act(does, ask)).is_some()
     }
 
     fn live_paged(&mut self, by: i32, ask: &mut Ask) -> bool {
@@ -2122,16 +2132,6 @@ impl Client {
             self.waker.wake();
         }
     }
-}
-
-/// Where the guide on a page says its blue key goes, which is where channels are found.
-fn finding(node: &witty_screens::Node) -> Option<String> {
-    if node.component != "TimeGrid" {
-        return node.children.iter().find_map(finding);
-    }
-    let keys = node.props.array("keys").iter().filter_map(serde_json::Value::as_object);
-    let to = keys.filter(|key| key.text("key") == "blue").map(|key| key.text("to")).find(|to| !to.is_empty());
-    to.map(str::to_owned)
 }
 
 /// A settings page of the TV module's, which the app shows itself.
