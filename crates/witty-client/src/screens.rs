@@ -12,6 +12,7 @@ use witty_shell::{Comfort, Viewport};
 use crate::people::avatar::Avatar;
 use crate::customise::{Customise, Density, Line, Size};
 
+pub mod livetv;
 pub mod playing;
 mod video;
 pub(crate) use video::marks;
