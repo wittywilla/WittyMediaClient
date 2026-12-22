@@ -532,7 +532,7 @@ Every action of kind `command` on a page is sent to the server as it is: `POST /
 
 ### The app's own settings
 
-Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Everything the server's own pages hold (modules, devices, profiles, themes, notifications, away from home) stays on those pages and comes through WittyScreens. The app draws only what the server can't: your account, this device, and for an administrator the server's name, badge and network.
+Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Everything the server's own pages hold (modules, devices, profiles, notifications, away from home) stays on those pages and comes through WittyScreens. The app draws only what the server can't: your account, this device, and for an administrator the server's name, badge and network.
 
 - **One view model, one renderer.** `settings.rs` says what each page holds (`Item`s) and what a press does (`Effect`s), without drawing: it is tested without a window. `settings_screens.rs` lays the items out the same way on every platform. Every button and line is numbered in page order, so keys, a remote and a screen reader reach exactly the same things.
 - **Confirm-me is generic.** Any call that answers 403 `confirm_needed` becomes a "Confirm it's you" page; the password (and a code, when the account has two-step sign-in) goes to `confirmMe`, and the call that was refused is tried again. A confirmation lasts 10 minutes on the server, so one prompt covers what follows.
@@ -540,7 +540,9 @@ Settings, from the menu's Settings entry (`native:settings`) or Ctrl+comma. Ever
 - **Quick colouring.** "Every second word", "All plain" and "Letter by letter" map to `nameColouring` `auto`, `one` and spans. Choosing letters first narrows a colour to them; with none chosen a colour goes on the whole name. Contrast is checked against the frame's background and badge surface and only warns.
 - **Network.** Changing the port warns that every other app and TV needs the new address; neither it nor the restart asks for the password (the server only confirms two-step sign-in, creating, deleting and resetting accounts, and approving a pairing, as an administrator: the client's confirm-me is generic, so it follows whatever the server asks). A restart waits for the server by its id, at the same address and at the new port, and the app follows it (the sign-in is kept at the new address). A server set by flag or variable can't change its port here.
 - **This device** (`prefs.rs`, `device.json` key `app`, never sent): where the app opens (any menu place the app can open), text size, reduce motion, stronger contrast, bold text, each also "as the system sets it". They shadow the system's comfort settings in `Client::scene`, so every screen follows. **While watching** edits `playing.json` (speed, skip steps, subtitles, sound language): the same file the player writes.
-- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu and themes (the server's own pages).
+- **Not here, and why:** logo upload (the generated API has no call for it: the badge's Picture option is shown disabled, spoken as "needs a newer server", until core adds it), the server's fingerprint, the device list and sign-out of other devices (server pages), the TV top menu (the server's own pages).
+
+- **Look and theme** (`looks.rs`). The look comes drawn into the menu and every page. The theme's colours, corners and weights are fetched with the menu, whenever the menu is: `looks::theme` finds which is in force by the server's own rules (required, chosen with the look for this kind of device, chosen for every device, the look's own). Every screen draws with it, and it is kept in `device.json` so the next start is in it from the first picture. The page chooses for this kind of device or every device, and an administrator for everyone. A choice goes to `PUT /looks/current`, and what is chosen is then read back rather than assumed. The typefaces a theme brings aren't loaded yet, and there is no preview of a look before it is chosen.
 
 ### Downloads and offline
 
@@ -974,7 +976,7 @@ measured by CI yet.
 |---|---|
 | Signing in with a code is offered next to the password, on every device | Typing with a remote is slow. It was only on some apps |
 | One set of icons, from `witty-screens`, on every platform | Each app had its own. Some shapes are Google's Material Icons (Apache 2.0) |
-| The slate and violet theme, from `witty-screens` | It's what the server's pages are designed with. The server's own theme will replace it |
+| The slate and violet theme, from `witty-screens`, until a server says which is worn | It's what the server's pages are designed with |
 | Going to the first line of stops shows the top of the page, by `witty-screens` | Otherwise the title stays cut off above the button |
 | iPhone, iPad and Apple TV start dark | A white flash came before the first drawing |
 

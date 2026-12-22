@@ -4,9 +4,10 @@
 use std::time::Duration;
 
 use witty_client_api::Secret;
-use witty_client_api::types::{Confirmation, PasswordChange, PortChange, TwoFactorCode};
+use witty_client_api::types::{Confirmation, PasswordChange, PortChange, ResetLookQuery, TwoFactorCode};
 
 use super::{Api, Failed};
+use crate::looks::Appearance;
 use crate::ops::{Answer, Op, Refused, Why};
 
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
@@ -37,6 +38,20 @@ impl Api {
                 .attempt(async |client| client.change_settings(change).await)
                 .map(|kept| Answer::Settings(Box::new(kept))),
             Op::Network => self.attempt(async |client| client.get_network().await).map(Answer::Network),
+            Op::Looks => self
+                .attempt(async |client| {
+                    let list = client.list_looks().await?;
+                    Ok(Appearance { list, themes: client.list_themes().await?.themes })
+                })
+                .map(|there| Answer::Looks(Box::new(there))),
+            Op::ChooseLook(choice) => {
+                self.attempt(async |client| client.choose_look(choice).await).map(|()| Answer::Done)
+            }
+            Op::ResetLook(scope) => self
+                .attempt(async |client| {
+                    client.reset_look(&ResetLookQuery { r#for: scope.whose, form_factor: scope.device }).await
+                })
+                .map(|()| Answer::Done),
             Op::ChangePort(port) => {
                 let body = PortChange { port: *port };
                 self.attempt(async |client| client.change_port(&body).await).map(Answer::Network)

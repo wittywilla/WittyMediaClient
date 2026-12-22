@@ -36,6 +36,12 @@ pub fn destinations(menu: Option<&Menu>) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The look the server draws with here, and the kind of device it draws for.
+fn wearing(menu: Option<&Menu>, form: Option<FormFactor>) -> (&str, FormFactor) {
+    let look = menu.and_then(|menu| menu.shell.as_ref()).map_or("", |shell| &shell.experience);
+    (look, form.unwrap_or(FormFactor::Desktop))
+}
+
 /// The addresses a server may come back at after a restart: where it was, and with the port it was told to take, when
 /// the address has a port to change. A name with no port is a proxy's, which stays where it is.
 fn addresses(server: &str, port: i32) -> Vec<String> {
@@ -73,7 +79,14 @@ impl Client {
         }
         let Some(at) = settings_screens::which(name) else { return false };
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let acts = view.acts(&cx);
         let effect = match acts.get(at) {
             Some(Act::Press(press)) => {
@@ -107,8 +120,11 @@ impl Client {
         destinations: &'a [(String, String)],
         api: Option<&'a Api>,
         server: &'a witty_screens::ServerName,
+        (look, form): (&'a str, FormFactor),
     ) -> Context<'a> {
         Context {
+            look,
+            form,
             prefs,
             habits,
             destinations,
@@ -123,7 +139,14 @@ impl Client {
     pub(super) fn typed_in_preferences(&mut self, id: NodeId, words: Option<&str>) -> bool {
         let Screen::Preferences(view) = &mut self.screen else { return false };
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let acts = view.acts(&cx);
         let found = acts.iter().enumerate().find_map(|(at, act)| match act {
             Act::Field(field) if settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id) => {
@@ -250,6 +273,10 @@ impl Client {
         if matches!(&settled, Settled::Op(Op::SaveSettings(_), Ok(_))) {
             self.frame_stale = true;
         }
+        // Another look is another menu, theme and set of pages.
+        if matches!(&settled, Settled::Op(Op::ChooseLook(_) | Op::ResetLook(_), Ok(_))) {
+            self.changed();
+        }
         let Screen::Preferences(view) = &mut self.screen else { return };
         let effect = view.settled(settled);
         if let Some(note) = &view.note {
@@ -278,7 +305,14 @@ impl Client {
         }
         view.set_surfaces(surfaces(&self.page_theme));
         let destinations = destinations(self.menu.as_ref());
-        let cx = Self::context(&self.prefs, &self.habits, &destinations, self.api.as_ref(), &self.server);
+        let cx = Self::context(
+            &self.prefs,
+            &self.habits,
+            &destinations,
+            self.api.as_ref(),
+            &self.server,
+            wearing(self.menu.as_ref(), self.frame_form),
+        );
         let items = view.items(&cx);
         let show = Show {
             title: view.page.title(),

@@ -13,6 +13,7 @@ use witty_paint::{Handles, Views};
 use witty_paint::{Pictures, Pixels, Pixmap, Text, Video};
 use witty_player::{Kind, Player, State, Status};
 use witty_scene::{Action, Direction, Fill, NodeId, Paint, Rect, Scene, Theme};
+use witty_screens::scene::Theme as PageTheme;
 use witty_screens::{Document, Menu, Personal, SectionItems, ServerName};
 use witty_shell::{App, Ask, Event, RawWindowHandle, Viewport, Waker};
 use witty_visualizer::Pack;
@@ -122,7 +123,8 @@ enum Done {
         result: Result<Box<SectionItems>, String>,
     },
     /// The menu, and the server's name, for a window of this form. No menu: the server can't make one yet.
-    Frame(FormFactor, Result<Box<Menu>, String>, Box<Result<ServerName, String>>),
+    /// The menu, the server's name, and the theme in force.
+    Frame(FormFactor, Result<Box<Menu>, String>, Box<Result<ServerName, String>>, Result<Box<PageTheme>, String>),
     Playback(String, Result<(Playback, Named), String>),
     /// The same title asked for again, at another quality or in another way.
     Replayed(String, Result<(Playback, Named), String>),
@@ -512,10 +514,31 @@ fn form_for(viewport: &Viewport) -> FormFactor {
     }
 }
 
+/// A theme of the server's as its `theme.json`. `None` for one with no colours to draw with.
+fn read_theme(json: &str) -> Option<PageTheme> {
+    PageTheme::from_json(json).ok().filter(|theme| !theme.colours.is_empty())
+}
+
+/// A theme as the part of its `theme.json` the app draws with, to be kept.
+fn theme_json(theme: &PageTheme) -> String {
+    let colours: serde_json::Map<_, _> = theme
+        .colours
+        .iter()
+        .map(|(token, colour)| {
+            let [r, g, b, a] = colour.parts();
+            (token.clone(), format!("#{r:02x}{g:02x}{b:02x}{a:02x}").into())
+        })
+        .collect();
+    serde_json::json!({"colors": colours, "shape": theme.shape, "type": {"weights": theme.weights}}).to_string()
+}
+
+/// The theme worn last, among what this device keeps for the app.
+const THEME: &str = "theme";
+
 /// The whole app.
 pub struct Client {
     theme: Theme,
-    page_theme: witty_screens::scene::Theme,
+    page_theme: PageTheme,
     screen: Screen,
     /// The places Back goes through, the oldest first. The last is where this is.
     trail: Vec<Entry>,
@@ -646,9 +669,13 @@ impl Client {
     pub fn new(waker: &Waker, player: Result<Box<dyn Player>, String>, folder: Option<PathBuf>) -> Self {
         // For tests and development only: fills the form in, and keeps tests quiet.
         let given = |name: &str| std::env::var(name).unwrap_or_default();
-        // The house theme, until the server sends its own.
-        let page_theme = witty_screens::scene::Theme::sample();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
+        // The theme worn last, until the server says which it is. The house theme the first time.
+        let page_theme = here
+            .get(HERE, THEME)
+            .and_then(serde_json::Value::as_str)
+            .and_then(read_theme)
+            .unwrap_or_else(PageTheme::sample);
         let book = folder.as_deref().map(Book::load).unwrap_or_default();
         let folder_last =
             folder.as_deref().zip(book.latest()).and_then(|(folder, latest)| keep::last(folder, &latest.url));
@@ -1099,7 +1126,15 @@ impl Client {
         });
     }
 
-    /// Asks for the menu and the server's name, for this window.
+    /// Draws everything in this theme from now on, and starts in it the next time.
+    fn wear(&mut self, theme: PageTheme) {
+        if self.page_theme != theme {
+            self.here.set(self.folder.as_deref(), HERE, THEME, theme_json(&theme).into());
+            self.page_theme = theme;
+        }
+    }
+
+    /// Asks for the menu, the server's name and the theme, for this window.
     fn pull_frame(&mut self) {
         let (Some(api), Some(viewport)) = (self.api.clone(), self.viewport) else { return };
         let form = form_for(&viewport);
@@ -1120,7 +1155,13 @@ impl Client {
                     "The server's menu can't be read.".to_owned()
                 })
             });
-            Done::Frame(form, menu, Box::new(api.server_info().map(|info| frame::server_name(&info))))
+            let look = menu.as_ref().ok().and_then(|menu| menu.shell.as_ref()).map(|shell| shell.experience.clone());
+            let theme = look
+                .ok_or_else(|| "The menu has no look.".to_owned())
+                .and_then(|look| api.theme(&look, form))
+                .and_then(|json| read_theme(&json).map(Box::new).ok_or_else(|| "It has no colours.".to_owned()));
+            let server = api.server_info().map(|info| frame::server_name(&info));
+            Done::Frame(form, menu, Box::new(server), theme)
         });
     }
 
@@ -2705,7 +2746,7 @@ impl Client {
                     Err(problem) => view.note = Some(problem),
                 }
             }
-            Done::Frame(form, menu, server) => {
+            Done::Frame(form, menu, server, theme) => {
                 // Asked for again if the window has changed shape since.
                 if self.frame_form != Some(form) {
                     return;
@@ -2723,6 +2764,11 @@ impl Client {
                         self.server = server;
                     }
                     Err(problem) => log::warn!("No server name: {problem}"),
+                }
+                match theme {
+                    Ok(theme) => self.wear(*theme),
+                    // What was worn before goes on.
+                    Err(problem) => log::warn!("No theme: {problem}"),
                 }
                 self.frame_new = true;
             }

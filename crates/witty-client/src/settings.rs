@@ -10,12 +10,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, NameMarkKind, Network, PortSetBy, Settings, SettingsChange, SignInScreen, TwoFactor, TwoFactorSetup,
+    Account, FormFactor, NameMarkKind, Network, PersonalFor, PortSetBy, Settings, SettingsChange, SignInScreen,
+    TwoFactor, TwoFactorSetup,
 };
 use witty_screens::ServerName;
 
 use crate::brand::{self, Draft, GRADIENTS, Hue, Quick, TOKENS};
 use crate::habits::{Habits, Subtitles};
+use crate::looks::{self, Appearance, Scope};
 use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::prefs::{Prefs, TEXT_SIZES};
@@ -44,6 +46,8 @@ pub enum Page {
     Network,
     /// Where the app opens, and the comfort settings of this device.
     Device,
+    /// The look and the theme.
+    Look,
     /// What the app does while watching.
     Playing,
     /// Who signs in how, for an administrator.
@@ -61,6 +65,7 @@ impl Page {
             Self::Name => "Server name and badge",
             Self::Network => "Network",
             Self::Device => "This device",
+            Self::Look => "Look and theme",
             Self::Playing => "While watching",
             Self::Household => "Signing in and kids",
             Self::About => "About and licences",
@@ -157,6 +162,12 @@ pub enum Press {
     Contrast(Option<bool>),
     Bolder(Option<bool>),
     TvMode(Option<bool>),
+    // The look.
+    LookFor(PersonalFor),
+    LookOn(Option<FormFactor>),
+    Look(String),
+    Theme(Option<String>),
+    ResetLook,
     // While watching.
     Speed(f64),
     StepBack(f64),
@@ -352,6 +363,9 @@ pub struct Context<'a> {
     pub server_name: &'a str,
     pub address: &'a str,
     pub version: &'a str,
+    /// The look the server draws with here, and the kind of device this is.
+    pub look: &'a str,
+    pub form: FormFactor,
 }
 
 /// How far two-step sign-in is.
@@ -409,6 +423,10 @@ pub struct View {
     networking: Networking,
     /// The server's settings the household page shows.
     household: Option<Settings>,
+    appearance: Option<Appearance>,
+    /// Whom a look is being chosen for, and on what.
+    look_for: PersonalFor,
+    look_on: Option<Option<FormFactor>>,
     /// The colours of the surfaces the name sits on, with their names, for the check of what can be read.
     surfaces_of: Vec<(&'static str, [u8; 3])>,
     pub note: Option<Note>,
@@ -432,6 +450,9 @@ impl View {
             naming: Naming { base: None, draft: None, picked: BTreeSet::new(), angle: 90 },
             networking: Networking::default(),
             household: None,
+            appearance: None,
+            look_for: PersonalFor::Me,
+            look_on: None,
             surfaces_of: Vec::new(),
             note: None,
             busy: 1,
@@ -485,6 +506,10 @@ impl View {
             Page::Household => {
                 self.household = None;
                 Some(Op::Settings)
+            }
+            Page::Look => {
+                (self.appearance, self.look_for, self.look_on) = (None, PersonalFor::Me, None);
+                Some(Op::Looks)
             }
             _ => None,
         };
@@ -573,6 +598,7 @@ impl View {
             Page::Name => self.name_page(),
             Page::Network => self.network_page(),
             Page::Device => self.device_page(cx),
+            Page::Look => self.look_page(cx),
             Page::Playing => self.playing_page(cx),
             Page::Household => self.household_page(),
             Page::About => about_page(cx),
@@ -600,6 +626,7 @@ impl View {
             Item::Chips(vec![Chip::new("Sign in another device", Press::ApproveDevice)]),
             Item::Heading("This device".into()),
             row("This device", device_summary(cx), Page::Device),
+            row("Look and theme", String::new(), Page::Look),
             row("While watching", playing_summary(cx.habits), Page::Playing),
         ];
         if self.admin {
@@ -1023,6 +1050,84 @@ impl View {
         ]
     }
 
+    /// Whom and what a choice of look is for: this kind of device, until told otherwise.
+    fn look_scope(&self, cx: &Context<'_>) -> Scope {
+        Scope { whose: self.look_for, device: self.look_on.unwrap_or(Some(cx.form)) }
+    }
+
+    /// The looks and the themes to choose from, whom for and on what.
+    fn look_page(&self, cx: &Context<'_>) -> Vec<Item> {
+        let Some(there) = &self.appearance else {
+            return vec![Item::Text("Loading…".into(), Tone::Quiet)];
+        };
+        let scope = self.look_scope(cx);
+        let idle = self.busy == 0;
+        let mut items = Vec::new();
+        if self.admin {
+            let whose = |words: &str, whose| Chip::new(words, Press::LookFor(whose)).chosen(scope.whose == whose);
+            items.push(Item::Chips(vec![
+                whose("For me", PersonalFor::Me),
+                whose("For everyone", PersonalFor::Everyone),
+            ]));
+        }
+        let kind = match cx.form {
+            FormFactor::Tv => "On televisions",
+            FormFactor::Phone => "On phones",
+            FormFactor::Tablet => "On tablets",
+            _ => "On computers",
+        };
+        let on = |words: &str, device| Chip::new(words, Press::LookOn(device)).chosen(scope.device == device);
+        items.push(Item::Chips(vec![on(kind, Some(cx.form)), on("On every device", None)]));
+        if scope.device.is_none() {
+            items.push(Item::Text("A device with a choice of its own keeps it.".into(), Tone::Quiet));
+        }
+
+        let look = there.look(scope, cx.look);
+        items.push(Item::Heading("Look".into()));
+        if scope.whose == PersonalFor::Me && there.list.required_look.is_some() {
+            items.push(Item::Text("An administrator chose the look here.".into(), Tone::Plain));
+        }
+        let looks = there.list.looks.iter().map(|info| {
+            Chip::new(info.name.clone(), Press::Look(info.id.clone()))
+                .spoken(format!("{}. {}", info.name, info.tagline))
+                .chosen(info.id == look)
+                .works(idle && there.may_look(scope, info))
+        });
+        items.push(Item::Chips(looks.collect()));
+        if let Some(info) = looks::info(&there.list, look) {
+            items.push(Item::Text(info.tagline.clone(), Tone::Quiet));
+        }
+
+        let kept = looks::kept(&there.list, scope);
+        let theme = kept.and_then(|chosen| chosen.theme.as_deref());
+        items.push(Item::Heading("Theme".into()));
+        if scope.whose == PersonalFor::Me && there.list.required_theme.is_some() {
+            items.push(Item::Text("An administrator chose the theme here.".into(), Tone::Plain));
+        }
+        let own = Chip::new("The look's own", Press::Theme(None))
+            .chosen(theme.is_none())
+            .works(idle && there.may_theme(scope, None));
+        let themes = there.themes.iter().map(|one| {
+            let chip = Chip::new(one.name.clone(), Press::Theme(Some(one.id.clone())))
+                .spoken(format!("{}, {}", one.name, one.scheme))
+                .chosen(theme == Some(&one.id))
+                .works(idle && there.may_theme(scope, Some(&one.id)));
+            match looks::accent(one) {
+                Some(hex) => chip.swatch(hex),
+                None => chip,
+            }
+        });
+        items.push(Item::Chips(std::iter::once(own).chain(themes).collect()));
+        if kept.is_some() {
+            let words = match scope.whose {
+                PersonalFor::Everyone => "Put back the usual look",
+                _ => "Use the server's choice",
+            };
+            items.push(Item::Chips(vec![Chip::new(words, Press::ResetLook).works(idle)]));
+        }
+        items
+    }
+
     fn household_page(&self) -> Vec<Item> {
         let Some(settings) = &self.household else {
             return vec![Item::Text(
@@ -1113,6 +1218,18 @@ impl View {
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
+            Press::LookFor(whose) => self.look_for = whose,
+            Press::LookOn(device) => self.look_on = Some(device),
+            Press::Look(look) => {
+                let choice = Appearance::choose_look(self.look_scope(cx), &look);
+                return self.run(Op::ChooseLook(choice));
+            }
+            Press::Theme(theme) => {
+                let scope = self.look_scope(cx);
+                let Some(there) = &self.appearance else { return Effect::None };
+                return self.run(Op::ChooseLook(there.choose_theme(scope, cx.look, theme)));
+            }
+            Press::ResetLook => return self.run(Op::ResetLook(self.look_scope(cx))),
             Press::Speed(speed) => return Effect::Habits(Habits { speed, ..cx.habits.clone() }),
             Press::StepBack(back) => return Effect::Habits(Habits { back, ..cx.habits.clone() }),
             Press::StepOn(forward) => return Effect::Habits(Habits { forward, ..cx.habits.clone() }),
@@ -1413,6 +1530,13 @@ impl View {
                 return self.say("Saved.", false);
             }
             (Op::Network, Answer::Network(network)) => self.networking.network = Some(network),
+            (Op::Looks, Answer::Looks(there)) => self.appearance = Some(*there),
+            // What is chosen now is the server's to say.
+            (Op::ChooseLook(_) | Op::ResetLook(_), Answer::Done) => {
+                self.note = Some(Note { words: "Saved.".into(), bad: false });
+                self.busy += 1;
+                return Effect::Run(Op::Looks);
+            }
             (Op::ChangePort(_), Answer::Network(network)) => {
                 self.texts.remove(&Field::Port);
                 let words = format!("Saved. The server uses port {} after it starts again.", network.next_port);

@@ -379,6 +379,15 @@ impl Api {
         self.call(async |client| client.render_menu(&body).await)
     }
 
+    /// The theme in force for this person on this kind of device, as its `theme.json`, where `look` is the look the menu
+    /// was drawn with.
+    pub fn theme(&self, look: &str, form: FormFactor) -> Result<String, String> {
+        let list = self.call(async |client| client.list_looks().await)?;
+        let id = crate::looks::theme(&list, look, form).ok_or("The server named no theme.")?;
+        let path = self.call(async |client| client.get_theme_tokens_path(&id))?;
+        String::from_utf8(self.read(&path)?.to_vec()).map_err(|_| "The theme can't be read.".to_owned())
+    }
+
     /// What the server calls itself, and how its name is drawn.
     pub fn server_info(&self) -> Result<ServerInfo, String> {
         self.call(async |client| client.get_server().await)
@@ -386,8 +395,9 @@ impl Api {
 
     /// How a page is arranged now, for this person or for everyone. Nothing arranged is an empty one.
     pub fn personal(&self, screen: &str, scope: PersonalFor) -> Result<Personal, String> {
-        let path =
-            self.call(async |client| client.get_page_personal_path(screen, &GetPagePersonalQuery { r#for: scope }))?;
+        let path = self.call(async |client| {
+            client.get_page_personal_path(screen, &GetPagePersonalQuery { r#for: scope, form_factor: None })
+        })?;
         let bytes = self.read(&path)?;
         serde_json::from_slice(&bytes).map_err(|error| {
             log::warn!("An arrangement that can't be read: {error}");
@@ -400,13 +410,13 @@ impl Api {
         let Ok(serde_json::Value::Object(personal)) = serde_json::to_value(personal) else {
             return Err("This arrangement can't be sent.".into());
         };
-        let (query, body) = (SavePagePersonalQuery { r#for: scope }, PersonalChange { personal });
+        let (query, body) = (SavePagePersonalQuery { r#for: scope, form_factor: None }, PersonalChange { personal });
         self.call(async |client| client.save_page_personal(screen, &query, &body).await)
     }
 
     /// Puts a page back as it was.
     pub fn put_back(&self, screen: &str, scope: PersonalFor) -> Result<(), String> {
-        let query = ResetPagePersonalQuery { r#for: scope };
+        let query = ResetPagePersonalQuery { r#for: scope, form_factor: None };
         self.call(async |client| client.reset_page_personal(screen, &query).await)
     }
 

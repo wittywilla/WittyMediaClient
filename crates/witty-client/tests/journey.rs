@@ -556,6 +556,56 @@ fn a_film_kept_in_the_corner_still_shows_its_picture() {
     assert!(sam.app.sources().1.is_some(), "the corner has a picture to show");
 }
 
+#[test]
+fn the_app_wears_the_theme_the_server_has_and_another_look_and_theme_can_be_chosen() {
+    mock_only!();
+    let dawn = Rgba([0xfd, 0xf6, 0xee, 0xff]);
+    let mut sam = Person::framed_as_served(DESKTOP, "classic").unwrap();
+    assert_ne!(sam.scene.background, dawn);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the themes", |scene| words(scene).contains(&"Dawn, light"));
+    // The look the server drew with is the one chosen, and the theme its own.
+    let chosen = |scene: &Scene| -> Vec<String> {
+        let nodes = scene.nodes.iter().filter_map(|node| node.access.as_ref());
+        nodes.filter(|access| access.checked == Some(Checked::Yes)).map(|access| access.label.clone()).collect()
+    };
+    assert!(chosen(&sam.scene).iter().any(|said| said.starts_with("classic.")), "{:?}", chosen(&sam.scene));
+    assert!(chosen(&sam.scene).iter().any(|said| said == "The look's own"));
+
+    sam.press("Dawn, light");
+    sam.until("everything in the new theme", |scene| {
+        scene.background == dawn && chosen(scene).iter().any(|said| said == "Dawn, light")
+    });
+    let sent = sam.server().sent();
+    let choice = sent.iter().rev().find(|sent| sent.contains("/api/v2/looks/current")).expect("a choice was sent");
+    assert!(choice.contains(r#""look":"classic""#) && choice.contains(r#""formFactor":"desktop""#), "{choice}");
+
+    // Another look goes on in a theme of its own, and the menu changes with it.
+    sam.press("rail. ");
+    sam.until("the look's own theme", |scene| {
+        scene.background != dawn && chosen(scene).iter().any(|said| said.starts_with("rail."))
+    });
+    sam.press("Dawn, light");
+    sam.until("the theme again", |scene| scene.background == dawn);
+
+    // The next start is in it from the first picture, before the server says anything.
+    sam.restart();
+    assert_eq!(sam.scene.background, dawn);
+
+    // And the server's own choice comes back when asked for.
+    sam.until("Home", home);
+    go(&mut sam, "native:settings");
+    sam.until("Settings", |scene| words(scene).iter().any(|said| said.starts_with("Look and theme")));
+    sam.press("Look and theme");
+    sam.until("the button", |scene| words(scene).contains(&"Use the server's choice"));
+    sam.press("Use the server's choice");
+    sam.until("the house theme", |scene| {
+        scene.background != dawn && !words(scene).contains(&"Use the server's choice")
+    });
+}
+
 /// Where Home is scrolled.
 fn scrolled(scene: &Scene) -> f32 {
     scene.scrollers[0].offset
