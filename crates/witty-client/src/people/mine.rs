@@ -1,0 +1,105 @@
+//! What the account that is signed in here may do, as `GET /me/limits` tells it. It fails closed: what the server didn't
+//! say, or what can't be read, isn't allowed.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::Value;
+use witty_client_api::types::{ChannelLimit, LimitFeature, Limits};
+
+/// Every feature by the name the server has for it.
+const FEATURES: [(&str, LimitFeature); 10] = [
+    ("games", LimitFeature::Games),
+    ("recordings", LimitFeature::Recordings),
+    ("downloads", LimitFeature::Downloads),
+    ("sharing", LimitFeature::Sharing),
+    ("comments", LimitFeature::Comments),
+    ("watchParties", LimitFeature::WatchParties),
+    ("remoteControl", LimitFeature::RemoteControl),
+    ("away", LimitFeature::Away),
+    ("editProfile", LimitFeature::EditProfile),
+    ("editLayout", LimitFeature::EditLayout),
+];
+
+/// The default is what is known before the server has answered: nothing is allowed.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mine {
+    /// Without these the answer says nothing, and isn't one.
+    features: BTreeMap<String, Value>,
+    /// The parents have a PIN, so more time can be given with it.
+    #[serde(default)]
+    pub parents_pin_set: bool,
+    /// Leaving this profile takes that PIN. `None`: the server didn't say, which counts as yes.
+    #[serde(default)]
+    pin_to_leave: Option<bool>,
+}
+
+impl Mine {
+    pub fn read(answer: &[u8]) -> Option<Self> {
+        serde_json::from_slice(answer)
+            .map_err(|error| log::warn!("What this profile may do can't be read: {error}"))
+            .ok()
+    }
+
+    pub fn may(&self, feature: &str) -> bool {
+        self.features.get(feature).and_then(Value::as_bool) == Some(true)
+    }
+
+    pub fn pin_to_leave(&self) -> bool {
+        self.pin_to_leave != Some(false)
+    }
+
+    /// The same as the limits an account has, for whatever goes by those.
+    pub fn as_limits(&self) -> Limits {
+        let off = FEATURES.iter().filter(|(name, _)| !self.may(name)).map(|(_, feature)| feature.clone()).collect();
+        let tv = self.may("liveTv");
+        Limits {
+            off: Some(off),
+            channels: Some(ChannelLimit { library: tv, tuner: tv }),
+            kept_on_device: Some(self.pin_to_leave()),
+            ..Limits::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_the_server_did_not_allow_is_off() {
+        let mine = Mine::read(br#"{"limited":true,"role":"kids","features":{"games":true,"sharing":false,"away":"yes"}}"#).unwrap();
+        assert!(mine.may("games"));
+        for off in ["sharing", "away", "downloads", "liveTv", "somethingNew"] {
+            assert!(!mine.may(off), "{off}");
+        }
+        assert!(mine.pin_to_leave(), "it didn't say that anybody may leave");
+        assert!(!mine.parents_pin_set);
+        let limits = mine.as_limits();
+        let off = limits.off.unwrap();
+        assert!(!off.contains(&LimitFeature::Games));
+        assert!(off.contains(&LimitFeature::Sharing) && off.contains(&LimitFeature::Away));
+        assert_eq!(limits.channels, Some(ChannelLimit { library: false, tuner: false }));
+        assert_eq!(limits.kept_on_device, Some(true));
+    }
+
+    #[test]
+    fn an_answer_that_says_nothing_allows_nothing() {
+        for answer in ["", "{}", r#"{"limited":false}"#, r#"{"features":null}"#, "<html>"] {
+            assert_eq!(Mine::read(answer.as_bytes()), None, "{answer}");
+        }
+        let unknown = Mine::default();
+        assert!(FEATURES.iter().all(|(name, _)| !unknown.may(name)));
+        assert!(unknown.pin_to_leave());
+    }
+
+    #[test]
+    fn a_grown_up_without_limits_may_do_everything() {
+        let features: BTreeMap<&str, bool> = FEATURES.iter().map(|(name, _)| (*name, true)).chain([("liveTv", true)]).collect();
+        let answer = serde_json::json!({"limited": false, "features": features, "pinToLeave": false}).to_string();
+        let limits = Mine::read(answer.as_bytes()).unwrap().as_limits();
+        assert_eq!(limits.off, Some(Vec::new()));
+        assert_eq!(limits.kept_on_device, Some(false));
+    }
+}

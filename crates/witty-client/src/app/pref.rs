@@ -271,6 +271,7 @@ impl Client {
             Effect::Tasks(what) => self.doing_do(what, ask),
             Effect::Notes(what) => self.notes_do(&what),
             Effect::SignOut => self.ask_to_leave(Then::Out, ask),
+            Effect::Left(then) => self.let_go_by_pin(then, ask),
             Effect::Leave => self.settle(),
             Effect::ChooseServer => self.ask_to_leave(Then::Other, ask),
             Effect::SignedOutEverywhere => self.sign_out(),
@@ -303,7 +304,7 @@ impl Client {
     }
 
     /// Opens a page of the server from the settings, which are there again on the way back.
-    fn visit(&mut self, route: &str) {
+    pub(super) fn visit(&mut self, route: &str) {
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();

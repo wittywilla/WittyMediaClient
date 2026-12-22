@@ -16,13 +16,17 @@ pub struct Home<'a> {
     pub admin: bool,
     pub looks_after: bool,
     pub features: &'a crate::features::Features,
+    /// What this account may do.
+    pub mine: &'a people::mine::Mine,
 }
 
 /// Whether every condition of a row holds. One this app doesn't know keeps the row out, as the menu has it.
 fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
     let adult = home.admin || home.account.is_some_and(|account| matches!(account.role, Role::Adult | Role::Admin));
     let has = |start: &str| cx.destinations.iter().any(|(route, _)| route.starts_with(start));
-    home.features.has_row(&row.id) && row.when.iter().all(|when| match when.as_str() {
+    // Two rows whose conditions don't say that they can be turned off.
+    let off = matches!(row.id.as_str(), "away" | "editLayout") && !home.mine.may(&row.id);
+    !off && home.features.has_row(&row.id) && row.when.iter().all(|when| match when.as_str() {
         "admin" => home.admin,
         "adult" | "twoStep" => adult,
         "tv" => cx.form == FormFactor::Tv,
@@ -30,8 +34,10 @@ fn holds(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> bool {
         "app" | "servers" | "looks" | "remote" | "parties" | "layoutEditor" | "fromAway" => true,
         "moduleSettings" => adult,
         "games" => home.admin || has("/games"),
-        // What a profile may not do isn't told to the app: the server's page says so when it is opened.
-        other => other.starts_with("notOff:"),
+        // Not among what the server tells: its own page says so when it is opened.
+        "notOff:activity" => true,
+        "notOff:syncplay" => home.mine.may("watchParties"),
+        other => other.strip_prefix("notOff:").is_some_and(|feature| home.mine.may(feature)),
     })
 }
 
@@ -188,7 +194,7 @@ mod tests {
             fingerprint: None,
             unread: 0,
         };
-        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default() };
+        let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default() };
         items(&home, &cx)
             .into_iter()
             .filter_map(|item| match item {
@@ -206,6 +212,14 @@ mod tests {
         }
         for shown in ["Your devices", "Look and theme", "This device", "About and licences"] {
             assert!(rows.iter().any(|row| row == shown), "{shown}");
+        }
+    }
+
+    #[test]
+    fn what_a_profile_may_not_do_or_is_not_known_to_has_no_row() {
+        let rows = labels(false, "adult");
+        for hidden in ["Playing on other devices", "Watch party", "Away from home"] {
+            assert!(!rows.iter().any(|row| row == hidden), "{hidden}");
         }
     }
 

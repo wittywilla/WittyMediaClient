@@ -85,7 +85,7 @@ mod remote;
 mod system;
 pub mod television;
 mod noting;
-mod leaving;
+pub(crate) mod leaving;
 mod tabs;
 mod timing;
 mod viewing;
