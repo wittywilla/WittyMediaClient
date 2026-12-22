@@ -2115,6 +2115,7 @@ impl Client {
                 }
                 let audio_only = !playback.has_video;
                 let view = Session::open(&playback, &self.viewing, &item, false);
+                let stay = view.stay;
                 self.film = Some(Film {
                     item,
                     audio_only,
@@ -2129,7 +2130,7 @@ impl Client {
                     local: None,
                     duration: playback.runtime_ms.map(|all| all as f64 / 1000.0),
                     status: Status::default(),
-                    controls_until: Some(now + self.viewing.stay()),
+                    controls_until: Some(now + stay),
                     saved: now,
                     next_tick: now + TICK,
                     captions: Vec::new(),
@@ -3887,20 +3888,25 @@ impl App for Client {
                 };
                 let tabs: &[Tab] = if queue.is_some() { &Tab::ALL } else { &Tab::ALL[1..] };
                 let all = film.status.duration.or(film.duration).unwrap_or(0.0);
+                let mine = self.viewing.of(&film.item);
                 let scene_name =
                     film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
                 let view = screens::View {
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
                     note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
-                    ticks: if self.viewing.marks { film.view.marks(all) } else { Vec::new() },
-                    spans: if self.viewing.marks { film.view.spans(all) } else { Vec::new() },
+                    ticks: if mine.marks { film.view.marks(all) } else { Vec::new() },
+                    spans: if mine.marks { film.view.spans(all) } else { Vec::new() },
                     scene: scene_name.as_deref(),
                     remote: film.view.remote && features.disc_menu,
                     party: self.party.on_button(),
                     elsewhere: self.remote.offered(),
                     can_remote: !film.audio_only,
-                    pad: (film.view.remote && !features.disc_menu).then_some(self.viewing.pad),
+                    pad: (film.view.remote && !features.disc_menu)
+                        .then_some(video::viewing::Pad { strip: mine.strip, ..self.viewing.pad }),
+                    turns: self.own.system.has().turns,
+                    scenes: !film.view.served.scenes.is_empty(),
+                    served: film.local.is_none(),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {
                         why: trouble.cause.words(),
                         detail: trouble.detail.as_deref(),
@@ -3915,9 +3921,9 @@ impl App for Client {
                         .map(|to| (to / all) as f32),
                     hushed: film.hushed,
                     full: self.fullscreen,
-                    can_full: !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) && !viewport.tv,
+                    can_full: !viewport.tv,
                     no_queue: queue.is_none(),
-                    no_bar: !self.viewing.seek_bar,
+                    no_bar: !mine.seek_bar,
                 };
                 let playing = Playing {
                     status: if state == State::Loading { "Loading…" } else { "" },
@@ -3928,6 +3934,8 @@ impl App for Client {
                     back: self.habits.back,
                     forward: self.habits.forward,
                     sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
+                        grid: matches!(sheet.tab, Tab::Audio | Tab::Subtitles)
+                            || sheet.tab == Tab::More && film.view.page == video::pages::Page::Scenes,
                         tab: sheet.tab,
                         tabs,
                         rows: &rows,

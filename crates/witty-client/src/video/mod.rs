@@ -267,7 +267,7 @@ impl Session {
             suggested: false,
             held: None,
             paused_for_scenes: false,
-            stay: kept.stay(),
+            stay: mine.stay(),
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
             asked: Self::request(mine, kept),

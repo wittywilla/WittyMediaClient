@@ -564,6 +564,14 @@ impl Client {
             }
             screens::HUSH => drop(self.player_command(Command::Mute, ask)),
             screens::FULL => drop(self.player_command(Command::Fullscreen, ask)),
+            screens::OPEN_AUDIO => self.open_sheet(Tab::Audio),
+            screens::OPEN_SUBTITLES => self.open_sheet(Tab::Subtitles),
+            screens::OPEN_SPEED => self.open_sheet(Tab::Speed),
+            screens::OPEN_QUALITY => self.open_page(More::Quality),
+            screens::OPEN_SCENES => self.open_page(More::Scenes),
+            screens::OPEN_INFO => self.open_page(More::Info),
+            screens::OPEN_KEYS => self.open_page(More::Shortcuts),
+            screens::ROTATE => self.turn_film(ask),
             screens::PAD_CARD | screens::FIND => {}
             _ => {
                 if let Some(command) = screens::pad_command(name) {
@@ -636,15 +644,6 @@ impl Client {
                 ask.announce(format!("Sleep timer: {}", sleep.words(Instant::now())));
                 return;
             }
-            Chosen::HideAfter(seconds) => {
-                kept.hide_after = seconds;
-                let stay = kept.stay();
-                if let Some(film) = &mut self.film {
-                    film.view.stay = stay;
-                }
-            }
-            Chosen::SeekBar(on) => kept.seek_bar = on,
-            Chosen::Marks(on) => kept.marks = on,
             Chosen::Streaming(way) => kept.streaming = way,
             Chosen::Measure(on) => kept.measure = on,
             Chosen::Background(on) => kept.background = on,

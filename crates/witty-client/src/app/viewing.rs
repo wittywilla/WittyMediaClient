@@ -190,6 +190,7 @@ impl Client {
         self.apply_picture();
         if let Some(film) = &mut self.film {
             let picture = self.viewing.of(&film.item);
+            film.view.stay = picture.stay();
             if let Some(wanted) = film.view.replay(picture, &self.viewing) {
                 film.view.guard.choose(picture.quality, film.status.position);
                 self.replay(wanted, ask);

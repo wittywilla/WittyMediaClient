@@ -457,7 +457,9 @@ impl Client {
         let held = self.own.awake_until.is_some();
         self.own.system.awake(going || held || disc || game, film && going || disc || game);
         let leaves_small = film && going && on_player && self.viewing.small_on_leave;
-        let turns = film && on_player && self.viewing.turn;
+        // A tablet is wide enough held upright: only a phone turns by itself.
+        let tablet = self.playing.window.0.min(self.playing.window.1) >= 600.0;
+        let turns = film && on_player && self.viewing.turn && !tablet;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
         // A tall picture has its place on a phone held upright.
         let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
@@ -466,7 +468,7 @@ impl Client {
         }
         self.own.system.sideways(self.own.turned.unwrap_or(turns && !tall));
         // A film with nothing over it, and karaoke, have the whole screen.
-        let bare = self.only_picture() || on_player && self.karaoke_on();
+        let bare = self.only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
         self.own.system.bars_hidden(bare);
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));

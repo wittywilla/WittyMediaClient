@@ -82,6 +82,10 @@ pub struct View<'a> {
     pub full: bool,
     /// The window can have the whole screen, or give it back.
     pub can_full: bool,
+    /// The device turns, the title has scenes, and the server sends it (so its quality can be asked for).
+    pub turns: bool,
+    pub scenes: bool,
+    pub served: bool,
     /// The title isn't one of a queue, though something follows it.
     pub no_queue: bool,
     /// The seek bar was turned off.

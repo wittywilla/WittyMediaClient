@@ -17,7 +17,8 @@ pub mod playing;
 mod video;
 pub(crate) use video::marks;
 pub use playing::{
-    FIND, FULL, HUSH, OFFERED, PAD_CARD, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
+    FIND, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
+    PAD_CARD, ROTATE, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command,
 };
 pub use video::{MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
@@ -898,6 +899,8 @@ pub struct Sheet<'a> {
     pub tab: Tab,
     pub tabs: &'a [Tab],
     pub rows: &'a [Row],
+    /// The choices stand as tiles, two across where there is room: tracks, and scenes with their pictures.
+    pub grid: bool,
     pub coming: Option<Coming<'a>>,
     /// How far the list is scrolled. `None` for the first time, which shows what's chosen.
     pub scrolled: Option<f32>,
@@ -1390,7 +1393,20 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let mut edge = right;
     let hush = if playing.view.hushed { ("Sound on", "Turn the sound on") } else { ("Mute", "Turn the sound off") };
     let full = if playing.view.full { ("Window", "Leave the full screen") } else { ("Full screen", "Full screen") };
-    let ends = [(playing::FULL, full, 7.5, 12, playing.view.can_full), (playing::HUSH, hush, 6.5, 11, true)];
+    let view = &playing.view;
+    let film = !playing.music;
+    let mut ends = vec![(playing::FULL, full, 7.5, 12, view.can_full), (playing::HUSH, hush, 6.5, 11, true)];
+    // A button of its own for each list, as far as the row has room; the settings have them all.
+    ends.extend([
+        (playing::ROTATE, ("Rotate", "Turn the picture on its side, or back"), 6.0, 13, film && view.turns),
+        (playing::OPEN_SUBTITLES, ("Subtitles", "Choose subtitles"), 7.0, 14, film),
+        (playing::OPEN_AUDIO, ("Sound", "Choose the sound track"), 5.5, 15, film),
+        (playing::OPEN_SPEED, ("Speed", "Choose the speed"), 5.5, 16, film),
+        (playing::OPEN_QUALITY, ("Quality", "Choose the quality"), 6.0, 17, film && view.served),
+        (playing::OPEN_SCENES, ("Scenes", "Choose a scene"), 6.0, 18, film && view.scenes),
+        (playing::OPEN_INFO, ("Info", "How this is playing"), 4.5, 19, film),
+        (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film),
+    ]);
     for (key, (words, spoken), wide, order, there) in ends {
         let wide = size * wide;
         if there && edge - wide > at {
@@ -1721,12 +1737,33 @@ fn list_sheet(
     let pitch = row_h + between;
     // A line of words alone may be long: it takes two lines of room.
     let tall_text = |row: &Row| row.look == Look::Text && row.detail.is_none() && row.label.chars().count() > 30;
-    let heights: Vec<f32> = rows.iter().map(|row| if tall_text(row) { size * 4.4 } else { row_h }).collect();
-    let mut tops = Vec::with_capacity(rows.len());
-    let mut at_y = 0.0_f32;
-    for height in &heights {
-        tops.push(at_y);
-        at_y += height + between;
+    let across = if sheet.grid && list.w >= size * 18.0 { 2 } else { 1 };
+    let tile_w = (list.w - between) / 2.0;
+    // Where each line stands: its left edge, top, width and height. Tiles share a line; anything else has its own.
+    let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
+    let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
+    for row in rows {
+        let tile = across > 1 && row.look == Look::Radio;
+        if !tile && column > 0 {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+        let high = match () {
+            () if tall_text(row) => size * 4.4,
+            () if tile && row.picture.is_some() => tile_w * 9.0 / 16.0 + size * 2.4,
+            () => row_h,
+        };
+        let (left, wide) = if tile { (column as f32 * (tile_w + between), tile_w) } else { (0.0, list.w) };
+        places.push((left, at_y, wide, high));
+        line_h = line_h.max(high);
+        column += 1;
+        if !tile || column == across {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+    }
+    if column > 0 {
+        at_y += line_h + between;
     }
     let content = at_y.max(list.h.min(pitch));
     let most = (content - list.h).max(0.0);
@@ -1736,7 +1773,8 @@ fn list_sheet(
         .position(|row| row.chosen && row.look != Look::Text)
         .or_else(|| rows.iter().position(|row| row.works))
         .unwrap_or(0);
-    let offset = sheet.scrolled.unwrap_or((tops.get(chosen).copied().unwrap_or(0.0) - pitch).max(0.0)).clamp(0.0, most);
+    let chosen_top = places.get(chosen).map_or(0.0, |place| place.1);
+    let offset = sheet.scrolled.unwrap_or((chosen_top - pitch).max(0.0)).clamp(0.0, most);
     scene.scrollers.push(Scroller {
         id: NodeId::of("sheet/list"),
         parent: None,
@@ -1760,7 +1798,8 @@ fn list_sheet(
     let group = choices(scene, "sheet/choices", list, None, named.map_or(sheet.tab.label(), |(name, _)| name));
     let mut order = 10_u32;
     for (at, row) in rows.iter().enumerate() {
-        let rect = Rect::new(0.0, tops[at], list.w, heights[at]);
+        let (left, top, wide, high) = places[at];
+        let rect = Rect::new(left, top, wide, high);
         if row.look == Look::Text {
             // Words only: nothing to press, and read out where they stand.
             let spoken = match &row.detail {
@@ -1823,6 +1862,24 @@ fn list_sheet(
         };
         node.access = Some(access.disabled(!row.works).at(at + 1, rows.len()));
         let style = TextStyle::new(size, color).bold();
+        let tile = across > 1 && row.look == Look::Radio;
+        if tile && let Some(url) = &row.picture {
+            // The picture, with what it is and when under it.
+            let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
+            let edge = size * 0.3;
+            let inside = Rect::new(rect.x + edge, rect.y + edge, rect.w - edge * 2.0, rect.h - size * 2.2 - edge);
+            scene.push(&format!("{}/picture", names[at]), inside, scroller, paint);
+            let line = Rect::new(rect.x + size * 0.5, rect.bottom() - size * 1.7, rect.w - size, size * 1.3);
+            let label = Rect::new(line.x, line.y, line.w * 0.6, line.h);
+            scene.push(&format!("{}/label", names[at]), label, scroller, Paint::Text { text: row.label.clone(), style });
+            if let Some(detail) = &row.detail {
+                let mut style = TextStyle::new(size * 0.8, color);
+                style.align = Align::Right;
+                let inside = Rect::new(line.x + line.w * 0.6, line.y, line.w * 0.4, line.h);
+                scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
+            }
+            continue;
+        }
         let before = if let Some(url) = &row.picture {
             let paint = Paint::Image { url: url.clone(), fill: true, radius: size * 0.4, placeholder: theme.border };
             let wide = (row_h - size * 0.4) * 16.0 / 9.0;
