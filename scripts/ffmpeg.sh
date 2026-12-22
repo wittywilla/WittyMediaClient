@@ -31,6 +31,10 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
 if [ -n "${2:-}" ]; then
+  # The player's cross script keeps a build whose options are the same, even from an older FFmpeg: that one goes here.
+  want="$(sed -n 's/^FFMPEG_VERSION=//p' "$SRC/scripts/setup-toolchain-cross.sh")"
+  built="$T/cross/$2/ffmpeg-min/include/libavutil/ffversion.h"
+  [ ! -f "$built" ] || grep -q "FFMPEG_VERSION \"$want\"" "$built" || rm -rf "$T/cross/$2/ffmpeg-min"
   WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
