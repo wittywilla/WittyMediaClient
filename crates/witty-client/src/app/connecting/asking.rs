@@ -246,7 +246,7 @@ impl Client {
                 ask.refresh();
             }
         }
-        let shown = self.connect.caret(false);
+        let shown = self.connect.caret(self.stands_still());
         if std::mem::replace(&mut self.connect.caret_shown, shown) != shown {
             ask.refresh();
         }

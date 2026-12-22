@@ -1,6 +1,6 @@
 //! What the app does to connect: reaching a server and saying why it can't be used yet, checking it is the one that was
 //! used before, typing a code or scanning one, approving another device from this one, asking again by itself with
-//! growing waits, and taking servers off the list with a way back. The screens are `screens::reaching`; the rules are in
+//! longer waits, and taking servers off the list with a way back. The screens are `screens::reaching`; the rules are in
 //! `crate::connect`.
 
 use std::collections::HashMap;
@@ -73,6 +73,15 @@ pub(super) enum Next {
 }
 
 impl Next {
+    /// What was read before the server was asked anything, for the first of the steps.
+    fn first_step(&self) -> Option<&'static str> {
+        match self {
+            Self::Prove(_) => Some("Code read"),
+            Self::Redeem(_) => Some("Invite read"),
+            Self::SignIn | Self::Resume(_) | Self::Pair => None,
+        }
+    }
+
     fn last_step(&self) -> &'static str {
         match self {
             Self::SignIn | Self::Resume(_) => "Signing in",
@@ -92,6 +101,8 @@ pub(super) enum Kind {
 pub(super) struct Shown {
     pub(super) server: String,
     kind: Kind,
+    /// How far it got: what was being done when it went wrong.
+    stage: Stage,
     next: Next,
     backoff: Backoff,
     /// When to ask again by itself.
@@ -108,6 +119,7 @@ impl Shown {
         Self {
             server,
             kind: Kind::Steps(stage),
+            stage,
             next,
             backoff: Backoff::default(),
             due: None,
@@ -115,6 +127,11 @@ impl Shown {
             elapsed: Elapsed::new(Instant::now()),
             copied: false,
         }
+    }
+
+    /// The next step has begun.
+    fn step(&mut self, stage: Stage) {
+        (self.stage, self.kind) = (stage, Kind::Steps(stage));
     }
 
     /// Why the server can't be used yet. What was copied is still what the clipboard has when it is the same trouble.
@@ -465,6 +482,7 @@ impl Client {
         shown.busy = false;
         match seen {
             Err(trouble) => {
+                shown.stage = Stage::Reaching;
                 log::info!("{} can't be used yet: {trouble:?}", api.server());
                 shown.due = trouble.is_temporary().then(|| shown.backoff.next(Instant::now()));
                 shown.trouble(trouble);
@@ -476,7 +494,7 @@ impl Client {
                 }
                 shown.backoff.reset();
                 shown.due = None;
-                shown.kind = Kind::Steps(Stage::Identity);
+                shown.step(Stage::Identity);
                 api.known(&seen.id, &seen.name);
                 if seen.logo.is_some() {
                     self.connect.logos.remove(api.server());
@@ -529,7 +547,7 @@ impl Client {
     /// The server is the one to use: do what was asked of it.
     fn go_on(&mut self, api: Api, next: Next) {
         if let Screen::Status(shown) = &mut self.screen {
-            shown.kind = Kind::Steps(Stage::Entering);
+            shown.step(Stage::Entering);
         }
         match next {
             Next::SignIn => {
@@ -1272,6 +1290,7 @@ impl Client {
             reaching::COPY => self.copy_details(ask),
             reaching::CHECK => self.open_diagnostics(crate::diagnostics::Page::Check),
             reaching::LOGS => self.open_logs_folder(),
+            reaching::BROWSER => self.open_in_browser(ask),
             reaching::BOXES | reaching::EDIT_NAME | reaching::EDIT_ADDRESS => {}
             reaching::EDIT_SAVE => self.save_edited(ask),
             reaching::PASTE => self.paste_code(ask),
@@ -1319,6 +1338,20 @@ impl Client {
                 ask.announce("It couldn't be copied");
             }
         }
+    }
+
+    /// Opens the server's own page in the browser, where setting it up or finishing an update is done.
+    fn open_in_browser(&mut self, ask: &mut Ask) {
+        let Screen::Status(shown) = &self.screen else { return };
+        if let Err(why) = witty_shell::system::open_link(&shown.server) {
+            log::warn!("The browser couldn't be opened: {why}");
+            ask.announce("The browser couldn't be opened");
+        }
+    }
+
+    /// Whether whoever is looking asked for less motion.
+    fn stands_still(&self) -> bool {
+        self.viewport.as_ref().is_none_or(|viewport| viewport.comfort.reduce_motion)
     }
 
     /// Shows the folder the app's log is in, from the screen that says a server can't be used.
@@ -1393,9 +1426,13 @@ impl Client {
             ask.refresh();
         }
         // A server that isn't ready is asked again by itself, at the moment its wait ends.
+        let still = self.stands_still();
         let Screen::Status(shown) = &mut self.screen else { return };
         // The time on the screen is another one once a second, and only then is it drawn again.
         if matches!(shown.kind, Kind::Steps(_)) {
+            if !still {
+                ask.refresh();
+            }
             let slow = shown.elapsed.slow();
             if shown.elapsed.tick(now) {
                 ask.refresh();
@@ -1416,7 +1453,9 @@ impl Client {
     /// When the app wants to wake for connecting: a server to ask again, the end of the way back.
     pub(super) fn connect_alarm(&self) -> Option<Instant> {
         let status = match &self.screen {
-            Screen::Status(shown) if matches!(shown.kind, Kind::Steps(_)) => Some(shown.elapsed.due()),
+            Screen::Status(shown) if matches!(shown.kind, Kind::Steps(_)) => {
+                Some(if self.stands_still() { shown.elapsed.due() } else { Instant::now() + reaching::TURN })
+            }
             Screen::Status(shown) if !shown.busy => shown.due,
             Screen::Servers(_) => self.connect.looked_at(),
             _ => None,
@@ -1426,7 +1465,14 @@ impl Client {
                 self.connect.lost.values().filter(|lost| !lost.asking && lost.down).filter_map(|lost| lost.due).min()
             })
             .flatten();
-        status.into_iter().chain(lost).chain(self.boxes_alarm()).chain(self.letting_alarm()).chain(self.connect.shakes()).chain(self.connect.undo.as_ref().map(|undo| undo.until)).min()
+        status
+            .into_iter()
+            .chain(lost)
+            .chain(self.boxes_alarm())
+            .chain(self.letting_alarm())
+            .chain(self.connect.shakes())
+            .chain(self.connect.undo.as_ref().map(|undo| undo.until))
+            .min()
     }
 
     /// What is on the screen for connecting.
@@ -1448,12 +1494,23 @@ impl Client {
             Screen::Status(shown) => {
                 let server = shown.server.as_str();
                 let brand = Brand { name: &name, logo: logo.as_deref() };
-                let words;
+                let updated = format!("{name} was just updated");
+                let mut words;
+                let lost;
+                let from_away = self.away_says(server);
+                let steps = reaching::Steps {
+                    first: shown.next.first_step(),
+                    stage: shown.stage,
+                    last: shown.next.last_step(),
+                    server,
+                    secure: from_away.is_some() || server.starts_with("https://"),
+                    failed: matches!(shown.kind, Kind::Trouble(_)),
+                    turn: (!comfort.reduce_motion).then(|| reaching::turn(shown.elapsed.since())),
+                };
                 let (clock, spoken) = (shown.elapsed.words(), shown.elapsed.spoken());
                 let what = match &shown.kind {
-                    Kind::Steps(stage) => reaching::What::Steps {
-                        stage: *stage,
-                        last: shown.next.last_step(),
+                    Kind::Steps(_) => reaching::What::Steps {
+                        from_away,
                         elapsed: (&clock, &spoken),
                         slow: shown.elapsed.slow(),
                     },
@@ -1471,10 +1528,26 @@ impl Client {
                             _ if waits => Some("Check now"),
                             _ => Some("Try again"),
                         };
+                        if *trouble == Trouble::UpdateWaiting {
+                            words.0 = &updated;
+                        }
+                        // One that was used before is only out of sight.
+                        let known = self.book.list().iter().find(|saved| saved.url == server);
+                        lost = known.filter(|_| *trouble == Trouble::Unreachable).map(|saved| {
+                            let when = Some(Book::reached(saved, now())).filter(|when| !when.is_empty());
+                            let when = when.map(|when| format!(" {when}.")).unwrap_or_default();
+                            (
+                                format!("Lost contact with {}", saved.shown()),
+                                format!("Nothing answers at {server}.{when} Check that the server is on, and that this device is on its network. It opens by itself as soon as it answers."),
+                            )
+                        });
+                        let (title, body) =
+                            lost.as_ref().map_or((words.0, words.1.as_str()), |(title, body)| (title.as_str(), body.as_str()));
                         reaching::What::Trouble(reaching::Trouble {
-                            title: words.0,
-                            body: &words.1,
+                            title,
+                            body,
                             code: setup.then_some(server),
+                            browser: setup && witty_shell::system::can_open(),
                             again,
                             secure: *trouble == Trouble::PublicPlain,
                             by_itself: shown.due.is_some(),
@@ -1487,7 +1560,7 @@ impl Client {
                 let copy = crate::diagnostics::outside::get()
                     .can_copy()
                     .then_some(if shown.copied { "Copied" } else { "Copy details" });
-                let view = reaching::Status { brand, server, what, copy };
+                let view = reaching::Status { brand, steps, what, copy };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::status(viewport, theme, text, &view))
             }
             Screen::Trust(trusting) => {

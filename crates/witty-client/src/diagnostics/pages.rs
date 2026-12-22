@@ -17,6 +17,8 @@ pub struct Cx<'a> {
     pub can_folder: bool,
     pub crashes: &'a [Crash],
     pub has_folder: bool,
+    /// Everything the check's report says is shown.
+    pub details: bool,
 }
 
 fn go(page: Page) -> Press {
@@ -204,8 +206,22 @@ fn check_page(cx: &Cx<'_>, check: Option<&Report>) -> Vec<Item> {
     if report.done {
         chips.extend(outlets(cx, &What::Check));
     }
+    if report.done && !cx.signed_in {
+        chips.push(chip("Choose a server", Do::ChooseServer));
+    }
+    chips.push(chip(
+        if cx.details { "Hide technical details" } else { "Technical details" },
+        Do::Details(!cx.details),
+    ));
     items.push(Item::Chips(chips));
-    items.push(Item::Text("No keys, tokens or passwords are in the report.".into(), Tone::Quiet));
+    if cx.details {
+        items.push(Item::Heading("Technical details".into()));
+        items.extend(
+            report.text().lines().filter(|line| !line.is_empty()).map(|line| Item::Text(line.to_owned(), Tone::Quiet)),
+        );
+    } else {
+        items.push(Item::Text("No keys, tokens or passwords are in the report.".into(), Tone::Quiet));
+    }
     items
 }
 

@@ -21,6 +21,8 @@ pub const ENTER_CODE: &str = "reach/enter-code";
 pub const SCAN: &str = "reach/scan";
 pub const CHECK: &str = "reach/check";
 pub const LOGS: &str = "reach/logs";
+/// Opens the server's own page in the browser.
+pub const BROWSER: &str = "reach/browser";
 pub const BOXES: &str = "code-boxes";
 pub const PAD: &str = "pad/";
 pub const PAD_ERASE: &str = "pad/erase";
@@ -145,17 +147,122 @@ pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str,
 /// What the status screen shows.
 pub struct Status<'a> {
     pub brand: Brand<'a>,
-    pub server: &'a str,
+    pub steps: Steps<'a>,
     pub what: What<'a>,
     /// The words of the button that copies what happened, where there is a clipboard.
     pub copy: Option<&'a str>,
 }
 
+/// The steps of connecting, and how far it got.
+pub struct Steps<'a> {
+    /// What was read before anything was asked: a code, or an invite.
+    pub first: Option<&'a str>,
+    pub stage: Stage,
+    /// What the last step is called.
+    pub last: &'a str,
+    pub server: &'a str,
+    /// What is sent is encrypted on its way. At home, over plain http, it isn't, and that step is passed over.
+    pub secure: bool,
+    /// The step it got to went wrong.
+    pub failed: bool,
+    /// Which part of the turning ring is lit, or none for whoever asked for less motion.
+    pub turn: Option<usize>,
+}
+
+/// Where a step stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stands {
+    Done,
+    Now,
+    Failed,
+    /// It isn't needed here.
+    Skipped,
+    Waiting,
+}
+
+impl Stands {
+    fn words(self) -> &'static str {
+        match self {
+            Self::Done => "done",
+            Self::Now => "now",
+            Self::Failed => "failed",
+            Self::Skipped => "not needed",
+            Self::Waiting => "waiting",
+        }
+    }
+}
+
+impl Steps<'_> {
+    fn host(&self) -> &str {
+        self.server.split_once("://").map_or(self.server, |(_, rest)| rest)
+    }
+
+    fn list(&self) -> Vec<(String, Stands)> {
+        let stands = |step: Stage| match step.cmp(&self.stage) {
+            std::cmp::Ordering::Less => Stands::Done,
+            std::cmp::Ordering::Equal if self.failed => Stands::Failed,
+            std::cmp::Ordering::Equal => Stands::Now,
+            std::cmp::Ordering::Greater => Stands::Waiting,
+        };
+        let reaching = stands(Stage::Reaching);
+        // It is encrypted from the first word, so it is there once the server answered.
+        let secure = match reaching {
+            _ if !self.secure => Stands::Skipped,
+            Stands::Done => Stands::Done,
+            _ => Stands::Waiting,
+        };
+        let secured = if self.secure { "Encrypted connection" } else { "Encryption, which a home network does without" };
+        let mut list: Vec<(String, Stands)> =
+            self.first.map(|first| (first.to_owned(), Stands::Done)).into_iter().collect();
+        list.extend([
+            (format!("Reaching {}", self.host()), reaching),
+            (secured.to_owned(), secure),
+            ("Checking it's the server you know".to_owned(), stands(Stage::Identity)),
+            (self.last.to_owned(), stands(Stage::Entering)),
+        ]);
+        list
+    }
+
+    /// One line on what is being done.
+    fn doing(&self) -> String {
+        match self.stage {
+            Stage::Reaching => format!("Asking {} what it is", self.host()),
+            Stage::Identity => "The server is proving that it holds its key".to_owned(),
+            Stage::Entering => "The server is checking who you are".to_owned(),
+        }
+    }
+}
+
+/// How long the turning ring stands still between two steps.
+pub const TURN: std::time::Duration = std::time::Duration::from_millis(125);
+const DOTS: usize = 8;
+
+/// Which dot of the ring is lit, this long after it began.
+pub fn turn(since: std::time::Instant) -> usize {
+    usize::try_from(since.elapsed().as_millis() / TURN.as_millis()).unwrap_or(0) % DOTS
+}
+
+/// A ring of dots with a lit one going round, which says that something is being waited for.
+pub(super) fn ring(scene: &mut Scene, key: &str, rect: Rect, scroller: Option<usize>, ink: Rgba, lit: usize) {
+    let dot = rect.w * 0.2;
+    let (cx, cy, arm) = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, (rect.w - dot) / 2.0);
+    for at in 0..DOTS {
+        let angle = at as f32 / DOTS as f32 * std::f32::consts::TAU;
+        // The lit one, and each before it fainter.
+        let behind = (lit + DOTS - at) % DOTS;
+        let Rgba([r, g, b, a]) = ink;
+        let faint = (f32::from(a) * (1.0 - behind as f32 / DOTS as f32 * 0.85)) as u8;
+        let place = Rect::new(cx + angle.sin() * arm - dot / 2.0, cy - angle.cos() * arm - dot / 2.0, dot, dot);
+        let paint = Paint::Box { fill: Fill::Solid(Rgba([r, g, b, faint])), radius: dot / 2.0, border: None };
+        scene.push(&format!("{key}/{at}"), place, scroller, paint);
+    }
+}
+
 pub enum What<'a> {
-    /// The steps of connecting, and which is being done. `last` is what the last step is called.
+    /// It is going on.
     Steps {
-        stage: Stage,
-        last: &'a str,
+        /// How the server is being reached from away, when it is.
+        from_away: Option<&'a str>,
         /// How long it has taken, as a clock shows it and as it is said.
         elapsed: (&'a str, &'a str),
         /// It takes longer than it usually does.
@@ -169,6 +276,8 @@ pub struct Trouble<'a> {
     pub body: &'a str,
     /// A QR code to show: the server's address, for a phone to open and finish the server's setup with.
     pub code: Option<&'a str>,
+    /// It is finished in a browser, and this device has one to open.
+    pub browser: bool,
     /// The words of the button that asks again, when asking again may help.
     pub again: Option<&'a str>,
     /// The same address over HTTPS can be tried instead.
@@ -182,7 +291,50 @@ pub struct Trouble<'a> {
 }
 
 /// What is said when connecting takes longer than it usually does.
-pub const SLOW: &str = "This is taking longer than usual. The server may be waking up, or the address may be wrong.";
+pub const SLOW: &str = "This is taking longer than usual. The server may be waking up. From away, the first time can take up to a minute.";
+
+/// Draws the steps, each with a mark and a word for how it stands: never the colour alone.
+fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
+    let size = form.size;
+    for (at, (words, stands)) in view.list().into_iter().enumerate() {
+        let row = Rect::new(form.x, form.y, form.width, size * 2.0);
+        let key = format!("step/{at}");
+        let mark = Rect::new(row.x + size * 0.2, row.y + size * 0.45, size * 1.1, size * 1.1);
+        let (fill, sign) = match stands {
+            Stands::Done => (theme.accent, "✓"),
+            Stands::Failed => (theme.danger, "✕"),
+            Stands::Skipped => (theme.border, "–"),
+            Stands::Now | Stands::Waiting => (theme.border, ""),
+        };
+        match view.turn {
+            Some(lit) if stands == Stands::Now => {
+                ring(&mut form.scene, &format!("{key}/ring"), mark, None, theme.text, lit);
+            }
+            _ => {
+                let fill = if stands == Stands::Now { theme.text } else { fill };
+                let paint = Paint::Box { fill: Fill::Solid(fill), radius: size, border: None };
+                form.scene.push(&format!("{key}/dot"), mark, None, paint);
+            }
+        }
+        if !sign.is_empty() {
+            let ink = if stands == Stands::Skipped { theme.text } else { theme.on_accent };
+            let style = TextStyle::new(size * 0.75, ink).bold().centered();
+            let inside = Rect::new(mark.x, mark.y + size * 0.05, mark.w, mark.h);
+            form.scene.push(&format!("{key}/sign"), inside, None, Paint::Text { text: sign.to_owned(), style });
+        }
+        let ink = match stands {
+            Stands::Waiting | Stands::Skipped => theme.text_secondary,
+            Stands::Failed => theme.danger,
+            Stands::Done | Stands::Now => theme.text,
+        };
+        let label = Rect::new(row.x + size * 2.0, row.y + size * 0.3, row.w - size * 2.0, size * 1.4);
+        let spoken = format!("{words}, {}", stands.words());
+        let paint = Paint::Text { text: words, style: TextStyle::new(size, ink) };
+        form.scene.push(&key, label, None, paint).access = Some(Access::new(Role::Status, spoken));
+        form.y += size * 2.0;
+    }
+    form.y += size * 0.6;
+}
 
 /// The steps while a server is reached, or why it can't be used yet.
 pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Status<'_>) -> Scene {
@@ -190,39 +342,15 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
     let size = form.size;
     mark(&mut form, theme, &view.brand);
     match &view.what {
-        What::Steps { stage, last, elapsed, slow } => {
+        What::Steps { from_away, elapsed, slow } => {
             heading(&mut form, theme, &format!("Connecting to {}", view.brand.name));
-            let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
-            let reaching = format!("Reaching {host}");
-            let steps = [
-                (Stage::Reaching, reaching.as_str()),
-                (Stage::Identity, "Checking it's the server you know"),
-                (Stage::Entering, last),
-            ];
-            for (at, (step, words)) in steps.into_iter().enumerate() {
-                let state = match step.cmp(stage) {
-                    std::cmp::Ordering::Less => "done",
-                    std::cmp::Ordering::Equal => "now",
-                    std::cmp::Ordering::Greater => "waiting",
-                };
-                let row = Rect::new(form.x, form.y, form.width, size * 2.0);
-                let key = format!("step/{at}");
-                let dot = Rect::new(row.x + size * 0.2, row.y + size * 0.55, size * 0.9, size * 0.9);
-                let fill = match state {
-                    "done" => theme.accent,
-                    "now" => theme.text,
-                    _ => theme.border,
-                };
-                let paint = Paint::Box { fill: Fill::Solid(fill), radius: size, border: None };
-                form.scene.push(&format!("{key}/dot"), dot, None, paint);
-                let ink = if state == "waiting" { theme.text_secondary } else { theme.text };
-                let label = Rect::new(row.x + size * 1.8, row.y + size * 0.3, row.w - size * 1.8, size * 1.4);
-                let style = TextStyle::new(size, ink);
-                let node = form.scene.push(&key, label, None, Paint::Text { text: words.to_owned(), style });
-                node.access = Some(Access::new(Role::Status, format!("{words}, {state}")));
-                form.y += size * 2.0;
-            }
-            form.y += size * 0.6;
+            let doing = from_away.map_or_else(|| view.steps.doing(), str::to_owned);
+            let row = Rect::new(form.x, form.y, form.width, size * 1.4);
+            let style = TextStyle::new(size, theme.text_secondary).centered();
+            form.scene.push("doing", row, None, Paint::Text { text: doing.clone(), style }).access =
+                Some(Access::new(Role::Status, doing));
+            form.y += size * 2.0;
+            steps(&mut form, theme, &view.steps);
             // The time and the note under it have their room from the start, so that nothing moves when they change.
             let (shown, spoken) = elapsed;
             let row = Rect::new(form.x, form.y, form.width, size * 1.4);
@@ -245,12 +373,16 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
         What::Trouble(trouble) => {
             heading(&mut form, theme, trouble.title);
             paragraph(&mut form, theme, "body", trouble.body);
+            steps(&mut form, theme, &view.steps);
             if let Some(code) = trouble.code {
                 let side = (size * 11.0).min(form.width);
                 let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
                 let node = form.scene.push("setup-code", rect, None, Paint::Code { text: code.to_owned() });
                 node.access = Some(Access::new(Role::Image, "A QR code with this server's address"));
-                form.y += side + size;
+                form.y += side + size * 0.5;
+                let style = TextStyle::new(size, theme.text).bold().centered().lines(2);
+                form.line("setup-address", code, style, Role::Text);
+                form.y += size;
             }
             if trouble.by_itself {
                 let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
@@ -260,6 +392,9 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             let mut list: Vec<(&'static str, &str, bool, bool)> = Vec::new();
             if let Some(again) = trouble.again {
                 list.push((RETRY, if trouble.busy { "Asking…" } else { again }, true, !trouble.busy));
+            }
+            if trouble.browser {
+                list.push((BROWSER, "Finish in a browser", list.is_empty(), true));
             }
             if trouble.secure {
                 list.push((SECURE, "Use https instead", true, true));
@@ -827,4 +962,33 @@ pub fn scan(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
     buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(ENTER_CODE));
     form.scene
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(stage: Stage, server: &str, failed: bool) -> Vec<Stands> {
+        let steps = Steps {
+            first: Some("Code read"),
+            stage,
+            last: "Checking the code",
+            server,
+            secure: server.starts_with("https"),
+            failed,
+            turn: None,
+        };
+        steps.list().into_iter().map(|(_, stands)| stands).collect()
+    }
+
+    #[test]
+    fn each_step_is_done_going_on_failed_passed_over_or_still_to_come() {
+        use Stands::{Done, Failed, Now, Skipped, Waiting};
+        assert_eq!(at(Stage::Reaching, "https://a", false), [Done, Now, Waiting, Waiting, Waiting]);
+        assert_eq!(at(Stage::Identity, "https://a", false), [Done, Done, Done, Now, Waiting]);
+        // Plain http is never called encrypted.
+        assert_eq!(at(Stage::Entering, "http://10.0.0.2:1", false), [Done, Done, Skipped, Done, Now]);
+        assert_eq!(at(Stage::Reaching, "https://a", true), [Done, Failed, Waiting, Waiting, Waiting]);
+        assert_eq!(at(Stage::Identity, "http://10.0.0.2:1", true), [Done, Done, Skipped, Failed, Waiting]);
+    }
 }

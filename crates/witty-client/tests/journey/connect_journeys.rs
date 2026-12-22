@@ -56,7 +56,10 @@ fn reaching_a_server_that_is_updating_says_so_and_goes_on_when_it_is_ready() {
     let mut sam = Person::new();
     sam.server().busy(Some((503, "update_pending")));
     sam.tries_to_sign_in();
-    sam.until("the update", |scene| said(scene, "The server was updated"));
+    sam.until("the update", |scene| said(scene, "was just updated"));
+    // Where it got to stays to be seen, in words as well as colour.
+    assert!(said(&sam.scene, "Reaching"), "{:?}", words(&sam.scene));
+    assert!(said(&sam.scene, ", failed"), "{:?}", words(&sam.scene));
     assert!(sam.app.alarm().is_some(), "it asks again by itself, at a time it chose");
     sam.server().busy(None);
     sam.press("Check now");
@@ -102,7 +105,7 @@ fn a_server_too_old_and_an_app_too_old_each_say_so() {
 }
 
 #[test]
-fn a_server_that_does_not_answer_is_asked_again_with_longer_waits() {
+fn a_server_that_does_not_answer_is_asked_again_by_itself() {
     let mut sam = Person::new();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     sam.type_in("Server address", &format!("http://127.0.0.1:{port}"));
@@ -114,7 +117,7 @@ fn a_server_that_does_not_answer_is_asked_again_with_longer_waits() {
         said(scene, "Can't reach the server") && words(scene).contains(&"Try again")
     });
     let second = sam.app.alarm().expect("a time to ask again");
-    assert!(second > first, "each wait is longer than the one before");
+    assert!(second > first, "a wait starts at the answer before it");
 }
 
 #[test]

@@ -1,11 +1,12 @@
-//! How long to wait before asking a server again that did not answer: a little at first, since it may only be starting,
-//! and more each time, so a server that is gone for the night isn't asked every few seconds. The moment is a due time the
-//! app's alarm is set for; nothing polls.
+//! How long to wait before asking a server again that did not answer: a little for the first minute, since it may only be
+//! starting, longer after that, and once a minute when it has been gone for ten. The moment is a due time the app's alarm
+//! is set for; nothing polls.
 
 use std::time::{Duration, Instant};
 
-/// The waits, in seconds, before the first retry and each after. The last one repeats.
-const WAITS: [u64; 7] = [3, 6, 12, 25, 50, 100, 300];
+/// Up to how many failures each wait lasts, and the wait after all of them.
+const WAITS: [(u32, Duration); 2] = [(12, Duration::from_secs(5)), (48, Duration::from_secs(15))];
+const LAST: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Backoff {
@@ -31,8 +32,7 @@ impl Backoff {
     }
 
     fn wait(failures: u32) -> Duration {
-        let at = usize::try_from(failures).unwrap_or(usize::MAX).min(WAITS.len() - 1);
-        Duration::from_secs(WAITS[at])
+        WAITS.into_iter().find(|(most, _)| failures < *most).map_or(LAST, |(_, wait)| wait)
     }
 }
 
@@ -41,12 +41,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_failure_waits_longer_up_to_five_minutes_and_an_answer_starts_over() {
+    fn it_is_asked_every_five_seconds_for_a_minute_then_every_fifteen_and_an_answer_starts_over() {
         let mut backoff = Backoff::default();
-        let waits: Vec<u64> = (0..9).map(|_| backoff.failed().as_secs()).collect();
-        assert_eq!(waits, [3, 6, 12, 25, 50, 100, 300, 300, 300]);
+        let waits: Vec<u64> = (0..50).map(|_| backoff.failed().as_secs()).collect();
+        assert_eq!(waits[..12], [5; 12]);
+        assert_eq!(waits[12..48], [15; 36]);
+        assert_eq!(waits[48..], [60, 60]);
         backoff.reset();
-        assert_eq!(backoff.failed().as_secs(), 3);
+        assert_eq!(backoff.failed().as_secs(), 5);
     }
 
     #[test]

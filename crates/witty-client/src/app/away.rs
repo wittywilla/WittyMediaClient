@@ -332,6 +332,11 @@ impl Client {
         self.away.road.as_ref().is_some_and(|road| road.server == server && road.path.through())
     }
 
+    /// How this server is being reached from away just now, in words. Nothing when it isn't.
+    pub(super) fn away_says(&self, server: &str) -> Option<&'static str> {
+        self.away.road.as_ref().filter(|road| road.server == server).map(|road| away::words(road.path))
+    }
+
     /// The live updates broke more than once: the device may have left home, or changed its network.
     pub(super) fn away_lost(&mut self) {
         let Some(server) = self.api.as_ref().map(|api| api.server().to_owned()) else { return };
