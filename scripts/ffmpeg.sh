@@ -30,6 +30,11 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" fetch -q --depth 1 https://github.com/wittywilla/WittyMediaPlayer "$REV"
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
+# The pinned commit asks GitHub for an Opus file it doesn't have; xiph's own download folder has it, and the scripts'
+# checksum still decides. Goes away with a pin that has this itself (WittyMediaPlayer 52f2b7e).
+for f in "$SRC/scripts/setup-toolchain.sh" "$SRC/scripts/setup-toolchain-unix.sh"; do
+  sed -i.bak 's|https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/|https://downloads.xiph.org/releases/opus/|' "$f"
+done
 if [ -n "${2:-}" ]; then
   # The player's cross script keeps a build whose options are the same, even from an older FFmpeg: that one goes here.
   want="$(sed -n 's/^FFMPEG_VERSION=//p' "$SRC/scripts/setup-toolchain-cross.sh")"
