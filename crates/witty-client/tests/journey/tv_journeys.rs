@@ -1,0 +1,79 @@
+//! TV mode on a computer, and what a page offers on a television.
+
+use super::*;
+
+fn announced(sam: &mut Person, event: Event) -> bool {
+    let mut ask = Ask::default();
+    let took = sam.app.event(event, &mut ask);
+    sam.look();
+    took
+}
+
+#[test]
+fn a_computer_becomes_a_television_and_stays_one_until_back_leaves_home() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    assert!(!sam.app.television());
+    sam.press("Settings");
+    sam.until("the settings", |scene| words(scene).iter().any(|w| w.starts_with("This device")));
+    sam.press("This device,");
+    sam.until("TV mode", |scene| words(scene).contains(&"TV mode"));
+    sam.press("On");
+    assert!(sam.app.television());
+    // The app remembers it, and asks the server for a television's menu and pages.
+    sam.restart();
+    assert!(sam.app.television());
+    sam.view = TV;
+    sam.until("a television's Home", |scene| on(scene, "home", "/") && has_frame(scene));
+    sam.settles();
+    // Back goes to the menu first, and from there leaves TV mode rather than the app.
+    let at = sam.at();
+    sam.app.focused(&sam.scene, at);
+    assert!(sam.app.goes_back());
+    let mut ask = Ask::default();
+    assert!(sam.app.event(Event::Back, &mut ask));
+    let menu = ask.focusing().expect("Back asks for focus in the menu");
+    sam.look();
+    sam.app.focused(&sam.scene, menu);
+    assert!(sam.app.television() && sam.app.goes_back());
+    assert!(announced(&mut sam, Event::Back));
+    assert!(!sam.app.television());
+}
+
+#[test]
+fn a_page_for_a_computer_says_where_to_open_it_on_a_television() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    sam.server().libraries_on_tv("desktopOnly");
+    sam.press("Films");
+    sam.until("the card", |scene| words(scene).contains(&"Change this from a computer or phone."));
+    let address = format!("{}/library/1", sam.server().url().trim_end_matches('/'));
+    let code = sam.scene.nodes.iter().find_map(|node| match &node.paint {
+        Paint::Code { text } => Some(text.clone()),
+        _ => None,
+    });
+    assert_eq!(code, Some(address.clone()));
+    assert!(words(&sam.scene).contains(&address.as_str()));
+    assert!(!words(&sam.scene).contains(&"Film 1"), "nothing of the page itself is shown");
+    sam.press("Back");
+    sam.until("Home again", |scene| on(scene, "home", "/"));
+}
+
+#[test]
+fn a_page_a_television_only_shows_says_so_at_its_top() {
+    mock_only!();
+    let mut sam = Person::framed(TV, "lumen");
+    sam.server().libraries_on_tv("view");
+    sam.press("Films");
+    sam.until("the note", |scene| words(scene).contains(&"Films: shown only"));
+    assert!(words(&sam.scene).contains(&"Film 1"), "the page is still there to look at");
+}
+
+#[test]
+fn a_computer_that_is_not_a_television_shows_every_page_whole() {
+    mock_only!();
+    let mut sam = Person::framed(DESKTOP, "lumen");
+    sam.server().libraries_on_tv("desktopOnly");
+    sam.press("Films");
+    sam.until("the library", |scene| on(scene, "library", "/library/1") && words(scene).contains(&"Film 1"));
+}
