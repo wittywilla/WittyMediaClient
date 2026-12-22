@@ -240,6 +240,7 @@ pub enum Press {
     Described(Option<bool>),
     TvMode(Option<bool>),
     OwnGames(Option<bool>),
+    SwapConfirm(bool),
     Letters(Option<Letters>),
     Language(Option<String>),
     // The look.
@@ -1338,6 +1339,12 @@ impl View {
         }
         items.push(Item::Heading("Play games in".into()));
         items.push(tri(prefs.own_games, Press::OwnGames, ["The app’s own screen", "The module’s view"]));
+        items.push(Item::Heading("Game controller".into()));
+        let words = "For a controller whose A and B are the other way round from what you expect.";
+        items.push(Item::Text(words.into(), Tone::Quiet));
+        let swapped = prefs.swapped == Some(true);
+        let press = Press::SwapConfirm(!swapped);
+        items.push(Item::Switch { label: "Swap confirm and back".into(), on: swapped, press, works: true });
         items.push(Item::Heading("What is kept here".into()));
         items.push(Item::Row {
             label: Page::Wipe.title().into(),
@@ -1703,6 +1710,7 @@ impl View {
             Press::Motion(on) => return Effect::Prefs(Prefs { motion: on, ..cx.prefs.clone() }),
             Press::Contrast(on) => return Effect::Prefs(Prefs { contrast: on, ..cx.prefs.clone() }),
             Press::TvMode(on) => return Effect::Prefs(Prefs { tv: on, ..cx.prefs.clone() }),
+            Press::SwapConfirm(on) => return Effect::Prefs(Prefs { swapped: on.then_some(true), ..cx.prefs.clone() }),
             Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
             Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),

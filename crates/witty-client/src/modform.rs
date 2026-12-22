@@ -159,6 +159,8 @@ pub struct Form {
     /// The page's name.
     pub id: String,
     pub page: SettingsPage,
+    /// What a choice's words stand for, by row, where that isn't the words themselves.
+    pub choices: BTreeMap<String, Vec<(String, Value)>>,
     /// Whether the account runs the server.
     pub admin: bool,
     /// What each row holds, by key.
@@ -185,6 +187,7 @@ impl Form {
             module: module.to_owned(),
             id: id.to_owned(),
             page: SettingsPage::default(),
+            choices: BTreeMap::new(),
             admin,
             values: BTreeMap::new(),
             pick: None,
@@ -400,6 +403,8 @@ impl Form {
         }
         self.values.insert(row.key.clone(), value.clone());
         let scope = if row.scope.is_empty() { "server" } else { row.scope.as_str() };
+        let meant = self.choices.get(&row.key).and_then(|all| all.iter().find(|(words, _)| value.as_str() == Some(words)));
+        let value = meant.map_or(value, |(_, meant)| meant.clone());
         Some(Change { key: row.key.clone(), scope: scope.to_owned(), value })
     }
 

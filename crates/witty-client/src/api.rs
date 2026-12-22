@@ -50,6 +50,7 @@ mod reading;
 mod search;
 mod tasks;
 mod sharing;
+mod sheets;
 mod remote;
 mod views;
 mod television;
@@ -59,6 +60,7 @@ pub use drawn::filter_of;
 pub use connect::{Answered, Logo, Redeemed};
 pub use reading::{Closed, level};
 pub use sharing::What;
+pub use sheets::Loaded;
 pub use livetv::Set;
 pub use search::Kinds;
 
@@ -427,9 +429,9 @@ impl Api {
     }
 
     /// Whether the code was approved. If so, this is signed in now; if not, the PIN to show beside the code, if any.
-    pub fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), String> {
+    pub(crate) fn claim(&mut self, pairing: &Pairing) -> Result<(bool, Option<String>), Failed> {
         let body = PairingClaim { secret: pairing.secret.clone() };
-        let state = self.call(async |client| client.claim_pairing(&pairing.id, &body).await)?;
+        let state = self.attempt(async |client| client.claim_pairing(&pairing.id, &body).await)?;
         let signed_in = state.signed_in.filter(|_| state.approved);
         self.role = signed_in.as_ref().map(|signed_in| signed_in.account.role);
         self.name = signed_in.as_ref().map(|signed_in| signed_in.account.name.clone());
@@ -729,29 +731,6 @@ impl Api {
         self.call(async |client| client.save_progress(item, &body).await)
     }
 
-    /// A module's settings page, and what it holds for this account: the server's values and the account's own. Values
-    /// that belong to the device aren't the server's, and secrets are never sent.
-    pub fn module_settings(&self, module: &str, page: &str) -> Result<Loaded, String> {
-        let bytes = self.read(&format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)))?;
-        serde_json::from_slice(&bytes).map_err(|error| {
-            log::warn!("A settings page that can't be read: {error}");
-            "The server's answer can't be read. The server or this app may need an update.".to_owned()
-        })
-    }
-
-    /// Keeps one value of the server's or of this account's. A device's values are never sent: they have no call.
-    pub fn keep_setting(
-        &self,
-        module: &str,
-        page: &str,
-        scope: &str,
-        key: &str,
-        value: &serde_json::Value,
-    ) -> Result<(), String> {
-        let body = serde_json::json!({"scope": scope, "values": {key: value}});
-        self.send_json("PUT", &format!("/api/v2/modules/{}/settings/{}", encode(module), encode(page)), &body).map(drop)
-    }
-
     /// What is in a folder of the server's computer, for an administrator picking one. No path: where to start from.
     pub fn folders(&self, path: &str) -> Result<FolderListing, String> {
         let query = ListFolderQuery { path: (!path.is_empty()).then(|| path.to_owned()), hidden: None, discs: None };
@@ -796,8 +775,8 @@ impl Api {
         Ok(bytes)
     }
 
-    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). The pinned
-    /// `witty-client-api` has no call for it yet, so it is carried by hand, with the body the contract describes. The status
+    /// Sends what went wrong in the app to the server's log: `POST /api/v2/logs/client` (reportClientErrors). It is carried
+    /// by hand, as the generated call doesn't give the wait, with the body the contract describes. The status
     /// it answered with, and the wait a 429 asked for (`Retry-After`, in seconds).
     pub(crate) fn post_client_log(
         &self,
@@ -827,14 +806,6 @@ impl Api {
     pub(crate) fn url(&self, path: &str) -> String {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
-}
-
-/// What a module's settings page came with.
-#[derive(serde::Deserialize)]
-pub struct Loaded {
-    pub page: witty_screens::SettingsPage,
-    #[serde(default)]
-    pub values: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.

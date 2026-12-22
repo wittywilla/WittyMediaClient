@@ -162,6 +162,9 @@ pub struct Session {
     pub waiting: Option<Instant>,
     /// It came to its end, and stays on the screen with what to watch next.
     pub over: Option<Over>,
+    /// Something else to watch, offered near the end of a title with nothing after it, and whether it was asked for.
+    pub suggest: Option<Over>,
+    pub suggested: bool,
     /// Where the knob of the seek bar is held, in seconds.
     pub held: Option<f64>,
     /// The film was playing when the scenes were opened, so it goes on when one is chosen or they are closed.
@@ -225,6 +228,9 @@ pub struct Request {
     pub measure: bool,
 }
 
+/// What plays next is offered this long before the end, where the server names no place for it.
+pub const OFFER_BEFORE_END: f64 = 30.0;
+
 /// How long the controls stay when nobody uses them, unless something else was chosen.
 #[cfg(test)]
 const CONTROLS_STAY: Duration = Duration::from_secs(4);
@@ -257,9 +263,11 @@ impl Session {
             trouble: None,
             waiting: None,
             over: None,
+            suggest: None,
+            suggested: false,
             held: None,
             paused_for_scenes: false,
-            stay: kept.stay(),
+            stay: mine.stay(),
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
             asked: Self::request(mine, kept),
@@ -436,6 +444,8 @@ impl Session {
             trouble: None,
             waiting: None,
             over: None,
+            suggest: None,
+            suggested: false,
             held: None,
             paused_for_scenes: false,
             stay: CONTROLS_STAY,

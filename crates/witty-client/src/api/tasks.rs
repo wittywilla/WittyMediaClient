@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use witty_client_api::types::TaskState;
+
 use super::{Api, Failed};
 use crate::activity::Task;
 use crate::features::Features;
@@ -20,19 +22,39 @@ impl Api {
     }
 
     pub fn tasks(&self) -> Result<Vec<Task>, Failed> {
-        let bytes = self.within(LIMIT, "GET", "/api/v2/tasks", None)?;
-        match serde_json::from_slice::<crate::activity::List>(&bytes) {
-            Ok(list) => Ok(list.tasks),
-            Err(error) => {
-                log::warn!("The server's tasks can't be read: {error}");
-                Ok(Vec::new())
-            }
-        }
+        let list = self.attempt_within(LIMIT, async |client| client.list_tasks().await)?;
+        Ok(list.tasks.into_iter().map(task_of).collect())
     }
 
     /// Tells a task to `pause`, `resume`, `cancel` or `retry`.
     pub fn tell_task(&self, id: &str, what: &str) -> Result<(), Failed> {
-        let id: String = url::form_urlencoded::byte_serialize(id.as_bytes()).collect();
-        self.within(LIMIT, "POST", &format!("/api/v2/tasks/{id}/{what}"), None).map(drop)
+        match what {
+            "pause" => self.attempt_within(LIMIT, async |client| client.pause_task(id).await).map(drop),
+            "resume" => self.attempt_within(LIMIT, async |client| client.resume_task(id).await).map(drop),
+            "retry" => self.attempt_within(LIMIT, async |client| client.retry_task(id).await).map(drop),
+            _ => self.attempt_within(LIMIT, async |client| client.cancel_task(id).await),
+        }
+    }
+}
+
+/// The server says with one word whether a task can be held and let go on.
+fn task_of(task: witty_client_api::types::Task) -> Task {
+    Task {
+        can_pause: task.can_pause && task.state == TaskState::Running,
+        can_resume: task.can_pause && task.state == TaskState::Paused,
+        can_cancel: None,
+        can_retry: task.can_retry,
+        state: serde_json::to_value(task.state).ok().and_then(|state| state.as_str().map(str::to_owned)).unwrap_or_default(),
+        id: task.id,
+        kind: task.kind,
+        title: task.title,
+        percent: task.percent,
+        detail: task.detail,
+        ended_at: task.ended_at,
+        done: task.done,
+        total: task.total,
+        unit: task.unit,
+        by: task.by,
+        fix: None,
     }
 }

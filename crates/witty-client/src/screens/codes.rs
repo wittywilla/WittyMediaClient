@@ -33,6 +33,8 @@ pub(super) struct Boxes<'a> {
     pub group: usize,
     /// How far to the side they are just now, in parts of a box: a wrong code shakes them.
     pub aside: f32,
+    /// Whether the caret stands in the first box with nothing in it. It blinks, so sometimes it isn't there.
+    pub caret: bool,
 }
 
 /// Draws the boxes across the column, and takes the first place in the order of focus.
@@ -69,6 +71,10 @@ pub(super) fn boxes(form: &mut Form<'_>, theme: &Theme, view: &Boxes<'_>) {
             let inside = Rect::new(rect.x, rect.y + box_w * 0.25, rect.w, box_w * 0.8);
             let style = TextStyle::new((size * 1.9).min(box_w * 0.7), theme.text).bold().centered();
             form.scene.push(&format!("box/{at}/digit"), inside, None, Paint::Text { text: letter.to_string(), style });
+        } else if view.caret && view.filled.iter().position(Option::is_none) == Some(at) {
+            let caret = Rect::new(rect.x + (rect.w - size * 0.12) / 2.0, rect.y + box_w * 0.35, size * 0.12, box_w * 0.6);
+            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: size * 0.06, border: None };
+            form.scene.push("box/caret", caret, None, paint);
         }
     }
     form.y += box_w * 1.3 + size;
@@ -97,7 +103,7 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
     } else {
         format!("{}, {typed} of {DIGITS}", view.value.chars().map(String::from).collect::<Vec<_>>().join(" "))
     };
-    let row = Boxes { key: CODE, label: "Code", filled: &filled, spoken: &spoken, group: 3, aside: view.aside };
+    let row = Boxes { key: CODE, label: "Code", filled: &filled, spoken: &spoken, group: 3, aside: view.aside, caret: !view.busy };
     boxes(&mut form, theme, &row);
     if view.busy {
         let style = TextStyle::new(size, theme.text_secondary).centered();

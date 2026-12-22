@@ -7,6 +7,7 @@ pub mod details;
 pub mod elapsed;
 pub mod guard;
 pub mod pad;
+pub mod prove;
 pub mod reach;
 pub mod scan;
 pub mod trust;
