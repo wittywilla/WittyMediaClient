@@ -3270,11 +3270,22 @@ fn note_style(size: f32, theme: &Theme) -> TextStyle {
     TextStyle::new(size, theme.text_secondary).lines(8)
 }
 
+/// What is said under a server's name: whether it is here, and when it was last used. A server found on the network is
+/// at home by that; one that didn't answer is offline. Nothing else is known of where it is, so nothing is said.
+fn state_line(card: &Card) -> String {
+    let state = if card.lost { "Offline" } else if card.found { "At home" } else { "" };
+    let told = match card.line.strip_prefix("Reached ") {
+        Some(when) => format!("Last used {when}"),
+        None => card.line.strip_prefix("Found on your network · ").unwrap_or(&card.line).to_owned(),
+    };
+    [state, told.as_str()].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join(" · ")
+}
+
 /// Choosing a server: those used before, those found on the network, and typing an address. Everything under the
 /// title scrolls, so a long list never pushes a button off the screen.
 pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Servers<'_>) -> Scene {
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 30.0);
+    let (x, width) = column(viewport, size * 34.0);
     let mut scene = Scene::new("Servers", viewport.size, theme);
     let top = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
     let title = "Choose a server";
@@ -3289,12 +3300,15 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let scroller = Some(scene.scrollers.len());
     // Where things go is worked out before the scroller is made, as its content is as tall as all of them.
     let (card_h, tags_h, button_h, gap) = (size * 4.4, size * 1.8, size * 2.8, size * 0.6);
+    let (join_h, remove_w) = (size * 3.4, size * 5.2);
     enum Item<'a> {
         Heading(&'static str),
         /// Words under a heading, with what they are to a screen reader and how tall they are.
         Note(&'static str, Role, f32),
-        Card(&'static str, &'a Card),
-        Remove(&'static str, &'a Card),
+        /// A server, with the button that takes it off the list when it was used before.
+        Card(&'static str, &'a Card, Option<&'static str>),
+        /// The other ways to a server: a code, its picture, a link.
+        Join,
         Button(&'static str, String, bool),
     }
     let mut items: Vec<Item<'_>> = Vec::new();
@@ -3302,10 +3316,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     if !page.saved.is_empty() {
         used.push(Item::Heading("Used before"));
         for (at, card) in page.saved.iter().enumerate().take(MOST_SERVERS) {
-            used.push(Item::Card(saved_names()[at], card));
-            if page.manage {
-                used.push(Item::Remove(remove_names()[at], card));
-            }
+            used.push(Item::Card(saved_names()[at], card, Some(remove_names()[at])));
         }
     }
     let mut heard: Vec<Item<'_>> = Vec::new();
@@ -3327,12 +3338,13 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     } else {
         heard.push(Item::Heading("Found on your network"));
         for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
-            heard.push(Item::Card(found_names()[at], card));
+            heard.push(Item::Card(found_names()[at], card, None));
         }
     }
     let (first, second) = if page.saved_first { (used, heard) } else { (heard, used) };
     items.extend(first);
     items.extend(second);
+    items.push(Item::Join);
     let nothing = page.saved.is_empty() && page.found.is_empty();
     items.push(Item::Button(ENTER_ADDRESS, "Enter an address".into(), nothing));
     if !page.saved.is_empty() {
@@ -3355,8 +3367,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let height_of = |item: &Item<'_>| match item {
         Item::Heading(_) => heading_h + gap * 0.5,
         Item::Note(_, _, height) => height + gap,
-        Item::Card(_, card) => card_h + if card.tags.is_empty() { gap } else { gap + tags_h },
-        Item::Remove(..) | Item::Button(..) => button_h + gap,
+        Item::Card(_, card, _) => card_h + if card.tags.is_empty() { gap } else { gap + tags_h },
+        Item::Join => join_h + gap,
+        Item::Button(..) => button_h + gap,
     };
     let content: f32 = items.iter().map(height_of).sum();
     let most = (content - list.h).max(0.0);
@@ -3388,23 +3401,21 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let paint = Paint::Text { text: (*words).into(), style: note_style(size, theme) };
                 scene.push(&format!("note/{words}"), rect, scroller, paint).access = Some(Access::new(*role, *words));
             }
-            Item::Card(key, card) => {
+            Item::Card(key, card, remove) => {
                 order += 1;
-                let rect = Rect::new(0.0, y, width, step - gap);
+                let taken = if remove.is_some() { remove_w + gap } else { 0.0 };
+                let rect = Rect::new(0.0, y, width - taken, step - gap);
                 let paint =
                     Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
                 let node = scene.push(key, rect, scroller, paint);
                 node.focus = Some(Focus { order, group: None });
                 node.action = Some(Action::App(key));
-                // Its mark, then its name and what is known of it. A server that didn't answer says so first.
-                let line_words = match (card.lost, card.line.is_empty()) {
-                    (true, true) => "Not answering".to_owned(),
-                    (true, false) => format!("Not answering. {}", card.line),
-                    (false, _) => card.line.clone(),
-                };
+                // Its mark, then its name, and under it where it is and when it was last used.
+                let line_words = state_line(card);
                 let mut spoken = card.face.name.clone();
+                let silent = if card.lost { "Not answering" } else { "" };
                 let more = card.tags.iter().map(|tag| tag.words());
-                for words in std::iter::once(line_words.as_str()).filter(|words| !words.is_empty()).chain(more) {
+                for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(more) {
                     spoken.push_str(", ");
                     spoken.push_str(words);
                 }
@@ -3452,19 +3463,43 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     scene.push(&format!("{key}/tag/{number}/words"), inside, scroller, paint);
                     x += wide + size * 0.4;
                 }
+                if let Some(key) = remove {
+                    order += 1;
+                    let at = Rect::new(rect.right() + gap, y + (card_h - button_h) / 2.0, remove_w, button_h);
+                    let paint =
+                        Paint::Box { fill: Fill::Solid(theme.card), radius: at.h / 2.0, border: Some((1.0, theme.border)) };
+                    let node = scene.push(key, at, scroller, paint);
+                    node.focus = Some(Focus { order, group: None });
+                    node.action = Some(Action::App(key));
+                    node.access = Some(Access::new(Role::Button, format!("Remove {}", card.face.name)));
+                    let style = TextStyle::new(size * 0.9, theme.danger).bold().centered();
+                    let inside = Rect::new(at.x, at.y + (at.h - size * 1.2) / 2.0, at.w, size * 1.2);
+                    let paint = Paint::Text { text: "Remove".into(), style };
+                    scene.push(&format!("{key}/label"), inside, scroller, paint);
+                }
             }
-            Item::Remove(key, card) => {
-                order += 1;
-                let rect = Rect::new(0.0, y, width, button_h);
-                let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
-                let words = format!("Remove {}", card.face.name);
-                let node = scene.push(key, rect, scroller, paint);
-                node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(key));
-                node.access = Some(Access::new(Role::Button, words.as_str()));
-                let style = TextStyle::new(size * 0.95, theme.danger).bold().centered();
-                let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
-                scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words, style });
+            Item::Join => {
+                let mut ways = vec![(reaching::ENTER_CODE, "Enter a code"), (reaching::SCAN, "Scan a QR code")];
+                if witty_shell::system::can_copy() {
+                    ways.push((reaching::PASTE, "Paste a link"));
+                }
+                let each = (width - gap * (ways.len() - 1) as f32) / ways.len() as f32;
+                for (at, (key, words)) in ways.into_iter().enumerate() {
+                    order += 1;
+                    let rect = Rect::new(at as f32 * (each + gap), y, each, join_h);
+                    let paint =
+                        Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+                    let node = scene.push(key, rect, scroller, paint);
+                    node.focus = Some(Focus { order, group: None });
+                    node.action = Some(Action::App(key));
+                    node.access = Some(Access::new(Role::Button, words));
+                    // Two lines where a narrow window has no room for one.
+                    let style = TextStyle::new(size * 0.9, theme.text).bold().centered().lines(2);
+                    let room = (rect.w - size * 0.8).max(size);
+                    let high = text.measure(words, &style, room).height.min(rect.h);
+                    let inside = Rect::new(rect.x + size * 0.4, rect.y + (rect.h - high) / 2.0, room, high);
+                    scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.into(), style });
+                }
             }
             Item::Button(key, words, main) => {
                 order += 1;
