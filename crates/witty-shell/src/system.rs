@@ -1,92 +1,243 @@
-//! Two things an app asks the system for: opening an address in the browser, and putting words on the clipboard. Both
-//! run only when asked, and keep nothing between asks, so an app that doesn't ask costs nothing.
+//! What a window's app may ask of the system around it: open an address in the browser, put words on the clipboard, hand
+//! them to the share sheet, show a folder in the file manager. Each is there on the systems that have it, and `can_*` says
+//! which, so a screen offers only buttons that work.
+//!
+//! Desktop uses `arboard` and `open`, Android its own services through JNI, iPhone and iPad their pasteboard and share sheet.
+//! Apple TV has none of them.
 
-use winit::event_loop::ActiveEventLoop;
+use std::path::Path;
 
-/// Whether this system has a browser to open an address in.
-pub const CAN_OPEN: bool = cfg!(not(target_os = "tvos"));
-/// Whether this system has a clipboard to copy to.
-pub const CAN_COPY: bool = cfg!(not(target_os = "tvos"));
-
-#[cfg_attr(not(target_os = "android"), expect(unused_variables))]
-pub fn open_link(event_loop: &dyn ActiveEventLoop, url: &str) -> bool {
-    // Only a web address: what a person was shown as a source, never something that starts a program.
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return false;
-    }
-    #[cfg(target_os = "android")]
-    return crate::activity::open_link(event_loop, url);
-    #[cfg(target_os = "ios")]
-    return apple::open_link(url);
-    // An Apple TV has no browser to open an address in.
-    #[cfg(target_os = "tvos")]
-    return false;
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-    match opener::open_browser(url) {
-        Ok(()) => true,
-        Err(error) => {
-            log::warn!("The browser wouldn't open {url}: {error}");
-            false
-        }
-    }
+/// Whether there is a browser to open an address in.
+pub const fn can_open() -> bool {
+    !cfg!(target_os = "tvos")
 }
 
-#[cfg_attr(not(target_os = "android"), expect(unused_variables))]
-pub fn copy(event_loop: &dyn ActiveEventLoop, words: &str) -> bool {
-    #[cfg(target_os = "android")]
-    return crate::activity::copy(event_loop, words);
-    #[cfg(target_os = "ios")]
-    return apple::copy(words);
-    #[cfg(target_os = "tvos")]
-    return false;
-    #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-    desktop::copy(words)
+/// Whether words can be put on the clipboard.
+pub const fn can_copy() -> bool {
+    !cfg!(target_os = "tvos")
+}
+
+/// Whether the system has a share sheet to hand words to.
+pub const fn can_share() -> bool {
+    cfg!(any(target_os = "android", target_os = "ios"))
+}
+
+/// Whether a folder can be shown in the file manager. A phone's app folder is the app's own, which nothing else opens.
+pub const fn can_show_folder() -> bool {
+    !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"))
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
-mod desktop {
+mod platform {
+    use std::path::Path;
     use std::sync::Mutex;
 
-    /// Where the clipboard is held: on X11 and Wayland what was copied is lost when this goes, so it stays once made.
-    static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
+    /// Kept for as long as the app runs: on X11 the words are served by the program that copied them.
+    static BOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 
-    pub fn copy(words: &str) -> bool {
-        let mut held = CLIPBOARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if held.is_none() {
-            match arboard::Clipboard::new() {
-                Ok(clipboard) => *held = Some(clipboard),
-                Err(error) => {
-                    log::warn!("There is no clipboard: {error}");
-                    return false;
-                }
-            }
+    pub fn copy(words: &str) -> Result<(), String> {
+        let mut board = BOARD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if board.is_none() {
+            *board = Some(arboard::Clipboard::new().map_err(|error| error.to_string())?);
         }
-        let Some(clipboard) = held.as_mut() else { return false };
-        match clipboard.set_text(words) {
-            Ok(()) => true,
-            Err(error) => {
-                log::warn!("The clipboard wouldn't take the words: {error}");
-                false
-            }
-        }
+        let Some(board) = board.as_mut() else { return Err("no clipboard".into()) };
+        board.set_text(words).map_err(|error| error.to_string())
+    }
+
+    pub fn open_link(url: &str) -> Result<(), String> {
+        open::that_detached(url).map_err(|error| error.to_string())
+    }
+
+    pub fn share(_: &str, _: &str) -> Result<(), String> {
+        Err("This system has no share sheet.".into())
+    }
+
+    pub fn show_folder(folder: &Path) -> Result<(), String> {
+        open::that_detached(folder).map_err(|error| error.to_string())
     }
 }
 
+#[cfg(target_os = "android")]
+mod platform {
+    use std::path::Path;
+    use std::sync::{Mutex, PoisonError};
+
+    use accesskit_android::jni::{self, Env, errors::Result as Jni, jni_sig, jni_str, objects::JObject};
+    use winit::platform::android::activity::AndroidApp;
+
+    /// The running activity's app. A new one replaces it when Android makes the activity again in the same process.
+    static APP: Mutex<Option<AndroidApp>> = Mutex::new(None);
+
+    pub fn started(app: AndroidApp) {
+        *APP.lock().unwrap_or_else(PoisonError::into_inner) = Some(app);
+    }
+
+    fn with_activity(work: impl FnOnce(&mut Env, &JObject) -> Jni<()>) -> Result<(), String> {
+        let app = APP.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or("The app has no window yet.")?;
+        crate::activity::with_java(&app, work).map_err(|error| error.to_string())
+    }
+
+    pub fn open_link(url: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let url = env.new_string(url)?;
+            let class = env.find_class(jni_str!(jni = jni, "android/net/Uri"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Landroid/net/Uri;");
+            let uri = env.call_static_method(class, jni_str!(jni = jni, "parse"), sig, &[(&url).into()])?.l()?;
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Landroid/net/Uri;)V");
+            let intent = env.new_object(class, sig, &[(&action).into(), (&uri).into()])?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&intent).into()]).map(drop)
+        })
+    }
+
+    pub fn copy(words: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let service = env.new_string("clipboard")?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Ljava/lang/Object;");
+            let manager =
+                env.call_method(activity, jni_str!(jni = jni, "getSystemService"), sig, &[(&service).into()])?.l()?;
+            let (label, words) = (env.new_string("WittyMediaClient")?, env.new_string(words)?);
+            let class = env.find_class(jni_str!(jni = jni, "android/content/ClipData"))?;
+            let sig =
+                jni_sig!(jni = jni, "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+            let name = jni_str!(jni = jni, "newPlainText");
+            let clip = env.call_static_method(class, name, sig, &[(&label).into(), (&words).into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/ClipData;)V");
+            env.call_method(&manager, jni_str!(jni = jni, "setPrimaryClip"), sig, &[(&clip).into()]).map(drop)
+        })
+    }
+
+    pub fn share(title: &str, words: &str) -> Result<(), String> {
+        with_activity(|env, activity| {
+            let action = env.new_string("android.intent.action.SEND")?;
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)V");
+            let intent = env.new_object(class, sig, &[(&action).into()])?;
+            let kind = env.new_string("text/plain")?;
+            let sig = jni_sig!(jni = jni, "(Ljava/lang/String;)Landroid/content/Intent;");
+            env.call_method(&intent, jni_str!(jni = jni, "setType"), sig, &[(&kind).into()])?;
+            for (name, value) in [("android.intent.extra.TEXT", words), ("android.intent.extra.SUBJECT", title)] {
+                let (name, value) = (env.new_string(name)?, env.new_string(value)?);
+                let sig = jni_sig!(jni = jni, "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+                env.call_method(&intent, jni_str!(jni = jni, "putExtra"), sig, &[(&name).into(), (&value).into()])?;
+            }
+            let heading = env.new_string(title)?;
+            let class = env.find_class(jni_str!(jni = jni, "android/content/Intent"))?;
+            let sig = jni_sig!(
+                jni = jni,
+                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"
+            );
+            let name = jni_str!(jni = jni, "createChooser");
+            let chooser = env.call_static_method(class, name, sig, &[(&intent).into(), (&heading).into()])?.l()?;
+            let sig = jni_sig!(jni = jni, "(Landroid/content/Intent;)V");
+            env.call_method(activity, jni_str!(jni = jni, "startActivity"), sig, &[(&chooser).into()]).map(drop)
+        })
+    }
+
+    pub fn show_folder(_: &Path) -> Result<(), String> {
+        Err("The app's folder is its own: nothing else can open it.".into())
+    }
+}
+
+#[cfg(target_os = "android")]
+pub(crate) use platform::started;
+
 #[cfg(target_os = "ios")]
-mod apple {
+mod platform {
+    use std::path::Path;
+
     use objc2::MainThreadMarker;
-    use objc2_foundation::{NSDictionary, NSString, NSURL};
-    use objc2_ui_kit::{UIApplication, UIPasteboard};
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSArray, NSDictionary, NSString, NSURL};
+    use objc2_ui_kit::{UIActivityViewController, UIApplication, UIPasteboard};
 
-    pub fn open_link(url: &str) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else { return false };
-        let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else { return false };
-        UIApplication::sharedApplication(mtm).openURL_options_completionHandler(&url, &NSDictionary::new(), None);
-        true
+    pub fn copy(words: &str) -> Result<(), String> {
+        MainThreadMarker::new().ok_or("The clipboard is used from the main thread.")?;
+        let board = UIPasteboard::generalPasteboard();
+        // SAFETY: called on the main thread, the only one that uses this pasteboard.
+        unsafe { board.setString(Some(&NSString::from_str(words))) };
+        Ok(())
     }
 
-    pub fn copy(words: &str) -> bool {
-        UIPasteboard::generalPasteboard().setString(Some(&NSString::from_str(words)));
-        true
+    pub fn open_link(url: &str) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("A link is opened from the main thread.")?;
+        let url = NSURL::URLWithString(&NSString::from_str(url)).ok_or("That isn't an address.")?;
+        let app = UIApplication::sharedApplication(mtm);
+        // SAFETY: no options, so none of the wrong kind, and nothing is to be told when it is done.
+        unsafe { app.openURL_options_completionHandler(&url, &NSDictionary::new(), None) };
+        Ok(())
     }
+
+    #[allow(deprecated, reason = "the key window is the one the share sheet comes up over")]
+    pub fn share(_: &str, words: &str) -> Result<(), String> {
+        let mtm = MainThreadMarker::new().ok_or("The share sheet is used from the main thread.")?;
+        let string = NSString::from_str(words);
+        let items: Retained<NSArray<NSString>> = NSArray::from_slice(&[&*string]);
+        // SAFETY: an array of strings is an array of objects.
+        let items: Retained<NSArray<AnyObject>> = unsafe { Retained::cast_unchecked(items) };
+        let sheet = UIActivityViewController::initWithActivityItems_applicationActivities(mtm.alloc(), &items, None);
+        let window = UIApplication::sharedApplication(mtm).keyWindow().ok_or("There is no window to share from.")?;
+        let root = window.rootViewController().ok_or("There is no screen to share from.")?;
+        // On an iPad the sheet is a popover, which needs somewhere to come from.
+        if let Some(popover) = sheet.popoverPresentationController() {
+            if let Some(view) = root.view() {
+                popover.setSourceView(Some(&view));
+                popover.setSourceRect(view.bounds());
+            }
+        }
+        root.presentViewController_animated_completion(&sheet, true, None);
+        Ok(())
+    }
+
+    pub fn show_folder(_: &Path) -> Result<(), String> {
+        Err("The app's folder is its own: nothing else can open it.".into())
+    }
+}
+
+#[cfg(target_os = "tvos")]
+mod platform {
+    use std::path::Path;
+
+    pub fn open_link(_: &str) -> Result<(), String> {
+        Err("A television has no browser.".into())
+    }
+
+    pub fn copy(_: &str) -> Result<(), String> {
+        Err("A television has no clipboard.".into())
+    }
+
+    pub fn share(_: &str, _: &str) -> Result<(), String> {
+        Err("A television has no share sheet.".into())
+    }
+
+    pub fn show_folder(_: &Path) -> Result<(), String> {
+        Err("The app's folder is its own: nothing else can open it.".into())
+    }
+}
+
+/// Opens a web address in the system's browser. Only a web address: what a person was shown as a source, never something
+/// that starts a program.
+pub fn open_link(url: &str) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only a web address is opened.".into());
+    }
+    platform::open_link(url)
+}
+
+/// Puts words on the clipboard.
+pub fn copy(words: &str) -> Result<(), String> {
+    platform::copy(words)
+}
+
+/// Hands words to the system's share sheet.
+pub fn share(title: &str, words: &str) -> Result<(), String> {
+    platform::share(title, words)
+}
+
+/// Shows a folder in the file manager.
+pub fn show_folder(folder: &Path) -> Result<(), String> {
+    platform::show_folder(folder)
 }

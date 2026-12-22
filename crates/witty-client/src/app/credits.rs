@@ -147,8 +147,8 @@ impl Client {
                 entry,
                 paragraphs: &part.paragraphs,
                 scrolled: part.scrolled,
-                can_open: witty_shell::CAN_OPEN,
-                can_copy: witty_shell::CAN_COPY,
+                can_open: witty_shell::system::can_open(),
+                can_copy: witty_shell::system::can_copy(),
             };
             return crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 cs::detail(viewport, theme, text, &view, &mut part.measured)

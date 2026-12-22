@@ -70,7 +70,7 @@ fn a_known_crate_is_found_and_its_licence_text_opens() {
         .collect();
     assert!(texts.iter().any(|node| node.focus.is_some()));
     // The source opens in the browser, and the text is copied, when the system can.
-    if witty_shell::CAN_OPEN {
+    if witty_shell::system::can_open() {
         let action = sam
             .scene
             .nodes
@@ -82,7 +82,7 @@ fn a_known_crate_is_found_and_its_licence_text_opens() {
         sam.app.act(action, &mut ask);
         assert!(ask.linking().is_some_and(|url| url.starts_with("https://")), "{:?}", ask.linking());
     }
-    if witty_shell::CAN_COPY {
+    if witty_shell::system::can_copy() {
         let action = sam
             .scene
             .nodes

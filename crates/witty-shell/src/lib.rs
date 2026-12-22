@@ -15,7 +15,7 @@ mod keys;
 mod presses;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod scenes;
-mod system;
+pub mod system;
 mod window;
 
 use std::time::Instant;
@@ -29,7 +29,6 @@ pub use comfort::{Comfort, MOST_TEXT};
 pub use geometry::Geometry;
 pub use keys::{Key, NamedKey};
 pub use raw_window_handle::RawWindowHandle;
-pub use system::{CAN_COPY, CAN_OPEN};
 pub use window::{Options, Waker, run};
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
@@ -129,12 +128,12 @@ impl Ask {
         self.title = Some(title.into());
     }
 
-    /// Opens a web address in the system's browser ([`CAN_OPEN`] says whether there is one).
+    /// Opens a web address in the system's browser ([`system::can_open`] says whether there is one).
     pub fn open_link(&mut self, url: impl Into<String>) {
         self.link = Some(url.into());
     }
 
-    /// Puts words on the system's clipboard ([`CAN_COPY`] says whether there is one).
+    /// Puts words on the system's clipboard ([`system::can_copy`] says whether there is one).
     pub fn copy(&mut self, words: impl Into<String>) {
         self.copy = Some(words.into());
     }
