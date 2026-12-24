@@ -42,7 +42,7 @@ mod modview;
 mod music;
 mod ops;
 mod party;
-mod notes;
+pub mod notes;
 mod people;
 mod photo;
 mod picker;

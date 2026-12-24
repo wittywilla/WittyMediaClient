@@ -28,9 +28,41 @@ pub fn show(title: &str, body: &str, route: Option<&str>) {
 /// What can be done from a notice without opening the app first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Open,
     Play,
     Later,
     Accept,
+    Dismiss,
+}
+
+/// One button of a notice, with the server's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+    pub action: Action,
+    pub label: String,
+    /// What `Play` starts.
+    pub item: Option<String>,
+}
+
+/// What the system said when this device was asked for leave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Permission {
+    #[default]
+    NotAsked,
+    Allowed,
+    Denied,
+}
+
+static PERMISSION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// A device's part says what the system has it as: at each start, and when it changes. The app tells the server.
+pub fn permission_is(now: Permission) {
+    PERMISSION.store(now as u8 + 1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `None` until a device's part has said.
+pub fn permission() -> Option<&'static str> {
+    ["notAsked", "allowed", "denied"].get(usize::from(PERMISSION.load(std::sync::atomic::Ordering::Relaxed)).checked_sub(1)?).copied()
 }
 
 /// One notice, the same on every device. A device's part shows as much of it as its system has room for.
@@ -44,19 +76,53 @@ pub struct Notice {
     pub body: String,
     /// The server's page it opens. Never another place's address.
     pub route: Option<String>,
-    pub actions: Vec<Action>,
+    /// Up to three, the main one first.
+    pub actions: Vec<Button>,
     /// A picture already on this device.
     pub picture: Option<std::path::PathBuf>,
     /// May be shown over a film (TV and VR cards).
     pub urgent: bool,
-    /// A locked screen shows no title.
-    pub private: bool,
+    /// What a locked screen shows instead. `None`: everything may be shown. Empty: nothing.
+    pub lock_title: Option<String>,
+    /// With the system's sound, where nothing plays.
+    pub sound: bool,
+    /// How many things it stands for.
+    pub count: u32,
+    /// Take it away then (RFC 3339).
+    pub expires: Option<String>,
+    /// The saved server's id and the account's: a press opens the page there. Empty when not known.
+    pub server: String,
+    pub profile: String,
+}
+
+impl Notice {
+    /// The page it opens, saying whose it is.
+    fn whose_route(&self) -> String {
+        let route = self.route.as_deref().unwrap_or("/notifications");
+        let plain = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let mut out = route.to_owned();
+        for (name, id) in [("server", &self.server), ("profile", &self.profile)] {
+            if plain(id) {
+                out.push(if out.contains('?') { '&' } else { '?' });
+                out.push_str(&format!("{name}={id}"));
+            }
+        }
+        out
+    }
+}
+
+/// The person swiped one away: it is read on the server, at the next connection where there is none now. A device's
+/// part may call this from any thread.
+pub fn dismissed(id: i64) {
+    if !cfg!(test) {
+        super::outbox::dismissed(id);
+    }
 }
 
 /// Shows one. No sound, and nothing takes the focus.
 pub fn post(notice: &Notice) {
     if !cfg!(test) {
-        imp::post(notice, &link(notice.route.as_deref().unwrap_or_default()));
+        imp::post(notice, &link(&notice.whose_route()));
     }
 }
 
@@ -78,8 +144,13 @@ pub fn badge(unread: i64) {
 /// replaces the `use` of this in its `imp` with its own three functions.
 mod plain {
     pub fn post(notice: &super::Notice, link: &str) {
-        let title = if notice.private { "Something new" } else { notice.title.as_str() };
-        let body = if notice.private { "" } else { notice.body.as_str() };
+        // These systems may show it on a locked screen and can't say so, so the locked screen's words are kept to.
+        let title = match notice.lock_title.as_deref() {
+            None => notice.title.as_str(),
+            Some("") => "Something new",
+            Some(words) => words,
+        };
+        let body = if notice.lock_title.is_some() { "" } else { notice.body.as_str() };
         super::imp::show(title, body, link);
     }
 

@@ -441,7 +441,7 @@ pub(super) enum Arrived {
 }
 
 /// What looking at the server of a kept sign-in found.
-pub(super) enum Outcome {
+pub(crate) enum Outcome {
     /// Nothing to be wary of; a server not seen before is trusted as it is, which it was by being signed in to.
     Fine(Option<(Seen, Offered)>),
     Changed {
@@ -1752,7 +1752,7 @@ impl Client {
 
 /// Looks at the server of a kept sign-in, with nothing of the sign-in sent, and says where it is now. A server that doesn't
 /// answer, or can't say who it is yet, isn't sent the sign-in either: nobody knows who would read it.
-fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
+pub(crate) fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
     let (api, seen) = Api::reach(server);
     let outcome = match seen {
         Ok(seen) => match api.challenge(&seen.id) {

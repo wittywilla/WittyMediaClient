@@ -2,12 +2,16 @@
 
 use std::time::Duration;
 
+use serde_json::Value;
+use ureq::http::Request;
+use bytes::Bytes;
+
 use witty_client_api::types::{
     ListNotificationsQuery, Notification, NotificationChoice, NotificationChoices, NotificationKind, NotificationsRead,
 };
 
 use super::{Api, Failed};
-use crate::notes::{Ask, Choice, List, Note};
+use crate::notes::{Ask, Changes, Choice, List, Note};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -29,6 +33,13 @@ fn note_of(note: Notification) -> Option<Note> {
         read: note.read,
         link: note.link,
         created_at: note.created_at,
+        kind: note.kind.as_str().to_owned(),
+        urgent: false,
+        show: String::new(),
+        lock_title: None,
+        count: 0,
+        expires_at: None,
+        actions: Vec::new(),
     })
 }
 
@@ -53,6 +64,74 @@ impl Api {
         if let Err(failed) = self.change_notes(&Ask::Read(Some(id))) {
             log::info!("The server didn't hear that a notification was read: {}", failed.words);
         }
+    }
+
+    /// A call of the server's that the generated client doesn't have yet, under `/me/notifications`.
+    fn note_call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Vec<u8>, Failed> {
+        let mut request = Request::builder().method(method).uri(format!("/api/v2/me/notifications{path}"));
+        if body.is_some() {
+            request = request.header("Content-Type", "application/json");
+        }
+        let body = body.map(|body| Bytes::from(body.to_string())).unwrap_or_default();
+        self.exchange_by(Some(LIMIT), request, body).map(|(bytes, _)| bytes.to_vec())
+    }
+
+    /// What is new and gone since a version. A server without that call gives all the unread ones of its list.
+    pub fn note_changes(&self, since: Option<i64>) -> Result<Option<Changes>, ()> {
+        let path = since.map_or_else(|| "/changes".to_owned(), |since| format!("/changes?since={since}"));
+        match self.note_call("GET", &path, None) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| {
+                log::warn!("The changes to the notifications can't be read: {error}");
+            }),
+            Err(failed) if failed.status == 404 => Ok(self.notes()?.map(|list| Changes {
+                unread: list.unread,
+                notifications: list.notifications.into_iter().filter(|note| !note.read).collect(),
+                whole: true,
+                ..Changes::default()
+            })),
+            Err(failed) => {
+                log::info!("The notifications couldn't be asked for: {}", failed.words);
+                Err(())
+            }
+        }
+    }
+
+    /// One was swiped away or dismissed: gone on every device. Says whether the server heard.
+    pub fn note_dismissed(&self, id: i64) -> bool {
+        had(self.note_call("DELETE", &format!("/{id}"), None)).is_ok()
+    }
+
+    /// Put off: the server brings it again.
+    pub fn note_later(&self, id: i64) {
+        let body = serde_json::json!({ "minutes": 60 });
+        if let Err(failed) = self.note_call("POST", &format!("/{id}/later"), Some(&body)) {
+            log::info!("It couldn't be put off: {}", failed.words);
+        }
+    }
+
+    pub(super) fn note_more(&self) -> Result<Option<Value>, Failed> {
+        let read = |path| -> Result<Option<Value>, Failed> {
+            Ok(had(self.note_call("GET", path, None))?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+        };
+        // A server with a choice for each device has the rest too.
+        let Some(device) = read("/device")? else { return Ok(None) };
+        let person = read("/choices")?.unwrap_or_default();
+        Ok(Some(serde_json::json!({ "person": person, "device": device })))
+    }
+
+    /// Changes some fields of the person's or this device's choices and keeps the others.
+    pub(crate) fn put_notes(&self, device: bool, change: &Value) -> Result<(), Failed> {
+        let Some(more) = self.note_more()? else { return Ok(()) };
+        let mut body = serde_json::Map::new();
+        let now = &more[if device { "device" } else { "person" }];
+        let keys: &[&str] = if device { &["on", "muted", "permission"] } else { &["choices", "quietHours", "lockScreen"] };
+        for key in keys {
+            if let Some(value) = change.get(*key).or_else(|| now.get(*key)) {
+                body.insert((*key).to_owned(), value.clone());
+            }
+        }
+        let path = if device { "/device" } else { "/choices" };
+        self.note_call("PUT", path, Some(&Value::Object(body))).map(drop)
     }
 
     /// Does something about the notifications, and gives them as they are then.

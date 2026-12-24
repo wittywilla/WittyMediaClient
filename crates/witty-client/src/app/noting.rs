@@ -2,13 +2,32 @@
 
 use std::time::Instant;
 
-use witty_shell::Ask;
+use witty_scene::{NodeId, Scene};
+use witty_screens::Menu;
+use witty_shell::{Ask, Key, Viewport};
 
-use super::{Client, Done};
-use crate::notes::{Do, List, Shows, system};
+use super::{Client, Done, Screen};
+use crate::notes::system::Action;
+use crate::notes::{Changes, Do, MOST, Shows, background, outbox, system};
+use crate::screens::{self, notices};
 
 /// Where the newest one that was seen here is kept, for each profile of each server.
 const SEEN: &str = "app";
+
+/// Whether a node is a button of the card.
+fn on_card(id: NodeId) -> bool {
+    notices::BUTTONS.iter().any(|one| id == NodeId::of(one))
+}
+
+/// The menu with a bell at its far end, where the server's has none.
+pub(super) fn belled(mut menu: Menu) -> Menu {
+    if !menu.items.iter().any(|item| item.route == "/notifications" || item.screen == "notifications") {
+        let bell = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "bell", "kind": "native",
+            "route": "/notifications", "placement": "end", "screen": "notifications"});
+        menu.items.extend(serde_json::from_value(bell).ok());
+    }
+    menu
+}
 
 impl Client {
     /// Says that the server stopped answering, or answers again, where a page shows. What plays says it for itself.
@@ -25,45 +44,245 @@ impl Client {
         Some(format!("told {} {}", api.server(), api.account()?))
     }
 
-    pub(super) fn notes_wake(&mut self) {
-        let shows = self.shows;
-        if shows.downloads {
+    pub(super) fn notes_wake(&mut self, ask: &mut Ask) {
+        if self.shows.downloads {
             for title in self.notes.arrived(&self.downloads.snapshot().rows) {
                 system::show(&title, "It's on this device now.", Some("/downloads"));
             }
         }
-        let Some(api) = self.api.clone().filter(|_| shows.server) else { return };
+        if self.cards.until().is_some_and(|until| until <= Instant::now()) {
+            if self.remote.focus.is_some_and(on_card) {
+                self.cards.keep();
+            } else {
+                self.cards.close();
+                ask.refresh();
+            }
+        }
+        let Some(api) = self.api.clone() else { return };
+        // A notice of this server's was pressed while another one was in use.
+        if matches!(self.screen, Screen::Page)
+            && let Some(link) = self.notice_link.take()
+        {
+            self.go(&link);
+            ask.refresh();
+        }
         if let Some(whose) = self.seen_key()
             && self.notes.asks()
         {
-            self.work.start(move || Done::Notes(whose, api.notes()));
+            let folder = self.folder.clone();
+            // A server without versions is told nothing.
+            let since = self.here.get(SEEN, &format!("version {whose}")).and_then(serde_json::Value::as_i64);
+            self.work.start(move || {
+                // What was swiped away while there was no connection.
+                if let Some(folder) = folder {
+                    let (server, profile) = (api.server().to_owned(), api.account().unwrap_or_default().to_owned());
+                    if let Some(permission) = system::permission() {
+                        let _ = api.put_notes(true, &serde_json::json!({ "permission": permission }));
+                    }
+                    for id in outbox::waiting(&folder, &server, &profile) {
+                        if api.note_dismissed(id) {
+                            outbox::told(&folder, &server, &profile, id);
+                        }
+                    }
+                }
+                Done::Notes(whose, api.note_changes(since))
+            });
         }
     }
 
-    pub(super) fn notes_came(&mut self, whose: &str, came: Result<Option<List>, ()>) {
+    pub(super) fn notes_alarm(&self) -> Option<Instant> {
+        self.api.as_ref()?;
+        self.cards.until().into_iter().chain(self.notes.next).min()
+    }
+
+    pub(super) fn notes_came(&mut self, whose: &str, came: Result<Option<Changes>, ()>) {
         // Another profile is signed in by now: what the other one is told isn't theirs to see.
         if self.seen_key().as_deref() != Some(whose) {
             return;
         }
-        let told = self.here.get(SEEN, whose).and_then(serde_json::Value::as_i64);
+        let versioned = matches!(&came, Ok(Some(changes)) if changes.version.is_some());
+        let key = if versioned { format!("version {whose}") } else { whose.to_owned() };
+        let told = self.here.get(SEEN, &key).and_then(serde_json::Value::as_i64);
+        let unread = self.notes.unread;
         let (fresh, newest) = self.notes.heard(came, told);
-        system::badge(self.notes.unread);
-        if let Some(newest) = newest.filter(|newest| Some(*newest) != told) {
-            self.here.set(self.folder.as_deref(), SEEN, whose, newest.into());
+        for id in self.notes.gone() {
+            system::withdraw(id);
+            self.cards.withdraw(id);
         }
-        if self.shows.server {
-            for note in fresh {
-                system::post(&system::Notice {
-                    id: note.id,
-                    title: note.title.clone(),
-                    body: note.body.clone().unwrap_or_default(),
-                    route: Some(note.page().unwrap_or("/notifications").to_owned()),
-                    ..system::Notice::default()
-                });
+        system::badge(self.notes.unread);
+        // The bell comes, goes or counts anew.
+        if (unread > 0) != (self.notes.unread > 0) {
+            self.frame_new = true;
+        }
+        if let Some(newest) = newest.filter(|newest| Some(*newest) != told) {
+            self.here.set(self.folder.as_deref(), SEEN, &key, newest.into());
+        }
+        if !(self.shows.server && system::THERE) {
+            self.cards.offer(&fresh);
+            return;
+        }
+        // A television shows its own card even where the system takes notices.
+        if self.tv {
+            self.cards.offer(&fresh);
+        }
+        let Some(api) = self.api.as_ref() else { return };
+        let server = self.book.list().iter().find(|saved| saved.url == api.server());
+        let server_id = server.map_or_else(String::new, |saved| saved.id.clone());
+        let profile = api.account().unwrap_or_default().to_owned();
+        let loud = fresh.iter().filter(|note| note.show != "list").collect::<Vec<_>>();
+        for note in loud.iter().skip(loud.len().saturating_sub(MOST)) {
+            if let Some(folder) = &self.folder {
+                let whose = outbox::Whose { id: note.id, server: api.server().to_owned(), profile: profile.clone() };
+                outbox::posted(folder, whose);
             }
+            system::post(&background::notice(note, &server_id, &profile));
         }
     }
 
+    /// Opens the notifications: the list and what is told.
+    pub(super) fn open_notifications(&mut self) {
+        if matches!(self.screen, Screen::Preferences(_)) {
+        } else if self.api.is_some() {
+            self.open_preferences();
+        }
+        let Screen::Preferences(view) = &mut self.screen else { return };
+        let effect = view.notes_page();
+        self.effect(effect, &mut Ask::default());
+    }
+
+    /// The count on the bell of the menu.
+    pub(super) fn draw_bell(&mut self, scene: &mut Scene, viewport: &Viewport) {
+        if self.notes.unread <= 0 || !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        let Some(bell) = self.chrome.as_ref().and_then(|chrome| chrome.stop_for("/notifications")) else { return };
+        let theme = screens::comfortable(&viewport.comfort, &self.theme);
+        notices::count(scene, &theme, bell, self.notes.unread);
+    }
+
+    /// The card in the corner: for televisions, headsets and computers. A phone's notices are the system's.
+    pub(super) fn draw_notice(&mut self, scene: &mut Scene, viewport: &Viewport, text: &mut witty_paint::Text) {
+        let phone = !viewport.tv && viewport.size.0.min(viewport.size.1) < 600.0;
+        let film = match self.screen {
+            Screen::Player => self.film.as_ref().is_some_and(|film| !film.audio_only),
+            Screen::Disc | Screen::Live | Screen::Game => true,
+            _ => false,
+        };
+        if film {
+            self.cards.during_film();
+        }
+        // Not over the list itself, and not before anyone is signed in.
+        let listed = matches!(&self.screen, Screen::Preferences(view) if view.page == crate::settings::Page::Notes);
+        if phone || listed || self.api.is_none() {
+            self.cards.hidden();
+            return;
+        }
+        let top = self.frame_height();
+        let Some((card, _)) = self.cards.show() else { return };
+        let buttons: Vec<&str> = card.actions.iter().map(|one| one.label.as_str()).collect();
+        let shown = notices::Card { title: &card.title, body: &card.body, buttons: &buttons };
+        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+            let mut over = Scene::new("notice", viewport.size, theme);
+            notices::card(&mut over, viewport, theme, text, &shown, top);
+            scene.nodes.append(&mut over.nodes);
+            over
+        });
+    }
+
+    /// Back closes the card first.
+    pub(super) fn notice_back(&mut self) -> bool {
+        self.cards.showing() && self.cards.close().is_some()
+    }
+
+    /// N goes to the card.
+    pub(super) fn notice_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
+        let n = matches!(key, Key::Character(letter) if letter.eq_ignore_ascii_case("n"));
+        if !n || !self.cards.showing() {
+            return false;
+        }
+        ask.focus(NodeId::of(notices::BUTTONS[0]));
+        true
+    }
+
+    pub(super) fn notice_act(&mut self, name: &str, ask: &mut Ask) -> bool {
+        let Some(at) = notices::BUTTONS.iter().position(|one| *one == name) else { return false };
+        let Some(card) = self.cards.close() else { return true };
+        let Some(button) = card.actions.get(at).cloned() else { return true };
+        if let Some(api) = self.api.clone() {
+            let (ids, action) = (card.ids.clone(), button.action);
+            self.work.start(move || {
+                for id in ids {
+                    match action {
+                        Action::Later => api.note_later(id),
+                        Action::Dismiss => drop(api.note_dismissed(id)),
+                        _ => api.note_read(id),
+                    }
+                }
+                Done::Saved
+            });
+            self.notes.look();
+        }
+        if matches!(button.action, Action::Later | Action::Dismiss) {
+            return true;
+        }
+        match button.item.filter(|_| button.action == Action::Play) {
+            Some(item) => self.play(item, true, None),
+            None => {
+                let page = card.page.unwrap_or_else(|| "/notifications".into());
+                if matches!(self.screen, Screen::Preferences(_)) {
+                    self.visit(&page);
+                } else {
+                    self.go(&page);
+                }
+            }
+        }
+        ask.refresh();
+        true
+    }
+
+    /// A link of a notice says whose it is. Gives the page to open now, if any: another saved server is switched to by
+    /// its kept sign-in, and another profile is picked where profiles are, with its PIN or password. Nothing is added.
+    pub(super) fn whose_link(&mut self, to: &str) -> Option<String> {
+        let Some((path, query)) = to.split_once('?') else { return Some(to.to_owned()) };
+        let (mut server, mut profile, mut rest) = (None, None, Vec::new());
+        for pair in query.split('&') {
+            match pair.split_once('=') {
+                Some(("server", id)) => server = Some(id.to_owned()),
+                Some(("profile", id)) => profile = Some(id.to_owned()),
+                _ => rest.push(pair),
+            }
+        }
+        if server.is_none() && profile.is_none() {
+            return Some(to.to_owned());
+        }
+        let page = if rest.is_empty() { path.to_owned() } else { format!("{path}?{}", rest.join("&")) };
+        let api = self.api.as_ref()?;
+        let (here, account) = (api.server().to_owned(), api.account().map(str::to_owned));
+        if let Some(wanted) = server.filter(|wanted| !wanted.is_empty()) {
+            let saved = self.book.list().iter().find(|saved| saved.id == wanted).map(|saved| saved.url.clone());
+            match saved {
+                // A server this device doesn't know: its titles aren't this one's.
+                None => return Some("/notifications".to_owned()),
+                Some(url) if url != here => {
+                    // Opened again once someone is signed in there.
+                    let whose = profile.map(|profile| format!("&profile={profile}")).unwrap_or_default();
+                    let join = if page.contains('?') { '&' } else { '?' };
+                    let again = format!("{page}{join}server={wanted}{whose}");
+                    self.leave(false, None);
+                    self.notice_link = Some(again);
+                    self.use_server(url);
+                    return None;
+                }
+                Some(_) => {}
+            }
+        }
+        if profile.is_some() && account.is_some() && profile != account {
+            // The page is that profile's: it isn't opened for this one.
+            self.switch_profile();
+            return None;
+        }
+        Some(page)
+    }
     /// One of this device's switches.
     pub(super) fn notes_do(&mut self, what: &Do) {
         let now = match *what {
@@ -77,6 +296,8 @@ impl Client {
                     });
                 }
                 self.notes.unread = (self.notes.unread - 1).max(0);
+                system::withdraw(id);
+                self.cards.withdraw(id);
                 if let Some(page) = page.clone() {
                     self.visit(&page);
                 }

@@ -27,6 +27,7 @@ pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
+pub mod notices;
 pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
