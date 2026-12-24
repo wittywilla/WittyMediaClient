@@ -475,6 +475,11 @@ impl Client {
     }
 
     /// The identities that are remembered.
+    /// The identity the server of this address is kept with, when it has proved one.
+    pub(super) fn known_as(&self, server: &str) -> Option<String> {
+        self.book.list().iter().find(|saved| saved.url == server).map(|saved| saved.id.clone()).filter(|id| !id.is_empty())
+    }
+
     pub(super) fn connect_trusted(&self) -> Trusted {
         self.connect.trusted.clone()
     }
@@ -556,7 +561,8 @@ impl Client {
                 self.go_on(api, next);
             }
             // The private connection it was reached by has proved which server it is.
-            Verdict::New if self.away_proves(api.server()) => {
+            // Not when another server is known by this address: then a person looks at it first.
+            Verdict::New if self.away_proves(api.server()) && self.known_as(api.server()).is_none_or(|id| id == seen.id) => {
                 self.pin(&seen, &offered);
                 self.proved_look(&api, &seen);
                 self.go_on(api, next);

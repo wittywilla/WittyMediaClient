@@ -450,13 +450,14 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
 }
 
 /// The shape that goes with how a server is connected, on a grid of 24: a house, one straight arrow, three dots in a
-/// row, a lock, a ring with a line through it.
+/// row, a lock, a cloud, a line across.
 const fn reach_icon(reach: Reach) -> &'static str {
     match reach {
         Reach::AtHome => "outline:M12 3L2 12h3v9h5v-6h4v6h5v-9h3z",
         Reach::Direct => "outline:M3 11h12.5l-4-4L13 5.5L19.5 12L13 18.5L11.5 17l4-4H3z",
         Reach::Relayed => "outline:M4 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM20 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z",
         Reach::Private => "outline:M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zM9 10h6V7a3 3 0 0 0-6 0z",
+        Reach::Web => "outline:M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.1A4.5 4.5 0 0 1 17.5 19z",
         Reach::Offline | Reach::Unknown => "outline:M4 5.5L5.5 4L20 18.5L18.5 20z",
     }
 }

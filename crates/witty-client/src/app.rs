@@ -2285,6 +2285,7 @@ impl Client {
             }
             None => Err(self.no_player.clone()),
         };
+        self.away_planned();
         let now = Instant::now();
         match opened {
             Ok(()) => {
