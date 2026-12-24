@@ -1,6 +1,8 @@
 use serde_json::json;
 use witty_client_api::types::Playback;
 
+use super::filters::tests::only;
+use super::filters::{Act, Rule};
 use super::pages::{self, Body, Ctx, Page, Pick};
 use super::quality::Quality;
 use super::segments::{Kind, Skip};
@@ -31,9 +33,14 @@ fn playback() -> Playback {
     .expect("a playback")
 }
 
+/// Mutes strong language and skips what is of no known kind.
+fn rules() -> Rules {
+    only(&[("language", Act::Mute, 1), ("other", Act::Skip, 1)])
+}
+
 fn session() -> (Session, Kept) {
     let kept = Kept::default();
-    (Session::open(&playback(), &kept, "1", false), kept)
+    (Session::open(&playback(), &kept, "1", false, rules()), kept)
 }
 
 #[test]
@@ -52,31 +59,61 @@ fn what_the_server_says_becomes_scenes_marks_and_where_the_next_title_is_offered
 }
 
 #[test]
-fn looking_at_the_place_skips_mutes_and_notes_by_the_viewers_choices() {
-    let (mut session, mut kept) = session();
+fn looking_at_the_place_skips_by_the_viewers_choices() {
+    let (mut session, kept) = session();
     let now = Instant::now();
     // The intro is skipped by itself as it begins, and can be undone.
     let looked = session.look(5.5, true, &kept, now);
     assert_eq!(looked.jump, Some(25.0));
     assert!(session.skipper.undoing().is_some());
-    // The filters are off until they are turned on.
-    assert_eq!(session.look(100.5, true, &kept, now), Looked::default());
-    kept.filters.on = true;
-    let looked = session.look(100.5, true, &kept, now);
-    assert_eq!(looked.mute, Some(true));
-    assert!(session.note.as_ref().is_some_and(|(words, _)| words.contains("Sound off")));
-    // Still muted: nothing new to say. Past it, the sound is back.
-    assert_eq!(session.look(100.8, true, &kept, now).mute, None);
-    assert_eq!(session.look(102.0, true, &kept, now).mute, Some(false));
-    // A scene skipped.
-    assert_eq!(session.look(201.0, true, &kept, now).jump, Some(210.0));
-    // The note goes by itself.
-    assert!(session.next_moment(300.0, 1.0, now, &kept).is_some());
-    session.look(300.0, true, &kept, now + Duration::from_secs(10));
-    assert!(session.note.is_none());
     // The credits are a button.
     session.look(545.0, true, &kept, now + Duration::from_secs(11));
     assert_eq!(session.prompt.as_ref().map(|prompt| prompt.words.as_str()), Some("Skip credits"));
+}
+
+#[test]
+fn the_filters_mute_and_skip_and_give_the_sound_back() {
+    let (mut session, _) = session();
+    let now = Instant::now();
+    let mut look = |at: f64, now: Instant| {
+        let done = session.filter(at, 1.0, Some(600.0), (true, true), now);
+        (done, session.muted, session.hidden, session.noted().map(str::to_owned))
+    };
+    assert_eq!(look(50.0, now).0, Filtered::default());
+    let (done, muted, hidden, noted) = look(100.5, now);
+    assert_eq!((done.mute, done.jump, muted, hidden), (Some(true), None, true, false));
+    assert_eq!(noted.as_deref(), Some("Part muted"));
+    assert_eq!(look(100.8, now).0.mute, None);
+    assert_eq!(look(102.0, now).0.mute, Some(false));
+    // The picture is away until the player has left the part.
+    let (done, muted, hidden, noted) = look(201.0, now);
+    assert_eq!((done.mute, done.jump, muted, hidden), (Some(true), Some(210.0), true, true));
+    assert_eq!(noted.as_deref(), Some("Part skipped"));
+    let (done, muted, hidden, _) = look(201.1, now);
+    assert_eq!((done.jump, muted, hidden), (None, true, true), "not sent twice at once");
+    let (done, _, hidden, _) = look(210.1, now);
+    assert_eq!((done.mute, hidden), (Some(false), false));
+    // The note goes by itself.
+    assert_eq!(look(300.0, now + Duration::from_secs(10)).3, None);
+}
+
+#[test]
+fn a_player_on_its_way_into_a_part_is_silent_before_it_gets_there() {
+    let (mut session, _) = session();
+    let now = Instant::now();
+    session.sent(20.0, 100.5, now);
+    assert_eq!(session.filter(20.0, 1.0, None, (true, true), now).mute, Some(true));
+    assert!(session.filter_at.is_some());
+    // One that never gets there isn't silent for ever.
+    let later = now + Duration::from_secs(60);
+    assert_eq!(session.filter(20.0, 1.0, None, (true, true), later).mute, Some(false));
+}
+
+#[test]
+fn a_part_that_ends_with_the_title_goes_to_the_titles_end() {
+    let (mut session, _) = session();
+    let done = session.filter(205.0, 1.0, Some(210.4), (true, true), Instant::now());
+    assert_eq!(done.jump, Some(210.4));
 }
 
 #[test]
@@ -87,7 +124,7 @@ fn nothing_is_waited_for_in_a_title_with_nothing_marked() {
         "segments": []}))
     .unwrap();
     let kept = Kept::default();
-    let session = Session::open(&plain, &kept, "9", false);
+    let session = Session::open(&plain, &kept, "9", false, Rules::Unread);
     assert_eq!(session.next_moment(10.0, 1.0, Instant::now(), &kept), None);
     assert_eq!(session.served.next_at, None);
 }
@@ -119,7 +156,8 @@ fn ctx<'a>(session: &'a Session, kept: &'a Kept, snapshot: &'a Snapshot, feature
 
 #[test]
 fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
-    let (session, kept) = session();
+    let (mut session, kept) = session();
+    session.chooses = true;
     let snapshot = Snapshot { position: 310.0, duration: Some(600.0), speed: 1.0, ..Snapshot::default() };
     let ctx = ctx(&session, &kept, &snapshot, Features::default());
     let menu = pages::lines(Page::Menu, &ctx);
@@ -191,7 +229,7 @@ fn the_menu_leaves_out_what_the_title_does_not_have() {
         "segments": []}))
     .unwrap();
     let kept = Kept::default();
-    let session = Session::open(&plain, &kept, "9", false);
+    let session = Session::open(&plain, &kept, "9", false, Rules::Unread);
     let snapshot = Snapshot::default();
     let ctx = Ctx {
         kept: &kept,
@@ -209,7 +247,7 @@ fn the_menu_leaves_out_what_the_title_does_not_have() {
 }
 
 #[test]
-fn the_skip_page_goes_round_the_choices_and_the_filter_page_lists_what_the_title_marks() {
+fn the_skip_page_goes_round_the_choices() {
     let (session, kept) = session();
     let snapshot = Snapshot::default();
     let ctx = ctx(&session, &kept, &snapshot, Features::default());
@@ -219,10 +257,30 @@ fn the_skip_page_goes_round_the_choices_and_the_filter_page_lists_what_the_title
     assert_eq!(intro.pick, Some(Pick::Skip(Kind::Intro, Skip::Button)));
     let recap = skips.iter().find(|line| line.label == "Recap").unwrap();
     assert_eq!(recap.detail.as_deref(), Some("As the title says"));
-    let filters = pages::lines(Page::Filters, &ctx);
-    assert!(filters.iter().any(|line| line.label == "Language" && line.kind == Body::Switch(true)));
-    assert!(filters.iter().any(|line| line.label == "Fright"));
-    assert!(filters.iter().any(|line| line.label.contains("2 stretches")));
+}
+
+#[test]
+fn a_grown_up_chooses_the_filters_and_nobody_else_is_offered_them() {
+    let (mut session, kept) = session();
+    let snapshot = Snapshot::default();
+    let offered = |session: &Session| {
+        let ctx = ctx(session, &kept, &snapshot, Features::default());
+        let menu = pages::lines(Page::Menu, &ctx).iter().any(|line| line.label == "Content filters");
+        let page = pages::lines(Page::Filters, &ctx);
+        let picks = page.into_iter().filter(|line| matches!(line.pick, Some(Pick::Filter(..))));
+        (menu, picks.map(|line| (line.label, line.detail, line.pick)).collect::<Vec<_>>())
+    };
+    assert_eq!(offered(&session), (false, Vec::new()));
+    session.chooses = true;
+    let (menu, picks) = offered(&session);
+    assert!(menu);
+    let muted = picks.iter().position(|(label, ..)| label == "Strong language").unwrap();
+    assert_eq!(picks[muted].1.as_deref(), Some("Mute"));
+    assert_eq!(picks[muted].2, Some(Pick::Filter(1, Rule { act: Act::Skip, from: 1 })));
+    assert_eq!(picks[muted + 1].2, Some(Pick::Filter(1, Rule { act: Act::Mute, from: 2 })));
+    // Ones that couldn't be read aren't shown as if they were known.
+    session.filterer.set(Rules::Unread);
+    assert!(offered(&session).1.is_empty());
 }
 
 #[test]

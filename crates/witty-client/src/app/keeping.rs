@@ -101,7 +101,7 @@ impl Client {
             let Some(id) = list.ids.get(row).cloned() else { return true };
             list.note = None;
             match button {
-                downloads::Button::Play => self.play_copy(&id),
+                downloads::Button::Play => self.play_copy(&id, false),
                 downloads::Button::Pause => self.downloads.pause(&id),
                 downloads::Button::Resume => self.downloads.resume(&id),
                 downloads::Button::Cancel | downloads::Button::Delete => self.downloads.remove(&id),
@@ -127,8 +127,9 @@ impl Client {
         }
     }
 
-    /// Plays a copy kept on this device, from where this device left it.
-    fn play_copy(&mut self, id: &str) {
+    /// Plays a copy kept on this device, from where this device left it. `asked`: the server was asked just now what the
+    /// title marks.
+    pub(super) fn play_copy(&mut self, id: &str, asked: bool) {
         let local = match self.downloads.local(id) {
             Ok(local) => local,
             Err(why) => {
@@ -138,6 +139,9 @@ impl Client {
                 return;
             }
         };
+        if !self.copy_may_play(id, &local, asked) {
+            return;
+        }
         let playback = Playback {
             id: String::new(),
             method: PlaybackMethod::Direct,
@@ -156,7 +160,7 @@ impl Client {
             segments: Vec::new(),
             max_speed_percent: None,
             volume_milli_db: None,
-            filters: None,
+            filters: local.marks,
             aspect_ratio: None,
             stereo3d: None,
             route: None,

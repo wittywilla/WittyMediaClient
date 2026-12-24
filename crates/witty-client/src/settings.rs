@@ -28,6 +28,7 @@ use crate::people::{self, Room, Turn};
 use crate::prefs::{ArtLook, Letters, Prefs, TEXT_SIZES};
 use crate::app::leaving::Then;
 use crate::settings_home;
+use crate::video::filters::{self, KINDS, Rule, Rules};
 use crate::{notes, style, watching};
 
 /// How fast a film may play, and how far the buttons step.
@@ -306,6 +307,8 @@ pub enum Press {
     Spoilers(SpoilerChoice),
     /// After how many episodes played by themselves to ask whether anyone is still watching.
     StillWatching(i32),
+    /// What a content filter does, by its kind's place in the list of them.
+    Filter(usize, Rule),
     Together(bool),
     Wipe,
     Notes(notes::Do),
@@ -1532,6 +1535,30 @@ impl View {
             let words = "Others here may count you in when they look for something to watch, and mark what you watched \
                 together. These two are your account's, on every device.";
             items.push(Item::Text(words.into(), Tone::Quiet));
+            // A child's or a guest's are chosen by whoever looks after the profile.
+            if self.people.looks_after() {
+                items.extend(self.filter_items(&Rules::of(&kept.content_filters)));
+            }
+        }
+        items
+    }
+
+    /// The account's content filters: what is done at each kind of part, and from how strong a mark.
+    fn filter_items(&self, rules: &Rules) -> Vec<Item> {
+        let words = "What to do about parts of a video. Titles only have these when their .wittyinfo file marks them.";
+        let mut items = vec![Item::Heading("Content filters".into()), Item::Text(words.into(), Tone::Quiet)];
+        for (kind, (_, name)) in KINDS.iter().enumerate() {
+            let rule = rules.rule(kind);
+            let chip = |words: &str, to: Rule| {
+                let chip = Chip::new(words, Press::Filter(kind, to)).chosen(to == rule);
+                chip.spoken(format!("{name}: {words}")).works(self.busy == 0)
+            };
+            items.push(Item::Heading((*name).to_owned()));
+            items.push(Item::Chips(filters::Act::ALL.map(|act| chip(act.words(), Rule { act, ..rule })).to_vec()));
+            if rule.act != filters::Act::Off {
+                let strengths = [1, 2, 3].map(|from| chip(Rule::strength_words(from), Rule { from, ..rule }));
+                items.push(Item::Chips(strengths.to_vec()));
+            }
         }
         items
     }
@@ -1761,6 +1788,11 @@ impl View {
             }
             Press::StillWatching(most) => {
                 let change = PreferencesChange { still_watching: Some(most), ..PreferencesChange::default() };
+                return self.run(Op::ChangePreferences(Box::new(change)));
+            }
+            Press::Filter(kind, rule) => {
+                let changed = Some(filters::change(kind, rule));
+                let change = PreferencesChange { content_filters: changed, ..PreferencesChange::default() };
                 return self.run(Op::ChangePreferences(Box::new(change)));
             }
             Press::Together(together) => {

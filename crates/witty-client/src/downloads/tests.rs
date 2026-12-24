@@ -337,3 +337,19 @@ fn there_is_no_room_for_what_is_too_big() {
     assert!(why.starts_with("There isn't room"), "{why}");
     assert!(setup.downloads.snapshot().rows.is_empty());
 }
+
+#[test]
+fn what_a_title_marks_is_kept_with_its_copy_without_the_words_about_it() {
+    let setup = setup();
+    setup.mock.marked(true);
+    setup.downloads.add(spec("101", "original")).unwrap();
+    done(&setup, "101");
+    let id = id_for(&setup, "101");
+    setup.downloads.learn(&setup.api, &id, true);
+    let marks = setup.downloads.local(&id).unwrap().marks.unwrap();
+    assert_eq!(marks.len(), 2);
+    assert!(marks.iter().all(|mark| mark.label.is_none()));
+    // Filters nobody has read aren't kept as if they were, and aren't "off".
+    setup.downloads.keep_filters(&setup.api);
+    assert_eq!(setup.downloads.filters(), Rules::Unread);
+}

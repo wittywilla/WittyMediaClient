@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::types::{Playback, PlaybackMethod, Stereo3d};
 
-use self::filters::{Effect, Filterer};
+use self::filters::{Effect, Filterer, Rules};
 use self::quality::{Guard, Quality};
 use self::segments::{Decision, Prompt, Skipper};
 use self::viewing::{Kept, Picture, Scope};
@@ -153,8 +153,20 @@ pub struct Session {
     /// What is on screen about skipping: the button, and what the filters just did.
     pub prompt: Option<Prompt>,
     pub note: Option<(String, Instant)>,
-    /// Sound is off for a scene the filters mute.
+    /// Sound is off for a part the filters mute or skip.
     pub muted: bool,
+    /// The picture is away for a part the filters skip, until the player has left it.
+    pub hidden: bool,
+    /// The kinds of content the filters warn of here, in words.
+    pub warning: Option<String>,
+    /// Where the player was last sent, which it may not have got to yet.
+    pub sent_to: Option<Sent>,
+    /// Where the filters last sent it, and when: it isn't asked again at once.
+    pub filtered_to: Option<(f64, Instant)>,
+    /// When what the filters do is next to be looked at.
+    pub filter_at: Option<Instant>,
+    /// Whether whoever watches may choose the filters: not a child, nor a guest.
+    pub chooses: bool,
     /// The on-screen remote is up.
     pub remote: bool,
     /// Playing in the corner of the page.
@@ -254,24 +266,41 @@ pub const OFFER_BEFORE_END: f64 = 30.0;
 #[cfg(test)]
 const CONTROLS_STAY: Duration = Duration::from_secs(4);
 
+const SKIPPED: &str = "Part skipped";
+const MUTED: &str = "Part muted";
+
+/// How long a player that was sent somewhere may take to get there.
+const ON_ITS_WAY: Duration = Duration::from_secs(10);
+/// How long the filters wait before they send it to the same place again.
+const SENT_AGAIN: Duration = Duration::from_secs(2);
+/// How soon to look again while it is on its way.
+const CLOSE: Duration = Duration::from_millis(100);
+
 /// How long what the filters say stays on the screen.
 const NOTE_STAYS: Duration = Duration::from_secs(4);
 
 impl Session {
-    pub fn open(playback: &Playback, kept: &Kept, item: &str, local: bool) -> Self {
+    /// `rules`: the profile's content filters.
+    pub fn open(playback: &Playback, kept: &Kept, item: &str, local: bool, rules: Rules) -> Self {
         let mut served = Served::of(playback);
         served.local = local;
         let mine = kept.of(item);
         Self {
             served,
             skipper: Skipper::new(segments::convert(&playback.segments)),
-            filterer: Filterer::new(filters::convert(playback.filters.as_deref())),
+            filterer: Filterer::new(filters::convert(playback.filters.as_deref()), rules),
             guard: Guard::new(mine.quality),
             page: pages::Page::Menu,
             scope: Scope::Everything,
             prompt: None,
             note: None,
             muted: false,
+            hidden: false,
+            warning: None,
+            sent_to: None,
+            filtered_to: None,
+            filter_at: None,
+            chooses: false,
             remote: false,
             corner: false,
             sent: None,
@@ -365,17 +394,94 @@ impl Session {
                 self.prompt = None;
             }
         }
-        let Effect { mute, skip_to, note } = self.filterer.at(position, &kept.filters);
-        if let Some(to) = skip_to.filter(|to| *to > position) {
-            looked.jump = Some(looked.jump.map_or(to, |jump| jump.max(to)));
-            looked.filtered = Some(to);
-        }
-        if note.is_some() {
-            self.note = note.map(|words| (words, now + NOTE_STAYS));
-        }
-        looked.mute = (mute != self.muted).then_some(mute);
-        self.muted = mute;
         looked
+    }
+
+    /// The player was sent to a place. Until it is there, what the filters do there is done already.
+    pub fn sent(&mut self, from: f64, to: f64, now: Instant) {
+        self.sent_to = Some(Sent { from, to, at: now });
+        self.filter_at = Some(now);
+    }
+
+    /// What the filters do at a place, and at the one the player is on its way to.
+    fn effect(&mut self, position: f64, speed: f64, now: Instant) -> Effect {
+        let mut effect = self.filterer.at(position, speed);
+        self.sent_to.take_if(|sent| {
+            (sent.to - 1.0..=sent.to + 3.0).contains(&position)
+                || now.saturating_duration_since(sent.at) > ON_ITS_WAY
+        });
+        if let Some(sent) = self.sent_to {
+            let there = self.filterer.at(sent.to, speed);
+            effect.mute |= there.mute;
+            effect.hide |= there.hide;
+            // What it is leaving isn't jumped out of; somewhere else it came to by itself is.
+            let played = now.saturating_duration_since(sent.at).as_secs_f64() * speed;
+            let leaving = (sent.from - 1.0..=sent.from + played + 1.0).contains(&position);
+            effect.skip_to = there.skip_to.or(effect.skip_to.filter(|_| !leaving));
+        }
+        effect
+    }
+
+    /// Looks at what the content filters do at the player's place, and sets when to look next. `state`: whether it can
+    /// be sent on now, and is going.
+    pub fn filter(
+        &mut self,
+        position: f64,
+        speed: f64,
+        duration: Option<f64>,
+        (ready, going): (bool, bool),
+        now: Instant,
+    ) -> Filtered {
+        let effect = self.effect(position, speed, now);
+        let mut filtered = Filtered {
+            mute: (effect.mute != self.muted).then_some(effect.mute),
+            changed: effect.hide != self.hidden,
+            ..Filtered::default()
+        };
+        (self.muted, self.hidden) = (effect.mute, effect.hide);
+        if self.note.take_if(|(_, until)| *until <= now).is_some() {
+            filtered.changed = true;
+        }
+        let warning = effect.warning();
+        if warning != self.warning {
+            (filtered.said, filtered.changed) = (warning.clone(), true);
+            self.warning = warning;
+        }
+        // Never what was there: only that something was.
+        if effect.mute && !effect.hide && filtered.mute == Some(true) {
+            filtered.said = Some(MUTED.to_owned());
+        }
+        if let Some(to) = effect.skip_to.filter(|_| ready).map(|to| filters::whole(to, duration)) {
+            let again = self
+                .filtered_to
+                .is_some_and(|(last, at)| last == to && now.saturating_duration_since(at) < SENT_AGAIN);
+            if !again {
+                self.filtered_to = Some((to, now));
+                self.sent(position, to, now);
+                filtered.jump = Some(to);
+                filtered.said = Some(SKIPPED.to_owned());
+            }
+        }
+        if let Some(words) = filtered.said.as_ref().filter(|words| [SKIPPED, MUTED].contains(&words.as_str())) {
+            self.note = Some((words.clone(), now + NOTE_STAYS));
+            filtered.changed = true;
+        }
+        let next = self.filterer.next_moment(position, speed).filter(|_| going);
+        // On its way, or still in a part it was sent out of.
+        let close = (self.sent_to.is_some() || ready && effect.skip_to.is_some()).then_some(CLOSE);
+        let note = self.note.as_ref().map(|(_, until)| until.saturating_duration_since(now));
+        self.filter_at = [next, close, note].into_iter().flatten().min().map(|wait| now + wait);
+        filtered
+    }
+
+    /// Whether the picture at a place is one the filters skip.
+    pub fn hides(&self, position: f64) -> bool {
+        self.hidden || self.filterer.hidden(position)
+    }
+
+    /// What the filters did, or what they warn of.
+    pub fn noted(&self) -> Option<&str> {
+        self.note.as_ref().map(|(words, _)| words.as_str()).or(self.warning.as_deref())
     }
 
     /// How long until this needs looking at again, from where the film is.
@@ -383,7 +489,6 @@ impl Session {
         let note = self.note.as_ref().map(|(_, until)| until.saturating_duration_since(now));
         [
             self.skipper.next_moment(position, speed, now, &kept.skips),
-            self.filterer.next_moment(position, speed, &kept.filters),
             note,
         ]
         .into_iter()
@@ -425,10 +530,27 @@ impl Session {
 pub struct Looked {
     /// Go to this second.
     pub jump: Option<f64>,
-    /// Where a filter goes past something to, whatever else is skipped.
-    pub filtered: Option<f64>,
+}
+
+/// A place the player was sent to.
+#[derive(Clone, Copy, Debug)]
+pub struct Sent {
+    from: f64,
+    to: f64,
+    at: Instant,
+}
+
+/// What the content filters ask to be done.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Filtered {
+    /// Go to this second.
+    pub jump: Option<f64>,
     /// Sound goes off (`true`) or comes back (`false`).
     pub mute: Option<bool>,
+    /// What to say to a screen reader.
+    pub said: Option<String>,
+    /// What is on the screen changes.
+    pub changed: bool,
 }
 
 #[cfg(test)]
@@ -451,13 +573,19 @@ impl Session {
                 ladder: Vec::new(),
             },
             skipper: Skipper::default(),
-            filterer: Filterer::new(Vec::new()),
+            filterer: Filterer::default(),
             guard: Guard::new(Quality::Auto),
             page: pages::Page::Menu,
             scope: Scope::Everything,
             prompt: None,
             note: None,
             muted: false,
+            hidden: false,
+            warning: None,
+            sent_to: None,
+            filtered_to: None,
+            filter_at: None,
+            chooses: false,
             remote: false,
             corner: false,
             sent: None,

@@ -11,6 +11,7 @@ use witty_client_api::types::{
 use super::{Api, Failed};
 use crate::looks::Appearance;
 use crate::ops::{Answer, Op, Refused, Why};
+use crate::video::filters::Rules;
 
 /// How many times a restarted server is asked for, a second apart, before giving up on it.
 const WAIT_FOR_SERVER: u32 = 90;
@@ -60,10 +61,11 @@ impl Api {
                 .map(|there| Answer::Looks(Box::new(there))),
             // A server without them, or one that can't say just now, offers no choice rather than a made-up one.
             Op::Preferences => Ok(Answer::Preferences(
-                self.attempt(async |client| client.get_my_preferences().await).ok().map(Box::new),
+                self.preferences().ok().map(Box::new),
             )),
             Op::ChangePreferences(change) => self
                 .attempt(async |client| client.change_my_preferences(change).await)
+                .inspect(|kept| self.filters_are(Rules::of(&kept.content_filters)))
                 .map(|kept| Answer::Preferences(Some(Box::new(kept)))),
             Op::ChooseLook(choice) => {
                 self.attempt(async |client| client.choose_look(choice).await).map(|()| Answer::Done)

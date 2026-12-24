@@ -23,9 +23,11 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use witty_client_api::types::PlaybackFilter;
 use witty_shell::Waker;
 
 use crate::api::Api;
+use crate::video::filters::Rules;
 use remote::Prepared;
 pub use remote::{Choice, Offer};
 use store::{Download, Index, Preparing, State};
@@ -150,6 +152,8 @@ pub struct Local {
     pub position_ms: i64,
     pub runtime_ms: Option<i64>,
     pub audio_only: bool,
+    /// The parts the title marks, once the server was asked.
+    pub marks: Option<Vec<PlaybackFilter>>,
 }
 
 /// Seconds since 1970.
@@ -296,6 +300,7 @@ impl Downloads {
             added_at: now(),
             expires_at: None,
             preparing: None,
+            marks: None,
             position_ms: spec.position_ms.max(0),
             unsynced: false,
         };
@@ -421,7 +426,57 @@ impl Downloads {
             position_ms: if ended { 0 } else { item.position_ms },
             runtime_ms: item.runtime_ms,
             audio_only: item.audio_only,
+            marks: item.marks.clone(),
         })
+    }
+
+    /// The account's content filters, as the server last said.
+    pub fn filters(&self) -> Rules {
+        let inner = lock(&self.shared.inner);
+        let key = inner.who.as_ref().map(|who| store::account_key(&who.server, &who.name));
+        key.and_then(|key| inner.index.filters.get(&key).copied()).unwrap_or_default()
+    }
+
+    /// Keeps the filters this sign-in just read, for when the server isn't there.
+    pub fn keep_filters(&self, api: &Api) {
+        let rules = api.filters();
+        let mut inner = lock(&self.shared.inner);
+        let Some(who) = inner.who.as_ref().filter(|who| api.server() == who.server && api.name() == Some(&who.name))
+        else {
+            return;
+        };
+        let key = store::account_key(&who.server, &who.name);
+        if rules != Rules::Unread && inner.index.filters.get(&key) != Some(&rules) {
+            inner.index.filters.insert(key, rules);
+            self.persist(&inner);
+        }
+    }
+
+    /// Asks what the title of a copy marks, and keeps it. `now`: it is about to be played. Otherwise it is only asked
+    /// where a filter needs it and asking, which starts the title, uses up no episode of the day's. Slow, so it's for a
+    /// thread that waits.
+    pub fn learn(&self, api: &Api, id: &str, now: bool) {
+        let find = |inner: &Inner| {
+            let found = inner.index.items.iter().find(|item| item.id == id && !item.audio_only && item.marks.is_none());
+            found.map(|item| item.item.clone())
+        };
+        let Some(item) = find(&lock(&self.shared.inner)) else { return };
+        if !now {
+            let read = api.preferences().is_ok();
+            if read && !api.filters().hides() || api.counts_episodes() {
+                return;
+            }
+        }
+        match api.marks(&item) {
+            Ok(marks) => {
+                let mut inner = lock(&self.shared.inner);
+                if let Some(item) = inner.index.items.iter_mut().find(|item| item.id == id) {
+                    item.marks = Some(marks);
+                }
+                self.persist(&inner);
+            }
+            Err(problem) => log::warn!("What {item} marks isn't known: {problem}"),
+        }
     }
 
     /// Where a copy was left, in seconds. The server hasn't been told.
@@ -450,6 +505,9 @@ impl Downloads {
     pub fn refresh(&self, api: &Api) {
         let Some(who) = lock(&self.shared.inner).who.clone() else { return };
         self.offline_changed();
+        if api.preferences().is_ok() {
+            self.keep_filters(api);
+        }
         let key = store::account_key(&who.server, &who.name);
         match api.downloads_allowed() {
             Ok(allowed) => {
@@ -657,6 +715,8 @@ impl Downloads {
                                 (item.done, item.total) = (size, Some(size));
                                 item.file = named;
                             }
+                            drop(inner);
+                            self.learn(api, &download.id, false);
                             Ended::Done
                         }
                         Err(error) => Ended::Failed(format!("The file can't be put in place: {error}")),

@@ -68,6 +68,7 @@ mod diagnosing;
 mod disc;
 mod doing;
 mod dressing;
+mod filtering;
 mod games;
 mod keeping;
 mod arranging;
@@ -141,6 +142,12 @@ const TRAIL: usize = 32;
 const QUIET: Duration = Duration::from_secs(30);
 
 enum Done {
+    /// The profile's content filters were read again, or changed.
+    Filters(Result<(), String>),
+    /// The server was asked what the title of a copy marks.
+    Learned(String),
+    /// Whether the filters leave out a part of a disc: its route, its title.
+    DiscMarks(String, String, Result<bool, String>),
     /// What the server is doing.
     Tasks(doing::Arrived),
     /// The modules' routes, and whose account asked for them.
@@ -834,6 +841,10 @@ pub struct Client {
     live: crate::livetv::watch::Tv,
     /// The disc's sound was turned off from another device.
     disc_hushed: bool,
+    /// The title of a disc that no filter leaves a part of out, which is about to be opened.
+    disc_cleared: Option<String>,
+    /// When the content filters were last asked for.
+    filters_asked: Option<Instant>,
     /// The queue was asked for another entry while a disc plays, and hasn't answered.
     disc_advancing: bool,
     /// Makes players beside the main one, for a disc's own sounds.
@@ -1021,6 +1032,8 @@ impl Client {
             game: None,
             live: crate::livetv::watch::Tv::new(),
             disc_hushed: false,
+            disc_cleared: None,
+            filters_asked: None,
             disc_advancing: false,
             streamed: None,
             corner_place: None,
@@ -2277,6 +2290,11 @@ impl Client {
         // A disc or a game is played by its module, and the server says where instead of sending a film.
         let by_module = |route: &&str| route.starts_with(crate::disc::ROUTE) || route.starts_with(crate::modview::GAME);
         if let Some(route) = playback.route.as_deref().filter(by_module) {
+            let rules = self.filters_for(false);
+            if route.starts_with(crate::disc::ROUTE) && video::filters::hides_any(playback.filters.as_deref(), &rules) {
+                let words = "This disc has parts your content filters are for. They do nothing on a disc.";
+                self.toast = Some((words.into(), true, Instant::now() + TOAST));
+            }
             return self.go(route);
         }
         self.end_disc(false);
@@ -2284,12 +2302,19 @@ impl Client {
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         self.hear_engine(!playback.has_video);
         self.around_starting(&item, !playback.has_video);
+        // A copy on this device has no name of the server's.
+        let own = playback.id.is_empty();
+        let mut view = Session::open(&playback, &self.viewing, &item, false, self.filters_for(own));
+        view.chooses = !own && self.api.as_ref().is_some_and(Api::grown_up);
         let opened = match &mut self.player {
             Some(player) => {
-                player.mute(self.muted);
                 player.set_speed(self.habits.speed.min(fastest(playback.max_speed_percent)));
                 let at = self.party.place_of(&item).or_else(|| self.remote.place_of(&item));
                 let at = at.unwrap_or(playback.position_ms as f64 / 1000.0);
+                let at = view.filterer.allowed(at, false, playback.runtime_ms.map(|all| all as f64 / 1000.0));
+                view.muted = view.filterer.at(at, 1.0).mute;
+                view.sent(0.0, at, Instant::now());
+                player.mute(self.muted || view.muted);
                 player.open(playback.url.expose(), at)
             }
             None => Err(self.no_player.clone()),
@@ -2308,7 +2333,6 @@ impl Client {
                     });
                 }
                 let audio_only = !playback.has_video;
-                let view = Session::open(&playback, &self.viewing, &item, false);
                 let stay = view.stay;
                 self.film = Some(Film {
                     item,
@@ -2892,8 +2916,12 @@ impl Client {
     fn step(&mut self, by: f64) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
         let before = player.status().position;
-        player.step(by);
-        film.status.position = (before + by).clamp(0.0, film.status.duration.unwrap_or(f64::MAX));
+        let duration = film.status.duration;
+        let to = (before + by).clamp(0.0, duration.unwrap_or(f64::MAX));
+        let allowed = film.view.filterer.allowed(to, by < 0.0, duration);
+        if allowed == to { player.step(by) } else { player.seek(allowed) }
+        film.status.position = allowed;
+        film.view.sent(before, allowed, Instant::now());
         film.show_controls();
     }
 
@@ -2910,8 +2938,11 @@ impl Client {
             return;
         }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
-        let to = to.clamp(0.0, film.status.duration.or(film.duration).unwrap_or(f64::MAX));
+        let duration = film.status.duration.or(film.duration);
+        let to = to.clamp(0.0, duration.unwrap_or(f64::MAX));
+        let to = film.view.filterer.allowed(to, to < film.status.position, duration);
         player.seek(to);
+        film.view.sent(film.status.position, to, Instant::now());
         film.status.position = to;
         film.show_controls();
     }
@@ -3191,6 +3222,8 @@ impl Client {
             | Done::Playback(..)
             | Done::Replayed(..)
             | Done::Playing(_)
+            | Done::Filters(_)
+            | Done::DiscMarks(..)
             | Done::Frame(..)
             | Done::ModuleRoutes(..)
             | Done::Queue(_)
@@ -3399,6 +3432,15 @@ impl Client {
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
+            Done::Filters(Ok(())) => ask.refresh(),
+            Done::Filters(Err(problem)) => self.say(problem, true, ask),
+            Done::Learned(id) => {
+                // Only if the list it was pressed in is still there.
+                if matches!(self.screen, Screen::Downloads(_)) {
+                    self.play_copy(&id, true);
+                }
+            }
+            Done::DiscMarks(to, item, hides) => self.disc_marks(&to, item, hides),
             Done::Playback(_, Err(problem)) => {
                 // If it's the profile's time that is over, that is said with whom to ask.
                 self.time.refused();
@@ -3447,12 +3489,14 @@ impl App for Client {
             || page && small
             || self.party_beside()
             || self.live_seen();
+        let hidden = self.picture_hidden();
         if let Some(clip) = self.listening.clip().filter(|_| shown) {
             return (&mut self.artwork.pictures, clip.frame());
         }
         if page && !shown && self.title_art.playing {
             return (&mut self.artwork.pictures, self.title_art.frame());
         }
+        let shown = shown && !hidden;
         let video = self.player.as_mut().filter(|_| shown).and_then(|player| player.frame());
         (&mut self.artwork.pictures, video)
     }
@@ -4273,7 +4317,9 @@ impl App for Client {
                     .and_then(|at| film.view.scene_words(at));
                 let aim_picture = aimed_at
                     .and_then(|at| film.view.served.scene_at(at))
-                    .and_then(|at| film.view.served.scenes.get(at)?.picture.as_deref())
+                    .and_then(|at| film.view.served.scenes.get(at))
+                    .filter(|scene| !film.view.filterer.hidden(scene.start))
+                    .and_then(|scene| scene.picture.as_deref())
                     .and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(id)));
                 let unplayable = self.api.as_ref().and_then(Api::unplayable_words);
                 let may_hear_again = !film.audio_only && !film.subtitles.is_empty() && !together;
@@ -4286,7 +4332,7 @@ impl App for Client {
                     rtl: space(viewport, 0).right_to_left,
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
-                    note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
+                    note: film.view.noted(),
                     ticks: if mine.marks { film.view.marks(all) } else { Vec::new() },
                     spans: if mine.marks { film.view.spans(all) } else { Vec::new() },
                     scene: scene_name.as_deref(),
@@ -4445,6 +4491,7 @@ impl App for Client {
             let at = at.map(|page| page.offset);
             screens::scrolls(&mut drawn, viewport, at);
         }
+        self.cover_picture(&mut drawn);
         drawn
     }
 
@@ -4692,6 +4739,7 @@ impl App for Client {
                     self.remote_ask();
                     self.party_ask();
                     self.live_rules();
+                    self.look_filters();
                 }
                 // Another screen of this sign-in changed the queue, when its version is newer than the one kept.
                 Heard::Queue(version) => {
@@ -4710,6 +4758,7 @@ impl App for Client {
                 Heard::Found => {
                     self.say_contact("The server answers again.", false, ask);
                     self.mend_now();
+                    self.look_filters();
                     self.changed();
                     self.notes.look();
                 }
@@ -4780,13 +4829,17 @@ impl App for Client {
                         crate::engine::Cue::Picture { .. } => None,
                     })
                     .collect();
-                let words = self.words_now(words);
+                let mut words = self.words_now(words);
+                if self.picture_hidden() {
+                    words.clear();
+                }
                 if let Some(film) = self.film.as_mut().filter(|film| film.captions != words) {
                     film.captions = words;
                     ask.refresh();
                 }
             }
         }
+        self.filter_wake(Instant::now(), ask);
         if let Some(film) = &self.film {
             let (before, shown, card) = (film.next_tick, film.visible(), film.card());
             self.tick();

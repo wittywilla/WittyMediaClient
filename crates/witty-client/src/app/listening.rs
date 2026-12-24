@@ -922,7 +922,7 @@ impl Client {
         let old = std::mem::replace(&mut film.playback, ahead.playback.id.clone());
         let done = (film.item.clone(), film.status.duration.or(film.duration));
         let playback = *ahead.playback;
-        film.view = Session::open(&playback, &self.viewing, &ahead.item, false);
+        film.view = Session::open(&playback, &self.viewing, &ahead.item, false, Default::default());
         film.item = ahead.item.clone();
         film.url = playback.url.expose().to_owned();
         (film.audio, film.subtitles) = (playback.audio_tracks, playback.subtitle_tracks);

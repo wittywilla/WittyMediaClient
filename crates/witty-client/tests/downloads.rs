@@ -296,6 +296,46 @@ fn a_title_is_kept_from_its_page_and_played_when_the_server_is_away() {
     sam.mock = Some(again);
 }
 
+#[test]
+fn a_child_does_not_get_a_copy_whose_marked_parts_are_not_known() {
+    let mut kit = Person::new();
+    kit.signs_in();
+    kit.keeps_a_film();
+    kit.until_kept();
+    kit.goes_offline();
+    // The made-up server lets no child keep anything, so the one who did becomes one here.
+    for server in std::fs::read_dir(kit.folder.join("servers")).unwrap().filter_map(Result::ok) {
+        for file in std::fs::read_dir(server.path()).unwrap().filter_map(Result::ok) {
+            let held = std::fs::read_to_string(file.path()).unwrap_or_default();
+            if held.contains(r#""grown_up":true"#) {
+                std::fs::write(file.path(), held.replace(r#""grown_up":true"#, r#""grown_up":false"#)).unwrap();
+            }
+        }
+    }
+    let index = kit.folder.join("downloads").join("index.json");
+    let marked = |marks: serde_json::Value| {
+        let mut held: serde_json::Value = serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+        held["items"][0]["marks"] = marks;
+        std::fs::write(&index, held.to_string()).unwrap();
+    };
+    let opened = |kit: &Person| kit.player.told().iter().any(|said| said.starts_with("open"));
+
+    // The filters were never read, so everything marked is left out, and what is marked isn't known.
+    marked(serde_json::Value::Null);
+    kit.restart();
+    kit.until("what is kept", |scene| has(scene, "Play Film 1"));
+    kit.press("Play Film 1");
+    kit.until("why not", |scene| drawn(scene, "doesn't say which parts"));
+    assert!(!opened(&kit));
+
+    // Known, it plays, but for the part that is marked: left at 5 seconds, it goes on after it.
+    marked(serde_json::json!([{"category": "violence", "severity": 1, "startMs": 4000, "endMs": 7000, "action": "warn"}]));
+    kit.restart();
+    kit.until("what is kept", |scene| has(scene, "Play Film 1"));
+    kit.press("Play Film 1");
+    assert!(opened(&kit) && kit.player.told().iter().any(|said| said.ends_with(" at 7")), "{:?}", kit.player.told());
+}
+
 /// Whether some text on the screen has these words in it.
 fn drawn(scene: &Scene, words: &str) -> bool {
     scene.nodes.iter().any(|node| matches!(&node.paint, witty_scene::Paint::Text { text, .. } if text.contains(words)))

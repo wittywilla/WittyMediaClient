@@ -234,6 +234,8 @@ impl Client {
         let place = film.view.place;
         film.status.position = place;
         if film.local.is_some() {
+            let place = film.view.filterer.allowed(place, false, film.duration);
+            film.view.sent(film.status.position, place, Instant::now());
             if let Some(player) = &mut self.player {
                 match player.open(&film.url, place) {
                     Ok(()) => {
@@ -614,6 +616,7 @@ impl Client {
         [
             self.sleep_alarm(),
             self.said_alarm(),
+            self.filter_alarm(),
             self.playing.mark_due,
             film.and(self.playing.mending.due),
             film.filter(|film| film.audio_only || film.view.blank.seen)
@@ -681,7 +684,9 @@ impl Client {
                 if let (true, Some(player)) = (film.local.is_some(), &mut self.player) {
                     film.view.over = None;
                     film.up = Up::Waiting;
-                    if let Err(problem) = player.open(&film.url, 0.0) {
+                    let from = film.view.filterer.allowed(0.0, false, film.duration);
+                    film.view.sent(film.status.position, from, Instant::now());
+                    if let Err(problem) = player.open(&film.url, from) {
                         self.troubled(Some(problem));
                     }
                     return true;
