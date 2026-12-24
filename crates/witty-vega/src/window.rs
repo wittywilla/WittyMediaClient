@@ -46,9 +46,8 @@ impl Window for Screen {
     fn id(&self) -> WindowId {
         ID
     }
-    // A television's pages are laid out 1080 points high: a 720p or 4K surface is scaled to that.
     fn scale_factor(&self) -> f64 {
-        f64::from(self.surface_size().height) / 1080.0
+        1.0
     }
     fn request_redraw(&self) {
         if !REDRAW.swap(true, Ordering::AcqRel) {
