@@ -17,7 +17,7 @@ impl Client {
 
     fn surroundings(&self) -> Surroundings {
         Surroundings {
-            calm: self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion),
+            calm: self.host.calm || self.viewport.as_ref().is_some_and(|viewport| viewport.comfort.reduce_motion),
             accent: visualizer::hex(self.theme.accent),
             visible: !self.unseen,
         }
