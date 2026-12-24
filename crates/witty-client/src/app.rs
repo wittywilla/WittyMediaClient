@@ -83,6 +83,7 @@ mod readers;
 mod playing;
 mod access;
 mod searching;
+mod shortcuts;
 mod sharing;
 mod streams;
 mod reach;
@@ -845,6 +846,8 @@ pub struct Client {
     own: system::Own,
     /// The searches in the trail, and the recent ones.
     search: searching::State,
+    /// Whether what has focus is a field that is typed in: no key goes elsewhere from there.
+    in_field: bool,
     /// What the server's pages keep in the app.
     paging: paging::State,
     /// Where the small player was put, and where the grip that moves it was last held.
@@ -1020,6 +1023,7 @@ impl Client {
             title_art: Default::default(),
             replaying: None,
             search: searching::State::default(),
+            in_field: false,
             paging: paging::State::default(),
             finish: crate::finish::Finish::default(),
             television: television::State::default(),
@@ -3478,7 +3482,7 @@ impl App for Client {
     }
 
     fn offers(&self, id: NodeId) -> bool {
-        self.tv_offers(id)
+        self.tv_offers(id) || self.hit_offers(id)
     }
 
     fn in_hand(&mut self, hand: witty_shell::Hand) -> bool {
@@ -3591,6 +3595,8 @@ impl App for Client {
             return self.disc_focused(id);
         }
         self.remote.focus = Some(id);
+        let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
+        self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
         self.live_focus_on(id);
         // Moving about the controls is using them.
         if matches!(self.screen, Screen::Player)
@@ -4449,6 +4455,7 @@ impl App for Client {
                 }
             }
             Event::Context(node) if self.server_context(node) => {}
+            Event::Context(node) if self.hit_menu(node) => {}
             Event::Remove(node) if self.server_delete(node, ask) => {}
             Event::Swiped(node) if self.server_swiped(node, ask) => {}
             _ if matches!(self.screen, Screen::Gallery(_)) && self.gallery_event(&event) => {}
@@ -4456,6 +4463,7 @@ impl App for Client {
             _ if matches!(self.screen, Screen::Photo(_)) && self.photo_event(&event, ask) => {}
             Event::Key { key, ctrl, .. } if playing && self.player_key(&key, ctrl, ask) => {}
             Event::Key { key, ctrl, .. } if self.window_key(&key, ctrl, ask) => {}
+            Event::Key { ref key, ctrl, alt: false, .. } if self.go_key(key, ctrl, ask) => {}
             Event::FilesOver(_) => {}
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
             Event::Button(button) if self.button(button, ask) => {}

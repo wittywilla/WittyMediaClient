@@ -17,7 +17,8 @@ const ANYWHERE: &[(&str, &str)] = &[
 ];
 
 const PAGES: &[(&str, &str)] = &[
-    ("Ctrl or Cmd with K or F", "Search"),
+    ("Slash, or Ctrl or Cmd with K or F", "Search"),
+    ("Ctrl or Cmd with 1 to 9", "Go to that place of the menu"),
     ("Ctrl with [ and ]", "Previous and next tab (on a Mac, Cmd with [ goes back)"),
     (".", "Open or close a menu that folds"),
     ("C", "Arrange this page"),
