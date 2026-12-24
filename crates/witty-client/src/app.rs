@@ -815,6 +815,8 @@ pub struct Client {
     covered: f32,
     /// What last had focus on a page, to bring it out from under the bar when the page comes back.
     page_focus: Option<NodeId>,
+    /// The profiles a code was asked for from, which Back returns to.
+    paired_from: Option<(Api, Vec<Profile>, bool)>,
     /// The node where a module's view or a page of the server has focus, and the view's name; and whether focus is on
     /// its way out of it.
     web_focus: Option<(NodeId, String)>,
@@ -1008,6 +1010,7 @@ impl Client {
             bar_nodes: Vec::new(),
             covered: 0.0,
             page_focus: None,
+            paired_from: None,
             web_focus: None,
             web_left: false,
             fullscreen: false,
@@ -1098,6 +1101,7 @@ impl Client {
 
     /// Opens the list of servers.
     fn choose_server(&mut self) {
+        self.paired_from = None;
         self.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
         self.connect.list_opened();
     }
@@ -1300,6 +1304,7 @@ impl Client {
 
     /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
     fn signed_in(&mut self, api: Api, keeping: bool) {
+        self.paired_from = None;
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             let (server, token) = (api.server().to_owned(), token.expose().to_owned());
@@ -1990,6 +1995,10 @@ impl Client {
 
     /// Asks the server for a code, for a device that's no good for typing on.
     fn pair(&mut self) {
+        self.paired_from = match &self.screen {
+            Screen::Who { api, profiles, switching, .. } => Some((api.clone(), profiles.clone(), *switching)),
+            _ => None,
+        };
         match address::normalise(&self.address) {
             Ok(server) => self.reach(server, connecting::Next::Pair),
             Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
@@ -2030,6 +2039,13 @@ impl Client {
             return true;
         }
         if self.hear_back() || self.tv_part.take().is_some() {
+            return true;
+        }
+        // From a code that was asked for among the profiles, to the profiles again.
+        if matches!(self.screen, Screen::Pair(_) | Screen::Status(_))
+            && let Some((api, profiles, switching)) = self.paired_from.take()
+        {
+            self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
             return true;
         }
         if self.connect_back() {

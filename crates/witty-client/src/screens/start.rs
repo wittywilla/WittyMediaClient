@@ -723,7 +723,9 @@ pub fn sign_in(
     }
     // Back to the start page, where servers are found and chosen.
     back(&mut scene, viewport, theme, size, CHANGE_SERVER, !busy);
-    scene.default_focus = fields.first().map(|field| NodeId::of(field.key));
+    // A television has no way to type that isn't slow, so it starts on the code.
+    let typed = fields.first().map(|field| field.key);
+    scene.default_focus = if viewport.tv && !busy { Some(PAIR) } else { typed }.map(NodeId::of);
     scene
 }
 
