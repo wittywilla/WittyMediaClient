@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 
-use super::system::{self, Action, Button, Notice};
+use super::system::{self, Notice};
 use super::{Note, Shows, over, outbox};
 use crate::api::Api;
 use crate::app::{Outcome, verify};
@@ -124,9 +124,9 @@ pub fn notice(note: &Note, server: &str, profile: &str) -> Notice {
         title: note.title.clone(),
         body: note.body.clone().unwrap_or_default(),
         route: Some(note.page().unwrap_or("/notifications").to_owned()),
-        actions: buttons(note),
+        actions: note.actions.clone(),
         urgent: note.urgent,
-        sound: note.show.is_empty() || note.show == "alert",
+        sound: note.show == "alert",
         lock_title: note.lock_title.clone(),
         count: note.count,
         expires: note.expires_at.clone(),
@@ -134,33 +134,4 @@ pub fn notice(note: &Note, server: &str, profile: &str) -> Notice {
         profile: profile.to_owned(),
         ..Notice::default()
     }
-}
-
-/// The server's actions, or what a server without them lets be worked out.
-pub fn buttons(note: &Note) -> Vec<Button> {
-    let button = |action, label: &str, item| Button { action, label: label.to_owned(), item };
-    if note.actions.is_empty() {
-        let main = match super::cards::actions(&note.kind, note.page()) {
-            Some(Action::Play) => {
-                let item = note.page().and_then(|page| page.strip_prefix("/item/")).map(str::to_owned);
-                button(Action::Play, "Play", item)
-            }
-            Some(Action::Accept) => button(Action::Accept, "Accept", None),
-            _ => button(Action::Open, "Open", None),
-        };
-        return vec![main, button(Action::Later, "Later", None)];
-    }
-    let known = note.actions.iter().filter_map(|offer| {
-        let (action, words) = match offer.action.as_str() {
-            "open" => (Action::Open, "Open"),
-            "accept" => (Action::Accept, "Accept"),
-            "play" => (Action::Play, "Play"),
-            "later" => (Action::Later, "Later"),
-            "dismiss" => (Action::Dismiss, "Dismiss"),
-            _ => return None,
-        };
-        let words = if offer.label.is_empty() { words } else { &offer.label };
-        Some(button(action, words, offer.item.clone()))
-    });
-    known.take(3).collect()
 }

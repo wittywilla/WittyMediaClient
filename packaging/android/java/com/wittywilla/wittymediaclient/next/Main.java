@@ -31,6 +31,7 @@ public final class Main extends NativeActivity {
         // Java's own native methods are looked for in libraries Java loaded.
         System.loadLibrary("witty_client");
         super.onCreate(saved);
+        NotesJob.plan(getApplicationContext());
         // From Android 17 a server on the local network is reached only with the person's leave.
         String lan = "android.permission.ACCESS_LOCAL_NETWORK";
         if (Build.VERSION.SDK_INT >= 37 && checkSelfPermission(lan) != PackageManager.PERMISSION_GRANTED) {

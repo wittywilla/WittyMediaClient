@@ -35,12 +35,12 @@ witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev =
 witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "66d3e2016969802a52a00716c39c6a334f99a9f0" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "66d3e2016969802a52a00716c39c6a334f99a9f0" }
 witty-app-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "66d3e2016969802a52a00716c39c6a334f99a9f0" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "3eae47e6631b1be8f0cd544eefda5f5482dc3323" }
 # The server's own node for private connections from away, which is the device's too.
-wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "3eae47e6631b1be8f0cd544eefda5f5482dc3323" }
 # The server's voice removal, run on this device's own sound.
-witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
-wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "ed947292373874feb82a308ec7830a6e9ce47dca" }
+witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "3eae47e6631b1be8f0cd544eefda5f5482dc3323" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "3eae47e6631b1be8f0cd544eefda5f5482dc3323" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
 wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "ffbe8cf26b416c3f61dbdc756736085eceb54aa2" }
 
