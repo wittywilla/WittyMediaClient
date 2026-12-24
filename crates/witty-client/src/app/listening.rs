@@ -138,6 +138,7 @@ enum Do {
     SleepChapter,
     Behind(Backdrop),
     Cut(usize),
+    Way(usize),
     Sing,
     Guide,
     MixReset,
@@ -202,6 +203,8 @@ struct About {
     known: Option<Known>,
     lyrics: Reply<Lyrics>,
     karaoke: Reply<karaoke::Status>,
+    /// The way of taking the voice out that was chosen for this song; empty leaves it to the server.
+    way: String,
     /// The parts the engine was given, by the version of them.
     parts: Option<String>,
     poll: Option<Instant>,
@@ -246,6 +249,7 @@ pub(super) struct State {
     lists: Reply<Vec<(String, String)>>,
     said: Option<(String, Instant)>,
     look: Option<Instant>,
+    slide: Option<Slide>,
     /// Where a title that is about to start goes first.
     place: Option<(String, f64)>,
     /// What the device said of itself, and when it was asked.
@@ -276,6 +280,26 @@ pub(super) enum Arrived {
     Loudness(u64, Option<witty_sound::Loudness>),
 }
 
+/// How often a turning record is drawn anew, and how long it takes to go round: 33 turns a minute.
+const FRAME: f64 = 1.0 / 30.0;
+const ONE_TURN: f64 = 60.0 / 33.0;
+/// How long the record takes to slide out of its sleeve, or back in, in seconds.
+const SLIDE: f32 = 0.5;
+
+/// The record on its way out of its sleeve or back in: whose it is, from where to where, and since when.
+struct Slide {
+    item: String,
+    from: f32,
+    to: f32,
+    since: Instant,
+}
+
+/// How far round the record is at this place in the song, so that it stops where the song stops. It stays at the top
+/// where less motion is asked for.
+fn hear_turn(viewport: &Viewport, position: f64) -> f32 {
+    if viewport.comfort.reduce_motion { 0.0 } else { (position / ONE_TURN).fract() as f32 }
+}
+
 impl State {
     pub(super) fn new(here: &Here) -> Self {
         let mut kept: Kept = here
@@ -292,6 +316,7 @@ impl State {
             face: kept.face,
             kept,
             panels: Vec::new(),
+            slide: None,
             lines: Vec::new(),
             panel_at: None,
             words_at: None,
@@ -398,6 +423,7 @@ impl Client {
         self.listening.about = About::default();
         self.listening.panels.clear();
         (self.listening.look, self.listening.sleep) = (None, Sleep::Off);
+        self.listening.slide = None;
         self.hear_dim(1.0);
     }
 
@@ -625,9 +651,9 @@ impl Client {
             about.karaoke = Reply::Asked;
         }
         about.poll = None;
-        let item = about.item.clone();
+        let (item, way) = (about.item.clone(), about.way.clone());
         self.work.start(move || {
-            let status = api.karaoke(&item, !poll);
+            let status = api.karaoke(&item, !poll, &way);
             Done::Listening(Box::new(Arrived::Karaoke(item, status)))
         });
     }
@@ -641,7 +667,11 @@ impl Client {
             let waits = status.state == "preparing" || status.improving;
             let after = Duration::from_secs_f64(status.poll_seconds.clamp(2.0, 60.0));
             self.listening.about.poll = waits.then(|| Instant::now() + after);
-            let version = format!("{}/{}", status.version, status.quality);
+            let version = format!("{}/{}/{}", status.version, status.quality, status.way);
+            // Another way that isn't made yet: the parts of the one before are put away.
+            if !status.is_ready() && self.listening.about.parts.take().is_some() {
+                sound.parts(None);
+            }
             if status.is_ready() && self.listening.about.parts.as_ref() != Some(&version) {
                 let item = &self.listening.about.item;
                 let parts = status
@@ -650,7 +680,7 @@ impl Client {
                     .map(|(stem, role)| witty_sound::Part {
                         name: stem.name.clone(),
                         role,
-                        source: api.stem(item, &stem.name),
+                        source: api.stem(item, &stem.name, &status.way),
                     })
                     .collect();
                 sound.parts(Some(parts));
@@ -1202,6 +1232,47 @@ impl Client {
         }
     }
 
+    /// How far the record is out of its sleeve now. It comes out when a song starts or the sleeve is first shown, and
+    /// goes back in when playback stops; while it moves, the next picture is asked for.
+    fn hear_slide(&mut self, viewport: &Viewport) -> f32 {
+        let sleeve = self.listening.face == Face::Cover && self.prefs.art.unwrap_or_default() == crate::prefs::ArtLook::Sleeve;
+        let Some(film) = self.film.as_ref().filter(|_| sleeve) else {
+            self.listening.slide = None;
+            return 0.0;
+        };
+        let going = matches!(film.status.state, Going::Loading | Going::Playing | Going::Paused);
+        let to = if going { 1.0 } else { 0.0 };
+        if viewport.comfort.reduce_motion {
+            self.listening.slide = None;
+            return to;
+        }
+        let now = Instant::now();
+        let held = self.listening.slide.take().filter(|slide| slide.item == film.item);
+        let mut slide = held.unwrap_or_else(|| Slide { item: film.item.clone(), from: 0.0, to, since: now });
+        let at = |slide: &Slide| {
+            let part = (now.saturating_duration_since(slide.since).as_secs_f32() / SLIDE).min(1.0);
+            (slide.from + (slide.to - slide.from) * part * part * (3.0 - 2.0 * part), part < 1.0)
+        };
+        if slide.to != to {
+            (slide.from, slide.to, slide.since) = (at(&slide).0, to, now);
+        }
+        let (out, moving) = at(&slide);
+        if moving {
+            self.listening.look = Some(now + Duration::from_secs_f64(FRAME));
+        }
+        self.listening.slide = Some(slide);
+        out
+    }
+
+    /// Whether a record is on the screen and turning.
+    fn hear_turning(&self) -> bool {
+        let state = &self.listening;
+        state.face == Face::Cover
+            && state.panels.is_empty()
+            && screens::sleeve::turns(self.prefs.art.unwrap_or_default())
+            && self.viewport.as_ref().is_some_and(|viewport| !viewport.comfort.reduce_motion)
+    }
+
     /// How long nothing changes that has to be looked at.
     fn hear_next_look(
         &self,
@@ -1244,6 +1315,9 @@ impl Client {
                 }
                 Face::Cover => {}
             }
+        }
+        if playing && on_player && self.hear_turning() {
+            return Duration::from_secs_f64(wait.clamp(0.0, FRAME));
         }
         Duration::from_secs_f64(wait.max(0.05))
     }
@@ -1391,6 +1465,7 @@ impl Client {
         }
         match *name {
             drawn::COLLAPSE => drop(self.back()),
+            drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             drawn::FACE_ART => self.hear_face(Face::Cover, ask),
             drawn::FACE_LYRICS => self.hear_face(Face::Lyrics, ask),
             drawn::FACE_KARAOKE => self.hear_face(Face::Karaoke, ask),
@@ -1400,6 +1475,7 @@ impl Client {
             drawn::SLEEP => self.hear_open(Panel::Sleep),
             drawn::SPEED => self.hear_open(Panel::Speed),
             drawn::SOUND => self.hear_open(Panel::Sound),
+            screens::HUSH => drop(self.player_command(Command::Mute, ask)),
             drawn::BACKDROP => self.hear_open(Panel::Backdrop),
             drawn::CHAPTERS => self.hear_open(Panel::Chapters),
             drawn::MORE => self.hear_open(Panel::More),
@@ -1647,6 +1723,24 @@ impl Client {
             Do::Cut(at) => {
                 state.about.cut = at;
                 self.hear_apply();
+            }
+            Do::Way(at) => {
+                let Reply::Here(status) = &state.about.karaoke else { return };
+                let Some(way) = status.ways.get(at) else { return };
+                if !way.available {
+                    return ask.announce(way.reason.clone());
+                }
+                let (item, way, name) = (state.about.item.clone(), way.id.clone(), way.name.clone());
+                state.about.way.clone_from(&way);
+                state.about.poll = None;
+                ask.announce(name);
+                // What is shown stays until the answer is here, so the choice keeps the focus.
+                if let Some(api) = api {
+                    self.work.start(move || {
+                        let status = api.karaoke(&item, true, &way);
+                        Done::Listening(Box::new(Arrived::Karaoke(item, status)))
+                    });
+                }
             }
             Do::Sing => {
                 state.levels.sing = !state.levels.sing;
@@ -2126,6 +2220,17 @@ impl Client {
         let ready = matches!(&about.karaoke, Reply::Here(status) if status.is_ready());
         let broken = matches!(parts, Parts::Failed(_));
         add(out, Look::Words, self.hear_karaoke_words(), Do::Nothing);
+        if let Reply::Here(status) = &about.karaoke {
+            // The one chosen, else the one the answer is about.
+            let chosen = if about.way.is_empty() { &status.way } else { &about.way };
+            for (at, way) in status.ways.iter().enumerate() {
+                if way.available {
+                    add(out, Look::Choice(way.id == *chosen), way.name.as_str(), Do::Way(at));
+                } else {
+                    with(out, Look::Off, way.name.as_str(), way.reason.as_str(), Do::Way(at));
+                }
+            }
+        }
         if ready && !broken {
             add(out, Look::Switch(levels.sing), "Sing: the voice is off", Do::Sing);
             add(out, Look::Switch(levels.guided()), "Keep the singer quietly, as a guide", Do::Guide);
@@ -2212,7 +2317,7 @@ impl Client {
         }
     }
 
-    fn hear_chips(&self) -> Vec<Chip> {
+    fn hear_chips(&self, viewport: &Viewport) -> Vec<Chip> {
         let state = &self.listening;
         let spoken = state.spoken();
         let chip = |name, words: &str, on| Chip { name, words: words.to_owned(), spoken: None, on };
@@ -2263,6 +2368,11 @@ impl Client {
         let words = if (speed - 1.0).abs() < 0.01 { "Speed".to_owned() } else { screens::speed_words(speed) };
         chips.push(chip(drawn::SPEED, &words, None));
         chips.push(chip(drawn::SOUND, "Sound", None));
+        // On a TV and on a small window the system owns how loud it is.
+        if !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0 {
+            let hushed = self.film.as_ref().is_some_and(|film| film.hushed);
+            chips.push(chip(screens::HUSH, "Mute", Some(hushed)));
+        }
         chips.push(chip(drawn::BACKDROP, "Background", None));
         chips.push(chip(drawn::MORE, "More", None));
         chips
@@ -2291,8 +2401,9 @@ impl Client {
         let (heading, lines) = panel.map(|panel| self.hear_lines(panel)).unwrap_or_default();
         let (items, does): (Vec<Item>, Vec<Do>) = lines.into_iter().unzip();
         self.listening.lines = does;
-        let chips = self.hear_chips();
+        let chips = self.hear_chips(viewport);
         let chapters = self.hear_chapters();
+        let out = self.hear_slide(viewport);
         let state = &self.listening;
         let Some(film) = &self.film else {
             return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2345,6 +2456,11 @@ impl Client {
             title: if film.title.is_empty() { "Playing" } else { &film.title },
             line: film.subtitle.as_deref(),
             cover: cover.as_deref(),
+            art: self.prefs.art.unwrap_or_default(),
+            rtl: super::space(viewport, 0).right_to_left,
+            turn: hear_turn(viewport, position),
+            out,
+            full: (!viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0).then_some(self.fullscreen),
             behind,
             middle,
             loading: film.status.state == Going::Loading || trouble.is_some_and(|trouble| trouble.trying),

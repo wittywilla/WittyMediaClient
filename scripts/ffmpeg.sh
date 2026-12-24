@@ -17,7 +17,8 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REV="$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")"
+# WMP_REV takes the scripts of another player commit, where the pinned one's can't build (a download that moved).
+REV="${WMP_REV:-$(sed -n 's/^wmp-media = .*rev = "\([0-9a-f]*\)".*/\1/p' "$HERE/Cargo.toml")}"
 [ -n "$REV" ] || { echo "Cargo.toml pins no wmp-media commit." >&2; exit 1; }
 T="${1:-${WMP_TOOLCHAIN:-$HOME/.witty-ffmpeg}}"
 mkdir -p "$T"
@@ -30,12 +31,23 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" fetch -q --depth 1 https://github.com/wittywilla/WittyMediaPlayer "$REV"
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
+# The pinned commit asks GitHub for an Opus file it doesn't have; xiph's own download folder has it, and the scripts'
+# checksum still decides. Goes away with a pin that has this itself (WittyMediaPlayer 52f2b7e).
+for f in "$SRC/scripts/setup-toolchain.sh" "$SRC/scripts/setup-toolchain-unix.sh"; do
+  sed -i.bak 's|https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/|https://downloads.xiph.org/releases/opus/|' "$f"
+done
+# Windows: make's line for each installed header makes FFmpeg 9.1's install command longer than Windows takes, which
+# V=1 leaves out.
+sed -i.bak 's|-s install >>|-s V=1 install >>|' "$SRC/scripts/setup-toolchain.sh"
 if [ -n "${2:-}" ]; then
   # The player's cross script keeps a build whose options are the same, even from an older FFmpeg: that one goes here.
   want="$(sed -n 's/^FFMPEG_VERSION=//p' "$SRC/scripts/setup-toolchain-cross.sh")"
   built="$T/cross/$2/ffmpeg-min/include/libavutil/ffversion.h"
   [ ! -f "$built" ] || grep -q "FFMPEG_VERSION \"$want\"" "$built" || rm -rf "$T/cross/$2/ffmpeg-min"
-  WMP_TOOLCHAIN="$T/cross" exec bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
+  # The system's compiler names the oldest version itself. With these set, the programs FFmpeg runs on the building
+  # machine are built for the device too, and macOS kills them.
+  WMP_TOOLCHAIN="$T/cross" exec env -u IPHONEOS_DEPLOYMENT_TARGET -u TVOS_DEPLOYMENT_TARGET \
+    bash "$SRC/scripts/setup-toolchain-cross.sh" "$2"
 fi
 export WMP_TOOLCHAIN="$T"
 # The oldest macOS the app is for (packaging/macos/Info.plist): without it FFmpeg's libraries load only on a system as

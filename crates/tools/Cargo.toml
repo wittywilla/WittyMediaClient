@@ -1,0 +1,16 @@
+[package]
+name = "tools"
+description = "WittyMediaSDK's programs as this repository runs them: the credits' generator and the made-up server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+witty-app-credits.workspace = true
+witty-mock-server.workspace = true
+
+[lints]
+workspace = true

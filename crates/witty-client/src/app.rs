@@ -48,7 +48,7 @@ use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
     FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
-    REMOVE, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    REMOVE, REMOVE_OLD, RENAME, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
 use crate::screens::face::{At, Face};
@@ -248,6 +248,8 @@ struct BarWords {
     picture: Option<String>,
     paused: bool,
     steps: Option<queue::Steps>,
+    /// How far what plays here is, from 0 to 1.
+    done: Option<f32>,
 }
 
 /// What a title is called, and what it is from.
@@ -478,6 +480,8 @@ struct Film {
     applied: bool,
     speed: f64,
     sheet: Option<Sheet>,
+    /// The phone's Options sheet is open.
+    options: bool,
     /// The server's name for this playing of it, to end it by. Empty for a copy kept on this device.
     playback: String,
     /// The copy on this device it is played from, when it is.
@@ -503,6 +507,8 @@ struct Film {
     view_at: Option<Instant>,
     /// Sound was turned off by hand.
     hushed: bool,
+    /// A finger's taps on the picture, for the double tap that skips.
+    taps: screens::skip_mark::TapRun,
 }
 
 impl Film {
@@ -581,10 +587,11 @@ fn space(viewport: &Viewport, letters: u64) -> Space {
         size: viewport.size,
         insets: viewport.insets,
         text_scale: viewport.comfort.text_scale,
-        right_to_left: false,
+        right_to_left: crate::words::mirrored(),
         reduce_motion: viewport.comfort.reduce_motion,
         high_contrast: viewport.comfort.high_contrast,
         bold_text: viewport.comfort.bold_text,
+        reduce_transparency: viewport.comfort.reduce_transparency,
         letters,
     }
 }
@@ -742,7 +749,6 @@ pub struct Client {
     /// switching, and no signing out.
     kept_on_device: bool,
     /// A server was used before, so the form offers the list of them.
-    used_before: bool,
     /// The servers used before.
     book: Book,
     /// Asking the network for servers: only while the list of them is open.
@@ -936,7 +942,6 @@ impl Client {
             show: None,
             unseen: false,
             last: folder_last,
-            used_before: false,
             kept_on_device: false,
             book,
             browser: None,
@@ -978,11 +983,11 @@ impl Client {
             // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
             match client.folder.as_deref().and_then(|folder| keep::load(folder, &latest.url)) {
                 Some(kept) => client.resume(kept),
-                None => {
-                    client.used_before = true;
-                    client.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
-                }
+                None => client.choose_server(),
             }
+        } else if client.address.is_empty() && client.name.is_empty() {
+            // A new install starts where servers are found and chosen.
+            client.choose_server();
         }
         client
     }
@@ -1044,7 +1049,6 @@ impl Client {
         self.name.clear();
         self.password.clear();
         self.last = self.folder.as_deref().and_then(|folder| keep::last(folder, &url));
-        self.used_before = true;
         match self.folder.as_deref().and_then(|folder| keep::load(folder, &url)) {
             Some(kept) => self.resume(kept),
             None => {
@@ -1081,7 +1085,6 @@ impl Client {
     fn resume(&mut self, kept: Kept) {
         self.address.clone_from(&kept.server);
         self.name.clone_from(&kept.name);
-        self.used_before = true;
         self.screen = Screen::Loading;
         // What is kept on this device is there to play before the server has answered, or if it never does.
         self.downloads.set_account(Some(Who { server: kept.server.clone(), name: kept.name.clone() }), None);
@@ -1244,7 +1247,6 @@ impl Client {
                 self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
             }
         }
-        self.used_before = true;
         self.notes.look();
         self.remember_server(&api);
         if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
@@ -1726,6 +1728,10 @@ impl Client {
                 return;
             }
         };
+        // It may ask for its sections to be read again faster for a while.
+        if let Some(page) = self.page_mut() {
+            page.answered(&answer.rereads());
+        }
         for step in answer.steps() {
             match step {
                 Step::Errors(errors) => {
@@ -1937,6 +1943,12 @@ impl Client {
         if self.photo_back() {
             return true;
         }
+        if matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && std::mem::take(&mut film.options)
+        {
+            return true;
+        }
         if self.hear_back() || self.tv_part.take().is_some() {
             return true;
         }
@@ -2010,6 +2022,14 @@ impl Client {
             };
             self.password.clear();
             return true;
+        }
+        // The sign-in step goes back to the start page, and there is nothing before that until somebody is signed in.
+        if matches!(self.screen, Screen::Connect { .. }) {
+            self.choose_server();
+            return true;
+        }
+        if matches!(self.screen, Screen::Servers(_)) && self.api.is_none() {
+            return false;
         }
         match &self.screen {
             // Music goes on in the bar over the page; a film stops.
@@ -2185,6 +2205,8 @@ impl Client {
                     view,
                     view_at: None,
                     hushed: false,
+                    taps: Default::default(),
+                    options: false,
                 });
                 let corner = self.resumed();
                 if !corner && (show || !audio_only || matches!(self.screen, Screen::Player)) {
@@ -2267,6 +2289,8 @@ impl Client {
                 picture: picture(&film.picture),
                 paused: film.status.state == State::Paused,
                 steps,
+                done: film.status.duration.or(film.duration).filter(|all| *all > 0.0)
+                    .map(|all| (film.status.position / all).clamp(0.0, 1.0) as f32),
             });
         }
         let other = self.others.iter().find(|other| other.current.is_some())?;
@@ -2278,6 +2302,7 @@ impl Client {
             picture: picture(&current.picture),
             paused: false,
             steps: None,
+            done: None,
         })
     }
 
@@ -2953,7 +2978,8 @@ impl Client {
                 match result {
                     Ok(document) => {
                         log::info!("{} is here", entry.route);
-                        entry.again = next_ask(document.meta.refresh_sec);
+                        // What changes by itself is a live section, which the page asks for again.
+                        entry.again = None;
                         entry.by_hand = false;
                         if kept {
                             entry.again = Some((Instant::now() + RETRY_PAGE, RETRY_PAGE));
@@ -3224,7 +3250,7 @@ impl App for Client {
     }
 
     fn pointed(&mut self, id: NodeId, x: f32, y: f32, ask: &mut Ask) -> bool {
-        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, x, ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
+        self.reader_pointed(id, (x, y), ask) || self.search_pointed(id, ask) || self.picture_tapped(id, (x, y), ask) || matches!(self.screen, Screen::Disc) && self.disc_pointed(id, (x, y), ask)
     }
 
     fn grabs(&self, scene: &Scene, id: NodeId) -> bool {
@@ -3246,6 +3272,10 @@ impl App for Client {
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
             self.held(id, x, y, done, ask);
         }
+    }
+
+    fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
+        self.pointed(pointer);
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
@@ -3409,8 +3439,10 @@ impl App for Client {
             return false;
         }
         let _ = scene;
+        let aim = id.filter(|_| matches!(self.screen, Screen::Player)).and_then(screens::seek_part);
+        let aimed = std::mem::replace(&mut self.playing.aim, aim) != aim;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
-        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over))
+        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over)) || aimed
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
@@ -3559,7 +3591,7 @@ impl App for Client {
                     Field { key: PASSWORD, label: "Password", value: &self.password, secrecy: self.connect.secrecy() },
                 ];
                 let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before, at, logs)
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, at, logs)
                 });
                 screens::reaching::fits(viewport, before, scene)
             }
@@ -3626,6 +3658,7 @@ impl App for Client {
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
+                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let card = |saved: &Saved| {
                     let logo = connecting::logo_peek(&self.artwork, &saved.url);
                     let used = in_use == Some(saved.url.as_str());
@@ -3637,15 +3670,28 @@ impl App for Client {
                     ];
                     screens::Card {
                         face: Face::new(saved.shown(), saved.look.as_ref(), logo, &self.page_theme),
+                        own: (!saved.called.trim().is_empty() && !saved.name.trim().is_empty()).then(|| {
+                            Face::new(saved.name.trim().to_owned(), saved.look.as_ref(), None, &self.page_theme)
+                        }),
+                        help: self.connect.fault(&saved.url).map(|trouble| trouble.words(&saved.url).1),
+                        address: host_of(&saved.url),
+                        who: self.folder.as_deref().and_then(|folder| {
+                            let kept = keep::kept_name(folder, &saved.url).map(|name| format!("Signed in as {name}"));
+                            kept.or_else(|| keep::last(folder, &saved.url).map(|last| format!("Last: {}", last.name)))
+                        }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        lost: self.connect.is_down(&saved.url),
+                        reach: servers::reach_of(
+                            saved,
+                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
+                            away::has_way(&self.here, &saved.url),
+                            self.connect.is_down(&saved.url),
+                        ),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
-                let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
                 let found: Vec<screens::Card> = heard
                     .iter()
                     .filter(|found| {
@@ -3654,11 +3700,15 @@ impl App for Client {
                     .map(|found| screens::Card {
                         // Anyone can announce a name: it is said plainly, with where it is.
                         face: Face::new(found.name.clone(), None, None, &self.page_theme),
+                        own: None,
+                        help: None,
+                        address: String::new(),
+                        who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
                         found: true,
                         asked: None,
-                        lost: false,
+                        reach: screens::Reach::AtHome,
                     })
                     .collect();
                 let old: Vec<(u64, usize)> = servers::PERIODS
@@ -3676,10 +3726,16 @@ impl App for Client {
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
+                    back: self.api.is_some(),
+                    logs,
                 };
-                screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
-                })
+                });
+                if let Some((words, bad, _)) = &self.toast {
+                    screens::toast(&mut scene, viewport, &self.theme, words, *bad);
+                }
+                scene
             }
             Screen::Customise(view) => {
                 // Where the list was scrolled to is only in the scene on the screen.
@@ -3785,6 +3841,7 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                paging::stations(page, &mut scene);
                 let foot = here.insets.bottom;
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
@@ -3841,6 +3898,8 @@ impl App for Client {
                             subtitle: bar.subtitle.as_deref(),
                             picture: bar.picture.as_deref(),
                             volume: bar.device.is_none(),
+                            done: bar.done,
+                            rtl: space(viewport, 0).right_to_left,
                         };
                         screens::bar(&mut scene, viewport, &self.theme, &shown, lift)
                     }
@@ -3885,6 +3944,13 @@ impl App for Client {
                 scene
             }
             Screen::Player => {
+                // For the phone's Options sheet; asked before the film is borrowed to be changed.
+                let (mut heard, mut read) = (None, None);
+                if self.film.as_ref().is_some_and(|film| film.options) && self.player.is_some() {
+                    heard = self.audio_choices().into_iter().find(|one| one.chosen).map(|one| one.label);
+                    let subtitles = self.subtitle_choices().into_iter().find(|one| one.chosen);
+                    read = Some(subtitles.map_or_else(|| "Off".to_owned(), |one| one.label));
+                }
                 let queue = self.queue.as_ref();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -3940,7 +4006,27 @@ impl App for Client {
                 let mine = self.viewing.of(&film.item);
                 let scene_name =
                     film.view.scene_words(film.status.position).filter(|_| !film.view.served.scenes.is_empty());
+                let aim_at = film
+                    .view
+                    .held
+                    .filter(|_| all > 0.0)
+                    .map(|at| (at / all) as f32)
+                    .or(self.playing.aim.filter(|_| all > 0.0));
+                let aimed_at = aim_at.map(|at| all * f64::from(at));
+                let aim_name = aimed_at
+                    .filter(|_| film.view.served.scenes.len() > 1)
+                    .and_then(|at| film.view.scene_words(at));
+                let aim_picture = aimed_at
+                    .and_then(|at| film.view.served.scene_at(at))
+                    .and_then(|at| film.view.served.scenes.get(at)?.picture.as_deref())
+                    .and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(id)));
                 let view = screens::View {
+                    aim: aim_at.map(|at| screens::Aim {
+                        at,
+                        chapter: aim_name.as_deref(),
+                        picture: aim_picture.as_deref(),
+                    }),
+                    rtl: space(viewport, 0).right_to_left,
                     prompt: film.view.prompt.as_ref().map(|prompt| prompt.words.as_str()),
                     undo: film.view.skipper.undoing().map(|undo| undo.words.as_str()),
                     note: film.view.note.as_ref().map(|(words, _)| words.as_str()),
@@ -3973,9 +4059,36 @@ impl App for Client {
                     full: self.fullscreen,
                     can_full: !viewport.tv,
                     no_queue: queue.is_none(),
+                    method: match film.view.served.method {
+                        _ if film.local.is_some() => None,
+                        video::Method::Direct => Some("Direct play"),
+                        video::Method::Remux => Some("Rewrapped"),
+                        video::Method::Transcode => Some("Transcoding"),
+                        video::Method::Other => None,
+                    },
+                    quality: film.view.guard.asking().words().split(" · ").next().unwrap_or("Auto"),
+                    speed: film.speed,
+                    audio: !film.audio.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Audio).is_empty()),
+                    subtitles: !film.subtitles.is_empty()
+                        || self.player.as_ref().is_some_and(|player| !player.tracks(Kind::Subtitles).is_empty()),
+                    volume: self.player.as_ref().map_or(1.0, |player| player.volume() as f32),
                     no_bar: !mine.seek_bar,
+                    // With no queue, what the server offers next is the show's next episode.
+                    next_episode: queue.map_or(film.next.is_some(), queue::next_is_episode),
+                    ladder: film.view.served.ladder.clone(),
+                    source_kbps: film.view.served.source.as_ref()
+                        .and_then(|source| source.bitrate_kbps)
+                        .and_then(|kbps| u32::try_from(kbps).ok()),
                 };
+                let options = film.options.then(|| {
+                    let list = NodeId::of("options/list");
+                    before.and_then(|before| before.scrollers.iter().find(|one| one.id == list)).map(|one| one.offset)
+                });
                 let playing = Playing {
+                    options,
+                    heard,
+                    read,
                     status: if state == State::Loading { "Loading…" } else { "" },
                     paused: state == State::Paused,
                     position: film.view.held.unwrap_or(film.status.position),
@@ -4004,6 +4117,7 @@ impl App for Client {
                     music: film.audio_only,
                     view,
                     captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
+                    skip: film.taps.mark(Instant::now()),
                     steps: queue.map(queue::steps).or_else(|| {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
@@ -4038,6 +4152,10 @@ impl App for Client {
                     screens::heavy(&viewport.comfort, &mut scene);
                     self.playing.window = viewport.size;
                     self.playing.track = scene.node(NodeId::of("track")).map(|node| node.rect).unwrap_or_default();
+                    let track = self.playing.track;
+                    self.playing.flipped = scene
+                        .node(NodeId::of(&format!("{SEEK}0")))
+                        .is_some_and(|node| node.rect.x > track.x + track.w / 2.0);
                     scene
                 }
             }
@@ -4124,6 +4242,8 @@ impl App for Client {
                     player.disc_key(key);
                 }
             }
+            Event::Left | Event::Right | Event::SetValue(..)
+                if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
             // A screen reader set the seek bar to a second.
@@ -4214,7 +4334,8 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Connect { .. } => true,
+            Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
             | Screen::Settings(_)
@@ -4238,7 +4359,6 @@ impl App for Client {
                     || self.page_asks()
             }
             Screen::Loading | Screen::Search => self.trail.len() > 1,
-            Screen::Connect { .. } => self.connect.is_over(),
         }
     }
 
@@ -4420,6 +4540,13 @@ impl Client {
             self.toast = None;
             return ask.refresh();
         }
+        // Any line of the phone's Options sheet, or its Close, puts it away.
+        if let Action::App(name) = &action
+            && ![screens::player_sheet::OPTIONS, screens::player_sheet::OPTIONS_CARD].contains(name)
+            && let Some(film) = &mut self.film
+        {
+            film.options = false;
+        }
         // A button of an entry of the queue.
         if let Action::App(name) = &action
             && let Some((button, at)) = screens::entry_button(name)
@@ -4454,9 +4581,9 @@ impl Client {
             }
             Action::Navigate(to) => self.go(&to),
             Action::Command { op, .. } if op == CUSTOMISE_OP => _ = self.customise(),
-            Action::Command { op, item, .. } if op == witty_page::OVERVIEW => {
-                if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
-                    page.toggle_overview(&item);
+            Action::Command { op, item, .. } if op == witty_page::OVERVIEW || op == witty_page::PAUSE => {
+                if let Some(page) = self.page_mut() {
+                    if op == witty_page::PAUSE { page.toggle_pause(&item) } else { page.toggle_overview(&item) }
                 }
             }
             Action::Command { op, item, section, params, confirm } => {
@@ -4502,6 +4629,12 @@ impl Client {
             Action::App(REWIND) => self.step(-self.habits.back),
             Action::App(FORWARD) => self.step(self.habits.forward),
             Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(screens::player_sheet::OPTIONS) => {
+                if let Some(film) = &mut self.film {
+                    film.options = true;
+                }
+            }
+            Action::App(screens::player_sheet::OPTIONS_CLOSE | screens::player_sheet::OPTIONS_CARD) => {}
             Action::App(UP_NEXT) => self.open_sheet(Tab::Queue),
             Action::App(PREVIOUS | BAR_PREVIOUS) => self.previous(),
             Action::App(NEXT | BAR_NEXT) => self.next_entry(),
@@ -4586,6 +4719,12 @@ impl Client {
                     self.ask_to_remove_old(days);
                 }
             }
+            Action::App(name) if name.starts_with(RENAME) => {
+                let at = screens::numbered_by(name, RENAME).unwrap_or(usize::MAX);
+                if let Some(saved) = self.book.list().get(at).cloned() {
+                    self.rename_server(saved, ask);
+                }
+            }
             Action::App(name) if name.starts_with(REMOVE) => {
                 let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
                 if let Some(saved) = self.book.list().get(at).cloned() {
@@ -4616,12 +4755,6 @@ impl Client {
         self.browse();
         ask.refresh();
     }
-}
-
-/// When a page that came just now is to be asked for again, by what it says. 0: it isn't.
-fn next_ask(refresh_sec: i64) -> Option<(Instant, Duration)> {
-    let every = Duration::from_secs(u64::try_from(refresh_sec).ok().filter(|sec| *sec > 0)?.min(300));
-    Some((Instant::now() + every, every))
 }
 
 /// Milliseconds since 1970.
@@ -4691,6 +4824,8 @@ mod tests {
             view: Session::plain(),
             view_at: None,
             hushed: false,
+            taps: Default::default(),
+            options: false,
         }
     }
 

@@ -45,9 +45,25 @@ pub fn remote_key(name: &str) -> Option<DiscKey> {
 pub const PARTY_OPEN: &str = "player/party";
 pub const PLAY_ON: &str = "player/play-on";
 
+/// The moment under the pointer, or under the finger that drags, on the timeline.
+#[derive(Clone, Copy)]
+pub struct Aim<'a> {
+    /// As a part of the whole length.
+    pub at: f32,
+    pub chapter: Option<&'a str>,
+    /// The chapter's own picture, where the server has one.
+    pub picture: Option<&'a str>,
+}
+
 /// What is over the picture besides the controls.
 #[derive(Default)]
 pub struct View<'a> {
+    /// The queue's next entry is an episode of the show that plays.
+    pub next_episode: bool,
+    /// The file's own data rate, when the server knows it.
+    pub source_kbps: Option<u32>,
+    /// The title's own sizes, as (lines, kbit/s).
+    pub ladder: Vec<(u32, u32)>,
     /// The words of the skip button, while there is a stretch to skip.
     pub prompt: Option<&'a str>,
     /// What was just skipped, with the way to undo it.
@@ -90,8 +106,21 @@ pub struct View<'a> {
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.
     pub no_queue: bool,
+    /// How it plays, in a word or two. `None`: not said.
+    pub method: Option<&'static str>,
+    /// The size asked for, in a word, and the speed.
+    pub quality: &'static str,
+    pub speed: f64,
+    /// There are sound tracks, and subtitles, to choose from.
+    pub audio: bool,
+    pub subtitles: bool,
+    /// How loud, from 0 to 1.
+    pub volume: f32,
     /// The seek bar was turned off.
     pub no_bar: bool,
+    pub aim: Option<Aim<'a>>,
+    /// The language reads from right to left.
+    pub rtl: bool,
 }
 
 /// The skip button, its undo, the note about what the filters did, and the remote. `controls` says whether the buttons

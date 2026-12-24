@@ -199,6 +199,7 @@ impl Engine for Silent {
             width: 1,
             height: 1,
             pixels: Pixels::Rgba(&[0, 0, 0, 255]),
+            matrix: witty_paint::Matrix::Bt709,
             hdr: None,
             full_range: false,
             serial: 1,
@@ -258,7 +259,10 @@ impl Person {
         let mut text = Text::default();
         let mut app = app;
         let scene = read(&mut app, &VIEW, None, &mut text);
-        Self { app, mock, player, woken, text, scene, view: VIEW, folder }
+        let mut sam = Self { app, mock, player, woken, text, scene, view: VIEW, folder };
+        // A new install opens the start page: journeys that are about it go back there.
+        sam.at_the_form();
+        sam
     }
 
     /// The made-up server. Journeys that use it start with `mock_only!()`.
@@ -1079,7 +1083,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()));
 }
 
-const CODE_WORDS: &str = "Enter the six digits from your authenticator app, or a recovery code";
+const CODE_WORDS: &str = "Enter the six digits from your authenticator app.";
 const WRONG_WORDS: &str = "That code was wrong, or it had already been used. Try again.";
 
 #[test]
@@ -1091,12 +1095,10 @@ fn a_sign_in_that_wants_a_code_asks_for_it_and_lets_them_try_again() {
     assert!(!home(&robin.scene));
 
     robin.type_in("Code", "000000");
-    robin.press("Sign in");
     robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
     // The same step, with the field empty to try again in.
     assert!(words(&robin.scene).contains(&CODE_WORDS));
     robin.type_in("Code", CODE);
-    robin.press("Sign in");
     robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
     assert_eq!(robin.asked("POST /api/v2/sessions"), 3);
 
@@ -1116,7 +1118,8 @@ fn a_recovery_code_works_once_and_cancel_goes_back_to_the_form() {
     assert!(asks_to_sign_in(&robin.scene));
     robin.press("Sign in");
     robin.until("the code step again", |scene| words(scene).contains(&CODE_WORDS));
-    robin.type_in("Code", RECOVERY);
+    robin.press("Use a recovery code");
+    robin.type_in("Recovery code", RECOVERY);
     robin.press("Sign in");
     robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
 
@@ -1126,7 +1129,8 @@ fn a_recovery_code_works_once_and_cancel_goes_back_to_the_form() {
     robin.type_in("Password", PASSWORD);
     robin.press("Sign in");
     robin.until("the code step", |scene| words(scene).contains(&CODE_WORDS));
-    robin.type_in("Code", RECOVERY);
+    robin.press("Use a recovery code");
+    robin.type_in("Recovery code", RECOVERY);
     robin.press("Sign in");
     robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
 }
@@ -2798,16 +2802,13 @@ fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
     sam.until("Home", home);
     sam.app.sign_out();
     sam.look();
-    // The form offers the servers used before.
+    // The way back from the form is the start page, with the servers used before.
     assert!(asks_to_sign_in(&sam.scene));
-    sam.press("Change server");
-    assert!(words(&sam.scene).contains(&"Choose a server"), "{:?}", words(&sam.scene));
+    sam.press("Back");
+    assert!(words(&sam.scene).contains(&"Find your server"), "{:?}", words(&sam.scene));
     assert!(words(&sam.scene).contains(&"Used before"));
-    // Back is the form again, as it was.
-    sam.app.event(Event::Back, &mut Ask::default());
-    sam.look();
-    assert!(words(&sam.scene).contains(&"Server address"));
-    sam.press("Change server");
+    // Nothing is before it: Back leaves the app.
+    assert!(!sam.app.event(Event::Back, &mut Ask::default()));
     sam.press("Enter an address");
     assert_eq!(field_value(&sam, "Server address"), "");
 
@@ -2818,7 +2819,7 @@ fn change_server_opens_the_list_and_an_address_can_be_typed_there() {
         return;
     }
     sam.press("Change server");
-    assert!(words(&sam.scene).contains(&"Choose a server"));
+    assert!(words(&sam.scene).contains(&"Find your server"));
 }
 
 #[test]
@@ -2829,7 +2830,7 @@ fn a_server_used_before_is_listed_and_chosen_again() {
     sam.app.sign_out();
     // The next start is at the list, with the server in it, and its sign-in apart in a folder of its own.
     sam.restart();
-    assert!(words(&sam.scene).contains(&"Choose a server"), "{:?}", words(&sam.scene));
+    assert!(words(&sam.scene).contains(&"Find your server"), "{:?}", words(&sam.scene));
     let card = sam.scene.node(NodeId::of("server/0")).and_then(|node| node.access.clone());
     assert!(card.is_some_and(|card| card.label.ends_with("Reached today")), "{:?}", words(&sam.scene));
     use_key(&mut sam, "server/0");
@@ -2851,15 +2852,15 @@ fn removing_a_server_forgets_what_was_kept_for_it() {
     assert_eq!(sam.kept_files().len(), 1, "one server, one folder");
     sam.app.sign_out();
     sam.restart();
-    assert!(words(&sam.scene).contains(&"Choose a server"));
+    assert!(words(&sam.scene).contains(&"Find your server"));
     sam.press("Remove servers");
     use_key(&mut sam, "remove/0");
     assert!(!words(&sam.scene).contains(&"Used before"), "{:?}", words(&sam.scene));
     // What was kept goes when the way back has closed; a start of the app that comes first settles it.
     sam.restart();
     assert!(!sam.folder.join("servers").read_dir().is_ok_and(|mut left| left.next().is_some()));
-    // Nothing is left to go to but typing an address.
-    assert!(words(&sam.scene).contains(&"Server address"));
+    // Nothing is left but the start page, with typing an address on it.
+    assert!(words(&sam.scene).contains(&"Find your server") && words(&sam.scene).contains(&"Enter an address"));
 }
 
 #[test]
@@ -2924,7 +2925,7 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     // Nothing asks the network until the list of servers is open.
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(asked.load(Ordering::Relaxed), 0);
-    sam.press("Find servers");
+    sam.press("Back");
     sam.until("the server that announced itself", |scene| words(scene).contains(&"Found on your network"));
     assert!(
         sam.scene
@@ -2934,14 +2935,13 @@ fn a_server_announced_on_the_network_is_found_listed_and_chosen() {
     );
     assert!(asked.load(Ordering::Relaxed) >= 1);
     // Leaving the list stops the asking.
-    sam.app.event(Event::Back, &mut Ask::default());
-    sam.look();
+    sam.press("Enter an address");
     std::thread::sleep(Duration::from_millis(200));
     let then = asked.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(asked.load(Ordering::Relaxed), then);
     // And choosing it signs in there: it's who's watching.
-    sam.press("Find servers");
+    sam.press("Back");
     sam.until("the server again", |scene| scene.node(NodeId::of("found/0")).is_some());
     use_key(&mut sam, "found/0");
     sam.until("the profiles", |scene| words(scene).contains(&WHO));

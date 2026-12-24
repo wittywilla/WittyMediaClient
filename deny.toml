@@ -48,6 +48,7 @@ private = { ignore = true }
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
+    # Still through WittyMediaServer's crates, until their next commit here.
     "https://github.com/wittywilla/WittyModule",
     "https://github.com/wittywilla/WittyMediaSDK",
     "https://github.com/wittywilla/WittyMediaServer",

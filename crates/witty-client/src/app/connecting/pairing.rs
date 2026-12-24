@@ -5,10 +5,12 @@ use witty_client_api::types::Pairing;
 
 use super::*;
 use crate::api::Failed;
+use crate::downloads::epoch_secs;
+use crate::screens::pairing::{Left, left};
 
 /// How often the server is asked whether somebody approved the code.
 const ASK_EVERY: Duration = Duration::from_secs(3);
-/// How long a code works. The server says until when by its own clock, which may not be this device's.
+/// How long a code works, at most. Trusted instead of the server's `expiresAt` when this device's clock doesn't fit it.
 const LASTS: Duration = Duration::from_secs(10 * 60);
 /// How long a PIN is shown before the next.
 const PIN_LASTS: u64 = 30;
@@ -44,35 +46,38 @@ pub(in crate::app) struct Code {
     /// The server didn't answer when it was asked last.
     lost: bool,
     ended: Option<Ended>,
-    /// The minutes and the seconds that are on the screen.
-    shown: (u64, u64),
+    /// The time left and the PIN's seconds that are on the screen.
+    shown: (Left, u64),
 }
 
 impl Code {
     fn new(api: Api, pairing: Pairing, now: Instant) -> Self {
+        let lasts = epoch_secs(&pairing.expires_at)
+            .map(|end| Duration::from_secs(end.saturating_sub(seconds_now())))
+            .filter(|time| !time.is_zero() && *time <= LASTS)
+            .unwrap_or(LASTS);
         let mut code = Self {
             api,
             pairing,
             next_ask: Some(now + ASK_EVERY),
-            until: now + LASTS,
+            until: now + lasts,
             pin_since: None,
             lost: false,
             ended: None,
-            shown: (0, 0),
+            shown: (Left::Over, 0),
         };
-        code.shown = code.left(now, seconds_now());
+        code.shown = code.counts(now, seconds_now());
         code
     }
 
-    /// The minutes the code still works, rounded up, and the seconds the PIN does. `clock` is the time in seconds since
+    /// How long the code still works, and the seconds the PIN does. `clock` is the time in seconds since
     /// 1970: the PIN changes with it, until the change has been seen here, which a wrong clock can't move.
-    fn left(&self, now: Instant, clock: u64) -> (u64, u64) {
-        let minutes = self.until.saturating_duration_since(now).as_secs().div_ceil(60);
+    fn counts(&self, now: Instant, clock: u64) -> (Left, u64) {
         let gone = match self.pin_since {
             Some(since) => now.saturating_duration_since(since).as_secs() % PIN_LASTS,
             None => clock % PIN_LASTS,
         };
-        (minutes, PIN_LASTS - gone)
+        (left(self.until, now), PIN_LASTS - gone)
     }
 
     /// The server's answer to whether somebody approved it: nobody has yet. Whether the screen shows something else now.
@@ -134,8 +139,8 @@ impl Client {
             ask.announce(words(Ended::RanOut).0);
             return ask.refresh();
         }
-        let left = code.left(now, seconds_now());
-        if std::mem::replace(&mut code.shown, left) != left {
+        let counts = code.counts(now, seconds_now());
+        if std::mem::replace(&mut code.shown, counts) != counts {
             ask.refresh();
         }
         if code.next_ask.is_none_or(|ask| now < ask) {
@@ -203,7 +208,7 @@ impl Client {
             link: &link,
             server: &host,
             fingerprint: print.as_deref(),
-            minutes: code.shown.0,
+            left: if code.ended == Some(Ended::RanOut) { Left::Over } else { code.shown.0 },
             lost: code.lost.then_some(LOST),
             ended: code.ended.map(words),
         };
@@ -218,7 +223,7 @@ const LOST: &str = "Lost contact with the server. It is asked again by itself, a
 
 fn words(ended: Ended) -> (&'static str, &'static str) {
     match ended {
-        Ended::RanOut => ("This code ran out", "A code works for ten minutes. Get a new one to go on."),
+        Ended::RanOut => ("This code has run out", "A code works for ten minutes. Get a new one to go on."),
         Ended::Refused => (
             "This code was refused",
             "Somebody refused it, or the server was restarted and forgot it. If that wasn't you, ask whoever runs the server. A new code can be tried.",
@@ -236,6 +241,7 @@ mod tests {
             code: "ABC-DEF".into(),
             secret: Secret::new("made-up"),
             pin: pin.map(str::to_owned),
+            pin_expires_at: None,
             expires_at: "2030-01-01T00:00:00Z".into(),
         };
         Code::new(Api::new("http://127.0.0.1:1".into()), pairing, now)
@@ -245,11 +251,11 @@ mod tests {
     fn the_time_left_is_counted_and_a_seen_change_of_the_pin_counts_more_than_the_clock() {
         let start = Instant::now();
         let mut code = code(Some("111111"), start);
-        assert_eq!(code.left(start, 95), (10, 25));
-        assert_eq!(code.left(start + Duration::from_secs(61), 0), (9, 30));
+        assert_eq!(code.counts(start, 95), (Left::Minutes(10), 25));
+        assert_eq!(code.counts(start + Duration::from_secs(61), 0), (Left::Minutes(9), 30));
         assert!(code.waits(Some("222222".into()), start + Duration::from_secs(9)));
         assert!(!code.waits(Some("222222".into()), start + Duration::from_secs(12)));
-        assert_eq!(code.left(start + Duration::from_secs(12), 95).1, 27);
+        assert_eq!(code.counts(start + Duration::from_secs(12), 95).1, 27);
     }
 
     #[test]

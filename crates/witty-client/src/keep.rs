@@ -85,6 +85,11 @@ fn named(folder: &Path, server: &str) -> Option<Named> {
     serde_json::from_slice(&bytes).map_err(|error| log::warn!("The kept sign-in can't be read: {error}")).ok()
 }
 
+/// Who a sign-in is kept for on this server, without reading its token.
+pub fn kept_name(folder: &Path, server: &str) -> Option<String> {
+    named(folder, server).filter(|named| !named.is_over(now())).map(|named| named.name)
+}
+
 /// What was kept for this server, if anything readable was, and its token is still there. One that wasn't used for 90 days
 /// is forgotten.
 pub fn load(folder: &Path, server: &str) -> Option<Kept> {

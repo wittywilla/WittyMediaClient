@@ -25,6 +25,8 @@ fn view(comfort: Comfort) -> Viewport {
 
 fn sign_in(comfort: Comfort) -> Scene {
     let mut app = Client::new(&Waker::new(|| {}), Err("no film plays in this test".into()), None);
+    // A new install opens the start page: the sign-in form is one press from it.
+    app.act(witty_scene::Action::App("enter-address"), &mut witty_shell::Ask::default());
     read(&mut app, &view(comfort), None, &mut Text::default())
 }
 

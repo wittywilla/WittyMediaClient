@@ -13,7 +13,7 @@ mod player;
 
 pub use live::{LiveStart, LiveWindow};
 pub use player::{Cue, Player, Stats};
-pub use wmp_media::{Hdr, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
+pub use wmp_media::{Hdr, Matrix, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Status {

@@ -394,8 +394,8 @@ mod tests {
     use super::*;
 
     fn pack() -> Arc<Pack> {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../witty-visualizer/tests/pack");
-        Arc::new(Pack::load(|name| std::fs::read_to_string(dir.join(name)).map_err(|error| error.to_string())).unwrap())
+        let file = |name: &str| witty_mock_server::visualizer_file(name).map(str::to_owned);
+        Arc::new(Pack::load(|name| file(name).ok_or_else(|| format!("{name} isn't in the pack"))).unwrap())
     }
 
     fn session(notice: bool) -> Stage {

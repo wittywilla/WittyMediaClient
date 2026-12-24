@@ -406,6 +406,7 @@ impl Client {
             route: None,
             chapters: Vec::new(),
             source: None,
+            ladder: None,
         };
         self.start(String::new(), playback, Named { title, ..Named::default() }, true);
         if let Some(film) = &mut self.film {

@@ -22,6 +22,8 @@ pub enum Command {
     Normal,
     Skip,
     Info,
+    /// The sizes to watch in.
+    Quality,
     Sheet,
     Fullscreen,
     Mini,
@@ -65,17 +67,25 @@ const fn line(keys: &'static str, does: &'static str, command: Command) -> Line 
 /// seek bar when nothing else takes them), and they are on the sheet too.
 pub const LINES: &[Line] = &[
     line("Space or K", "Play or pause", Command::PlayPause),
+    Line { keys: "← and →", does: "Back 10 seconds, forward 10 seconds", command: None },
+    line("Page Up and Page Down", "Forward or back a minute", Command::MinuteBack),
+    line("Home and End", "The start or the end", Command::Start),
+    Line { keys: "↑ and ↓", does: "Volume up or down", command: None },
+    line("M", "Mute or unmute", Command::Mute),
+    line("I", "Details of what’s playing", Command::Info),
+    line("Q", "Quality: picture size and data", Command::Quality),
+    line("< and >", "Slower or faster", Command::Slower),
+    line("F", "Fullscreen", Command::Fullscreen),
+    line("R", "Show or hide the remote", Command::Remote),
+    Line { keys: "Esc", does: "Close a window, or shrink the player", command: None },
+    line("?", "This list", Command::Sheet),
+    // Keys this app has besides.
+    line("H or /", "This list", Command::Sheet),
     line("J", "Back, as far as the button goes", Command::Back),
     line("L", "On, as far as the button goes", Command::Forward),
-    Line { keys: "Left or Right", does: "Step back or on", command: None },
-    Line { keys: "Up or Down", does: "Louder or quieter", command: None },
     line("0 to 9", "Jump to that tenth of the way", Command::Tenth(0)),
-    line("M", "Sound off or on", Command::Mute),
     line("C", "Subtitles: the next one, then off", Command::Subtitles),
     line("A", "Sound: the next track", Command::Audio),
-    line("Page Up and Page Down", "A minute back or on", Command::MinuteBack),
-    line("Home and End", "To the start, or near the end", Command::Start),
-    line("R", "The on-screen remote", Command::Remote),
     line("G", "The scenes", Command::Scenes),
     line("[ and ]", "Slower and faster", Command::Slower),
     line("\\", "Normal speed", Command::Normal),
@@ -87,10 +97,6 @@ pub const LINES: &[Line] = &[
     line("V", "3D: the next way of showing it", Command::ThreeD),
     line("W", "Keep it playing in the corner", Command::Mini),
     line("O", "A small window over the others", Command::Small),
-    line("F", "Full screen", Command::Fullscreen),
-    line("I", "How this is playing", Command::Info),
-    line("? or H", "This list", Command::Sheet),
-    Line { keys: "Escape", does: "Away with the settings, shrink the film, then back", command: None },
 ];
 
 /// What a key does in the player, if anything. A key with the platform's command key is the app's own.
@@ -111,11 +117,11 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
         Key::Named(NamedKey::MediaNextTrack) => Command::Next,
         Key::Named(NamedKey::MediaPreviousTrack) => Command::Previous,
         Key::Named(NamedKey::MediaStop) => Command::Stop,
-        Key::Char(c) => match c {
+        Key::Char(c) => match c.to_ascii_lowercase() {
             'k' => Command::PlayPause,
             'j' => Command::Back,
             'l' => Command::Forward,
-            '0'..='9' => Command::Tenth(*c as u8 - b'0'),
+            digit @ '0'..='9' => Command::Tenth(digit as u8 - b'0'),
             'm' => Command::Mute,
             'c' => Command::Subtitles,
             'a' => Command::Audio,
@@ -133,6 +139,7 @@ pub fn command(key: &Key, ctrl: bool) -> Option<Command> {
             'w' => Command::Mini,
             'f' => Command::Fullscreen,
             'i' => Command::Info,
+            'q' => Command::Quality,
             'r' => Command::Remote,
             'g' => Command::Scenes,
             'o' => Command::Small,
@@ -154,7 +161,8 @@ mod tests {
         assert_eq!(command(&Key::Char('7'), false), Some(Command::Tenth(7)));
         assert_eq!(command(&Key::Char('?'), false), Some(Command::Sheet));
         assert_eq!(command(&Key::Char('k'), true), None);
-        assert_eq!(command(&Key::Char('q'), false), None);
+        assert_eq!(command(&Key::Char('Q'), false), Some(Command::Quality));
+        assert_eq!(command(&Key::Char('y'), false), None);
         assert_eq!(command(&Key::Named(NamedKey::Enter), false), None);
     }
 
@@ -164,7 +172,7 @@ mod tests {
             assert!(!line.keys.is_empty() && !line.does.is_empty());
         }
         // The first letter of each single-key line does something.
-        for (key, does) in [('j', "Back"), ('f', "Full"), ('i', "How"), ('w', "Keep"), ('v', "3D")] {
+        for (key, does) in [('j', "Back"), ('f', "Full"), ('i', "Details"), ('w', "Keep"), ('v', "3D")] {
             let found = command(&Key::Char(key), false).is_some();
             assert!(found && LINES.iter().any(|line| line.does.starts_with(does)), "{key}");
         }

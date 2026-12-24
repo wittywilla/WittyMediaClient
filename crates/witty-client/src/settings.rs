@@ -25,7 +25,7 @@ use crate::modform::SWATCHES;
 use crate::ops::{Answer, Op, Refused, Why};
 use crate::people::avatar::Avatar;
 use crate::people::{self, Room, Turn};
-use crate::prefs::{Letters, Prefs, TEXT_SIZES};
+use crate::prefs::{ArtLook, Letters, Prefs, TEXT_SIZES};
 use crate::app::leaving::Then;
 use crate::settings_home;
 use crate::{notes, style, watching};
@@ -245,6 +245,7 @@ pub enum Press {
     SwapConfirm(bool),
     Letters(Option<Letters>),
     Language(Option<String>),
+    AlbumArt(ArtLook),
     // The look.
     LookFor(PersonalFor),
     LookOn(Option<FormFactor>),
@@ -716,6 +717,12 @@ impl View {
             gallery: 0,
         };
         (view, Op::Me)
+    }
+
+    /// One page with nothing read from a server, for the pictures of the screens.
+    #[cfg(test)]
+    pub(crate) fn sample(page: Page) -> Self {
+        Self { page, busy: 0, ..Self::open(true).0 }
     }
 
     /// The page that says a profile's screen time is over, over whatever was on the screen.
@@ -1317,6 +1324,16 @@ impl View {
                     }))
                     .collect(),
             ),
+            Item::Heading("Album art".into()),
+            Item::Text("How a song’s cover is shown while it plays.".into(), Tone::Quiet),
+            Item::Chips(
+                ArtLook::ALL
+                    .into_iter()
+                    .map(|look| {
+                        Chip::new(look.name(), Press::AlbumArt(look)).chosen(prefs.art.unwrap_or_default() == look)
+                    })
+                    .collect(),
+            ),
             Item::Heading("Language of the app".into()),
             Item::Text("What the server sends comes in the server's language.".into(), Tone::Quiet),
             Item::Chips(
@@ -1724,6 +1741,7 @@ impl View {
             Press::SwapConfirm(on) => return Effect::Prefs(Prefs { swapped: on.then_some(true), ..cx.prefs.clone() }),
             Press::Letters(set) => return Effect::Prefs(Prefs { letters: set, ..cx.prefs.clone() }),
             Press::Language(tag) => return Effect::Prefs(Prefs { language: tag, ..cx.prefs.clone() }),
+            Press::AlbumArt(look) => return Effect::Prefs(Prefs { art: Some(look), ..cx.prefs.clone() }),
             Press::Bolder(on) => return Effect::Prefs(Prefs { bold: on, ..cx.prefs.clone() }),
             Press::Solid(on) => return Effect::Prefs(Prefs { solid: on, ..cx.prefs.clone() }),
             Press::Captioned(on) => return Effect::Prefs(Prefs { captions: on, ..cx.prefs.clone() }),
@@ -2310,7 +2328,7 @@ pub fn speed_words(speed: f64) -> String {
 
 fn about_page(cx: &Context<'_>) -> Vec<Item> {
     let mut items = vec![
-        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Plain),
+        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Quiet),
         Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
     ];
     if let Some(fingerprint) = cx.fingerprint {
@@ -2324,7 +2342,12 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
         own.split("\n\n")
             .map(str::trim)
             .filter(|paragraph| !paragraph.is_empty())
-            .map(|paragraph| Item::Text(paragraph.to_owned(), Tone::Quiet)),
+            .enumerate()
+            // After the name and its two lines, the file's line ends are only its own width: the screen wraps.
+            .map(|(at, paragraph)| {
+                let words = if at == 0 { paragraph.to_owned() } else { paragraph.replace('\n', " ") };
+                Item::Text(words, Tone::Quiet)
+            }),
     );
     items.push(Item::Row {
         label: "Open-source credits".into(),

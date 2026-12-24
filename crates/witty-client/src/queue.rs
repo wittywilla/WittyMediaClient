@@ -2,7 +2,7 @@
 //! these say what the player shows of it, what Previous does, and what happens to an edit when another device changed
 //! the queue first. The same rules as the web player's `queue.ts`.
 
-use witty_client_api::types::{Queue, QueueEntry, RepeatMode};
+use witty_client_api::types::{ItemKind, Queue, QueueEntry, RepeatMode};
 
 /// Within the first seconds of a title, Previous goes back an entry; after that it starts this one again.
 pub const PREVIOUS_WITHIN: f64 = 3.0;
@@ -40,6 +40,19 @@ pub fn steps(queue: &Queue) -> Steps {
     let Some(at) = current_index(queue) else { return Steps::default() };
     let around = queue.repeat == RepeatMode::All && queue.items.len() > 1;
     Steps { previous: at > 0 || around, next: at + 1 < queue.items.len() || around }
+}
+
+/// Whether what Next goes to is an episode of the same show as the current one. An episode's subtitle is its show and
+/// number, the number last.
+pub fn next_is_episode(queue: &Queue) -> bool {
+    let Some(at) = current_index(queue) else { return false };
+    let around = || queue.items.first().filter(|_| queue.repeat == RepeatMode::All && queue.items.len() > 1);
+    let Some(next) = queue.items.get(at + 1).or_else(around) else { return false };
+    let show = |entry: &QueueEntry| {
+        let subtitle = entry.subtitle.as_deref().filter(|_| entry.kind == ItemKind::Episode)?;
+        Some(subtitle.rsplit_once(" \u{b7} ").map_or(subtitle, |(show, _)| show).to_owned())
+    };
+    show(&queue.items[at]).is_some_and(|now| show(next) == Some(now))
 }
 
 /// Whether the queue is about the title that plays: its current entry is that title.
@@ -178,6 +191,8 @@ mod tests {
             subtitle: (id != "c").then(|| "Band".to_owned()),
             picture: None,
             kind: ItemKind::Track,
+            module: None,
+            module_kind: None,
             has_video: false,
             runtime_ms: 1000,
             played: false,

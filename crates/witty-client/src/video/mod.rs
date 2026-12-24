@@ -88,6 +88,8 @@ pub struct Served {
     pub subtitles: Option<i32>,
     /// The file as it lies in the library, which may not be what arrives.
     pub source: Option<witty_client_api::types::PlaybackSource>,
+    /// The sizes the server can convert this title to, as (lines, kbit/s). Empty when it says none.
+    pub ladder: Vec<(u32, u32)>,
 }
 
 impl Served {
@@ -121,6 +123,12 @@ impl Served {
             audio: playback.audio_track,
             subtitles: playback.subtitle_track,
             source: playback.source.clone(),
+            ladder: playback
+                .ladder
+                .iter()
+                .flatten()
+                .filter_map(|rung| Some((u32::try_from(rung.height).ok()?, u32::try_from(rung.bitrate_kbps).ok()?)))
+                .collect(),
         }
     }
 
@@ -429,6 +437,7 @@ impl Session {
                 audio: None,
                 subtitles: None,
                 source: None,
+                ladder: Vec::new(),
             },
             skipper: Skipper::default(),
             filterer: Filterer::new(Vec::new()),

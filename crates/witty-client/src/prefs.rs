@@ -46,6 +46,61 @@ pub struct Prefs {
     pub letters: Option<Letters>,
     /// The language of the app's own words, as a tag. `None`: the system's.
     pub language: Option<String>,
+    /// How a song's cover is shown while it plays. `None`: the usual look.
+    pub art: Option<ArtLook>,
+}
+
+/// The looks there are for a song's cover.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ArtLook {
+    #[default]
+    Sleeve,
+    Cover,
+    Round,
+    Record,
+    Disc,
+    Cassette,
+    Player,
+    Stack,
+}
+
+impl ArtLook {
+    pub const ALL: [Self; 8] = [
+        Self::Sleeve,
+        Self::Cover,
+        Self::Round,
+        Self::Record,
+        Self::Disc,
+        Self::Cassette,
+        Self::Player,
+        Self::Stack,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sleeve => "Record in its sleeve",
+            Self::Cover => "Plain cover",
+            Self::Round => "Round",
+            Self::Record => "Record",
+            Self::Disc => "Disc",
+            Self::Cassette => "Cassette",
+            Self::Player => "Record player",
+            Self::Stack => "Stack",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Sleeve => "sleeve",
+            Self::Cover => "cover",
+            Self::Round => "round",
+            Self::Record => "record",
+            Self::Disc => "disc",
+            Self::Cassette => "cassette",
+            Self::Player => "player",
+            Self::Stack => "stack",
+        }
+    }
 }
 
 /// The sets of typefaces there are to choose from, all of them in the app.
@@ -104,6 +159,9 @@ impl Prefs {
                 .and_then(Value::as_str)
                 .and_then(|key| Letters::ALL.into_iter().find(|set| set.key() == key)),
             language: get("language").and_then(Value::as_str).map(str::to_owned),
+            art: get("albumArt")
+                .and_then(Value::as_str)
+                .and_then(|key| ArtLook::ALL.into_iter().find(|look| look.key() == key)),
         }
     }
 
@@ -126,6 +184,7 @@ impl Prefs {
             ("swapConfirm", self.swapped.map_or(Value::Null, Value::from)),
             ("letters", self.letters.map_or(Value::Null, |set| Value::from(set.key()))),
             ("language", self.language.clone().map_or(Value::Null, Value::from)),
+            ("albumArt", self.art.map_or(Value::Null, |look| Value::from(look.key()))),
         ];
         for (key, value) in items {
             if here.get(APP, key).unwrap_or(&Value::Null) != &value {
@@ -192,6 +251,17 @@ mod tests {
         assert!(last.is_default());
         assert_eq!(last.comfort(system), system);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_album_art_look_is_kept_and_an_unknown_one_is_the_usual_one() {
+        let mut here = Here::default();
+        for look in ArtLook::ALL {
+            Prefs { art: Some(look), ..Prefs::default() }.store(&mut here, None);
+            assert_eq!(Prefs::load(&here).art, Some(look));
+        }
+        here.set(None, APP, "albumArt", Value::from("hologram"));
+        assert_eq!(Prefs::load(&here).art.unwrap_or_default(), ArtLook::Sleeve);
     }
 
     #[test]

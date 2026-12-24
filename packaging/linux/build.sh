@@ -9,7 +9,7 @@ out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
 FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" | tail -n 1)
 export FFMPEG_DIR
-cargo build --locked --release -p witty-client -p witty-webview-gtk
+cargo build --locked --release -p witty-client -p web-view-library
 built=${CARGO_TARGET_DIR:-target}/release
 dist=$out/app
 rm -rf "$dist"
