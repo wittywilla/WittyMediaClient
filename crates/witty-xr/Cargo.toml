@@ -55,7 +55,6 @@ winit.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 # Khronos' loader for Android is in the package (packaging/quest/build.sh).
 openxr = { version = "0.23", default-features = false, features = ["loaded"] }
-libc = "0.2"
 winit.workspace = true
 
 [lints]

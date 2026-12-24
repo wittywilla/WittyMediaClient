@@ -131,8 +131,12 @@ impl Gpu {
 fn android_version() -> u32 {
     #[cfg(target_os = "android")]
     {
+        // The system's C library has it from API 29 and the app needs 32; the `libc` crate doesn't declare it.
+        unsafe extern "C" {
+            fn android_get_device_api_level() -> std::ffi::c_int;
+        }
         // SAFETY: it reads one number of the system's.
-        unsafe { libc::android_get_device_api_level() }.max(0) as u32
+        unsafe { android_get_device_api_level() }.max(0) as u32
     }
     #[cfg(not(target_os = "android"))]
     0
