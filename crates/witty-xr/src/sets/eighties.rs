@@ -86,7 +86,7 @@ fn keys() -> Vec<(Vec2, Vec2, String, u8)> {
 }
 
 fn art() -> Canvas {
-    let black = Vec3::new(0.014, 0.014, 0.015);
+    let black = Vec3::new(0.030, 0.030, 0.032);
     let white = Vec3::new(0.62, 0.63, 0.64);
     let mut sheet = Canvas::paint(Vec2::splat(0.576), |uv| Texel {
         colour: black * (1.0 + 0.1 * skin::layers(uv, (30, 30), 3, 9)),
@@ -199,20 +199,20 @@ pub(crate) fn made() -> Made {
         tube: Tube { grey: 0.0, lines: 1.0, deep: 0.010, green: 1.0 },
         skins: bits::skins([
             // CASE
-            Skin { often: [20.0; 2], dust: 0.25, ..new(GRAINED, [0.026, 0.026, 0.028], [0.32, 0.72]) },
+            Skin { often: [20.0; 2], relief: 1.5, dust: 0.25, ..new(GRAINED, [0.062, 0.062, 0.066], [0.26, 0.62]) },
             // GLOSS
-            Skin { coat: 1.0, coat_rough: 0.05, ..new(PLAIN, [0.010, 0.010, 0.011], [0.3, 0.5]) },
+            Skin { coat: 1.0, coat_rough: 0.05, ..new(PLAIN, [0.022, 0.022, 0.024], [0.3, 0.5]) },
             // SILVER
             Skin { metal: 0.85, ..new(PLAIN, [0.50, 0.505, 0.52], [0.26, 0.48]) },
             // BACK
-            Skin { often: [20.0; 2], dust: 0.5, ..new(GRAINED, [0.021, 0.021, 0.022], [0.45, 0.85]) },
+            Skin { often: [20.0; 2], dust: 0.5, ..new(GRAINED, [0.045, 0.045, 0.047], [0.40, 0.80]) },
             // RACK
             Skin {
                 often: [1.0 / LEAF.x, 1.0 / LEAF.y],
                 matched: 1.0,
                 relief: 1.6,
                 dust: 0.35,
-                ..new(ASH, [1.0; 3], [0.32, 0.62])
+                ..new(ASH, [1.8; 3], [0.28, 0.58])
             },
             // RED
             Skin { ..new(PLAIN, [0.46, 0.020, 0.014], [0.25, 0.45]) },
@@ -223,7 +223,7 @@ pub(crate) fn made() -> Made {
             // LIT
             Skin { glow: [2.6, 0.07, 0.035], ..new(PLAIN, [0.30, 0.01, 0.01], [0.3, 0.4]) },
             // KEY
-            Skin { ..new(PLAIN, [0.075, 0.076, 0.080], [0.32, 0.55]) },
+            Skin { ..new(PLAIN, [0.155, 0.157, 0.165], [0.28, 0.50]) },
             // GREY
             Skin { ..new(PLAIN, [0.230, 0.232, 0.235], [0.35, 0.58]) },
         ]),

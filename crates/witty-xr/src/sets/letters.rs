@@ -313,7 +313,7 @@ pub fn wittyvision() -> Vec<(Vec<Vec3>, bool)> {
         (1.06, 0.12),
     ];
     let v: &[(f32, f32)] =
-        &[(0.06, 0.62), (0.26, 1.0), (0.42, 0.70), (0.58, 0.06), (0.86, 0.38), (1.04, 0.94), (1.22, 0.86)];
+        &[(-0.02, 0.66), (0.10, 0.97), (0.26, 0.86), (0.68, 0.02), (0.76, 0.03), (1.0, 0.62), (1.12, 1.04), (1.30, 0.90)];
     let s: &[(f32, f32)] =
         &[(0.0, 0.40), (0.26, 0.80), (0.42, 1.12), (0.50, 0.80), (0.66, 0.36), (0.44, 0.02), (0.18, 0.12)];
     let o: &[(f32, f32)] = &[
@@ -349,7 +349,8 @@ pub fn wittyvision() -> Vec<(Vec<Vec3>, bool)> {
     put(y, &mut x, 1.16, &mut hand);
     put(v, &mut x, 1.24, &mut hand);
     dots.push(x + 0.46);
-    put(i, &mut x, 0.72, &mut hand);
+    // From the v the pen goes across to the top of the i: from its foot the two would read as an r.
+    put(&i[2..], &mut x, 0.72, &mut hand);
     put(s, &mut x, 0.0, &mut hand);
     lines.push((std::mem::take(&mut hand), true));
     // From the s on, the pen starts again at its foot.
