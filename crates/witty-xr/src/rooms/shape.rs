@@ -180,16 +180,10 @@ pub fn noise(p: Vec3) -> f32 {
         chance(seed) * 2.0 - 1.0
     };
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
-    let low = mix(
-        mix(corner(0., 0., 0.), corner(1., 0., 0.), f.x),
-        mix(corner(0., 1., 0.), corner(1., 1., 0.), f.x),
-        f.y,
-    );
-    let high = mix(
-        mix(corner(0., 0., 1.), corner(1., 0., 1.), f.x),
-        mix(corner(0., 1., 1.), corner(1., 1., 1.), f.x),
-        f.y,
-    );
+    let low =
+        mix(mix(corner(0., 0., 0.), corner(1., 0., 0.), f.x), mix(corner(0., 1., 0.), corner(1., 1., 0.), f.x), f.y);
+    let high =
+        mix(mix(corner(0., 0., 1.), corner(1., 0., 1.), f.x), mix(corner(0., 1., 1.), corner(1., 1., 1.), f.x), f.y);
     mix(low, high, f.z)
 }
 
@@ -206,10 +200,6 @@ pub fn layered_noise(mut p: Vec3, layers: u32) -> f32 {
 }
 
 impl Mesh {
-    pub fn triangles(&self) -> usize {
-        self.corners.len() / 3
-    }
-
     pub fn here(&self) -> usize {
         self.points.len()
     }
@@ -263,7 +253,8 @@ impl Mesh {
                 if normal.length_squared() < 1e-16 {
                     // Where the sheet comes together in a point: a little way in.
                     let inner = (v * 0.98 + 0.01).clamp(0.01, 0.99);
-                    normal = (place(u1, inner) - place(u0, inner)).cross(place(u, inner + 0.005) - place(u, inner - 0.005));
+                    normal =
+                        (place(u1, inner) - place(u0, inner)).cross(place(u, inner + 0.005) - place(u, inner - 0.005));
                 }
                 let normal = normal.normalize_or(Vec3::Y);
                 self.points.push(Point { at, normal, uv: Vec2::new(u * wide, v * tall), paint });

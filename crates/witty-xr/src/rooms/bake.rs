@@ -290,8 +290,7 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
                 let way = from - at;
                 let far = way.length_squared();
                 let way = way / far.sqrt();
-                film[third] * normal.dot(way).max(0.0) * (-way.z).max(0.0) * area
-                    / (std::f32::consts::PI * far + area)
+                film[third] * normal.dot(way).max(0.0) * (-way.z).max(0.0) * area / (std::f32::consts::PI * far + area)
             })
             .sum::<f32>()
     };

@@ -7,8 +7,7 @@ use glam::{Affine3A, EulerRot, Quat, Vec2, Vec3};
 
 use super::bake::{Beam, Light, Lights};
 use super::shape::{
-    BACK, Block, FRONT, Mesh, Paint, RIGHT, TOP, UNDER, at, between, chance, layered_noise, noise, smooth,
-    turned,
+    BACK, Block, FRONT, Mesh, Paint, RIGHT, TOP, UNDER, at, between, chance, layered_noise, noise, smooth, turned,
 };
 use super::{Plan, Star, seat};
 
@@ -78,7 +77,8 @@ pub fn sky(way: Vec3) -> Vec3 {
     // A few long thin clouds, lit from under.
     let cloud = layered_noise(Vec3::new(way.x * 2.2, up * 15.0, way.z * 2.2) / (0.35 + up.abs()), 4);
     let cloud = smooth(0.02, 0.45, cloud) * smooth(0.01, 0.08, up) * (1.0 - smooth(0.22, 0.55, up));
-    light = light.lerp(Vec3::new(0.52, 0.235, 0.185).lerp(Vec3::new(0.13, 0.12, 0.19), smooth(0.03, 0.3, up)), cloud * 0.6);
+    light =
+        light.lerp(Vec3::new(0.52, 0.235, 0.185).lerp(Vec3::new(0.13, 0.12, 0.19), smooth(0.03, 0.3, up)), cloud * 0.6);
     light * smooth(-0.35, 0.0, up).max(0.25)
 }
 
@@ -114,11 +114,7 @@ fn pillow(mesh: &mut Mesh, wide: f32, place: Affine3A, paint: Paint) {
 
 fn sofa(mesh: &mut Mesh) {
     // Three places, each 0.86 wide.
-    mesh.block(
-        Block::new(2.86, 0.20, 0.92).round(0.03, 2).cuts(14, 1, 4),
-        at(0.0, 0.20, 0.10),
-        SOFA.times(0.85),
-    );
+    mesh.block(Block::new(2.86, 0.20, 0.92).round(0.03, 2).cuts(14, 1, 4), at(0.0, 0.20, 0.10), SOFA.times(0.85));
     for x in [-0.86, 0.0, 0.86] {
         cushion(mesh, Vec3::new(0.85, 0.17, 0.78), 0.055, 0.030, [6, 1, 6], at(x, 0.375, -0.02), SOFA);
         let place = at(x, 0.665, 0.355) * Affine3A::from_rotation_x(0.20);
@@ -300,13 +296,7 @@ fn shelves(mesh: &mut Mesh, lamps: &mut Vec<Light>) {
             );
         }
     }
-    mesh.flat(
-        Vec3::new(RIGHT_WALL - 0.008, 0.06, z0),
-        Vec3::Z * (z1 - z0),
-        Vec3::Y * 2.06,
-        0.14,
-        WALNUT.times(0.8),
-    );
+    mesh.flat(Vec3::new(RIGHT_WALL - 0.008, 0.06, z0), Vec3::Z * (z1 - z0), Vec3::Y * 2.06, 0.14, WALNUT.times(0.8));
     let on = |k: usize| boards[k] + 0.015;
     let face = RIGHT_WALL - 0.03;
     books(mesh, z0 + 0.05, z0 + 0.92, on(1), face, 0.33, 1);
@@ -377,7 +367,8 @@ fn window(mesh: &mut Mesh, still: &mut Vec<Light>) {
         let y = y0 + (y1 - y0) * (0.3 + 0.42 * (k / 3) as f32);
         still.push(Light {
             at: Vec3::new(x - 0.02, y, z),
-            colour: Vec3::new(0.115, 0.135, 0.235).lerp(Vec3::new(0.25, 0.15, 0.13), if k < 3 { 0.25 } else { 0.0 }) * 0.75,
+            colour: Vec3::new(0.115, 0.135, 0.235).lerp(Vec3::new(0.25, 0.15, 0.13), if k < 3 { 0.25 } else { 0.0 })
+                * 0.75,
             size: 0.5,
             beam: Beam::Side { along: Vec3::X },
         });
@@ -412,7 +403,16 @@ fn curtain(mesh: &mut Mesh, z0: f32, z1: f32, seed: f32) {
 }
 
 fn plant(mesh: &mut Mesh, place: Affine3A) {
-    let pot = [(0.0, 0.0), (0.15, 0.0), (0.165, 0.015), (0.205, 0.30), (0.215, 0.34), (0.215, 0.34), (0.195, 0.34), (0.185, 0.29)];
+    let pot = [
+        (0.0, 0.0),
+        (0.15, 0.0),
+        (0.165, 0.015),
+        (0.205, 0.30),
+        (0.215, 0.34),
+        (0.215, 0.34),
+        (0.195, 0.34),
+        (0.185, 0.29),
+    ];
     mesh.turned(&pot, 30, place, WHITE.times(0.75));
     mesh.turned(&[(0.19, 0.29), (0.0, 0.30)], 16, place, Paint::new(0.030, 0.020, 0.014).patches(0.8));
     let mut leaves = Mesh::default();
@@ -442,7 +442,11 @@ fn plant(mesh: &mut Mesh, place: Affine3A) {
                 let wide = (v * PI).sin().max(0.0).powf(0.75) * (1.0 - 0.25 * v) * long * 0.31;
                 let across = u * 2.0 - 1.0;
                 let droop = -0.42 * v * v * long;
-                Vec3::new(across * wide, droop + across.abs() * wide * 0.32 + rise * v * long, -(0.03 + v * long * 0.95))
+                Vec3::new(
+                    across * wide,
+                    droop + across.abs() * wide * 0.32 + rise * v * long,
+                    -(0.03 + v * long * 0.95),
+                )
             };
             one.sheet(4, 6, tint, shape);
             one.sheet(4, 6, tint.times(0.8), |u, v| shape(1.0 - u, v) - Vec3::Y * 0.0015);
@@ -453,7 +457,12 @@ fn plant(mesh: &mut Mesh, place: Affine3A) {
 }
 
 fn floor_lamp(mesh: &mut Mesh, lamps: &mut Vec<Light>, place: Affine3A) {
-    mesh.turned(&[(0.0, 0.0), (0.145, 0.0), (0.150, 0.008), (0.145, 0.018), (0.02, 0.026)], 28, place, BRASS.times(0.8));
+    mesh.turned(
+        &[(0.0, 0.0), (0.145, 0.0), (0.150, 0.008), (0.145, 0.018), (0.02, 0.026)],
+        28,
+        place,
+        BRASS.times(0.8),
+    );
     mesh.bar(&[place.transform_point3(Vec3::Y * 0.02), place.transform_point3(Vec3::Y * 1.62)], |_| 0.011, 10, BRASS);
     let shade = Paint::new(1.0, 0.74, 0.46).lamp(0.62).cloth(0.5).clear();
     let start = mesh.here();
@@ -555,7 +564,12 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         table,
         WALNUT,
     );
-    mesh.turned(&[(0.0, 0.485), (0.215, 0.485), (0.23, 0.497), (0.23, 0.503), (0.222, 0.512), (0.0, 0.512)], 36, table, WALNUT);
+    mesh.turned(
+        &[(0.0, 0.485), (0.215, 0.485), (0.23, 0.497), (0.23, 0.503), (0.222, 0.512), (0.0, 0.512)],
+        36,
+        table,
+        WALNUT,
+    );
     let cup = [(0.026, 0.0), (0.036, 0.012), (0.040, 0.05), (0.041, 0.085), (0.036, 0.085), (0.034, 0.05), (0.0, 0.03)];
     mesh.turned(&cup, 20, turned(-1.80, 0.512, -0.04, 0.0), WHITE);
     for (k, (w, d)) in [(0.21, 0.15), (0.19, 0.14)].into_iter().enumerate() {
@@ -570,9 +584,12 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
     for (k, x) in [-1.35_f32, 2.15].into_iter().enumerate() {
         let (w, h) = (0.72, 0.96);
         let place = turned(x, 1.62, BACK_WALL - 0.02, PI);
-        for (dx, dy, sx, sy) in
-            [(0.0, h / 2.0, w + 0.05, 0.028), (0.0, -h / 2.0, w + 0.05, 0.028), (w / 2.0, 0.0, 0.028, h), (-w / 2.0, 0.0, 0.028, h)]
-        {
+        for (dx, dy, sx, sy) in [
+            (0.0, h / 2.0, w + 0.05, 0.028),
+            (0.0, -h / 2.0, w + 0.05, 0.028),
+            (w / 2.0, 0.0, 0.028, h),
+            (-w / 2.0, 0.0, 0.028, h),
+        ] {
             mesh.block(Block::new(sx, sy, 0.035).round(0.006, 1).without(BACK), place * at(dx, dy, 0.005), WALNUT);
         }
         let mut sheet = Mesh::default();
@@ -585,7 +602,11 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
             let over = |c: Vec3, ink: Vec3, much: f32| c.lerp(ink, much);
             let mut c = p.paint.colour;
             if k == 0 {
-                c = over(c, Vec3::new(0.52, 0.20, 0.075), soft(((u - 0.62).powi(2) + ((v - 0.66) * 1.33).powi(2)).sqrt() - 0.17));
+                c = over(
+                    c,
+                    Vec3::new(0.52, 0.20, 0.075),
+                    soft(((u - 0.62).powi(2) + ((v - 0.66) * 1.33).powi(2)).sqrt() - 0.17),
+                );
                 c = over(c, Vec3::new(0.20, 0.23, 0.20), soft(v - 0.46 - 0.06 * (u * 5.0 + 0.5).sin()));
                 c = over(c, Vec3::new(0.075, 0.115, 0.115), soft(v - 0.27 - 0.07 * (u * 4.0 + 2.6).sin()));
             } else {

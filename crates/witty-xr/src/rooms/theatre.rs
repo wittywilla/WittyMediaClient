@@ -6,9 +6,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::bake::{Beam, Light, Lights};
-use super::shape::{
-    BACK, Block, FRONT, LEFT, Mesh, Paint, RIGHT, TOP, UNDER, at, between, noise, smooth,
-};
+use super::shape::{BACK, Block, FRONT, LEFT, Mesh, Paint, RIGHT, TOP, UNDER, at, between, noise, smooth};
 use super::{Plan, Star};
 use crate::space::Pose;
 
@@ -104,11 +102,7 @@ fn seat() -> Mesh {
         DARK_WOOD.gloss(0.08),
         |p| Vec3::new(p.x * (1.0 - 0.12 * smooth(-0.1, 0.33, p.y)), p.y, p.z - 0.4 * p.x * p.x),
     );
-    mesh.block(
-        Block::new(0.30, 0.34, 0.34).round(0.03, 1).without(UNDER | TOP),
-        at(0.0, 0.17, 0.02),
-        BLACK.times(1.6),
-    );
+    mesh.block(Block::new(0.30, 0.34, 0.34).round(0.03, 1).without(UNDER | TOP), at(0.0, 0.17, 0.02), BLACK.times(1.6));
     mesh
 }
 
@@ -315,11 +309,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
                     DARK_WOOD.times(1.5),
                 );
             }
-            mesh.block(
-                Block::new(0.025, 0.42, 0.03).round(0.012, 2),
-                place * at(-half * 0.34, 0.0, -0.07),
-                BRASS,
-            );
+            mesh.block(Block::new(0.025, 0.42, 0.03).round(0.012, 2), place * at(-half * 0.34, 0.0, -0.07), BRASS);
         }
         lamps.push(Light {
             at: Vec3::new(x, floor + 2.75, BACK_WALL - 0.35),

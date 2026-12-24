@@ -237,7 +237,10 @@ fn make_pipes(
     let grid = wgpu::vertex_attr_array![0 => Float32x2];
     let dots = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
     let skin = wgpu::vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Uint8x4, 3 => Unorm8x4];
-    fn stride<P>(attributes: &[wgpu::VertexAttribute], each: wgpu::VertexStepMode) -> [Option<wgpu::VertexBufferLayout<'_>>; 1] {
+    fn stride<P>(
+        attributes: &[wgpu::VertexAttribute],
+        each: wgpu::VertexStepMode,
+    ) -> [Option<wgpu::VertexBufferLayout<'_>>; 1] {
         [Some(wgpu::VertexBufferLayout { array_stride: size_of::<P>() as u64, step_mode: each, attributes })]
     }
     let points = stride::<Vertex>(&points, wgpu::VertexStepMode::Vertex);
@@ -271,7 +274,8 @@ fn make_pipes(
         cull: false,
         ..whole
     };
-    let hands = Pipe { module: &hand, vertex: "follow", fragment: "glass", layout: &with_bones, buffers: &skin, ..clear };
+    let hands =
+        Pipe { module: &hand, vertex: "follow", fragment: "glass", layout: &with_bones, buffers: &skin, ..clear };
     let outside = Pipe { module: &sky, buffers: &[], cull: false, depth_write: false, depth: far, ..whole };
     let make = |pipe: Pipe<'_>| pipeline(device, &pipe);
     Pipes {
@@ -319,9 +323,8 @@ fn make_pipes(
 
 /// A flat grid of places from 0 to 1, for a surface to be bent from.
 fn grid(device: &wgpu::Device, wide: u32, tall: u32) -> Solid {
-    let points: Vec<[f32; 2]> = (0..=tall)
-        .flat_map(|y| (0..=wide).map(move |x| [x as f32 / wide as f32, y as f32 / tall as f32]))
-        .collect();
+    let points: Vec<[f32; 2]> =
+        (0..=tall).flat_map(|y| (0..=wide).map(move |x| [x as f32 / wide as f32, y as f32 / tall as f32])).collect();
     let row = wide + 1;
     let corners: Vec<u32> = (0..tall)
         .flat_map(|y| (0..wide).map(move |x| y * row + x))
@@ -771,11 +774,8 @@ impl Painter {
             }
         }
 
-        let clear = if world.behind == Behind::Real && !targets.flat {
-            wgpu::Color::TRANSPARENT
-        } else {
-            wgpu::Color::BLACK
-        };
+        let clear =
+            if world.behind == Behind::Real && !targets.flat { wgpu::Color::TRANSPARENT } else { wgpu::Color::BLACK };
         if let Some(buffers) = &self.buffers {
             let mut cost = Cost::default();
             for (k, target) in targets.eyes.into_iter().enumerate() {

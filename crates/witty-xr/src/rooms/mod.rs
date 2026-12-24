@@ -111,12 +111,7 @@ impl Vertex {
             at: point.at.to_array(),
             uv: point.uv.to_array(),
             normal: [n.x as i8, n.y as i8, n.z as i8, (paint.always.clamp(0.0, 1.0) * 127.0) as i8],
-            colour: [
-                root(paint.colour.x, 1.0),
-                root(paint.colour.y, 1.0),
-                root(paint.colour.z, 1.0),
-                byte(paint.lamp),
-            ],
+            colour: [root(paint.colour.x, 1.0), root(paint.colour.y, 1.0), root(paint.colour.z, 1.0), byte(paint.lamp)],
             lamps: light(lit.lamps, f32::from(byte(lit.open))),
             still: light(lit.still, f32::from(root(lit.back, 1.0))),
             film: [byte(lit.film[0]), byte(lit.film[1]), byte(lit.film[2]), 0],

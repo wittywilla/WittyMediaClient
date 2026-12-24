@@ -140,9 +140,8 @@ pub fn controller() -> Mesh {
     };
     let middle = head + ahead * 0.0215 - up * 0.018;
     carve(&mut mesh, middle - Vec3::splat(0.027), middle + Vec3::splat(0.027), 0.0027, SOFT, finger);
-    let squeeze = |p: Vec3| {
-        bar(p, Vec3::new(-0.0075, -0.0075, -0.004), Vec3::new(-0.0068, -0.0085, 0.022), 0.0092, 0.0085)
-    };
+    let squeeze =
+        |p: Vec3| bar(p, Vec3::new(-0.0075, -0.0075, -0.004), Vec3::new(-0.0068, -0.0085, 0.022), 0.0092, 0.0085);
     carve(&mut mesh, Vec3::new(-0.022, -0.022, -0.018), Vec3::new(0.008, 0.007, 0.036), 0.0027, SOFT, squeeze);
 
     // On its face: a stick, two buttons and a thin ring of light.
@@ -150,18 +149,25 @@ pub fn controller() -> Mesh {
     let on = |x: f32, z: f32| face * Affine3A::from_translation(Vec3::new(x, 0.0, z));
     let button = |r: f32, high: f32| {
         let mut line = vec![(r, -0.002), (r, high * 0.4)];
-        line.extend((1..=4).map(|k| k as f32 / 4.0 * PI / 2.0).map(|a| (r * (0.75 + 0.25 * a.cos()), high * (0.4 + 0.6 * a.sin()))));
+        line.extend(
+            (1..=4)
+                .map(|k| k as f32 / 4.0 * PI / 2.0)
+                .map(|a| (r * (0.75 + 0.25 * a.cos()), high * (0.4 + 0.6 * a.sin()))),
+        );
         line.push((0.0, high * 1.05));
         line
     };
     mesh.turned(&[(0.0045, -0.001), (0.004, 0.006)], 14, on(-0.008, -0.006), SOFT);
-    mesh.turned(&[(0.004, 0.0055), (0.0078, 0.0070), (0.0084, 0.0085), (0.0078, 0.0100), (0.005, 0.0096), (0.0, 0.0090)], 22, on(-0.008, -0.006), SOFT);
+    mesh.turned(
+        &[(0.004, 0.0055), (0.0078, 0.0070), (0.0084, 0.0085), (0.0078, 0.0100), (0.005, 0.0096), (0.0, 0.0090)],
+        22,
+        on(-0.008, -0.006),
+        SOFT,
+    );
     mesh.turned(&button(0.0052, 0.0026), 20, on(0.0105, -0.0035), SOFT);
     mesh.turned(&button(0.0052, 0.0026), 20, on(0.0085, 0.0100), SOFT);
-    let ring: Vec<(f32, f32)> = (0..=6)
-        .map(|k| k as f32 / 6.0 * PI)
-        .map(|a| (0.0262 + 0.0011 * a.cos(), -0.0030 + 0.0011 * a.sin()))
-        .collect();
+    let ring: Vec<(f32, f32)> =
+        (0..=6).map(|k| k as f32 / 6.0 * PI).map(|a| (0.0262 + 0.0011 * a.cos(), -0.0030 + 0.0011 * a.sin())).collect();
     mesh.turned(&ring, 44, on(0.0, 0.0), LIGHT);
     mesh
 }

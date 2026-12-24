@@ -37,8 +37,13 @@ fn ground(x: f32, z: f32) -> f32 {
 pub fn plan() -> Plan {
     let far = 9.0;
     let on = |x: f32, z: f32| seat(x, ground(x, z) + 0.06, z, far);
-    let rows =
-        vec![seat(0.0, 0.0, -1.45, far), seat(1.62, 0.0, -0.85, far), seat(0.0, 0.0, 0.0, far), on(0.0, 3.1), on(0.0, 5.7)];
+    let rows = vec![
+        seat(0.0, 0.0, -1.45, far),
+        seat(1.62, 0.0, -0.85, far),
+        seat(0.0, 0.0, 0.0, far),
+        on(0.0, 3.1),
+        on(0.0, 5.7),
+    ];
     let seats = vec![
         seat(-0.68, 0.0, 0.0, far),
         seat(0.68, 0.0, 0.0, far),
