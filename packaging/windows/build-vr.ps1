@@ -1,9 +1,8 @@
 # Builds the headset app for Windows x86-64 as a portable folder and its zip, unsigned:
 #   build-vr.ps1 [-Out <folder>] [-Msys <MSYS2 folder>] [-FFmpeg <built ffmpeg-min folder>]
-# Needs what build.ps1 needs, and CMake (the one in Visual Studio's build tools will do) while the crate asks for
-# openxr's `static` feature. FFmpeg's DLLs go beside the program, and Khronos' own OpenXR loader DLL: its static library
-# is built against the dynamic C runtime and can't be linked into an app that has the runtime inside it, so the crate
-# has to use openxr's `loaded` feature on Windows. Without -FFmpeg (or FFMPEG_DIR) FFmpeg is built here.
+# Needs what build.ps1 needs. FFmpeg's DLLs go beside the program, and Khronos' own OpenXR loader DLL: its static
+# library is built against the dynamic C runtime and can't be linked into an app that has the runtime inside it
+# (crates/witty-xr/Cargo.toml). Without -FFmpeg (or FFMPEG_DIR) FFmpeg is built here.
 # No installer: installer.nsi is written for the desktop app's name, file types and links.
 param(
   [string]$Out = 'dist',
@@ -30,15 +29,9 @@ if (-not $FFmpeg) {
 }
 $env:FFMPEG_DIR = $FFmpeg
 if (-not $env:LIBCLANG_PATH) { $env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin' }
-if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
-  $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-  $found = & $vswhere -latest -products * -find 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' | Select-Object -First 1
-  if (-not $found) { throw 'CMake is not installed.' }
-  $env:PATH = "$(Split-Path $found);$env:PATH"
-}
 # cargo writes its progress to stderr, which Windows PowerShell would take for a failure.
 $ErrorActionPreference = 'Continue'
-cargo build --release --target x86_64-pc-windows-msvc -p witty-xr
+cargo build --locked --release --target x86_64-pc-windows-msvc -p witty-xr
 if ($LASTEXITCODE) { throw 'The build failed.' }
 $ErrorActionPreference = 'Stop'
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
