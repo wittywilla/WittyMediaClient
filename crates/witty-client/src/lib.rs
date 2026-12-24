@@ -254,7 +254,7 @@ fn android_main(android: witty_shell::AndroidApp) {
 mod views_java {
     use jni::EnvUnowned;
     use jni::errors::LogErrorAndDefault;
-    use jni::objects::{JByteArray, JClass, JString};
+    use jni::objects::{Global, JByteArray, JClass, JObject, JString};
     use jni::sys::{jboolean, jlong};
 
     #[unsafe(no_mangle)]
@@ -293,6 +293,50 @@ mod views_java {
             env.byte_array_from_slice(&served)
         })
         .resolve::<LogErrorAndDefault>()
+    }
+
+    /// The check for notices with no window (`NotesJob.java`), in a process that has nothing else running.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_check<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        context: JObject<'local>,
+        folder: JString<'local>,
+    ) {
+        /// The context every call into the app's Java classes takes, kept for as long as the process lives.
+        static CONTEXT: std::sync::OnceLock<Option<Global<JObject<'static>>>> = std::sync::OnceLock::new();
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let vm = env.get_java_vm()?;
+            CONTEXT.get_or_init(|| {
+                let kept = env.new_global_ref(&context).ok()?;
+                // SAFETY: the VM, and a global reference that lives in the static; only this process's job does this,
+                // and no window ever starts in it.
+                unsafe { ndk_context::initialize_android_context(vm.get_raw().cast(), kept.as_raw().cast()) };
+                Some(kept)
+            });
+            crate::notes::background::check(std::path::Path::new(&folder.try_to_string(env)?));
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// A notice swiped away or put off (`Notices.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_did<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        folder: JString<'local>,
+        id: jlong,
+        later: jboolean,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            use crate::notes::{outbox, system};
+            outbox::set_folder(std::path::Path::new(&folder.try_to_string(env)?));
+            let what = if u8::from(later) != 0 { system::Acted::Later } else { system::Acted::Dismiss };
+            system::acted(id, what, String::new());
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
     }
 
     /// What the system says of what plays (`Playing.java`).

@@ -1,6 +1,5 @@
 package com.wittywilla.wittymediaclient.next;
 
-import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -27,15 +26,26 @@ public final class Notices extends BroadcastReceiver {
     private static final int ACCEPT = 4;
     private static int unread;
 
-    /** "Later": the notice goes and nothing opens. */
+    private static final String LATER_EXTRA = "later";
+
+    /** Asks the servers and shows what is new: for {@link NotesJob}, in its own process. */
+    static native void check(Context app, String folder);
+
+    /** Keeps what was done with one, to tell its server at the next connection. */
+    private static native void did(String folder, long id, boolean later);
+
+    /** "Later" or a swipe: the notice goes, nothing opens, and the server is told. */
     @Override
     public void onReceive(Context context, Intent intent) {
-        withdraw(context, intent.getLongExtra(PRESSED, 0));
+        long id = intent.getLongExtra(PRESSED, 0);
+        withdraw(context, id);
+        System.loadLibrary("witty_client");
+        did(context.getFilesDir().getPath(), id, intent.getBooleanExtra(LATER_EXTRA, false));
     }
 
-    static void post(Activity activity, long id, String category, String title, String body, String link,
+    static void post(Context from, long id, String category, String title, String body, String link,
             String play, int actions, String picture, boolean urgent, boolean secret) {
-        Context app = activity.getApplicationContext();
+        Context app = from.getApplicationContext();
         // A television shows none of the system's: the app's own card does.
         if (app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
             return;
@@ -43,8 +53,7 @@ public final class Notices extends BroadcastReceiver {
         show(app, id, category, title, body, link, play, actions, picture, urgent, secret);
     }
 
-    /** The same from a job with no window. */
-    static void show(Context app, long id, String category, String title, String body, String link, String play,
+    private static void show(Context app, long id, String category, String title, String body, String link, String play,
             int actions, String picture, boolean urgent, boolean secret) {
         NotificationManager all = app.getSystemService(NotificationManager.class);
         String channel = "n-" + (category.isEmpty() ? "other" : category);
@@ -57,7 +66,8 @@ public final class Notices extends BroadcastReceiver {
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
                 .setNumber(Math.max(unread, 1))
-                .setContentIntent(open(app, link, id, 0));
+                .setContentIntent(open(app, link, id, 0))
+                .setDeleteIntent(gone(app, id, false));
         Bitmap art = picture.isEmpty() ? null : BitmapFactory.decodeFile(picture);
         if (art != null) {
             one.setLargeIcon(art);
@@ -79,15 +89,15 @@ public final class Notices extends BroadcastReceiver {
             one.addAction(button(app, "Accept", open(app, link, id, 2)));
         }
         if ((actions & LATER) != 0) {
-            Intent gone = new Intent(app, Notices.class).putExtra(PRESSED, id);
-            one.addAction(button(app, "Later", PendingIntent.getBroadcast(app, code(id, 3), gone,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)));
+            one.addAction(button(app, "Later", gone(app, id, true)));
         }
         all.notify(TAG, (int) id, one.build());
     }
 
-    static void withdraw(Activity activity, long id) {
-        withdraw(activity.getApplicationContext(), id);
+    private static PendingIntent gone(Context app, long id, boolean later) {
+        Intent gone = new Intent(app, Notices.class).putExtra(PRESSED, id).putExtra(LATER_EXTRA, later);
+        return PendingIntent.getBroadcast(app, code(id, later ? 3 : 0), gone,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static void withdraw(Context app, long id) {
@@ -95,10 +105,10 @@ public final class Notices extends BroadcastReceiver {
     }
 
     /** Android has no count to set on an icon: the launcher shows what the notices say, and none when all are read. */
-    static void badge(Activity activity, long count) {
+    static void badge(Context app, long count) {
         unread = (int) Math.min(count, 999);
         if (unread == 0) {
-            NotificationManager all = activity.getSystemService(NotificationManager.class);
+            NotificationManager all = app.getSystemService(NotificationManager.class);
             for (android.service.notification.StatusBarNotification shown : all.getActiveNotifications()) {
                 if (TAG.equals(shown.getTag())) {
                     all.cancel(TAG, shown.getId());
