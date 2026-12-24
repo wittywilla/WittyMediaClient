@@ -434,23 +434,25 @@ pub fn who(
         form.line("problem", problem, style, Role::Alert);
         form.y += size * 0.6;
     }
-    // The tiles: as many in a row as fit, centred, each a picture with its name and a mark under it. Smaller when
-    // there are so many that they wouldn't fit the window.
-    let (grid_x, grid_width) = column(viewport, size * 44.0);
+    // The tiles: even columns, as many in a row as fit, centred, each a picture with its name (two lines at most) and a
+    // mark under it. Smaller when there are so many that they wouldn't fit the window.
+    let widest = if viewport.tv { 1680.0 * viewport.size.0 / 1920.0 } else { size * 44.0 };
+    let (grid_x, grid_width) = column(viewport, widest);
     let buttons = if switching { 1.0 + f32::from(u8::from(sign_out)) } else { 4.0 };
     let room = (viewport.size.1 - form.y - viewport.insets.bottom - size * (2.0 + buttons * 3.6)).max(size * 8.0);
-    let mut avatar = (size * 6.5).clamp(96.0, 200.0);
-    let (mut columns, mut rows);
+    let phone = !viewport.tv && viewport.size.0 < 600.0;
+    let mut across = if phone { grid_width / 3.0 } else { (grid_width * 0.17).clamp(size * 5.5, size * 8.75) };
+    let (mut avatar, mut columns, mut rows);
     loop {
-        let across = avatar + size * 1.5;
-        columns = ((grid_width / across).floor() as usize).max(1).min(profiles.len().max(1));
+        avatar = (across - size).max(56.0);
+        columns = ((grid_width / across + 0.01).floor() as usize).max(1);
         rows = profiles.len().div_ceil(columns);
-        if rows as f32 * (avatar + size * 4.4) <= room || avatar <= 56.0 {
+        if rows as f32 * (avatar + size * 5.7) <= room || avatar <= 56.0 {
             break;
         }
-        avatar -= 8.0;
+        across -= 8.0;
     }
-    let cell = Rect::new(0.0, 0.0, avatar + size * 1.5, avatar + size * 4.4);
+    let cell = Rect::new(0.0, 0.0, across, avatar + size * 5.7);
     let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
     for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
         let key = format!("{PROFILE}{at}");
@@ -480,8 +482,9 @@ pub fn who(
         // The one who is signed in now has a ring round the picture.
         let ring = profile.current.then_some((3.0, theme.accent));
         profile.avatar.draw(&mut form.scene, &format!("{key}/picture"), disc, None, ring);
-        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, size * 1.3);
-        let style = TextStyle::new(size, theme.text).bold().centered();
+        let style = TextStyle::new(size, theme.text).bold().centered().lines(2);
+        let tall = form.text.measure(profile.name, &style, tile.w).height.clamp(size * 1.3, size * 2.6);
+        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, tall);
         form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
         let under = Rect::new(tile.x, name.bottom() + size * 0.15, tile.w, size * 1.2);
         if profile.current {

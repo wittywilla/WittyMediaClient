@@ -106,6 +106,9 @@ fn columns(viewport: &Viewport, size: f32, most: usize) -> Option<(usize, f32, f
 }
 
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
+    if shape(show) != Shape::Plain {
+        return drawn(viewport, theme, text, show, 2);
+    }
     // Two columns where they hold it all, and a third where they don't and there is room for it.
     let two = drawn(viewport, theme, text, show, 2);
     match two.scrollers.first() {
@@ -114,12 +117,44 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     }
 }
 
+/// How a page is put together.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Plain,
+    /// The first page of the settings: the person across the top, over two columns.
+    Home,
+    /// What the page says first across the top, over two cards side by side.
+    Cards,
+}
+
+fn shape(show: &Show<'_>) -> Shape {
+    let has = |wanted: fn(&Item) -> bool| show.items.iter().any(wanted);
+    if matches!(show.items.first(), Some(Item::Person { .. })) && has(|item| matches!(item, Item::Tile(_))) {
+        return Shape::Home;
+    }
+    let headings = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
+    if show.title == "Watch party" && headings > 1 { Shape::Cards } else { Shape::Plain }
+}
+
+/// Two columns that are no wider together than a page of settings or of two cards is: 1080, and 1500 of a television's
+/// 1920. None where each would be under 22 sizes of text.
+fn pair(viewport: &Viewport, size: f32) -> Option<(usize, f32, f32, f32)> {
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    let widest = if viewport.tv { 1500.0 * viewport.size.0 / 1920.0 } else { 1080.0 };
+    let gutter = size * 1.5;
+    let each = ((free - size * 2.5 - gutter) / 2.0).min((widest - gutter) / 2.0);
+    let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
+    (each >= size * 22.0).then_some((2, left, each, each + gutter))
+}
+
 fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>, most_columns: usize) -> Scene {
     let title = tr(show.title);
     let size = base(viewport);
     // A page of several groups stands in two columns where the window has room for them.
     let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
-    let several = columns(viewport, size, most_columns).filter(|_| groups > 1);
+    let kind = shape(show);
+    let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
+    let several = several.filter(|_| groups > 1);
     let (x, width) = match several {
         Some((count, left, each, across)) => (left, across * (count - 1) as f32 + each),
         None => column(viewport, size * 34.0),
@@ -200,6 +235,7 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         row: if several.is_some() { 2.9 } else { 3.2 },
         scroller,
         top: 0.0,
+        base: 0.0,
         act: 0,
         bars: 0,
         order: 0,
@@ -210,7 +246,26 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         shape: viewport.size.1 / viewport.size.0.max(1.0),
         tv: viewport.tv,
     };
+    // What stands across the top, over the columns.
+    let lead = match kind {
+        Shape::Plain => 0,
+        _ if several.is_none() && kind == Shape::Cards => 0,
+        Shape::Home => 1,
+        Shape::Cards => show.items.iter().position(|item| matches!(item, Item::Heading(_))).unwrap_or(0),
+    };
+    let column_wide = laid.width;
+    laid.width = several.map_or(column_wide, |(_, _, each, across)| across + each);
     for (at, item) in show.items.iter().enumerate() {
+        if at == lead {
+            laid.width = column_wide;
+        }
+        if at < lead {
+            match item {
+                Item::Person { avatar, label, value, .. } => laid.person(at, avatar, label, value, viewport.size.0),
+                _ => laid.item(at, item),
+            }
+            continue;
+        }
         let is_tile = |item: Option<&Item>| matches!(item, Some(Item::Tile(_)));
         if let Item::Tile(tile) = item {
             let tile = &*laid.fitted(tile);
@@ -235,13 +290,24 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         }
         laid.item(at, item);
     }
+    let lead_end = laid.marks.first().map_or(laid.scene.nodes.len(), |mark| mark.node);
+    // The columns start level, where the first heading is.
+    if kind != Shape::Plain {
+        laid.base = laid.marks.first().map_or(0.0, |mark| mark.top);
+    }
     let height = match several {
-        Some((count, _, _, across)) => laid.flow(count, across),
+        Some((count, _, _, across)) => {
+            let height = laid.flow(count, across);
+            if kind == Shape::Cards {
+                laid.behind(lead_end, count, across);
+            }
+            height
+        }
         None => laid.top,
     };
     let (content, first) = (height + size, laid.first);
     // A little room round the list, so that the ring round what has focus is whole.
-    let edge = (size * 0.4).round();
+    let edge = (size * 0.75).round().max(12.0);
     let inside = scene.scrollers.len() - 1;
     for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(inside)) {
         node.rect.x += edge;
@@ -285,6 +351,8 @@ struct Laying<'a> {
     width: f32,
     scroller: Option<usize>,
     top: f32,
+    /// Where the columns begin, under what stands across them.
+    base: f32,
     /// Where a column may begin.
     marks: Vec<Mark>,
     /// The node of the card that the lines being laid stand on.
@@ -324,11 +392,11 @@ impl Laying<'_> {
     /// as short as it can be. Breaking a group costs a little, so groups stay whole where that is about as even.
     /// Returns how tall the page is then.
     fn flow(&mut self, columns: usize, across: f32) -> f32 {
-        let (total, size) = (self.top, self.size);
+        let (total, size, base) = (self.top, self.size, self.base);
         let marks = &self.marks;
         let extra = |mark: &Mark| mark.cut.as_ref().map_or(0.0, |cut| cut.head);
         let tall = |from: Option<&Mark>, to: Option<&Mark>| {
-            to.map_or(total, |mark| mark.top) - from.map_or(0.0, |mark| mark.top) + from.map_or(0.0, extra)
+            to.map_or(total, |mark| mark.top) - from.map_or(base, |mark| mark.top) + from.map_or(0.0, extra)
         };
         let cost = |cuts: &[usize]| {
             let mut from = None;
@@ -340,7 +408,7 @@ impl Laying<'_> {
             let broken = cuts.iter().filter(|&&at| marks[at].cut.is_some()).count();
             most.max(tall(from, None)) + broken as f32 * size * 1.5
         };
-        let mut best: (f32, Vec<usize>) = (total, Vec::new());
+        let mut best: (f32, Vec<usize>) = (total - base, Vec::new());
         for first in 1..marks.len() {
             let mut tried = vec![vec![first]];
             if columns > 2 {
@@ -364,7 +432,7 @@ impl Laying<'_> {
             let end = next.map_or(self.scene.nodes.len(), |next| next.node);
             for node in &mut self.scene.nodes[mark.node..end] {
                 node.rect.x += across * (column + 1) as f32;
-                node.rect.y -= mark.top - extra(mark);
+                node.rect.y -= mark.top - base - extra(mark);
             }
         }
         // A card that was broken ends where its column does, and goes on in the next. Later ones first, so that the
@@ -376,7 +444,7 @@ impl Laying<'_> {
             let end = ends.iter().find(|(card, _)| *card == cut.card).map(|end| end.1);
             // How far down the card ends on the page as it was laid, before anything moved.
             let started = cuts.iter().rev().find(|before| before.node <= cut.card);
-            let moved = started.map_or(0.0, |mark| mark.top - extra(mark));
+            let moved = started.map_or(0.0, |mark| mark.top - base - extra(mark));
             let bottom = end.unwrap_or(card.rect.y + moved + card.rect.h);
             ends.retain(|(card, _)| *card != cut.card);
             ends.push((cut.card, mark.top));
@@ -387,11 +455,11 @@ impl Laying<'_> {
             let x = across * (column + 1) as f32;
             let mut heading = self.scene.nodes[cut.heading].clone();
             let again = format!("pref/again/{column}");
-            (heading.rect.x, heading.rect.y) = (x, 0.0);
+            (heading.rect.x, heading.rect.y) = (x, base);
             // Seen, and not heard twice.
             self.scene.push(&again, heading.rect, self.scroller, heading.paint);
             let repeated = self.scene.nodes.pop();
-            let rect = Rect::new(x, cut.head, self.width, bottom - mark.top);
+            let rect = Rect::new(x, base + cut.head, self.width, bottom - mark.top);
             self.scene.push(&format!("pref/card/{}", cut.at), rect, self.scroller, card.paint);
             let piece = self.scene.nodes.pop();
             for node in [piece, repeated].into_iter().flatten() {
@@ -399,7 +467,64 @@ impl Laying<'_> {
             }
             self.scene.nodes[cut.card].rect.h -= bottom - mark.top;
         }
-        height
+        base + height
+    }
+
+    /// A card behind each column, from the node `from` on.
+    fn behind(&mut self, from: usize, columns: usize, across: f32) {
+        let pad = self.size * 0.4;
+        for column in (0..columns).rev() {
+            let x = across * column as f32;
+            let inside = |node: &&witty_scene::Node| node.rect.x >= x - 1.0 && node.rect.x < x + self.width;
+            let foot = self.scene.nodes[from..].iter().filter(inside).map(|node| node.rect.bottom()).fold(0.0, f32::max);
+            if foot <= self.base {
+                continue;
+            }
+            let rect = Rect::new(x - pad, self.base - pad, self.width + pad * 2.0, foot - self.base + pad * 2.0);
+            let paint = Paint::Box {
+                fill: Fill::Solid(Rgba::TRANSPARENT),
+                radius: self.size * 0.8,
+                border: Some((1.0, self.theme.border)),
+            };
+            self.scene.push(&format!("pref/pane/{column}"), rect, self.scroller, paint);
+            if let Some(pane) = self.scene.nodes.pop() {
+                self.scene.nodes.insert(from, pane);
+            }
+        }
+    }
+
+    /// The person, in a card across the top: the picture, and beside it the name and what a press on it does.
+    fn person(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, window: f32) {
+        let size = self.size;
+        let Some(key) = self.take() else { return };
+        let side = size * if window < 600.0 { 4.0 } else { 4.5 };
+        let pad = size * 0.9;
+        let height = side + pad * 2.0;
+        let rect = Rect::new(0.0, self.top, self.width, height);
+        let focus = self.focus(None);
+        let paint = Paint::Box {
+            fill: Fill::Solid(self.theme.card),
+            radius: size * 0.8,
+            border: Some((1.0, self.theme.border)),
+        };
+        let node = self.scene.push(key, rect, self.scroller, paint);
+        node.focus = Some(focus);
+        node.action = Some(Action::App(key));
+        node.access = Some(Access::new(Role::Button, format!("{label}, {}", tr(value))));
+        let picture = Rect::new(pad, self.top + pad, side, side);
+        avatar.draw(self.scene, &format!("{key}/avatar"), picture, self.scroller, None);
+        let (left, line) = (picture.right() + pad, size * 1.4);
+        let room = self.width - left - pad;
+        let top = self.top + (height - line * 2.0 - size * 0.2) / 2.0;
+        let style = TextStyle::new(size * 1.2, self.theme.text).bold().lines(1);
+        let words = Paint::Text { text: label.to_owned(), style };
+        let name = Rect::new(left, top, room, line + size * 0.2);
+        self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, words);
+        let style = TextStyle::new(size * 0.95, self.theme.text_secondary).lines(1);
+        let words = Paint::Text { text: format!("{}  ›", tr(value)), style };
+        let under = Rect::new(left, name.bottom(), room, line);
+        self.scene.push(&format!("pref/item/{at}/value"), under, self.scroller, words);
+        self.top += height + size * 0.8;
     }
 
     fn focus(&mut self, group: Option<String>) -> Focus {

@@ -1031,7 +1031,7 @@ impl Client {
     }
 
     pub(super) fn can_scan(&self) -> bool {
-        self.connect.camera.is_some()
+        self.connect.camera.is_some() && !self.tv
     }
 
     pub(super) fn open_scan(&mut self) {
