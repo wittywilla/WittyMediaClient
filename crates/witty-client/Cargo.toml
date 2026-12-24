@@ -34,7 +34,7 @@ witty-game.workspace = true
 witty-app-credits.workspace = true
 witty-webview.workspace = true
 rspolib = "0.2"
-# Draws a server's logo when it is an SVG. Without text, pictures inside it, or compression: a logo needs none of them.
+# Draws SVG pictures from the server. Without text, pictures inside them, or fonts: nothing outside the file is read.
 resvg = { version = "0.51", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 log.workspace = true
@@ -81,6 +81,9 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "
 # A page of the server that is a game or a player opens in the person's own browser from a button.
 [target.'cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))'.dependencies]
 open = "5"
+# Hears that this device is on another network.
+if-watch = { version = "3.2", features = ["tokio"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
 rfd = "0.18"
 # The card and the keys for what plays, the tray, starting with the computer.
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }

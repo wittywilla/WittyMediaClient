@@ -2308,7 +2308,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=edf5a8902556c7255853da16fbd78d1ad4b720bc#edf5a8902556c7255853da16fbd78d1ad4b720bc"
 dependencies = [
  "bindgen",
  "cc",
@@ -10897,6 +10897,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.4",
  "hayro",
+ "if-watch",
  "image",
  "jiff",
  "jni 0.22.5",
@@ -10938,6 +10939,7 @@ dependencies = [
  "sys-locale",
  "tauri-winrt-notification",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-android",
  "tracing-appender",
@@ -11312,7 +11314,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=edf5a8902556c7255853da16fbd78d1ad4b720bc#edf5a8902556c7255853da16fbd78d1ad4b720bc"
 dependencies = [
  "chardetng",
  "dirs 6.0.0",
@@ -11328,7 +11330,7 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=6a9b14cddf9b9a70bf52b588673d4be3d36fc482#6a9b14cddf9b9a70bf52b588673d4be3d36fc482"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=edf5a8902556c7255853da16fbd78d1ad4b720bc#edf5a8902556c7255853da16fbd78d1ad4b720bc"
 dependencies = [
  "biquad",
  "cpal",

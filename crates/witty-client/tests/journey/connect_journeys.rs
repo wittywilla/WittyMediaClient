@@ -168,6 +168,50 @@ fn a_server_that_shows_another_key_is_not_signed_in_to_until_it_is_trusted_again
     sam.until("Home", home);
 }
 
+/// Says in the list of servers that the one at this address was kept with another identity, as when another server has
+/// taken its address.
+fn kept_for_another(sam: &Person, id: &str) {
+    let file = sam.folder.join("servers.json");
+    let mut list: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    list[0]["id"] = id.into();
+    std::fs::write(file, list.to_string()).unwrap();
+}
+
+#[test]
+fn a_kept_sign_in_is_never_sent_to_another_server_at_the_same_address() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    // The server that answers is trusted for itself, and isn't the one the sign-in was made for.
+    kept_for_another(&sam, "the server that was here");
+    let asked = |sam: &Person| sam.server().seen().iter().filter(|seen| *seen == "GET /api/v2/me").count();
+    let before = asked(&sam);
+    sam.restart();
+    sam.until("the warning", |scene| said(scene, "This isn't the server you used before"));
+    assert_eq!(asked(&sam), before, "the sign-in was not sent to it");
+    // Trusted, it is signed in to anew: the old sign-in still isn't sent.
+    sam.press("This is my server, trust it");
+    sam.until("who's watching", |scene| !said(scene, "This isn't the server you used before") && !home(scene));
+    sam.waits_for("asked who's watching", |sam| sam.saw("GET /api/v2/profiles"));
+    assert_eq!(asked(&sam), before, "the old sign-in was not sent after it was trusted either");
+}
+
+#[test]
+fn a_kept_sign_in_whose_server_has_no_fingerprint_here_asks_first() {
+    mock_only!();
+    let mut sam = Person::new();
+    sam.signs_in();
+    sam.forgets_trust();
+    let asked = |sam: &Person| sam.server().seen().iter().filter(|seen| *seen == "GET /api/v2/me").count();
+    let before = asked(&sam);
+    // What forgets_trust reopened may have asked already: only a start of its own counts.
+    sam.restart();
+    sam.until("the question", |scene| said(scene, "Is this your server?"));
+    assert_eq!(asked(&sam), before);
+    sam.press("Trust this server");
+    sam.until("Home", home);
+}
+
 #[test]
 fn a_server_that_cannot_prove_its_key_is_refused() {
     mock_only!();

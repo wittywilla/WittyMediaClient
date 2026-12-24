@@ -314,6 +314,12 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
+        // Nobody did this, so nobody is there because of it.
+        if heard == Heard::Network {
+            log::info!("This device is on another network");
+            self.awake_again();
+            return self.away_look_home();
+        }
         self.someone_there();
         if self.game_heard(&heard, ask) || self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
@@ -354,6 +360,7 @@ impl Client {
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
             Heard::Paste => ask.paste(),
+            Heard::Network => {}
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();
@@ -397,7 +404,13 @@ impl Client {
                 self.play_file(url, std::path::Path::new(&name));
             }
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => {
+                // From one of the app's own screens too: a pressed notice must get through wherever the person was.
+                if !matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc) {
+                    self.settle();
+                }
+                self.go(&route);
+            }
             Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }
