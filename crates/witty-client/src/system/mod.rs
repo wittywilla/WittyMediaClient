@@ -202,6 +202,9 @@ pub trait System {
     /// Takes a phone's status and navigation bars away, or puts them back. A swipe shows them for a moment.
     fn bars_hidden(&mut self, _on: bool) {}
 
+    /// The colour, as `0xRRGGBB`, the app draws under the system's bars, so their icons show on it.
+    fn bars_over(&mut self, _colour: u32) {}
+
     /// Holds a phone on its side, or lets it turn as it is held.
     fn sideways(&mut self, _on: bool) {}
 

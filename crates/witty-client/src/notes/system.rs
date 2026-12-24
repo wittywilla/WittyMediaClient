@@ -36,9 +36,20 @@ pub fn show(title: &str, body: &str, route: Option<&str>) {
 /// What can be done from a notice without opening the app first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Open,
     Play,
     Later,
     Accept,
+    Dismiss,
+}
+
+/// One button of a notice, with the server's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Button {
+    pub action: Action,
+    pub label: String,
+    /// What `Play` starts.
+    pub item: Option<String>,
 }
 
 /// One notice, the same on every device. A device's part shows as much of it as its system has room for.
@@ -52,19 +63,83 @@ pub struct Notice {
     pub body: String,
     /// The server's page it opens. Never another place's address.
     pub route: Option<String>,
-    pub actions: Vec<Action>,
+    /// Up to three, the main one first.
+    pub actions: Vec<Button>,
     /// A picture already on this device.
     pub picture: Option<std::path::PathBuf>,
     /// May be shown over a film (TV and VR cards).
     pub urgent: bool,
-    /// A locked screen shows no title.
-    pub private: bool,
+    /// What a locked screen shows instead. `None`: everything may be shown. Empty: nothing.
+    pub lock_title: Option<String>,
+    /// With the system's sound, where nothing plays.
+    pub sound: bool,
+    /// How many things it stands for.
+    pub count: u32,
+    /// Take it away then (RFC 3339).
+    pub expires: Option<String>,
+    /// The saved server's id and the account's: a press opens the page there. Empty when not known.
+    pub server: String,
+    pub profile: String,
+}
+
+impl Notice {
+    /// The page it opens, saying whose it is.
+    fn whose_route(&self) -> String {
+        let route = self.route.as_deref().unwrap_or("/notifications");
+        let plain = |id: &str| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+        let mut out = route.to_owned();
+        for (name, id) in [("server", &self.server), ("profile", &self.profile)] {
+            if plain(id) {
+                out.push(if out.contains('?') { '&' } else { '?' });
+                out.push_str(&format!("{name}={id}"));
+            }
+        }
+        out
+    }
+}
+
+/// The person swiped one away: it is read on the server, at the next connection where there is none now. A device's
+/// part may call this from any thread.
+pub fn dismissed(id: i64) {
+    if !cfg!(test) {
+        super::outbox::did(id, super::outbox::Did::Dismiss);
+    }
+}
+
+/// What the system has this app's notices as: `notAsked`, `allowed` or `denied`; `None` where it doesn't say.
+pub fn permission() -> Option<&'static str> {
+    if cfg!(test) { None } else { imp::permission() }
+}
+
+/// What a person did with a notice, in the system's own list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acted {
+    Open,
+    Play,
+    Accept,
+    Later,
+    Dismiss,
+}
+
+/// A device's part says so, from any thread. The server hears of it now or at the next connection.
+pub fn acted(id: i64, what: Acted, link: String) {
+    if cfg!(test) {
+        return;
+    }
+    match what {
+        Acted::Open | Acted::Play | Acted::Accept => {
+            super::outbox::did(id, super::outbox::Did::Read);
+            pressed(link);
+        }
+        Acted::Later => super::outbox::did(id, super::outbox::Did::Later),
+        Acted::Dismiss => dismissed(id),
+    }
 }
 
 /// Shows one. No sound, and nothing takes the focus.
 pub fn post(notice: &Notice) {
     if !cfg!(test) {
-        imp::post(notice, &link(notice.route.as_deref().unwrap_or_default()));
+        imp::post(notice, &link(&notice.whose_route()));
     }
 }
 
@@ -86,14 +161,23 @@ pub fn badge(unread: i64) {
 /// replaces the `use` of this in its `imp` with its own three functions.
 mod plain {
     pub fn post(notice: &super::Notice, link: &str) {
-        let title = if notice.private { "Something new" } else { notice.title.as_str() };
-        let body = if notice.private { "" } else { notice.body.as_str() };
+        // These systems may show it on a locked screen and can't say so, so the locked screen's words are kept to.
+        let title = match notice.lock_title.as_deref() {
+            None => notice.title.as_str(),
+            Some("") => "Something new",
+            Some(words) => words,
+        };
+        let body = if notice.lock_title.is_some() { "" } else { notice.body.as_str() };
         super::imp::show(title, body, link);
     }
 
     pub fn withdraw(_id: i64) {}
 
     pub fn badge(_unread: i64) {}
+
+    pub fn permission() -> Option<&'static str> {
+        None
+    }
 }
 
 /// A route as a link the app may be opened with: it is looked at as any other link is, and no more is done with it.
@@ -129,7 +213,7 @@ mod tests {
 
 #[cfg(windows)]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     use tauri_winrt_notification::Toast;
 
@@ -150,7 +234,7 @@ mod imp {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     pub fn ask() {}
 
@@ -195,24 +279,10 @@ mod imp {
         UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
         UNNotificationAction, UNNotificationActionOptions, UNNotificationAttachment, UNNotificationCategory,
         UNNotificationCategoryOptions, UNNotificationPresentationOptions, UNNotificationRequest,
-        UNNotificationResponse, UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+        UNNotificationResponse, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
 
-    use super::Action;
-
-    /// The kinds the server sends (shared/NOTIFICATIONS.md), each a group of its own in the system's list.
-    const KINDS: [&str; 10] =
-        ["titles", "episodes", "recordings", "downloads", "invites", "signins", "scans", "modules", "server", "messages"];
-    /// The action sets a notice may come with: every one is a category of its own, registered at the start so that
-    /// notices left from an earlier run keep their buttons.
-    const SETS: [&[Action]; 6] = [
-        &[],
-        &[Action::Play],
-        &[Action::Play, Action::Later],
-        &[Action::Accept],
-        &[Action::Accept, Action::Later],
-        &[Action::Later],
-    ];
+    use super::{Action, Button};
 
     /// What a notice with a number of the server's is called, before the number.
     const NAME: &str = "witty.note.";
@@ -220,8 +290,6 @@ mod imp {
     /// What the system was last heard to say of the leave: 0 not heard, 1 not asked, 2 allowed, 3 denied.
     static LEAVE: AtomicU8 = AtomicU8::new(0);
 
-    /// The leave, as the server is told of it. `None` until the system has answered.
-    #[allow(dead_code, reason = "the settings' report to the server reads it")]
     pub fn permission() -> Option<&'static str> {
         match LEAVE.load(Ordering::Relaxed) {
             1 => Some("notAsked"),
@@ -231,54 +299,51 @@ mod imp {
         }
     }
 
-    fn category(kind: &str, actions: &[Action]) -> String {
-        let letters: String = actions
+    fn word(action: Action) -> &'static str {
+        match action {
+            Action::Open => "open",
+            Action::Play => "play",
+            Action::Later => "later",
+            Action::Accept => "accept",
+            Action::Dismiss => "dismiss",
+        }
+    }
+
+    /// A category's name: its kind, and its buttons with their words. The system keeps categories between runs, so
+    /// notices left from an earlier run keep their buttons.
+    fn category_name(kind: &str, buttons: &[Button]) -> String {
+        let mut name = format!("witty.{kind}");
+        for button in buttons {
+            name.push_str(&format!(".{}={}", word(button.action), button.label));
+        }
+        name
+    }
+
+    fn category(name: &str, buttons: &[Button]) -> Retained<UNNotificationCategory> {
+        let buttons: Vec<_> = buttons
             .iter()
-            .map(|action| match action {
-                Action::Play => 'p',
-                Action::Later => 'l',
-                Action::Accept => 'a',
+            .map(|button| {
+                let options = match button.action {
+                    // Neither of these opens the app.
+                    Action::Later => UNNotificationActionOptions::empty(),
+                    Action::Dismiss => UNNotificationActionOptions::Destructive,
+                    Action::Open | Action::Play | Action::Accept => UNNotificationActionOptions::Foreground,
+                };
+                UNNotificationAction::actionWithIdentifier_title_options(
+                    &NSString::from_str(word(button.action)),
+                    &NSString::from_str(&button.label),
+                    options,
+                )
             })
             .collect();
-        format!("witty.{kind}.{letters}")
-    }
-
-    /// The set of buttons a notice's actions are, in the registered order.
-    fn set_of(actions: &[Action]) -> &'static [Action] {
-        SETS.iter()
-            .copied()
-            .find(|set| set.len() == actions.len() && set.iter().all(|one| actions.contains(one)))
-            .unwrap_or(&[])
-    }
-
-    fn register(centre: &UNUserNotificationCenter) {
-        let button = |action: Action| {
-            let (id, title, options) = match action {
-                Action::Play => ("play", "Play", UNNotificationActionOptions::Foreground),
-                Action::Accept => ("accept", "Accept", UNNotificationActionOptions::Foreground),
-                Action::Later => ("later", "Later", UNNotificationActionOptions::empty()),
-            };
-            UNNotificationAction::actionWithIdentifier_title_options(
-                &NSString::from_str(id),
-                &NSString::from_str(title),
-                options,
-            )
-        };
         let none: Retained<NSArray<NSString>> = NSArray::new();
-        let mut all = Vec::new();
-        for kind in KINDS {
-            for set in SETS {
-                let actions: Vec<_> = set.iter().map(|one| button(*one)).collect();
-                all.push(UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
-                    &NSString::from_str(&category(kind, set)),
-                    &NSArray::from_retained_slice(&actions),
-                    &none,
-                    // A swipe that takes it away is heard, to take it away everywhere.
-                    UNNotificationCategoryOptions::CustomDismissAction,
-                ));
-            }
-        }
-        centre.setNotificationCategories(&NSSet::from_retained_slice(&all));
+        UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+            &NSString::from_str(name),
+            &NSArray::from_retained_slice(&buttons),
+            &none,
+            // A swipe that takes it away is heard, to take it away everywhere.
+            UNNotificationCategoryOptions::CustomDismissAction,
+        )
     }
 
     fn read_leave(centre: &UNUserNotificationCenter) {
@@ -304,7 +369,8 @@ mod imp {
         unsafe impl NSObjectProtocol for Delegate {}
 
         unsafe impl UNUserNotificationCenterDelegate for Delegate {
-            // Without this the system shows none while the app is in front. No sound: something may be playing.
+            // Without this the system shows none while the app is in front. One has a sound only where the app said
+            // nothing plays.
             #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
             fn presents(
                 &self,
@@ -312,7 +378,9 @@ mod imp {
                 _: &UNNotification,
                 then: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
             ) {
-                then.call((UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List,));
+                then.call((UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    | UNNotificationPresentationOptions::Sound,));
             }
 
             #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
@@ -323,11 +391,12 @@ mod imp {
                 then: &block2::DynBlock<dyn Fn()>,
             ) {
                 let what = match &*response.actionIdentifier().to_string() {
+                    "open" => super::Acted::Open,
                     "play" => super::Acted::Play,
                     "accept" => super::Acted::Accept,
                     // Neither of these opens the app.
                     "later" => super::Acted::Later,
-                    "com.apple.UNNotificationDismissActionIdentifier" => super::Acted::Dismiss,
+                    "dismiss" | "com.apple.UNNotificationDismissActionIdentifier" => super::Acted::Dismiss,
                     _ => super::Acted::Open,
                 };
                 let note = response.notification();
@@ -364,7 +433,6 @@ mod imp {
             let delegate: Retained<Delegate> = unsafe { msg_send![Delegate::alloc(), init] };
             centre.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
             std::mem::forget(delegate);
-            register(&centre);
             read_leave(&centre);
         });
     }
@@ -384,7 +452,7 @@ mod imp {
             }
         });
         centre.requestAuthorizationWithOptions_completionHandler(
-            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge,
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge | UNAuthorizationOptions::Sound,
             &answered,
         );
     }
@@ -413,7 +481,7 @@ mod imp {
         use block2::RcBlock;
         use objc2::rc::Retained;
         use objc2::runtime::{AnyClass, AnyObject, Bool};
-        use objc2::{AnyThread, msg_send};
+        use objc2::msg_send;
         use objc2_foundation::NSString;
 
         #[link(name = "BackgroundTasks", kind = "framework")]
@@ -530,19 +598,41 @@ mod imp {
     pub fn post(notice: &super::Notice, link: &str) {
         let Some(centre) = centre() else { return };
         let content = UNMutableNotificationContent::new();
-        let title = if notice.private { "Something new" } else { notice.title.as_str() };
+        // The system can't say one thing on a locked screen and another off it, so the locked screen's words are kept
+        // to.
+        let hidden = notice.lock_title.is_some();
+        let title = match notice.lock_title.as_deref() {
+            None => notice.title.as_str(),
+            Some("") => "Something new",
+            Some(words) => words,
+        };
         content.setTitle(&NSString::from_str(title));
-        if !notice.private {
+        if !hidden {
             content.setBody(&NSString::from_str(&notice.body));
         }
+        if notice.sound {
+            content.setSound(Some(&UNNotificationSound::defaultSound()));
+        }
         content.setThreadIdentifier(&NSString::from_str(&notice.category));
-        content.setCategoryIdentifier(&NSString::from_str(&category(&notice.category, set_of(&notice.actions))));
-        if !notice.private
-            && let Some(picture) = notice.picture.as_deref().and_then(|picture| attachment(picture, notice.id))
-        {
+        if !hidden && let Some(picture) = notice.picture.as_deref().and_then(|picture| attachment(picture, notice.id)) {
             content.setAttachments(&NSArray::from_retained_slice(&[picture]));
         }
-        send(&centre, &name(notice.id), &content, link);
+        let id = name(notice.id);
+        let kind = category_name(&notice.category, &notice.actions);
+        content.setCategoryIdentifier(&NSString::from_str(&kind));
+        // The buttons are registered before the notice is sent: the system's set is asked for, and this one added.
+        let ours = category(&kind, &notice.actions);
+        let link = link.to_owned();
+        let add = RcBlock::new(move |known: std::ptr::NonNull<NSSet<UNNotificationCategory>>| {
+            // SAFETY: the system gives the set for as long as the block runs.
+            let known = unsafe { known.as_ref() };
+            let Some(centre) = self::centre() else { return };
+            let mut all: Vec<_> = known.iter().filter(|one| one.identifier().to_string() != kind).collect();
+            all.push(ours.clone());
+            centre.setNotificationCategories(&NSSet::from_retained_slice(&all));
+            send(&centre, &id, &content, &link);
+        });
+        centre.getNotificationCategoriesWithCompletionHandler(&add);
     }
 
     pub fn withdraw(id: i64) {
@@ -564,7 +654,15 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::permission;
+
+    use jni::objects::{JValue};
+    use jni::{jni_sig, jni_str};
+
+    use super::{Action, Notice};
+    use crate::system::android::with_class;
+
+    const CLASS: &str = "com.wittywilla.wittymediaclient.next.Notices";
 
     pub fn ask() {
         witty_webview::android::ask_to_notify();
@@ -572,6 +670,71 @@ mod imp {
 
     pub fn show(title: &str, body: &str, link: &str) {
         witty_webview::android::notify(title, body, link);
+    }
+
+    pub fn post(notice: &Notice, link: &str) {
+        let mut actions = 0;
+        for action in &notice.actions {
+            actions |= match action.action {
+                Action::Play => 1,
+                Action::Later => 2,
+                Action::Accept => 4,
+                // Pressing the notice opens it, and a swipe dismisses it.
+                Action::Open | Action::Dismiss => 0,
+            };
+        }
+        // Play goes straight to playing when the notice is about a title.
+        let play = notice
+            .route
+            .as_deref()
+            .and_then(|route| route.strip_prefix("/item/"))
+            .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
+            .unwrap_or_default();
+        let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        with_class(CLASS, |env, activity, class| {
+            let category = env.new_string(&notice.category)?;
+            let title = env.new_string(&notice.title)?;
+            let body = env.new_string(&notice.body)?;
+            let link = env.new_string(link)?;
+            let play = env.new_string(&play)?;
+            let picture = env.new_string(&picture)?;
+            env.call_static_method(
+                class,
+                jni_str!("post"),
+                jni_sig!("(Landroid/app/Activity;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                &[
+                    JValue::Object(activity),
+                    JValue::Long(notice.id),
+                    JValue::Object(&category),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                    JValue::Object(&link),
+                    JValue::Object(&play),
+                    JValue::Int(actions),
+                    JValue::Object(&picture),
+                    JValue::Bool(notice.urgent),
+                    JValue::Bool(notice.lock_title.is_some()),
+                ],
+            )
+            .map(drop)
+        });
+    }
+
+    pub fn withdraw(id: i64) {
+        number("withdraw", id);
+    }
+
+    pub fn badge(unread: i64) {
+        number("badge", unread);
+    }
+
+    fn number(method: &str, value: i64) {
+        with_class(CLASS, |env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Long(value)];
+            let sig = jni_sig!("(Landroid/app/Activity;J)V");
+            let method = if method == "badge" { jni_str!("badge") } else { jni_str!("withdraw") };
+            env.call_static_method(class, method, sig, &args).map(drop)
+        });
     }
 }
 
@@ -584,7 +747,7 @@ mod imp {
     target_os = "android"
 )))]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     pub fn ask() {}
     pub fn show(_: &str, _: &str, _: &str) {}

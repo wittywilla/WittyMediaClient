@@ -87,6 +87,7 @@ mod remote;
 mod system;
 pub mod television;
 mod noting;
+pub(crate) use connecting::{Outcome, verify};
 pub(crate) mod leaving;
 mod tabs;
 mod timing;
@@ -200,7 +201,7 @@ enum Done {
     /// What the app's own settings asked of the server.
     Pref(Settled),
     /// What the server has to tell the profile this is about.
-    Notes(String, Result<Option<crate::notes::List>, ()>),
+    Notes(String, Result<Option<crate::notes::Changes>, ()>),
     /// The file a page of the settings asked for.
     Chosen(crate::style::File, Result<crate::style::Chosen, String>),
     /// The server was told to restart: it's back, or it isn't.
@@ -827,6 +828,11 @@ pub struct Client {
     /// The profile's own screen time.
     time: crate::people::over::Watch,
     notes: crate::notes::Watch,
+    cards: crate::notes::cards::Cards,
+    /// The page a notice asked for, on a server that is being switched to.
+    notice_link: Option<String>,
+    /// What the server was last told the system allows.
+    told_permission: Option<&'static str>,
     shows: crate::notes::Shows,
 }
 
@@ -846,6 +852,9 @@ impl Client {
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
         let shows = crate::notes::Shows::load(&here);
+        if let Some(folder) = &folder {
+            crate::notes::outbox::set_folder(folder);
+        }
         // The theme worn last, until the server says which it is. The house theme the first time.
         let page_theme = here
             .get(HERE, THEME)
@@ -932,6 +941,9 @@ impl Client {
             toast: None,
             time: Default::default(),
             notes: Default::default(),
+            cards: Default::default(),
+            notice_link: None,
+            told_permission: None,
             shows,
             under: None,
             corner: None,
@@ -1217,6 +1229,8 @@ impl Client {
         self.routes = Default::default();
         self.under = None;
         self.notes = Default::default();
+        self.cards = Default::default();
+        self.told_permission = None;
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
@@ -1488,6 +1502,11 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        let Some(to) = self.whose_link(to) else { return };
+        let to = to.as_str();
+        if matches!(to, "native:notifications" | "/notifications") {
+            return self.open_notifications();
+        }
         self.reader_save();
         self.tv_part = None;
         if self.tv_go(to) {
@@ -3311,6 +3330,8 @@ impl App for Client {
         self.polish(&mut scene, &viewport);
         self.ease(&mut scene, &viewport, text);
         self.draw_frame(&mut scene, &viewport);
+        self.draw_bell(&mut scene, &viewport);
+        self.draw_notice(&mut scene, &viewport, text);
         scene
     }
 
@@ -3526,7 +3547,7 @@ impl App for Client {
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
             let open = self.prefs.menu_open == Some(true);
-            let menu = self.menu.clone().map(|menu| paging::held_open(menu, open));
+            let menu = self.menu.clone().map(|menu| noting::belled(paging::held_open(menu, open)));
             self.chrome = menu.and_then(|menu| match kept {
                 Some(old) => old.renewed(menu, self.server.clone(), text),
                 None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
@@ -3581,7 +3602,9 @@ impl App for Client {
             return over;
         }
         let signing = self.signing();
-        let at = signing.as_ref().map(|(face, print)| At { face, fingerprint: print.as_deref() });
+        let at = signing
+            .as_ref()
+            .map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
         let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -3655,6 +3678,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
+                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3665,7 +3689,6 @@ impl App for Client {
                     let tags = [
                         (used, screens::Tag::InUse),
                         (!used && self.book.used_last(saved), screens::Tag::LastUsed),
-                        (away::is_private(&self.here, &saved.url), screens::Tag::Private),
                         (Book::stale(saved, now), screens::Tag::Stale),
                     ];
                     screens::Card {
@@ -3681,14 +3704,8 @@ impl App for Client {
                         }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
-                        found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        reach: servers::reach_of(
-                            saved,
-                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
-                            away::has_way(&self.here, &saved.url),
-                            self.connect.is_down(&saved.url),
-                        ),
+                        reach: self.reach_now(&saved.url),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
@@ -3706,7 +3723,6 @@ impl App for Client {
                         who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
-                        found: true,
                         asked: None,
                         reach: screens::Reach::AtHome,
                     })
@@ -3719,10 +3735,10 @@ impl App for Client {
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage: choosing.manage,
+                    manage,
                     old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
-                    scrolled: choosing.scrolled,
+                    scrolled,
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
@@ -4217,6 +4233,7 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
+            Event::Back if self.notice_back() => {}
             Event::Back if self.frame_back(ask) => {}
             Event::Back if self.page_back(ask) => {}
             // A menu that folds and was opened closes before the page is left.
@@ -4247,6 +4264,7 @@ impl App for Client {
                 if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
+            Event::Key { ref key, ctrl: false, .. } if self.notice_key(key, ask) => {}
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
@@ -4322,7 +4340,7 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        if self.tv_goes_back() {
+        if self.tv_goes_back() || self.cards.showing() {
             return true;
         }
         match self.screen {
@@ -4397,6 +4415,7 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Party => self.party_ask(),
+                Heard::Notices => self.notes.look(),
                 Heard::Offline => self.downloads.offline_changed(),
                 Heard::Lost => {
                     self.say_contact("Lost contact with the server. Trying again.", true, ask);
@@ -4448,7 +4467,7 @@ impl App for Client {
         self.hear_wake(ask);
         self.tv_wake(ask);
         self.time_wake();
-        self.notes_wake();
+        self.notes_wake(ask);
         self.remote_wake(ask);
         self.party_wake(ask);
         self.away_wake(ask);
@@ -4515,6 +4534,7 @@ impl App for Client {
             .chain(self.system_alarm())
             .chain(self.doing_alarm())
             .chain(self.clock_due)
+            .chain(self.notes_alarm())
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.game.as_ref().and_then(|game| game.alarm()))
@@ -4555,6 +4575,11 @@ impl Client {
             self.entry_pressed(button, at, ask);
             ask.refresh();
             return;
+        }
+        if let Action::App(name) = &action
+            && self.notice_act(name, ask)
+        {
+            return ask.refresh();
         }
         if self.search_act(&action, ask) || self.tv_act(&action, ask) || self.hear_act(&action, ask) {
             return;

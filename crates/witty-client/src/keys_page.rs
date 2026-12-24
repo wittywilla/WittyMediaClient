@@ -30,6 +30,7 @@ const REMOTES: &[(&str, &str)] = &[
     ("Controller: A, B, X, Y", "Press, back, options and search"),
     ("Controller: bumpers", "Previous and next tab, from the menu"),
     ("Controller: triggers", "Page up and down"),
+    ("N, or the arrows", "Go to the card of a notification; Back closes it"),
 ];
 
 pub fn items() -> Vec<Item> {

@@ -67,7 +67,7 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         "playingHere" => {
             ("While watching", crate::settings::playing_summary(cx.habits), Press::Open(Page::Playing))
         }
-        "servers" => ("Servers on this device", cx.server_name.into(), Press::Servers),
+        "servers" => ("Servers on this device", server_mark(cx), Press::Servers),
         "network" => ("Network", String::new(), Press::Open(Page::Network)),
         "nameAndLogo" => ("Server name and badge", cx.server_name.into(), Press::Open(Page::Name)),
         "activity" => ("Activity", String::new(), Press::Open(Page::Activity)),
@@ -78,6 +78,14 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         }
         _ => return None,
     })
+}
+
+/// The server in use, and how it is connected.
+fn server_mark(cx: &Context<'_>) -> String {
+    match cx.reach.words() {
+        Some(words) => format!("{} · {words}", cx.server_name),
+        None => cx.server_name.into(),
+    }
 }
 
 /// The rows this app has beside the menu's, at the start of a group.
@@ -106,7 +114,7 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             items
         }
         "yours" => vec![
-            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Route("/notifications".into())),
+            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Open(Page::Notes)),
         ],
         "device" => vec![
             row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)),
@@ -193,6 +201,7 @@ mod tests {
             arranged: None,
             shows: Default::default(),
             fingerprint: None,
+            reach: crate::servers::Reach::Unknown,
             unread: 0,
         };
         let home = Home { account: Some(&account), admin, looks_after: role != "kids", features: &Default::default(), mine: &Default::default() };

@@ -441,7 +441,7 @@ pub(super) enum Arrived {
 }
 
 /// What looking at the server of a kept sign-in found.
-pub(super) enum Outcome {
+pub(crate) enum Outcome {
     /// Nothing to be wary of; a server not seen before is trusted as it is, which it was by being signed in to.
     Fine(Option<(Seen, Offered)>),
     Changed {
@@ -1700,7 +1700,7 @@ impl Client {
     }
 
     /// How a server looks on the screens of connecting: as it was called here, or as it says itself, or where it is.
-    fn face_of(&self, server: &str) -> Face {
+    pub(super) fn face_of(&self, server: &str) -> Face {
         let saved = self.book.list().iter().find(|saved| saved.url == server);
         let look = self.connect.looks.get(server).or_else(|| saved?.look.as_ref());
         let name = match saved {
@@ -1714,7 +1714,7 @@ impl Client {
     }
 
     /// The server a sign-in screen is about, once this device knows it, with the fingerprint it was trusted with.
-    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>)> {
+    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>, servers::Reach)> {
         let (server, print) = match &self.screen {
             Screen::Connect { .. } => {
                 let typed = address::normalise(&self.address).ok()?;
@@ -1729,7 +1729,7 @@ impl Client {
             _ => return None,
         };
         self.logo_wanted(&server);
-        Some((self.face_of(&server), print))
+        Some((self.face_of(&server), print, self.reach_now(&server)))
     }
 
     /// The server's name as it draws it, from the server itself: the sign-in screens and the list show it from here on.
@@ -1752,7 +1752,7 @@ impl Client {
 
 /// Looks at the server of a kept sign-in, with nothing of the sign-in sent, and says where it is now. A server that doesn't
 /// answer, or can't say who it is yet, isn't sent the sign-in either: nobody knows who would read it.
-fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
+pub(crate) fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
     let (api, seen) = Api::reach(server);
     let outcome = match seen {
         Ok(seen) => match api.challenge(&seen.id) {

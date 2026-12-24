@@ -44,6 +44,9 @@ pub enum Op {
     /// The kinds a profile is told about.
     NoteChoices,
     SetNoteChoices(Vec<notes::Choice>),
+    /// Quiet hours, the locked screen and this device's choices.
+    NoteMore,
+    PutNotes(bool, serde_json::Value),
     /// The notifications, after something was done to them.
     Notes(notes::Ask),
     /// Something the pages about how the app looks ask.
@@ -65,6 +68,8 @@ pub enum Answer {
     Style(style::Told),
     /// Nothing when the server has no such choices.
     NoteChoices(Option<Vec<notes::Choice>>),
+    /// `{"person": …, "device": …}`, or nothing from a server without them.
+    NoteMore(Option<serde_json::Value>),
     Notes(notes::List),
     Done,
 }
