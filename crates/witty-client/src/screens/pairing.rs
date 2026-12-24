@@ -7,7 +7,7 @@ use witty_scene::{Access, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextSty
 use witty_shell::Viewport;
 
 use super::reaching::{ENTER_CODE, buttons, glow};
-use super::{CANCEL, Form, base, column, spelled};
+use super::{CANCEL, Form, base, column, middle, spelled, split};
 
 /// Asks the same server for another code.
 pub const AGAIN: &str = "pair/again";
@@ -53,25 +53,43 @@ pub struct Pair<'a> {
 
 pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Pair<'_>) -> Scene {
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 40.0);
+    let two = split(viewport, size);
+    let (x, width) = match two {
+        Some((left, second, each)) => (left, second + each - left),
+        None => column(viewport, size * 30.0),
+    };
     let corner = theme.button_radius(size * 2.8, viewport.tv);
     let mut form =
         Form { scene: Scene::new("Pair", viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
     glow(&mut form.scene, theme);
-    // The QR code stands at the end of the row the code is in, or above the code where there is no room beside it.
-    let beside = width >= size * 30.0;
-    form.y = (viewport.size.1 * if beside { 0.12 } else { 0.05 }).max(viewport.insets.top + size);
+    form.y = (viewport.size.1 * if two.is_some() { 0.1 } else { 0.05 }).max(viewport.insets.top + size);
     let title = view.ended.map_or("Sign in with your phone", |(title, _)| title);
     let role = if view.ended.is_some() { Role::Alert } else { Role::Heading };
     let colour = if view.left == Left::Over { theme.danger } else { theme.text };
-    form.line("title", title, TextStyle::new(size * 1.7, colour).bold().lines(3), role);
-    form.y += size;
+    form.line("title", title, TextStyle::new(size * 1.7, colour).bold().centered().lines(3), role);
+    form.y += size * 1.2;
     let how = "Scan the QR code with a phone that's signed in, or type the code on a phone or computer: open Settings, then Sign in another device.";
     let words = view.ended.map_or(how, |(_, words)| words);
-    form.line("how", words, TextStyle::new(size, theme.text_secondary).lines(6), Role::Text);
+    let top = form.y;
+    // Beside each other: the code on the left, what to do with it and the other ways on the right.
+    let mut low = top;
+    if let Some((left, _, each)) = two.filter(|_| view.ended.is_none()) {
+        (form.x, form.width) = (left, each);
+        code(&mut form, theme, view);
+        low = form.y;
+        form.y = top;
+    }
+    if let Some((left, second, each)) = two {
+        (form.x, form.width) =
+            if view.ended.is_none() { (second, each) } else { (left + (second - left) / 2.0, each) };
+    }
+    form.line("how", words, TextStyle::new(size, theme.text_secondary).centered().lines(6), Role::Text);
     form.y += size * 1.5;
     if view.ended.is_none() {
-        code(&mut form, theme, view, beside);
+        if two.is_none() {
+            code(&mut form, theme, view);
+        }
+        status(&mut form, theme, view);
     }
     let main = view.ended.is_some();
     let list = [
@@ -81,30 +99,29 @@ pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view
         (CANCEL, "Cancel", false, true),
     ];
     buttons(&mut form, theme, &list);
+    form.y = form.y.max(low);
     form.scene.default_focus = Some(NodeId::of(if main { AGAIN } else { CANCEL }));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
-/// The code with everything that belongs to it.
-fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
+/// The last node says this to a screen reader instead of what it shows.
+fn spoken(form: &mut Form<'_>, words: String) {
+    if let Some(node) = form.scene.nodes.last_mut() {
+        node.access = Some(Access::new(Role::Text, words));
+    }
+}
+
+/// The QR code, with the code, how long it works and the PIN under it.
+fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>) {
     let (size, x, width) = (form.size, form.x, form.width);
-    let side = if beside { size * 12.0 } else { (size * 10.0).min(width) };
-    let left = if beside { x + width - side } else { x + (width - side) / 2.0 };
-    let square = Rect::new(left, form.y, side, side);
+    let side = (size * 11.0).min(width);
+    let square = Rect::new(x + (width - side) / 2.0, form.y, side, side);
     let node = form.scene.push("pair-code", square, None, Paint::Code { text: view.link.to_owned() });
     node.access = Some(Access::new(Role::Image, "A QR code that opens the page to approve this device"));
-    if beside {
-        form.width = width - side - size * 2.0;
-    } else {
-        form.y += side + size;
-    }
-    let spoken = |form: &mut Form<'_>, words: String| {
-        if let Some(node) = form.scene.nodes.last_mut() {
-            node.access = Some(Access::new(Role::Text, words));
-        }
-    };
-    let quiet = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
-    let mut large = TextStyle::new(size * 3.2, theme.text).bold();
+    form.y += side + size;
+    let quiet = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
+    let mut large = TextStyle::new(size * 3.2, theme.text).bold().centered();
     let wide = form.text.measure(view.code, &large, f32::MAX).width;
     if wide > form.width {
         large.size *= form.width / wide * 0.98;
@@ -120,7 +137,7 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
     form.line("code-note", &time, quiet, Role::Text);
     if let Some((pin, seconds)) = view.pin {
         form.y += size;
-        form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold(), Role::Text);
+        form.line("pin", &format!("PIN {pin}"), TextStyle::new(size * 1.9, theme.text).bold().centered(), Role::Text);
         if let Some(node) = form.scene.nodes.last_mut() {
             // Said again each time it changes.
             node.access = Some(Access::new(Role::Status, format!("PIN {}", spelled(pin))));
@@ -129,14 +146,16 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
         let seconds = if seconds == 1 { "1 second".to_owned() } else { format!("{seconds} seconds") };
         spoken(form, format!("A new PIN in {seconds}. It changes every 30 seconds."));
     }
-    if beside {
-        form.width = width;
-        form.y = form.y.max(square.bottom());
-    }
     form.y += size * 1.2;
+}
+
+/// Whether it goes on by itself, and which server this is.
+fn status(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>) {
+    let size = form.size;
+    let quiet = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
     match view.lost {
         Some(words) => {
-            let style = TextStyle::new(size * 0.95, theme.danger).lines(3);
+            let style = TextStyle::new(size * 0.95, theme.danger).centered().lines(3);
             form.line("wait", words, style, Role::Alert);
         }
         None => form.line("wait", "This screen goes on by itself.", quiet, Role::Text),
@@ -145,7 +164,8 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
     if let Some(print) = view.fingerprint {
         // It has no spaces to break at, so it may break after any colon.
         let shown = format!("Fingerprint {}", print.replace(':', ":\u{200b}"));
-        form.line("server/print", &shown, TextStyle::new(size * 0.9, theme.text_secondary).lines(4), Role::Text);
+        let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(4);
+        form.line("server/print", &shown, style, Role::Text);
         spoken(form, format!("Fingerprint {print}"));
     }
     form.y += size * 1.5;

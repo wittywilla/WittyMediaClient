@@ -204,6 +204,8 @@ fn all(
         out.push((name, own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     }
     let mut out: Vec<(String, Scene)> = out.into_iter().map(|(name, scene)| (name.to_owned(), scene)).collect();
+    let more = entering(viewport, theme, names, text, &servers, &people);
+    out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
@@ -227,6 +229,147 @@ fn all(
     out.push(("music-bar-rtl".into(), own(text, &|theme, _| bar_over(viewport, theme, true))));
     crate::words::speak(Some("en"));
     out
+}
+
+/// The screens before and around signing in, and the first page of the settings.
+fn entering(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+    servers: &Servers<'_>,
+    people: &[Who<'_>],
+) -> Vec<(&'static str, Scene)> {
+    use crate::screens::{codes, reaching};
+    let face = screens::face::Face::new("Den".to_owned(), None, None, names);
+    let own = |text: &mut Text, draw: &dyn Fn(&mut dyn witty_scene::TextMeasure) -> Scene| {
+        screens::own(&viewport.comfort, theme, text, |_, text| draw(text))
+    };
+    let back = Servers { back: true, ..*servers };
+    let switching = WhoPage { problem: None, busy: false, server: None, switching: true, sign_out: true };
+    let secret = screens::Secret {
+        name: "Sam",
+        pin: false,
+        value: "secret",
+        secrecy: Secrecy::Hidden,
+        problem: Some("That password isn't right."),
+        busy: false,
+        server: None,
+    };
+    let code = [Some('K'), Some('D'), Some('M'), None, None, None, None, None];
+    let enter = reaching::Enter {
+        brand: &face,
+        fingerprint: Some("3A-9F-21-7C"),
+        boxes: &code,
+        spoken: "K D M",
+        aside: 0.0,
+        caret: true,
+        problem: None,
+        busy: false,
+    };
+    let two = codes::TwoFactor { value: "12", problem: None, busy: false, aside: 0.0 };
+    let trust = reaching::Trust {
+        brand: &face,
+        server: "https://media.example",
+        fingerprint: "3A-9F-21-7C",
+        was: None,
+        busy: false,
+    };
+    let steps = reaching::Steps {
+        first: None,
+        stage: crate::connect::Stage::Reaching,
+        last: "Signing in",
+        server: "https://media.example",
+        secure: true,
+        failed: true,
+        turn: None,
+    };
+    let trouble = reaching::Status {
+        brand: &face,
+        steps,
+        what: reaching::What::Trouble(reaching::Trouble {
+            title: "The server didn't answer",
+            body: "Check that it is switched on and on the same network as this device.",
+            code: None,
+            browser: false,
+            again: Some("Try again"),
+            secure: false,
+            by_itself: true,
+            busy: false,
+            can_show_logs: true,
+        }),
+        copy: Some("Copy what happened"),
+    };
+    let account: witty_client_api::types::Account = serde_json::from_value(serde_json::json!({
+        "id": "1", "name": "sam", "role": "admin", "hasPassword": true, "twoFactor": false,
+        "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
+    }))
+    .expect("an account");
+    let (prefs, habits) = (crate::prefs::Prefs::default(), crate::habits::Habits::default());
+    let cx = crate::settings::Context {
+        prefs: &prefs,
+        habits: &habits,
+        viewing: &Default::default(),
+        destinations: &[],
+        who: "sam",
+        server_name: "Den",
+        address: "https://media.example",
+        version: "1",
+        look: "",
+        form: witty_client_api::types::FormFactor::Desktop,
+        arranged: None,
+        shows: Default::default(),
+        fingerprint: None,
+        unread: 0,
+    };
+    let home = crate::settings_home::Home {
+        account: Some(&account),
+        admin: true,
+        looks_after: true,
+        features: &Default::default(),
+        mine: &Default::default(),
+    };
+    let items = crate::settings_home::items(&home, &cx);
+    let show = Show {
+        title: "Settings",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names,
+        leaving: "Back",
+    };
+    let v = viewport;
+    use crate::settings::{Page, View as Pages};
+    let mut pages: Vec<(&'static str, Scene)> = [
+        ("sub-device", Page::Device),
+        ("sub-playing", Page::Playing),
+        ("sub-keys", Page::Keys),
+        ("sub-password", Page::Password),
+        ("sub-about", Page::About),
+        ("sub-notes", Page::Notes),
+        ("sub-everywhere", Page::Everywhere),
+    ]
+    .into_iter()
+    .map(|(name, page)| {
+        let items = Pages::sample(page).items(&cx);
+        let show = Show { title: page.title(), items: &items, ..show };
+        (name, own(text, &|t| settings_screens::page(v, theme, t, &show)))
+    })
+    .collect();
+    pages.extend([
+        ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
+        ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
+        ("secret", own(text, &|t| screens::secret(v, theme, t, &secret))),
+        ("forgotten", own(text, &|t| reaching::forgotten(v, theme, t))),
+        ("enter-code", own(text, &|t| reaching::enter(v, theme, t, &enter))),
+        ("two-factor", own(text, &|t| codes::two_factor(v, theme, t, &two))),
+        ("trust", own(text, &|t| reaching::trust(v, theme, t, &trust))),
+        ("trouble", own(text, &|t| reaching::status(v, theme, t, &trouble))),
+        ("settings-home", own(text, &|t| settings_screens::page(v, theme, t, &show))),
+    ]);
+    pages
 }
 
 fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
