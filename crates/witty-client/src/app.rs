@@ -3551,6 +3551,14 @@ impl App for Client {
         }
         self.pull();
         self.pull_frame();
+        // A television's strip of keys stands over the foot: the app's own screens end above it.
+        let mut roomy = *viewport;
+        let others = matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
+        if self.tv && !others {
+            let room = screens::television::legend_room(viewport, self.television.hand);
+            roomy.insets.bottom = roomy.insets.bottom.max(room);
+        }
+        let viewport = &roomy;
         let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner() { self.bar() } else { None };
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {

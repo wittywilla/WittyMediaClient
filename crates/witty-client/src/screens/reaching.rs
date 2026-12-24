@@ -732,7 +732,10 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         low = form.y;
         column_at(&mut form, left, each, first);
     }
-    let mut list = vec![(SCAN, "Scan a QR code instead", false, !view.busy)];
+    let mut list = Vec::new();
+    if crate::connect::camera::worth_offering(viewport.tv) {
+        list.push((SCAN, "Scan a QR code instead", false, !view.busy));
+    }
     if witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
     }
@@ -985,16 +988,23 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
         Approving::Code { value } => {
             let fields = [Field { key: APPROVE_CODE, label: "The code it shows", value, secrecy: Secrecy::Open }];
             let words = if view.busy { "Looking…" } else { "Find the device" };
-            let buttons = [
+            let mut buttons = vec![
                 (APPROVE_FIND, words, true, !view.busy),
-                (SCAN, "Scan its QR code", false, !view.busy),
                 (APPROVE_MAKE, "Make a code to type on it", false, !view.busy),
                 (CANCEL, "Cancel", false, true),
             ];
+            let camera = crate::connect::camera::worth_offering(viewport.tv);
+            if camera {
+                buttons.insert(1, (SCAN, "Scan its QR code", false, !view.busy));
+            }
             let page = Entry {
                 scene: "Approve",
                 title: "Sign in another device",
-                intro: Some("On the device, choose to show a code. Type it here, or scan the QR code it shows."),
+                intro: Some(if camera {
+                    "On the device, choose to show a code. Type it here, or scan the QR code it shows."
+                } else {
+                    "On the device, choose to show a code, and type it here."
+                }),
                 fields: &fields,
                 problem: view.problem,
                 buttons: &buttons,

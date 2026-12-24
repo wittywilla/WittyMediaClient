@@ -97,6 +97,7 @@ fn all(
         person("Kim", None, true, false),
         person("Kit", Some("Kids"), false, false),
         person("Gus", Some("Guest"), false, false),
+        person("Alexandra Quillfeather", None, true, false),
     ];
     let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false };
     let card = |name: &str, line: &str, found| Card {
@@ -219,6 +220,8 @@ fn all(
     let more = entering(viewport, theme, names, text, &servers, &people);
     out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
+    out.push(("search".into(), found_nothing(viewport, theme, text)));
+    out.extend([("party".into(), party(viewport, theme, names, text))]);
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
@@ -241,6 +244,45 @@ fn all(
     out.push(("music-bar-rtl".into(), own(text, &|theme, _| bar_over(viewport, theme, true))));
     crate::words::speak(Some("en"));
     out
+}
+
+fn found_nothing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Scene {
+    let search = crate::search::Search::new(viewport.tv);
+    let recent = ["lantern".to_owned(), "quiet harbour".to_owned()];
+    let page = screens::search::Page {
+        search: &search,
+        recent: &recent,
+        note: None,
+        rtl: false,
+        voice: Some(false),
+        notice: None,
+    };
+    screens::own(&viewport.comfort, theme, text, |theme, text| screens::search::scene(viewport, theme, text, &page))
+}
+
+/// The watch party's page as it is outside a party, with made-up words.
+fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Scene {
+    use crate::settings::{Field, Item, Tone};
+    let items = [
+        Item::Text("Watch or listen to the same thing at the same moment, each on your own screen.".into(), Tone::Quiet),
+        Item::Heading("Join with a code or a link".into()),
+        Item::Field { field: Field::PartyCode, label: "Code or link".into(), value: String::new() },
+        Item::Chips(vec![]),
+        Item::Heading("Start a watch party".into()),
+        Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
+        Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
+    ];
+    let show = Show {
+        title: "Watch party",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names,
+        leaving: "Back",
+    };
+    screens::own(&viewport.comfort, theme, text, |theme, text| settings_screens::page(viewport, theme, text, &show))
 }
 
 /// The screens before and around signing in, and the first page of the settings.
