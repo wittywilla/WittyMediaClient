@@ -17,6 +17,9 @@
     <!-- What is new, once somebody turns it on in the settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The camera's permission would otherwise ask for these two. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- Searching by voice, asked for when its button is pressed. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -35,6 +38,7 @@
     <!-- One app for phones, tablets and TVs. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
     <!-- A server at home usually has no certificate, so plain addresses have to work.
          Back arrives as a key, which is how a native window hears about it. -->
@@ -44,6 +48,7 @@
         android:label="WittyMediaClient"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
+        android:appCategory="video"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security"
         android:allowBackup="false"
@@ -55,7 +60,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
-            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:theme="@style/Main"
             android:windowSoftInputMode="adjustNothing">
             <meta-data android:name="android.app.lib_name" android:value="witty_client" />
             <intent-filter>
@@ -71,7 +76,20 @@
                 <data android:scheme="wittymedia" />
                 <data android:scheme="wms" />
             </intent-filter>
+            <!-- A film or a song handed over by a file manager or another app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/x-matroska" />
+                <data android:mimeType="application/ogg" />
+            </intent-filter>
         </activity>
+        <receiver android:name="com.wittywilla.wittymediaclient.next.Notices" android:exported="false" />
         <!-- Only an activity is told what the system's chooser chose: this one asks and is gone. -->
         <activity
             android:name="com.wittywilla.wittymediaclient.next.PickImage"
