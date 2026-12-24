@@ -122,39 +122,6 @@ impl Eq {
     }
 }
 
-/// Takes out what both channels have in the middle of the range, which is where a voice nearly always is. The bass and
-/// the top stay, so that the song keeps its body.
-pub(crate) struct VoiceCut {
-    low: Option<DirectForm2Transposed<f32>>,
-    high: Option<DirectForm2Transposed<f32>>,
-    now: f32,
-}
-
-impl VoiceCut {
-    pub fn new(rate: u32) -> Self {
-        let one = |kind, hertz: f32| {
-            Coefficients::<f32>::from_params(kind, (rate as f32).hz(), hertz.hz(), FLAT)
-                .ok()
-                .map(DirectForm2Transposed::new)
-        };
-        Self { low: one(Type::HighPass, 130.0), high: one(Type::LowPass, 9000.0), now: 0.0 }
-    }
-
-    /// `amount` is from 0 (as it is) to 1.
-    pub fn run(&mut self, block: &mut [f32], amount: f32) {
-        if amount <= 0.0 && self.now < 0.001 {
-            return;
-        }
-        let (Some(low), Some(high)) = (self.low.as_mut(), self.high.as_mut()) else { return };
-        for frame in block.chunks_exact_mut(2) {
-            self.now += (amount - self.now) * 0.001;
-            let middle = high.run(low.run((frame[0] + frame[1]) / 2.0)) * self.now;
-            frame[0] -= middle;
-            frame[1] -= middle;
-        }
-    }
-}
-
 /// Listens for whether both channels are the same, which leaves no way to take the voice out.
 #[derive(Default)]
 pub(crate) struct MonoCheck {
