@@ -762,7 +762,8 @@ fn controls(
     }
 
     // The bar, with how far it is and how long it all is.
-    let times = size * 4.6;
+    let longest = clock(now.duration.unwrap_or(now.position).max(now.position));
+    let times = text.measure(&longest, &TextStyle::new(size * 0.85, WHITE), widest).width + size * 1.4;
     let bar_y = row - size * 1.7;
     let track = Rect::new(left + times, bar_y, (widest - times * 2.0).max(size), 4.0);
     let all = now.duration.filter(|all| *all > 0.0);
