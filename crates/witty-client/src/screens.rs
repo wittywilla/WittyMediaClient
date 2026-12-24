@@ -23,6 +23,7 @@ pub use playing::{
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
+pub mod equalizer;
 pub mod player_menus;
 pub mod face;
 pub mod games;
@@ -205,6 +206,19 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
         return TV_TEXT * viewport.comfort.text_scale;
     }
     (viewport.size.1 / 45.0).clamp(16.0, 30.0) * viewport.comfort.text_scale
+}
+
+/// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the
+/// system asks for more.
+pub(crate) fn safe(viewport: &Viewport) -> Viewport {
+    let mut safe = *viewport;
+    if safe.tv {
+        let (side, end) = (safe.size.0 * 0.05, safe.size.1 * 0.05);
+        let insets = &mut safe.insets;
+        (insets.left, insets.right) = (insets.left.max(side), insets.right.max(side));
+        (insets.top, insets.bottom) = (insets.top.max(end), insets.bottom.max(end));
+    }
+    safe
 }
 
 /// Left edge and width of a column in the middle of what the system leaves free.
@@ -645,34 +659,58 @@ pub fn message(
     scene
 }
 
-/// A question with Yes and No, for what a button asks before it does something.
+/// What the button that says yes to a question is called, and whether it takes something away: a question that starts with
+/// what it does has that on its button.
+fn answer(words: &str) -> (&'static str, bool) {
+    const DOES: [(&str, &str); 8] = [
+        ("Remove ", "Remove"),
+        ("Delete ", "Delete"),
+        ("Forget ", "Forget"),
+        ("Clear ", "Clear"),
+        ("Empty ", "Empty"),
+        ("Reset ", "Reset"),
+        ("Stop ", "Stop"),
+        ("Sign out", "Sign out"),
+    ];
+    DOES.iter().find(|does| words.starts_with(does.0)).map_or(("Yes", false), |does| (does.1, true))
+}
+
+/// A question, for what a button asks before it does something: Yes and No, or what it does and Cancel.
 pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, words: &str) -> Scene {
     let size = base(viewport);
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
-    let (x, width) = column(viewport, size * 32.0);
-    let style = TextStyle::new(size, theme.text).lines(6).centered();
+    let (x, width) = column(viewport, size * 26.0);
+    let (yes, takes) = answer(words);
+    let style = TextStyle::new(size * 1.15, theme.text).bold().lines(6).centered();
     let height = text.measure(words, &style, width).height;
     let y = viewport.size.1 / 2.0 - height;
     reaching::glow(&mut scene, theme);
-    let card = Rect::new(x - size, y - size * 1.5, width + size * 2.0, height + size * 6.6);
+    let card = Rect::new(x - size, y - size * 1.5, width + size * 2.0, height + size * 7.1);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     scene.push("message/card", card, None, paint);
     let paint = Paint::Text { text: words.into(), style };
     scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
-    let (button, gap) = (size * 8.0, size);
+    // Side by side across the card, as in every other question.
+    let gap = size * 0.8;
+    let button = (width - gap) / 2.0;
     let all = button * 2.0 + gap;
+    let no = if takes { "Cancel" } else { "No" };
     for (at, (key, label, action)) in
-        [(COMMAND_YES, "Yes", Action::App(COMMAND_YES)), ("back", "No", Action::Back)].into_iter().enumerate()
+        [(COMMAND_YES, yes, Action::App(COMMAND_YES)), ("back", no, Action::Back)].into_iter().enumerate()
     {
         let rect =
-            Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
-        let fill = if at == 0 { theme.accent } else { theme.card };
+            Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size * 1.5, button, size * 2.6);
+        let fill = if at == 0 && !takes { theme.accent } else { theme.background };
         let node =
             scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(rect.h, viewport.tv), border: Some((1.0, theme.border)) });
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
         node.access = Some(Access::new(Role::Button, label));
-        let color = if at == 0 { theme.on_accent } else { theme.text };
+        let color = match (at, takes) {
+            (0, true) => theme.danger,
+            (0, false) => theme.on_accent,
+            _ => theme.text,
+        };
         let style = TextStyle::new(size, color).bold().centered();
         let inside = Rect::new(rect.x, rect.y + size * 0.65, rect.w, size * 1.3);
         scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: label.into(), style });
@@ -883,6 +921,8 @@ pub struct Sheet<'a> {
     pub coming: Option<Coming<'a>>,
     /// How far the list is scrolled. `None` for the first time, which shows what's chosen.
     pub scrolled: Option<f32>,
+    /// The equaliser, which stands in the middle instead of the list.
+    pub equalizer: Option<equalizer::View>,
 }
 
 /// What plays next, counting down.
@@ -1098,6 +1138,10 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);
     if let Some(sheet) = &playing.sheet {
+        if let Some(view) = &sheet.equalizer {
+            equalizer::draw(&mut scene, viewport, theme, size, view, sheet.scrolled);
+            return scene;
+        }
         if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, size, playing, sheet) {
             return scene;
         }
@@ -1663,7 +1707,7 @@ pub(crate) fn list_panel(
     scrolled: Option<f32>,
     close: &'static str,
 ) {
-    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false };
+    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false, equalizer: None };
     list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
 }
 
@@ -3372,7 +3416,8 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
     base(viewport) * 9.0
 }
 
-/// Draws the bar over the foot of a page, `lift` above the window's edge (a frame's own bar of tabs is under it). The
+/// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
+/// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
 /// reached.
 pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>, lift: f32) -> Vec<NodeId> {
@@ -3385,7 +3430,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let high = size * 8.2;
     let rect = Rect::new(
         inset.left + size,
-        height - inset.bottom - lift - high - size * 0.6,
+        height - inset.bottom.max(lift) - high - size * 0.6,
         width - inset.left - inset.right - size * 2.0,
         high,
     );

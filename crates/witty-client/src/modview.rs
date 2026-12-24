@@ -337,8 +337,14 @@ impl Views {
         let (tell_news, news) = channel();
         let (tell_asks, asked) = channel();
         let wake = waker.clone();
+        let wake: witty_webview::Waker = Arc::new(move || wake.wake());
+        // Android's and Apple TV's windows have no title to name.
+        #[cfg(any(target_os = "android", target_os = "tvos"))]
+        let host = SystemHost::new(wake);
+        #[cfg(not(any(target_os = "android", target_os = "tvos")))]
+        let host = SystemHost::new(crate::TITLE, wake);
         Self {
-            host: Box::new(SystemHost::new(Arc::new(move || wake.wake()))),
+            host: Box::new(host),
             live: HashMap::new(),
             arrived,
             tell,
@@ -586,6 +592,7 @@ impl Views {
             theme: context.theme.clone(),
             server: witty_webview::serve::server_origin(context.api.server()).unwrap_or_default(),
             reader: info.reader,
+            gamepad: info.gamepad,
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
         };
         let backend = Arc::new(Server {
@@ -818,7 +825,7 @@ pub fn dialog(
 pub const OPEN_BROWSER: &str = "view/browser";
 
 /// Whether this system has a browser to hand a page to. A phone or desktop does; a television shows a code instead.
-pub const CAN_OPEN_BROWSER: bool = !cfg!(target_os = "tvos");
+pub const CAN_OPEN_BROWSER: bool = !cfg!(any(target_os = "tvos", vega));
 
 /// Opens an address in the system's browser.
 pub fn open_in_browser(url: &str) -> Result<(), String> {

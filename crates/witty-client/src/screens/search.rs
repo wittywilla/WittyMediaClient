@@ -10,7 +10,7 @@ use witty_scene::{
 };
 use witty_shell::Viewport;
 
-use super::{Chip, base, chip, column, numbered, numbered_by};
+use super::{Chip, base, chip, column, numbered, numbered_by, safe};
 use crate::search::{Found, Search, View, grouped};
 
 /// The scene's name, which is what is said when it opens.
@@ -185,7 +185,7 @@ impl Draw<'_> {
 }
 
 pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Page<'_>) -> Scene {
-    let mut viewport = *viewport;
+    let mut viewport = safe(viewport);
     // It is laid out from the left, and turned round at the end.
     if page.rtl {
         std::mem::swap(&mut viewport.insets.left, &mut viewport.insets.right);
@@ -219,7 +219,9 @@ fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width)
     }
     let style = TextStyle::new(size * 1.4, draw.theme.text).bold();
     let title = draw.text.measure(TITLE, &style, width).width.ceil() + 1.0;
-    let title_at = (x + back + gap * 1.5, y + (tall - size * 1.4 * 1.25) / 2.0, title);
+    // In the middle, unless the way back is in its place.
+    let middle = (x + (width - title) / 2.0).max(x + back + gap * 1.5);
+    let title_at = (middle, y + (tall - size * 1.4 * 1.25) / 2.0, title);
     draw.words("search/title", title_at, TITLE, (style, Role::Heading), None);
 
     // The field stands under the title, in the middle, with what is pressed beside it.
@@ -408,31 +410,35 @@ fn start(draw: &mut Draw<'_>, page: &Page<'_>, width: f32, inside: Option<usize>
         y += draw.words("search/note", (0.0, y, width), note, (style, Role::Alert), inside) + gap;
     }
     if page.recent.is_empty() {
-        let style = TextStyle::new(size, draw.theme.text_secondary).lines(4);
+        let style = TextStyle::new(size, draw.theme.text_secondary).lines(4).centered();
         let said = "Find anything on this server: type a title, a person or a song.";
         return y + draw.words("search/hint", (0.0, y, width), said, (style, Role::Text), inside);
     }
-    y += draw.heading("search/recent", (0.0, y, width), "Recent searches", inside) + gap;
-    let width = width.min(size * 34.0);
+    // As wide as the field above them, and in the middle as it is.
+    let whole = width;
+    let width = width.min(size * 44.0);
+    let left = (whole - width) / 2.0;
+    y += draw.heading("search/recent", (left, y, width), "Recent searches", inside) + gap;
     let forget = draw.wide("Forget");
     let recent = page.recent.iter().take(MOST_RECENT);
     for (at, words) in recent.enumerate() {
         let (key, drop) = (recent_names()[at], forget_names()[at]);
-        let rect = Rect::new(0.0, y, (width - forget - gap).max(size * 4.0), tall);
+        let rect = Rect::new(left, y, (width - forget - gap).max(size * 4.0), tall);
         let focus = draw.focus(RESULTS);
         let (fill, border) = (Fill::Solid(draw.theme.card), Some((1.0, draw.theme.border)));
         let node = draw.scene.push(key, rect, inside, Paint::Box { fill, radius: rect.h / 2.0, border });
         node.focus = Some(focus);
         node.action = Some(Action::App(key));
         node.access = Some(Access::new(Role::Button, format!("Search for {words}")));
-        let label = Rect::new(size, y + size * 0.65, rect.w - size * 2.0, size * 1.3);
+        let label = Rect::new(left + size, y + size * 0.65, rect.w - size * 2.0, size * 1.3);
         let style = TextStyle::new(size, draw.theme.text);
         draw.scene.push(&format!("{key}/label"), label, inside, Paint::Text { text: words.clone(), style });
         let rect = Rect::new(rect.right() + gap, y, forget, tall);
         draw.button(drop, ("Forget", &format!("Forget {words}")), rect, RESULTS, inside);
         y += tall + gap;
     }
-    let rect = Rect::new(0.0, y, draw.wide("Forget all"), tall);
+    let all = draw.wide("Forget all");
+    let rect = Rect::new((whole - all) / 2.0, y, all, tall);
     draw.button(FORGET_ALL, ("Forget all", "Forget all recent searches"), rect, RESULTS, inside);
     rect.bottom()
 }

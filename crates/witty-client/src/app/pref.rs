@@ -317,6 +317,10 @@ impl Client {
 
     /// Opens a page of the server from the settings, which are there again on the way back.
     pub(super) fn visit(&mut self, route: &str) {
+        // One of the settings' own pages: they stay where they are.
+        if route.split('?').next() == Some("/settings/security") {
+            return self.go(route);
+        }
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();
@@ -577,9 +581,14 @@ impl Client {
             names: &self.page_theme,
             leaving: view.leaving(),
         };
-        crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+        let mut scene = crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
-        })
+        });
+        // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
+        if fresh {
+            scene.claim = scene.claim.or(scene.default_focus);
+        }
+        scene
     }
 
     /// Ctrl and a comma, as most apps have it, opens the settings from a page.

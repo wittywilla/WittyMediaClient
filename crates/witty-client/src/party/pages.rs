@@ -173,6 +173,13 @@ pub fn secret_of(link: &str) -> Option<String> {
     percent(secret).filter(|secret| !secret.is_empty())
 }
 
+/// The room an invitation's link names, `/party?room=<id>`.
+pub fn room_of(link: &str) -> Option<String> {
+    let (_, query) = link.split('#').next()?.split_once('?')?;
+    let room = query.split('&').find_map(|part| part.strip_prefix("room="))?;
+    percent(room).filter(|room| !room.is_empty() && room.len() <= 64)
+}
+
 /// The party's code in a link to it, `…/party/<code>`.
 pub fn code_of(link: &str) -> Option<String> {
     let path = link.split(['?', '#']).next()?;

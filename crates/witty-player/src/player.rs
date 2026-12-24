@@ -132,6 +132,7 @@ pub struct Player {
     volume: f64,
     muted: bool,
     speed: f64,
+    equalizer: Option<crate::Equalizer>,
     stalls: AtomicU32,
     was_stalled: AtomicBool,
 }
@@ -157,6 +158,7 @@ impl Player {
             volume: 1.0,
             muted: false,
             speed: 1.0,
+            equalizer: None,
             stalls: AtomicU32::new(0),
             was_stalled: AtomicBool::new(false),
         }
@@ -188,6 +190,7 @@ impl Player {
         let changes = self.shared.clone();
         engine.set_waker(move || changes.wake());
         engine.set_speed(self.speed);
+        engine.set_equalizer(self.equalizer);
         engine.set_volume(if self.muted { 0.0 } else { self.volume });
         self.engine = Some(engine.clone());
         engine
@@ -423,6 +426,14 @@ impl Player {
         self.speed = crate::within(speed);
         if let Some(engine) = &self.engine {
             engine.set_speed(self.speed);
+        }
+    }
+
+    /// The equaliser on the sound, or `None` for the sound as it is. Kept for the next thing opened.
+    pub fn set_equalizer(&mut self, equalizer: Option<crate::Equalizer>) {
+        self.equalizer = equalizer;
+        if let Some(engine) = &self.engine {
+            engine.set_equalizer(equalizer);
         }
     }
 

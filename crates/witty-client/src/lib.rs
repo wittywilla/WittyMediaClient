@@ -1,4 +1,5 @@
 //! WittyMediaClient: one app for every device. See docs/RUST-REBUILD.md.
+#![cfg_attr(vega, allow(dead_code))] // What only a desk or a phone has.
 
 mod activity;
 mod colour;
@@ -32,6 +33,7 @@ mod gallery;
 mod games;
 mod given;
 mod habits;
+pub mod host;
 mod here;
 mod keep;
 mod keys_page;
@@ -58,7 +60,11 @@ mod router;
 mod screens;
 mod search;
 mod servers;
+#[cfg(not(vega))]
 mod system;
+/// Public on Vega, where the engine and the platform are another crate's.
+#[cfg(vega)]
+pub mod system;
 mod settings;
 mod settings_home;
 mod settings_icons;
@@ -79,6 +85,9 @@ mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use app::outside::{
+    FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
+};
 pub use connect::camera::{Camera, CameraEvent, CameraSink};
 pub use connect::scan::Frame;
 pub use corner::{CornerView, ViewHost};
@@ -158,8 +167,8 @@ pub fn main() -> i32 {
             }
         };
     }
-    // On Android the app is the library the system starts; the program only runs the check above.
-    #[cfg(not(target_os = "android"))]
+    // On Android and Vega the app is a library that something else starts; the program only runs the check above.
+    #[cfg(not(any(target_os = "android", vega)))]
     if let Err(error) = start() {
         log::error!("{error}");
         return 1;
@@ -176,7 +185,7 @@ pub extern "C" fn witty_client_main() -> i32 {
 }
 
 /// Opens the app, and returns when it's closed.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", vega)))]
 pub fn start() -> Result<(), String> {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     if diagnostics::crash::native::run_if_monitor() {
@@ -223,7 +232,21 @@ pub fn start() -> Result<(), String> {
     result
 }
 
-#[cfg(target_os = "android")]
+/// Opens the app on Vega OS, on a window, a remote and speakers its own program brings, and returns when it is over.
+#[cfg(vega)]
+pub fn vega_main(host: Box<dyn witty_shell::Host>, folder: std::path::PathBuf) -> Result<(), String> {
+    diagnostics::start(Some(&folder));
+    let ended = witty_shell::run(TITLE, witty_shell::Options::default(), host, |waker| {
+        let mut client = Client::new(&waker, engine(), Some(folder));
+        client.set_player_maker(engine);
+        client.set_sound(witty_sound::Sound::new());
+        Box::new(client)
+    });
+    diagnostics::flush();
+    ended
+}
+
+#[cfg(all(target_os = "android", feature = "android-main"))]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
     // The library that starts the app leaves the Application as "the context", and every call into the app's Java classes
@@ -256,7 +279,7 @@ fn android_main(android: witty_shell::AndroidApp) {
 mod views_java {
     use jni::EnvUnowned;
     use jni::errors::LogErrorAndDefault;
-    use jni::objects::{JByteArray, JClass, JString};
+    use jni::objects::{Global, JByteArray, JClass, JObject, JString};
     use jni::sys::{jboolean, jlong};
 
     #[unsafe(no_mangle)]
@@ -295,6 +318,50 @@ mod views_java {
             env.byte_array_from_slice(&served)
         })
         .resolve::<LogErrorAndDefault>()
+    }
+
+    /// The check for notices with no window (`NotesJob.java`), in a process that has nothing else running.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_check<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        context: JObject<'local>,
+        folder: JString<'local>,
+    ) {
+        /// The context every call into the app's Java classes takes, kept for as long as the process lives.
+        static CONTEXT: std::sync::OnceLock<Option<Global<JObject<'static>>>> = std::sync::OnceLock::new();
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let vm = env.get_java_vm()?;
+            CONTEXT.get_or_init(|| {
+                let kept = env.new_global_ref(&context).ok()?;
+                // SAFETY: the VM, and a global reference that lives in the static; only this process's job does this,
+                // and no window ever starts in it.
+                unsafe { ndk_context::initialize_android_context(vm.get_raw().cast(), kept.as_raw().cast()) };
+                Some(kept)
+            });
+            crate::notes::background::check(std::path::Path::new(&folder.try_to_string(env)?));
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// A notice swiped away or put off (`Notices.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_did<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        folder: JString<'local>,
+        id: jlong,
+        later: jboolean,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            use crate::notes::{outbox, system};
+            outbox::set_folder(std::path::Path::new(&folder.try_to_string(env)?));
+            let what = if u8::from(later) != 0 { system::Acted::Later } else { system::Acted::Dismiss };
+            system::acted(id, what, String::new());
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
     }
 
     /// What the system says of what plays (`Playing.java`).

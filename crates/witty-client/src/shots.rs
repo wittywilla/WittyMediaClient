@@ -500,7 +500,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
         row("Spanish · 5.1", false),
         row("Japanese · Stereo", false),
     ];
-    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: tab == Tab::Audio, coming: None, scrolled: None };
+    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: tab == Tab::Audio, coming: None, scrolled: None, equalizer: None };
     let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
     let mut out = vec![
         ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),

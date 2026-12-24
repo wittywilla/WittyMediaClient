@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- What is new, once somebody turns it on in the settings. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The check for new notices keeps its turn over a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- The camera's permission would otherwise ask for these two. -->
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -24,6 +26,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
+        <!-- Which installed apps can carry push messages. -->
+        <intent>
+            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -89,7 +95,37 @@
                 <data android:mimeType="application/ogg" />
             </intent-filter>
         </activity>
-        <receiver android:name="com.wittywilla.wittymediaclient.next.Notices" android:exported="false" />
+        <receiver
+            android:name="com.wittywilla.wittymediaclient.next.Notices"
+            android:exported="false"
+            android:process=":notes" />
+        <!-- UnifiedPush: the distributor, another app, has to be able to send these. -->
+        <receiver
+            android:name="com.wittywilla.wittymediaclient.next.Push"
+            android:exported="true"
+            android:process=":notes">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+                <action android:name="org.unifiedpush.android.connector.TEMP_UNAVAILABLE" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.Push$Raise"
+            android:exported="true"
+            android:process=":notes">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
+        <!-- What is new, asked for while the app is closed. -->
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.NotesJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:process=":notes" />
         <!-- Only an activity is told what the system's chooser chose: this one asks and is gone. -->
         <activity
             android:name="com.wittywilla.wittymediaclient.next.PickImage"

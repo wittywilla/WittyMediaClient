@@ -9,6 +9,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::equalizer::FilmSound;
 use super::filters::Choice as Filters;
 use super::quality::Quality;
 use super::segments::Skips;
@@ -209,6 +210,8 @@ pub struct Kept {
     /// A phone is turned on its side for a film.
     pub turn: bool,
     pub pad: Pad,
+    /// A film's equaliser.
+    pub equalizer: FilmSound,
     /// What it likes of discs, which have choices of their own.
     pub discs: Discs,
 }
@@ -229,6 +232,7 @@ impl Default for Kept {
             small_on_leave: true,
             turn: true,
             pad: Pad::default(),
+            equalizer: FilmSound::default(),
             discs: Discs::default(),
         }
     }

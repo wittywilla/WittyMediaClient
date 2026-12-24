@@ -199,6 +199,45 @@ impl Client {
         self.viewing_tick(Instant::now());
     }
 
+    /// One of the equaliser's own buttons was pressed.
+    pub(super) fn equalizer_action(&mut self, name: &str, ask: &mut Ask) {
+        use screens::equalizer::Press;
+        let Some(press) = screens::equalizer::pressed(name) else { return };
+        let kept = &mut self.viewing.equalizer;
+        let said = match press {
+            Press::Back => return self.open_page(More::Menu),
+            Press::Switch => {
+                kept.on = !kept.on;
+                if kept.on { "Equalizer on" } else { "Equalizer off" }.to_owned()
+            }
+            Press::Preset(at) => {
+                kept.preset(at);
+                kept.preset_name().to_owned()
+            }
+            Press::Band(at, by) => {
+                kept.band(at, by);
+                kept.band_words(at)
+            }
+            Press::Preamp(by) => {
+                kept.turn(by);
+                kept.preamp_words()
+            }
+        };
+        if let Some(folder) = &self.folder {
+            seen::save(folder, &self.viewing);
+        }
+        self.apply_equalizer();
+        ask.announce(said);
+    }
+
+    /// Puts the kept equaliser on what plays, if it is a film.
+    pub(super) fn apply_equalizer(&mut self) {
+        let (Some(film), Some(player)) = (&self.film, &mut self.player) else { return };
+        if !film.audio_only {
+            player.set_equalizer(self.viewing.equalizer.wanted());
+        }
+    }
+
     /// Tells the engine how the picture and the subtitles are to look, when that isn't what it was last told.
     pub(super) fn apply_picture(&mut self) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
@@ -431,8 +470,28 @@ impl Client {
         if !matches!(self.screen, Screen::Player) || self.film.is_none() {
             return false;
         }
+        // A remote's Menu: the sound, the subtitles and the rest, as a controller's opens them.
+        if self.tv && matches!(key, Key::Named(witty_shell::NamedKey::ContextMenu)) {
+            self.open_sheet(Tab::Audio);
+            return true;
+        }
         let Some(command) = shortcuts::command(key, ctrl) else { return false };
         self.player_command(command, ask)
+    }
+
+    /// The media keys work for music that plays in the bar, too.
+    pub(super) fn bar_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
+        if !self.film.as_ref().is_some_and(|film| film.audio_only) {
+            return false;
+        }
+        match shortcuts::command(key, false) {
+            Some(command @ (Command::Back | Command::Forward | Command::Next | Command::Previous | Command::Stop))
+                if matches!(key, Key::Named(_)) =>
+            {
+                self.player_command(command, ask)
+            }
+            _ => false,
+        }
     }
 
     /// What a key of the player does. `false` when it has nothing to do here (the film is music, say).

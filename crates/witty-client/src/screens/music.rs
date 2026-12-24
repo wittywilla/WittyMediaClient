@@ -280,7 +280,7 @@ pub(super) fn bar(
     let high = size * 8.2;
     let rect = Rect::new(
         inset.left + size,
-        height - inset.bottom - lift - high - size * 0.6,
+        height - inset.bottom.max(lift) - high - size * 0.6,
         width - inset.left - inset.right - size * 2.0,
         high,
     );

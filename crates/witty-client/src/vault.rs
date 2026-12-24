@@ -13,7 +13,7 @@ use crate::keep;
 pub mod sealed;
 
 /// The name the system store files the app's secrets under.
-#[cfg(not(any(target_os = "android", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
 const SERVICE: &str = "WittyMediaClient";
 const FILE: &str = "secret";
 
@@ -113,18 +113,18 @@ impl Vault {
 
 /// Whether the system's store is what this folder's secrets go to: it is the app's own folder, and the system has one.
 fn uses_system(folder: &Path) -> bool {
-    #[cfg(any(target_os = "android", target_os = "tvos"))]
+    #[cfg(any(target_os = "android", target_os = "tvos", vega))]
     {
         let _ = folder;
         false
     }
-    #[cfg(not(any(target_os = "android", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
     {
         std::env::var_os("WITTY_DATA").is_none() && keep::folder().as_deref() == Some(folder)
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
 mod system {
     use super::{SERVICE, Why};
 
@@ -185,7 +185,7 @@ mod system {
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "tvos"))]
+#[cfg(any(target_os = "android", target_os = "tvos", vega))]
 mod system {
     pub fn get(_: &str) -> Option<String> {
         None
