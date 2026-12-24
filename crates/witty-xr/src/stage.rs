@@ -29,15 +29,21 @@ use crate::render::{Behind, Glow, Guest, Hand, Held, World};
 use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 
+/// How wide and high the app's panel is at first, in millimetres seen at a metre (across
+/// [`crate::prefs::PANEL_WIDE`]).
+const WIDE: (f32, f32) = (1000.0, 625.0);
+/// Millimetres to a point of the panel. This is the headset's one step over the sizes every screen shares: what a
+/// finger's target is on a phone, 44 points, is 64 mm here, and no word is small.
+const MM: f32 = 64.0 / 44.0;
 /// The app's panel in points, at the usual size of words.
-const PANEL: (f32, f32) = (1000.0, 625.0);
+const PANEL: (f32, f32) = (WIDE.0 / MM, WIDE.1 / MM);
 /// Its shape.
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
-/// Pixels to a point: about 30 to a degree, a little more than a headset's own display has.
-const SHARP: f32 = 2.0;
-/// The headset's text step, over the sizes every screen shares. The panel's points are millimetres seen at a metre
-/// (1000 across [`crate::prefs::PANEL_WIDE`]), so body words come to 24 of them, quieter ones to 20, none under 16.
-const LARGER: f32 = 1.5;
+/// Pixels to a point: about 35 to a degree, a little more than a headset's own display has.
+const SHARP: f32 = 2.0 * MM;
+/// The headset's text step, on top of [`MM`]: the app's body words come to 26 mm and its quieter ones to 20, and a
+/// shared button is still only as high as its least.
+const LARGER: f32 = 1.15;
 /// How bright what is behind the menu or the first card is left.
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
@@ -569,7 +575,7 @@ impl Stage {
                 let Spot { turn, rise, far } = self.spot;
                 let high = self.prefs.panel / PANEL_ASPECT;
                 let under = rise - (high / 2.0 + 4.0).to_radians();
-                let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / PANEL.0);
+                let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
                 all.push((Which::Bar, cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far }));
             }
         }
@@ -1701,29 +1707,33 @@ mod tests {
     use witty_client::host;
 
     #[test]
-    fn the_app_s_smallest_words_on_the_panel_are_large_enough_to_read() {
+    fn nothing_on_the_panel_is_small_to_read_or_to_press() {
         let folder = std::env::temp_dir().join(format!("witty-xr-read-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder of its own");
         let viewport = Stage::viewport();
         let mut hosted = Hosted::new(viewport, || {}, |waker| host::silent(&waker, Some(folder.clone())));
         // The first page, as the app lays it out for this panel: nothing has to be drawn for its sizes.
         let scene = hosted.app_mut().scene(&viewport, None, &mut Text::default());
-        // How much of the view a point of the panel takes, as wide as it stands before anyone pulls it.
-        let degrees = Prefs::default().panel / viewport.size.0;
-        let sizes = scene.nodes.iter().filter_map(|node| match &node.paint {
-            Paint::Text { style, .. } => Some(style.size),
-            _ => None,
-        });
-        let smallest = sizes.min_by(f32::total_cmp).expect("the page has words");
-        let high = smallest * 1.3 * degrees;
-        assert!(high >= plate::READ, "{smallest} points are {high} degrees high");
-        // A point is a millimetre seen at a metre: the smallest words are 16, body words 24, quieter ones 20.
-        let millimetre = 0.001_f32.to_degrees();
-        assert!((degrees / millimetre - 1.0).abs() < 1e-3, "{degrees} degrees to a point");
-        assert!(smallest >= 16.0, "{smallest}");
-        for (usual, wanted) in [(16.0, 24.0), (13.5, 20.0)] {
-            assert!(usual * viewport.comfort.text_scale >= wanted, "{usual} points");
+        // Millimetres at a metre to a point, as wide as the panel stands before anyone pulls it.
+        let millimetres = Prefs::default().panel.to_radians() * 1000.0 / viewport.size.0;
+        assert!((millimetres / MM - 1.0).abs() < 1e-3, "{millimetres} mm to a point");
+        // A line of the smallest words is 1.2 degrees high, which is 21 mm.
+        for node in &scene.nodes {
+            if let Paint::Text { style, text } = &node.paint {
+                let high = style.size * 1.3 * millimetres;
+                assert!(high >= 21.0, "{text:?} is {high} mm high");
+            }
+            if let (Some(_), Some(access)) = (&node.action, &node.access) {
+                let high = node.rect.h * millimetres;
+                assert!(high >= 63.9, "{:?} is {high} mm high", access.label);
+            }
         }
+        // The shared screens' buttons are at least 44 points where fingers press, and their smallest words 11.5.
+        assert!(44.0 * millimetres >= 63.9);
+        assert!(11.5 * 1.3 * millimetres >= 21.0);
+        // The app's own screens: body words 24 mm, quieter ones 20.
+        let text = viewport.comfort.text_scale * millimetres;
+        assert!(16.0 * text >= 24.0 && 16.0 * 0.75 * text >= 20.0, "{text}");
         hosted.close();
         let _ = std::fs::remove_dir_all(&folder);
     }
