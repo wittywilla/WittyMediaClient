@@ -181,12 +181,12 @@ impl Client {
         let Some((card, _)) = self.cards.show() else { return };
         let buttons: Vec<&str> = card.actions.iter().map(|one| one.label.as_str()).collect();
         let shown = notices::Card { title: &card.title, body: &card.body, buttons: &buttons };
-        screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+        let mut over = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             let mut over = Scene::new("notice", viewport.size, theme);
             notices::card(&mut over, viewport, theme, text, &shown, top);
-            scene.nodes.append(&mut over.nodes);
             over
         });
+        scene.nodes.append(&mut over.nodes);
     }
 
     /// Back closes the card first.
