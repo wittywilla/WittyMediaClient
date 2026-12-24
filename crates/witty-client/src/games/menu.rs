@@ -349,7 +349,7 @@ impl Game {
         for (words, to) in [("Not turned", "0"), ("A quarter turn", "90"), ("Half a turn", "180"), ("Three quarters", "270")] {
             tiles.push(choice("display.rotate", words, to, "Turned", "0"));
         }
-        let volume = format!("{:.0}%", self.values.number("audio.volume", 100.0));
+        let volume = format!("{:.0}%", self.values.number("audio.volume", 1.0) * 100.0);
         tiles.push(tile("Louder", Do::Louder(10.0)).detail(volume.clone()));
         tiles.push(tile("Quieter", Do::Louder(-10.0)).detail(volume));
         tiles.push(tile("Sound", Do::Mute).on(!self.muted));

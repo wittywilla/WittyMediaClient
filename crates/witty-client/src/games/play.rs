@@ -1525,7 +1525,8 @@ impl Game {
 
     /// Louder or quieter, by tenths.
     pub fn louder(&mut self, by: f64) {
-        let to = (self.values.number("audio.volume", 100.0) + by).clamp(0.0, 100.0);
+        // Kept from 0 to 1, as WittyPlay has it; `by` is in hundredths.
+        let to = ((self.values.number("audio.volume", 1.0) * 100.0 + by).round() / 100.0).clamp(0.0, 1.0);
         self.muted = false;
         self.keep("audio.volume", json!(to));
         if let Some(stream) = &self.stream {
