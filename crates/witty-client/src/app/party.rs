@@ -104,6 +104,25 @@ pub(super) struct Party {
 }
 
 impl Party {
+    /// The room this device sits in.
+    pub(super) fn room(&self) -> Option<&Room> {
+        self.seat.as_ref().map(|seat| &seat.room)
+    }
+
+    /// Lets the room go on without this player for a while. `false` when it already does, or there is no room.
+    pub(super) fn step_aside(&mut self) -> bool {
+        let Some(seat) = self.seat.as_mut().filter(|seat| !seat.aside) else { return false };
+        seat.aside = true;
+        true
+    }
+
+    /// Back with the room: the player is taken to where it is.
+    pub(super) fn come_back(&mut self) {
+        if let Some(seat) = &mut self.seat {
+            (seat.aside, seat.look_at) = (false, Some(Instant::now()));
+        }
+    }
+
     /// The party this device sits in, and who else is in it, by id and name.
     pub(super) fn others(&self) -> Option<(String, Vec<(String, String)>)> {
         let room = &self.seat.as_ref()?.room;
