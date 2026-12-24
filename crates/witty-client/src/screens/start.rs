@@ -603,7 +603,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
 
     let end = page.foot(&mut scene, text, list.logs, (at.x, left.max(right), at.width));
 
-    let above = ((area.h - end) / 2.0).max(size * 0.75);
+    // A television may cut off its edges.
+    let least = if viewport.tv { viewport.size.1 * 0.05 } else { size * 0.75 };
+    let above = ((area.h - end) / 2.0).max(least);
     for node in &mut scene.nodes[first_node..] {
         node.rect.y += above;
     }

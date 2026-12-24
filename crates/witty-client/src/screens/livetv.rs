@@ -474,7 +474,7 @@ fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>
     let narrow = card.w < size * 36.0;
     let url = shown.logo.as_deref().filter(|_| !narrow);
     let button = press(INFO, "More info", "About this programme");
-    let button_wide = if over.pointer && !next { button.wide(size) } else { 0.0 };
+    let button_wide = if over.pointer && !next && !bare { button.wide(size) } else { 0.0 };
     // What stands under each other, each with its own height, so that nothing missing leaves a hole.
     let line_h = if line.is_empty() { 0.0 } else { size * 1.7 };
     let hours_h = if hours.is_empty() { 0.0 } else { size * 1.8 };
@@ -570,6 +570,14 @@ fn lines<'a>(controls: Vec<Control<'a>>, gap: f32, room: f32) -> Vec<Vec<Control
             Some(line) if row_width(line, gap) + gap + control.wide <= room => line.push(control),
             _ => lines.push(vec![control]),
         }
+    }
+    // One left over on its own takes another down to it.
+    if let [.., before, last] = lines.as_mut_slice()
+        && last.len() == 1
+        && before.len() > 2
+        && let Some(control) = before.pop()
+    {
+        last.insert(0, control);
     }
     lines
 }
@@ -794,14 +802,15 @@ fn problem(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_
     presses.push(press(CHANNELS, "Channels", "Channels, and what is on them"));
     presses.push(press(GUIDE, "Back to the guide", "Back to the TV guide"));
     presses[0].main = true;
-    let (left, wide) = column(viewport, size * 38.0);
+    let (left, wide) = column(viewport, size * 46.0);
     let pad = size * 2.0;
     let room = wide - pad * 2.0;
     let lines = (about_wide(refusal.words(), size) / room).ceil().clamp(1.0, 7.0);
     let (first, rest) = presses.split_at(1);
     let side = size * 3.2;
     let under = pad + side + size * 0.6;
-    let words_y = under + size * 4.2;
+    let folds = if about_wide(refusal.heading(), size * 1.4) > room { 2.0 } else { 1.0 };
+    let words_y = under + size * (2.3 + folds * 1.9);
     let first_y = words_y + lines * size * 1.45 + size * 1.4;
     let rest_y = first_y + size * 3.6;
     let high = rest_y + rows_high(rest, size, room) + pad;
@@ -813,14 +822,14 @@ fn problem(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_
     let x = card.x + pad;
     // A warning's mark, so that the page says what it is before a word is read.
     let mark = Rect::new(card.x + (card.w - side) / 2.0, card.y + pad, side, side);
-    let paint = Paint::Icon { name: format!("outline:{WARNING}"), color: theme.accent };
+    let paint = Paint::Icon { name: format!("outline:{WARNING}"), color: theme.text_secondary };
     scene.push("live/problem/mark", mark, None, paint);
     let soft = TextStyle::new(size, theme.text_secondary).centered();
-    let heading = TextStyle::new(size * 1.4, theme.text).bold().centered();
+    let heading = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
     let plain = TextStyle::new(size, theme.text).lines(7).centered();
     for (key, y, high, words, style) in [
         ("live/problem/channel", under, size * 1.4, channel.as_str(), soft),
-        ("live/problem/heading", under + size * 1.6, size * 2.0, refusal.heading(), heading),
+        ("live/problem/heading", under + size * 1.6, folds * size * 1.9, refusal.heading(), heading),
         ("live/problem/words", words_y, lines * size * 1.45, refusal.words(), plain),
     ] {
         let paint = Paint::Text { text: words.to_owned(), style };

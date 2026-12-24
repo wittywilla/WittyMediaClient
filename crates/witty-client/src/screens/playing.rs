@@ -150,7 +150,7 @@ pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, siz
 /// Whether anyone is still there, asked before autoplay goes on. `title`: what was playing.
 pub(super) fn still_watching(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, title: &str) {
     let asked = "Are you still watching?";
-    let why = format!("{title} is over, and no button has been pressed for a while.");
+    let why = format!("{title} is over. Nothing was pressed for a while.");
     let mut asking = Asking::new(viewport, size * 30.0, size);
     asking.line("video/still/head", asked, TextStyle::new(size * 1.4, theme.text).bold(), 2);
     asking.line("video/still/why", &why, TextStyle::new(size, theme.text_secondary), 3);

@@ -337,6 +337,16 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let content = content + edge;
     let wider = &mut scene.scrollers[inside].viewport;
     (wider.x, wider.y, wider.w, wider.h) = (wider.x - edge, wider.y - edge, wider.w + edge * 2.0, wider.h + edge);
+    // A page that only has something to say doesn't leave all its room under it.
+    if let (Some(Item::Text(_, Tone::Lead)), None) = (show.items.first(), show.note) {
+        let list = scene.scrollers[inside].viewport;
+        let down = (list.h - content).max(0.0) * 0.35;
+        if let Some(title) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("pref/title")) {
+            title.rect.y += down;
+        }
+        let list = &mut scene.scrollers[inside].viewport;
+        (list.y, list.h) = (list.y + down, list.h - down);
+    }
     let list = scene.scrollers[inside].viewport;
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
@@ -604,7 +614,7 @@ impl Laying<'_> {
                 // A short quiet line under a group's heading is centred with it.
                 let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
                 let role = Role::Text;
-                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
+                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * if *tone == Tone::Lead { 1.2 } else { 0.5 };
             }
             Item::Row { label, value, press: _ } => self.row(at, label, value, None, None),
             Item::Person { avatar, label, value, press: _ } => {

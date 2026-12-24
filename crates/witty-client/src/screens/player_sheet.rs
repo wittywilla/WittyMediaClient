@@ -211,7 +211,7 @@ pub fn options_sheet(
     let head = (size * 2.8).max(TOUCH);
     let pad = size;
     let content = row_h * rows.len() as f32;
-    let high = (grab + head + content + pad + inset.bottom).min(height * 0.7);
+    let high = (grab + head + size * 0.4 + content + pad + inset.bottom).min(height * 0.7);
     let card = Rect::new(x, height - high, wide, high);
     // Drawn on past the bottom edge, so that only the top is rounded.
     let radius = size * 1.2;
@@ -244,8 +244,8 @@ pub fn options_sheet(
     };
     pill(scene, size, close);
 
-    let list_y = card.y + grab + head;
-    let list = Rect::new(inner_x - size * 0.8, list_y, inner_w + size * 1.6, (height - inset.bottom - list_y).max(0.0));
+    let list_y = card.y + grab + head + size * 0.4;
+    let list = Rect::new(inner_x - size * 0.5, list_y, inner_w + size, (height - inset.bottom - list_y).max(0.0));
     let offset = scrolled.unwrap_or(0.0).clamp(0.0, (content - list.h).max(0.0));
     scene.scrollers.push(Scroller {
         id: NodeId::of("options/list"),
@@ -261,7 +261,7 @@ pub fn options_sheet(
     let scroller = Some(scene.scrollers.len() - 1);
     for (at, row) in rows.iter().enumerate() {
         let rect = Rect::new(0.0, row_h * at as f32, list.w, row_h);
-        let (from, room) = (size * 0.8, rect.w - size * 1.6);
+        let (from, room) = (size * 0.5, rect.w - size);
         let node = scene.push(row.key, rect, scroller, Paint::None);
         node.focus = Some(Focus { order: 2 + at as u32, group: None });
         node.action = Some(Action::App(row.key));

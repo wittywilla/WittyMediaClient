@@ -2004,7 +2004,9 @@ fn list_sheet(
         .or_else(|| rows.iter().position(|row| row.works))
         .unwrap_or(0);
     let chosen_top = places.get(chosen).map_or(0.0, |place| place.1);
-    let offset = sheet.scrolled.unwrap_or((chosen_top - pitch).max(0.0)).clamp(0.0, most);
+    // It starts at its top, unless what is chosen would be out of sight there.
+    let start = if chosen_top + pitch <= list.h { 0.0 } else { chosen_top - pitch };
+    let offset = sheet.scrolled.unwrap_or(start).clamp(0.0, most);
     scene.scrollers.push(Scroller {
         id: NodeId::of("sheet/list"),
         parent: None,
@@ -2122,15 +2124,16 @@ fn list_sheet(
         } else {
             0.0
         };
-        let (label_w, detail_w) = shares(row, rect.w - size * 2.0, size);
+        let edge = if tile { size * 0.6 } else { size };
+        let (label_w, detail_w) = shares(row, rect.w - edge * 2.0, size);
         let label_w = if before > 0.0 { rect.w * 0.8 - size - before } else { label_w };
-        let inside = Rect::new(rect.x + size + before, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
+        let inside = Rect::new(rect.x + edge + before, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
         if let Some(detail) = &row.detail {
             let mut style = TextStyle::new(size * 0.9, color);
             style.align = Align::Right;
             let wide = detail_w;
-            let inside = Rect::new(rect.right() - size - wide, rect.y + (row_h - size * 1.2) / 2.0, wide, size * 1.2);
+            let inside = Rect::new(rect.right() - edge - wide, rect.y + (row_h - size * 1.2) / 2.0, wide, size * 1.2);
             scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
         }
     }
