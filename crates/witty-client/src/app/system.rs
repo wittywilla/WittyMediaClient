@@ -278,7 +278,7 @@ impl Client {
             self.hold_on(false);
         }
         self.tell_system();
-        self.own.system.fetching(self.downloads.busy());
+        self.own.system.fetching(self.downloads.current());
         self.fill_shelf();
     }
 
