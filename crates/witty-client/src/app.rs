@@ -797,6 +797,9 @@ pub struct Client {
     routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
+    /// The title last asked to play, with whether from its kept place; and what was said when it didn't start.
+    play_asked: Option<(String, bool)>,
+    play_failed: Option<String>,
     /// What a host that shows the app in its own way has asked of it.
     host: outside::Host,
     /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
@@ -991,6 +994,8 @@ impl Client {
             browser: None,
             discovery: (discover::GROUP, Rules::default()),
             film: None,
+            play_asked: None,
+            play_failed: None,
             host: Default::default(),
             queue: None,
             edits: VecDeque::new(),
@@ -1704,6 +1709,14 @@ impl Client {
 
     /// Asks again for the page that couldn't be had.
     fn retry(&mut self) {
+        // A title that didn't start is asked for again.
+        if matches!(&self.screen, Screen::Message(words) if self.play_failed.as_ref() == Some(words)) {
+            if let Some((item, resume)) = self.play_asked.clone() {
+                self.screen = Screen::Loading;
+                self.play(item, resume, None);
+            }
+            return;
+        }
         let Some(top) = self.trail.last_mut() else { return };
         top.problem = None;
         top.changed = top.changed.wrapping_add(1);
@@ -2200,6 +2213,7 @@ impl Client {
             return;
         }
         let want = Session::request(self.viewing.of(&item), &self.viewing);
+        (self.play_asked, self.play_failed) = (Some((item.clone(), resume)), None);
         self.work.start(move || {
             let playback = api.play(&item, resume, want, None).map(|playback| {
                 let named =
@@ -3025,7 +3039,14 @@ impl Client {
                 self.screen = Screen::Connect { problem: Some(words.into()), busy: false };
             }
             // Someone went back while the answer was on its way.
-            Done::Profiles(Err(_), true, _) => return,
+            // Asked from a page, which stays: it says why nothing happened. Otherwise someone went back meanwhile.
+            Done::Profiles(Err(problem), true, _) => {
+                if !matches!(self.screen, Screen::Page) {
+                    return;
+                }
+                ask.announce(problem.clone());
+                self.toast = Some((problem, true, Instant::now() + TOAST));
+            }
             Done::Profiles(Err(problem), false, _) => {
                 self.screen = Screen::Connect { problem: Some(problem), busy: false };
             }
@@ -3330,6 +3351,7 @@ impl Client {
                 if self.film.as_ref().is_some_and(|film| film.advancing) {
                     self.stop_film();
                 }
+                self.play_failed = Some(problem.clone());
                 self.screen = Screen::Message(problem);
             }
             Done::Queue(Ok(queue)) => self.take_queue(queue),
@@ -3922,7 +3944,8 @@ impl App for Client {
                 screens::message(viewport, theme, text, "Loading…", false, false)
             }),
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                screens::message(viewport, theme, text, words, true, false)
+                let again = self.play_failed.as_ref() == Some(words);
+                screens::message(viewport, theme, text, words, true, again)
             }),
             Screen::Sure(_) => self.sure_scene(viewport, text),
             Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
