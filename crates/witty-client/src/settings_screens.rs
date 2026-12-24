@@ -700,12 +700,17 @@ impl Laying<'_> {
         let more = if value.is_empty() { "›".to_owned() } else { format!("{value}  ›") };
         let small = TextStyle::new(size * 0.9, self.theme.text_secondary);
         // What it holds takes the room it needs, up to under half; the words wrap in what is left.
-        let value_w = self.text.measure(&more, &small, 10_000.0).width.min(self.width * 0.45) + 4.0;
+        let wanted = self.text.measure(&more, &small, 10_000.0).width;
+        // Where that is more than half, it goes under the words instead, and only the arrow stays beside them.
+        let under = (wanted > self.width * 0.45).then(|| (value.to_owned(), small.clone().lines(3)));
+        let more = if under.is_some() { "›".to_owned() } else { more };
+        let value_w = self.text.measure(&more, &small, 10_000.0).width + 4.0;
         let style = TextStyle::new(size, self.theme.text).bold().lines(3);
         let label_room = (self.width - pad * 3.0 - value_w).max(size * 4.0);
         let measured = self.text.measure(label, &style, label_room);
         let label_h = measured.height.max(size * 1.3);
-        let height = (label_h + size * 1.4).max(size * 3.0);
+        let under_h = under.as_ref().map_or(0.0, |(words, style)| self.text.measure(words, style, label_room).height);
+        let height = (label_h + under_h + size * 1.4).max(size * 3.0);
         let rect = Rect::new(0.0, self.top, self.width, height);
         let focus = self.focus(None);
         let paint = Paint::Box {
@@ -723,7 +728,7 @@ impl Laying<'_> {
             }
         });
         let mid = (height - size * 1.3) / 2.0;
-        let inner = Rect::new(pad, self.top + (height - label_h) / 2.0, label_room, label_h);
+        let inner = Rect::new(pad, self.top + (height - label_h - under_h) / 2.0, label_room, label_h);
         self.scene.push(
             &format!("pref/item/{at}/label"),
             inner,
@@ -731,6 +736,11 @@ impl Laying<'_> {
             Paint::Text { text: label.into(), style },
         );
         let quiet = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
+        if let Some((words, style)) = under {
+            let place = Rect::new(pad, inner.bottom(), label_room, under_h);
+            let paint = Paint::Text { text: words, style };
+            self.scene.push(&format!("pref/item/{at}/under"), place, self.scroller, paint);
+        }
         let room = value_w;
         let right = Rect::new(self.width - pad - room, self.top + mid, room, size * 1.3);
         let quiet = TextStyle { align: witty_scene::Align::Right, ..quiet };

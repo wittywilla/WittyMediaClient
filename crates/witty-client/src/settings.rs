@@ -2328,7 +2328,7 @@ pub fn speed_words(speed: f64) -> String {
 
 fn about_page(cx: &Context<'_>) -> Vec<Item> {
     let mut items = vec![
-        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Plain),
+        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Quiet),
         Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
     ];
     if let Some(fingerprint) = cx.fingerprint {
@@ -2342,7 +2342,12 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
         own.split("\n\n")
             .map(str::trim)
             .filter(|paragraph| !paragraph.is_empty())
-            .map(|paragraph| Item::Text(paragraph.to_owned(), Tone::Quiet)),
+            .enumerate()
+            // After the name and its two lines, the file's line ends are only its own width: the screen wraps.
+            .map(|(at, paragraph)| {
+                let words = if at == 0 { paragraph.to_owned() } else { paragraph.replace('\n', " ") };
+                Item::Text(words, Tone::Quiet)
+            }),
     );
     items.push(Item::Row {
         label: "Open-source credits".into(),
