@@ -267,7 +267,9 @@ impl Client {
             self.system_said(heard, ask);
             ask.refresh();
         }
+        // A link the app was started with waits for the first page too: some places open only from one.
         if self.api.is_some()
+            && !matches!(self.screen, Screen::Loading)
             && let Some(link) = self.own.waiting.take()
         {
             self.follow(link, ask);
