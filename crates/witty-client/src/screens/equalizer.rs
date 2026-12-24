@@ -100,9 +100,11 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
     let across = if !wide && inner_w >= size * 18.0 { 2 } else { 1 };
     // The switch, then the presets.
     let preset_lines = PRESETS.len().div_ceil(across);
-    let side_h = (row_h + gap) * (1 + preset_lines) as f32 - gap;
+    // The switch stands apart from what is chosen under it.
+    let presets_y = row_h + size;
+    let side_h = presets_y + (row_h + gap) * preset_lines as f32 - gap;
     let (bands_x, bands_y, bands_w) =
-        if wide { (side_w + size, 0.0, inner_w - side_w - size) } else { (0.0, side_h + size, inner_w) };
+        if wide { (side_w + size * 2.0, 0.0, inner_w - side_w - size * 2.0) } else { (0.0, side_h + size, inner_w) };
     let bands_h = (row_h + gap) * DOWN.len() as f32 - gap;
     let content = side_h.max(bands_y + bands_h);
 
@@ -134,7 +136,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
             spoken,
             rect: Rect::new(x, panel.y + pad, head_w, row_h),
             action: Action::App(key),
-            fill: theme.background,
+            fill: raised(theme),
             color: theme.text,
             focus: Some(Focus { order: at as u32 + 1, group: None }),
         };
@@ -161,21 +163,35 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
     let scroller = Some(scene.scrollers.len() - 1);
     let mut order = 10_u32;
 
-    let switch = Button {
-        name: SWITCH,
-        words: if view.on { "Equalizer: on" } else { "Equalizer: off" },
-        rect: Rect::new(0.0, 0.0, side_w, row_h),
-        chosen: view.on,
-        access: Access::new(Role::Switch, "Use the equalizer").checked(view.on),
-    };
-    button(scene, theme, size, scroller, &mut order, switch);
+    // A switch looks like one, and not like one more of the presets under it.
+    let rect = Rect::new(0.0, 0.0, side_w, row_h);
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: size * 0.6, border: Some((1.0, theme.border)) };
+    let node = scene.push(SWITCH, rect, scroller, paint);
+    node.focus = Some(Focus { order, group: None });
+    order += 1;
+    node.action = Some(Action::App(SWITCH));
+    node.access = Some(Access::new(Role::Switch, "Use the equalizer").checked(view.on));
+    let track = Rect::new(rect.right() - size * 3.4, (row_h - size * 1.4) / 2.0, size * 2.6, size * 1.4);
+    let ground = if view.on { theme.accent } else { raised(theme) };
+    let border = (!view.on).then_some((1.0, theme.text_secondary));
+    let paint = Paint::Box { fill: Fill::Solid(ground), radius: track.h / 2.0, border };
+    scene.push("eq/switch/track", track, scroller, paint);
+    let knob = size;
+    let knob_x = if view.on { track.right() - knob - size * 0.2 } else { track.x + size * 0.2 };
+    let at = Rect::new(knob_x, (row_h - knob) / 2.0, knob, knob);
+    let ink = if view.on { theme.on_accent } else { theme.text_secondary };
+    scene.push("eq/switch/knob", at, scroller, Paint::Box { fill: Fill::Solid(ink), radius: knob / 2.0, border: None });
+    let words = if view.on { "On" } else { "Off" };
+    let at = Rect::new(size, (row_h - size * 1.3) / 2.0, side_w - size * 5.0, size * 1.3);
+    let style = TextStyle::new(size, theme.text).bold();
+    scene.push("eq/switch/label", at, scroller, Paint::Text { text: words.into(), style });
     let preset_w = (side_w - gap * (across - 1) as f32) / across as f32;
     let group = choices(scene, "eq/presets", list, None, "Presets");
     for (at, (name, (_, words, _))) in PRESET.into_iter().zip(PRESETS).enumerate() {
         let chosen = view.on && view.preset == Some(at);
         let rect = Rect::new(
             (at % across) as f32 * (preset_w + gap),
-            (row_h + gap) * (1 + at / across) as f32,
+            presets_y + (row_h + gap) * (at / across) as f32,
             preset_w,
             row_h,
         );
@@ -183,7 +199,10 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
         button(scene, theme, size, scroller, &mut order, Button { name, words, rect, chosen, access });
     }
 
-    let label_w = size * 4.6;
+    let label_w = size * 4.2;
+    // While it is off the levels are kept, and drawn as what doesn't count now.
+    let ink = if view.on { theme.text } else { theme.text_secondary };
+    let level = if view.on { theme.accent } else { theme.text_secondary };
     let step_w = row_h;
     let values = std::iter::once(view.preamp).chain(view.gains);
     for (at, value) in values.enumerate() {
@@ -191,7 +210,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
         let words = decibels(value);
         let top = bands_y + (row_h + gap) * at as f32;
         let text_y = top + (row_h - size * 1.3) / 2.0;
-        let style = TextStyle::new(size, theme.text).bold();
+        let style = TextStyle::new(size, ink).bold();
         scene.push(
             &format!("eq/band/{at}/label"),
             Rect::new(bands_x, text_y, label_w, size * 1.3),
@@ -213,9 +232,13 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
         if track.w > 0.0 {
             let paint = Paint::Box { fill: Fill::Solid(theme.border), radius: track.h / 2.0, border: None };
             scene.push(&format!("eq/band/{at}/track"), track, scroller, paint);
+            // Where nothing is raised or lowered.
+            let middle = Rect::new(track.x + track.w / 2.0 - 1.0, track.y - size * 0.3, 2.0, track.h + size * 0.6);
+            let paint = Paint::Box { fill: Fill::Solid(theme.text_secondary), radius: 0.0, border: None };
+            scene.push(&format!("eq/band/{at}/middle"), middle, scroller, paint);
             let part = (value + EQ_MAX_DB) / (EQ_MAX_DB * 2.0);
             let knob = size * 1.1;
-            let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: knob / 2.0, border: None };
+            let paint = Paint::Box { fill: Fill::Solid(level), radius: knob / 2.0, border: None };
             let rect = Rect::new(track.x + (track.w - knob) * part, top + (row_h - knob) / 2.0, knob, knob);
             scene.push(&format!("eq/band/{at}/knob"), rect, scroller, paint);
         }
@@ -227,7 +250,7 @@ pub fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, vi
             access: Access::new(Role::Button, format!("Raise {label}")).value(words.as_str()),
         };
         button(scene, theme, size, scroller, &mut order, up);
-        let mut style = TextStyle::new(size * 0.9, theme.text_secondary);
+        let mut style = TextStyle::new(size * 0.95, ink);
         style.align = Align::Right;
         scene.push(
             &format!("eq/band/{at}/value"),

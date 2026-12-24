@@ -52,6 +52,8 @@ use crate::video::pages::{ELSEWHERE, PARTY};
 use crate::work::Work;
 
 pub use draw::BACK;
+#[cfg(test)]
+pub use draw::PANEL_CLOSE;
 pub use link::WRONG;
 
 const PREFIX: &str = "disc/";
@@ -125,6 +127,23 @@ enum Panel {
     Chapters,
     /// Every title of the disc, for one whose menus can't get there.
     Titles,
+}
+
+/// What a chapter is called in the list: its number, and its name where the disc has one.
+pub fn chapter_words(at: usize, name: Option<&str>) -> String {
+    name.map_or_else(|| format!("Chapter {}", at + 1), |name| format!("{}. {name}", at + 1))
+}
+
+/// A line of the title list.
+pub fn title_row(number: i64, main: bool, playing: bool) -> Row {
+    Row {
+        label: format!("Title {number}"),
+        chosen: playing,
+        works: true,
+        look: Look::Radio,
+        detail: main.then(|| "The main film".to_owned()),
+        ..Row::default()
+    }
 }
 
 /// Everything on the screen that changes by itself, so that nothing is drawn while none of it does.
@@ -1055,7 +1074,7 @@ impl Deck {
         let Some(title) = self.show.title() else { return Vec::new() };
         let here = plan::chapter_at(&title.chapters, self.status.position);
         let line = |(at, start): (usize, &f64)| {
-            let label = self.show.chapter_name(at).map_or_else(|| format!("Chapter {}", at + 1), str::to_owned);
+            let label = chapter_words(at, self.show.chapter_name(at));
             let chosen = here == Some(at);
             Row {
                 label,
@@ -1073,15 +1092,7 @@ impl Deck {
     fn titles(&self) -> Vec<Row> {
         let playing = self.show.title().map(|title| title.ttn);
         let Some(info) = &self.show.info else { return Vec::new() };
-        let line = |title: &wire::TitleInfo| Row {
-            label: format!("Title {}", title.n),
-            chosen: playing == Some(title.n),
-            works: true,
-            look: Look::Radio,
-            detail: title.main.then(|| "The main film".to_owned()),
-            ..Row::default()
-        };
-        info.titles.iter().take(MOST_ROWS).map(line).collect()
+        info.titles.iter().take(MOST_ROWS).map(|one| title_row(one.n, one.main, playing == Some(one.n))).collect()
     }
 
     fn remember(&mut self, kind: Tracks, stream: i64, hands: &mut Hands<'_>) {

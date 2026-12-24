@@ -92,7 +92,7 @@ impl Room {
         let mut items = Vec::new();
         let time = self.time.as_ref();
         if let Some(message) = time.and_then(|time| time.message.clone()).filter(|_| time.is_some_and(|time| !time.allowed)) {
-            items.push(Item::Text(message, Tone::Plain));
+            items.push(Item::Text(message, Tone::Lead));
         }
         items.extend(time.into_iter().flat_map(today).map(quiet));
         if time.is_some_and(|time| time.allowed) {
@@ -633,7 +633,9 @@ fn told(seconds: i64) -> String {
 
 /// How somebody's screen time stands today.
 pub fn today(time: &ScreenTime) -> Vec<String> {
-    let mut words = vec![format!("Watched today: {}.", told(time.used_seconds))];
+    // Nothing is said of a time too short to count.
+    let watched = (time.used_seconds >= 60).then(|| format!("Watched today: {}.", told(time.used_seconds)));
+    let mut words: Vec<String> = watched.into_iter().collect();
     if let Some(left) = time.remaining_seconds.filter(|_| time.allowed) {
         words.push(format!("Left: {}.", told(left)));
     }

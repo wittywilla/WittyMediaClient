@@ -1,5 +1,6 @@
 //! The app's own screens in every theme at every size, drawn in memory: what the design pass looks at. Nothing is
-//! drawn unless `WITTY_SNAPSHOTS` names a folder; `WITTY_THEMES` and `WITTY_SIZES` (lists with commas) keep it to some.
+//! drawn unless `WITTY_SNAPSHOTS` names a folder; `WITTY_THEMES`, `WITTY_SIZES` and `WITTY_SCREENS` (lists with
+//! commas; a screen by how its name begins) keep it to some.
 
 use std::path::Path;
 
@@ -19,11 +20,13 @@ use crate::screens::{
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
-const SIZES: [(&str, (f32, f32), f32, bool); 5] = [
+const SIZES: [(&str, (f32, f32), f32, bool); 7] = [
     ("phone", (393.0, 852.0), 2.0, false),
     ("tablet", (820.0, 1180.0), 1.0, false),
     ("desktop", (1440.0, 900.0), 1.0, false),
     ("wide", (1920.0, 1080.0), 1.0, false),
+    ("ultra", (3440.0, 1440.0), 1.0, false),
+    ("super", (5120.0, 1440.0), 1.0, false),
     ("tv", (1920.0, 1080.0), 1.0, true),
 ];
 
@@ -218,6 +221,8 @@ fn all(
     let more = entering(viewport, theme, names, text, &servers, &people);
     out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
+    out.extend(watching_live(viewport, theme, names, text));
+    out.extend(around_a_film(viewport, theme, names, text));
     out.push(("search".into(), found_nothing(viewport, theme, text)));
     out.extend([("party".into(), party(viewport, theme, names, text))]);
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
@@ -420,6 +425,21 @@ fn entering(
     .collect();
     let items = Pages::sample_notes().items(&cx);
     let news = Show { title: "Notifications", items: &items, ..show };
+    let used_up = witty_client_api::types::ScreenTime {
+        allowed: false,
+        reason: Some(witty_client_api::types::ScreenTimeReason::Episodes),
+        message: Some("That was the last episode for today. More tomorrow!".into()),
+        allowance_seconds: None,
+        used_seconds: 0,
+        extra_seconds: 0,
+        remaining_seconds: None,
+        until: None,
+        next_at: None,
+    };
+    let over = Pages::time_over(used_up);
+    let items = over.items(&cx);
+    let over = Show { title: over.page.title(), items: &items, ..show };
+    pages.push(("episodes-over", own(text, &|t| settings_screens::page(v, theme, t, &over))));
     pages.push(("notices-list", own(text, &|t| settings_screens::page(v, theme, t, &news))));
     pages.push((
         "notices-card",
@@ -431,6 +451,10 @@ fn entering(
         }),
     ));
     pages.extend([
+        (
+            "servers-more",
+            own(text, &|t| reaching::one_server(v, theme, t, ("Den", "media.example"), (true, &[(90, 2)]))),
+        ),
         ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
         ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
         ("secret", own(text, &|t| screens::secret(v, theme, t, &secret))),
@@ -505,7 +529,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
         row("Spanish · 5.1", false),
         row("Japanese · Stereo", false),
     ];
-    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: tab == Tab::Audio, coming: None, scrolled: None, equalizer: None };
+    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: matches!(tab, Tab::Audio | Tab::Speed), coming: None, scrolled: None, equalizer: None };
     let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
     let mut out = vec![
         ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),
@@ -543,6 +567,293 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
     let mut equal = sheet(Tab::More, &[]);
     equal.equalizer = Some(equalizer);
     out.push(("player-equalizer".to_owned(), player_one(viewport, theme, text, &film(Some(equal), None))));
+    out
+}
+
+/// Six made-up channels, each with four programmes around now, and one of them with nothing known of it.
+fn channels(now: i64) -> Vec<crate::livetv::Channel> {
+    use crate::livetv::{Channel, Programme};
+    let start = now - now.rem_euclid(1800);
+    let on = [
+        ("Harbour Lights", "The Long Way Round", 2, 5),
+        ("The Evening Garden", "", 0, 0),
+        ("A Very Long Programme Title That Goes On For Quite A While", "Part One: Everything Before Breakfast", 1, 12),
+        ("Mountain Weather", "", 0, 0),
+        ("Quiet Trains", "Across the Valley", 4, 3),
+    ];
+    let names =
+        ["Harbour One", "Garden", "Lantern Films", "North Weather & Travel Channel", "Rails", "Attic Classics", "Kite Kids"];
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(at, name)| Channel {
+            key: format!("made/{at}"),
+            number: if at == 3 { "104.12".into() } else { format!("{}.1", at + 2) },
+            name: name.into(),
+            logo: if at % 3 == 0 { "cover".into() } else { String::new() },
+            favourite: at == 1,
+            hd: at % 2 == 0,
+            encrypted: if at == 5 { "drm".into() } else { String::new() },
+            can_record: true,
+            programmes: (0..4_i64)
+                .filter(|_| at != 5)
+                .map(|step| {
+                    let (title, sub, season, episode) = on[(at + step as usize) % on.len()];
+                    Programme {
+                        start: start + step * 1800,
+                        end: start + (step + 1) * 1800,
+                        title: title.into(),
+                        sub: sub.into(),
+                        desc: "A ferry pilot finds a letter that was never sent, and the whole harbour has an opinion \
+                               about it. Meanwhile the lamp keeper counts one light too many."
+                            .into(),
+                        genre: "Drama".into(),
+                        rating: "PG".into(),
+                        year: 2024,
+                        season,
+                        episode,
+                        ..Programme::default()
+                    }
+                })
+                .collect(),
+            ..Channel::default()
+        })
+        .collect()
+}
+
+/// A channel being watched, and each thing that comes up over it.
+fn watching_live(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+) -> Vec<(String, Scene)> {
+    use crate::livetv::banner::Banner;
+    use crate::livetv::watch::{Place, Watch, When, Wish};
+    use crate::livetv::{Alternative, Refusal, Tuned};
+    use crate::screens::livetv as live;
+    let tv = crate::livetv::look::dressed(theme, names, &serde_json::Map::new(), "", "");
+    let list = channels(crate::livetv::seconds() as i64);
+    let all: Vec<_> = list.iter().collect();
+    let mut out = Vec::new();
+    #[derive(Clone, Copy, PartialEq)]
+    enum Shown {
+        Banner,
+        Bare,
+        Next,
+        Controls,
+        Mini,
+        Info,
+        Recent,
+        Channels,
+        Finding,
+        Starting,
+        Encrypted,
+        Silent,
+        Typing,
+    }
+    for (name, shown, at) in [
+        ("live-banner", Shown::Banner, 0),
+        ("live-banner-long", Shown::Banner, 2),
+        ("live-banner-bare", Shown::Bare, 5),
+        ("live-next", Shown::Next, 0),
+        ("live-controls", Shown::Controls, 0),
+        ("live-mini", Shown::Mini, 1),
+        ("live-info", Shown::Info, 0),
+        ("live-recent", Shown::Recent, 0),
+        ("live-channels", Shown::Channels, 1),
+        ("live-finding", Shown::Finding, 1),
+        ("live-starting", Shown::Starting, 0),
+        ("live-encrypted", Shown::Encrypted, 5),
+        ("live-silent", Shown::Silent, 3),
+        ("live-typing", Shown::Typing, 0),
+    ] {
+        let channel = &list[at];
+        let mut watch = Watch::new(&channel.key, When::Now, Place::Full, Wish::Auto, None);
+        let mut tuned = Tuned {
+            key: channel.key.clone(),
+            number: channel.number.clone(),
+            name: channel.name.clone(),
+            can_record: true,
+            start_over: true,
+            now: channel.programmes.first().cloned(),
+            next: channel.programmes.get(1).cloned(),
+            ..Tuned::default()
+        };
+        if shown == Shown::Next {
+            let from = crate::livetv::seconds() as i64 - 1;
+            tuned.up_next = Some(crate::livetv::UpNext { at: vec![from], sec: 60 });
+        }
+        watch.take(tuned);
+        watch.started = shown != Shown::Starting;
+        watch.status.state = crate::engine::State::Playing;
+        if shown != Shown::Controls {
+            watch.controls_until = None;
+        }
+        if !matches!(shown, Shown::Banner | Shown::Bare) {
+            watch.banner_until = None;
+        }
+        use crate::livetv::watch::Panel;
+        watch.panel = match shown {
+            Shown::Mini => Some(Panel::Mini),
+            Shown::Info => Some(Panel::Info),
+            Shown::Recent => Some(Panel::Recent),
+            Shown::Channels | Shown::Finding => Some(Panel::Channels),
+            _ => None,
+        };
+        watch.refusal = match shown {
+            Shown::Encrypted => Some(Refusal::Encrypted {
+                words: "The broadcaster protects this channel, so it can't be played here.".into(),
+                instead: Some(Alternative { key: "made/2".into(), number: "4.1".into(), name: "Lantern Films".into() }),
+            }),
+            Shown::Silent => Some(Refusal::Unreachable("The channel didn't answer. It may be off the air.".into())),
+            _ => None,
+        };
+        let badges = if shown == Shown::Bare { Vec::new() } else { vec!["HD".into(), "English · 5.1".into(), "CC".into()] };
+        let banner = Banner::of(&watch, Some(channel), badges);
+        let heading = live::named(&channel.number, &channel.name);
+        let over = live::Over {
+            tv: &tv,
+            watch: &watch,
+            channel: Some(channel),
+            heading: &heading,
+            typed: if shown == Shown::Typing { "4" } else { "" },
+            typed_name: if shown == Shown::Typing { "4.1 Lantern Films" } else { "" },
+            captions: Captions::default(),
+            muted: false,
+            fullscreen: false,
+            last: true,
+            can_record: true,
+            recording: false,
+            reminded: false,
+            banner: &banner,
+            pointer: !viewport.tv,
+            again: "On again: 21:30 on 6.1 Rails",
+            toast: None,
+        };
+        let find = if shown == Shown::Finding { "zebra" } else { "" };
+        let page = live::Channels {
+            set: "All channels",
+            channels: if shown == Shown::Finding { &[] } else { &all },
+            find,
+            every: false,
+            search: shown == Shown::Finding,
+            current: &channel.key,
+            at: watch.server_now(),
+            scrolled: None,
+            note: (shown == Shown::Finding).then_some("No channel here has that name or number."),
+        };
+        let lately = live::Channels { set: "", channels: &all[1..6], find: "", search: false, note: None, ..page };
+        let scene = screens::own(&viewport.comfort, theme, text, |theme, _| {
+            let mut scene = live::channel(viewport, theme, &over);
+            match shown {
+                Shown::Mini => live::mini_guide(&mut scene, viewport, &tv, &page),
+                Shown::Info => live::about(&mut scene, viewport, theme, &over),
+                Shown::Channels | Shown::Finding => live::channels(&mut scene, viewport, &tv, &page),
+                Shown::Recent => live::recent(&mut scene, viewport, &tv, &lately),
+                _ => {}
+            }
+            scene
+        });
+        out.push((name.to_owned(), scene));
+    }
+    out
+}
+
+/// What is asked and said around a film: still watching, the sleep timer, why it stopped, a card's menu, and a disc's
+/// chapters and titles.
+fn around_a_film(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+) -> Vec<(String, Scene)> {
+    let mut out = Vec::new();
+    let mut asked = film(None, None);
+    asked.view.asking = true;
+    out.push(("player-still".to_owned(), player_one(viewport, theme, text, &asked)));
+    let mut said = film(None, None);
+    said.view.said = true;
+    said.paused = false;
+    (said.view.party, said.view.elsewhere, said.view.can_remote) = (Some(0), true, true);
+    out.push(("player-said".to_owned(), player_one(viewport, theme, text, &said)));
+    said.options = Some(None);
+    out.push(("player-options-said".to_owned(), player_one(viewport, theme, text, &said)));
+
+    let line = |label: &str, chosen| Row { label: label.into(), chosen, works: true, look: Look::Radio, ..Row::default() };
+    let mut sleep = vec![
+        Row { label: "‹ More".into(), works: true, look: Look::Link, detail: Some("Sleep timer".into()), ..Row::default() },
+        Row { label: "Playing stops in 24 min.".into(), look: Look::Text, ..Row::default() },
+        line("Turn off", false),
+        line("At the end of this title", false),
+    ];
+    sleep.extend(crate::video::sleep::MINUTES.iter().map(|minutes| line(&format!("In {minutes} minutes"), false)));
+    let tabs = [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More];
+    let sheet = Sheet { tab: Tab::More, tabs: &tabs, rows: &sleep, grid: false, coming: None, scrolled: None, equalizer: None };
+    out.push(("player-sleep".to_owned(), player_one(viewport, theme, text, &film(Some(sheet), None))));
+
+    let stopped = |why, detail, trying, never, quality| screens::Stopped { why, detail, trying, never, quality };
+    for (name, one) in [
+        (
+            "player-failed",
+            stopped(
+                "This device can't play this kind of video, and the server couldn't convert it.",
+                Some("Video: made-up codec, 10-bit, 4096 × 2160"),
+                false,
+                true,
+                true,
+            ),
+        ),
+        ("player-stopped", stopped("The server stopped answering.", None, false, false, false)),
+        ("player-trying", stopped("The server stopped answering.", None, true, false, false)),
+    ] {
+        let mut failed = film(None, None);
+        failed.view.stopped = Some(one);
+        out.push((name.to_owned(), player_one(viewport, theme, text, &failed)));
+    }
+
+    let radio = |label: String, chosen, detail: Option<String>| Row {
+        label,
+        chosen,
+        works: true,
+        look: Look::Radio,
+        detail,
+        ..Row::default()
+    };
+    let chapters: Vec<Row> = (0..14_usize)
+        .map(|at| {
+            let name = match at {
+                2 => Some("The Lamp Keeper Counts One Light Too Many"),
+                4 => Some("Low Tide"),
+                _ => None,
+            };
+            let label = crate::disc::chapter_words(at, name);
+            radio(label, at == 3, Some(screens::clock(at as f64 * 412.0)))
+        })
+        .collect();
+    let titles: Vec<Row> = (1..=4).map(|n| crate::disc::title_row(n, n == 1, n == 1))
+        .collect();
+    for (name, heading, rows) in [("disc-chapters", "Chapters", &chapters), ("disc-titles", "Titles", &titles)] {
+        let scene = screens::own(&viewport.comfort, theme, text, |theme, _| {
+            let mut scene = Scene::new("Disc", viewport.size, theme);
+            let everything = witty_scene::Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+            scene.push("video", everything, None, Paint::Video);
+            let dim = Paint::Box { fill: witty_scene::Fill::Solid(screens::black(150)), radius: 0.0, border: None };
+            scene.push("dim", everything, None, dim);
+            screens::list_panel(&mut scene, viewport, theme, heading, rows, None, crate::disc::PANEL_CLOSE);
+            scene
+        });
+        out.push((name.to_owned(), scene));
+    }
+
+    let mut menu = found_nothing(viewport, theme, text);
+    let lines =
+        ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
+    let lines: Vec<String> = lines.into_iter().map(str::to_owned).collect();
+    let title = "Harbour Lights: The Long Way Round, Extended Edition";
+    screens::television::list(&mut menu, viewport, theme, title, &lines, None);
+    out.push(("card-menu".to_owned(), menu));
+    let _ = names;
     out
 }
 
@@ -755,7 +1066,7 @@ fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
 #[test]
 fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
-    let (chosen, sizes) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"));
+    let (chosen, sizes, some) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"), listed("WITTY_SCREENS"));
     let mut text = Text::default();
     let pictures = pictures();
     for id in themes::built_in_ids().filter(|id| wanted(chosen.as_ref(), id)) {
@@ -771,7 +1082,8 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
             };
             for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
                 assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
-                if let Some(folder) = &folder {
+                let drawn = some.as_ref().is_none_or(|some| some.iter().any(|start| name.starts_with(start.as_str())));
+                if let Some(folder) = folder.as_ref().filter(|_| drawn) {
                     write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
                 }
             }

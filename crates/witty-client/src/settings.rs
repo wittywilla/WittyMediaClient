@@ -322,6 +322,8 @@ pub enum Preset {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Plain,
+    /// What the page has to say, in its middle.
+    Lead,
     Quiet,
     Bad,
     Good,

@@ -2872,12 +2872,12 @@ fn saved_servers_can_go_below_the_found_ones_and_that_is_kept_on_the_device() {
     sam.app.sign_out();
     sam.restart();
     sam.look();
-    sam.press("Saved servers first: on");
-    assert!(words(&sam.scene).contains(&"Saved servers first: off"));
+    sam.press("Show those on your network first");
+    assert!(words(&sam.scene).contains(&"Show those used before first"));
     let kept = std::fs::read_to_string(sam.folder.join("device.json")).unwrap();
     assert!(kept.contains("saved-first"), "{kept}");
     sam.restart();
-    assert!(words(&sam.scene).contains(&"Saved servers first: off"));
+    assert!(words(&sam.scene).contains(&"Show those used before first"));
 }
 
 /// Answers the question for servers the way a server on the network does, with one made-up server. Where it listens
