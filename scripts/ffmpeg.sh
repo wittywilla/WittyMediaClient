@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the FFmpeg the app plays with and bundles: WittyMediaPlayer's own minimal LGPL build, made by its own scripts
+# Builds the FFmpeg the app plays with and bundles: WittyMediaPlayer's own build, made by its own scripts
 # at the commit Cargo.toml pins wmp-media to, so the app and the player always have the same one. Prints the folder to
 # give cargo as FFMPEG_DIR (the last line). Nothing is installed on the system; everything lands in the toolchain folder.
 #
@@ -31,11 +31,6 @@ if [ ! -f "$SRC/scripts/ffmpeg-components.sh" ]; then
   git -C "$SRC" fetch -q --depth 1 https://github.com/wittywilla/WittyMediaPlayer "$REV"
   git -C "$SRC" checkout -q FETCH_HEAD
 fi
-# The pinned commit asks GitHub for an Opus file it doesn't have; xiph's own download folder has it, and the scripts'
-# checksum still decides. Goes away with a pin that has this itself (WittyMediaPlayer 52f2b7e).
-for f in "$SRC/scripts/setup-toolchain.sh" "$SRC/scripts/setup-toolchain-unix.sh"; do
-  sed -i.bak 's|https://github.com/xiph/opus/releases/download/v$OPUS_VERSION/|https://downloads.xiph.org/releases/opus/|' "$f"
-done
 # Windows: make's line for each installed header makes FFmpeg 9.1's install command longer than Windows takes, which
 # V=1 leaves out.
 sed -i.bak 's|-s install >>|-s V=1 install >>|' "$SRC/scripts/setup-toolchain.sh"
