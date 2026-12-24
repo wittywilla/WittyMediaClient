@@ -5,12 +5,15 @@
 //! There is one trait, [`System`], and one of it for each kind of system; what a system hasn't got is `false` from
 //! [`Has`], so a screen offers only what works. Nothing outside this folder asks which system it runs on.
 
-pub mod conditions;
-pub mod files;
-#[cfg(any(target_os = "linux", test))]
-pub mod lamps;
-pub mod links;
-pub mod prefs;
+// This module is public on Vega, for the app that holds the library; these stay the crate's own.
+pub(crate) mod conditions;
+pub(crate) mod files;
+#[cfg(any(all(target_os = "linux", not(vega)), test))]
+pub(crate) mod lamps;
+pub(crate) mod links;
+pub(crate) mod prefs;
+#[cfg(vega)]
+pub mod vega;
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -24,7 +27,7 @@ mod apple_shelf;
 mod display;
 #[cfg(target_os = "ios")]
 mod pip;
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 mod computer;
 #[cfg(target_os = "macos")]
 mod menubar;
@@ -32,7 +35,7 @@ mod menubar;
 mod shelf_file;
 #[cfg(any(windows, target_os = "macos"))]
 mod tray;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 #[path = "tray_unix.rs"]
 mod tray;
 
@@ -325,10 +328,12 @@ pub fn open(waker: &Waker) -> Box<dyn System> {
     Inbox::shared().wakes(waker);
     crate::notes::system::listen();
     witty_shell::on_open(|link| Inbox::shared().put(Heard::Open(link)));
-    #[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+    #[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
     return Box::new(computer::Computer::new());
     #[cfg(target_os = "android")]
     return Box::new(android::Phone::default());
     #[cfg(any(target_os = "ios", target_os = "tvos"))]
     return Box::new(apple::Phone::default());
+    #[cfg(vega)]
+    return Box::new(vega::Television);
 }

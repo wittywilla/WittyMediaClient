@@ -1552,7 +1552,7 @@ impl Client {
                 let wide = (viewport.size.0 * 0.26).clamp(220.0, 480.0);
                 let high = wide * 9.0 / 16.0;
                 let x = viewport.size.0 - viewport.insets.right - wide - 16.0;
-                let y = viewport.size.1 - viewport.insets.bottom - lift - high - 56.0;
+                let y = viewport.size.1 - viewport.insets.bottom.max(lift) - high - 56.0;
                 (Rect::new(x, y, wide, high), Rect::new(x, y + high + 6.0, wide, 44.0), None)
             } else {
                 (preview.rect, preview.controls, Some(0))

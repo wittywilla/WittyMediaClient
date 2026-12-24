@@ -51,7 +51,7 @@ fn now() -> u64 {
 
 /// The app's own folder for what it keeps, or none if the system has nowhere to say. `WITTY_DATA` names another, for
 /// tests and development.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", vega)))]
 pub fn folder() -> Option<PathBuf> {
     if let Some(folder) = std::env::var_os("WITTY_DATA").filter(|folder| !folder.is_empty()) {
         return Some(folder.into());

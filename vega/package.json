@@ -1,0 +1,11 @@
+{
+  "name": "wittymediaclient",
+  "version": "0.10.0",
+  "private": true,
+  "description": "WittyMediaClient for Vega OS. The SDK's build asks for this file; there is no JavaScript in the app.",
+  "license": "GPL-3.0-only",
+  "kepler": {
+    "projectType": "native",
+    "targets": ["tv"]
+  }
+}

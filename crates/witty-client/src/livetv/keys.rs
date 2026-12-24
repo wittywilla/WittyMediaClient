@@ -16,6 +16,11 @@ fn of(node: &Node, component: &str, key: &str) -> Option<Action> {
     here.or_else(|| node.children.iter().find_map(|child| of(child, component, key)))
 }
 
+/// Whether a page says at its foot what the keys do.
+pub fn hints(page: &Node) -> bool {
+    page.component == "KeyLegend" || page.children.iter().any(hints)
+}
+
 /// What a key does with the highlight on a programme of a guide: what the guide says, else what the page's legend
 /// says. `{item}` in an address is the programme and `{row}` its channel; a command without an item is about the
 /// programme, and is told the channel.

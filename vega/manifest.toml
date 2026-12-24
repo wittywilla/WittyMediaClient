@@ -1,0 +1,63 @@
+schema-version = 1
+
+[package]
+title = "WittyMediaClient"
+icon = "@image/icon.png"
+version = "0.10.0"
+build-number = 1
+id = "com.wittywilla.wittymediaclient"
+
+[os.version]
+min = "2.0"
+target = "2.0"
+
+# Native code only: with no runtime-module the system loads /<package id>.entry_point_factory from the app's library.
+[components]
+[[components.interactive]]
+id = "com.wittywilla.wittymediaclient.main"
+launch-type = "singleton"
+categories = ["com.amazon.category.main", "com.amazon.category.kepler.media"]
+
+[needs]
+[[needs.module]]
+id = "/com.amazon.vega.os@IVega_2_0"
+
+[wants]
+# The app's own sound, and a film's.
+[[wants.service]]
+id = "com.amazon.audio.stream"
+[[wants.service]]
+id = "com.amazon.audio.control"
+[[wants.service]]
+id = "com.amazon.audio.system"
+# The system's player. The last two are the older names of what it uses.
+[[wants.service]]
+id = "com.amazon.mediametrics.service"
+[[wants.service]]
+id = "com.amazon.mediabuffer.service"
+[[wants.service]]
+id = "com.amazon.mediatransform.service"
+[[wants.service]]
+id = "com.amazon.gipc.uuid.*"
+[[wants.service]]
+id = "com.amazon.media.server"
+[[wants.service]]
+id = "com.amazon.media.playersession.service"
+# Whether the screen reader is on.
+[[wants.privilege]]
+id = "com.amazon.devconf.privilege.accessibility"
+
+[offers]
+[[offers.service]]
+id = "com.amazon.gipc.uuid.*"
+
+# What the system may ask of what plays. Only what glue/witty_vega.cpp answers is named here.
+[[extras]]
+key = "interface.provider"
+component-id = "com.wittywilla.wittymediaclient.main"
+
+[extras.value.application]
+[[extras.value.application.interface]]
+interface_name = "com.amazon.kepler.media.IMediaPlaybackServer"
+command_options = ["StartOver", "Previous", "Next", "SkipForward", "SkipBackward"]
+features = ["AdvancedSeek"]

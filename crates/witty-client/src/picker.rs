@@ -10,7 +10,7 @@ pub type Picked = Option<(&'static str, Vec<u8>)>;
 pub type Done = Box<dyn FnOnce(Picked) + Send>;
 
 /// The most a picture may be, so that a wrong pick can't fill the server.
-#[cfg(any(not(target_os = "tvos"), test))]
+#[cfg(any(not(any(target_os = "tvos", vega)), test))]
 pub const LARGEST: usize = 8 * 1024 * 1024;
 
 /// The types the server takes, by the name of the type.
@@ -20,7 +20,7 @@ fn kind_of_type(mime: &str) -> Option<&'static str> {
 }
 
 /// The picture, if it is of a type the server takes and not too big.
-#[cfg(any(not(target_os = "tvos"), test))]
+#[cfg(any(not(any(target_os = "tvos", vega)), test))]
 pub fn usable(kind: Option<&'static str>, data: Vec<u8>) -> Picked {
     if data.len() > LARGEST {
         log::warn!("A chosen picture is too big.");
@@ -38,12 +38,12 @@ pub fn takes(accept: &[String]) -> bool {
         let kind = kind.to_ascii_lowercase();
         kind.starts_with("image/") || [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"].contains(&kind.as_str())
     };
-    cfg!(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))
-        || (!cfg!(target_os = "tvos") && accept.iter().any(picture))
+    cfg!(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))
+        || (!cfg!(any(target_os = "tvos", vega)) && accept.iter().any(picture))
 }
 
 /// Has any file chosen, of these kinds (`.zip`, `image/png`) and at most this big.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 pub fn file(accept: &[String], most: Option<u64>, done: File) {
     let mut dialog = rfd::FileDialog::new().set_title("Choose a file");
     let kinds: Vec<&str> = accept
@@ -66,7 +66,7 @@ pub fn file(accept: &[String], most: Option<u64>, done: File) {
 }
 
 /// The system's picture picker, for a page that takes pictures.
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd")))]
+#[cfg(any(vega, not(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))))]
 pub fn file(_accept: &[String], most: Option<u64>, done: File) {
     pick(Box::new(move |picked| match picked {
         Some((_, data)) if most.is_some_and(|most| data.len() as u64 > most) => {
@@ -78,7 +78,7 @@ pub fn file(_accept: &[String], most: Option<u64>, done: File) {
 
 /// Puts a file of the app's where the person says, under a name: the system's save dialog, on the window's thread as
 /// macOS wants, and the copy on a thread of its own.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
     if cfg!(test) {
         return Ok(());
@@ -114,22 +114,22 @@ pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 pub fn give(_: std::path::PathBuf, _: &str) -> Result<(), String> {
     Err("This device can't hand the file to other apps.".into())
 }
 
 /// Whether pictures can be chosen here.
-pub const PICTURES: bool = cfg!(not(target_os = "tvos"));
+pub const PICTURES: bool = cfg!(not(any(target_os = "tvos", vega)));
 
-/// Whether any other file can be: everywhere but on a television of Apple's, which has no files.
-pub const FILES: bool = cfg!(not(target_os = "tvos"));
+/// Whether any other file can be: everywhere but on an Apple TV and on Vega, which have no files.
+pub const FILES: bool = cfg!(not(any(target_os = "tvos", vega)));
 
 /// The most a theme's file may be, as the server has it.
-#[cfg(not(target_os = "tvos"))]
+#[cfg(not(any(target_os = "tvos", vega)))]
 const LARGEST_THEME: u64 = 25 * 1024 * 1024;
 
-#[cfg(not(target_os = "tvos"))]
+#[cfg(not(any(target_os = "tvos", vega)))]
 const TOO_LARGE: &str = "A theme's file may be up to 25 MB.";
 #[cfg(any(target_os = "android", target_os = "ios"))]
 const UNREAD: &str = "That file couldn't be read.";
@@ -141,7 +141,7 @@ pub type Theme = Result<(String, &'static str, Vec<u8>), String>;
 pub type Brought = Box<dyn FnOnce(Theme) + Send>;
 
 /// Asks for the file of a theme. On the window's thread, as macOS wants, and read on another.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 pub fn theme(done: Brought) {
     if cfg!(test) {
         return;
@@ -152,12 +152,12 @@ pub fn theme(done: Brought) {
     }
 }
 
-/// Apple TV has no files.
-#[cfg(target_os = "tvos")]
+/// Apple TV and Vega have no files.
+#[cfg(any(target_os = "tvos", vega))]
 pub fn theme(_: Brought) {}
 
 /// Reads the theme's file: its name and what is in it. Its size is looked at first, as a wrong pick may be huge.
-#[cfg(not(any(target_os = "android", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
 fn read_theme(path: &std::path::Path) -> Theme {
     let read = || {
         if std::fs::metadata(path)?.len() > LARGEST_THEME {
@@ -178,13 +178,13 @@ fn read_theme(path: &std::path::Path) -> Theme {
     }
 }
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 pub fn pick(done: Done) {
     done(dialog());
 }
 
 /// The system's file dialog. It runs on the thread that asks, which is the window's: macOS wants it there.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 fn dialog() -> Picked {
     if cfg!(test) {
         return None;
@@ -203,7 +203,7 @@ fn dialog() -> Picked {
 }
 
 /// The picture's type, from its file's name.
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 fn kind_of_name(name: &str) -> Option<&'static str> {
     match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
         "png" => Some("image/png"),
@@ -456,8 +456,8 @@ mod ios {
     }
 }
 
-/// Apple TV has no pictures to choose from.
-#[cfg(target_os = "tvos")]
+/// Apple TV and Vega have no pictures to choose from.
+#[cfg(any(target_os = "tvos", vega))]
 pub fn pick(done: Done) {
     done(None);
 }

@@ -194,10 +194,13 @@ impl Client {
         scene: &mut Scene,
         viewport: &Viewport,
         before: Option<&Scene>,
-        bottom: f32,
+        (bottom, dock): (f32, f32),
         text: &mut dyn TextMeasure,
     ) {
         let Some(list) = scene.scrollers.first() else { return };
+        // Under whatever of the frame and its bar is drawn over the page.
+        let under = scene.nodes.iter().rposition(|node| node.scroller == Some(0)).map_or(0, |at| at + 1);
+        let from = scene.nodes.len();
         let size = screens::base(viewport);
         let theme = &self.theme;
         let (left, width) = (viewport.insets.left + size, list.viewport.w - size * 2.0);
@@ -245,8 +248,10 @@ impl Client {
             scene.push(&format!("{key}/words"), at, Some(0), Paint::Text { text: label, style });
             x += wide + size * 0.6;
         }
+        let made = scene.nodes.len() - from;
+        scene.nodes[under..].rotate_right(made);
         let list = &mut scene.scrollers[0];
-        list.content = y + tall + size + bottom;
+        list.content = y + tall + size + bottom + dock;
         // The page put its own end where it was without this line.
         let most = (list.content - list.viewport.h).max(0.0);
         let was = before.filter(|before| before.id == scene.id).and_then(|before| before.scrollers.first());

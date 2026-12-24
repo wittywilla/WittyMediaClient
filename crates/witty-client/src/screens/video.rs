@@ -282,7 +282,7 @@ pub fn mini(scene: &mut Scene, viewport: &Viewport, theme: &Theme, mini: &Mini<'
     let named = size * if mini.subtitle.is_some() { 2.4 } else { 1.4 };
     let card_h = picture_h + named + tall + pad * 4.0;
     let card =
-        Rect::new(width - inset.right - size - wide, height - inset.bottom - lift - card_h - size * 0.6, wide, card_h);
+        Rect::new(width - inset.right - size - wide, height - inset.bottom.max(lift) - card_h - size * 0.6, wide, card_h);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push("mini", card, None, paint);
     node.access = Some(Access::new(Role::Region, format!("Playing in the corner: {}", mini.title)));

@@ -253,7 +253,7 @@ impl Client {
         }
         if let Some(sense) = game.take_sense() {
             // Linux has no call for a controller's lamp among those for controllers.
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", not(vega)))]
             if let Some(level) = sense.light {
                 crate::system::lamps::light(level);
             }
