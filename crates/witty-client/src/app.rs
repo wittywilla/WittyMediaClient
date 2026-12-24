@@ -1566,7 +1566,7 @@ impl Client {
     fn go(&mut self, to: &str) {
         let Some(to) = self.whose_link(to) else { return };
         let to = to.as_str();
-        if matches!(to, "native:notifications" | "/notifications") {
+        if matches!(to, "native:notifications" | "/notifications" | "/settings/notifications") {
             return self.open_notifications();
         }
         if to == "/settings/security" {

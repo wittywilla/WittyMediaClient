@@ -12,6 +12,7 @@ use super::things::{self, Skin};
 use super::{Behind, DEPTH, Glow, Held, RANGE, TARGET, Targets, World};
 use crate::plate;
 use crate::rooms::{self, Kind, Part, Room, Vertex};
+use crate::sets::draw::{Light, Sets, Standing};
 use crate::space::{Eye, Pose, Shape, Surface, Which};
 
 /// Items stand this far apart in their buffer: what every card can do.
@@ -133,6 +134,9 @@ pub struct Painter {
     sphere: Solid,
     controller: Solid,
     hand: Solid,
+    /// The television sets, once there is one, and how they stand in the room.
+    sets: Option<Box<Sets>>,
+    standing: Option<(Light, Vec<Standing>)>,
     buffers: Option<Buffers>,
     count: u32,
     /// Written over every frame, and never let go.
@@ -151,6 +155,10 @@ enum Step {
         group: usize,
     },
     Sky {
+        group: usize,
+    },
+    /// The television sets that stand in the room.
+    Sets {
         group: usize,
     },
     /// `own`: the person's own, which nothing of the room covers.
@@ -176,7 +184,7 @@ impl Step {
     fn is_own(self) -> bool {
         match self {
             Self::Controller { .. } | Self::Hand { .. } | Self::Closing { .. } => true,
-            Self::Room { .. } | Self::Sky { .. } => false,
+            Self::Room { .. } | Self::Sky { .. } | Self::Sets { .. } => false,
             Self::Surface { own, .. } | Self::Mark { own, .. } => own,
         }
     }
@@ -187,6 +195,7 @@ impl Step {
             Self::Controller { group }
             | Self::Room { group }
             | Self::Sky { group }
+            | Self::Sets { group }
             | Self::Surface { group, .. }
             | Self::Mark { group, .. }
             | Self::Closing { group } => group,
@@ -565,6 +574,8 @@ impl Painter {
             sphere: grid(device, ROUND, ROUND / 2),
             controller: Solid::new(device, "controller", &rooms::loose(&controller), &controller.corners),
             hand: Solid::new(device, "hand", &skin, &corners),
+            sets: None,
+            standing: None,
             buffers: None,
             count: 0,
             staged: Vec::new(),
@@ -599,6 +610,16 @@ impl Painter {
             Place::Coming(thread) => thread.is_finished(),
             Place::Here(_) | Place::Failed => true,
         })
+    }
+
+    /// The television sets: to hand one to the card, and to say what is around them.
+    pub fn sets(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> &mut Sets {
+        self.sets.get_or_insert_with(|| Box::new(Sets::new(device, queue, (TARGET, DEPTH, SAMPLES), None)))
+    }
+
+    /// Which of them stand in the room from now on, seen from the room's own origin, and the lamp they stand under.
+    pub fn stand(&mut self, light: Light, standing: Vec<Standing>) {
+        self.standing = (!standing.is_empty()).then_some((light, standing));
     }
 
     /// What one eye of the last frame took.
@@ -779,6 +800,17 @@ impl Painter {
             put(Step::Sky { group }, [Item { a: Vec4::X * flag(own_sky.is_some()), ..Item::default() }; 2]);
         }
 
+        // After the sky, since there can be glass on them.
+        if let (Some(sets), Some((light, standing))) = (&mut self.sets, &self.standing)
+            && risen > 0.0
+            && matches!(kind.map(|kind| &self.rooms[kind as usize]), Some(Place::Here(_)))
+        {
+            let back = world.room.inverse();
+            let from = [0, 1].map(|k: usize| (sights[k] * world.room, back.transform_point3(eyes[k].pose.at)));
+            sets.prepare(device, queue, encoder, &from, &Light { whole: light.whole * shown, ..*light }, standing);
+            put(Step::Sets { group: plain }, [Item::default(); 2]);
+        }
+
         // Before the film, which so covers them where they would be over it: its lower edge has the subtitles.
         for guest in world.guests {
             let much = if guest.away { 0.35 } else { 1.0 } * seen;
@@ -910,8 +942,9 @@ impl Painter {
                     occlusion_query_set: None,
                     multiview_mask: None,
                 });
-                pass.set_bind_group(0, &self.frame_groups[frame_group].group, &[(k as u64 * frame_slot()) as u32]);
-                self.draw_eye(&mut pass, k, sights[k] * world.room, targets.size, &steps, &mut cost);
+                let frame = &self.frame_groups[frame_group].group;
+                pass.set_bind_group(0, frame, &[(k as u64 * frame_slot()) as u32]);
+                self.draw_eye(&mut pass, (k, frame), sights[k] * world.room, targets.size, &steps, &mut cost);
             }
             self.cost = cost;
         }
@@ -922,7 +955,7 @@ impl Painter {
     fn draw_eye(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
-        eye: usize,
+        (eye, frame): (usize, &wgpu::BindGroup),
         sight: Mat4,
         size: (u32, u32),
         steps: &[(Step, u32)],
@@ -973,6 +1006,14 @@ impl Painter {
                         pass.set_pipeline(&self.pipes.stars);
                         pass.set_vertex_buffer(0, stars.slice(..));
                         simple(pass, 4, *many, cost);
+                    }
+                }
+                Step::Sets { .. } => {
+                    if let Some(sets) = &self.sets {
+                        let took = sets.draw(pass, eye);
+                        cost.triangles += took.triangles;
+                        cost.draws += took.draws;
+                        pass.set_bind_group(0, frame, &[(eye as u64 * frame_slot()) as u32]);
                     }
                 }
                 Step::Surface { hole, sphere, .. } => {
