@@ -55,6 +55,8 @@ pub enum Reach {
     Relayed,
     /// This device holds a private connection to it, or is using one on the same network.
     Private,
+    /// It has an address of the internet, which works at home and away alike.
+    Web,
     /// It didn't answer when it was last asked.
     Offline,
     Unknown,
@@ -68,6 +70,7 @@ impl Reach {
             Self::Direct => Some("Direct"),
             Self::Relayed => Some("Relayed"),
             Self::Private => Some("Private connection"),
+            Self::Web => Some("Web address"),
             Self::Offline => Some("Offline"),
             Self::Unknown => None,
         }
@@ -96,6 +99,7 @@ pub fn reach_of<'a>(saved: &Saved, heard: impl IntoIterator<Item = (&'a str, &'a
     match found {
         Some((_, url)) if !(down && url == saved.url) => Reach::AtHome,
         Some(_) => Reach::Offline,
+        None if !down && saved.url.starts_with("https://") && !crate::address::at_home(&saved.url) => Reach::Web,
         None if away => Reach::Private,
         None if down => Reach::Offline,
         None => Reach::Unknown,
@@ -453,5 +457,11 @@ mod reach_tests {
         assert_eq!(reach_of(&saved, other, true, true), Reach::Private);
         assert_eq!(reach_of(&saved, other, false, true), Reach::Offline);
         assert_eq!(reach_of(&saved, other, false, false), Reach::Unknown);
+        let web = Saved { url: "https://media.example".into(), ..saved.clone() };
+        assert_eq!(reach_of(&web, other, true, false), Reach::Web);
+        assert_eq!(reach_of(&web, other, true, true), Reach::Private);
+        assert_eq!(reach_of(&web, other, false, true), Reach::Offline);
+        let near = Saved { url: "https://192.168.1.20".into(), ..saved };
+        assert_eq!(reach_of(&near, other, false, false), Reach::Unknown);
     }
 }

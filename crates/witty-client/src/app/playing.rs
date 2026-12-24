@@ -282,9 +282,8 @@ impl Client {
             return self.reopen(want);
         }
         let cause = Cause::of(detail.as_deref().unwrap_or_default());
-        // The words for it are all there is to say.
-        let detail = detail.filter(|_| cause != Cause::Unplayable);
         log::warn!("{} stopped at {:.0} s: {}", film.item, film.view.place, detail.as_deref().unwrap_or("no reason"));
+        let detail = detail.filter(|_| cause.tells());
         let trying = self.playing.mending.stopped(cause, Instant::now()).is_some();
         film.status.position = film.view.place;
         film.view.waiting = None;

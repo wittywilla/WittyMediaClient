@@ -314,6 +314,12 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
+        // Nobody did this, so nobody is there because of it.
+        if heard == Heard::Network {
+            log::info!("This device is on another network");
+            self.awake_again();
+            return self.away_look_home();
+        }
         self.someone_there();
         if self.game_heard(&heard, ask) || self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
@@ -354,6 +360,7 @@ impl Client {
             Heard::Full => self.fill_screen(ask),
             Heard::Go(to) => self.go(to),
             Heard::Paste => ask.paste(),
+            Heard::Network => {}
             Heard::Servers => self.effect(crate::settings::Effect::ChooseServer, ask),
             Heard::Open(text) => {
                 ask.front();

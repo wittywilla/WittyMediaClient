@@ -358,7 +358,7 @@ impl Client {
             if here.as_ref() != Some(server)
                 && let Some(kept) = keep::load(&folder, server)
             {
-                self.tell_forgotten(kept);
+                self.tell_forgotten(kept, self.known_as(server).unwrap_or_default());
             }
         }
         self.sign_out();
@@ -452,15 +452,16 @@ impl Client {
     fn restart(&mut self, port: i32) {
         let Some(api) = self.api.clone() else { return };
         let addresses = addresses(api.server(), port);
+        let (trusted, known) = (self.connect_trusted(), self.known_as(api.server()).unwrap_or_default());
         self.work.start(move || {
-            let id = match api.server_info() {
-                Ok(info) => info.id,
-                Err(words) => return Done::Restarted(Restarted::Refused(Refused::Words(words))),
-            };
             if let Err(refused) = api.run(&Op::Restart) {
                 return Done::Restarted(Restarted::Refused(refused));
             }
-            match api.restarted(&id, &addresses) {
+            let proves = |address: &str| {
+                let (at, outcome) = super::verify(address.to_owned(), &known, &trusted);
+                matches!(outcome, super::Outcome::Fine) && at.server() == address
+            };
+            match api.restarted(proves, &addresses) {
                 Ok(back) => Done::Restarted(Restarted::Back(Box::new(back))),
                 Err(words) => Done::Restarted(Restarted::Lost(words)),
             }
@@ -471,7 +472,11 @@ impl Client {
     pub(super) fn restarted(&mut self, done: Restarted, ask: &mut Ask) {
         let effect = match done {
             Restarted::Back(api) => {
-                let moved = self.api.as_ref().is_some_and(|old| old.server() != api.server());
+                let from = self.api.as_ref().map(|old| old.server().to_owned()).filter(|old| old != api.server());
+                let moved = from.is_some();
+                if let Some(from) = from {
+                    self.move_kept(&from, api.server());
+                }
                 if let (Some(folder), Some(token)) = (&self.folder, api.token()) {
                     let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
                     keep::save(
