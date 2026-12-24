@@ -1,7 +1,7 @@
 //! The system's own notifications. Nothing is shown while tests run.
 
 /// Whether this system has any. A television shows none.
-pub const THERE: bool = cfg!(not(target_os = "tvos"));
+pub const THERE: bool = cfg!(not(any(target_os = "tvos", vega)));
 
 /// Asks for the system's leave, where one is needed. The person answers the system, not the app.
 pub fn ask() {
@@ -182,7 +182,7 @@ fn link(route: &str) -> String {
 }
 
 /// One was pressed.
-#[cfg_attr(target_os = "android", allow(dead_code, reason = "there the system opens the app with the link"))]
+#[cfg_attr(any(target_os = "android", vega), allow(dead_code, reason = "Android opens the app with the link; Vega has none"))]
 fn pressed(link: String) {
     use crate::system::{Heard, Inbox};
     Inbox::shared().put(Heard::Front);
@@ -224,7 +224,7 @@ mod imp {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 mod imp {
     pub use super::plain::{badge, permission, post, withdraw};
 
@@ -354,7 +354,7 @@ mod imp {
 mod imp {
     pub use super::plain::permission;
 
-    use jni::objects::{JValue};
+    use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
 
     use super::{Action, Notice};
@@ -389,7 +389,14 @@ mod imp {
             .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
             .unwrap_or_default();
         let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        let expires = notice.expires.as_deref().unwrap_or_default();
         with_class(CLASS, |env, activity, class| {
+            let expires = env.new_string(expires)?;
+            // No words at all is null to Java: a locked screen may show everything.
+            let lock = match notice.lock_title.as_deref() {
+                Some(words) => JObject::from(env.new_string(words)?),
+                None => JObject::null(),
+            };
             let category = env.new_string(&notice.category)?;
             let title = env.new_string(&notice.title)?;
             let body = env.new_string(&notice.body)?;
@@ -399,7 +406,7 @@ mod imp {
             env.call_static_method(
                 class,
                 jni_str!("post"),
-                jni_sig!("(Landroid/content/Context;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                jni_sig!("(Landroid/content/Context;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZLjava/lang/String;ILjava/lang/String;)V"),
                 &[
                     JValue::Object(activity),
                     JValue::Long(notice.id),
@@ -410,8 +417,10 @@ mod imp {
                     JValue::Object(&play),
                     JValue::Int(actions),
                     JValue::Object(&picture),
-                    JValue::Bool(notice.urgent),
-                    JValue::Bool(notice.lock_title.is_some()),
+                    JValue::Bool(notice.sound),
+                    JValue::Object(&lock),
+                    JValue::Int(i32::try_from(notice.count).unwrap_or(i32::MAX)),
+                    JValue::Object(&expires),
                 ],
             )
             .map(drop)
@@ -436,14 +445,17 @@ mod imp {
     }
 }
 
-#[cfg(not(any(
-    windows,
-    target_os = "linux",
-    target_os = "freebsd",
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "android"
-)))]
+#[cfg(any(
+    vega,
+    not(any(
+        windows,
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))
+))]
 mod imp {
     pub use super::plain::{badge, permission, post, withdraw};
 

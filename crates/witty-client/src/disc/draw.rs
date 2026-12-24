@@ -523,7 +523,7 @@ pub fn mini(
     let foot = lines * small * 3.4;
     let high = picture.1 + size * 2.6 + foot + pad * 3.0;
     let card =
-        Rect::new(width - inset.right - size - wide, height - inset.bottom - lift - high - size * 0.6, wide, high);
+        Rect::new(width - inset.right - size - wide, height - inset.bottom.max(lift) - high - size * 0.6, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     scene.push("mini", card, None, paint).access =
         Some(Access::new(Role::Region, format!("Playing in the corner: {heading}")));

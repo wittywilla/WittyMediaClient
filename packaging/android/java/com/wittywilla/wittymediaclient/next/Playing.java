@@ -268,7 +268,9 @@ public final class Playing extends Service {
 
     static void flag(Activity activity, String what, boolean on) {
         activity.runOnUiThread(() -> {
-            if (what.equals("awake")) {
+            if (what.equals("fetching")) {
+                Fetching.set(activity, on);
+            } else if (what.equals("awake")) {
                 int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
                 if (on) {
                     activity.getWindow().addFlags(flag);
@@ -369,9 +371,14 @@ public final class Playing extends Service {
 
     static void shelf(Activity activity, String rows) {
         Context app = activity.getApplicationContext();
-        if (app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
-            new Thread(() -> HomeRows.put(app, rows)).start();
-        }
+        boolean television = app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        new Thread(() -> {
+            if (television) {
+                HomeRows.put(app, rows);
+            } else {
+                Widget.put(app, rows);
+            }
+        }).start();
     }
 
     private static final class Keys extends MediaSession.Callback {

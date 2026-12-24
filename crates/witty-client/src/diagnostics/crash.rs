@@ -18,7 +18,7 @@ pub const KEPT: usize = 10;
 /// How many lines of the log go in a report.
 const LOG_LINES: usize = 40;
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
 pub mod native;
 
 pub fn folder_of(app: &Path) -> PathBuf {

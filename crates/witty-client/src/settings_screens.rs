@@ -13,7 +13,7 @@ use witty_screens::ServerName;
 use witty_shell::Viewport;
 
 use crate::brand;
-use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, sample, split, typed};
+use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, safe, sample, split, typed};
 use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tile, Tone};
 use crate::words::tr;
 
@@ -147,7 +147,17 @@ fn pair(viewport: &Viewport, size: f32) -> Option<(usize, f32, f32, f32)> {
     (each >= size * 22.0).then_some((2, left, each, each + gutter))
 }
 
+/// What the item `at` says about the switch before it, where that is what it is.
+fn about(items: &[Item], at: usize) -> Option<&str> {
+    let before = at.checked_sub(1).and_then(|before| items.get(before));
+    match (before, items.get(at)) {
+        (Some(Item::Switch { .. }), Some(Item::Text(words, Tone::Quiet))) => Some(words),
+        _ => None,
+    }
+}
+
 fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>, most_columns: usize) -> Scene {
+    let viewport = &safe(viewport);
     let title = tr(show.title);
     let size = base(viewport);
     // A page of several groups stands in two columns where the window has room for them.
@@ -286,6 +296,15 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
                 laid.mark(Some(at));
             }
             laid.tile(at, tile, is_tile(show.items.get(at + 1)));
+            continue;
+        }
+        // What a switch does is said on its own line, not under it.
+        if about(show.items, at).is_some() {
+            continue;
+        }
+        if let Item::Switch { label, on, .. } = item {
+            let hint = about(show.items, at + 1).map(tr);
+            laid.row(at, label, "", Some(*on), hint.as_deref());
             continue;
         }
         laid.item(at, item);
@@ -585,10 +604,10 @@ impl Laying<'_> {
                 let role = Role::Text;
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
             }
-            Item::Row { label, value, press: _ } => self.row(at, label, value, None),
+            Item::Row { label, value, press: _ } => self.row(at, label, value, None, None),
             Item::Person { avatar, label, value, press: _ } => {
                 let (top, key) = (self.top, act_name(self.act));
-                self.row(at, label, value, None);
+                self.row(at, label, value, None, None);
                 if let Some(key) = key {
                     let side = size * 2.0;
                     let rect = Rect::new(size * 0.6, top + size * 0.5, side, side);
@@ -612,7 +631,7 @@ impl Laying<'_> {
                 }
                 self.top += side + size * 0.8;
             }
-            Item::Switch { label, on, works, .. } => self.switch(at, label, *on, *works),
+            Item::Switch { label, on, .. } => self.row(at, label, "", Some(*on), None),
             Item::Chips(chips) => self.chips(at, chips),
             Item::Picture(url) => {
                 let side = size * 9.0;
@@ -812,12 +831,27 @@ impl Laying<'_> {
         self.top += height + if more { 0.0 } else { size * 0.6 };
     }
 
-    fn switch(&mut self, at: usize, label: &str, on: bool, works: bool) {
-        let _ = works;
-        self.row(at, label, if on { "On" } else { "Off" }, Some(on));
+    /// The mark of a switch: a track with a knob at its end when it is on, which tells it apart without a colour.
+    fn knob(&mut self, key: &str, on: bool, right: f32, middle: f32) {
+        let (wide, tall) = (self.size * 2.4, self.size * 1.35);
+        let track = Rect::new(right - wide, middle - tall / 2.0, wide, tall);
+        let (fill, line, dot) = if on {
+            (self.theme.accent, self.theme.accent, self.theme.on_accent)
+        } else {
+            (self.theme.background, self.theme.text_secondary, self.theme.text_secondary)
+        };
+        let paint = Paint::Box { fill: Fill::Solid(fill), radius: tall / 2.0, border: Some((1.5, line)) };
+        self.scene.push(&format!("{key}/track"), track, self.scroller, paint);
+        let side = tall * if on { 0.66 } else { 0.5 };
+        let end = (tall - side) / 2.0;
+        let x = if on { track.right() - end - side } else { track.x + end };
+        let place = Rect::new(x, middle - side / 2.0, side, side);
+        let paint = Paint::Box { fill: Fill::Solid(dot), radius: side / 2.0, border: None };
+        self.scene.push(&format!("{key}/knob"), place, self.scroller, paint);
     }
 
-    fn row(&mut self, at: usize, label: &str, value: &str, state: Option<bool>) {
+    /// A line to press: what it is, what it holds or the mark of a switch, and what it is about under it.
+    fn row(&mut self, at: usize, label: &str, value: &str, state: Option<bool>, about: Option<&str>) {
         let label = &*tr(label);
         let size = self.size;
         let Some(key) = self.take() else { return };
@@ -827,9 +861,15 @@ impl Laying<'_> {
         // What it holds takes the room it needs, up to under half; the words wrap in what is left.
         let wanted = self.text.measure(&more, &small, 10_000.0).width;
         // Where that is more than half, it goes under the words instead, and only the arrow stays beside them.
-        let under = (wanted > self.width * 0.45).then(|| (value.to_owned(), small.clone().lines(3)));
+        let under = match about {
+            Some(about) => Some((about.to_owned(), small.clone().lines(6))),
+            None => (wanted > self.width * 0.45).then(|| (value.to_owned(), small.clone().lines(3))),
+        };
         let more = if under.is_some() { "›".to_owned() } else { more };
-        let value_w = self.text.measure(&more, &small, 10_000.0).width + 4.0;
+        let value_w = match state {
+            Some(_) => size * 2.4,
+            None => self.text.measure(&more, &small, 10_000.0).width + 4.0,
+        };
         let style = TextStyle::new(size, self.theme.text).bold().lines(3);
         let label_room = (self.width - pad * 3.0 - value_w).max(size * 4.0);
         let measured = self.text.measure(label, &style, label_room);
@@ -847,7 +887,10 @@ impl Laying<'_> {
         node.focus = Some(focus);
         node.action = Some(Action::App(key));
         node.access = Some(match state {
-            Some(on) => Access::new(Role::Switch, label).checked(on),
+            Some(on) => {
+                let said = about.map_or_else(|| label.to_owned(), |about| format!("{label}. {about}"));
+                Access::new(Role::Switch, said).checked(on)
+            }
             None => {
                 Access::new(Role::Button, if value.is_empty() { label.to_owned() } else { format!("{label}, {value}") })
             }
@@ -865,6 +908,11 @@ impl Laying<'_> {
             let place = Rect::new(pad, inner.bottom(), label_room, under_h);
             let paint = Paint::Text { text: words, style };
             self.scene.push(&format!("pref/item/{at}/under"), place, self.scroller, paint);
+        }
+        if let Some(on) = state {
+            self.knob(key, on, self.width - pad, self.top + height / 2.0);
+            self.top += height + size * 0.5;
+            return;
         }
         let room = value_w;
         let right = Rect::new(self.width - pad - room, self.top + mid, room, size * 1.3);
@@ -932,7 +980,17 @@ impl Laying<'_> {
             let rect = Rect::new(0.0, self.top, self.width, height);
             choices(self.scene, &format!("pref/choices/{at}"), rect, self.scroller, self.heading.clone())
         });
-        for chip_of in chips {
+        // Choices in words are all as wide as the widest of them, so that several lines stand in columns.
+        let plain = |chip: &Chip| chip.swatches.is_empty() && chip.shape.is_none();
+        let even = (choosing && chips.len() > 1 && chips.iter().all(plain)).then(|| {
+            let widest = chips.iter().map(|chip| wide(self.text, &tr(&chip.words), &style)).fold(0.0, f32::max);
+            let least = (widest + size * 1.6).max(size * 3.0).min(self.width);
+            let fit = (((self.width + gap) / (least + gap)).floor() as usize).clamp(1, chips.len());
+            // As even as the lines can be: six of which five fit are three and three.
+            let per = chips.len().div_ceil(chips.len().div_ceil(fit));
+            (((self.width - gap * (per - 1) as f32) / per as f32).min(size * 11.0).max(least), per)
+        });
+        for (nth, chip_of) in chips.iter().enumerate() {
             let words = tr(&chip_of.words);
             let swatch = if !chip_of.swatches.is_empty() || chip_of.shape.is_some() {
                 size * (1.76 + 0.7 * chip_of.swatches.len().saturating_sub(1) as f32)
@@ -941,7 +999,9 @@ impl Laying<'_> {
             };
             let wanted =
                 (wide(self.text, &words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
-            if left > 0.0 && left + wanted > self.width {
+            let ends = even.map_or(left + wanted > self.width, |(_, per)| nth % per == 0);
+            let wanted = even.map_or(wanted, |(all, _)| all);
+            if left > 0.0 && ends {
                 self.centre(first_node.take(), left - gap);
                 left = 0.0;
                 line += 1;
