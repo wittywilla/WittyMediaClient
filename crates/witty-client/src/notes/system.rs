@@ -383,9 +383,9 @@ mod imp {
         }
         // Play goes straight to playing when the notice is about a title.
         let play = notice
-            .route
-            .as_deref()
-            .and_then(|route| route.strip_prefix("/item/"))
+            .actions
+            .iter()
+            .find_map(|one| one.item.as_deref().filter(|_| one.action == Action::Play))
             .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
             .unwrap_or_default();
         let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
