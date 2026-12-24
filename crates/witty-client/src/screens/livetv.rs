@@ -1387,11 +1387,16 @@ pub fn preview(scene: &mut Scene, viewport: &Viewport, theme: &Theme, shown: &Pr
     } else {
         Rect::new(rect.x, rect.bottom() + size * 0.4, rect.w, size * 2.8)
     };
+    let room = place.w.max(size * 12.0);
+    // In a narrow column (a television's) the buttons would run down over the guide: the two that size the picture go.
+    if shown.controls.h > 0.0 && rows_high(&presses, size, room) > shown.controls.h {
+        presses.retain(|press| press.key != PREVIEW_SMALLER && press.key != PREVIEW_LARGER);
+    }
     let first = scene.nodes.len();
     let spot = Spot {
         left: place.x,
         top: place.y,
-        room: place.w.max(size * 12.0),
+        room,
         order: 90_000,
         group: "live/preview",
         card: true,
