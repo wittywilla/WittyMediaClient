@@ -196,6 +196,8 @@ pub struct At<'a> {
     pub face: &'a Face,
     /// The short form of its key, for people to compare by eye, once it was trusted.
     pub fingerprint: Option<&'a str>,
+    /// How it is connected.
+    pub reach: crate::servers::Reach,
 }
 
 impl At<'_> {
@@ -216,6 +218,12 @@ impl At<'_> {
             form.scene.push("server/print", rect, None, Paint::Text { text: words.clone(), style }).access =
                 Some(Access::new(Role::Text, words.clone()));
             form.y += rect.h;
+        }
+        if self.reach != crate::servers::Reach::Unknown {
+            let place = Rect::new(form.x, form.y, form.width, size * 1.15);
+            let (scene, text) = (&mut form.scene, &mut *form.text);
+            super::reaching::reach_mark(scene, text, theme, "server/reach", place, None, size, self.reach, true);
+            form.y += place.h;
         }
         form.y += size;
     }

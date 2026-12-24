@@ -3267,7 +3267,6 @@ pub use crate::servers::Reach;
 pub enum Tag {
     InUse,
     LastUsed,
-    Private,
     Stale,
 }
 
@@ -3276,7 +3275,6 @@ impl Tag {
         match self {
             Self::InUse => "This server",
             Self::LastUsed => "Last used",
-            Self::Private => "Private connection",
             Self::Stale => "Not reached lately",
         }
     }
@@ -3294,8 +3292,6 @@ pub struct Card {
     pub who: Option<String>,
     pub line: String,
     pub tags: Vec<Tag>,
-    /// It was heard on the network, and not used before.
-    pub found: bool,
     /// It is being asked whether it is there, and which dot of the ring is lit then.
     pub asked: Option<usize>,
     /// Where it is from here.
