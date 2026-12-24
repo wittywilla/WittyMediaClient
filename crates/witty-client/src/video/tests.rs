@@ -137,6 +137,7 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
             "Content filters",
             "3D",
             "Sleep timer",
+            "Equalizer",
             "Sound off or on",
             "Full screen",
             "Small window over the others",
