@@ -324,10 +324,10 @@ fn choices_are_radio_groups_switches_have_a_state_and_letters_are_tick_boxes() {
         .collect();
     assert_eq!(radios.len(), 6, "as the system sets it, and five sizes");
     assert_eq!(radios.iter().filter(|a| a.checked == Some(Checked::Yes)).count(), 1);
-    assert_eq!(access(&sam, Role::Radio, "As the system sets it").checked, Some(Checked::Yes));
+    assert_eq!(access(&sam, Role::Radio, "Automatic").checked, Some(Checked::Yes));
     sam.press("Larger");
     assert_eq!(access(&sam, Role::Radio, "Larger").checked, Some(Checked::Yes));
-    assert_eq!(access(&sam, Role::Radio, "As the system sets it").checked, Some(Checked::No));
+    assert_eq!(access(&sam, Role::Radio, "Automatic").checked, Some(Checked::No));
     sam.back();
     // A switch says whether it is on, and pressing it turns it the other way.
     open_page(&mut sam, "Signing in and kids", "Parents' PIN");

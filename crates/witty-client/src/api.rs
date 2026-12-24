@@ -8,8 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
-use ureq::Agent;
-use ureq::http::{Request, Response};
+use ureq::http::{HeaderValue, Request, Response, Uri};
+use ureq::middleware::{Middleware, MiddlewareNext};
+use ureq::{Agent, Body, SendBody};
 use ureq::unversioned::transport::DefaultConnector;
 use witty_client_api::types::{
     CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery, GetThemeQuery,
@@ -78,6 +79,32 @@ pub use search::Kinds;
 
 /// Answers are small, and so are pictures at the sizes asked for. This stops a broken server from filling the memory.
 const LARGEST: u64 = 24 * 1024 * 1024;
+
+/// The device's time zone, for the server alone, so it can say times as they are where the person is. The app knows no
+/// 12 or 24 hour setting of the device, so `X-Witty-Clock` is left out.
+struct Here(Option<Uri>);
+
+impl Here {
+    fn new(server: &str) -> Self {
+        Self(server.parse().ok())
+    }
+
+    fn is_server(&self, asked: &Uri) -> bool {
+        self.0.as_ref().is_some_and(|server| server.scheme() == asked.scheme() && server.authority() == asked.authority())
+    }
+}
+
+impl Middleware for Here {
+    fn handle(&self, mut request: Request<SendBody>, next: MiddlewareNext) -> Result<Response<Body>, ureq::Error> {
+        if self.is_server(request.uri())
+            && let Some(zone) = jiff::tz::TimeZone::system().iana_name()
+            && let Ok(zone) = HeaderValue::from_str(zone)
+        {
+            request.headers_mut().insert("x-witty-time-zone", zone);
+        }
+        next.handle(request)
+    }
+}
 
 /// Carries requests to one server, and to no other.
 pub(crate) struct Http {
@@ -170,6 +197,8 @@ impl Api {
                 .max_redirects(0)
                 .http_status_as_error(false)
                 .user_agent(crate::built::USER_AGENT)
+                // Before the way there, so the address is still the server's own.
+                .middleware(Here::new(&server))
                 .middleware(witty_player::way::ByWay)
         };
         let agent = |config| Agent::with_parts(config, DefaultConnector::default(), AtHome::default());
@@ -941,4 +970,19 @@ pub enum Switch {
     /// The profile it goes to signs in with a code as well.
     CodeNeeded,
     CodeWrong,
+}
+
+#[cfg(test)]
+mod here_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_server_is_told_the_time_zone() {
+        let here = Here::new("https://home.example:8443");
+        let asked = |address: &str| here.is_server(&address.parse().unwrap());
+        assert!(asked("https://home.example:8443/api/v2/me"));
+        assert!(!asked("https://home.example/api/v2/me"));
+        assert!(!asked("http://home.example:8443/api/v2/me"));
+        assert!(!asked("https://elsewhere.example:8443/"));
+    }
 }

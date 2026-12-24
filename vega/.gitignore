@@ -1,0 +1,4 @@
+# Made by build.sh and the SDK.
+/build/
+/inputs/
+*.vpkg

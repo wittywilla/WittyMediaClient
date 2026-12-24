@@ -20,7 +20,7 @@ use crate::readers::{
 };
 
 /// A page is never drawn from more dots than this: a phone has little room, and no screen shows more.
-const MOST_DOTS: f32 = if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) { 4.0e6 } else { 8.0e6 };
+const MOST_DOTS: f32 = if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)) { 4.0e6 } else { 8.0e6 };
 /// The field words are looked for with, and the one a note is written in.
 const QUERY: &str = "reader/query";
 const NOTE: &str = "reader/note-words";
@@ -54,7 +54,7 @@ fn hand_over(folder: &std::path::Path, file: &AlbumExtra, bytes: &[u8]) -> Resul
     show(&to)
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)))]
 fn show(file: &std::path::Path) -> Result<(), String> {
     witty_shell::system::open_link(&file.to_string_lossy())
 }
@@ -73,7 +73,7 @@ fn show(file: &std::path::Path) -> Result<(), String> {
     witty_shell::system::share_file(file)
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 fn show(_: &std::path::Path) -> Result<(), String> {
     Err("This device can't open that file.".into())
 }

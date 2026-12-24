@@ -24,7 +24,7 @@ fn is_setup(address: &str) -> bool {
         && address.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-._~:/?&=%+@,".contains(&byte))
 }
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
 fn platform(address: &str) -> bool {
     // Its error names the address, so only that there was one is said.
     open::that_detached(address).is_ok()
@@ -65,7 +65,7 @@ fn platform(address: &str) -> bool {
     true
 }
 
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "tvos", vega))]
 fn platform(_: &str) -> bool {
     false
 }

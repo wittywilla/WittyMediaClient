@@ -581,9 +581,14 @@ impl Client {
             names: &self.page_theme,
             leaving: view.leaving(),
         };
-        crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+        let mut scene = crate::screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
             settings_screens::page(viewport, theme, text, &show)
-        })
+        });
+        // Buttons are named by their place, so without this a new page leaves focus where the old one's button was.
+        if fresh {
+            scene.claim = scene.claim.or(scene.default_focus);
+        }
+        scene
     }
 
     /// Ctrl and a comma, as most apps have it, opens the settings from a page.

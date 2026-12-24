@@ -695,6 +695,7 @@ mod tests {
     fn a_colouring_the_server_keeps_comes_back_as_it_was() {
         let settings = |colouring: &str, spans: Vec<NameSpan>| Settings {
             page_personalisation: true,
+            film_poster_note: None,
             episode_layout: witty_client_api::types::EpisodeLayout::Cards,
             server_name: "Kim's Place".into(),
             name_colouring: colouring.into(),
