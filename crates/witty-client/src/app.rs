@@ -104,6 +104,7 @@ mod title_art;
 mod titlebar;
 mod viewing;
 mod visualizing;
+mod worlds;
 
 /// The place a corner's view is drawn in.
 pub const CORNER_VIEW: &str = "frame/corner/view";
@@ -136,6 +137,8 @@ const KEPT: usize = 8;
 const CUSTOMISE_OP: &str = "customise";
 /// How long what a command said stays over the page.
 const TOAST: Duration = Duration::from_secs(5);
+use worlds::SETTLE;
+
 /// How many places Back remembers.
 const TRAIL: usize = 32;
 /// How often a paused title in the bar is looked at: it asks for nothing, so hardly ever.
@@ -479,6 +482,8 @@ struct Entry {
     layer: bool,
     /// Someone changed its address by a filter, so they are told when that doesn't work.
     by_hand: bool,
+    /// Its page is in a module's world.
+    world: bool,
     /// When to ask for the page again, and how often: it shows something that is changing (`meta.refreshSec`).
     again: Option<(Instant, Duration)>,
 }
@@ -618,6 +623,7 @@ fn space(viewport: &Viewport, letters: u64) -> Space {
         size: viewport.size,
         insets: viewport.insets,
         text_scale: viewport.comfort.text_scale,
+        min_target: if viewport.tv { 0.0 } else { viewport.comfort.min_target },
         right_to_left: crate::words::mirrored(),
         reduce_motion: viewport.comfort.reduce_motion,
         high_contrast: viewport.comfort.high_contrast,
@@ -743,6 +749,12 @@ pub struct Client {
     menu: Option<Menu>,
     server: ServerName,
     chrome: Option<Chrome>,
+    /// The row the highlight is on, and what rows asked for as it came and went.
+    highlight: Option<NodeId>,
+    highlighted: Vec<Action>,
+    /// When what scrolled is taken to have been let go of, and that it now has been.
+    settle_due: Option<Instant>,
+    settling: bool,
     /// The section being dragged into another place while arranging.
     dragging: std::cell::Cell<Option<arranging::Drag>>,
     /// The frame has to be made again from them.
@@ -979,6 +991,10 @@ impl Client {
             menu: None,
             server: ServerName::default(),
             chrome: None,
+            highlight: None,
+            highlighted: Vec::new(),
+            settle_due: None,
+            settling: false,
             dragging: Default::default(),
             frame_new: false,
             typefaces: Typefaces::default(),
@@ -1427,6 +1443,7 @@ impl Client {
             asked: HashSet::new(),
             layer: false,
             by_hand: false,
+            world: false,
             again: None,
         };
         // What is on screen stays there until this comes.
@@ -1569,7 +1586,7 @@ impl Client {
 
     /// Where Back goes first, when it goes to the menu: from a page, with focus not in the menu already.
     fn to_menu(&self) -> Option<NodeId> {
-        let chrome = self.chrome.as_ref().filter(|chrome| chrome.back_to_menu())?;
+        let chrome = self.chrome.as_ref().filter(|chrome| chrome.back_to_menu() && !chrome.in_world())?;
         (matches!(self.screen, Screen::Page) && !self.in_frame && self.withheld().is_none())
             .then(|| chrome.enter(self.focus_rect))
             .flatten()
@@ -2086,6 +2103,11 @@ impl Client {
             self.live_back();
             return true;
         }
+        // At a world's first page, Back leaves the world.
+        if matches!(self.screen, Screen::Page) && self.page().is_some_and(worlds::at_home) {
+            self.leave_world();
+            return true;
+        }
         // On what is kept, with no server to go back to, Back leaves the app.
         if matches!(self.screen, Screen::Downloads(_)) && self.trail.is_empty() {
             return false;
@@ -2460,8 +2482,12 @@ impl Client {
         // Staying where it is says there's nowhere to go, which the shell's own order would otherwise find.
         let stay = || (direction != Direction::Next && direction != Direction::Previous).then_some(from);
         match chrome.stop_of(from) {
+            // In a world the page lies between the way back and the menu.
             Some(stop) => chrome
-                .next(stop, direction)
+                .leaves(stop, direction)
+                .then(|| page.towards(scene, rect(from), direction))
+                .flatten()
+                .or_else(|| chrome.next(stop, direction))
                 .or_else(|| {
                     // Out of the frame, into the page it lies beside.
                     let out = chrome.edge().and_then(against) == Some(direction);
@@ -2471,8 +2497,7 @@ impl Client {
             None => page
                 .next(scene, from, direction)
                 .or_else(|| {
-                    let into = chrome.edge() == Some(direction);
-                    into.then(|| chrome.enter(rect(from))).flatten()
+                    chrome.leads(direction).then(|| chrome.enter_towards(rect(from), direction)).flatten()
                 })
                 .or_else(|| page.stray(scene, from, direction))
                 .or_else(stay),
@@ -3585,7 +3610,12 @@ impl App for Client {
     }
 
     fn in_hand(&mut self, hand: witty_shell::Hand) -> bool {
-        self.tv_hand(hand)
+        // A page names its keys as they are printed on what is in hand.
+        self.tv_hand(hand) || matches!(self.screen, Screen::Page)
+    }
+
+    fn uses_button(&self, button: witty_shell::Button) -> bool {
+        button.page_key().is_some_and(|key| self.page_says(key).is_some())
     }
 
     fn dress(&mut self, scene: Scene, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
@@ -3638,6 +3668,9 @@ impl App for Client {
             return self.gallery_scrolled(scene);
         }
         let moved = scene.scrollers.first().is_some_and(|page| page.offset > 0.0);
+        if matches!(self.screen, Screen::Page) {
+            self.settle_due = Some(Instant::now() + SETTLE);
+        }
         matches!(self.screen, Screen::Page) && self.chrome.as_mut().is_some_and(|chrome| chrome.scroll(moved))
     }
 
@@ -3697,6 +3730,7 @@ impl App for Client {
             return self.disc_focused(id);
         }
         self.remote.focus = Some(id);
+        let highlighted = self.highlighting(id);
         let role = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
         self.in_field = matches!(role, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField));
         self.live_focus_on(id);
@@ -3728,9 +3762,9 @@ impl App for Client {
             let field = scene.node(id).and_then(|node| node.access.as_ref()).map(|access| access.role);
             let typing = matches!(field, Some(witty_scene::Role::TextField | witty_scene::Role::SearchField))
                 && self.viewport.as_ref().is_some_and(|viewport| form_for(viewport) == FormFactor::Phone);
-            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop));
+            return self.chrome.as_mut().is_some_and(|chrome| chrome.make_way(typing) | chrome.focus_in(stop)) || highlighted;
         }
-        false
+        highlighted
     }
 
     fn reveal(&self, scene: &mut Scene, id: NodeId) {
@@ -3809,6 +3843,10 @@ impl App for Client {
             }
             let Some(at) = self.trail.iter().position(|entry| entry.id == id) else { continue };
             let entry = &mut self.trail[at];
+            entry.world = document.layout.as_ref().and_then(|layout| layout.shell.as_ref()).is_some_and(|shell| shell.world.is_some());
+            if let Some(chrome) = &mut self.chrome {
+                chrome.set_world(&document, text);
+            }
             (entry.epoch, entry.problem) = (entry.epoch.wrapping_add(1), None);
             entry.asked.clear();
             match &mut entry.page {
@@ -4082,6 +4120,12 @@ impl App for Client {
                     });
                 };
                 page.set_theme(&shown, text);
+                if let Some(chrome) = &mut self.chrome {
+                    chrome.set_world(page.document(), text);
+                }
+                if let Some(held) = self.television.held_keys() {
+                    page.set_held(held);
+                }
                 let mut here = match &self.chrome {
                     Some(chrome) => chrome.page_space(page.document()),
                     None => space(viewport, self.letters),
@@ -4110,6 +4154,9 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                if std::mem::take(&mut self.settling) {
+                    page.settle(&mut scene);
+                }
                 scene.size.1 += cut;
                 if !viewport.tv {
                     slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
@@ -4641,6 +4688,9 @@ impl App for Client {
             Event::Key { ref key, ctrl, alt: false, .. } if self.go_key(key, ctrl, ask) => {}
             Event::FilesOver(_) => {}
             Event::FilesDropped(paths) | Event::FilesOpened(paths) => self.open_files(paths, ask),
+            Event::Button(button) if button.page_key().is_some_and(|key| self.page_key(key, ask)) => {}
+            Event::Key { key: witty_shell::Key::Char(letter), ctrl: false, alt: false, .. }
+                if !self.in_field && self.letter_key(letter, ask) => {}
             Event::Button(button) if self.button(button, ask) => {}
             Event::Key { key, ctrl: false, .. } if self.tab_key(&key, ask) => {}
             Event::Key { key, ctrl, .. } if self.settings_key(&key, ctrl) => {}
@@ -4718,6 +4768,7 @@ impl App for Client {
         while let Some(done) = self.work.finished() {
             self.finish(done, ask);
         }
+        self.world_wake(ask);
         self.welcome_newcomer(ask);
         self.title_art_wake(ask);
         // A server that was heard, or let go of, changes the list.
@@ -4866,6 +4917,7 @@ impl App for Client {
         let screen = screen.into_iter().chain(self.film.as_ref().map(|film| film.next_tick)).min();
         screen
             .into_iter()
+            .chain(self.world_alarm())
             .chain(self.keeping_alarm())
             .chain(self.connect_alarm())
             .chain(self.remote_alarm())
@@ -4934,6 +4986,7 @@ impl Client {
                 self.edit_queue(Edit::Start { items: queue, start, shuffle: false }, Then::Play { resume: false });
             }
             Action::Back => drop(self.back()),
+            Action::App(witty_page::LEAVE_WORLD) => self.leave_world(),
             Action::Control { node, part } if node == crate::readers::NODE => {
                 _ = self.share_act(&part, ask) || self.reader_act(&part, ask) || self.gallery_act(&part, ask) || self.photo_part(&part);
             }

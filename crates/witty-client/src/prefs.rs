@@ -197,6 +197,13 @@ impl Prefs {
     pub fn comfort(&self, system: Comfort) -> Comfort {
         Comfort {
             text_scale: self.text.map_or(system.text_scale, |size| size.clamp(0.5, MOST_TEXT)),
+            // A finger needs room; a mouse doesn't. A television takes none of it (`space`).
+            min_target: match () {
+                () if system.min_target > 0.0 => system.min_target,
+                () if cfg!(target_os = "android") && !crate::host::in_headset() => 48.0,
+                () if cfg!(any(target_os = "ios", target_os = "visionos")) || crate::host::in_headset() => 44.0,
+                () => 0.0,
+            },
             reduce_motion: self.motion.unwrap_or(system.reduce_motion),
             high_contrast: self.contrast.unwrap_or(system.high_contrast),
             bold_text: self.bold.unwrap_or(system.bold_text),

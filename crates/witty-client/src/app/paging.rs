@@ -604,6 +604,10 @@ impl Client {
 
     /// Lays the theme's finish over a scene.
     pub(super) fn polish(&mut self, scene: &mut Scene, viewport: &Viewport) {
+        // A module's world has its own look: nothing of the server's goes on it.
+        if matches!(self.screen, Screen::Page) && self.chrome.as_ref().is_some_and(witty_page::Chrome::in_world) {
+            return;
+        }
         let plain = crate::finish::Plain {
             panels: ["bg2", "bg3"].map(|token| witty_scene::Rgba(self.page_theme.colour(token).parts())),
             button: self.theme.accent,
