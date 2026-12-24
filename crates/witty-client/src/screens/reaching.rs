@@ -314,7 +314,7 @@ fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
         let mark = Rect::new(row.x + size * 0.2, row.y + size * 0.45, size * 1.1, size * 1.1);
         let (fill, sign) = match stands {
             Stands::Done => (theme.accent, "✓"),
-            Stands::Failed => (theme.danger, "✕"),
+            Stands::Failed => (theme.danger, ""),
             Stands::Skipped => (theme.border, "–"),
             Stands::Now | Stands::Waiting => (theme.border, ""),
         };
@@ -328,7 +328,12 @@ fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
                 form.scene.push(&format!("{key}/dot"), mark, None, paint);
             }
         }
-        if !sign.is_empty() {
+        if stands == Stands::Failed {
+            // A shape, and not a letter the font may not have.
+            let cross = Rect::new(mark.x + mark.w * 0.2, mark.y + mark.h * 0.2, mark.w * 0.6, mark.h * 0.6);
+            let paint = Paint::Icon { name: "close".into(), color: theme.on_accent };
+            form.scene.push(&format!("{key}/sign"), cross, None, paint);
+        } else if !sign.is_empty() {
             let ink = if stands == Stands::Skipped { theme.text } else { theme.on_accent };
             let style = TextStyle::new(size * 0.75, ink).bold().centered();
             let inside = Rect::new(mark.x, mark.y + size * 0.05, mark.w, mark.h);
