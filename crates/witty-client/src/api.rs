@@ -14,7 +14,7 @@ use ureq::{Agent, Body, SendBody};
 use ureq::unversioned::transport::DefaultConnector;
 use witty_client_api::types::{
     CommandRequest, Credentials, FolderListing, FormFactor, GetPagePersonalQuery, GetPictureQuery, GetThemeFileQuery, GetThemeQuery,
-    Limits, ListFolderQuery, NewPairing, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
+    ItemKind, Limits, ListFolderQuery, NewPairing, NextUp, Pairing, PairingClaim, PersonalChange, PersonalFor, Playback, PlaybackRequest,
     PreviewLookQuery, Problem, Profile, ProfileSwitch, ProgressInput, Queue, ResetPagePersonalQuery, Role,
     SavePagePersonalQuery, ScreenParams, ScreenRequest, ServerInfo,
 };
@@ -720,8 +720,26 @@ impl Api {
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
             body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
-        let playback = self.call(async |client| client.start_playback(item, &body).await)?;
+        let mut playback = self.call(async |client| client.start_playback(item, &body).await)?;
+        if let Some(next) = playback.next.as_mut().filter(|next| next.kind == ItemKind::Episode) {
+            self.untell(next);
+        }
         Ok(self.whole(playback))
+    }
+
+    /// An episode that comes next, as the account is to be told of it: the title itself is asked for, which the server
+    /// answers without what it keeps from someone who hasn't started it. When that can't be had, neither its name nor
+    /// its picture is shown.
+    fn untell(&self, next: &mut NextUp) {
+        match self.call(async |client| client.get_item(&next.item_id).await) {
+            Ok(item) => {
+                next.title = item.title;
+                if item.pictures.is_none() {
+                    next.picture = None;
+                }
+            }
+            Err(_) => (next.title, next.picture) = ("Next episode".to_owned(), None),
+        }
     }
 
     /// What is asked to play a title: where this device can play, and whether to go on from the kept place.
