@@ -1,0 +1,99 @@
+//! The bell's count, and the card of a notification in the upper corner, away from subtitles. Neither takes focus by
+//! itself: the arrows, Tab, a finger or the key for it go there.
+
+use witty_scene::{
+    Access, Action, Fill, Focus, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
+};
+use witty_shell::Viewport;
+
+use super::base;
+
+/// The card's buttons, in order.
+pub const BUTTONS: [&str; 3] = ["notice/go", "notice/second", "notice/third"];
+/// Where the card's stops are in the Tab order: after the screen's own.
+const ORDER: u32 = 900_000;
+
+pub struct Card<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    /// What the buttons say, the main one first: three at most.
+    pub buttons: &'a [&'a str],
+}
+
+/// `top` is what already stands there, such as the app's title bar.
+pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card: &Card<'_>, top: f32) {
+    let size = base(viewport);
+    let margin = if viewport.tv { size * 3.0 } else { size };
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    let width = (size * 22.0).min(free - margin * 2.0);
+    let inner = width - size * 1.6;
+    let title = TextStyle::new(size, theme.text).bold().lines(2);
+    let body = TextStyle::new(size * 0.85, theme.text_secondary).lines(2);
+    let high = text.measure(card.title, &title, inner).height;
+    let low = if card.body.is_empty() { 0.0 } else { text.measure(card.body, &body, inner).height + size * 0.2 };
+    let button = (size * 2.4).max(44.0);
+    let height = size * 1.6 + high + low + size * 0.6 + button;
+    let x = if crate::words::mirrored() {
+        viewport.insets.left + margin
+    } else {
+        viewport.size.0 - viewport.insets.right - margin - width
+    };
+    let at = Rect::new(x, viewport.insets.top + top + margin, width, height);
+    let paint = Paint::Box {
+        fill: Fill::Solid(theme.card),
+        radius: theme.button_radius(size * 2.8, viewport.tv),
+        border: Some((1.0, theme.border)),
+    };
+    let spoken = format!("{}. {}", card.title, card.body);
+    scene.push("notice", at, None, paint).access = Some(Access::new(Role::Status, spoken));
+    let (left, mut y) = (at.x + size * 0.8, at.y + size * 0.8);
+    let paint = Paint::Text { text: card.title.into(), style: title };
+    scene.push("notice/title", Rect::new(left, y, inner, high), None, paint);
+    y += high;
+    if !card.body.is_empty() {
+        let paint = Paint::Text { text: card.body.into(), style: body };
+        scene.push("notice/body", Rect::new(left, y + size * 0.2, inner, low), None, paint);
+        y += low;
+    }
+    y += size * 0.6;
+    let gap = size * 0.5;
+    let count = card.buttons.len().clamp(1, BUTTONS.len());
+    let each = (inner - gap * (count - 1) as f32) / count as f32;
+    for (number, (key, words)) in BUTTONS.into_iter().zip(card.buttons.iter().copied()).enumerate() {
+        let (fill, ink) = if number == 0 { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        let rect = Rect::new(left + (each + gap) * number as f32, y, each, button);
+        let paint = Paint::Box {
+            fill: Fill::Solid(fill),
+            radius: theme.button_radius(button, viewport.tv),
+            border: Some((1.0, theme.border)),
+        };
+        let node = scene.push(key, rect, None, paint);
+        node.focus = Some(Focus { order: ORDER + number as u32, group: Some("notice".into()) });
+        node.action = Some(Action::App(key));
+        node.access = Some(Access::new(Role::Button, words));
+        let style = TextStyle::new(size * 0.9, ink).bold().centered().lines(1);
+        let line = Rect::new(rect.x, rect.y + (rect.h - size * 1.2) / 2.0, rect.w, size * 1.2);
+        scene.push(&format!("{key}/label"), line, None, Paint::Text { text: words.into(), style });
+    }
+}
+
+/// How many are unread, on the upper end corner of the bell.
+pub fn count(scene: &mut Scene, theme: &Theme, bell: NodeId, unread: i64) {
+    let Some(node) = scene.node(bell) else { return };
+    let (at, _) = scene.on_screen(node);
+    let words = if unread > 99 { "99+".to_owned() } else { unread.to_string() };
+    let side = (at.h * 0.42).clamp(14.0, 30.0);
+    let width = side + (words.len() as f32 - 1.0) * side * 0.4;
+    let x = if crate::words::mirrored() { at.x } else { at.right() - width };
+    let rect = Rect::new(x, at.y, width, side);
+    let paint = Paint::Box { fill: Fill::Solid(theme.danger), radius: side / 2.0, border: None };
+    scene.push("bell/count", rect, None, paint);
+    let style = TextStyle::new(side * 0.65, Rgba([255; 4])).bold().centered().lines(1);
+    let line = Rect::new(x, at.y + side * 0.08, width, side * 0.85);
+    scene.push("bell/words", line, None, Paint::Text { text: words, style });
+    if let Some(node) = scene.nodes.iter_mut().find(|node| node.id == bell)
+        && let Some(access) = &mut node.access
+    {
+        access.label = format!("Notifications, {unread} unread").into();
+    }
+}

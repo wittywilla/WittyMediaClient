@@ -24,9 +24,6 @@ const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
 const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
 /// The pencil of the button that renames a server, on the catalogue's grid.
 const PENCIL: &str = "outline:M4 16.5V20h3.5L18 9.5L14.5 6zM16 4.5L19.500 8l1-1a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z";
-/// The mark of a server that was found on the network: Wi-Fi, on the catalogue's grid.
-const WIFI: &str = "outline:M12 21a2 2 0 1 0 0-4a2 2 0 1 0 0 4zM7.05 14.05l1.42 1.42a5 5 0 0 1 7.06 0l1.42-1.42a7 7 0 0 0-9.9 0zM3.51 10.51l1.42 1.42a10 10 0 0 1 14.14 0l1.42-1.42a12 12 0 0 0-16.98 0zM0 7l1.41 1.41a15 15 0 0 1 21.18 0L24 7a17 17 0 0 0-24 0z";
-
 const LOOKING: &str = "Servers on your network show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
@@ -289,6 +286,11 @@ impl Page<'_> {
             let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
             y = self.words(scene, text, ("server/print", &words, Role::Text), style, (x, y, width));
         }
+        if at.reach != Reach::Unknown {
+            let place = Rect::new(x, y, width, size * 1.15);
+            reaching::reach_mark(scene, text, theme, "server/reach", place, None, size, at.reach, true);
+            y = place.bottom();
+        }
         y + size * 0.75
     }
 
@@ -329,22 +331,21 @@ impl Page<'_> {
     }
 }
 
-/// What is said under a server's name: where it is, who is signed in to it, where that is from here, when that is
-/// known, and when it was last used.
+/// What is said under a server's name: where it is, who is signed in to it, and when it was last used. How it is
+/// connected has its own mark under this.
 fn state_line(card: &Card, mut fits: impl FnMut(&str) -> bool) -> String {
-    let state = card.reach.words().unwrap_or("");
     let told = match card.line.strip_prefix("Reached ") {
         Some(when) => format!("Last used {when}"),
         None => card.line.strip_prefix("Found on your network · ").unwrap_or(&card.line).to_owned(),
     };
     let who = card.who.as_deref().unwrap_or("");
-    // Where and who on one line, how it is and when on the next.
+    // Where and who on one line, when on the next.
     let joined = |words: [&str; 2]| words.into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join(" · ");
     let mut first = joined([card.address.as_str(), who]);
     if !fits(&first) {
         first = [card.address.as_str(), who].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n");
     }
-    let lines = [first, joined([state, told.as_str()])];
+    let lines = [first, told];
     lines.into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
@@ -391,13 +392,13 @@ fn server_row(
     let after_name = name_w + tags_w <= room;
     let small = TextStyle::new(size * 0.8, theme.text_secondary);
     let line_words = state_line(card, |words| text.measure(words, &small, 10_000.0).width <= room);
-    let found_w = if card.found { size * 1.2 } else { 0.0 };
     let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
     let line_style = TextStyle::new(size * 0.8, colour).lines(4);
-    let line_h = text.measure(&line_words, &line_style, room - found_w).height;
+    let line_h = text.measure(&line_words, &line_style, room).height;
     let own_h = if card.own.is_some() { size * 1.1 } else { 0.0 };
     let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
-    let body = size * 1.35 + own_h + line_h + tags_h;
+    let mark_h = if card.reach == Reach::Unknown { 0.0 } else { size * 1.15 };
+    let body = size * 1.35 + own_h + line_h + mark_h + tags_h;
     let least = if remove.is_some() && !beside { size * 5.0 } else { size * 3.6 };
     let high = (body + size).max(least);
 
@@ -412,9 +413,10 @@ fn server_row(
         spoken.push_str(", ");
         spoken.push_str(&own.name);
     }
-    let silent = if card.reach == Reach::Offline { "Not answering" } else { "" };
+    let state = card.reach.words().unwrap_or("");
     let more = card.tags.iter().map(|tag| tag.words());
-    for words in [line_words.replace('\n', ", ").as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(more) {
+    for words in [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(more)
+    {
         spoken.push_str(", ");
         spoken.push_str(words);
     }
@@ -432,19 +434,15 @@ fn server_row(
         own.draw_name(scene, text, &format!("{key}/own"), place, scroller, look);
         under += own_h;
     }
-    let mut line = Rect::new(at, under, room, line_h);
-    if card.found {
-        let icon = Rect::new(at, under + size * 0.05, size * 0.9, size * 0.9);
-        scene.push(&format!("{key}/wifi"), icon, scroller, Paint::Icon { name: WIFI.into(), color: colour });
-        (line.x, line.w) = (line.x + found_w, line.w - found_w);
-    }
+    let line = Rect::new(at, under, room, line_h);
     scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style: line_style });
+    let place = Rect::new(at, under + line_h, room, mark_h);
+    reaching::reach_mark(scene, text, theme, &format!("{key}/reach"), place, scroller, size, card.reach, false);
     let (mut tag_x, tag_y) =
-        if after_name { (at + name_w + gap, top + size * 0.1) } else { (at, under + line_h + size * 0.25) };
+        if after_name { (at + name_w + gap, top + size * 0.1) } else { (at, under + line_h + mark_h + size * 0.25) };
     for (number, (tag, wide)) in tags.into_iter().enumerate() {
         let (fill, ink) = match tag {
             Tag::InUse | Tag::LastUsed => (theme.accent, theme.on_accent),
-            Tag::Private => (theme.border, theme.text),
             Tag::Stale => (theme.border, theme.danger),
         };
         // In a narrow card the first one starts under the mark instead.
@@ -807,7 +805,6 @@ mod tests {
             who: None,
             line: String::new(),
             tags: Vec::new(),
-            found: false,
             asked: None,
             reach: Reach::Unknown,
         };
