@@ -15,6 +15,8 @@ use crate::away::wire::{Device, Info, Invite};
 use crate::away::{self, Known};
 use crate::device;
 use crate::diagnostics::outside;
+use crate::screens::reaching::{self, Way};
+use crate::servers::Reach;
 use crate::settings::{Act, Field as Typed, Note, Press};
 use crate::settings_screens::{self, Show as Shown};
 use crate::vault::Vault;
@@ -102,6 +104,8 @@ struct Road {
     why: Option<Why>,
     until: Instant,
     ready: Option<(u16, String)>,
+    /// It was given up on, and the screen says why until somebody says what next.
+    failed: bool,
     path: Path,
     limits: Option<Limits>,
     error: String,
@@ -131,12 +135,6 @@ pub(super) struct Away {
 /// The name a server's key goes by in the secret store.
 fn key_name(server: &str) -> String {
     format!("away:{server}")
-}
-
-/// Whether a server is reached over its private connection from away.
-pub(super) fn is_private(here: &crate::here::Here, server: &str) -> bool {
-    let known = here.get(KEPT, server).and_then(|kept| serde_json::from_value::<Known>(kept.clone()).ok());
-    known.is_some_and(|known| known.on)
 }
 
 /// Whether this device holds a way to a server from away from home.
@@ -230,6 +228,7 @@ impl Client {
             why: Some(why),
             until: Instant::now() + PATIENCE,
             ready: None,
+            failed: false,
             path: Path::Connecting,
             limits: None,
             error: String::new(),
@@ -253,8 +252,8 @@ impl Client {
             ask.refresh();
         }
         let now = Instant::now();
-        if self.away.road.as_ref().is_some_and(|road| road.why.is_some() && road.until <= now) {
-            self.away_give_up(ask);
+        if self.away.road.as_ref().is_some_and(|road| road.why.is_some() && !road.failed && road.until <= now) {
+            self.away_fail(ask);
         }
         // Somebody opened another page: maybe this device is home again.
         let due = |(at, page): (Instant, u64)| page != self.next_id && now.duration_since(at) >= HOME;
@@ -312,13 +311,13 @@ impl Client {
             }
             Told::Enrol(answer) => {
                 road.error = refusal(&answer.reason, &answer.error);
-                self.away_give_up(ask);
+                self.away_fail(ask);
             }
             Told::Error { message, fatal } => {
                 log::warn!("Reaching {server} from away: {message}");
                 road.error = message;
                 if fatal {
-                    self.away_give_up(ask);
+                    self.away_fail(ask);
                 }
             }
             Told::Code { .. } | Told::Joined(_) | Told::Other => {}
@@ -362,6 +361,53 @@ impl Client {
     fn away_page_again(&mut self) {
         if matches!(self.screen, Screen::Failed) {
             self.retry();
+        }
+    }
+
+    /// It can't be reached. Where the screen that shows the steps is up, it stays and says why, with a way to try
+    /// again; elsewhere what waited goes on at once.
+    fn away_fail(&mut self, ask: &mut Ask) {
+        let shows = matches!(&self.screen, Screen::Away(over) if matches!(over.view.what, For::Reaching | For::Joining));
+        match &mut self.away.road {
+            Some(road) if shows && road.why.is_some() => {
+                road.failed = true;
+                ask.announce(failure(&road.error));
+                ask.refresh();
+            }
+            _ => self.away_give_up(ask),
+        }
+    }
+
+    /// Looks for the server once more, with what was waiting for it still waiting.
+    fn away_again(&mut self) {
+        let Some(server) = self.away.road.as_ref().map(|road| road.server.clone()) else { return };
+        let (Some(known), Some(key)) = (self.away_known(&server), self.away_key(&server)) else { return };
+        let Some(why) = self.away.road.as_mut().and_then(|road| road.why.take()) else { return };
+        self.away_start(&server, &key, &known, why);
+    }
+
+    /// How a server is connected: the one place that decides what is shown of it everywhere.
+    pub(super) fn reach_now(&self, url: &str) -> Reach {
+        let live = self.away.road.as_ref().filter(|road| road.server == url);
+        if let Some(reach) = live.and_then(|road| Reach::live(road.path)) {
+            return reach;
+        }
+        let Some(saved) = self.book.list().iter().find(|saved| saved.url == url) else { return Reach::Unknown };
+        let heard = self.browser.as_ref().map(Browser::list).unwrap_or_default();
+        servers::reach_of(
+            saved,
+            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
+            has_way(&self.here, url),
+            self.connect.is_down(url),
+        )
+    }
+
+    /// How far looking for the server from away got.
+    fn way(&self) -> Way {
+        match &self.away.road {
+            Some(road) if road.path.through() => Way::Connected { relayed: road.path == Path::Relayed },
+            Some(road) if road.ready.is_some() => Way::Direct,
+            _ => Way::Finding,
         }
     }
 
@@ -489,7 +535,7 @@ impl Client {
     }
 
     pub(super) fn away_alarm(&self) -> Option<Instant> {
-        self.away.road.as_ref().filter(|road| road.why.is_some()).map(|road| road.until)
+        self.away.road.as_ref().filter(|road| road.why.is_some() && !road.failed).map(|road| road.until)
     }
 
     /// The camera read a television's code, or anything while it was open for one: back to the screen, with the code
@@ -801,18 +847,21 @@ impl Client {
     }
 
     pub(super) fn away_scene(&mut self, viewport: &Viewport, before: Option<&Scene>, text: &mut Text) -> Scene {
+        if matches!(&self.screen, Screen::Away(over) if matches!(over.view.what, For::Reaching | For::Joining))
+            && let Some(road) = &self.away.road
+        {
+            let brand = self.face_of(&road.server);
+            let failed = road.failed.then(|| failure(&road.error));
+            let view = reaching::FromAway { brand: &brand, way: self.way(), failed: failed.as_deref() };
+            return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                reaching::from_away(viewport, theme, text, &view)
+            });
+        }
         let server = match (&self.away.road, &self.api) {
             (Some(road), _) => Some(road.server.clone()),
             (None, Some(api)) => Some(api.server().to_owned()),
             (None, None) => None,
         };
-        let name = server.as_deref().map_or_else(String::new, |server| {
-            let saved = self.book.list().iter().find(|saved| saved.url == server && !saved.name.is_empty());
-            saved.map_or_else(
-                || if away::only_away(server) { "The server".to_owned() } else { host_of(server) },
-                |saved| saved.name.clone(),
-            )
-        });
         let on = server.as_deref().and_then(|server| self.away_known(server)).is_some_and(|known| known.on);
         let me = self.away.devices.iter().find(|_| on).and_then(|_| self.away_key(server.as_deref()?));
         let outside = outside::get();
@@ -830,7 +879,6 @@ impl Client {
             devices: &self.away.devices,
             me: me.as_ref().map_or("", |key| key.id.as_str()),
             people: &self.away.people,
-            server: &name,
             code: self.away.code.as_deref(),
             can_copy: outside.can_copy(),
             can_share: outside.can_share(),
@@ -877,9 +925,18 @@ impl Client {
         if name == settings_screens::BACK {
             return self.back();
         }
+        let again = name == reaching::AWAY_AGAIN;
+        if again || name == reaching::AWAY_STOP {
+            if again {
+                self.away_again();
+            } else {
+                self.away_give_up(ask);
+            }
+            ask.refresh();
+            return true;
+        }
         let Some(at) = settings_screens::which(name) else { return false };
         match over.view.drawn.get(at).cloned() {
-            Some(Act::Press(Press::Away(Asked::GiveUp))) => self.away_give_up(ask),
             Some(Act::Press(Press::Away(what))) => self.away_do(what),
             Some(Act::Field(Typed::AwayCode)) if over.view.code.chars().count() == pages::CODE => {
                 self.away_do(Asked::Join);
@@ -947,7 +1004,6 @@ impl Client {
                 self.away_lists();
             }
             Asked::ShowCode => self.away_show_code(),
-            Asked::GiveUp => {}
             Asked::Scan => {
                 self.away.scanning = true;
                 self.open_scan();
@@ -1011,6 +1067,15 @@ impl Client {
                 }
             }
         }
+    }
+}
+
+/// The plain reason a server wasn't reached from away. What the node itself says of a fault is for the log.
+fn failure(error: &str) -> String {
+    if error.is_empty() {
+        "The server didn't answer in time. Check that it is switched on and that this device is online.".to_owned()
+    } else {
+        error.to_owned()
     }
 }
 

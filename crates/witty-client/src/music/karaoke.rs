@@ -11,8 +11,6 @@ pub const GUIDE: f32 = 0.2;
 pub const NO_WORDS: &str = "Karaoke isn't available for this song.";
 pub const BROKEN: &str = "The karaoke version couldn't be played, so this is the normal track.";
 pub const MONO: &str = "This recording is close to mono, so there's no way to separate the voice from it.";
-/// The voice taken out of the middle of the mix, when there are no parts.
-pub const CUTS: [(f32, &str); 3] = [(0.0, "Voice on"), (0.6, "Voice lower"), (1.0, "Voice lowest")];
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

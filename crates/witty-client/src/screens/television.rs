@@ -297,6 +297,15 @@ pub fn at_a_distance(scene: &mut Scene, theme: &Theme) {
     }
 }
 
+/// How much of the screen's foot the strip of keys takes, with the room a screen of the app has to leave for it.
+pub fn legend_room(viewport: &Viewport, hand: Hand) -> f32 {
+    if legend_of(hand).is_empty() {
+        return 0.0;
+    }
+    let size = base(viewport) * 0.8;
+    viewport.insets.bottom.max(size) + size * 2.2
+}
+
 /// The keys and what they do, in a strip at the foot of the screen.
 pub fn legend(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, hand: Hand) {
     let mut keys = legend_of(hand).to_vec();

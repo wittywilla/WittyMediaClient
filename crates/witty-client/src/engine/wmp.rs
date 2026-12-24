@@ -151,6 +151,10 @@ impl Engine for Wmp {
         self.player.seek(seconds);
     }
 
+    fn step_frame(&mut self, forward: bool) {
+        self.player.step_frame(forward);
+    }
+
     fn mute(&mut self, muted: bool) {
         self.player.mute(muted);
     }

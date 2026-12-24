@@ -15,9 +15,6 @@ pub mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 
-/// Whether a device like this can have a camera to point at a code. A television can't.
-pub const POINTS: bool = !cfg!(any(target_os = "tvos", vega));
-
 /// This system's camera. `None` where the app has no way to one: there the code is typed.
 pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
     #[cfg(target_os = "android")]
@@ -26,6 +23,12 @@ pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
     return Some(|sink| Box::new(apple::Lens::new(sink)));
     #[cfg(not(any(target_os = "android", target_os = "ios", target_os = "macos")))]
     None
+}
+
+/// Whether scanning a code is worth offering: a television has no camera to point, and some systems give the app none.
+/// (The tests draw it wherever they run.)
+pub fn worth_offering(tv: bool) -> bool {
+    !tv && (cfg!(test) || of_system().is_some())
 }
 
 /// What a camera tells the app.

@@ -194,6 +194,7 @@ impl Client {
     /// What the views have to say, and what they ask the app to do. A view of the page is the screen; a view in a page's
     /// slot (or in the corner) is a part of it, and only closes itself.
     pub(super) fn modules_wake(&mut self, ask: &mut Ask) {
+        self.views_ask(ask);
         if !self.modules.any() {
             return;
         }
@@ -285,6 +286,13 @@ impl Client {
     /// first time it is seen, kept where its slot is, and when its page is left it goes, or if it keeps playing, to the
     /// corner.
     pub(super) fn modules_placed(&mut self, views: &[witty_shell::Placed]) {
+        // The password is asked for over the page: its views wait where they were, out of sight.
+        if matches!(self.screen, Screen::Sure(_)) {
+            for key in self.modules.keys_starting(witty_scene::NATIVE) {
+                self.modules.place(&key, None);
+            }
+            return;
+        }
         self.placed_rects.clear();
         let mut here = Vec::new();
         for view in views {

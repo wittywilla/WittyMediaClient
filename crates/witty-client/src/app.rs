@@ -1,3 +1,4 @@
+use crate::api::PlayAsk;
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -61,6 +62,7 @@ use crate::work::Work;
 
 mod away;
 mod connecting;
+mod corner_move;
 pub mod covers;
 mod diagnosing;
 mod disc;
@@ -82,11 +84,14 @@ mod playing;
 mod access;
 mod searching;
 mod sharing;
+mod streams;
 mod reach;
 mod remote;
+pub(crate) mod sure;
 mod system;
 pub mod television;
 mod noting;
+pub(crate) use connecting::{Outcome, verify};
 pub(crate) mod leaving;
 mod tabs;
 mod timing;
@@ -107,8 +112,17 @@ const TICK: Duration = Duration::from_secs(1);
 /// The same on every client: see "Rules every client shares" in the server's CLIENT-API.md.
 const SAVE_EVERY: Duration = Duration::from_secs(10);
 const SAVE_NOT_BEFORE: f64 = 5.0;
-/// The speeds the sheet offers.
-const SPEEDS: [f64; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
+/// The speeds the sheet offers, as far as [`fastest`] lets it.
+const SPEEDS: [f64; 15] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0];
+/// The fastest a title may be watched: what the server allows, held to what the engine can do.
+fn fastest(percent: Option<i32>) -> f64 {
+    let engine = witty_player::SPEEDS.1;
+    percent.filter(|percent| *percent >= 100).map_or(engine, |percent| (f64::from(percent) / 100.0).min(engine))
+}
+
+fn speeds(fastest: f64) -> impl Iterator<Item = f64> {
+    SPEEDS.into_iter().take_while(move |speed| *speed <= fastest + 0.01)
+}
 /// How long to leave a page that is changing when it couldn't be had, at the least.
 const RETRY_PAGE: Duration = Duration::from_secs(15);
 /// How many pages stay in memory. Older ones are only remembered, and asked for again when Back reaches them.
@@ -135,6 +149,8 @@ enum Done {
     Television(Box<television::Arrived>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
+    /// One that was sent with the password, by the dialog that asked for it.
+    Sure(u64, Box<Pending>, Box<sure::Came>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
     /// Moving to another one also says whether leaving the account takes the parents' PIN.
@@ -172,6 +188,8 @@ enum Done {
         Result<Box<(PageTheme, Typefaces, crate::finish::Finish)>, String>,
     ),
     Playback(String, Result<(Playback, Named), String>),
+    /// Something a module's stream asked for.
+    Streamed(streams::Came),
     /// The same title asked for again, at another quality or in another way.
     Replayed(String, Result<(Playback, Named), String>),
     /// Something the player asked for beside the playing.
@@ -200,7 +218,7 @@ enum Done {
     /// What the app's own settings asked of the server.
     Pref(Settled),
     /// What the server has to tell the profile this is about.
-    Notes(String, Result<Option<crate::notes::List>, ()>),
+    Notes(String, Result<Option<crate::notes::Changes>, ()>),
     /// The file a page of the settings asked for.
     Chosen(crate::style::File, Result<crate::style::Chosen, String>),
     /// The server was told to restart: it's back, or it isn't.
@@ -313,6 +331,8 @@ enum Screen {
     },
     /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
     Secret(Box<Asking>),
+    /// The password asked for again, over the page or view that needs it.
+    Sure(Box<sure::Sure>),
     /// A question a button asks before its command is sent.
     Ask(Box<Pending>),
     Loading,
@@ -479,6 +499,8 @@ struct Film {
     /// Whether what this device likes has been put to the film, which waits until the engine knows its tracks.
     applied: bool,
     speed: f64,
+    /// The fastest it may be watched.
+    fastest: f64,
     sheet: Option<Sheet>,
     /// The phone's Options sheet is open.
     options: bool,
@@ -816,6 +838,11 @@ pub struct Client {
     search: searching::State,
     /// What the server's pages keep in the app.
     paging: paging::State,
+    /// Where the small player was put, and where the grip that moves it was last held.
+    corner_place: Option<[f32; 2]>,
+    corner_from: Option<(f32, f32)>,
+    /// What plays when it is a module's stream or a clip, not a title.
+    streamed: Option<streams::Playing>,
     /// What the theme has beyond its colours.
     finish: crate::finish::Finish,
     /// What is only heard: its engine, words, karaoke, sleep timer and panels.
@@ -827,6 +854,11 @@ pub struct Client {
     /// The profile's own screen time.
     time: crate::people::over::Watch,
     notes: crate::notes::Watch,
+    cards: crate::notes::cards::Cards,
+    /// The page a notice asked for, on a server that is being switched to.
+    notice_link: Option<String>,
+    /// What the server was last told the system allows.
+    told_permission: Option<&'static str>,
     shows: crate::notes::Shows,
 }
 
@@ -846,6 +878,9 @@ impl Client {
         let given = |name: &str| std::env::var(name).unwrap_or_default();
         let here = folder.as_deref().map(Here::load).unwrap_or_default();
         let shows = crate::notes::Shows::load(&here);
+        if let Some(folder) = &folder {
+            crate::notes::outbox::set_folder(folder);
+        }
         // The theme worn last, until the server says which it is. The house theme the first time.
         let page_theme = here
             .get(HERE, THEME)
@@ -932,6 +967,9 @@ impl Client {
             toast: None,
             time: Default::default(),
             notes: Default::default(),
+            cards: Default::default(),
+            notice_link: None,
+            told_permission: None,
             shows,
             under: None,
             corner: None,
@@ -961,6 +999,9 @@ impl Client {
             live: crate::livetv::watch::Tv::new(),
             disc_hushed: false,
             disc_advancing: false,
+            streamed: None,
+            corner_place: None,
+            corner_from: None,
             maker: None,
             frame_bar: Default::default(),
             title_art: Default::default(),
@@ -1217,6 +1258,8 @@ impl Client {
         self.routes = Default::default();
         self.under = None;
         self.notes = Default::default();
+        self.cards = Default::default();
+        self.told_permission = None;
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
@@ -1488,6 +1531,11 @@ impl Client {
 
     /// Opens a place in the app that a page or button named, if it's one this app has a page for.
     fn go(&mut self, to: &str) {
+        let Some(to) = self.whose_link(to) else { return };
+        let to = to.as_str();
+        if matches!(to, "native:notifications" | "/notifications") {
+            return self.open_notifications();
+        }
         self.reader_save();
         self.tv_part = None;
         if self.tv_go(to) {
@@ -1717,7 +1765,7 @@ impl Client {
         let answer = match result {
             Ok(answer) => answer,
             // A field that is wrong is said with the control it belongs to.
-            Err(Refused { words, status: 422, control: Some(control) }) => {
+            Err(Refused { words, status: 422, control: Some(control), .. }) => {
                 for (control, words) in self.wrong(vec![(control, words)], ask) {
                     self.screen = Screen::Message(format!("{control}: {words}"));
                 }
@@ -1928,6 +1976,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if self.sure_back() {
+            return true;
+        }
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
@@ -2097,7 +2148,14 @@ impl Client {
         if playback.is_empty() {
             return;
         }
+        // A module's stream says where it got to first.
+        let last = self.stream_report(None);
         self.work.start(move || {
+            if let Some((session, body)) = last
+                && let Err(error) = api.play_report(&session, &body)
+            {
+                log::info!("The server didn't hear how far it is: {error}");
+            }
             if let Err(error) = api.stop(&playback) {
                 log::warn!("The server didn't hear that the film is over: {error}");
             }
@@ -2156,7 +2214,7 @@ impl Client {
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
-                player.set_speed(self.habits.speed);
+                player.set_speed(self.habits.speed.min(fastest(playback.max_speed_percent)));
                 let at = self.party.place_of(&item).or_else(|| self.remote.place_of(&item));
                 let at = at.unwrap_or(playback.position_ms as f64 / 1000.0);
                 player.open(playback.url.expose(), at)
@@ -2186,7 +2244,8 @@ impl Client {
                     audio: playback.audio_tracks,
                     subtitles: playback.subtitle_tracks,
                     applied: false,
-                    speed: self.habits.speed,
+                    speed: self.habits.speed.min(fastest(playback.max_speed_percent)),
+                    fastest: fastest(playback.max_speed_percent),
                     sheet: None,
                     playback: playback.id,
                     local: None,
@@ -2282,6 +2341,7 @@ impl Client {
         let picture = |id: &Option<String>| id.as_deref().and_then(|id| self.api.as_ref()?.picture_url(id));
         if let Some(film) = &self.film {
             let steps = self.queue.as_ref().filter(|queue| queue::is_playing(queue, &film.item)).map(queue::steps);
+            let steps = steps.or_else(|| self.stream_steps());
             return Some(BarWords {
                 device: None,
                 title: if film.title.is_empty() { "Playing".to_owned() } else { film.title.clone() },
@@ -2429,6 +2489,15 @@ impl Client {
         if self.in_party() {
             return;
         }
+        // What comes next of a module's is asked for once: it replaces what is over.
+        if self.stream_steps().is_some_and(|steps| steps.next) && !self.sleeps_here() {
+            if self.film.as_mut().is_some_and(|film| !std::mem::replace(&mut film.advancing, true)) {
+                self.save_stream(Some(true));
+                self.stream_step(PlayAsk::Next);
+            }
+            return;
+        }
+        self.save_stream(Some(true));
         if self.hear_finished() {
             return;
         }
@@ -2483,6 +2552,10 @@ impl Client {
     fn previous(&mut self) {
         let Some(film) = &self.film else { return };
         let position = film.status.position;
+        if queue::previous_or_restart(position) == queue::Previous::Entry && self.stream_step(PlayAsk::Previous) {
+            return;
+        }
+        let Some(film) = &self.film else { return };
         let can = self
             .queue
             .as_ref()
@@ -2496,6 +2569,9 @@ impl Client {
 
     /// Next: the queue's next entry, where there is one.
     fn next_entry(&mut self) {
+        if self.stream_step(PlayAsk::Next) {
+            return;
+        }
         let Some(film) = &self.film else { return };
         if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next) {
             self.advance(QueueDirection::Next);
@@ -2534,6 +2610,12 @@ impl Client {
     }
 
     fn save(&mut self) {
+        if let Some(film) = &mut self.film {
+            film.saved = Instant::now();
+        }
+        if self.save_stream(None) {
+            return;
+        }
         let Some(film) = &mut self.film else { return };
         film.saved = Instant::now();
         let (item, position, local) = (film.item.clone(), film.status.position, film.local.clone());
@@ -2603,6 +2685,8 @@ impl Client {
         let (state, saved) = (film.status.state, film.saved);
         match state {
             State::Ended => self.finished(),
+            // A module's address may have run out.
+            State::Failed if self.take_fresh() => {}
             State::Failed if self.hear_failed() => {}
             State::Failed => self.troubled(None),
             State::Playing if saved.elapsed() >= SAVE_EVERY => self.save(),
@@ -2743,13 +2827,12 @@ impl Client {
                     .chain(shown.iter().map(|at| row(&sheet.subtitles[*at])))
                     .collect()
             }
-            Tab::Speed => SPEEDS
-                .iter()
+            Tab::Speed => speeds(film.fastest)
                 .map(|speed| Row {
-                    label: screens::speed_words(*speed),
+                    label: screens::speed_words(speed),
                     chosen: (film.speed - speed).abs() < 0.01,
                     works: true,
-                    detail: (*speed > 2.0).then(|| "Sound may be left out".to_owned()),
+                    detail: (speed > 2.0).then(|| "Sound may be muted".to_owned()),
                     ..Row::default()
                 })
                 .collect(),
@@ -2782,8 +2865,9 @@ impl Client {
                 }
             }
             Tab::Speed => {
-                if let Some(speed) = SPEEDS.get(at) {
-                    self.set_speed(*speed, ask);
+                let chosen = self.film.as_ref().and_then(|film| speeds(film.fastest).nth(at));
+                if let Some(speed) = chosen {
+                    self.set_speed(speed, ask);
                 }
             }
         }
@@ -2831,6 +2915,7 @@ impl Client {
             Done::Live(arrived) => return self.live_arrived(*arrived, ask),
             Done::Search(arrived) => return self.search_arrived(*arrived, ask),
             Done::Paged(arrived) => return self.paged(*arrived, ask),
+            Done::Streamed(came) => return self.streamed_came(came, ask),
             Done::Listening(arrived) => return self.hear_arrived(*arrived, ask),
             Done::Television(arrived) => return self.tv_arrived(*arrived, ask),
             Done::Time(whose, time) => return self.time_heard(&whose, time, ask),
@@ -3161,7 +3246,8 @@ impl Client {
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
             Done::Away(turn, arrived) => return self.away_arrived(turn, *arrived, ask),
-            Done::Command(pending, result) => self.commanded(*pending, result, ask),
+            Done::Command(pending, result) => self.command_came(*pending, result, ask),
+            Done::Sure(turn, pending, came) => self.sure_came(turn, *pending, *came, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
@@ -3243,7 +3329,8 @@ impl App for Client {
         if self.reader_bare() {
             return true;
         }
-        self.page_keeps(from, direction)
+        self.corner_keeps()
+            || self.page_keeps(from, direction)
             || self.arrange_keeps(from, direction)
             || self.web_keeps(from)
             || matches!(self.screen, Screen::Disc) && self.disc.as_ref().is_some_and(|deck| deck.keeps(scene, from, direction))
@@ -3260,6 +3347,7 @@ impl App for Client {
             || self.holds(id)
             || self.covers_hold(id)
             || self.frame_grabs(id)
+            || Self::corner_grabs(id)
     }
 
     fn title_bar(&self) -> f32 {
@@ -3267,7 +3355,7 @@ impl App for Client {
     }
 
     fn grabbed(&mut self, id: NodeId, x: f32, y: f32, done: bool, ask: &mut Ask) {
-        if self.frame_held(id, done, ask) {
+        if self.frame_held(id, done, ask) || self.corner_held(id, x, y, done, ask) {
             return;
         }
         if !self.arrange_dragged(id, y, done, ask) && !self.remote_grabbed(x, y, done, ask) && !self.covers_pulled(id, x, done, ask) {
@@ -3312,6 +3400,8 @@ impl App for Client {
         self.polish(&mut scene, &viewport);
         self.ease(&mut scene, &viewport, text);
         self.draw_frame(&mut scene, &viewport);
+        self.draw_bell(&mut scene, &viewport);
+        self.draw_notice(&mut scene, &viewport, text);
         scene
     }
 
@@ -3522,12 +3612,20 @@ impl App for Client {
         }
         self.pull();
         self.pull_frame();
+        // A television's strip of keys stands over the foot: the app's own screens end above it.
+        let mut roomy = *viewport;
+        let others = matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
+        if self.tv && !others {
+            let room = screens::television::legend_room(viewport, self.television.hand);
+            roomy.insets.bottom = roomy.insets.bottom.max(room);
+        }
+        let viewport = &roomy;
         let bar = if matches!(self.screen, Screen::Page) && !self.disc_in_corner() && !self.live_in_corner() { self.bar() } else { None };
         let frame_space = space(viewport, self.letters);
         if std::mem::take(&mut self.frame_new) {
             let kept = self.chrome.take();
             let open = self.prefs.menu_open == Some(true);
-            let menu = self.menu.clone().map(|menu| paging::held_open(menu, open));
+            let menu = self.menu.clone().map(|menu| noting::belled(paging::held_open(menu, open)));
             self.chrome = menu.and_then(|menu| match kept {
                 Some(old) => old.renewed(menu, self.server.clone(), text),
                 None => Chrome::new(menu, self.server.clone(), &frame_space, &shown, text),
@@ -3582,7 +3680,9 @@ impl App for Client {
             return over;
         }
         let signing = self.signing();
-        let at = signing.as_ref().map(|(face, print)| At { face, fingerprint: print.as_deref() });
+        let at = signing
+            .as_ref()
+            .map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
         let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -3656,6 +3756,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
+                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3666,7 +3767,6 @@ impl App for Client {
                     let tags = [
                         (used, screens::Tag::InUse),
                         (!used && self.book.used_last(saved), screens::Tag::LastUsed),
-                        (away::is_private(&self.here, &saved.url), screens::Tag::Private),
                         (Book::stale(saved, now), screens::Tag::Stale),
                     ];
                     screens::Card {
@@ -3682,14 +3782,8 @@ impl App for Client {
                         }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
-                        found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        reach: servers::reach_of(
-                            saved,
-                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
-                            away::has_way(&self.here, &saved.url),
-                            self.connect.is_down(&saved.url),
-                        ),
+                        reach: self.reach_now(&saved.url),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
@@ -3707,7 +3801,6 @@ impl App for Client {
                         who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
-                        found: true,
                         asked: None,
                         reach: screens::Reach::AtHome,
                     })
@@ -3720,10 +3813,10 @@ impl App for Client {
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage: choosing.manage,
+                    manage,
                     old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
-                    scrolled: choosing.scrolled,
+                    scrolled,
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
@@ -3800,6 +3893,7 @@ impl App for Client {
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, words, true, false)
             }),
+            Screen::Sure(_) => self.sure_scene(viewport, text),
             Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::question(viewport, theme, text, &pending.confirm)
             }),
@@ -3815,6 +3909,7 @@ impl App for Client {
             }
             Screen::Page => {
                 let away = self.away_status();
+                let want = self.corner_want();
                 let Some(Entry { id, epoch, page: Some(page), asked, .. }) =
                     self.trail.iter_mut().rev().find(|entry| entry.page.is_some())
                 else {
@@ -3848,7 +3943,7 @@ impl App for Client {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
                 }
                 if let Some(chrome) = &mut self.chrome {
-                    chrome.set_corner(self.corner.as_ref().map(CornerView::corner));
+                    chrome.set_corner(want);
                     chrome.show(page.document(), scene.scrollers.first().is_some_and(|page| page.offset > 0.0));
                     chrome.set_dock(page.dock_height());
                     // A dock that is a column at the side goes where the frame leaves room for it.
@@ -3876,6 +3971,7 @@ impl App for Client {
                     corner_at = chrome.corner_view();
                     if let Some(view) = corner_at {
                         corner_placeholder(&mut scene, view, &self.theme);
+                        Self::corner_grip(&mut scene, view, &self.theme);
                     }
                 }
                 // Its page came on screen: the view plays there again.
@@ -3953,6 +4049,8 @@ impl App for Client {
                     read = Some(subtitles.map_or_else(|| "Off".to_owned(), |one| one.label));
                 }
                 let queue = self.queue.as_ref();
+                // Asked before the film is borrowed to be drawn.
+                let stream_steps = self.stream_steps();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                         screens::message(viewport, theme, text, "Loading…", false, false)
@@ -4119,7 +4217,7 @@ impl App for Client {
                     view,
                     captions: screens::Captions { words: &film.captions, look: self.viewing.of(&film.item).look },
                     skip: film.taps.mark(Instant::now()),
-                    steps: queue.map(queue::steps).or_else(|| {
+                    steps: queue.map(queue::steps).or(stream_steps).or_else(|| {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
                     }),
@@ -4185,7 +4283,10 @@ impl App for Client {
                 self.party_shown();
             }
         }
-        if self.party_banner_key(&event, ask) {
+        if self.corner_event(&event, ask) || self.party_banner_key(&event, ask) {
+            return true;
+        }
+        if self.sure_typed(&event, ask) {
             return true;
         }
         let over = self.tv_over();
@@ -4217,6 +4318,7 @@ impl App for Client {
         let connecting = matches!(self.screen, Screen::Connect { busy: false, .. } | Screen::Code { busy: false, .. })
             || matches!(&self.screen, Screen::Secret(asking) if !asking.busy);
         match event {
+            Event::Back if self.notice_back() => {}
             Event::Back if self.frame_back(ask) => {}
             Event::Back if self.page_back(ask) => {}
             // A menu that folds and was opened closes before the page is left.
@@ -4247,6 +4349,7 @@ impl App for Client {
                 if playing && !sheet && self.volume_bar(&event, ask) => {}
             Event::Left if playing && !sheet => self.key_step(false),
             Event::Right if playing && !sheet => self.key_step(true),
+            Event::Key { ref key, ctrl: false, .. } if self.notice_key(key, ask) => {}
             // A screen reader set the seek bar to a second.
             Event::SetValue(node, to) if playing && !sheet && node == NodeId::of("seek") => self.seek_seconds(to),
             Event::Left | Event::Right | Event::SetValue(..) if self.remote_bar(&event) => {}
@@ -4322,7 +4425,7 @@ impl App for Client {
     }
 
     fn goes_back(&self) -> bool {
-        if self.tv_goes_back() {
+        if self.tv_goes_back() || self.cards.showing() {
             return true;
         }
         match self.screen {
@@ -4335,7 +4438,7 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) | Screen::Connect { .. } => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Sure(_) | Screen::Connect { .. } => true,
             Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
@@ -4397,6 +4500,7 @@ impl App for Client {
                     self.pull_others();
                 }
                 Heard::Party => self.party_ask(),
+                Heard::Notices => self.notes.look(),
                 Heard::Offline => self.downloads.offline_changed(),
                 Heard::Lost => {
                     self.say_contact("Lost contact with the server. Trying again.", true, ask);
@@ -4448,7 +4552,7 @@ impl App for Client {
         self.hear_wake(ask);
         self.tv_wake(ask);
         self.time_wake();
-        self.notes_wake();
+        self.notes_wake(ask);
         self.remote_wake(ask);
         self.party_wake(ask);
         self.away_wake(ask);
@@ -4484,6 +4588,7 @@ impl App for Client {
         if let Some(film) = &self.film {
             let (before, shown, card) = (film.next_tick, film.visible(), film.card());
             self.tick();
+            self.streams_tick();
             // With the controls away, or under the sheet, there's nothing that changes, so nothing is drawn. The bar
             // over a page shows nothing that moves.
             let on_player = matches!(self.screen, Screen::Player);
@@ -4512,9 +4617,11 @@ impl App for Client {
             .chain(self.party_alarm())
             .chain(self.away_alarm())
             .chain(self.playing_alarm())
+            .chain(self.streams_alarm())
             .chain(self.system_alarm())
             .chain(self.doing_alarm())
             .chain(self.clock_due)
+            .chain(self.notes_alarm())
             .chain(self.page_due())
             .chain(self.disc.as_ref().and_then(|deck| deck.alarm()))
             .chain(self.game.as_ref().and_then(|game| game.alarm()))
@@ -4556,6 +4663,11 @@ impl Client {
             ask.refresh();
             return;
         }
+        if let Action::App(name) = &action
+            && self.notice_act(name, ask)
+        {
+            return ask.refresh();
+        }
         if self.search_act(&action, ask) || self.tv_act(&action, ask) || self.hear_act(&action, ask) {
             return;
         }
@@ -4594,6 +4706,7 @@ impl Client {
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.sure_act(name, ask) => {}
             Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name) if self.game_act(name, ask) => {}
             Action::App(name) if self.live_act(name, ask) => {}
@@ -4807,6 +4920,7 @@ mod tests {
             subtitles: Vec::new(),
             applied: true,
             speed: 1.0,
+            fastest: 4.0,
             sheet: None,
             local: None,
             playback: String::new(),

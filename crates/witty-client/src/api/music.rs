@@ -47,6 +47,16 @@ pub struct Known {
     pub finished: Vec<String>,
     /// The fastest the server lets anyone play.
     pub max_speed: Option<f64>,
+    /// The small silent clip that loops while this plays, when it has one.
+    pub canvas: Option<Canvas>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Canvas {
+    /// Which clip and part: the same for songs that show the same one.
+    pub id: String,
+    /// Where the copy that is ready to loop is, once the server made it.
+    pub url: Option<String>,
 }
 
 /// How another entry was made the queue's current one.
@@ -185,14 +195,19 @@ impl Api {
             return Ok(None);
         }
         let path = self.call(async |client| client.get_canvas_file_path(item))?;
+        self.moving(&path, most).map(Some)
+    }
+
+    /// A clip at this address on the server, fetched whole, up to `most` bytes of it.
+    pub fn moving(&self, path: &str, most: u64) -> Result<Vec<u8>, String> {
         let mut agent = remote::Ranged::new(
             self.token().map_or_else(remote::agent, |token| remote::agent_as(token.expose())),
-            &self.url(&path),
+            &self.url(path),
         );
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut std::io::Read::take(&mut agent, most), &mut bytes)
             .map_err(|error| error.to_string())?;
-        Ok(Some(bytes))
+        Ok(bytes)
     }
 
     /// What the full player shows of a title: what it is in, who made it, and whether it is liked.
@@ -206,6 +221,10 @@ impl Api {
         let place = own.progress.as_ref().filter(|progress| !progress.watched && progress.position_ms > 0);
         let place = place.map(|progress| progress.position_ms as f64 / 1000.0);
         let mut known = Known { place, genres: own.genres.clone().unwrap_or_default(), ..Known::default() };
+        known.canvas = own.canvas.as_ref().map(|canvas| Canvas {
+            id: canvas.id.clone(),
+            url: canvas.url.clone().filter(|_| canvas.ready),
+        });
         let mut picture = own.pictures.as_ref().and_then(|pictures| pictures.poster.clone());
         let mut next = above(&own);
         while let Some(item) = next {

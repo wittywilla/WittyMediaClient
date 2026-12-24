@@ -274,7 +274,7 @@ impl Client {
     pub(super) fn playing_item(&self) -> Option<&str> {
         match (&self.disc, &self.film) {
             (Some(deck), _) => Some(deck.item()),
-            (None, Some(film)) => Some(&film.item),
+            (None, Some(film)) => Some(film.item.as_str()).filter(|item| !item.is_empty()),
             (None, None) => None,
         }
     }

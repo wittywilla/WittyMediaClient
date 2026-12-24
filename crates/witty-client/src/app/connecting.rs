@@ -305,6 +305,8 @@ pub(super) struct State {
     /// How many codes of an authenticator app were wrong, and whether a recovery code is typed instead.
     tries: u32,
     recovery: bool,
+    /// How many sign-in codes typed here weren't taken, since the last that was.
+    wrong_codes: u32,
     /// When a wrong code began to shake the boxes, and how far they are.
     shook: Option<Instant>,
     /// When something was last typed in the boxes of a code, and whether the caret was there when they were drawn.
@@ -441,7 +443,7 @@ pub(super) enum Arrived {
 }
 
 /// What looking at the server of a kept sign-in found.
-pub(super) enum Outcome {
+pub(crate) enum Outcome {
     /// Nothing to be wary of; a server not seen before is trusted as it is, which it was by being signed in to.
     Fine(Option<(Seen, Offered)>),
     Changed {
@@ -722,9 +724,17 @@ impl Client {
         let words = match result {
             Redeemed::SignedIn => {
                 self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask);
+                self.connect.wrong_codes = 0;
                 return self.signed_in_by(SIGNED_BY_CODE, ask);
             }
-            Redeemed::Wrong => format!("That code doesn't work. {}", asking::ASK_FOR_NEW),
+            Redeemed::Wrong => {
+                self.connect.wrong_codes += 1;
+                let tries = match self.connect.wrong_codes {
+                    1 => String::new(),
+                    wrong => format!(" That is {wrong} that didn't."),
+                };
+                format!("That code doesn't work.{tries} {}", asking::ASK_FOR_NEW)
+            }
             Redeemed::Used => "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes.".to_owned(),
             Redeemed::Lies => format!(
                 "{} said it made this code and couldn't prove it. Nothing was given to it.",
@@ -1021,7 +1031,7 @@ impl Client {
     }
 
     pub(super) fn can_scan(&self) -> bool {
-        self.connect.camera.is_some()
+        self.connect.camera.is_some() && !self.tv
     }
 
     pub(super) fn open_scan(&mut self) {
@@ -1700,7 +1710,7 @@ impl Client {
     }
 
     /// How a server looks on the screens of connecting: as it was called here, or as it says itself, or where it is.
-    fn face_of(&self, server: &str) -> Face {
+    pub(super) fn face_of(&self, server: &str) -> Face {
         let saved = self.book.list().iter().find(|saved| saved.url == server);
         let look = self.connect.looks.get(server).or_else(|| saved?.look.as_ref());
         let name = match saved {
@@ -1714,7 +1724,7 @@ impl Client {
     }
 
     /// The server a sign-in screen is about, once this device knows it, with the fingerprint it was trusted with.
-    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>)> {
+    pub(super) fn signing(&mut self) -> Option<(Face, Option<String>, servers::Reach)> {
         let (server, print) = match &self.screen {
             Screen::Connect { .. } => {
                 let typed = address::normalise(&self.address).ok()?;
@@ -1729,7 +1739,7 @@ impl Client {
             _ => return None,
         };
         self.logo_wanted(&server);
-        Some((self.face_of(&server), print))
+        Some((self.face_of(&server), print, self.reach_now(&server)))
     }
 
     /// The server's name as it draws it, from the server itself: the sign-in screens and the list show it from here on.
@@ -1752,7 +1762,7 @@ impl Client {
 
 /// Looks at the server of a kept sign-in, with nothing of the sign-in sent, and says where it is now. A server that doesn't
 /// answer, or can't say who it is yet, isn't sent the sign-in either: nobody knows who would read it.
-fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
+pub(crate) fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
     let (api, seen) = Api::reach(server);
     let outcome = match seen {
         Ok(seen) => match api.challenge(&seen.id) {

@@ -12,7 +12,8 @@ use super::face::Face;
 use super::{
     CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, split,
 };
-use crate::connect::{Stage, camera};
+use crate::connect::Stage;
+use crate::servers::Reach;
 use crate::connect::pad::{self, LENGTH};
 
 pub const CONTINUE: &str = "reach/continue";
@@ -302,8 +303,12 @@ pub const SLOW: &str = "This is taking longer than usual. The server may be waki
 
 /// Draws the steps, each with a mark and a word for how it stands: never the colour alone.
 fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
+    step_rows(form, theme, view.list(), view.turn);
+}
+
+/// Steps one under the other, each with its mark.
+fn step_rows(form: &mut Form<'_>, theme: &Theme, list: Vec<(String, Stands)>, turn: Option<usize>) {
     let size = form.size;
-    let list = view.list();
     // The list stands in the middle of its column, its marks in one line.
     let style = TextStyle::new(size, theme.text);
     let widest = list.iter().map(|(words, _)| form.text.measure(words, &style, 10_000.0).width).fold(0.0, f32::max);
@@ -318,7 +323,7 @@ fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
             Stands::Skipped => (theme.border, "–"),
             Stands::Now | Stands::Waiting => (theme.border, ""),
         };
-        match view.turn {
+        match turn {
             Some(lit) if stands == Stands::Now => {
                 ring(&mut form.scene, &format!("{key}/ring"), mark, None, theme.text, lit);
             }
@@ -441,6 +446,124 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             middle(&mut form.scene, viewport, 1);
         }
     }
+    form.scene
+}
+
+/// The shape that goes with how a server is connected, on a grid of 24: a house, one straight arrow, three dots in a
+/// row, a lock, a ring with a line through it.
+const fn reach_icon(reach: Reach) -> &'static str {
+    match reach {
+        Reach::AtHome => "outline:M12 3L2 12h3v9h5v-6h4v6h5v-9h3z",
+        Reach::Direct => "outline:M3 11h12.5l-4-4L13 5.5L19.5 12L13 18.5L11.5 17l4-4H3z",
+        Reach::Relayed => "outline:M4 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM20 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z",
+        Reach::Private => "outline:M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zM9 10h6V7a3 3 0 0 0-6 0z",
+        Reach::Offline | Reach::Unknown => "outline:M4 5.5L5.5 4L20 18.5L18.5 20z",
+    }
+}
+
+/// How a server is connected: a small shape and its words, from the left of `rect` or in its middle. Never the colour
+/// alone. Nothing is drawn when it isn't known.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn reach_mark(
+    scene: &mut Scene,
+    text: &mut dyn TextMeasure,
+    theme: &Theme,
+    key: &str,
+    rect: Rect,
+    scroller: Option<usize>,
+    size: f32,
+    reach: Reach,
+    centred: bool,
+) {
+    let Some(words) = reach.words() else { return };
+    let ink = if reach == Reach::Offline { theme.danger } else { theme.text_secondary };
+    let style = TextStyle::new(size * 0.8, ink).bold();
+    let (side, gap) = (size * 0.85, size * 0.35);
+    let wide = text.measure(words, &style, 10_000.0).width.min(rect.w - side - gap) + 2.0;
+    let x = if centred { rect.x + (rect.w - side - gap - wide) / 2.0 } else { rect.x };
+    let icon = Rect::new(x, rect.y + (rect.h - side) / 2.0, side, side);
+    scene.push(&format!("{key}/icon"), icon, scroller, Paint::Icon { name: reach_icon(reach).into(), color: ink });
+    let place = Rect::new(x + side + gap, rect.y, wide, rect.h);
+    let node = scene.push(key, place, scroller, Paint::Text { text: words.into(), style });
+    node.access = Some(Access::new(Role::Text, words));
+}
+
+/// Stops waiting for a server that is looked for from away.
+pub const AWAY_STOP: &str = "app/away/stop";
+/// Looks for it from away once more.
+pub const AWAY_AGAIN: &str = "app/away/again";
+
+/// How far looking for a server from away got. Set in one place: `Client::way`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    /// The server is being looked for.
+    Finding,
+    /// A connection is being made to it.
+    Direct,
+    Connected {
+        relayed: bool,
+    },
+}
+
+/// What the screen shows while a server is looked for from away.
+pub struct FromAway<'a> {
+    pub brand: &'a Face,
+    pub way: Way,
+    /// The plain reason it failed, when it did.
+    pub failed: Option<&'a str>,
+}
+
+/// The steps of looking for a server from away, and why it failed with the ways on.
+pub fn from_away(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &FromAway<'_>) -> Scene {
+    let mut form = form(viewport, theme, text, "Reaching from away", 28.0);
+    mark(&mut form, theme, view.brand);
+    let two = open(&mut form, viewport);
+    let title = match view.failed {
+        Some(_) => format!("{} wasn't reached", view.brand.name),
+        None => format!("Connecting to {}", view.brand.name),
+    };
+    heading(&mut form, theme, &title);
+    let top = form.y;
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, top);
+    }
+    let now = |at: bool, past: bool| match () {
+        () if past => Stands::Done,
+        () if at && view.failed.is_some() => Stands::Failed,
+        () if at => Stands::Now,
+        () => Stands::Waiting,
+    };
+    let connected = matches!(view.way, Way::Connected { .. });
+    let relay = match view.way {
+        Way::Connected { relayed: true } => Stands::Done,
+        Way::Connected { relayed: false } => Stands::Skipped,
+        Way::Finding | Way::Direct => Stands::Waiting,
+    };
+    let list = [
+        ("Finding the server", now(view.way == Way::Finding, view.way != Way::Finding)),
+        ("Trying a direct connection", now(view.way == Way::Direct, connected)),
+        ("Using a relay", relay),
+        ("Connected", now(false, connected)),
+    ];
+    let list = list.into_iter().map(|(words, stands)| (words.to_owned(), stands)).collect();
+    step_rows(&mut form, theme, list, None);
+    let low = form.y;
+    if let Some((_, second, each)) = two {
+        column_at(&mut form, second, each, top);
+    }
+    let words = view.failed.unwrap_or("It doesn't answer on this network, so it is being reached from away.");
+    paragraph(&mut form, theme, "body", words);
+    let mut list = Vec::new();
+    if view.failed.is_some() {
+        list.push((AWAY_AGAIN, "Try again", true, true));
+        list.push((AWAY_STOP, "Go on without it", false, true));
+    } else {
+        list.push((AWAY_STOP, "Stop waiting", false, true));
+    }
+    buttons(&mut form, theme, &list);
+    form.y = form.y.max(low);
+    form.scene.default_focus = list.first().map(|(key, ..)| NodeId::of(key));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
@@ -610,7 +733,7 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         column_at(&mut form, left, each, first);
     }
     let mut list = Vec::new();
-    if camera::POINTS {
+    if crate::connect::camera::worth_offering(viewport.tv) {
         list.push((SCAN, "Scan a QR code instead", false, !view.busy));
     }
     if witty_shell::system::can_copy() {
@@ -865,16 +988,23 @@ pub fn approve(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, v
         Approving::Code { value } => {
             let fields = [Field { key: APPROVE_CODE, label: "The code it shows", value, secrecy: Secrecy::Open }];
             let words = if view.busy { "Looking…" } else { "Find the device" };
-            let buttons = [
+            let mut buttons = vec![
                 (APPROVE_FIND, words, true, !view.busy),
-                (SCAN, "Scan its QR code", false, !view.busy),
                 (APPROVE_MAKE, "Make a code to type on it", false, !view.busy),
                 (CANCEL, "Cancel", false, true),
             ];
+            let camera = crate::connect::camera::worth_offering(viewport.tv);
+            if camera {
+                buttons.insert(1, (SCAN, "Scan its QR code", false, !view.busy));
+            }
             let page = Entry {
                 scene: "Approve",
                 title: "Sign in another device",
-                intro: Some("On the device, choose to show a code. Type it here, or scan the QR code it shows."),
+                intro: Some(if camera {
+                    "On the device, choose to show a code. Type it here, or scan the QR code it shows."
+                } else {
+                    "On the device, choose to show a code, and type it here."
+                }),
                 fields: &fields,
                 problem: view.problem,
                 buttons: &buttons,
