@@ -20,7 +20,7 @@ use crate::livetv::{
 };
 use crate::modroutes::Role;
 use crate::screens::{self, Look, Row, livetv as draw};
-use crate::system::Heard;
+use crate::system::{Heard, Now};
 use crate::tracks;
 
 const SIZES: [i64; 5] = [220, 320, 460, 640, 880];
@@ -378,11 +378,51 @@ impl Client {
         self.live.watch.as_ref().is_some_and(|watch| watch.refusal.is_none())
     }
 
+    /// The channel that is watched, on its screen or in the corner, for the system's sake.
+    fn live_watched(&self) -> Option<&Watch> {
+        let watched = |watch: &&Watch| watch.place != Place::Preview && watch.refusal.is_none() && !self.live.away;
+        self.live.watch.as_deref().filter(watched)
+    }
+
+    /// The same, as the system's card says it, with whether it is on its own screen and what names it. A broadcast has
+    /// no length or place of its own to show or seek in; next and previous are the channels either side.
+    pub(super) fn live_on_card(&self) -> Option<(Now, bool, String)> {
+        let watch = self.live_watched()?;
+        let channel = self.live.channel(&watch.key);
+        let (number, name) = channel
+            .map(|one| (one.number.as_str(), one.name.as_str()))
+            .or_else(|| watch.tuned.as_ref().map(|one| (one.number.as_str(), one.name.as_str())))
+            .unwrap_or_default();
+        let now = Now {
+            title: draw::named(number, name),
+            line: watch.programme(channel).map(|programme| programme.title.clone()).unwrap_or_default(),
+            playing: watch.status.state == State::Playing,
+            next: true,
+            film: true,
+            ..Now::default()
+        };
+        let full = watch.place == Place::Full && matches!(self.screen, Screen::Live);
+        Some((now, full, format!("live/{}", watch.key)))
+    }
+
+    pub(super) fn live_state(&self) -> Option<State> {
+        self.live_watched().map(|watch| watch.status.state)
+    }
+
+    /// Pauses or goes on. Unlike two presses of the button, this never jumps to what is on now.
+    pub(super) fn live_pause_or_play(&mut self) {
+        self.live.paused = None;
+        self.live_pause();
+    }
+
     /// What the system's own media controls asked for, when it is a channel that plays.
     pub(super) fn live_heard(&mut self, heard: &Heard) -> bool {
         let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
         let (paused, at) = (watch.status.state == State::Paused, watch.at());
         match heard {
+            Heard::PlayPause => self.live_pause(),
+            // There is no place in a broadcast that the system was told of.
+            Heard::Seek(_) => {}
             Heard::Play if paused => self.live_pause(),
             Heard::Pause if !paused => self.live_pause(),
             Heard::Play | Heard::Pause => {}
@@ -1325,6 +1365,14 @@ impl Client {
         {
             watch.scrolled = before.scrollers.first().map(|list| list.offset);
         }
+        // The system's small window is too small for anything but the picture.
+        if self.own.small && self.live.watch.as_ref().is_some_and(|watch| watch.refusal.is_none()) {
+            let mut scene = Scene::new(draw::SCENE, viewport.size, &theme);
+            scene.background = witty_scene::Rgba::TRANSPARENT;
+            let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+            scene.push("video", everything, None, witty_scene::Paint::Video);
+            return scene;
+        }
         let rows = self.live_rows();
         let tv = screens::comfortable(&viewport.comfort, &self.live_theme());
         let search = self.routes.address(MODULE, Role::Search).is_some();
@@ -1900,7 +1948,8 @@ impl Client {
             Some("0") => false,
             _ => watch.tuned.as_ref().is_some_and(|tuned| tuned.background_play),
         };
-        if goes_on && watch.place != Place::Preview {
+        // In the system's small window it is still seen.
+        if (goes_on || self.own.small) && watch.place != Place::Preview {
             return false;
         }
         if let Some(player) = &mut self.player {
