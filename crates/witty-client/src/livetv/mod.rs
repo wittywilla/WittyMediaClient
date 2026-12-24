@@ -3,6 +3,7 @@
 //! window and no network in them: what the module answers, which channel a number means, how far behind now the picture
 //! is, when the picture gets smaller or larger, and what may be watched at all.
 
+pub mod banner;
 pub mod guard;
 pub mod keys;
 pub mod look;
@@ -86,6 +87,7 @@ pub struct Channel {
     pub logo: String,
     pub made: String,
     pub favourite: bool,
+    pub hd: bool,
     pub encrypted: String,
     pub can_record: bool,
     pub catchup_days: i64,
@@ -225,6 +227,8 @@ pub struct Tuned {
     pub bug: Option<Bug>,
     pub screens: Vec<Stretch>,
     pub quality: Quality,
+    /// What the module has to say of this tune.
+    pub notices: Vec<Value>,
     /// When the stream runs out and the channel is to be tuned to again. 0: never.
     pub until: i64,
 }

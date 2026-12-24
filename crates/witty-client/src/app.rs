@@ -3506,6 +3506,7 @@ impl App for Client {
 
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
         self.someone_there();
+        self.live_touched();
         self.pointed(pointer);
     }
 
@@ -3526,7 +3527,7 @@ impl App for Client {
     }
 
     fn offers(&self, id: NodeId) -> bool {
-        self.tv_offers(id) || self.hit_offers(id)
+        self.tv_offers(id) || self.hit_offers(id) || self.live_offers(id)
     }
 
     fn in_hand(&mut self, hand: witty_shell::Hand) -> bool {
@@ -3591,7 +3592,7 @@ impl App for Client {
     }
 
     fn dragged(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.photo_drag(dx, dy) || self.reader_drag(dx, dy) || self.page_pulled(dx, dy, ask);
+        let used = self.photo_drag(dx, dy) || self.reader_drag(dx, dy) || self.live_drag(dx, dy) || self.page_pulled(dx, dy, ask);
         if used {
             ask.refresh();
         }
@@ -3607,7 +3608,7 @@ impl App for Client {
     }
 
     fn wheeled(&mut self, dx: f32, dy: f32, ask: &mut Ask) -> bool {
-        let used = self.reader_wheeled(dx, dy, ask) || self.photo_wheeled(dy);
+        let used = self.reader_wheeled(dx, dy, ask) || self.photo_wheeled(dy) || self.live_wheeled(dy);
         if used {
             ask.refresh();
         }
@@ -4424,7 +4425,10 @@ impl App for Client {
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
         self.someone_there();
-        self.acted(action, ask);
+        // A programme that is on now is watched when it is pressed.
+        if !(matches!(action, Action::Navigate(_)) && self.live_press_plays()) {
+            self.acted(action, ask);
+        }
         self.speak_new(ask);
     }
 

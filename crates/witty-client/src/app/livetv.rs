@@ -7,10 +7,11 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use witty_page::timegrid::{self, DAY, STEP};
 use witty_scene::{Direction, NodeId, Rect, Scene, TextMeasure};
-use witty_shell::{App as _, Ask, Button, Event, Key, NamedKey, Viewport};
+use witty_shell::{Ask, Button, Event, Key, NamedKey, Viewport};
 
 use super::{Client, Done, HERE, Screen, TOAST};
 use crate::engine::{Cue, Kind, LiveStart, State};
+use crate::livetv::banner::Banner;
 use crate::livetv::guard::{self, Do};
 use crate::livetv::keys;
 use crate::livetv::watch::{self, EDGE, KEEP, Land, PADDING, Panel, Place, TWICE, Watch, When, Wish};
@@ -35,6 +36,15 @@ const RETRIES: u32 = 3;
 const TELL: Duration = Duration::from_secs(20);
 /// How many channels Page up and Page down go by.
 const PAGE: i32 = 8;
+/// How long after the last press of channel up or down the channel is asked for.
+const ZAPPED: Duration = Duration::from_millis(500);
+/// How long the banner can stay, in seconds. 0: until it is dismissed.
+const BANNERS: [i64; 4] = [3, 5, 8, 0];
+/// How many channels watched lately are kept.
+const RECENTS: usize = 8;
+/// How far the wheel and a finger go for one channel, in points.
+const WHEEL: f32 = 30.0;
+const SWIPE: f32 = 60.0;
 
 const EARLIER: &str = "live/guide/earlier";
 const NOW: &str = "live/guide/now";
@@ -230,13 +240,24 @@ impl Client {
         watch.controls_until = None;
         self.live.watch = Some(Box::new(watch));
         self.live.timed = 0;
+        let stays = self.live_banner_seconds();
+        if let Some(watch) = &mut self.live.watch {
+            watch.banner(stays);
+        }
         if place == Place::Full {
             self.screen = Screen::Live;
             self.here.set(self.folder.as_deref(), HERE, "tvLast", key.into());
             self.live_list();
             self.live_recordings();
         }
-        self.live_tune();
+        if std::mem::take(&mut self.live.zapping) {
+            if let Some(watch) = &mut self.live.watch {
+                watch.tune_at = Some(Instant::now() + ZAPPED);
+                watch.next_tick = Instant::now() + ZAPPED;
+            }
+        } else {
+            self.live_tune();
+        }
     }
 
     /// The page that says why a channel can't be watched, with nothing asked of the server.
@@ -256,6 +277,7 @@ impl Client {
         let serial = self.live.serial;
         let Some(watch) = &mut self.live.watch else { return };
         (watch.serial, watch.asked, watch.refusal, watch.started) = (serial, Some(Instant::now()), None, false);
+        watch.tune_at = None;
         watch.next_tick = Instant::now();
         let (key, when, choice, viewer) =
             (watch.key.clone(), watch.when, watch.choice.clone(), self.live.viewer.clone());
@@ -382,7 +404,22 @@ impl Client {
             watch.place = Place::Corner;
             self.settle();
         } else {
-            self.live_stop();
+            let on = watch.refusal.is_none() && watch.when == When::Now;
+            let guide = self.routes.address(MODULE, Role::Home);
+            let there = self.top_page().is_some_and(|page| page.grid().is_some());
+            match guide.filter(|_| !there) {
+                Some(guide) => {
+                    if let Some(watch) = self.live.watch.as_mut().filter(|_| on) {
+                        watch.place = Place::Preview;
+                        self.live.to_guide = Some(Instant::now());
+                    } else {
+                        self.live_stop();
+                    }
+                    self.go(&guide);
+                    self.live_sound();
+                }
+                None => self.live_stop(),
+            }
         }
         self.waker.wake();
     }
@@ -517,7 +554,7 @@ impl Client {
                 });
                 match found {
                     Ok(Some(key)) => self.live_watch(&key, When::Now, Place::Full),
-                    Ok(None) => self.live_say(format!("There is no channel {typed}."), true),
+                    Ok(None) => self.live_say(format!("No channel {typed}"), true),
                     Err(problem) => self.live_say(problem, true),
                 }
             }
@@ -594,7 +631,6 @@ impl Client {
         watch.take(*tuned);
         // Still on its way until the picture is there.
         watch.asked = asked;
-        watch.banner_until = Some(Instant::now() + watch::BANNER);
         let start = match (watch.when, wanted) {
             (When::Now, Some(at)) => LiveStart::At(at),
             (When::Now, None) => LiveStart::Edge,
@@ -705,8 +741,18 @@ impl Client {
 
     fn live_zap(&mut self, by: i64) {
         let Some(watch) = &self.live.watch else { return };
-        match beside(&self.live.channels, &watch.key, by).map(|channel| channel.key.clone()) {
-            Some(key) => self.live_watch(&key, When::Now, Place::Full),
+        let next = if self.live_favourites_only() {
+            let kept: Vec<_> = self.live.channels.iter().filter(|channel| channel.favourite).cloned().collect();
+            beside(&kept, &watch.key, by).map(|channel| channel.key.clone())
+        } else {
+            beside(&self.live.channels, &watch.key, by).map(|channel| channel.key.clone())
+        };
+        match next {
+            Some(key) => {
+                self.live.zapping = true;
+                self.live_watch(&key, When::Now, Place::Full);
+                self.live.zapping = false;
+            }
             None => {
                 let words = self.live.list_problem.clone().unwrap_or_else(|| {
                     if self.live.listing { "The channels are on their way.".into() } else { "There is no other channel.".into() }
@@ -716,6 +762,102 @@ impl Client {
                 self.live_say(words, false);
             }
         }
+    }
+
+    fn live_favourites_only(&self) -> bool {
+        self.here.get(HERE, "tvFavourites").and_then(serde_json::Value::as_bool).unwrap_or_default()
+    }
+
+    /// How long the banner stays: this device's choice, else the person's of the module.
+    fn live_banner_seconds(&self) -> i64 {
+        let own = || {
+            let kept = self.live.own.get("tvBannerSeconds")?;
+            kept.as_i64().or_else(|| kept.as_str()?.parse().ok())
+        };
+        self.here.get(HERE, "tvBanner").and_then(serde_json::Value::as_i64).or_else(own).unwrap_or(BANNERS[0])
+    }
+
+    /// The channels watched lately, newest first.
+    fn live_recent(&self) -> Vec<String> {
+        let kept = self.here.get(HERE, "tvRecent").and_then(serde_json::Value::as_array);
+        kept.into_iter().flatten().filter_map(|key| key.as_str().map(str::to_owned)).collect()
+    }
+
+    fn live_remember(&mut self, key: &str) {
+        let mut recent = self.live_recent();
+        recent.retain(|one| one != key);
+        recent.insert(0, key.to_owned());
+        recent.truncate(RECENTS);
+        self.here.set(self.folder.as_deref(), HERE, "tvRecent", recent.into());
+    }
+
+    /// Those of them there are to go to now.
+    fn live_lately(&self) -> Vec<&crate::livetv::Channel> {
+        let now = self.live.watch.as_ref().map(|watch| watch.key.as_str());
+        let recent = self.live_recent();
+        recent.iter().filter(|key| Some(key.as_str()) != now).filter_map(|key| self.live.channel(key)).collect()
+    }
+
+    /// The controls, with the focus on the first of them.
+    fn live_options(&mut self, ask: &mut Ask) {
+        let Some(watch) = &mut self.live.watch else { return };
+        (watch.panel, watch.banner_until) = (None, None);
+        watch.show();
+        ask.focus(NodeId::of(if watch.started { draw::PLAY } else { draw::CHANNELS }));
+    }
+
+    /// The wheel over the picture changes the channel.
+    pub(super) fn live_wheeled(&mut self, dy: f32) -> bool {
+        let open = self.live.watch.as_ref().is_some_and(|watch| watch.panel.is_none());
+        if !open || !matches!(self.screen, Screen::Live) {
+            return false;
+        }
+        self.live.rolled += dy;
+        let soon = self.live.rolled_at.is_some_and(|at| at.elapsed() < Duration::from_millis(150));
+        if self.live.rolled.abs() >= WHEEL && !soon {
+            let by = if self.live.rolled < 0.0 { 1 } else { -1 };
+            (self.live.rolled, self.live.rolled_at) = (0.0, Some(Instant::now()));
+            self.live_zap(by);
+            self.waker.wake();
+        }
+        true
+    }
+
+    /// A finger up or down the picture changes the channel, once for each touch.
+    pub(super) fn live_drag(&mut self, dx: f32, dy: f32) -> bool {
+        let open = self.live.watch.as_ref().is_some_and(|watch| watch.panel.is_none());
+        if !open || !matches!(self.screen, Screen::Live) || dy.abs() <= dx.abs() {
+            return false;
+        }
+        self.live.rolled += dy;
+        if !self.live.swiped && self.live.rolled.abs() >= SWIPE {
+            self.live.swiped = true;
+            self.live_zap(if self.live.rolled < 0.0 { 1 } else { -1 });
+            self.waker.wake();
+        }
+        true
+    }
+
+    /// A new touch or click starts the count again.
+    pub(super) fn live_touched(&mut self) {
+        (self.live.rolled, self.live.swiped) = (0.0, false);
+    }
+
+    /// OK held down on the picture asks what can be done with it.
+    pub(super) fn live_offers(&self, id: NodeId) -> bool {
+        matches!(self.screen, Screen::Live)
+            && id == NodeId::of("picture")
+            && self.live.watch.as_ref().is_some_and(|watch| watch.panel.is_none() && watch.refusal.is_none())
+    }
+
+    /// A press on a programme of the guide that is on now plays it. Its details are behind Info and a long press.
+    pub(super) fn live_press_plays(&mut self) -> bool {
+        if !matches!(self.screen, Screen::Page) {
+            return false;
+        }
+        let now = seconds() as i64;
+        let on = self.live_slot().filter(|slot| slot.start <= now && now < slot.end).and_then(|slot| slot.live);
+        on.map(|live| self.go(&live)).is_some()
     }
 
     fn live_last(&self) -> Option<String> {
@@ -835,6 +977,9 @@ impl Client {
 
     /// Opens a panel over the picture, or closes it when it is open.
     fn live_panel(&mut self, panel: Panel, ask: &mut Ask) {
+        if matches!(panel, Panel::Mini | Panel::Recent) {
+            self.live_list();
+        }
         if panel == Panel::Channels {
             self.live.picking = false;
             self.live.find.clear();
@@ -858,6 +1003,7 @@ impl Client {
             Some(Panel::Channels) if !self.live.picking => {
                 Some(NodeId::of(&format!("live/channel/{}", watch.key)))
             }
+            Some(Panel::Mini) => Some(NodeId::of(&format!("live/mini-guide/{}", watch.key))),
             Some(Panel::Info) => Some(NodeId::of(draw::CLOSE)),
             Some(_) => {
                 let rows = self.live_rows();
@@ -922,6 +1068,16 @@ impl Client {
                 let chosen = |id: &str| id == now || (now.is_empty() && id == "all");
                 self.live.sets.iter().map(|(id, name)| pick(name.clone(), chosen(id))).collect()
             }
+            Some(Panel::Recent) => {
+                let at = watch.server_now();
+                self.live_lately()
+                    .into_iter()
+                    .map(|one| {
+                        let on = one.on_at(at).map(|now| now.title.clone()).unwrap_or_default();
+                        link(&draw::named(&one.number, &one.name), on)
+                    })
+                    .collect()
+            }
             Some(Panel::Record) => {
                 let options = self.live.options;
                 if let Some(recording) = self.live.recording() {
@@ -959,6 +1115,14 @@ impl Client {
                     link("Audio", named(Kind::Audio)),
                     link("Subtitles", named(Kind::Subtitles)),
                     link("Quality", self.live_wish(watch)),
+                    link(
+                        "Channel banner",
+                        match self.live_banner_seconds() {
+                            0 => "Until dismissed".to_owned(),
+                            seconds => format!("{seconds} s"),
+                        },
+                    ),
+                    switch("Favourite channels only", self.live_favourites_only()),
                 ]
             }
             Some(Panel::Audio) => {
@@ -976,7 +1140,7 @@ impl Client {
             Some(Panel::Quality) => {
                 Wish::ALL.into_iter().map(|wish| pick(wish.words(), wish == watch.wish)).collect()
             }
-            Some(Panel::Channels | Panel::Info) | None => Vec::new(),
+            Some(Panel::Channels | Panel::Mini | Panel::Info) | None => Vec::new(),
         }
     }
 
@@ -1005,6 +1169,13 @@ impl Client {
                 let next = [Panel::Audio, Panel::Subtitles, Panel::Quality].get(at);
                 if let Some(next) = next {
                     self.live_panel(*next, ask);
+                } else if at == 3 {
+                    let now = self.live_banner_seconds();
+                    let next = watch::next_of(&BANNERS, now);
+                    self.here.set(self.folder.as_deref(), HERE, "tvBanner", next.into());
+                } else if at == 4 {
+                    let on = !self.live_favourites_only();
+                    self.here.set(self.folder.as_deref(), HERE, "tvFavourites", on.into());
                 }
             }
             Panel::Audio => {
@@ -1033,7 +1204,13 @@ impl Client {
                 self.here.set(self.folder.as_deref(), HERE, "tvHeight", kept);
                 self.live_quality(choice);
             }
-            Panel::Channels | Panel::Info => {}
+            Panel::Recent => {
+                let picked = self.live_lately().get(at).map(|one| one.key.clone());
+                if let Some(key) = picked {
+                    self.live_watch(&key, When::Now, Place::Full);
+                }
+            }
+            Panel::Channels | Panel::Mini | Panel::Info => {}
         }
     }
 
@@ -1167,12 +1344,18 @@ impl Client {
                 }
             }
         }
+        if self.live.watch.as_ref().is_some_and(|watch| watch.tune_at.is_some_and(|at| at <= now)) {
+            self.live_tune();
+            ask.refresh();
+        }
         if self.live.watch.as_ref().is_some_and(|watch| watch.next_tick <= now) {
             self.live_tick(now, ask);
         }
     }
 
     fn live_tick(&mut self, now: Instant, ask: &mut Ask) {
+        let banner_for = self.live_banner_seconds();
+        let mut started = None;
         let Some(watch) = &mut self.live.watch else { return };
         fn seen(watch: &Watch) -> (bool, State, bool, bool, Option<Span>, Option<String>) {
             let (up, stopped) = (watch.up_next(), watch.refusal.is_some());
@@ -1200,7 +1383,8 @@ impl Client {
             let state = watch.status.state;
             if !watch.started && matches!(state, State::Playing | State::Paused) && watch.status.position > 0.0 {
                 (watch.started, watch.asked, watch.retries) = (true, None, 0);
-                watch.banner_until = Some(now + watch::BANNER);
+                watch.banner(banner_for);
+                started = (watch.place != Place::Preview).then(|| watch.key.clone());
                 show = true;
                 tracks = true;
             }
@@ -1287,9 +1471,12 @@ impl Client {
         again |= watch.started && watch.runs_out();
         let after = seen(watch);
         show |= before != after;
-        watch.next_tick = watch.due(now);
+        watch.next_tick = watch.tune_at.unwrap_or_else(|| watch.due(now));
         if show || (full && watch.up_next()) {
             ask.refresh();
+        }
+        if let Some(key) = started {
+            self.live_remember(&key);
         }
         if sound {
             self.live_sound();
@@ -1444,10 +1631,55 @@ impl Client {
             .or_else(|| tuned.map(|one| (one.number.as_str(), one.name.as_str())))
             .unwrap_or_default();
         let heading = draw::named(number, name);
-        let typed_name = dialled(&self.live.channels, &self.live.typed)
-            .filter(|_| !self.live.typed.is_empty())
-            .map(|channel| channel.name.as_str())
-            .unwrap_or_default();
+        let typed_name = if self.live.typed.is_empty() {
+            String::new()
+        } else {
+            // Those whose number begins so, the one it means first.
+            let exact = dialled(&self.live.channels, &self.live.typed).map(|channel| channel.key.as_str());
+            let mut found: Vec<_> =
+                self.live.channels.iter().filter(|one| one.number.starts_with(&self.live.typed)).collect();
+            found.sort_by_key(|one| Some(one.key.as_str()) != exact);
+            let names: Vec<_> = found.iter().take(3).map(|one| draw::named(&one.number, &one.name)).collect();
+            if names.is_empty() { format!("No channel {}", self.live.typed) } else { names.join("  ·  ") }
+        };
+        let mut badges = Vec::new();
+        let tall = self.player.as_ref().and_then(|player| player.stats()).is_some_and(|stats| stats.height >= 720);
+        if channel.is_some_and(|one| one.hd) || (watch.started && tall) {
+            badges.push("HD".to_owned());
+        }
+        if watch.started {
+            badges.extend(self.live_tracks(Kind::Audio).into_iter().find(|one| one.chosen).map(|one| one.label));
+            if !self.live_tracks(Kind::Subtitles).is_empty() {
+                badges.push("CC".to_owned());
+            }
+        }
+        if self.live.recording().is_some() {
+            badges.push("● REC".to_owned());
+        }
+        let banner = Banner::of(watch, channel, badges);
+        // When it is on again, on any channel that is held.
+        let at = watch.server_now();
+        let again = watch.programme(channel).map_or_else(String::new, |now| {
+            let mut later: Vec<_> = self
+                .live
+                .channels
+                .iter()
+                .flat_map(|one| one.programmes.iter().map(move |programme| (programme, one)))
+                .filter(|(programme, _)| programme.start as f64 > at && programme.start != now.start)
+                .filter(|(programme, _)| programme.title == now.title && programme.sub == now.sub)
+                .collect();
+            later.sort_by_key(|(programme, _)| programme.start);
+            let words: Vec<_> = later
+                .iter()
+                .take(3)
+                .map(|(programme, one)| {
+                    let time = crate::livetv::wall(programme.start).unwrap_or_default();
+                    format!("{time} on {}", draw::named(&one.number, &one.name))
+                })
+                .collect();
+            if words.is_empty() { String::new() } else { format!("On again: {}", words.join(", ")) }
+        });
+        let hand = self.tv_hand_now();
         let last = self.live_last().is_some();
         let records = self.live.allowed.is_some_and(|allowed| allowed.record);
         let over = draw::Over {
@@ -1456,7 +1688,10 @@ impl Client {
             channel,
             heading: &heading,
             typed: &self.live.typed,
-            typed_name,
+            typed_name: &typed_name,
+            banner: &banner,
+            pointer: !self.tv && hand == witty_shell::Hand::Pointer,
+            again: &again,
             captions: screens::Captions { words: &watch.captions, look: self.viewing.of(&watch.key).look },
             muted: self.live.hushed,
             fullscreen: self.fullscreen,
@@ -1501,6 +1736,29 @@ impl Client {
                 draw::channels(&mut scene, viewport, &tv, &list);
                 ""
             }
+            Some(Panel::Mini) => {
+                let found: Vec<_> = self.live.channels.iter().collect();
+                let note = match (&self.live.list_problem, self.live.listing) {
+                    _ if !found.is_empty() => None,
+                    (_, true) => Some("The channels are on their way…"),
+                    (Some(problem), _) => Some(problem.as_str()),
+                    (None, false) => Some("There are no channels here."),
+                };
+                let list = draw::Channels {
+                    set: "",
+                    channels: &found,
+                    find: "",
+                    every: false,
+                    search: false,
+                    current: &watch.key,
+                    at: watch.server_now(),
+                    scrolled: watch.scrolled,
+                    note,
+                };
+                draw::mini_guide(&mut scene, viewport, &tv, &list);
+                ""
+            }
+            Some(Panel::Recent) => "Recent channels",
             Some(Panel::Channels) => "Which channels",
             Some(Panel::Record) => "Record",
             Some(Panel::Settings) => "Settings",
@@ -1513,12 +1771,18 @@ impl Client {
         }
         // With nothing over the picture there is one place for focus, so that a press brings the controls and the
         // arrows are the channel's. The ring isn't drawn round the whole window for it.
-        if !scene.nodes.iter().any(|node| node.focus.is_some())
+        let open = watch.panel.is_none() && watch.refusal.is_none() && !watch.controls();
+        let alone = !scene.nodes.iter().any(|node| node.focus.is_some());
+        if (open || alone)
             && let Some(node) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("picture"))
         {
             node.focus = Some(witty_scene::Focus { order: 0, group: None });
-            scene.default_focus = Some(NodeId::of("picture"));
-            scene.ring = None;
+            if alone {
+                scene.ring = None;
+            }
+            if alone || scene.default_focus.is_none() {
+                scene.default_focus = Some(NodeId::of("picture"));
+            }
         }
         screens::heavy(&viewport.comfort, &mut scene);
         scene
@@ -1632,6 +1896,10 @@ impl Client {
     fn live_guide_wake(&mut self, now: Instant, ask: &mut Ask) {
         let grid = self.page().and_then(witty_page::Page::grid);
         let Some(grid) = grid.filter(|_| matches!(self.screen, Screen::Page)) else {
+            // On the way there the channel goes on.
+            if self.live.to_guide.is_some_and(|asked| asked.elapsed() < Duration::from_secs(8)) {
+                return;
+            }
             // The preview is the guide's alone: it stops with it, also when Home is shown.
             if self.live.place() == Some(Place::Preview) {
                 self.live_stop();
@@ -1639,6 +1907,7 @@ impl Client {
             self.live.over = None;
             return;
         };
+        self.live.to_guide = None;
         if let Some(land) = self.live.land.clone()
             && land.from != Some(grid.start)
         {
@@ -1766,7 +2035,7 @@ impl Client {
         let Some(slot) = self.page().and_then(|page| page.grid_slot(id)) else { return false };
         // The last thing that can be done is all of them, on a page of their own.
         let Some((_, action)) = slot.actions.last().cloned() else { return false };
-        self.act(action, ask);
+        self.acted(action, ask);
         true
     }
 
@@ -1774,7 +2043,7 @@ impl Client {
         let found = self.live_slot().and_then(|slot| {
             slot.actions.into_iter().find(|(label, _)| label.starts_with(starts)).map(|(_, action)| action)
         });
-        found.map(|action| self.act(action, ask)).is_some()
+        found.map(|action| self.acted(action, ask)).is_some()
     }
 
     /// A key or a button on the guide's page. `false` when it isn't the guide's.
@@ -1841,7 +2110,7 @@ impl Client {
             (slot.row, name)
         });
         let does = keys::declared(root, key, &row, &name).and_then(|does| witty_page::action(&does, &grid.node));
-        does.map(|does| self.act(does, ask)).is_some()
+        does.map(|does| self.acted(does, ask)).is_some()
     }
 
     fn live_paged(&mut self, by: i32, ask: &mut Ask) -> bool {
@@ -1895,6 +2164,9 @@ impl Client {
             }
             self.live_back();
         }
+        if self.live.to_guide.is_some() {
+            return;
+        }
         if matches!(self.screen, Screen::Page) && self.page().is_some_and(|page| page.grid().is_some()) {
             return;
         }
@@ -1902,14 +2174,24 @@ impl Client {
     }
 
     fn live_key(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        let pad = matches!(self.tv_hand_now(), witty_shell::Hand::Pad(_));
         let Some(watch) = &mut self.live.watch else { return false };
         let (panel, controls, refused) = (watch.panel.is_some(), watch.controls(), watch.refusal.is_some());
         let at = watch.at();
         let start = draw::span(watch, self.live.channels.iter().find(|one| one.key == watch.key)).map(|(start, _)| start);
         let finding = watch.panel == Some(Panel::Channels) && !self.live.picking;
+        let open = !panel && !controls && !refused;
+        // Behind what is on, left and right move in time; at what is on they open the channels.
+        let behind = watch.behind().is_some() || watch.when.past();
+        let mini = watch.panel == Some(Panel::Mini);
         match event {
             Event::Type(id, words) if finding && *id == NodeId::of(draw::FIND) => self.live_find(Some(words), ask),
             Event::Erase(id) if finding && *id == NodeId::of(draw::FIND) => self.live_find(None, ask),
+            // Back closes what is over the picture first. With nothing there, it is the app's way back.
+            Event::Back if !panel && !refused && (watch.controls_until.is_some() || watch.banner_until.is_some()) => {
+                (watch.controls_until, watch.banner_until) = (None, None);
+                ask.focus(NodeId::of("picture"));
+            }
             Event::PlayPause if refused => self.live_again(),
             Event::PlayPause => {
                 self.live_pause();
@@ -1917,23 +2199,30 @@ impl Client {
                     ask.focus(NodeId::of(draw::PLAY));
                 }
             }
-            Event::Up if !panel && !controls && !refused => self.live_zap(1),
-            Event::Down if !panel && !controls && !refused => self.live_zap(-1),
-            Event::Left if !panel && !refused => self.live_seek(at - SKIP),
-            Event::Right if !panel && !refused => self.live_seek(at + SKIP),
+            Event::Up if !panel && !controls => self.live_zap(1),
+            Event::Down if !panel && !controls => self.live_zap(-1),
+            Event::Left if mini => self.live_to_guide(),
+            Event::Left if open && behind => self.live_seek(at - SKIP),
+            Event::Right if open && behind => self.live_seek(at + SKIP * 3.0),
+            Event::Left if open => self.live_panel(Panel::Mini, ask),
+            Event::Right if open => self.live_panel(Panel::Recent, ask),
             Event::Up | Event::Down | Event::Left | Event::Right => watch.show(),
             Event::SetValue(node, to) if *node == NodeId::of("seek") => {
                 if let Some(start) = start {
                     self.live_seek(start + to);
                 }
             }
-            Event::Context(_) => self.live_panel(Panel::Channels, ask),
+            // A controller's left button comes this way too: there it is Info.
+            Event::Context(_) if pad => self.live_panel(Panel::Info, ask),
+            Event::Context(_) => self.live_options(ask),
             Event::Button(button) => match button {
-                Button::LeftBumper => self.live_seek(at - SKIP),
-                Button::RightBumper => self.live_seek(at + SKIP),
-                Button::LeftTrigger => self.live_zap(-1),
-                Button::RightTrigger => self.live_zap(1),
-                Button::Options | Button::Menu => self.live_panel(Panel::Channels, ask),
+                Button::LeftBumper => self.live_zap(-1),
+                Button::RightBumper => self.live_zap(1),
+                Button::LeftTrigger => self.live_seek(at - SKIP),
+                Button::RightTrigger => self.live_seek(at + SKIP * 3.0),
+                Button::Options => self.live_panel(Panel::Info, ask),
+                Button::Search => self.live_panel(Panel::Mini, ask),
+                Button::Menu => self.live_options(ask),
                 _ => return false,
             },
             Event::Key { key: Key::Char(letter), ctrl: false, alt: false, .. } => match letter {
@@ -1947,18 +2236,23 @@ impl Client {
                 'a' => self.live_panel(Panel::Audio, ask),
                 's' => self.live_panel(Panel::Subtitles, ask),
                 'i' => self.live_panel(Panel::Info, ask),
-                'g' => self.live_panel(Panel::Channels, ask),
+                'g' => self.live_panel(Panel::Mini, ask),
+                'h' => self.live_panel(Panel::Recent, ask),
+                'o' => self.live_options(ask),
                 'l' => self.live_now(),
                 'n' => return self.live_act(draw::SKIP, ask),
+                '[' => self.live_seek(at - SKIP),
+                ']' => self.live_seek(at + SKIP * 3.0),
                 _ => return false,
             },
             Event::Key { key: Key::Named(key), ctrl: false, .. } => match key {
                 NamedKey::PageUp | NamedKey::ChannelUp | NamedKey::MediaNextTrack => self.live_zap(1),
                 NamedKey::PageDown | NamedKey::ChannelDown | NamedKey::MediaPreviousTrack => self.live_zap(-1),
+                NamedKey::Enter if !self.live.typed.is_empty() => self.live_dialled(),
                 NamedKey::Enter => watch.show(),
                 NamedKey::Backspace | NamedKey::LastChannel => return self.live_go_last(),
                 NamedKey::Info => self.live_panel(Panel::Info, ask),
-                NamedKey::ContextMenu => self.live_panel(Panel::Channels, ask),
+                NamedKey::ContextMenu => self.live_options(ask),
                 NamedKey::Record => return self.live_act(draw::RECORD, ask),
                 NamedKey::MediaRewind => self.live_seek(at - SKIP * 3.0),
                 NamedKey::MediaFastForward => self.live_seek(at + SKIP * 3.0),
@@ -2087,16 +2381,35 @@ impl Client {
             }
             draw::MINI_PLAY => self.live_pause(),
             draw::STOP => self.live_stop(),
+            // OK, a click or a tap. None of them pauses.
             draw::PICTURE => {
-                let Some(watch) = &mut self.live.watch else { return true };
-                if watch.panel.is_some() {
-                    self.live_back();
-                } else if watch.controls() && watch.status.state != State::Paused {
-                    watch.controls_until = None;
-                    ask.focus(NodeId::of("picture"));
-                } else {
-                    watch.show();
-                    ask.focus(NodeId::of(draw::PLAY));
+                let pointer = !self.tv && self.tv_hand_now() == witty_shell::Hand::Pointer;
+                let stays = self.live_banner_seconds();
+                if !self.live.typed.is_empty() {
+                    self.live_dialled();
+                } else if let Some(watch) = &mut self.live.watch {
+                    if watch.panel.is_some() {
+                        self.live_back();
+                    } else if watch.controls() && watch.status.state != State::Paused {
+                        watch.controls_until = None;
+                        ask.focus(NodeId::of("picture"));
+                    } else if pointer || watch.banner_until.is_some() {
+                        // With keys, OK again on the banner brings the controls.
+                        self.live_options(ask);
+                    } else {
+                        watch.banner(stays);
+                    }
+                }
+            }
+            draw::MINI => self.live_panel(Panel::Mini, ask),
+            draw::RECENT => self.live_panel(Panel::Recent, ask),
+            draw::TITLE => {
+                let item = self.live.watch.as_ref().and_then(|watch| {
+                    watch.programme(self.live.channel(&watch.key)).map(|now| now.item_id).filter(|item| *item > 0)
+                });
+                if let Some(item) = item {
+                    self.live_stop();
+                    self.go(&format!("/item/{item}"));
                 }
             }
             draw::CLOSE => self.live_back(),
