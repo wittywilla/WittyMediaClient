@@ -22,7 +22,8 @@ build_libs() {
 	bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin)
 	local clang=$bin/aarch64-linux-android32-clang name=${target//-/_} ffmpeg
 	ffmpeg=$(ANDROID_NDK_HOME=$ndk bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target" | tail -n 1)
-	env "CC_$name=$clang" "CXX_$name=$clang++" "AR_$name=$bin/llvm-ar" \
+	# NDK r30's headers refuse a target with no version, which is what bindgen gives clang by itself.
+	env "BINDGEN_EXTRA_CLANG_ARGS_$name=--target=aarch64-linux-android32" "CC_$name=$clang" "CXX_$name=$clang++" "AR_$name=$bin/llvm-ar" \
 		"CARGO_TARGET_$(echo "$name" | tr '[:lower:]' '[:upper:]')_LINKER=$clang" \
 		FFMPEG_DIR="$ffmpeg" SYSROOT="$(dirname "$bin")/sysroot" \
 		RUSTFLAGS="-Clink-arg=-Wl,-z,max-page-size=16384,--pack-dyn-relocs=android,--icf=safe" \
