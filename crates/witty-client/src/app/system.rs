@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use super::*;
 use crate::system::links::{self, Link};
+use crate::remote::wire::Command as Asked;
 use crate::system::prefs::Prefs as OwnPrefs;
 use crate::system::{self, Format, Heard, Inbox, Now, Shelf, System};
 use witty_shell::{Key, NamedKey, system as around};
@@ -36,10 +37,11 @@ pub(super) struct Own {
     pub small: bool,
     /// A call or an alarm paused what was playing.
     interrupted: bool,
-    /// What was counted of the film to find its frame rate: pictures and where it was.
-    counted: Option<(i64, f64)>,
-    /// What the screen was set to for this film.
+    /// What was counted to find a frame rate: of what, its pictures and where it was.
+    counted: Option<(String, i64, f64)>,
+    /// What the screen was set to, and for what.
     matched: Option<Format>,
+    matched_for: Option<String>,
     /// The app is out of sight.
     away: bool,
     /// The same on a computer: the app's own window, small and over the others.
@@ -69,6 +71,7 @@ impl Own {
             interrupted: false,
             counted: None,
             matched: None,
+            matched_for: None,
             away: false,
             floating: false,
             awake_until: None,
@@ -293,10 +296,11 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
-        if self.live_heard(&heard) {
+        if self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
         }
-        let state = self.film.as_ref().map(|film| film.status.state);
+        // Of whichever plays: a call takes the sound from a channel or a disc as it does from a film.
+        let state = self.playing_state();
         match heard {
             Heard::PlayPause => drop(self.event(Event::PlayPause, ask)),
             Heard::Play if state == Some(State::Paused) => self.play_pause(),
@@ -315,14 +319,14 @@ impl Client {
             Heard::Interrupted(true) => {
                 self.own.interrupted = matches!(state, Some(State::Playing | State::Loading));
                 if self.own.interrupted {
-                    self.play_pause();
+                    self.pause_or_play(ask);
                 }
             }
             // It goes on only if it was playing and can be seen or heard by choice.
             Heard::Interrupted(false) => {
                 let seen = !self.own.away || self.own.small || self.viewing.background;
                 if std::mem::take(&mut self.own.interrupted) && seen && state == Some(State::Paused) {
-                    self.play_pause();
+                    self.pause_or_play(ask);
                 }
             }
             Heard::Guide => self.go("native:guide"),
@@ -339,6 +343,22 @@ impl Client {
                     None => log::info!("The app was opened with something it doesn't open"),
                 }
             }
+        }
+    }
+
+    /// How what plays stands: a film or music, a channel, or a disc.
+    fn playing_state(&self) -> Option<State> {
+        let film = self.film.as_ref().map(|film| film.status.state);
+        film.or_else(|| self.live_state()).or_else(|| self.disc_state())
+    }
+
+    fn pause_or_play(&mut self, ask: &mut Ask) {
+        if self.film.is_some() {
+            self.play_pause();
+        } else if self.live_state().is_some() {
+            self.live_pause_or_play();
+        } else {
+            self.disc_heard(&Heard::PlayPause, ask);
         }
     }
 
@@ -435,7 +455,7 @@ impl Client {
             film.next.is_some()
                 || self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
         });
-        let playing = self.film.as_ref().filter(|film| film.view.over.is_none()).map(|film| Now {
+        let of_film = self.film.as_ref().filter(|film| film.view.over.is_none()).map(|film| Now {
             title: if film.title.is_empty() { "Playing".into() } else { film.title.clone() },
             line: film.subtitle.clone().unwrap_or_default(),
             picture,
@@ -445,7 +465,17 @@ impl Client {
             playing: film.status.state == State::Playing,
             next,
             film: !film.audio_only,
+            spoken: film.audio_only && self.listening.spoken(),
         });
+        // Each with whether it is on its own screen, and what names it for the screen's frame rate.
+        let found = of_film
+            .map(|now| (now, matches!(self.screen, Screen::Player), "film".to_owned()))
+            .or_else(|| self.live_on_card())
+            .or_else(|| self.disc_on_card());
+        let (playing, on_player, source) = match found {
+            Some((now, on_player, source)) => (Some(now), on_player, Some(source)),
+            None => (None, false, None),
+        };
         let same = match (&self.own.told, &playing) {
             (None, None) => true,
             (Some((told, when)), Some(playing)) => {
@@ -463,7 +493,6 @@ impl Client {
         if let Some(film) = &mut self.film {
             film.view.turns = self.own.system.has().turns;
         }
-        let on_player = matches!(self.screen, Screen::Player);
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
         let disc = self.disc.is_some() && matches!(self.screen, Screen::Disc);
@@ -493,6 +522,9 @@ impl Client {
         // A film with nothing over it, and karaoke, have the whole screen.
         let bare = self.only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
         self.own.system.bars_hidden(bare);
+        let dark = matches!(self.screen, Screen::Game) || film && on_player;
+        let [red, green, blue, _] = self.theme.background.0;
+        self.own.system.bars_over(if dark { 0 } else { u32::from_be_bytes([0, red, green, blue]) });
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
         // A small window that the app feeds gets each picture, on screen or not.
@@ -501,47 +533,53 @@ impl Client {
         {
             self.own.system.picture(&frame);
         }
-        self.match_screen(film && on_player && going);
-        // The small window is only for a film.
+        // A disc's menu loops and stands still, so its pictures say nothing of the disc's rate.
+        let counts = film && on_player && going && source.as_deref() != Some("disc menu");
+        self.match_screen(source, counts);
+        // The small window is only for a moving picture.
         if !(film && on_player) {
             self.own.floating = false;
         }
     }
 
-    /// Sets the screen to the film's frame rate and range, once enough of it has gone by to count its pictures, and
-    /// back when the film is left.
-    fn match_screen(&mut self, watching: bool) {
+    /// Sets the screen to the frame rate and range of what plays, once enough of it has gone by to count its pictures,
+    /// and back when it is left. Another channel is counted again, with the screen left as it is meanwhile.
+    fn match_screen(&mut self, source: Option<String>, watching: bool) {
         if !system::matches_display() {
             return;
         }
-        if self.film.is_none() {
-            self.own.counted = None;
+        let Some(source) = source else {
+            (self.own.counted, self.own.matched_for) = (None, None);
             if self.own.matched.take().is_some() {
                 self.own.system.match_display(None);
                 system::screen_was_set(None);
             }
             return;
-        }
-        if !watching || self.own.matched.is_some() {
+        };
+        if !watching || self.own.matched_for.as_ref() == Some(&source) {
             return;
         }
         let Some(player) = &self.player else { return };
         let (Some(stats), position) = (player.stats(), player.status().position) else { return };
         let pictures = stats.shown + stats.dropped;
-        let Some((first, from)) = self.own.counted else {
-            self.own.counted = Some((pictures, position));
+        let counted = self.own.counted.as_ref().filter(|(of, ..)| *of == source);
+        let Some(&(_, first, from)) = counted else {
+            self.own.counted = Some((source, pictures, position));
             return;
         };
         let (gone, more) = (position - from, pictures - first);
         // A jump starts the count again.
         if gone < 0.0 || gone > 20.0 {
-            self.own.counted = Some((pictures, position));
+            self.own.counted = Some((source, pictures, position));
         } else if gone >= 4.0
             && let Some(rate) = system::standard_rate(more as f64 / gone)
         {
             let format = Format { rate, range: player.range() };
-            system::screen_was_set(Some(self.own.system.match_display(Some(format))));
-            self.own.matched = Some(format);
+            if self.own.matched != Some(format) {
+                system::screen_was_set(Some(self.own.system.match_display(Some(format))));
+                self.own.matched = Some(format);
+            }
+            (self.own.counted, self.own.matched_for) = (None, Some(source));
         }
     }
 
@@ -575,13 +613,21 @@ impl Client {
         if !hides && !self.viewing.pause_hidden {
             return;
         }
-        let state = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
+        let film = self.film.as_ref().filter(|film| !film.audio_only).map(|film| film.status.state);
+        // A channel sees to itself (`live_hidden`). A disc goes on out of sight on a computer.
+        let state = film.or_else(|| self.disc_state().filter(|_| hides && self.film.is_none()));
         self.own.away = away;
         if away {
             let goes_small = hides && self.viewing.small_on_leave && self.own.system.goes_small();
             let plays_on = hides && self.viewing.background;
             if state == Some(State::Playing) && !plays_on && !self.own.small && !goes_small {
-                self.play_pause();
+                if film.is_some() {
+                    self.play_pause();
+                } else {
+                    self.with_disc(|deck, hands, now| {
+                        deck.steer(&Asked { kind: "pause".to_owned(), ..Asked::default() }, hands, now)
+                    });
+                }
             }
         } else if hides {
             self.awake_again();

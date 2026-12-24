@@ -52,6 +52,10 @@ public final class Main extends NativeActivity {
         if (link == null) {
             return;
         }
+        long notice = intent.getLongExtra(Notices.PRESSED, 0);
+        if (notice != 0) {
+            Notices.withdraw(this, notice);
+        }
         String scheme = link.getScheme() == null ? "" : link.getScheme();
         if (scheme.equals("content") || scheme.equals("file")) {
             hand(link, intent.getType());

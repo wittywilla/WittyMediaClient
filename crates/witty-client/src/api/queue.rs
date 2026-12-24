@@ -78,8 +78,12 @@ impl Api {
     /// Goes to the next or the previous entry, when `from` is still the one that plays: another device that moved
     /// first leaves things as they are, and the answer is the queue alone. The playback has its address whole.
     pub fn advance(&self, direction: QueueDirection, from: &str) -> Result<QueueAdvance, String> {
-        let body =
-            QueueAdvanceInput { direction, from: from.to_owned(), device: device::plays(), max_bitrate_kbps: None };
+        let body = QueueAdvanceInput {
+            direction,
+            from: from.to_owned(),
+            device: device::plays(),
+            max_bitrate_kbps: super::metered_most(),
+        };
         let mut moved =
             self.call(async |client| client.advance_queue(&AdvanceQueueQuery { version: None }, &body).await)?;
         moved.playback = moved.playback.map(|playback| self.whole(playback));

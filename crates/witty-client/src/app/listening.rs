@@ -354,7 +354,7 @@ impl State {
         self.sound.clone().filter(|_| self.on)
     }
 
-    fn spoken(&self) -> bool {
+    pub(super) fn spoken(&self) -> bool {
         self.about.known.as_ref().is_some_and(|known| known.spoken)
     }
 

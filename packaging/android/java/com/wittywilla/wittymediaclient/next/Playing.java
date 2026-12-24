@@ -5,6 +5,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
 import android.app.Service;
@@ -24,10 +25,16 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.util.Rational;
 import android.view.Display;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 /**
@@ -48,10 +55,27 @@ public final class Playing extends Service {
     private static String line = "";
     private static boolean going;
     private static boolean more;
+    /** A book or a podcast: its card steps by seconds. */
+    private static boolean spoken;
+    /** Keep the processor and the Wi-Fi going while something plays with the screen off. */
+    private static PowerManager.WakeLock wake;
+    private static WifiManager.WifiLock wifi;
+    private static final Handler LATER = new Handler(Looper.getMainLooper());
+    private static final Runnable REST = Playing::rest;
+    /** How long the locks outlast playing, so that buffering and the gap to the next title don't lose them. */
+    private static final long GRACE_MS = 30_000;
+    private static boolean immersive;
+    /** The app is light under the system's bars, so their icons are dark. */
+    private static boolean pale;
     /** The shape of the film's picture, when it may go on in a small window. */
     static Rational shape;
 
     static native void heard(String what, long value);
+
+    /** Whether something is playing now. */
+    static boolean going() {
+        return going;
+    }
 
     static native void opened(String link);
 
@@ -59,14 +83,16 @@ public final class Playing extends Service {
     static native void handed(int fd, String name);
 
     static void now(Activity activity, String name, String about, String art, long duration, long position, float speed,
-            boolean playing, boolean next, boolean film) {
+            boolean playing, boolean next, boolean film, boolean book) {
         activity.runOnUiThread(() -> {
             title = name;
             line = about;
             more = next;
+            spoken = book;
             boolean began = playing && !going;
             going = playing;
             Context app = activity.getApplicationContext();
+            hold(app, playing);
             if (!art.equals(picturePath)) {
                 picturePath = art;
                 picture = art.isEmpty() ? null : BitmapFactory.decodeFile(art);
@@ -89,14 +115,22 @@ public final class Playing extends Service {
                 told.putBitmap(MediaMetadata.METADATA_KEY_ART, picture);
             }
             session.setMetadata(told.build());
-            session.setPlaybackState(new PlaybackState.Builder()
+            // A book keeps its place: no Previous or Next, but steps of seconds, which the card shows as its own.
+            PlaybackState.Builder state = new PlaybackState.Builder()
                     .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                             | PlaybackState.ACTION_STOP | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND
-                            | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                            | (next ? PlaybackState.ACTION_SKIP_TO_NEXT : 0))
+                            | PlaybackState.ACTION_FAST_FORWARD
+                            | (book ? 0 : PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                            | (next && !book ? PlaybackState.ACTION_SKIP_TO_NEXT : 0))
                     .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position,
-                            playing ? speed : 0f)
-                    .build());
+                            playing ? speed : 0f);
+            if (book) {
+                state.addCustomAction(new PlaybackState.CustomAction.Builder(
+                        "back", "Back 15 seconds", android.R.drawable.ic_media_rew).build());
+                state.addCustomAction(new PlaybackState.CustomAction.Builder(
+                        "on", "Forward 30 seconds", android.R.drawable.ic_media_ff).build());
+            }
+            session.setPlaybackState(state.build());
             session.setActive(true);
             if (began) {
                 listen(app, film);
@@ -116,6 +150,7 @@ public final class Playing extends Service {
     static void over(Activity activity) {
         activity.runOnUiThread(() -> {
             going = false;
+            rest();
             Context app = activity.getApplicationContext();
             if (session != null) {
                 session.setActive(false);
@@ -133,6 +168,42 @@ public final class Playing extends Service {
             }
             app.stopService(new Intent(app, Playing.class));
         });
+    }
+
+    @SuppressWarnings("deprecation") // The high-performance Wi-Fi lock is what keeps the older versions' Wi-Fi awake.
+    private static void hold(Context app, boolean playing) {
+        if (!playing) {
+            if (wake != null && wake.isHeld()) {
+                LATER.removeCallbacks(REST);
+                LATER.postDelayed(REST, GRACE_MS);
+            }
+            return;
+        }
+        LATER.removeCallbacks(REST);
+        if (wake == null) {
+            wake = app.getSystemService(PowerManager.class)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WittyMediaClient:playing");
+            wake.setReferenceCounted(false);
+            WifiManager network = app.getSystemService(WifiManager.class);
+            if (network != null) {
+                wifi = network.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "WittyMediaClient:playing");
+                wifi.setReferenceCounted(false);
+            }
+        }
+        wake.acquire();
+        if (wifi != null) {
+            wifi.acquire();
+        }
+    }
+
+    private static void rest() {
+        LATER.removeCallbacks(REST);
+        if (wake != null && wake.isHeld()) {
+            wake.release();
+        }
+        if (wifi != null && wifi.isHeld()) {
+            wifi.release();
+        }
     }
 
     /** Other sound gives way to this, and this to a call or another player; headphones that come out pause it. */
@@ -205,14 +276,39 @@ public final class Playing extends Service {
                     activity.getWindow().clearFlags(flag);
                 }
             } else if (what.equals("bars")) {
-                // Deprecated from Android 11, and still what every version does: a swipe shows the bars for a moment.
-                activity.getWindow().getDecorView().setSystemUiVisibility(on
-                        ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
-                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                        : 0);
+                immersive = on;
+                visibility(activity.getWindow());
             } else if (what.equals("sideways")) {
                 activity.setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+            }
+        });
+    }
+
+    // Deprecated from Android 11, and still what every version does: a swipe shows the bars for a moment.
+    private static void visibility(Window window) {
+        int flags = immersive ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : 0;
+        // Before Android 11 the icons' colour is among the same flags.
+        if (Build.VERSION.SDK_INT < 30 && pale) {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        window.getDecorView().setSystemUiVisibility(flags);
+    }
+
+    /** The colour the app draws under the system's bars: theirs where they have one, with icons that show on it. */
+    static void barsOver(Activity activity, int rgb) {
+        activity.runOnUiThread(() -> {
+            pale = (rgb >> 16 & 255) * 299 + (rgb >> 8 & 255) * 587 + (rgb & 255) * 114 > 128_000;
+            Window window = activity.getWindow();
+            window.setStatusBarColor(0xff000000 | rgb);
+            window.setNavigationBarColor(0xff000000 | rgb);
+            if (Build.VERSION.SDK_INT < 30) {
+                visibility(window);
+            } else if (window.getInsetsController() != null) {
+                int both = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                window.getInsetsController().setSystemBarsAppearance(pale ? both : 0, both);
             }
         });
     }
@@ -315,6 +411,11 @@ public final class Playing extends Service {
         }
 
         @Override
+        public void onCustomAction(String action, Bundle extras) {
+            heard(action, 0);
+        }
+
+        @Override
         public void onSeekTo(long to) {
             heard("seek", to);
         }
@@ -339,14 +440,22 @@ public final class Playing extends Service {
                 .setContentText(line)
                 .setLargeIcon(picture)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setOngoing(going)
-                .addAction(button(android.R.drawable.ic_media_previous, "Previous", "previous"))
-                .addAction(button(going ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
-                        going ? "Pause" : "Play", "toggle"));
-        if (more) {
+                .setOngoing(going);
+        card.addAction(spoken ? button(android.R.drawable.ic_media_rew, "Back 15 seconds", "back")
+                : button(android.R.drawable.ic_media_previous, "Previous", "previous"));
+        card.addAction(button(going ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                going ? "Pause" : "Play", "toggle"));
+        if (spoken) {
+            card.addAction(button(android.R.drawable.ic_media_ff, "Forward 30 seconds", "on"));
+        } else if (more) {
             card.addAction(button(android.R.drawable.ic_media_next, "Next", "next"));
         }
-        Notification.MediaStyle style = new Notification.MediaStyle().setShowActionsInCompactView(1);
+        Notification.MediaStyle style = new Notification.MediaStyle();
+        if (spoken) {
+            style.setShowActionsInCompactView(0, 1, 2);
+        } else {
+            style.setShowActionsInCompactView(1);
+        }
         if (session != null) {
             style.setMediaSession(session.getSessionToken());
             card.setContentIntent(session.getController().getSessionActivity());
@@ -374,6 +483,7 @@ public final class Playing extends Service {
     @Override
     public void onTaskRemoved(Intent intent) {
         heard("stop", 0);
+        rest();
         stopSelf();
     }
 }

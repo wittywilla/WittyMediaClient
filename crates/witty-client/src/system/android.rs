@@ -2,23 +2,30 @@
 //! it hears through [`heard`] and [`opened`].
 
 use jni::errors::Result as Jni;
-use jni::objects::{JClass, JObject, JValue};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 
 use super::{Format, Has, Heard, Inbox, Now, Range, Shelf, System};
 
 const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
+const CAPS: &str = "com.wittywilla.wittymediaclient.next.Caps";
 
 #[derive(Default)]
 pub struct Phone {
     awake: Option<bool>,
     sideways: bool,
     no_bars: bool,
+    bars_over: Option<u32>,
     small: Option<(u32, u32)>,
 }
 
-/// Runs something in the class, with the activity.
+/// Runs something in `Playing`, with the activity.
 fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Option<T> {
+    with_class(CLASS, then)
+}
+
+/// The same, with another of the app's classes.
+pub(crate) fn with_class<T>(class: &str, then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Option<T> {
     let context = ndk_context::android_context();
     if context.vm().is_null() || context.context().is_null() {
         return None;
@@ -31,7 +38,7 @@ fn with_java<T>(then: impl FnOnce(&mut Env, &JObject, &JClass) -> Jni<T>) -> Opt
             // This thread may have only the system's loader; the activity has the app's.
             let loader =
                 env.call_method(&activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?.l()?;
-            let name = env.new_string(CLASS)?;
+            let name = env.new_string(class)?;
             let found = env
                 .call_method(
                     &loader,
@@ -81,7 +88,7 @@ impl System for Phone {
             env.call_static_method(
                 class,
                 jni_str!("now"),
-                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJFZZZ)V"),
+                jni_sig!("(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJFZZZZ)V"),
                 &[
                     JValue::Object(activity),
                     JValue::Object(&title),
@@ -93,6 +100,7 @@ impl System for Phone {
                     JValue::Bool(now.playing),
                     JValue::Bool(now.next),
                     JValue::Bool(now.film),
+                    JValue::Bool(now.spoken),
                 ],
             )
             .map(drop)
@@ -100,7 +108,7 @@ impl System for Phone {
     }
 
     fn awake(&mut self, on: bool, screen: bool) {
-        // The service keeps the device itself awake; this is the screen.
+        // `Playing.java` keeps the device itself awake while something plays; this is the screen.
         let on = on && screen;
         if self.awake.replace(on) != Some(on) {
             flag("awake", on);
@@ -111,6 +119,16 @@ impl System for Phone {
         if std::mem::replace(&mut self.no_bars, on) != on {
             flag("bars", on);
         }
+    }
+
+    fn bars_over(&mut self, colour: u32) {
+        if self.bars_over.replace(colour) == Some(colour) {
+            return;
+        }
+        with_java(|env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Int(colour as i32)];
+            env.call_static_method(class, jni_str!("barsOver"), jni_sig!("(Landroid/app/Activity;I)V"), &args).map(drop)
+        });
     }
 
     fn match_display(&mut self, format: Option<Format>) -> bool {
@@ -166,6 +184,16 @@ pub fn conditions() -> Option<i32> {
     with_java(|env, activity, class| {
         let args = [JValue::Object(activity)];
         env.call_static_method(class, jni_str!("conditions"), jni_sig!("(Landroid/app/Activity;)I"), &args)?.i()
+    })
+}
+
+/// What `Caps.java` found of the decoders, the screen and the sound's way out, as JSON. `None` when it can't be asked.
+pub(crate) fn capabilities() -> Option<String> {
+    with_class(CAPS, |env, activity, class| {
+        let args = [JValue::Object(activity)];
+        let sig = jni_sig!("(Landroid/app/Activity;)Ljava/lang/String;");
+        let said = env.call_static_method(class, jni_str!("ask"), sig, &args)?.l()?;
+        env.cast_local::<JString>(said)?.try_to_string(env)
     })
 }
 
