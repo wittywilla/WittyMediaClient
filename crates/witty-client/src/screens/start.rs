@@ -10,8 +10,8 @@ use witty_shell::Viewport;
 
 use super::{
     AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MOST_SERVERS, PAIR, Reach,
-    SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, base, face, field_rows, found_names, more_names, reaching,
-    saved_names,
+    SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, face, field_rows, found_names, more_names, reaching,
+    saved_names, signing_size,
 };
 
 /// The widest a column gets alone, in sizes of text: 640 points where the text is 16.
@@ -50,8 +50,7 @@ struct Across {
 }
 
 fn across(viewport: &Viewport) -> Across {
-    let tall = if viewport.tv { 1080.0 } else { 1350.0 };
-    let size = base(viewport) * (viewport.size.1 / tall).max(1.0);
+    let size = signing_size(viewport);
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     let margin = if viewport.tv { size * 3.0 } else { size * 1.25 };
     let (avail, gutter) = (free - margin * 2.0, size * 2.0);

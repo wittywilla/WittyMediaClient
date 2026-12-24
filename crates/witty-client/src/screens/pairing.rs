@@ -7,7 +7,7 @@ use witty_scene::{Access, NodeId, Paint, Rect, Role, Scene, TextMeasure, TextSty
 use witty_shell::Viewport;
 
 use super::reaching::{ENTER_CODE, buttons, glow};
-use super::{CANCEL, Form, base, column, middle, spelled, split};
+use super::{CANCEL, Form, signing_size, column, middle, spelled, split};
 
 /// Asks the same server for another code.
 pub const AGAIN: &str = "pair/again";
@@ -52,7 +52,7 @@ pub struct Pair<'a> {
 }
 
 pub fn pair(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &Pair<'_>) -> Scene {
-    let size = base(viewport);
+    let size = signing_size(viewport);
     let two = split(viewport, size);
     let (x, width) = match two {
         Some((left, second, each)) => (left, second + each - left),
