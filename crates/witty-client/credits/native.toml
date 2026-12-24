@@ -194,7 +194,7 @@ targets = ["x86_64-pc-windows-msvc"]
 # What only the headset app (crates/witty-xr) has: its crates are not among the app's own, which crates.json is made from.
 [[native]]
 name = "OpenXR loader"
-version = "1.1"
+version = "1.1.65"
 licence = "Apache-2.0"
 texts = ["licenses/Apache-2.0.txt"]
 source = "https://github.com/KhronosGroup/OpenXR-SDK-Source"

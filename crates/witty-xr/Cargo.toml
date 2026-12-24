@@ -18,8 +18,9 @@ name = "witty-media-vr"
 path = "src/main.rs"
 
 [features]
-# Khronos' own loader, built from its source into the program (needs cmake): nothing to install and nothing to find beside
-# it. What is packaged for computers has it (packaging/linux/build-vr.sh, packaging/windows/build-vr.ps1).
+# Khronos' own loader, built from its source into the program (needs cmake): nothing to find beside it. The Linux package
+# has it (packaging/linux/build-vr.sh). On Windows the loader is a DLL beside the program (packaging/windows/build-vr.ps1):
+# built in, it wants another C runtime than the app's.
 built-in-loader = ["openxr/static"]
 
 [dependencies]

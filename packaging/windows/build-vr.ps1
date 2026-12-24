@@ -38,7 +38,7 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
 }
 # cargo writes its progress to stderr, which Windows PowerShell would take for a failure.
 $ErrorActionPreference = 'Continue'
-cargo build --release --target x86_64-pc-windows-msvc -p witty-xr --features built-in-loader
+cargo build --release --target x86_64-pc-windows-msvc -p witty-xr
 if ($LASTEXITCODE) { throw 'The build failed.' }
 $ErrorActionPreference = 'Stop'
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }

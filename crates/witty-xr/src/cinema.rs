@@ -34,11 +34,9 @@ pub fn screen(layout: &Layout, prefs: &Prefs, aspect: f32) -> (Pose, Shape) {
     }
     let plan = plan(prefs.room);
     let mut prefs = prefs.clone();
-    prefs.distance = prefs.distance.min(plan.screen_far);
-    let shape = match crate::film::surface(&layout.clone(), &prefs, aspect) {
-        Shape::Panel { size, radius } if size.x > plan.widest => {
-            Shape::Panel { size: size * (plan.widest / size.x), radius }
-        }
+    prefs.distance = plan.fit(Vec2::ONE, prefs.distance).1;
+    let shape = match crate::film::surface(layout, &prefs, aspect) {
+        Shape::Panel { size, radius } => Shape::Panel { size: plan.fit(size, prefs.distance).0, radius },
         other => other,
     };
     // The middle seat's screen: another seat sees the same one from nearer or further.
