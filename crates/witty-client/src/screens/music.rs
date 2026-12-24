@@ -698,23 +698,42 @@ fn controls(
     let style = TextStyle::new(small, WHITE).bold();
     // Each has its picture; its words stand beside it where the window is wide.
     let (square, between, worded) = (48.0, 8.0, free.w >= 840.0);
-    let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
-    let mut used = 0.0;
-    for (at, chip) in now.chips.iter().enumerate().filter(|(_, chip)| !TOP.contains(&chip.name)) {
-        let wide = if worded {
-            (text.measure(&chip.words, &style, widest).width + square + small).min(widest)
-        } else {
-            square
-        };
-        if used > 0.0 && used + wide > widest {
-            rows.push(Vec::new());
-            used = 0.0;
+    let chips: Vec<(usize, f32)> = now
+        .chips
+        .iter()
+        .enumerate()
+        .filter(|(_, chip)| !TOP.contains(&chip.name))
+        .map(|(at, chip)| {
+            let wide = if worded {
+                (text.measure(&chip.words, &style, widest).width + square + small).min(widest)
+            } else {
+                square
+            };
+            (at, wide)
+        })
+        .collect();
+    let packed = |limit: f32| {
+        let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
+        let mut used = 0.0;
+        for &(at, wide) in &chips {
+            if used > 0.0 && used + wide > limit {
+                rows.push(Vec::new());
+                used = 0.0;
+            }
+            used += wide + between;
+            if let Some(row) = rows.last_mut() {
+                row.push((at, wide));
+            }
         }
-        used += wide + between;
-        if let Some(row) = rows.last_mut() {
-            row.push((at, wide));
-        }
+        rows
+    };
+    // As few rows as fit, and about as many in each: never one button by itself under a full row.
+    let fewest = packed(widest).len();
+    let mut limit = chips.iter().map(|(_, wide)| wide + between).sum::<f32>() / fewest as f32;
+    while limit < widest && packed(limit).len() > fewest {
+        limit += 8.0;
     }
+    let rows = packed(limit.min(widest));
     let mut y = free.bottom() - rows.len() as f32 * (square + between) + between;
     let chips_top = y;
     for (line, row) in rows.iter().enumerate() {
