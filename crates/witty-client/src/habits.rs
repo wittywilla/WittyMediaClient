@@ -119,7 +119,7 @@ mod tests {
         // A file someone edited badly, or from another version: what's missing is the usual, and nothing breaks.
         std::fs::write(folder.join(FILE), br#"{"speed": 40, "back": -3, "subtitles": "off"}"#).unwrap();
         let loaded = load(&folder);
-        assert_eq!((loaded.speed, loaded.back, loaded.forward), (4.0, 1.0, 10.0));
+        assert_eq!((loaded.speed, loaded.back, loaded.forward), (16.0, 1.0, 10.0));
         assert_eq!(loaded.subtitles, Subtitles::Off);
         std::fs::write(folder.join(FILE), b"not json").unwrap();
         assert_eq!(load(&folder), Habits::default());

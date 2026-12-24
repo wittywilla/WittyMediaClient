@@ -274,7 +274,7 @@ impl Client {
     pub(super) fn playing_item(&self) -> Option<&str> {
         match (&self.disc, &self.film) {
             (Some(deck), _) => Some(deck.item()),
-            (None, Some(film)) => Some(&film.item),
+            (None, Some(film)) => Some(film.item.as_str()).filter(|item| !item.is_empty()),
             (None, None) => None,
         }
     }
@@ -424,7 +424,8 @@ impl Client {
                 self.hush(command.muted.unwrap_or(!now));
             }
             "rate" => {
-                let rate = command.rate.filter(|rate| rate.is_finite()).ok_or(CANT)?.clamp(0.25, 4.0);
+                let rate = command.rate.filter(|rate| rate.is_finite()).ok_or(CANT)?;
+                let rate = witty_player::within(rate);
                 if self.disc.is_some() {
                     if let Some(player) = &mut self.player {
                         player.set_speed(rate);

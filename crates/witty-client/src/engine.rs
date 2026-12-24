@@ -234,6 +234,9 @@ pub trait Engine {
     fn seek(&mut self, seconds: f64);
     fn mute(&mut self, muted: bool);
 
+    /// Pauses, and moves one picture on, or back.
+    fn step_frame(&mut self, _forward: bool) {}
+
     /// Moves by a number of seconds, back when it's negative, and stays inside the film.
     fn step(&mut self, by: f64) {
         let status = self.status();
@@ -255,6 +258,9 @@ pub trait Engine {
     }
 
     fn set_speed(&mut self, _speed: f64) {}
+
+    /// The equaliser on a film's sound, or `None` for the sound as it is.
+    fn set_equalizer(&mut self, _equalizer: Option<witty_player::Equalizer>) {}
 
     /// From 0 to 1, apart from [`Engine::mute`].
     fn volume(&self) -> f64 {

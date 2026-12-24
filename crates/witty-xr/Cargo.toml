@@ -1,0 +1,63 @@
+[package]
+name = "witty-xr"
+description = "WittyMediaClient in a headset: Meta Quest, and OpenXR on a computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "witty-media-vr"
+
+[lib]
+# A shared library for Quest, and an ordinary one for everything else.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "witty-media-vr"
+path = "src/main.rs"
+
+[features]
+# Khronos' own loader, built from its source into the program (needs cmake): nothing to find beside it. The Linux package
+# has it (packaging/linux/build-vr.sh). On Windows the loader is a DLL beside the program (packaging/windows/build-vr.ps1):
+# built in, it wants another C runtime than the app's.
+built-in-loader = ["openxr/static"]
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+# The rooms' files are packed with it.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+log.workspace = true
+pollster = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+wgpu.workspace = true
+witty-client = { workspace = true }
+witty-paint.workspace = true
+witty-player.workspace = true
+witty-scene.workspace = true
+witty-shell.workspace = true
+witty-sound.workspace = true
+witty-visualizer-core.workspace = true
+
+# There is no OpenXR on a Mac: there the app only draws its pictures (`--look`).
+[target.'cfg(any(windows, target_os = "linux", target_os = "android"))'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
+wgpu-hal = { version = "30", default-features = false, features = ["vulkan"] }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+# Without `built-in-loader` it loads the loader the system has, if any: enough to compile and to try.
+openxr = { version = "0.23", default-features = false, features = ["loaded"] }
+# The small window that takes the mouse and keyboard.
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+winit.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Khronos' loader for Android is in the package (packaging/quest/build.sh).
+openxr = { version = "0.23", default-features = false, features = ["loaded"] }
+winit.workspace = true
+
+[lints]
+workspace = true

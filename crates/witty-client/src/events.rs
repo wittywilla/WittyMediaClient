@@ -31,6 +31,8 @@ pub enum Heard {
     ModuleSettings(String),
     /// This profile was invited to a watch party, or an invitation is over.
     Party,
+    /// The notifications of this profile changed.
+    Notices,
     /// A copy kept for offline was made or changed: the downloads waiting for it ask again.
     Offline,
     /// The server hasn't answered for some seconds.
@@ -109,6 +111,7 @@ fn meaning(data: &str) -> Option<Heard> {
         serde_json::from_str(data).map_err(|error| log::warn!("An event that can't be read: {error}")).ok()?;
     match event.kind {
         EventKind::Unknown if data.contains("\"syncplay\"") => Some(Heard::Party),
+        EventKind::Notifications => Some(Heard::Notices),
         EventKind::Libraries => Some(Heard::Changed),
         EventKind::Resync | EventKind::Me | EventKind::Server => Some(Heard::Rules),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),

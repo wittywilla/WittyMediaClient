@@ -196,7 +196,9 @@ pub fn scene(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, pag
     let top = head(&mut draw, page.search, page.voice, (x, viewport.insets.top + size * 0.8, width));
     let foot = viewport.size.1 - viewport.insets.bottom;
     let body = Rect::new(x, top, width, (foot - top).max(size * 6.0));
-    let rest = if page.search.keys { keyboard(&mut draw, body) } else { body };
+    // A television's keyboard is 560 wide and its results start 56 after it, counted on a screen 1920 wide.
+    let across = viewport.tv.then(|| viewport.size.0 / 1920.0);
+    let rest = if page.search.keys { keyboard(&mut draw, body, across) } else { body };
     under(&mut draw, page, rest);
     let start = if page.search.keys { key_names()[0] } else { FIELD };
     draw.scene.default_focus = Some(NodeId::of(start));
@@ -220,13 +222,10 @@ fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width)
     let title_at = (x + back + gap * 1.5, y + (tall - size * 1.4 * 1.25) / 2.0, title);
     draw.words("search/title", title_at, TITLE, (style, Role::Heading), None);
 
-    // Beside the title where there is room for a field to type in, and under it where there isn't.
-    let beside = title_at.0 + title + gap * 2.0;
-    let (mut left, mut line) = (beside, y);
-    if x + width - beside < size * 18.0 {
-        (left, line) = (x, y + tall + gap);
-    }
-    let mut right = x + width;
+    // The field stands under the title, in the middle, with what is pressed beside it.
+    let (whole, line, high) = (width.min(size * 44.0), y + tall + gap, size * 3.25);
+    let left = x + (width - whole) / 2.0;
+    let mut right = left + whole;
     if !search.words().is_empty() {
         right -= draw.wide("Clear") + gap;
     }
@@ -238,8 +237,9 @@ fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width)
     if let Some(words) = said {
         right -= draw.wide(words) + gap;
     }
-    field(draw, search, Rect::new(left, line, (right - left).max(size * 4.0), tall));
+    field(draw, search, Rect::new(left, line, (right - left).max(size * 4.0), high));
     let mut at = right + gap;
+    let (line, under) = (line + (high - tall) / 2.0, line + high + gap);
     if !search.words().is_empty() {
         let wide = draw.wide("Clear");
         draw.button(CLEAR, ("Clear", "Clear the search"), Rect::new(at, line, wide, tall), TOP, None);
@@ -256,11 +256,11 @@ fn head(draw: &mut Draw<'_>, search: &Search, voice: Option<bool>, (x, y, width)
         let spoken = if voice == Some(true) { words } else { "Search by voice" };
         draw.button(VOICE, (words, spoken), Rect::new(at, line, wide, tall), TOP, None);
     }
-    let mut under = line + tall + gap;
+    let mut under = under;
     let status = search.status();
     if !status.is_empty() {
-        let style = TextStyle::new(size * 0.95, draw.theme.text_secondary).lines(3);
-        under += draw.words("search/status", (x, under, width), &status, (style, Role::Status), None) + gap;
+        let style = TextStyle::new(size * 0.95, draw.theme.text_secondary).lines(3).centered();
+        under += draw.words("search/status", (left, under, whole), &status, (style, Role::Status), None) + gap;
     }
     under
 }
@@ -275,13 +275,14 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
     node.action = Some(Action::App(FIELD));
     node.access = Some(Access::new(Role::SearchField, "Search your libraries").value(search.words()));
 
-    let inside = Rect::new(rect.x + size * 0.8, rect.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
+    let large = size * 1.25;
+    let inside = Rect::new(rect.x + size, rect.y + (rect.h - large * 1.3) / 2.0, rect.w - size * 2.0, large * 1.3);
     let words = search.words();
     let (shown, colour) = if words.is_empty() {
         ("Titles, people and songs".to_owned(), theme.text_secondary)
     } else {
         // The end is what is being typed, so the start is what goes when there is too much.
-        let style = TextStyle::new(size, theme.text);
+        let style = TextStyle::new(large, theme.text);
         let wide = draw.text.measure(words, &style, ONE_LINE).width;
         let mut skip = 0;
         if wide > inside.w {
@@ -294,7 +295,7 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
         }
         (words.chars().skip(skip).collect(), theme.text)
     };
-    let style = TextStyle::new(size, colour);
+    let style = TextStyle::new(large, colour);
     let end = if words.is_empty() { 0.0 } else { draw.text.measure(&shown, &style, ONE_LINE).width.min(inside.w) };
     draw.scene.push("search/field/words", inside, None, Paint::Text { text: shown, style });
     let caret = Rect::new(inside.x + end + 1.0, inside.y, 2.0, inside.h);
@@ -307,16 +308,18 @@ fn field(draw: &mut Draw<'_>, search: &Search, rect: Rect) {
 
 /// The letters, the digits and the three long keys, beside what is found where there is room and over it where there
 /// isn't. Gives back what is left.
-fn keyboard(draw: &mut Draw<'_>, body: Rect) -> Rect {
+fn keyboard(draw: &mut Draw<'_>, body: Rect, tv: Option<f32>) -> Rect {
     let (size, gap) = (draw.size, draw.size * 0.35);
     let beside = body.w >= body.h * 1.1 && body.w >= size * 30.0;
     let columns = if beside { 6 } else { 9 };
     let rows = LETTERS.len().div_ceil(columns);
     let (across, down) = (columns as f32, rows as f32 + 1.0);
     let (room_w, room_h) = if beside { (body.w * 0.36, body.h - size) } else { (body.w, body.h * 0.5) };
+    let tv = tv.filter(|_| beside);
+    let room_w = tv.map_or(room_w, |unit| unit * 560.0);
     let wide = (room_w - gap * (across - 1.0)) / across;
     let high = ((room_h - gap * (down - 1.0)) / down).min(size * 2.9).max(size * 1.1);
-    let wide = if beside { wide.min(high * 1.2) } else { wide };
+    let wide = if beside && tv.is_none() { wide.min(high * 1.2) } else { wide };
     let all = wide * across + gap * (across - 1.0);
     let ink = size.min(high * 0.6).min(wide * 0.6);
 
@@ -346,7 +349,7 @@ fn keyboard(draw: &mut Draw<'_>, body: Rect) -> Rect {
         draw.scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: label, style });
     }
     if beside {
-        let taken = all + size * 1.5;
+        let taken = all + tv.map_or(size * 1.5, |unit| unit * 56.0);
         Rect::new(body.x + taken, body.y, body.w - taken, body.h)
     } else {
         let taken = (high + gap) * down + size * 0.6;

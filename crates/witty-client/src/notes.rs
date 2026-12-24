@@ -2,9 +2,13 @@
 //! and downloads that are done. The list itself is the server's own page. Here are the choices of what to be told, and
 //! showing what is new in the system's own notifications, which this device does only once it is asked to.
 
+pub mod background;
+pub mod cards;
+pub mod outbox;
 pub mod system;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -12,29 +16,61 @@ use serde_json::Value;
 use crate::downloads::{Button, Row};
 use crate::here::Here;
 use crate::settings::{Chip, Item, Press, Tile, Tone};
+use system::Button as Offer;
+
+/// What a device's background task calls: see [`background::check`]. It blocks, and needs no window.
+pub fn check_in_background(folder: &std::path::Path) {
+    background::check(folder);
+}
 
 /// Where the choices of this device are in [`Here`].
 const APP: &str = "app";
 const SERVER: &str = "tellServer";
 const DOWNLOADS: &str = "tellDownloads";
 /// How many are shown at once: the newest. The rest are on the page.
-const MOST: usize = 3;
+pub const MOST: usize = 3;
+/// How often the server is asked anew, for what was read or came on another device.
+const AGAIN: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Note {
-    #[serde(deserialize_with = "number")]
     pub id: i64,
     pub title: String,
-    #[serde(default)]
     pub body: Option<String>,
-    #[serde(default)]
     pub read: bool,
     /// The page it is about, as a route of the server's.
-    #[serde(default)]
     pub link: Option<String>,
-    #[serde(default)]
     pub created_at: String,
+    /// `episodes`, `recordings`… as the server calls it.
+    pub kind: String,
+    /// May be shown over a film.
+    pub urgent: bool,
+    /// How loud the server says it is: `alert`, `quiet` or `list`.
+    pub show: String,
+    /// What a locked screen shows instead. `None`: everything. Empty: nothing.
+    pub lock_title: Option<String>,
+    /// How many things it stands for.
+    pub count: u32,
+    pub expires_at: Option<String>,
+    /// What can be done from it, the main one first, in the person's language.
+    pub actions: Vec<Offer>,
+}
+
+/// What changed since a version.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// To ask from next time.
+    pub version: i64,
+    pub notifications: Vec<Note>,
+    pub gone: Vec<i64>,
+    /// These are all the unread ones.
+    pub whole: bool,
+    pub unread: i64,
+}
+
+/// Whether a moment the server named is past.
+pub fn over(at: Option<&str>) -> bool {
+    at.and_then(|at| at.parse::<jiff::Timestamp>().ok()).is_some_and(|at| at <= jiff::Timestamp::now())
 }
 
 impl Note {
@@ -44,25 +80,10 @@ impl Note {
     }
 }
 
-/// An id, which the server may send as a number or in quotes, as it does others.
-fn number<'de, D: serde::Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Id {
-        Number(i64),
-        Words(String),
-    }
-    match Id::deserialize(from)? {
-        Id::Number(id) => Ok(id),
-        Id::Words(id) => id.parse().map_err(serde::de::Error::custom),
-    }
-}
-
-/// What `GET /me/notifications` answers.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+/// The newest ones and how many are unread.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub notifications: Vec<Note>,
-    #[serde(default)]
     pub unread: i64,
 }
 
@@ -85,6 +106,8 @@ pub enum Do {
     /// Pressing one takes it away, instead of opening it.
     Removing(bool),
     Remove(i64),
+    /// Changes the person's choices (`false`) or this device's (`true`): the named fields.
+    Put(bool, serde_json::Value),
     /// Clearing them is asked about first.
     Clear(bool),
     ClearGo,
@@ -171,6 +194,10 @@ impl Shows {
 /// What each kind is called and what it's about. A kind this app doesn't know goes by the server's name for it.
 fn kind_words(kind: &str) -> (String, &'static str) {
     let (name, about) = match kind {
+        "titles" => ("New titles", "When new films, albums, books and the like are there."),
+        "downloads" => ("Copies for your devices", "When a copy for one of your devices is ready, or could not be made."),
+        "invites" => ("Invites to watch together", "When someone invites you to watch with them."),
+        "signins" => ("New sign-ins", "When a new device signs in as you."),
         "episodes" => ("New episodes", "When new episodes of a show you can watch are there."),
         "recordings" => ("Recordings", "When a recording you set up is finished, or fails."),
         "scans" => ("Failed scans", "When looking through a library stops on an error."),
@@ -183,7 +210,50 @@ fn kind_words(kind: &str) -> (String, &'static str) {
 }
 
 /// The settings page. `choices`: `None` while they're asked for, and `Some(None)` when the server has none.
-pub fn items(shows: Shows, news: &News, choices: Option<Option<&[Choice]>>, idle: bool) -> Vec<Item> {
+/// Quiet hours, the locked screen and this device, as a server with those has them.
+fn more_items(more: &Value, idle: bool, items: &mut Vec<Item>) {
+    let person = &more["person"];
+    let put = |device: bool, value: Value| Press::Notes(Do::Put(device, value));
+    let mut switch = |label: &str, on: bool, press: Press| {
+        items.push(Item::Switch { label: label.into(), on, press, works: idle });
+    };
+    if let Some(quiet) = person["quietHours"].as_object() {
+        let on = |key: &str| quiet.get(key).and_then(Value::as_bool) == Some(true);
+        let with = |key: &str, to: bool| {
+            let mut quiet = quiet.clone();
+            quiet.insert(key.into(), to.into());
+            serde_json::json!({ "quietHours": quiet })
+        };
+        let time = |key: &str| quiet.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+        switch(&format!("Quiet from {} to {}", time("from"), time("to")), on("on"), put(false, with("on", !on("on"))));
+        switch("Urgent ones still come through", on("letUrgent"), put(false, with("letUrgent", !on("letUrgent"))));
+    }
+    let device = &more["device"];
+    if let Some(on) = device["on"].as_bool() {
+        switch("Notify this device", on, put(true, serde_json::json!({ "on": !on })));
+        let muted: Vec<&str> = device["muted"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        for choice in person["choices"].as_array().into_iter().flatten() {
+            let Some(kind) = choice["kind"].as_str().filter(|_| choice["on"].as_bool() == Some(true)) else { continue };
+            let quiet = muted.contains(&kind);
+            let mut next: Vec<&str> = muted.iter().copied().filter(|one| *one != kind).collect();
+            if !quiet {
+                next.push(kind);
+            }
+            let label = format!("{}: only in the bell here", kind_words(kind).0);
+            switch(&label, quiet, put(true, serde_json::json!({ "muted": next })));
+        }
+    }
+    if let Some(lock) = person["lockScreen"].as_str() {
+        items.push(Item::Heading("On a locked screen".into()));
+        let chip = |words: &str, value: &str| {
+            let words = if value == lock { format!("✓ {words}") } else { words.to_owned() };
+            Chip::new(words, Press::Notes(Do::Put(false, serde_json::json!({ "lockScreen": value })))).works(idle)
+        };
+        items.push(Item::Chips(vec![chip("Everything", "all"), chip("Only the kind", "kind"), chip("Nothing", "nothing")]));
+    }
+}
+
+pub fn items(more: Option<&Value>, shows: Shows, news: &News, choices: Option<Option<&[Choice]>>, idle: bool) -> Vec<Item> {
     let mut items = Vec::new();
     news.items(idle, &mut items);
     if system::THERE {
@@ -215,7 +285,9 @@ pub fn items(shows: Shows, news: &News, choices: Option<Option<&[Choice]>>, idle
             }
         }
     }
-    items.push(Item::Chips(vec![Chip::new("See what is new", Press::Route("/notifications".into()))]));
+    if let Some(more) = more {
+        more_items(more, idle, &mut items);
+    }
     items
 }
 
@@ -228,6 +300,11 @@ pub struct Watch {
     asking: bool,
     /// Something may be new.
     due: bool,
+    /// When it is asked again whatever happens.
+    pub next: Option<Instant>,
+    /// The unread ones this device heard of and when each runs out, and those to take away.
+    open: BTreeMap<i64, Option<String>>,
+    gone: Vec<i64>,
     /// The downloads that were on their way.
     coming: HashSet<String>,
 }
@@ -240,32 +317,53 @@ impl Watch {
 
     /// Whether to ask the server now.
     pub fn asks(&mut self) -> bool {
-        if self.missing || self.asking || !self.due {
+        let now = Instant::now();
+        if self.missing || self.asking || !(self.due || self.next.is_some_and(|next| next <= now)) {
             return false;
         }
-        (self.due, self.asking) = (false, true);
+        (self.due, self.asking, self.next) = (false, true, Some(now + AGAIN));
         true
     }
 
-    /// What came: those to show, and the newest there is. `told`: the newest that was known before, if this device
-    /// ever asked; the first time nothing is shown, as none of it just happened.
-    pub fn heard(&mut self, came: Result<Option<List>, ()>, told: Option<i64>) -> (Vec<Note>, Option<i64>) {
+    /// What came: those that are new or changed. `told`: the version known before, if this device ever asked; the
+    /// first time nothing is shown, as none of it just happened. Gives them and what to ask from next time.
+    pub fn heard(&mut self, came: Result<Option<Changes>, ()>, told: Option<i64>) -> (Vec<Note>, Option<i64>) {
         self.asking = false;
-        let list = match came {
-            Ok(Some(list)) => list,
+        let changes = match came {
+            Ok(Some(changes)) => changes,
             Ok(None) => {
-                self.missing = true;
+                (self.missing, self.next) = (true, None);
                 return (Vec::new(), None);
             }
             Err(()) => return (Vec::new(), None),
         };
-        self.unread = list.unread;
-        let newest = list.notifications.iter().map(|note| note.id).max().unwrap_or(0).max(told.unwrap_or(0));
-        let Some(told) = told else { return (Vec::new(), Some(newest)) };
-        let mut fresh: Vec<Note> = list.notifications.into_iter().filter(|note| note.id > told && !note.read).collect();
-        fresh.sort_by_key(|note| note.id);
-        fresh.drain(..fresh.len().saturating_sub(MOST));
-        (fresh, Some(newest))
+        self.unread = changes.unread;
+        let came: BTreeSet<i64> = changes.notifications.iter().map(|note| note.id).collect();
+        let mut gone: BTreeSet<i64> = changes.gone.iter().copied().collect();
+        if changes.whole {
+            gone.extend(self.open.keys().filter(|id| !came.contains(id)));
+        }
+        gone.extend(self.open.iter().filter(|(_, until)| over(until.as_deref())).map(|(id, _)| *id));
+        for id in &gone {
+            self.open.remove(id);
+        }
+        self.gone.extend(gone);
+        let mut fresh = Vec::new();
+        for note in changes.notifications {
+            if note.read || over(note.expires_at.as_deref()) {
+                continue;
+            }
+            self.open.insert(note.id, note.expires_at.clone());
+            if told.is_some() {
+                fresh.push(note);
+            }
+        }
+        (fresh, Some(changes.version))
+    }
+
+    /// Those to take away from this device: they were read or removed.
+    pub fn gone(&mut self) -> Vec<i64> {
+        std::mem::take(&mut self.gone)
     }
 
     /// The downloads that are done since the last look, by their titles.
@@ -289,41 +387,25 @@ impl Watch {
 mod tests {
     use super::*;
 
-    fn list(ids: &[(i64, bool)]) -> List {
-        let note = |&(id, read): &(i64, bool)| Note { id, title: format!("Note {id}"), body: None, read, link: None, created_at: String::new() };
-        List { notifications: ids.iter().map(note).collect(), unread: 1 }
-    }
-
     #[test]
-    fn only_what_is_new_and_unread_is_shown_and_nothing_the_first_time() {
-        let mut watch = Watch::default();
-        assert!(!watch.asks());
-        watch.look();
-        assert!(watch.asks());
-        watch.look();
-        assert!(!watch.asks(), "one question at a time");
-        let (shown, newest) = watch.heard(Ok(Some(list(&[(4, false), (3, false)]))), None);
-        assert_eq!((shown.len(), newest), (0, Some(4)));
-        let all = list(&[(9, false), (8, true), (7, false), (6, false), (5, false), (4, false)]);
-        let (shown, newest) = watch.heard(Ok(Some(all)), newest);
-        assert_eq!(shown.iter().map(|note| note.id).collect::<Vec<_>>(), [6, 7, 9]);
-        assert_eq!(newest, Some(9));
-        // Clearing the list doesn't bring old ones back.
-        assert_eq!(watch.heard(Ok(Some(List::default())), Some(9)), (Vec::new(), Some(9)));
-    }
-
-    #[test]
-    fn a_list_is_read_as_the_server_sends_it_and_only_its_own_pages_are_opened() {
-        let list: List = serde_json::from_str(
-            r#"{"notifications":[
-                {"id":"7","kind":"episodes","title":"A","link":"/item/3","createdAt":"2030-01-01T00:00:00Z","read":false},
-                {"id":6,"kind":"server","title":"B","body":"C","link":"https://example.com","createdAt":"","read":true}
-            ],"unread":1,"latest":7}"#,
-        )
-        .unwrap();
-        assert_eq!(list.notifications.iter().map(|note| note.id).collect::<Vec<_>>(), [7, 6]);
-        assert_eq!(list.notifications[0].page(), Some("/item/3"));
-        assert_eq!(list.notifications[1].page(), None);
+    fn only_the_servers_own_pages_are_opened() {
+        let note = |link: &str| Note {
+            id: 1,
+            title: "A".into(),
+            body: None,
+            read: false,
+            link: Some(link.into()),
+            created_at: String::new(),
+            kind: "server".into(),
+            urgent: false,
+            show: "alert".into(),
+            lock_title: None,
+            count: 1,
+            expires_at: None,
+            actions: Vec::new(),
+        };
+        assert_eq!(note("/item/3").page(), Some("/item/3"));
+        assert_eq!(note("https://example.com").page(), None);
     }
 
     #[test]

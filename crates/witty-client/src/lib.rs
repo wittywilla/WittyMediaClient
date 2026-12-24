@@ -8,6 +8,7 @@ mod address;
 mod api;
 mod app;
 mod artwork;
+mod authenticator;
 mod away;
 mod brand;
 mod built;
@@ -29,7 +30,9 @@ mod first;
 mod frame;
 mod gallery;
 mod games;
+mod given;
 mod habits;
+pub mod host;
 mod here;
 mod keep;
 mod keys_page;
@@ -42,7 +45,7 @@ mod modview;
 mod music;
 mod ops;
 mod party;
-mod notes;
+pub mod notes;
 mod people;
 mod photo;
 mod picker;
@@ -77,6 +80,9 @@ mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use app::outside::{
+    FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
+};
 pub use connect::camera::{Camera, CameraEvent, CameraSink};
 pub use connect::scan::Frame;
 pub use corner::{CornerView, ViewHost};
@@ -221,9 +227,16 @@ pub fn start() -> Result<(), String> {
     result
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "android-main"))]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
+    // The library that starts the app leaves the Application as "the context", and every call into the app's Java classes
+    // (and the web views') needs the Activity, so that is put in its place.
+    // SAFETY: the VM, and the activity's global reference, which live as long as this function runs.
+    unsafe {
+        ndk_context::release_android_context();
+        ndk_context::initialize_android_context(android.vm_as_ptr(), android.activity_as_ptr());
+    }
     // The app's own folder, which no other app can read.
     let folder = android.internal_data_path();
     diagnostics::start(folder.as_deref());
@@ -247,7 +260,7 @@ fn android_main(android: witty_shell::AndroidApp) {
 mod views_java {
     use jni::EnvUnowned;
     use jni::errors::LogErrorAndDefault;
-    use jni::objects::{JByteArray, JClass, JString};
+    use jni::objects::{Global, JByteArray, JClass, JObject, JString};
     use jni::sys::{jboolean, jlong};
 
     #[unsafe(no_mangle)]
@@ -286,6 +299,50 @@ mod views_java {
             env.byte_array_from_slice(&served)
         })
         .resolve::<LogErrorAndDefault>()
+    }
+
+    /// The check for notices with no window (`NotesJob.java`), in a process that has nothing else running.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_check<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        context: JObject<'local>,
+        folder: JString<'local>,
+    ) {
+        /// The context every call into the app's Java classes takes, kept for as long as the process lives.
+        static CONTEXT: std::sync::OnceLock<Option<Global<JObject<'static>>>> = std::sync::OnceLock::new();
+        env.with_env(|env| -> jni::errors::Result<()> {
+            let vm = env.get_java_vm()?;
+            CONTEXT.get_or_init(|| {
+                let kept = env.new_global_ref(&context).ok()?;
+                // SAFETY: the VM, and a global reference that lives in the static; only this process's job does this,
+                // and no window ever starts in it.
+                unsafe { ndk_context::initialize_android_context(vm.get_raw().cast(), kept.as_raw().cast()) };
+                Some(kept)
+            });
+            crate::notes::background::check(std::path::Path::new(&folder.try_to_string(env)?));
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
+    }
+
+    /// A notice swiped away or put off (`Notices.java`).
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_wittywilla_wittymediaclient_next_Notices_did<'local>(
+        mut env: EnvUnowned<'local>,
+        _: JClass<'local>,
+        folder: JString<'local>,
+        id: jlong,
+        later: jboolean,
+    ) {
+        env.with_env(|env| -> jni::errors::Result<()> {
+            use crate::notes::{outbox, system};
+            outbox::set_folder(std::path::Path::new(&folder.try_to_string(env)?));
+            let what = if u8::from(later) != 0 { system::Acted::Later } else { system::Acted::Dismiss };
+            system::acted(id, what, String::new());
+            Ok(())
+        })
+        .resolve::<LogErrorAndDefault>();
     }
 
     /// What the system says of what plays (`Playing.java`).

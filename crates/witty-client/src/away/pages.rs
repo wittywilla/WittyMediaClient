@@ -33,8 +33,6 @@ pub enum Do {
     Scan,
     /// Show this device's own code, for a server that is somewhere else.
     ShowCode,
-    /// Don't wait for the server any longer.
-    GiveUp,
 }
 
 /// What the screen is for.
@@ -106,7 +104,6 @@ pub struct Cx<'a> {
     pub me: &'a str,
     /// This person first, then whom they look after. Empty for who may not invite.
     pub people: &'a [Person],
-    pub server: &'a str,
     /// The code this device shows.
     pub code: Option<&'a str>,
     pub can_copy: bool,
@@ -149,20 +146,8 @@ fn state(cx: &Cx<'_>) -> &'static str {
 pub fn items(view: &View, cx: &Cx<'_>) -> Vec<Item> {
     match view.what {
         For::Settings => settings(view, cx),
-        For::Reaching | For::Joining => {
-            let mut out = vec![plain(if view.what == For::Reaching {
-                format!("{} doesn't answer on this network, so it is being reached from away.", cx.server)
-            } else {
-                format!("{} is being reached. This can take a minute the first time.", cx.server)
-            })];
-            let how = cx.path.map_or_else(|| super::words(Path::Connecting).to_owned(), |path| said(path, cx.limits));
-            out.push(quiet(how));
-            if !cx.error.is_empty() {
-                out.push(quiet(cx.error));
-            }
-            out.push(Item::Chips(vec![chip("Stop waiting", Do::GiveUp)]));
-            out
-        }
+        // These are drawn as steps: `screens::reaching::from_away`.
+        For::Reaching | For::Joining => Vec::new(),
         For::Code => match cx.code {
             Some(code) => vec![
                 plain(
@@ -347,7 +332,6 @@ mod tests {
             devices: &[],
             me: "",
             people,
-            server: "Home",
             code: None,
             can_copy: true,
             can_scan: false,

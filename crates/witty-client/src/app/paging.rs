@@ -9,6 +9,7 @@ use witty_screens::PropsExt;
 
 use super::*;
 use crate::api::{encode, filter_of};
+use crate::given::{Given, Way};
 
 /// The page's own menu, at its foot.
 pub(super) const MENU: &str = "page/menu";
@@ -50,7 +51,7 @@ pub(super) enum Arrived {
     /// How a section is shown was kept, or not.
     Shown(Result<(), String>),
     /// A file was sent for this command.
-    Sent(Box<Deed>, Result<String, String>),
+    Sent(Box<Deed>, Option<Given>, Result<String, String>),
     /// A file of the server's was kept on this device.
     Kept(Result<PathBuf, String>),
     Views(Result<Vec<SavedView>, String>),
@@ -184,7 +185,13 @@ impl Client {
     }
 
     /// Carries out an action of the server's, all of what it says.
-    pub(super) fn run(&mut self, deed: Deed, ask: &mut Ask) {
+    pub(super) fn run(&mut self, mut deed: Deed, ask: &mut Ask) {
+        let given = Given::taken(&mut deed.action.params);
+        self.run_given(deed, given, ask);
+    }
+
+    /// The same, with the password the page's own question took for it.
+    fn run_given(&mut self, deed: Deed, given: Option<Given>, ask: &mut Ask) {
         let action = &deed.action;
         // What has to be asked first is asked by the page it is on.
         if !action.reauth.is_empty() || !action.phrase.is_empty() || !action.confirm.is_empty() {
@@ -213,7 +220,13 @@ impl Client {
                     control: deed.control,
                     form: deed.form,
                 };
-                self.send(pending, false);
+                match given {
+                    Some(given) => {
+                        let way = Way::of(&pending.op);
+                        self.send_given(pending, given, way, sure::BY_PAGE);
+                    }
+                    None => self.send(pending, false),
+                }
             }
             "navigate" if action.present == "layer" => {
                 let to = action.to.clone();
@@ -223,7 +236,7 @@ impl Client {
                     top.layer = true;
                 }
             }
-            "play" if !action.url.is_empty() => self.stream(&deed, ask),
+            "play" if Self::streams_play(action) => self.stream_action(&deed.action, ask),
             "copy" => {
                 let words = action.params.text("text").to_owned();
                 if witty_shell::system::can_copy() {
@@ -238,38 +251,11 @@ impl Client {
                 let (url, name) = (action.url.clone(), action.params.text("filename").to_owned());
                 self.keep_file(url, name, ask);
             }
-            "upload" => self.send_file(deed, ask),
+            "upload" => self.send_file(deed, given, ask),
             _ => {
                 if let Some(action) = witty_page::action(action, &deed.section) {
                     self.act(action, ask);
                 }
-            }
-        }
-    }
-
-    /// A stream of this server's that is no title, such as a scene of a disc.
-    fn stream(&mut self, deed: &Deed, ask: &mut Ask) {
-        let action = &deed.action;
-        let Some(api) = &self.api else { return };
-        if !action.url.starts_with("/api/v2/") || action.url.contains("..") {
-            return self.say("This can't be played here.", true, ask);
-        }
-        let playback = serde_json::json!({
-            "id": "", "kind": "clip", "hasVideo": !action.params.flag("audioOnly", false), "method": "direct",
-            "segments": [], "reasons": [], "url": api.url(&action.url), "mimeType": "", "positionMs": 0,
-            "audioTracks": [], "subtitleTracks": [], "chapters": []
-        });
-        let named = Named { title: action.params.text("title").to_owned(), ..Named::default() };
-        match serde_json::from_value::<Playback>(playback) {
-            Ok(playback) => {
-                self.start(String::new(), playback, named, true);
-                if let Some(player) = self.player.as_mut().filter(|_| action.params.flag("muted", false)) {
-                    player.mute(true);
-                }
-            }
-            Err(error) => {
-                log::error!("A stream can't be described: {error}");
-                self.say("This can't be played here.", true, ask);
             }
         }
     }
@@ -299,7 +285,7 @@ impl Client {
     }
 
     /// Has a file chosen, sends it, and then runs the command it is for.
-    fn send_file(&mut self, deed: Deed, ask: &mut Ask) {
+    fn send_file(&mut self, deed: Deed, given: Option<Given>, ask: &mut Ask) {
         let Some(api) = self.api.clone() else { return };
         let params = &deed.action.params;
         let accept = params.texts("accept").unwrap_or_else(|| {
@@ -321,7 +307,7 @@ impl Client {
                     Ok(Some(data)) => api.upload(&action, &taken, data),
                     Err(problem) => Err(problem),
                 };
-                _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), sent))));
+                _ = sender.send(Done::Paged(Box::new(Arrived::Sent(Box::new(deed), given, sent))));
                 waker.wake();
             });
         };
@@ -355,12 +341,12 @@ impl Client {
                 self.say(problem, true, ask);
                 self.page_again();
             }
-            Arrived::Sent(mut deed, Ok(id)) => {
+            Arrived::Sent(mut deed, given, Ok(id)) => {
                 let action = &mut deed.action;
                 action.kind = "command".into();
                 action.params.retain(|name, _| !matches!(name.as_str(), "name" | "accept" | "maxMb"));
                 action.params.insert("upload".into(), id.into());
-                self.run(*deed, ask);
+                self.run_given(*deed, given, ask);
             }
             Arrived::Kept(Ok(path)) => {
                 let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -385,7 +371,7 @@ impl Client {
                 // Home shows the pinned ones.
                 self.changed();
             }
-            Arrived::Sent(_, Err(problem))
+            Arrived::Sent(.., Err(problem))
             | Arrived::Kept(Err(problem))
             | Arrived::Views(Err(problem))
             | Arrived::Changed(Err(problem)) => self.say(problem, true, ask),
@@ -634,7 +620,24 @@ impl Client {
             self.artwork.arrived(name, picture);
         }
         scene.washes = crate::frame::washes();
+        self.tag_version(scene);
         self.backdrop(scene, viewport);
+    }
+
+    /// The server's version, small and quiet, after the last of a page.
+    fn tag_version(&self, scene: &mut Scene) {
+        let tag = crate::frame::tag();
+        if tag.is_empty() || !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        let Some(page) = scene.scrollers.first_mut().filter(|page| page.axis == witty_scene::Axis::Vertical) else {
+            return;
+        };
+        let (width, end) = (page.viewport.w, page.content);
+        page.content += 28.0;
+        let style = witty_scene::TextStyle::new(12.0, self.theme.text_secondary).centered();
+        let rect = witty_scene::Rect::new(0.0, end + 4.0, width, 18.0);
+        scene.push("version", rect, Some(0), witty_scene::Paint::Text { text: tag, style });
     }
 
     // The page's own menu.

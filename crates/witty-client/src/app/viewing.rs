@@ -199,6 +199,45 @@ impl Client {
         self.viewing_tick(Instant::now());
     }
 
+    /// One of the equaliser's own buttons was pressed.
+    pub(super) fn equalizer_action(&mut self, name: &str, ask: &mut Ask) {
+        use screens::equalizer::Press;
+        let Some(press) = screens::equalizer::pressed(name) else { return };
+        let kept = &mut self.viewing.equalizer;
+        let said = match press {
+            Press::Back => return self.open_page(More::Menu),
+            Press::Switch => {
+                kept.on = !kept.on;
+                if kept.on { "Equalizer on" } else { "Equalizer off" }.to_owned()
+            }
+            Press::Preset(at) => {
+                kept.preset(at);
+                kept.preset_name().to_owned()
+            }
+            Press::Band(at, by) => {
+                kept.band(at, by);
+                kept.band_words(at)
+            }
+            Press::Preamp(by) => {
+                kept.turn(by);
+                kept.preamp_words()
+            }
+        };
+        if let Some(folder) = &self.folder {
+            seen::save(folder, &self.viewing);
+        }
+        self.apply_equalizer();
+        ask.announce(said);
+    }
+
+    /// Puts the kept equaliser on what plays, if it is a film.
+    pub(super) fn apply_equalizer(&mut self) {
+        let (Some(film), Some(player)) = (&self.film, &mut self.player) else { return };
+        if !film.audio_only {
+            player.set_equalizer(self.viewing.equalizer.wanted());
+        }
+    }
+
     /// Tells the engine how the picture and the subtitles are to look, when that isn't what it was last told.
     pub(super) fn apply_picture(&mut self) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
@@ -476,7 +515,8 @@ impl Client {
                 let at =
                     SPEEDS.iter().position(|speed| (speed - self.film.as_ref().map_or(1.0, |f| f.speed)).abs() < 0.01);
                 let at = at.unwrap_or(3);
-                let to = if command == Command::Faster { (at + 1).min(SPEEDS.len() - 1) } else { at.saturating_sub(1) };
+                let most = self.film.as_ref().map_or(0, |film| speeds(film.fastest).count().saturating_sub(1));
+                let to = if command == Command::Faster { (at + 1).min(most) } else { at.saturating_sub(1) };
                 self.set_speed(SPEEDS[to], ask);
             }
             Command::Normal => self.set_speed(1.0, ask),
@@ -490,6 +530,12 @@ impl Client {
                 ask.fullscreen(self.fullscreen);
             }
             Command::Mini => self.keep_in_corner(),
+            // The same two keys move a picture at a time while it stands still.
+            Command::NextScene | Command::PreviousScene
+                if !music && self.film.as_ref().is_some_and(|film| film.status.state == State::Paused) =>
+            {
+                self.step_frame(command == Command::NextScene);
+            }
             Command::NextScene | Command::PreviousScene => {
                 let Some(film) = &self.film else { return true };
                 let scenes = &film.view.served.scenes;
@@ -566,6 +612,7 @@ impl Client {
             return;
         }
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        let speed = speed.min(film.fastest);
         player.set_speed(speed);
         (film.speed, self.habits.speed) = (speed, speed);
         ask.announce(screens::speed_words(speed));
