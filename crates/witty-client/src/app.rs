@@ -4332,6 +4332,15 @@ impl App for Client {
             }
         };
         self.live_card(&mut drawn, viewport);
+        if matches!(
+            self.screen,
+            Screen::Connect { .. } | Screen::Code { .. } | Screen::Pair(_) | Screen::Who { .. } | Screen::Secret(_)
+        ) {
+            // Where it was scrolled to is only in the scene on the screen.
+            let at = before.filter(|before| before.id == drawn.id).and_then(|before| before.scrollers.first());
+            let at = at.map(|page| page.offset);
+            screens::scrolls(&mut drawn, viewport, at);
+        }
         drawn
     }
 
