@@ -395,6 +395,15 @@ impl Client {
         self.waker.wake();
     }
 
+    /// Goes where a `wittymedia:` link says, as one the system hands over does: a page by its route, a title, or playing
+    /// one. `false` for what isn't such a link.
+    pub fn open_link(&mut self, text: &str) -> bool {
+        let Some(link) = crate::system::links::read(text) else { return false };
+        self.follow(link, &mut witty_shell::Ask::default());
+        self.waker.wake();
+        true
+    }
+
     /// Chooses the visualizer behind the song in the full player, as its own panel does. `false` when there is no song
     /// on the player's screen, or the server has no visualizer.
     pub fn show_visualizer(&mut self) -> bool {

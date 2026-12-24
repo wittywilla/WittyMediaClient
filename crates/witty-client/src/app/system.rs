@@ -380,7 +380,7 @@ impl Client {
     }
 
     /// Goes where a link from outside says. What needs a server waits until someone is signed in.
-    fn follow(&mut self, link: Link, ask: &mut Ask) {
+    pub(super) fn follow(&mut self, link: Link, ask: &mut Ask) {
         match link {
             Link::Pair(text) => {
                 if let Some(link) = crate::connect::scan::parse(&text) {

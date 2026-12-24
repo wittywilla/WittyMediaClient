@@ -119,6 +119,7 @@ fn instance(start: &Start) -> Result<(xr::Instance, xr::ExtensionSet), String> {
     want.khr_composition_layer_equirect2 = have.khr_composition_layer_equirect2;
     want.ext_hand_tracking = have.ext_hand_tracking;
     want.ext_hand_interaction = have.ext_hand_interaction;
+    want.ext_eye_gaze_interaction = have.ext_eye_gaze_interaction;
     want.ext_hp_mixed_reality_controller = have.ext_hp_mixed_reality_controller;
     want.fb_touch_controller_pro = have.fb_touch_controller_pro;
     want.fb_passthrough = have.fb_passthrough;
@@ -144,6 +145,45 @@ fn instance(start: &Start) -> Result<(xr::Instance, xr::ExtensionSet), String> {
         entry.create_instance(&about, &want, &[], &platform)
     };
     made.map(|made| (made, want)).map_err(|error| words("The headset software didn't start", error))
+}
+
+/// Whether this headset follows the eyes. The crate has no call for it.
+fn sees_eyes(instance: &xr::Instance, system: xr::SystemId) -> bool {
+    let mut eyes = xr::sys::SystemEyeGazeInteractionPropertiesEXT {
+        ty: xr::sys::SystemEyeGazeInteractionPropertiesEXT::TYPE,
+        next: std::ptr::null_mut(),
+        supports_eye_gaze_interaction: false.into(),
+    };
+    // SAFETY: a structure of numbers and arrays of them, for which all zeroes is a value.
+    let mut about: xr::sys::SystemProperties = unsafe { std::mem::zeroed() };
+    about.ty = xr::sys::SystemProperties::TYPE;
+    about.next = (&raw mut eyes).cast();
+    // SAFETY: the instance and system are live, and both structures outlive the call, with their types set.
+    let said = unsafe { (instance.fp().get_system_properties)(instance.as_raw(), system, &raw mut about) };
+    said == xr::sys::Result::SUCCESS && bool::from(eyes.supports_eye_gaze_interaction)
+}
+
+/// Quest gives what the eyes look at only once the person has said yes to the system's question.
+#[cfg(target_os = "android")]
+fn ask_eyes(app: &witty_shell::AndroidApp) {
+    use jni::objects::JObject;
+    use jni::{JavaVM, jni_sig, jni_str};
+    // SAFETY: the VM and the activity the system gave the app, which live as long as the app does.
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    let asked = vm.attach_current_thread(|env| {
+        // SAFETY: as above.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let asked = env.call_method(&activity, jni_str!("askEyes"), jni_sig!("()V"), &[]).map(drop);
+        if asked.is_err() {
+            env.exception_clear();
+        }
+        // It isn't ours to let go of.
+        let _ = activity.into_raw();
+        asked
+    });
+    if let Err(error) = asked {
+        log::warn!("The system couldn't be asked about the eyes: {error}");
+    }
 }
 
 /// Runs the app in the headset until it is left.
@@ -175,9 +215,10 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
         rates: rates.iter().map(|rate| rate.round() as u32).collect(),
         language: start.language.clone(),
         film: if cfg!(target_os = "android") { 4096 } else { 5760 },
+        eyes: exts.ext_eye_gaze_interaction && sees_eyes(&instance, system),
     };
     let tracked = exts.ext_hand_tracking && instance.supports_hand_tracking(system).unwrap_or(false);
-    let mut hands = Hands::new(&instance, &session, &exts, tracked)?;
+    let mut hands = Hands::new(&instance, &session, &exts, tracked, can.eyes)?;
     let base = session
         .create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)
         .map_err(|error| words("The headset's place", error))?;
@@ -289,14 +330,14 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
         before = Instant::now();
         #[cfg(not(target_os = "android"))]
         let input = {
-            let mut input = hands.read(&session, &base, head, time);
+            let mut input = hands.read(&session, &base, head, time, stage.prefs.look_to_point);
             let came = start.desk.take();
             leaving |= came.quit && session.request_exit().is_ok();
             stage.desk(came, &mut input);
             input
         };
         #[cfg(target_os = "android")]
-        let input = hands.read(&session, &base, head, time);
+        let input = hands.read(&session, &base, head, time, stage.prefs.look_to_point);
         if let Ok(found) = view.locate(&base, time) {
             let both = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;
             if found.location_flags.contains(both) {
@@ -311,6 +352,10 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
         }
         if let Some(rate) = out.rate {
             choose(rate);
+        }
+        #[cfg(target_os = "android")]
+        if out.ask_eyes {
+            ask_eyes(&start.android);
         }
         if out.quit && !std::mem::replace(&mut leaving, true) && session.request_exit().is_err() {
             break Ok(());

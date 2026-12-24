@@ -11241,6 +11241,7 @@ dependencies = [
  "flate2",
  "glam",
  "image",
+ "jni 0.22.5",
  "log",
  "openxr",
  "pollster",
