@@ -326,7 +326,7 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
             ("Point", &point),
             ("Pinch", "Touch thumb and first finger together to choose."),
             ("Pinch and move", "Scroll a list, or carry a panel to a new place."),
-            ("Palm up, pinch", "With your left hand: opens the headset menu."),
+            ("Palm to face, pinch", "With your left hand: opens the headset menu."),
         ]
     } else {
         [
@@ -338,11 +338,16 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
     };
     let title = if hands { "Using your hands" } else { "Using your controllers" };
     let top = 104.0;
-    let foot = top + rows.len() as f32 * HINT_ROW + 16.0;
+    let after = top + rows.len() as f32 * HINT_ROW + 8.0;
+    // For whom aiming a hand is hard: said here, as this is the one card everybody reads.
+    let other = "Rather look than aim? Turn on Look to point: headset menu, Comfort.";
+    let foot = after + SMALL * 2.6 + 16.0;
     let mut ui = Ui::new(title, (HINT_WIDTH, foot + TARGET + 8.0 + 24.0), theme);
     let style = TextStyle::new(36.0, theme.text).bold().centered();
     ui.words("hint/title", Rect::new(32.0, 32.0, HINT_WIDTH - 64.0, 46.8), title, style, Role::Heading);
     explain(&mut ui, top, &rows);
+    let style = TextStyle::new(SMALL, theme.text_secondary).centered().lines(2);
+    ui.words("hint/other", Rect::new(32.0, after, HINT_WIDTH - 64.0, SMALL * 2.6), other, style, Role::Text);
     let rect = Rect::new((HINT_WIDTH - 260.0) / 2.0, foot, 260.0, 64.0);
     let button =
         Button { look: Look::Main, radius: 32.0, ..Button::new("Got it", Action::command("hint", UNDERSTOOD)) };

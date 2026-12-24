@@ -6,6 +6,14 @@ use witty_shell::Waker;
 
 use crate::{Client, built, diagnostics, engine};
 
+/// The app is in a headset: it has no camera to give, and nobody's phone can see what it shows.
+static HEADSET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a headset's host started the app.
+pub(crate) fn in_headset() -> bool {
+    HEADSET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The version, as `--version` says it.
 pub const VERSION: &str = built::VERSION;
 
@@ -42,6 +50,7 @@ pub fn end() {
 
 /// The app, with the engine and the sounds of this device.
 pub fn make(waker: &Waker, folder: Option<PathBuf>) -> Client {
+    HEADSET.store(true, std::sync::atomic::Ordering::Relaxed);
     let mut client = Client::new(waker, crate::engine(), folder);
     client.set_player_maker(crate::engine);
     client.set_sound(witty_sound::Sound::new());
@@ -50,6 +59,7 @@ pub fn make(waker: &Waker, folder: Option<PathBuf>) -> Client {
 
 /// The app with nothing to be heard, for looking at it.
 pub fn silent(waker: &Waker, folder: Option<PathBuf>) -> Client {
+    HEADSET.store(true, std::sync::atomic::Ordering::Relaxed);
     fn engine() -> Result<Box<dyn engine::Engine>, String> {
         Ok(Box::new(engine::Wmp::new(witty_player::Player::silent())))
     }

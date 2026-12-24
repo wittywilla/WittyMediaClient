@@ -236,6 +236,8 @@ pub struct Stage {
     hint: bool,
     cards: Board,
     cards_new: bool,
+    /// The first card speaks of bare hands, and not of controllers.
+    hint_bare: bool,
     bar: Board,
     film: Film,
     /// The layout somebody picked, for the film of this title.
@@ -410,6 +412,7 @@ impl Stage {
             hint,
             cards: Board::new(Which::Menu, 1.4),
             cards_new: true,
+            hint_bare: false,
             bar: Board::new(Which::Bar, 1.4),
             film: Film {
                 canvas: Canvas::default(),
@@ -708,6 +711,13 @@ impl Stage {
 
     fn hear(&mut self, input: &Input, dt: f32, out: &mut Out) {
         let now = Instant::now();
+        // Hands are often first found some frames after the card is up: it then speaks of what is really held.
+        if let Some(bare) = input.hands.iter().flatten().map(crate::hands::Hand::is_bare).next()
+            && self.hint
+            && bare != self.hint_bare
+        {
+            (self.hint_bare, self.cards_new) = (bare, true);
+        }
         let back = self.base().inverse();
         let places = self.places();
         let under = |ray: Pose| {
@@ -1381,8 +1391,7 @@ impl Stage {
                 self.menu.prefs = self.prefs.clone();
                 self.cards.show(self.menu.scene(&theme, &mut self.text));
             } else if self.hint {
-                let bare = self.hands.iter().any(|hand| matches!(hand.held, Some(Held::Hand { .. })));
-                self.cards.show(plate::first_steps(bare, self.prefs.left_handed, &theme));
+                self.cards.show(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme));
             }
             if self.on_screen() || self.hidden {
                 self.bar.hide();
