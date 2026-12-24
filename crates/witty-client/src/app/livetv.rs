@@ -1070,13 +1070,7 @@ impl Client {
             }
             Some(Panel::Recent) => {
                 let at = watch.server_now();
-                self.live_lately()
-                    .into_iter()
-                    .map(|one| {
-                        let on = one.on_at(at).map(|now| now.title.clone()).unwrap_or_default();
-                        link(&draw::named(&one.number, &one.name), on)
-                    })
-                    .collect()
+                self.live_lately().into_iter().map(|one| draw::recent_row(one, at)).collect()
             }
             Some(Panel::Record) => {
                 let options = self.live.options;

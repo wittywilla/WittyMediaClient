@@ -999,6 +999,17 @@ pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<
     scene.default_focus = Some(NodeId::of(CLOSE));
 }
 
+/// A line of the channels watched lately, with what is on each now.
+pub fn recent_row(channel: &Channel, at: f64) -> super::Row {
+    super::Row {
+        label: named(&channel.number, &channel.name),
+        works: true,
+        look: super::Look::Link,
+        detail: channel.on_at(at).map(|now| now.title.clone()),
+        ..super::Row::default()
+    }
+}
+
 /// The channel in the corner of a page: the same card as a film's, with the channel's own buttons.
 pub fn mini(
     scene: &mut Scene,

@@ -52,6 +52,8 @@ use crate::video::pages::{ELSEWHERE, PARTY};
 use crate::work::Work;
 
 pub use draw::BACK;
+#[cfg(test)]
+pub use draw::PANEL_CLOSE;
 pub use link::WRONG;
 
 const PREFIX: &str = "disc/";
@@ -125,6 +127,18 @@ enum Panel {
     Chapters,
     /// Every title of the disc, for one whose menus can't get there.
     Titles,
+}
+
+/// A line of the title list.
+pub fn title_row(number: i64, main: bool, playing: bool) -> Row {
+    Row {
+        label: format!("Title {number}"),
+        chosen: playing,
+        works: true,
+        look: Look::Radio,
+        detail: main.then(|| "The main film".to_owned()),
+        ..Row::default()
+    }
 }
 
 /// Everything on the screen that changes by itself, so that nothing is drawn while none of it does.
@@ -1073,15 +1087,7 @@ impl Deck {
     fn titles(&self) -> Vec<Row> {
         let playing = self.show.title().map(|title| title.ttn);
         let Some(info) = &self.show.info else { return Vec::new() };
-        let line = |title: &wire::TitleInfo| Row {
-            label: format!("Title {}", title.n),
-            chosen: playing == Some(title.n),
-            works: true,
-            look: Look::Radio,
-            detail: title.main.then(|| "The main film".to_owned()),
-            ..Row::default()
-        };
-        info.titles.iter().take(MOST_ROWS).map(line).collect()
+        info.titles.iter().take(MOST_ROWS).map(|one| title_row(one.n, one.main, playing == Some(one.n))).collect()
     }
 
     fn remember(&mut self, kind: Tracks, stream: i64, hands: &mut Hands<'_>) {
