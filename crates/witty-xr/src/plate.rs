@@ -13,6 +13,13 @@ use witty_scene::{
 pub const TARGET: f32 = 56.0;
 /// The smallest words.
 pub const SMALL: f32 = 22.0;
+/// Words that are to be read are at least this high to the eye, as a line, in degrees.
+pub const READ: f32 = 1.2;
+/// How much of the view a point of the menu and the cards takes, in degrees.
+pub const DEGREES: f32 = 0.048;
+/// The same for a name over a seat, however far that is, and the pixels its picture has to a point.
+pub const NAME_DEGREES: f32 = 0.043;
+pub const NAME_SCALE: f32 = 1.5;
 
 /// The outlines of icons the app's catalogue doesn't have, on a grid of 24.
 pub(crate) mod outline {
@@ -264,10 +271,12 @@ pub fn name_plate(name: &str, colour: [u8; 3], state: &str, text: &mut Text) -> 
     ui.scene
 }
 
-const HINT_WIDTH: f32 = 720.0;
+const HINT_WIDTH: f32 = 820.0;
 /// The column of what to do, beside what it does.
-const HINT_WHAT: f32 = 230.0;
-const HINT_ROW: f32 = 68.0;
+const HINT_WHAT: f32 = 260.0;
+const HINT_ROW: f32 = 80.0;
+/// The card's words are what a person reads before they know how anything works here: larger than the smallest.
+const HINT_TEXT: f32 = 26.0;
 
 /// The rows of a card of controls, from `top` down. Each takes up to two lines.
 fn explain(ui: &mut Ui<'_>, top: f32, rows: &[(&str, &str)]) {
@@ -278,13 +287,13 @@ fn explain(ui: &mut Ui<'_>, top: f32, rows: &[(&str, &str)]) {
         if at > 0 {
             ui.boxed(&format!("hint/{at}/rule"), Rect::new(32.0, y, HINT_WIDTH - 64.0, 1.0), theme.border, 0.0, None);
         }
-        let strong = TextStyle::new(SMALL, theme.text).bold().lines(2);
+        let strong = TextStyle::new(HINT_TEXT, theme.text).bold().lines(2);
         ui.line(&format!("hint/{at}/what"), Rect::new(32.0, y, HINT_WHAT - 16.0, HINT_ROW), what, strong);
-        let style = TextStyle::new(SMALL, theme.text_secondary).lines(2);
+        let style = TextStyle::new(HINT_TEXT, theme.text_secondary).lines(2);
         let room = HINT_WIDTH - 64.0 - HINT_WHAT;
         // Set in the middle whether it takes one line or two.
         let lines = if measure.measure(does, &style, room).lines > 1 { 2.0 } else { 1.0 };
-        let place = middle(Rect::new(32.0 + HINT_WHAT, y, room, HINT_ROW), lines * SMALL * 1.3);
+        let place = middle(Rect::new(32.0 + HINT_WHAT, y, room, HINT_ROW), lines * HINT_TEXT * 1.3);
         ui.words(&format!("hint/{at}/does"), place, does, style, Role::Text);
         y += HINT_ROW;
     }
@@ -328,11 +337,11 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
         ]
     };
     let title = if hands { "Using your hands" } else { "Using your controllers" };
-    let top = 96.0;
+    let top = 104.0;
     let foot = top + rows.len() as f32 * HINT_ROW + 16.0;
     let mut ui = Ui::new(title, (HINT_WIDTH, foot + TARGET + 8.0 + 24.0), theme);
-    let style = TextStyle::new(32.0, theme.text).bold().centered();
-    ui.words("hint/title", Rect::new(32.0, 32.0, HINT_WIDTH - 64.0, 42.0), title, style, Role::Heading);
+    let style = TextStyle::new(36.0, theme.text).bold().centered();
+    ui.words("hint/title", Rect::new(32.0, 32.0, HINT_WIDTH - 64.0, 46.8), title, style, Role::Heading);
     explain(&mut ui, top, &rows);
     let rect = Rect::new((HINT_WIDTH - 260.0) / 2.0, foot, 260.0, 64.0);
     let button =
@@ -341,4 +350,43 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
     let id = NodeId::of("hint/done");
     ui.scene.default_focus = Some(id);
     ui.scene
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keyboard::{self, Keyboard, Purpose};
+    use crate::menu::{Menu, Person, Tab};
+    use crate::prefs::Prefs;
+
+    fn readable(scene: &Scene, degrees: f32) {
+        for node in &scene.nodes {
+            if let Paint::Text { text, style } = &node.paint {
+                let high = style.size * 1.3 * degrees;
+                assert!(high >= READ, "{text:?} is {high} degrees high");
+            }
+        }
+    }
+
+    #[test]
+    fn every_word_of_the_headset_s_own_screens_is_large_enough_to_read() {
+        let (theme, mut text) = (over_the_room(), Text::default());
+        for hands in [false, true] {
+            readable(&first_steps(hands, false, &theme), DEGREES);
+        }
+        let mut menu = Menu::new(Prefs::default());
+        (menu.rates, menu.real, menu.eyes) = (vec![72, 90, 120], true, true);
+        for people in [Vec::new(), vec![Person { name: "Kim".into(), colour: [1, 2, 3], state: "Paused".into() }]] {
+            menu.people = people;
+            for tab in Tab::ALL {
+                menu.tab = tab;
+                readable(&menu.scene(&theme, &mut text), DEGREES);
+            }
+        }
+        for purpose in [Purpose::Words, Purpose::Password, Purpose::Code, Purpose::Address] {
+            let keyboard = Keyboard::new("en", purpose, "Name");
+            readable(&keyboard.scene(&theme, &mut text), keyboard::DEGREES);
+        }
+        readable(&name_plate("Kim", [1, 2, 3], "Paused", &mut text), NAME_DEGREES);
+    }
 }

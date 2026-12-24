@@ -565,15 +565,16 @@ impl Stage {
         if self.cards.is_shown() {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
-            let wide = w * 0.048;
+            let wide = w * plate::DEGREES;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }
         if self.keys.is_shown() {
             let turn = if self.on_screen() { 0.0 } else { self.spot.turn };
             // Low and near, tipped up to the eyes, as a keyboard on a lap is.
-            let pose = cinema::facing(turn, -0.56, 0.95);
+            let pose = cinema::facing(turn, -0.56, keyboard::AWAY);
             let (w, h) = keyboard::SIZE;
-            all.push((Which::Keyboard, pose, Shape::Panel { size: Vec2::new(0.86, 0.86 * h / w), radius: 0.95 }));
+            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w);
+            all.push((Which::Keyboard, pose, Shape::Panel { size, radius: keyboard::AWAY }));
         }
         all
     }
@@ -698,7 +699,7 @@ impl Stage {
             .into_iter()
             .take(12)
             .map(|(person, away)| {
-                let mut plate = Board::new(Which::Menu, 1.5);
+                let mut plate = Board::new(Which::Menu, plate::NAME_SCALE);
                 plate.show(plate::name_plate(&person.name, person.colour, &person.state, &mut self.text));
                 (person, away, plate)
             })
