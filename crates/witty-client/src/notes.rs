@@ -16,6 +16,7 @@ use serde_json::Value;
 use crate::downloads::{Button, Row};
 use crate::here::Here;
 use crate::settings::{Chip, Item, Press, Tile, Tone};
+use system::Button as Offer;
 
 /// What a device's background task calls: see [`background::check`]. It blocks, and needs no window.
 pub fn check_in_background(folder: &std::path::Path) {
@@ -31,82 +32,40 @@ pub const MOST: usize = 3;
 /// How often the server is asked anew, for what was read or came on another device.
 const AGAIN: Duration = Duration::from_secs(60);
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Note {
-    #[serde(deserialize_with = "number")]
     pub id: i64,
     pub title: String,
-    #[serde(default)]
     pub body: Option<String>,
-    #[serde(default)]
     pub read: bool,
     /// The page it is about, as a route of the server's.
-    #[serde(default)]
     pub link: Option<String>,
-    #[serde(default)]
     pub created_at: String,
     /// `episodes`, `recordings`… as the server calls it.
-    #[serde(default)]
     pub kind: String,
     /// May be shown over a film.
-    #[serde(default)]
     pub urgent: bool,
-    /// How loud the server says it is: `alert`, `quiet` or `list`. Left out by a server without that: `alert`.
-    #[serde(default)]
+    /// How loud the server says it is: `alert`, `quiet` or `list`.
     pub show: String,
-    /// What a locked screen shows instead. Left out: everything. Empty: nothing.
-    #[serde(default)]
+    /// What a locked screen shows instead. `None`: everything. Empty: nothing.
     pub lock_title: Option<String>,
     /// How many things it stands for.
-    #[serde(default)]
     pub count: u32,
-    #[serde(default)]
     pub expires_at: Option<String>,
-    #[serde(default)]
+    /// What can be done from it, the main one first, in the person's language.
     pub actions: Vec<Offer>,
 }
 
-/// One action the server offers, the main one first.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Offer {
-    /// `open`, `accept`, `play`, `later` or `dismiss`.
-    #[serde(alias = "kind", alias = "id")]
-    pub action: String,
-    /// Its words, in the person's language.
-    #[serde(default, alias = "title", alias = "words")]
-    pub label: String,
-    /// What `play` starts.
-    #[serde(default)]
-    pub item: Option<String>,
-}
-
-/// What `GET /me/notifications/changes` answers.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// What changed since a version.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Changes {
-    /// To ask from next time. None from a server without this call.
-    #[serde(default, deserialize_with = "maybe")]
-    pub version: Option<i64>,
-    #[serde(default)]
+    /// To ask from next time.
+    pub version: i64,
     pub notifications: Vec<Note>,
-    #[serde(default, deserialize_with = "numbers")]
     pub gone: Vec<i64>,
     /// These are all the unread ones.
-    #[serde(default)]
     pub whole: bool,
-    #[serde(default)]
     pub unread: i64,
-}
-
-fn maybe<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<i64>, D::Error> {
-    number(from).map(Some)
-}
-
-fn numbers<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<i64>, D::Error> {
-    #[derive(Deserialize)]
-    struct One(#[serde(deserialize_with = "number")] i64);
-    Ok(Vec::<One>::deserialize(from)?.into_iter().map(|one| one.0).collect())
 }
 
 /// Whether a moment the server named is past.
@@ -121,25 +80,10 @@ impl Note {
     }
 }
 
-/// An id, which the server may send as a number or in quotes, as it does others.
-fn number<'de, D: serde::Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Id {
-        Number(i64),
-        Words(String),
-    }
-    match Id::deserialize(from)? {
-        Id::Number(id) => Ok(id),
-        Id::Words(id) => id.parse().map_err(serde::de::Error::custom),
-    }
-}
-
-/// What `GET /me/notifications` answers.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+/// The newest ones and how many are unread.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub notifications: Vec<Note>,
-    #[serde(default)]
     pub unread: i64,
 }
 
@@ -250,6 +194,10 @@ impl Shows {
 /// What each kind is called and what it's about. A kind this app doesn't know goes by the server's name for it.
 fn kind_words(kind: &str) -> (String, &'static str) {
     let (name, about) = match kind {
+        "titles" => ("New titles", "When new films, albums, books and the like are there."),
+        "downloads" => ("Copies for your devices", "When a copy for one of your devices is ready, or could not be made."),
+        "invites" => ("Invites to watch together", "When someone invites you to watch with them."),
+        "signins" => ("New sign-ins", "When a new device signs in as you."),
         "episodes" => ("New episodes", "When new episodes of a show you can watch are there."),
         "recordings" => ("Recordings", "When a recording you set up is finished, or fails."),
         "scans" => ("Failed scans", "When looking through a library stops on an error."),
@@ -377,9 +325,8 @@ impl Watch {
         true
     }
 
-    /// What came: those that are new or changed. `told`: the version (or, from a server without versions, the newest
-    /// id) known before, if this device ever asked; the first time nothing is shown, as none of it just happened.
-    /// Gives them and what to ask from next time.
+    /// What came: those that are new or changed. `told`: the version known before, if this device ever asked; the
+    /// first time nothing is shown, as none of it just happened. Gives them and what to ask from next time.
     pub fn heard(&mut self, came: Result<Option<Changes>, ()>, told: Option<i64>) -> (Vec<Note>, Option<i64>) {
         self.asking = false;
         let changes = match came {
@@ -401,22 +348,17 @@ impl Watch {
             self.open.remove(id);
         }
         self.gone.extend(gone);
-        let version = changes.version;
-        // Without versions, an id that was told of already isn't new.
-        let seen = told.filter(|_| version.is_none()).unwrap_or(i64::MIN);
-        let next = version.or_else(|| came.iter().next_back().copied().max(told).or(Some(0)));
         let mut fresh = Vec::new();
         for note in changes.notifications {
             if note.read || over(note.expires_at.as_deref()) {
                 continue;
             }
             self.open.insert(note.id, note.expires_at.clone());
-            if told.is_some() && note.id > seen {
+            if told.is_some() {
                 fresh.push(note);
             }
         }
-        fresh.sort_by_key(|note| note.id);
-        (fresh, next)
+        (fresh, Some(changes.version))
     }
 
     /// Those to take away from this device: they were read or removed.
@@ -446,17 +388,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_list_is_read_as_the_server_sends_it_and_only_its_own_pages_are_opened() {
-        let list: List = serde_json::from_str(
-            r#"{"notifications":[
-                {"id":"7","kind":"episodes","title":"A","link":"/item/3","createdAt":"2030-01-01T00:00:00Z","read":false},
-                {"id":6,"kind":"server","title":"B","body":"C","link":"https://example.com","createdAt":"","read":true}
-            ],"unread":1,"latest":7}"#,
-        )
-        .unwrap();
-        assert_eq!(list.notifications.iter().map(|note| note.id).collect::<Vec<_>>(), [7, 6]);
-        assert_eq!(list.notifications[0].page(), Some("/item/3"));
-        assert_eq!(list.notifications[1].page(), None);
+    fn only_the_servers_own_pages_are_opened() {
+        let note = |link: &str| Note {
+            id: 1,
+            title: "A".into(),
+            body: None,
+            read: false,
+            link: Some(link.into()),
+            created_at: String::new(),
+            kind: "server".into(),
+            urgent: false,
+            show: "alert".into(),
+            lock_title: None,
+            count: 1,
+            expires_at: None,
+            actions: Vec::new(),
+        };
+        assert_eq!(note("/item/3").page(), Some("/item/3"));
+        assert_eq!(note("https://example.com").page(), None);
     }
 
     #[test]
