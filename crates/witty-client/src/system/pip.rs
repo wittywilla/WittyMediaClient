@@ -6,7 +6,7 @@
 
 use std::ffi::c_void;
 use std::ptr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use block2::DynBlock;
 use objc2::encode::{Encode, Encoding, RefEncode};
@@ -14,7 +14,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_foundation::NSString;
-use witty_paint::{Pixels, Planes, Transfer, Video};
+use witty_paint::{Overlay, Pixels, Planes, Transfer, Video};
 
 use super::{Heard, Inbox};
 
@@ -65,6 +65,28 @@ struct Area {
 
 const TIME: Encoding =
     Encoding::Struct("?", &[i64::ENCODING, i32::ENCODING, u32::ENCODING, i64::ENCODING]);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Size {
+    width: f64,
+    height: f64,
+}
+
+// SAFETY: a CGSize is two doubles.
+unsafe impl Encode for Size {
+    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+}
+
+/// A CMTimebaseRef's structure.
+#[repr(C)]
+struct Timebase {
+    _private: [u8; 0],
+}
+// SAFETY: a CMTimebaseRef is a pointer to this structure.
+unsafe impl RefEncode for Timebase {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("OpaqueCMTimebase", &[]));
+}
 
 // SAFETY: laid out as CoreMedia's own.
 unsafe impl Encode for CMTime {
@@ -144,14 +166,50 @@ unsafe extern "C" {
     ) -> i32;
     fn CMSampleBufferGetSampleAttachmentsArray(sample: Ref, create: u8) -> Ref;
     fn CMClockGetHostTimeClock() -> Ref;
-    fn CMClockGetTime(clock: Ref) -> CMTime;
     static kCMSampleAttachmentKey_DisplayImmediately: *const c_void;
+    fn CMTimebaseCreateWithSourceClock(allocator: *const c_void, clock: Ref, out: *mut *mut Timebase) -> i32;
+    fn CMTimebaseSetTime(timebase: *mut Timebase, time: CMTime) -> i32;
+    fn CMTimebaseSetRate(timebase: *mut Timebase, rate: f64) -> i32;
+    fn CMTimebaseGetTime(timebase: *mut Timebase) -> CMTime;
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGColorSpaceCreateDeviceRGB() -> *mut c_void;
+    fn CGColorSpaceRelease(space: *mut c_void);
+    fn CGBitmapContextCreate(
+        data: *mut u8,
+        width: usize,
+        height: usize,
+        bits: usize,
+        row: usize,
+        space: *mut c_void,
+        info: u32,
+    ) -> *mut c_void;
+    fn CGContextTranslateCTM(context: *mut c_void, x: f64, y: f64);
+    fn CGContextScaleCTM(context: *mut c_void, x: f64, y: f64);
+    fn CGContextRelease(context: *mut c_void);
+}
+
+#[link(name = "UIKit", kind = "framework")]
+unsafe extern "C" {
+    fn UIGraphicsPushContext(context: *mut c_void);
+    fn UIGraphicsPopContext();
+}
+
+/// A time in thousandths of a second.
+fn millis(seconds: f64) -> CMTime {
+    CMTime { value: (seconds.clamp(0.0, 1e8) * 1000.0) as i64, timescale: 1000, flags: 1, epoch: 0 }
 }
 
 /// What the small window asks, which the system's delegate answers from any time.
 static PAUSED: AtomicBool = AtomicBool::new(false);
 static RESTORING: AtomicBool = AtomicBool::new(false);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// A button asked for the small window, which hasn't come yet.
+static WANTED: AtomicBool = AtomicBool::new(false);
+/// How long the film is, as the bits of an `f64`; 0 when it has no known end.
+static LENGTH: AtomicU64 = AtomicU64::new(0);
 
 define_class!(
     // SAFETY: NSObject asks nothing of a subclass, and this one has no `Drop`.
@@ -169,7 +227,11 @@ define_class!(
 
         #[unsafe(method(pictureInPictureControllerTimeRangeForPlayback:))]
         fn time_range(&self, _controller: &AnyObject) -> CMTimeRange {
-            // Without ends, as the app's own seek bar is where the place is chosen.
+            let length = f64::from_bits(LENGTH.load(Ordering::Relaxed));
+            if length > 0.0 {
+                return CMTimeRange { start: millis(0.0), duration: millis(length) };
+            }
+            // A channel, or one whose length isn't known: without ends.
             let endless = |value, flags| CMTime { value, timescale: 0, flags, epoch: 0 };
             // Valid and negative infinity; valid and positive infinity.
             CMTimeRange { start: endless(0, 1 | 8), duration: endless(0, 1 | 4) }
@@ -193,6 +255,7 @@ define_class!(
 
         #[unsafe(method(pictureInPictureControllerWillStartPictureInPicture:))]
         fn starting(&self, _controller: &AnyObject) {
+            WANTED.store(false, Ordering::Relaxed);
             RESTORING.store(false, Ordering::Relaxed);
             ACTIVE.store(true, Ordering::Relaxed);
             Inbox::shared().put(Heard::Small(true));
@@ -218,7 +281,10 @@ define_class!(
         #[unsafe(method(pictureInPictureController:failedToStartPictureInPictureWithError:))]
         fn failed(&self, _controller: &AnyObject, _error: &AnyObject) {
             ACTIVE.store(false, Ordering::Relaxed);
-            Inbox::shared().put(Heard::Pause);
+            // One that was asked for by the button left the film on screen, where it goes on.
+            if !WANTED.swap(false, Ordering::Relaxed) {
+                Inbox::shared().put(Heard::Pause);
+            }
         }
     }
 );
@@ -241,6 +307,13 @@ pub(super) struct Pip {
     // The controller keeps neither of these.
     _delegate: Retained<Delegate>,
     serial: u64,
+    /// The clock the small window's progress is read from.
+    timebase: *mut Timebase,
+    /// The button's start was tried.
+    tried: bool,
+    words: Vec<String>,
+    /// The words as a picture, and for which words and height it was drawn.
+    drawn: Option<(String, u32, u32, Overlay)>,
 }
 
 impl Pip {
@@ -277,12 +350,76 @@ impl Pip {
             let controller = controller?;
             let () = msg_send![&*controller, setDelegate: &*delegate];
             let () = msg_send![&*controller, setCanStartPictureInPictureAutomaticallyFromInline: Bool::YES];
-            Some(Self { layer, controller, _delegate: delegate, serial: 0 })
+            let mut timebase = ptr::null_mut();
+            if CMTimebaseCreateWithSourceClock(ptr::null(), CMClockGetHostTimeClock(), &mut timebase) != 0 {
+                return None;
+            }
+            CMTimebaseSetRate(timebase, 1.0);
+            let () = msg_send![&*layer, setControlTimebase: timebase];
+            LENGTH.store(0, Ordering::Relaxed);
+            WANTED.store(false, Ordering::Relaxed);
+            Some(Self {
+                layer,
+                controller,
+                _delegate: delegate,
+                serial: 0,
+                timebase,
+                tried: false,
+                words: Vec::new(),
+                drawn: None,
+            })
         }
     }
 
     pub(super) fn active() -> bool {
         ACTIVE.load(Ordering::Relaxed)
+    }
+
+    /// Whether the button's start is still to come.
+    pub(super) fn wanted() -> bool {
+        WANTED.load(Ordering::Relaxed)
+    }
+
+    /// Asks for the small window once there is a picture to put in it.
+    pub(super) fn ask(&mut self) {
+        WANTED.store(true, Ordering::Relaxed);
+        self.tried = false;
+        self.start();
+    }
+
+    fn start(&mut self) {
+        if self.tried || !Self::wanted() {
+            return;
+        }
+        // SAFETY: the controller's own property and method, of no arguments.
+        unsafe {
+            let possible: Bool = msg_send![&*self.controller, isPictureInPicturePossible];
+            if possible.as_bool() {
+                self.tried = true;
+                let () = msg_send![&*self.controller, startPictureInPicture];
+            }
+        }
+    }
+
+    /// Sets the small window's clock: where the film is, how fast it goes, and how long it is.
+    pub(super) fn clock(&self, position: f64, rate: f64, length: Option<f64>) {
+        let length = length.filter(|length| length.is_finite() && *length > 0.0).unwrap_or(0.0);
+        // SAFETY: the timebase made with this, and the controller's own method of no arguments.
+        unsafe {
+            CMTimebaseSetTime(self.timebase, millis(position));
+            CMTimebaseSetRate(self.timebase, rate);
+            if LENGTH.swap(length.to_bits(), Ordering::Relaxed) != length.to_bits() {
+                let () = msg_send![&*self.controller, invalidatePlaybackState];
+            }
+        }
+    }
+
+    pub(super) fn words(&mut self, words: &[String]) {
+        if self.words != words {
+            self.words = words.to_vec();
+            // The picture that is up is made again with them.
+            self.serial = 0;
+        }
     }
 
     pub(super) fn playing(&self, playing: bool) {
@@ -294,11 +431,21 @@ impl Pip {
 
     /// Puts a picture in the layer the small window shows.
     pub(super) fn show(&mut self, video: &Video<'_>) {
+        self.start();
         if video.serial == self.serial || !video.is_whole() {
             return;
         }
         self.serial = video.serial;
-        let Some(buffer) = pixel_buffer(video) else { return };
+        let text = self.words.join("\n");
+        if text.is_empty() {
+            self.drawn = None;
+        } else if !self.drawn.as_ref().is_some_and(|(said, width, height, _)| {
+            (said, *width, *height) == (&text, video.width, video.height)
+        }) {
+            self.drawn = draw_words(&text, video.width, video.height).map(|over| (text, video.width, video.height, over));
+        }
+        let words = self.drawn.as_ref().map(|(.., over)| over);
+        let Some(buffer) = pixel_buffer(video, words) else { return };
         let (mut format, mut sample): (Ref, Ref) = (ptr::null_mut(), ptr::null_mut());
         // SAFETY: a whole pixel buffer, and places for what is made of it, released below.
         unsafe {
@@ -306,7 +453,7 @@ impl Pip {
                 let none = CMTime { value: 0, timescale: 0, flags: 0, epoch: 0 };
                 let timing = SampleTiming {
                     duration: none,
-                    presented: CMClockGetTime(CMClockGetHostTimeClock()),
+                    presented: CMTimebaseGetTime(self.timebase),
                     decoded: none,
                 };
                 if CMSampleBufferCreateReadyWithImageBuffer(ptr::null(), buffer, format, &timing, &mut sample) == 0 {
@@ -333,10 +480,13 @@ impl Pip {
 impl Drop for Pip {
     fn drop(&mut self) {
         ACTIVE.store(false, Ordering::Relaxed);
-        // SAFETY: the controller's and the layer's own methods.
+        WANTED.store(false, Ordering::Relaxed);
+        // SAFETY: the controller's and the layer's own methods; the timebase is released once the layer lets go of it.
         unsafe {
             let () = msg_send![&*self.controller, stopPictureInPicture];
             let () = msg_send![&*self.layer, removeFromSuperlayer];
+            let () = msg_send![&*self.layer, setControlTimebase: ptr::null_mut::<Timebase>()];
+            CFRelease(self.timebase.cast());
         }
     }
 }
@@ -346,7 +496,7 @@ const fn code(name: &[u8; 4]) -> u32 {
 }
 
 /// The picture as the system's own kind of buffer. The caller releases it.
-fn pixel_buffer(video: &Video<'_>) -> Option<Ref> {
+fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
     let (width, height) = (video.width as usize, video.height as usize);
     let kind = match video.pixels {
         Pixels::Rgba(_) => code(b"BGRA"),
@@ -354,6 +504,8 @@ fn pixel_buffer(video: &Video<'_>) -> Option<Ref> {
         Pixels::Nv12(_) => code(b"420v"),
         Pixels::P010(_) if video.full_range => code(b"xf20"),
         Pixels::P010(_) => code(b"x420"),
+        // Drawn by the system under the window: there are no pixels here to copy.
+        Pixels::Under(_) => return None,
     };
     let key = NSString::from_str("IOSurfaceProperties");
     let mut buffer: Ref = ptr::null_mut();
@@ -383,6 +535,14 @@ fn pixel_buffer(video: &Video<'_>) -> Option<Ref> {
             }
             Pixels::Nv12(planes) => copy_planes(buffer, planes, width, height, 1),
             Pixels::P010(planes) => copy_planes(buffer, planes, width, height, 2),
+            Pixels::Under(_) => {}
+        }
+        // Subtitles are burned into the picture: the small window shows nothing else of the app's.
+        for over in video.subtitles.iter().filter(|over| over.is_whole()) {
+            burn(buffer, video, over, false);
+        }
+        if let Some(over) = words {
+            burn(buffer, video, over, true);
         }
         CVPixelBufferUnlockBaseAddress(buffer, 0);
     }
@@ -421,6 +581,134 @@ unsafe fn copy_planes(buffer: Ref, planes: Planes<'_>, width: usize, height: usi
             let to_stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
             for y in 0..rows {
                 ptr::copy_nonoverlapping(from.as_ptr().add(y * stride), to.add(y * to_stride), row.min(to_stride));
+            }
+        }
+    }
+}
+
+/// The words as a picture for a frame of this size, white with a black edge, its colour multiplied by alpha, placed
+/// near the foot.
+fn draw_words(words: &str, width: u32, height: u32) -> Option<Overlay> {
+    let size = (f64::from(height) * 0.055).max(12.0);
+    let dictionary = class(c"NSMutableDictionary")?;
+    let font = class(c"UIFont")?;
+    let colour = class(c"UIColor")?;
+    let style = class(c"NSMutableParagraphStyle")?;
+    let number = class(c"NSNumber")?;
+    let text = NSString::from_str(words);
+    // SAFETY: UIKit's and Foundation's own methods, each with the kinds it takes; the bitmap outlives its context.
+    unsafe {
+        let attributes: Retained<AnyObject> = msg_send![dictionary, dictionary];
+        let put = |name: &str, value: &AnyObject| {
+            let name = NSString::from_str(name);
+            let () = msg_send![&*attributes, setObject: value, forKey: &*name];
+        };
+        let font: Retained<AnyObject> = msg_send![font, boldSystemFontOfSize: size];
+        let white: Retained<AnyObject> = msg_send![colour, whiteColor];
+        let black: Retained<AnyObject> = msg_send![colour, blackColor];
+        let centred: Retained<AnyObject> = msg_send![style, new];
+        // 1 is centred on an iPhone.
+        let () = msg_send![&*centred, setAlignment: 1isize];
+        // Less than 0: filled as well as edged, in hundredths of the font's size.
+        let edge: Retained<AnyObject> = msg_send![number, numberWithDouble: -4.0f64];
+        put("NSFont", &font);
+        put("NSColor", &white);
+        put("NSStrokeColor", &black);
+        put("NSStrokeWidth", &edge);
+        put("NSParagraphStyle", &centred);
+        let most = Size { width: f64::from(width) * 0.9, height: f64::from(height) * 0.5 };
+        // 1 lays the text out in lines.
+        let bounds: Area =
+            msg_send![&*text, boundingRectWithSize: most, options: 1isize, attributes: &*attributes, context: None::<&AnyObject>];
+        let wide = most.width.ceil() as usize;
+        let high = (bounds.height + 4.0).ceil().min(most.height) as usize;
+        if wide == 0 || high == 0 {
+            return None;
+        }
+        let mut rgba = vec![0u8; wide * high * 4];
+        let space = CGColorSpaceCreateDeviceRGB();
+        // Alpha last and already multiplied in, bytes in the order red, green, blue, alpha.
+        let context = CGBitmapContextCreate(rgba.as_mut_ptr(), wide, high, 8, wide * 4, space, 1 | (4 << 12));
+        CGColorSpaceRelease(space);
+        if context.is_null() {
+            return None;
+        }
+        CGContextTranslateCTM(context, 0.0, high as f64);
+        CGContextScaleCTM(context, 1.0, -1.0);
+        UIGraphicsPushContext(context);
+        let area = Area { x: 0.0, y: 2.0, width: wide as f64, height: high as f64 };
+        let () = msg_send![&*text, drawWithRect: area, options: 1isize, attributes: &*attributes, context: None::<&AnyObject>];
+        UIGraphicsPopContext();
+        CGContextRelease(context);
+        let (across, down) = (wide as f32 / width as f32, high as f32 / height as f32);
+        let rect = [(1.0 - across) / 2.0, (0.95 - down).max(0.0), across, down];
+        Some(Overlay { width: wide as u32, height: high as u32, rgba: std::sync::Arc::new(rgba), rect, key: 0 })
+    }
+}
+
+/// Draws a picture over the frame in its buffer. `multiplied`: its colour already has alpha in it.
+///
+/// # Safety
+/// `buffer` is locked and was made for `video`, and `over` is whole.
+unsafe fn burn(buffer: Ref, video: &Video<'_>, over: &Overlay, multiplied: bool) {
+    let (width, height) = (video.width as usize, video.height as usize);
+    let [x, y, w, h] = over.rect;
+    let (left, top) = ((x * width as f32).max(0.0) as usize, (y * height as f32).max(0.0) as usize);
+    let (wide, high) = ((w * width as f32).round() as usize, (h * height as f32).round() as usize);
+    if wide == 0 || high == 0 {
+        return;
+    }
+    // White at full strength would glare on an HDR picture: it is brought down to where paper white lies.
+    let strength = if video.hdr.is_some() { 0.58 } else { 1.0 };
+    let (black, span, chroma) = if video.full_range { (0.0, 1.0, 1.0) } else { (16.0, 219.0 / 255.0, 224.0 / 255.0) };
+    for row in top..height.min(top + high) {
+        let from_row = (row - top) * over.height as usize / high;
+        for column in left..width.min(left + wide) {
+            let from = (column - left) * over.width as usize / wide;
+            let at = (from_row * over.width as usize + from) * 4;
+            let Some(&[r, g, b, a]) = over.rgba.get(at..at + 4).and_then(|pixel| pixel.first_chunk::<4>()) else {
+                continue;
+            };
+            if a == 0 {
+                continue;
+            }
+            let alpha = f32::from(a) / 255.0;
+            let times = if multiplied { 1.0 } else { alpha };
+            let [r, g, b] = [r, g, b].map(|c| f32::from(c) * times);
+            let keep = 1.0 - alpha;
+            // SAFETY: the column and row are inside the buffer, whose strides it says itself.
+            unsafe {
+                if let Pixels::Rgba(_) = video.pixels {
+                    let to = CVPixelBufferGetBaseAddress(buffer)
+                        .add(row * CVPixelBufferGetBytesPerRow(buffer) + column * 4);
+                    for (channel, value) in [b, g, r].into_iter().enumerate() {
+                        let out = to.add(channel);
+                        *out = (value + f32::from(*out) * keep).min(255.0) as u8;
+                    }
+                    continue;
+                }
+                let deep = matches!(video.pixels, Pixels::P010(_));
+                let [r, g, b] = [r, g, b].map(|c| c * strength);
+                let luma = black * alpha + (0.2126 * r + 0.7152 * g + 0.0722 * b) * span;
+                let put = |plane: usize, row: usize, sample: usize, value: f32| {
+                    let line = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)
+                        .add(row * CVPixelBufferGetBytesPerRowOfPlane(buffer, plane));
+                    if deep {
+                        // Ten bits at the top of two bytes: the same numbers, 256 times over.
+                        let out = line.cast::<u16>().add(sample);
+                        out.write(((value + f32::from(out.read() >> 8) * keep) * 256.0).min(65535.0) as u16);
+                    } else {
+                        let out = line.add(sample);
+                        *out = (value + f32::from(*out) * keep).min(255.0) as u8;
+                    }
+                };
+                put(0, row, column, luma);
+                if row % 2 == 0 && column % 2 == 0 {
+                    let u = 128.0 * alpha + (-0.1146 * r - 0.3854 * g + 0.5 * b) * chroma;
+                    let v = 128.0 * alpha + (0.5 * r - 0.4542 * g - 0.0458 * b) * chroma;
+                    put(1, row / 2, column, u);
+                    put(1, row / 2, column + 1, v);
+                }
             }
         }
     }

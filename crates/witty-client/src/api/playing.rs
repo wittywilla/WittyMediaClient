@@ -111,6 +111,10 @@ struct TopItem {
     #[serde(default)]
     play_route: String,
     #[serde(default)]
+    shape: String,
+    #[serde(default)]
+    subtitle: String,
+    #[serde(default)]
     image: Option<TopImage>,
     #[serde(default)]
     progress: f64,
@@ -139,6 +143,12 @@ fn place(progress: f64, runtime_sec: f64) -> (i64, i64) {
 }
 
 impl Api {
+    /// A few words about a title, for the system's card about what plays.
+    pub fn overview(&self, item: &str) -> Result<String, String> {
+        let item = self.call(async |client| client.get_item(item).await)?;
+        Ok(item.overview.unwrap_or_default().trim().to_owned())
+    }
+
     /// The rows for a television's home screen. The pictures are fetched here and kept in the app's folder, as the home
     /// screen has no sign-in to ask with.
     pub fn shelf(&self, folder: &std::path::Path) -> Result<Vec<Shelf>, String> {
@@ -157,15 +167,25 @@ impl Api {
                 .image
                 .and_then(|image| self.fetch(&image.url).ok())
                 .is_some_and(|bytes| std::fs::write(pictures.join(&name), bytes).is_ok());
-            let route = if item.progress > 0.0 && !item.play_route.is_empty() { item.play_route } else { item.display_route };
-            let route = url::form_urlencoded::byte_serialize(route.as_bytes()).collect::<String>();
+            let link = |route: &str| {
+                if route.is_empty() {
+                    return String::new();
+                }
+                let route = url::form_urlencoded::byte_serialize(route.as_bytes()).collect::<String>();
+                format!("{SCHEME}://route/{}", route.replace('+', "%20"))
+            };
+            let (display, play) = (link(&item.display_route), link(&item.play_route));
+            let first = if item.progress > 0.0 && !play.is_empty() { play.clone() } else { display.clone() };
             let (position_ms, duration_ms) = place(item.progress, item.runtime_sec);
             ShelfItem {
                 id: item.id,
                 title: item.title,
-                line: String::new(),
+                line: item.subtitle,
                 picture: if kept { name } else { String::new() },
-                link: format!("{SCHEME}://route/{}", route.replace('+', "%20")),
+                link: first,
+                shape: item.shape,
+                display,
+                play,
                 position_ms,
                 duration_ms,
             }
