@@ -82,6 +82,7 @@ mod photos;
 mod readers;
 mod playing;
 mod access;
+mod around;
 mod searching;
 mod shortcuts;
 mod sharing;
@@ -2263,6 +2264,7 @@ impl Client {
         let old =
             self.film.as_ref().map(|film| film.playback.clone()).filter(|old| !old.is_empty() && *old != playback.id);
         self.hear_engine(!playback.has_video);
+        self.around_starting(&item, !playback.has_video);
         let opened = match &mut self.player {
             Some(player) => {
                 player.mute(self.muted);
@@ -2614,13 +2616,16 @@ impl Client {
             return;
         }
         let Some(film) = &mut self.film else { return };
-        if film.advancing || film.view.over.is_some() {
+        if film.advancing || film.view.over.is_some() || self.playing.asking.is_some() {
             return;
         }
         let (item, cancelled, next) = (film.item.clone(), film.up == Up::Cancelled, film.next.clone());
         self.save();
         if self.sleeps_here() || cancelled {
             return if self.stay_over() { () } else { self.stop_film() };
+        }
+        if self.asks_first(&item) {
+            return;
         }
         if self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &item)) {
             return self.advance(QueueDirection::Next);
@@ -2822,6 +2827,7 @@ impl Client {
             }
         }
         match self.habits.subtitles.clone() {
+            _ if self.playing.said.is_some() => {}
             Subtitles::Server => {}
             Subtitles::Off => {
                 if self.subtitle_choices().iter().any(|choice| choice.chosen && !choice.asks) {
@@ -3382,6 +3388,7 @@ impl Client {
                 }
                 self.play_failed = Some(problem.clone());
                 self.screen = Screen::Message(problem);
+                self.say_refusal();
             }
             Done::Queue(Ok(queue)) => self.take_queue(queue),
             Done::Queue(Err(problem)) => log::warn!("No queue: {problem}"),
@@ -3487,6 +3494,7 @@ impl App for Client {
     }
 
     fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
+        self.someone_there();
         self.pointed(pointer);
     }
 
@@ -4156,6 +4164,7 @@ impl App for Client {
                 let queue = self.queue.as_ref();
                 // Asked before the film is borrowed to be drawn.
                 let stream_steps = self.stream_steps();
+                let together = self.in_party();
                 let Some(film) = &mut self.film else {
                     return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                         screens::message(viewport, theme, text, "Loading…", false, false)
@@ -4224,6 +4233,8 @@ impl App for Client {
                     .and_then(|at| film.view.served.scene_at(at))
                     .and_then(|at| film.view.served.scenes.get(at)?.picture.as_deref())
                     .and_then(|id| self.api.as_ref().and_then(|api| api.picture_url(id)));
+                let unplayable = self.api.as_ref().and_then(Api::unplayable_words);
+                let may_hear_again = !film.audio_only && !film.subtitles.is_empty() && !together;
                 let view = screens::View {
                     aim: aim_at.map(|at| screens::Aim {
                         at,
@@ -4249,7 +4260,10 @@ impl App for Client {
                     scenes: !film.view.served.scenes.is_empty(),
                     served: film.local.is_none(),
                     stopped: film.view.trouble.as_ref().map(|trouble| screens::Stopped {
-                        why: trouble.cause.words(),
+                        why: match (trouble.cause, &unplayable) {
+                            (video::mend::Cause::Unplayable, Some(words)) => words,
+                            _ => trouble.cause.words(),
+                        },
                         detail: trouble.detail.as_deref(),
                         trying: trouble.trying,
                         never: !film.audio_only && !film.view.blank.seen,
@@ -4259,6 +4273,8 @@ impl App for Client {
                             && trouble.cause != video::mend::Cause::Refused,
                     }),
                     over: film.view.over.as_ref(),
+                    asking: self.playing.asking.is_some(),
+                    said: may_hear_again,
                     waiting: film.view.waiting.is_some(),
                     buffered: (all > 0.0)
                         .then(|| self.player.as_ref().and_then(|player| player.snapshot().buffered))
@@ -4334,7 +4350,9 @@ impl App for Client {
                         film.next.as_ref().filter(|_| !film.audio_only)?;
                         Some(queue::Steps { previous: true, next: true })
                     }),
+                    // "End of this one": nothing is offered to follow it.
                     next: match (film.up, &film.next) {
+                        _ if self.playing.sleep == video::sleep::Sleep::End => None,
                         (Up::Counting(until), Some(next)) => Some(screens::NextCard {
                             because: None,
                             title: &next.title,
@@ -4377,12 +4395,19 @@ impl App for Client {
     }
 
     fn act(&mut self, action: Action, ask: &mut Ask) {
+        self.someone_there();
         self.acted(action, ask);
         self.speak_new(ask);
     }
 
     fn event(&mut self, event: Event, ask: &mut Ask) -> bool {
         self.remote.stir();
+        if !matches!(event, Event::Hidden | Event::Shown) {
+            self.someone_there();
+            if self.still_event(&event, ask) {
+                return true;
+            }
+        }
         if matches!(event, Event::Hidden | Event::Shown) {
             self.visual_seen(event == Event::Shown);
             self.remote_away(event == Event::Hidden);

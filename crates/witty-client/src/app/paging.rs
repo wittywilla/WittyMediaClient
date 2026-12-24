@@ -885,7 +885,7 @@ impl Client {
             return self.change_view(id.to_owned(), change, "Renamed");
         }
         let (Some(api), Some(library_id)) = (self.api.clone(), self.library_now()) else { return };
-        let input = SavedViewInput { name, library_id, filter: filter_of(&self.query_now()), pinned: None };
+        let input = SavedViewInput { name, library_id, filter: filter_of(&self.query_now()), pinned: None, season_from: None, season_to: None };
         self.work.start(move || {
             let done = api.save_view(&input).map(|view| format!("“{}” is saved", view.name));
             Done::Paged(Box::new(Arrived::Changed(done)))

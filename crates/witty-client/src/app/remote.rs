@@ -391,6 +391,7 @@ impl Client {
 
     /// Does what a remote asked. `false` when the answer comes once the title has opened.
     fn carry_out(&mut self, command: &Command, ask: &mut Ask) -> Result<bool, String> {
+        self.someone_there();
         match command.kind.as_str() {
             "play" => return self.remote_play(command),
             "navigate" => return self.remote_key(command.key.as_deref().unwrap_or_default(), ask).map(|()| true),

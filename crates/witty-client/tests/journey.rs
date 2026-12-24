@@ -588,7 +588,7 @@ fn a_film_kept_in_the_corner_still_shows_its_picture() {
     sam.press("Play");
     sam.until("the player", |scene| scene.nodes.iter().any(|node| node.paint == Paint::Video));
     assert!(sam.app.sources().1.is_some());
-    let small = Event::Key { key: Key::Char('w'), ctrl: false, shift: false, alt: false };
+    let small = Event::Key { key: Key::Char('u'), ctrl: false, shift: false, alt: false };
     assert!(sam.app.event(small, &mut Ask::default()));
     sam.until("Home with the film in its corner", |scene| {
         home(scene) && scene.nodes.iter().any(|node| node.paint == Paint::Video)
@@ -3680,7 +3680,7 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     assert!(kept_viewing(&sam).contains(r#""fit":"fill""#), "{}", kept_viewing(&sam));
 
     // The corner: the film goes on over the page, with buttons of its own, and Open brings it back.
-    assert!(sam.app.event(key('w'), &mut ask));
+    assert!(sam.app.event(key('u'), &mut ask));
     sam.look();
     assert!(sam.scene.nodes.iter().any(|node| node.paint == Paint::Video), "the picture is in the corner");
     assert!(words(&sam.scene).iter().any(|words| words.starts_with("Playing in the corner")));
