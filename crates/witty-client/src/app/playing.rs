@@ -799,16 +799,17 @@ impl Client {
         let Some(viewport) = self.viewport else { return false };
         let at = (x / viewport.size.0.max(1.0), y / viewport.size.1.max(1.0));
         let rtl = space(&viewport, 0).right_to_left;
+        let steps = (self.habits.back, self.habits.forward);
         let Some(film) = &mut self.film else { return false };
         let now = Instant::now();
         let paused = film.status.state == State::Paused;
-        match film.taps.tap(now, at, rtl, paused, film.controls_until.is_none()) {
+        match film.taps.tap(now, at, rtl, paused, film.controls_until.is_none(), steps) {
             Step::Nothing => {}
             Step::ToggleControls => self.acted(Action::App("controls"), ask),
             Step::Skip { seconds, hide_controls, .. } => {
                 // A step brings the controls up, so they are put back.
                 let was = film.controls_until;
-                self.step(f64::from(seconds));
+                self.step(seconds);
                 if let Some(film) = &mut self.film {
                     film.controls_until = if hide_controls { None } else { was };
                 }
