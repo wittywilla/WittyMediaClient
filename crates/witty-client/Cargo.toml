@@ -69,7 +69,6 @@ wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
 [target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
 keyring = "4"
 
-# keyring's own store for an iPhone, which keyring itself doesn't reach.
 [target.'cfg(target_os = "ios")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
@@ -77,9 +76,6 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-uniform-type-identifiers = "0.3"
 objc2-photos-ui = "0.3"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIColor", "UIColorPickerViewController", "UIDocumentPickerViewController", "UIResponder", "UIView", "UIViewController", "UIWindow", "block2", "objc2-uniform-type-identifiers"] }
-keyring-core = "1.1"
-souvlaki = { version = "0.9", default-features = false }
-apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 # A page of the server that is a game or a player opens in the person's own browser from a button.
 [target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
@@ -101,14 +97,18 @@ ksni = { version = "0.3", default-features = false, features = ["blocking", "asy
 zbus = "6"
 
 [target.'cfg(any(target_os = "ios", target_os = "tvos"))'.dependencies]
+# keyring's own store for an iPhone and an Apple TV, which keyring itself doesn't reach.
+keyring-core = "1.1"
+apple-native-keyring-store = { version = "1", features = ["protected"] }
 objc2 = "0.6"
 objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder"] }
+# The lock screen's and Control Center's card for what plays, and the buttons there.
+objc2-media-player = "0.3"
 
 [target.'cfg(target_os = "tvos")'.dependencies]
 block2 = "0.6"
 objc2-foundation = "0.3"
-objc2-media-player = "0.3"
 
 # Windows' word on battery saver, metered connections and memory.
 [target.'cfg(windows)'.dependencies.windows]
@@ -134,7 +134,7 @@ dispatch2 = "0.3"
 objc2-av-foundation = "0.3"
 objc2-core-media = "0.3"
 objc2-core-video = "0.3"
-objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "bitflags", "block2", "UNNotification", "UNNotificationAction", "UNNotificationAttachment", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

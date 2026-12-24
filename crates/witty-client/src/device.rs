@@ -90,19 +90,22 @@ pub fn plays() -> PlaybackDevice {
     av1.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
     let mut vp9 = video("vp9", 10, 62);
     vp9.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
+    let mut picture = vec![
+        video("h264", 10, 62),
+        hevc,
+        av1,
+        vp9,
+        video("vp8", 8, 0),
+        video("mpeg2video", 8, 0),
+        video("mpeg4", 8, 0),
+        video("vc1", 8, 0),
+        video("wmv3", 8, 0),
+    ];
+    // An iPhone, iPad or Apple TV that can't decode HEVC or AV1 in hardware isn't fast enough for it in software.
+    picture.retain(|one| apple::decodes(&one.codec));
     PlaybackDevice {
         containers: containers(&["mkv", "webm", "mp4", "mov", "m4v", "avi", "ts", "m2ts", "mpeg", "ogg", "flv", "asf"]),
-        video: vec![
-            video("h264", 10, 62),
-            hevc,
-            av1,
-            vp9,
-            video("vp8", 8, 0),
-            video("mpeg2video", 8, 0),
-            video("mpeg4", 8, 0),
-            video("vc1", 8, 0),
-            video("wmv3", 8, 0),
-        ],
+        video: picture,
         audio: audio(
             &[
                 "aac", "ac3", "eac3", "dts", "truehd", "mp3", "mp2", "flac", "alac", "opus", "vorbis", "pcm", "wmav2",
@@ -121,9 +124,63 @@ pub fn plays() -> PlaybackDevice {
             "xsub",
         ]),
         hls: true,
-        surround: None,
+        surround: apple::surround(),
         switch_audio: None,
         // The screen is told apart from the decoder when the player can ask.
         display: None,
+    }
+}
+
+/// What only an iPhone, iPad or Apple TV is asked: everything else plays what is listed above.
+#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+mod apple {
+    pub fn decodes(_codec: &str) -> bool {
+        true
+    }
+
+    pub fn surround() -> Option<bool> {
+        None
+    }
+}
+
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
+mod apple {
+    use objc2_avf_audio::AVAudioSession;
+
+    #[link(name = "VideoToolbox", kind = "framework")]
+    unsafe extern "C" {
+        /// A `Boolean` of CoreFoundation's.
+        fn VTIsHardwareDecodeSupported(codec: u32) -> u8;
+    }
+
+    pub fn decodes(codec: &str) -> bool {
+        let kind = match codec {
+            "hevc" => *b"hvc1",
+            "av1" => *b"av01",
+            _ => return true,
+        };
+        // SAFETY: takes a codec's four letters and says yes or no.
+        unsafe { VTIsHardwareDecodeSupported(u32::from_be_bytes(kind)) != 0 }
+    }
+
+    /// Whether what is converted should keep 5.1: the output now has six channels. On an Apple TV the session is also
+    /// asked for all the output has (up to 7.1), which it doesn't give by itself.
+    pub fn surround() -> Option<bool> {
+        // SAFETY: the app's one audio session, which may be asked from any thread.
+        let (session, most) = unsafe {
+            let session = AVAudioSession::sharedInstance();
+            let most = session.maximumOutputNumberOfChannels();
+            (session, most)
+        };
+        #[cfg(target_os = "tvos")]
+        if most > 2 {
+            // SAFETY: no more than the session said the output has.
+            if let Err(error) = unsafe { session.setPreferredOutputNumberOfChannels_error(most.min(8)) } {
+                log::info!("The television's channels weren't taken: {error}");
+            }
+        }
+        #[cfg(not(target_os = "tvos"))]
+        let _ = session;
+        (most >= 6).then_some(true)
     }
 }

@@ -98,6 +98,36 @@ impl Client {
         })
     }
 
+    /// The game on screen, for the system's card about what plays.
+    pub(super) fn game_playing(&self) -> Option<crate::system::Now> {
+        let game = self.game.as_ref().filter(|game| matches!(self.screen, Screen::Game) && game.stage == Stage::Playing)?;
+        let title = if game.item.title.is_empty() { &game.session.title } else { &game.item.title };
+        Some(crate::system::Now {
+            title: if title.is_empty() { "Game".into() } else { title.clone() },
+            line: game.item.console_name.clone(),
+            playing: game.menu.is_none(),
+            game: true,
+            ..Default::default()
+        })
+    }
+
+    /// What the system's media buttons and calls ask of a game: its menu holds it, closing it goes on.
+    pub(super) fn game_heard(&mut self, heard: &crate::system::Heard, ask: &mut Ask) -> bool {
+        use crate::system::Heard;
+        if !matches!(self.screen, Screen::Game) {
+            return false;
+        }
+        let Some(game) = &mut self.game else { return false };
+        match heard {
+            Heard::PlayPause if game.menu.is_some() => game.close_menu(),
+            Heard::PlayPause | Heard::Pause | Heard::Interrupted(true) => game.open_menu(),
+            Heard::Play => game.close_menu(),
+            _ => return false,
+        }
+        self.game_asked(ask);
+        true
+    }
+
     pub(super) fn game_plays(&self) -> bool {
         matches!(self.screen, Screen::Game) && self.game.as_ref().is_some_and(|game| game.takes_hands())
     }

@@ -650,9 +650,13 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
     }
 }
 
-/// Where a file a view made goes: the person's downloads folder, or the app's own where the system has none.
+/// Where a file a view made goes: the person's downloads folder, or the app's own where the system has none. On an
+/// iPhone or iPad it is the app's Documents, which the Files app shows.
 pub fn save_folder(app_folder: Option<&Path>) -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+    if cfg!(target_os = "ios") {
+        return home.map(|home| home.join("Documents"));
+    }
     let downloads = home.map(|home| home.join("Downloads")).filter(|folder| folder.is_dir());
     downloads.or_else(|| app_folder.map(|folder| folder.join("saved")))
 }

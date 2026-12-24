@@ -16,7 +16,7 @@ pub mod prefs;
 pub mod android;
 #[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod apple;
-#[cfg(target_os = "tvos")]
+#[cfg(any(target_os = "ios", target_os = "tvos"))]
 mod apple_now;
 #[cfg(target_os = "tvos")]
 mod apple_shelf;
@@ -45,6 +45,10 @@ use witty_shell::Waker;
 
 /// What plays, for the system's card about it.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(
+    not(any(target_os = "ios", target_os = "tvos")),
+    allow(dead_code, reason = "some are shown by an iPhone's and a television's card alone")
+)]
 pub struct Now {
     pub title: String,
     pub line: String,
@@ -58,6 +62,20 @@ pub struct Now {
     pub next: bool,
     /// It has a picture that moves.
     pub film: bool,
+    /// A few words about it, and the album or book it is in.
+    pub description: String,
+    pub album: String,
+    /// Its place in the queue, from 0, and how long the queue is.
+    pub queue: Option<(u32, u32)>,
+    /// Whether there is something before it to go to.
+    pub previous: bool,
+    /// A book or a podcast, steered by seconds.
+    pub spoken: bool,
+    /// A channel as it is sent: no length and no place.
+    pub live: bool,
+    pub game: bool,
+    /// How far the skip buttons go, back and on, in seconds.
+    pub skips: (f64, f64),
 }
 
 /// A film's frame rate and range, for a screen that can be set to them.
@@ -122,6 +140,8 @@ pub enum Heard {
     Step(f64),
     Back,
     On,
+    /// At this speed.
+    Speed(f64),
     /// Bring the window to the front.
     Front,
     Quit,
@@ -161,6 +181,10 @@ pub struct Has {
     pub shelf: bool,
     /// A window whose title bar the app can draw itself.
     pub frame: bool,
+    /// Live TV and games are told of too, as what plays.
+    pub session: bool,
+    /// Picture in picture can be asked for by a button, while the app is on screen.
+    pub pip_button: bool,
 }
 
 pub trait System {
@@ -195,6 +219,22 @@ pub trait System {
     }
 
     fn picture(&mut self, _picture: &witty_paint::Video<'_>) {}
+
+    /// The subtitles' words the app draws over the film, for the small window's pictures.
+    fn picture_words(&mut self, _words: &[String]) {}
+
+    /// Puts the film in the small window now. `false` where that can't be asked.
+    fn start_small(&mut self) -> bool {
+        false
+    }
+
+    /// Asks for a little more time once the app is left, while something is being fetched, or gives it back.
+    fn holds(&mut self, _on: bool) {}
+
+    /// How many times a second the screen draws now, where that is known.
+    fn screen_rate(&self) -> Option<f64> {
+        None
+    }
 
     /// Sets the screen to a film's frame rate and range, or back with nothing. `false` where it can't.
     fn match_display(&mut self, _format: Option<Format>) -> bool {
@@ -241,6 +281,11 @@ pub struct ShelfItem {
     /// An address of its picture that needs no sign-in, or a file.
     pub picture: String,
     pub link: String,
+    /// The shape of the picture: `poster`, `wide` or `square`.
+    pub shape: String,
+    /// Where choosing it goes, when that isn't `link`, and where the Play button goes. Empty when not said.
+    pub display: String,
+    pub play: String,
     pub position_ms: i64,
     pub duration_ms: i64,
 }

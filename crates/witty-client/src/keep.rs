@@ -57,7 +57,11 @@ pub fn folder() -> Option<PathBuf> {
         return Some(folder.into());
     }
     let home = || std::env::var_os("HOME").filter(|home| !home.is_empty()).map(PathBuf::from);
-    let found = if cfg!(target_vendor = "apple") {
+    let found = if cfg!(target_os = "tvos") {
+        // A real Apple TV lets an app write only here and in tmp, and may empty it: what must stay is kept in
+        // NSUserDefaults too (`tv`).
+        home().map(|home| home.join("Library/Caches"))
+    } else if cfg!(target_vendor = "apple") {
         home().map(|home| home.join("Library/Application Support"))
     } else if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
@@ -68,7 +72,21 @@ pub fn folder() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| home().map(|home| home.join(".local/share")))
     };
-    found.filter(|folder| folder.is_absolute()).map(|folder| folder.join(FOLDER))
+    let found = found.filter(|folder| folder.is_absolute()).map(|folder| folder.join(FOLDER));
+    #[cfg(target_os = "tvos")]
+    if let Some(folder) = &found {
+        tv::start(folder);
+    }
+    found
+}
+
+/// Copies what has to outlive the Apple TV's caches into NSUserDefaults. Does nothing elsewhere, or for a folder that
+/// isn't the app's own.
+pub fn mirror(folder: &Path) {
+    #[cfg(target_os = "tvos")]
+    tv::mirror(folder);
+    #[cfg(not(target_os = "tvos"))]
+    let _ = folder;
 }
 
 /// Where what is kept for one server lives: a folder of its own, named by the server's address.
@@ -112,6 +130,7 @@ pub fn save(folder: &Path, kept: &Kept) -> Put {
         log::warn!("The sign-in wasn't kept: {error}");
         return Put::Lost;
     }
+    mirror(folder);
     put
 }
 
@@ -162,6 +181,7 @@ pub fn remember(folder: &Path, last: &Last) {
     if let Err(error) = write() {
         log::warn!("The profile wasn't remembered: {error}");
     }
+    mirror(folder);
 }
 
 /// Forgets the sign-in kept for a server.
@@ -172,6 +192,7 @@ pub fn forget(folder: &Path, server: &str) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => log::warn!("The kept sign-in wasn't deleted: {error}"),
     }
+    mirror(folder);
 }
 
 /// Forgets everything kept for a server: its sign-in and its last profile.
@@ -182,6 +203,7 @@ pub fn forget_server(folder: &Path, server: &str) {
     {
         log::warn!("What was kept for a server wasn't deleted: {error}");
     }
+    mirror(folder);
 }
 
 /// Whether a sign-in made at one address may be used at another of the same server. Never from HTTPS to plain HTTP: a server
@@ -218,6 +240,118 @@ pub fn move_server(folder: &Path, from: &str, to: &str) -> bool {
 /// may be kept here by the parents' PIN.
 pub fn may_go(folder: &Path, server: &str) -> bool {
     load(folder, server).is_none_or(|kept| kept.grown_up)
+}
+
+/// Apple TV: the app's small files (sign-ins' names, the server list, choices, limits) are also kept in
+/// NSUserDefaults, and put back when the system has emptied the caches. Secrets are in the Keychain (`vault`);
+/// downloads, pictures and logs are only caches.
+#[cfg(target_os = "tvos")]
+mod tv {
+    use std::path::{Component, Path, PathBuf};
+    use std::sync::Once;
+
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{
+        NSData, NSDictionary, NSMutableDictionary, NSNotification, NSNotificationCenter, NSString, NSUserDefaults,
+    };
+
+    const KEY: &str = "keptFiles";
+    /// tvOS stops an app that keeps a megabyte in NSUserDefaults: well under that.
+    const MOST: usize = 400 * 1024;
+    const MOST_ONE: u64 = 64 * 1024;
+    /// Folders of caches, never copied.
+    const CACHES: [&str; 5] = ["downloads", "disc-sounds", "exports", "crashes", "logs"];
+
+    /// Once per run: puts back what is missing, then copies again each time the app is left.
+    pub fn start(folder: &Path) {
+        static STARTED: Once = Once::new();
+        STARTED.call_once(|| {
+            restore(folder);
+            for name in ["UIApplicationWillResignActiveNotification", "UIApplicationDidEnterBackgroundNotification"] {
+                let folder: PathBuf = folder.to_owned();
+                let block = RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| mirror(&folder));
+                // SAFETY: the block takes the notification it is given and owns what it uses; no queue, so it runs
+                // where the notification is posted.
+                let token = unsafe {
+                    NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+                        Some(&NSString::from_str(name)),
+                        None,
+                        None,
+                        &block,
+                    )
+                };
+                // Heard for as long as the app runs.
+                std::mem::forget(token);
+            }
+        });
+    }
+
+    fn kept() -> Option<Retained<NSDictionary<NSString, AnyObject>>> {
+        NSUserDefaults::standardUserDefaults().dictionaryForKey(&NSString::from_str(KEY))
+    }
+
+    fn restore(folder: &Path) {
+        let Some(kept) = kept() else { return };
+        for name in kept.allKeys() {
+            let Some(data) = kept.objectForKey(&name).and_then(|value| value.downcast::<NSData>().ok()) else {
+                continue;
+            };
+            let name = PathBuf::from(name.to_string());
+            if !name.components().all(|part| matches!(part, Component::Normal(_))) {
+                continue;
+            }
+            let path = folder.join(name);
+            if path.exists() {
+                continue;
+            }
+            if let Err(error) = crate::vault::sealed::write(&path, &data.to_vec()) {
+                log::warn!("A kept file couldn't be put back: {error}");
+            }
+        }
+    }
+
+    pub fn mirror(folder: &Path) {
+        // A test's or a development folder isn't the app's.
+        if super::folder().as_deref() != Some(folder) {
+            return;
+        }
+        let mut found = Vec::new();
+        gather(folder, Path::new(""), &mut found);
+        found.sort();
+        let all = NSMutableDictionary::<NSString, NSData>::new();
+        let mut size = 0;
+        for (length, name) in found {
+            let Ok(bytes) = std::fs::read(folder.join(&name)) else { continue };
+            size += length as usize + name.len();
+            if size > MOST {
+                log::warn!("There is too much to keep on this Apple TV; {name} may be lost");
+                break;
+            }
+            all.insert(&*NSString::from_str(&name), &*NSData::with_bytes(&bytes));
+        }
+        // SAFETY: a dictionary of strings to data is a property list.
+        unsafe { NSUserDefaults::standardUserDefaults().setObject_forKey(Some(&all), &NSString::from_str(KEY)) };
+    }
+
+    /// The small JSON files under `folder`, with their lengths; the smallest come first when sorted.
+    fn gather(folder: &Path, under: &Path, found: &mut Vec<(u64, String)>) {
+        let Ok(entries) = std::fs::read_dir(folder.join(under)) else { return };
+        for entry in entries.flatten() {
+            let name = under.join(entry.file_name());
+            let Ok(about) = entry.metadata() else { continue };
+            if about.is_dir() {
+                if !CACHES.iter().any(|cache| name == Path::new(cache)) {
+                    gather(folder, &name, found);
+                }
+            } else if about.len() <= MOST_ONE && name.extension().is_some_and(|kind| kind == "json") {
+                if let Some(name) = name.to_str() {
+                    found.push((about.len(), name.to_owned()));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]

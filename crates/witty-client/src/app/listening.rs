@@ -354,8 +354,14 @@ impl State {
         self.sound.clone().filter(|_| self.on)
     }
 
-    fn spoken(&self) -> bool {
+    pub(super) fn spoken(&self) -> bool {
         self.about.known.as_ref().is_some_and(|known| known.spoken)
+    }
+
+    /// The album or the book the title that plays is in.
+    pub(super) fn album(&self, item: &str) -> Option<&str> {
+        let known = self.about.known.as_ref().filter(|_| self.about.item == item)?;
+        known.album.as_ref().map(|(_, name)| name.as_str())
     }
 
     /// The engine that shows the moving picture, while it does.

@@ -43,6 +43,8 @@ pub(super) enum Got {
     Suggest(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
+    /// A few words about a title that plays.
+    About(String, String),
     /// Rows for a television's home screen.
     Shelf(Result<Vec<crate::system::Shelf>, String>),
 }
@@ -328,6 +330,7 @@ impl Client {
                 }
             }
             Got::Art(id, file) => self.got_art(&id, file),
+            Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
@@ -625,6 +628,7 @@ impl Client {
             screens::OPEN_INFO => self.open_page(More::Info),
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
+            screens::SMALL => self.float(ask),
             screens::PAD_CARD | screens::FIND => {}
             _ => {
                 if let Some(command) = screens::pad_command(name) {

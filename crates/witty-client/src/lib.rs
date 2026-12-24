@@ -194,6 +194,10 @@ pub fn start() -> Result<(), String> {
         links.into_iter().for_each(|one| system::Inbox::shared().put(system::Heard::Open(one)));
     }
     diagnostics::start(folder.as_deref());
+    #[cfg(target_os = "ios")]
+    if let Some(folder) = folder.clone() {
+        notes::system::look_while_asleep(folder);
+    }
     // `--tv` starts as a television and `--no-tv` as a computer, whatever was chosen before; the last one counts.
     let forced = std::env::args_os().skip(1).filter_map(|arg| match arg.to_str() {
         Some("--tv") => Some(true),

@@ -383,6 +383,18 @@ impl Client {
         let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
         let (paused, at) = (watch.status.state == State::Paused, watch.at());
         match heard {
+            // A call or an alarm: held, and it goes on only if it was playing.
+            Heard::Interrupted(true) => {
+                self.own.interrupted = !paused;
+                if !paused {
+                    self.live_pause();
+                }
+            }
+            Heard::Interrupted(false) => {
+                if std::mem::take(&mut self.own.interrupted) && paused {
+                    self.live_pause();
+                }
+            }
             Heard::Play if paused => self.live_pause(),
             Heard::Pause if !paused => self.live_pause(),
             Heard::Play | Heard::Pause => {}
@@ -395,6 +407,30 @@ impl Client {
             _ => return false,
         }
         true
+    }
+
+    /// The channel that is heard, for the system's card about what plays.
+    pub(super) fn live_playing(&self) -> Option<crate::system::Now> {
+        let watch = self.live.watch.as_ref().filter(|watch| {
+            watch.refusal.is_none() && !(watch.place == Place::Preview && self.live_player_muted())
+        })?;
+        if self.live.away {
+            return None;
+        }
+        let channel = self.live.channel(&watch.key);
+        let programme = watch.programme(channel);
+        Some(crate::system::Now {
+            title: channel.map_or_else(|| "Live TV".to_owned(), |channel| channel.name.clone()),
+            line: programme.map(|programme| programme.title.clone()).unwrap_or_default(),
+            description: programme.map(|programme| programme.desc.clone()).unwrap_or_default(),
+            speed: 1.0,
+            playing: matches!(watch.status.state, State::Playing | State::Loading),
+            next: true,
+            previous: true,
+            film: true,
+            live: true,
+            ..Default::default()
+        })
     }
 
     fn live_player_muted(&self) -> bool {
