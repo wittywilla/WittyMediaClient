@@ -162,6 +162,10 @@ impl Engine for Wmp {
         self.player.set_speed(speed);
     }
 
+    fn set_equalizer(&mut self, equalizer: Option<witty_player::Equalizer>) {
+        self.player.set_equalizer(equalizer);
+    }
+
     fn volume(&self) -> f64 {
         self.player.volume()
     }
@@ -214,6 +218,8 @@ impl Engine for Wmp {
                 witty_player::Pixels::Rgba(rgba) => Pixels::Rgba(rgba),
                 witty_player::Pixels::Nv12(two) => Pixels::Nv12(planes(two)),
                 witty_player::Pixels::P010(two) => Pixels::P010(planes(two)),
+                // Only with a renderer of the device's own, which the app gives the player none of.
+                witty_player::Pixels::Elsewhere(_) => return None,
             },
             // What the frame itself says, as the player read it (standard definition is not HD's matrix).
             matrix: match frame.matrix {
