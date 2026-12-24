@@ -988,7 +988,7 @@ pub fn handoff(
 
 /// The server's name as a view takes it: accent parts stay the view's own accent, the rest come with their colours
 /// worked out in `theme` (a gradient letter by letter).
-pub fn server_name(server: &witty_screens::ServerName, theme: &Theme) -> witty_webview::ServerName {
+pub fn server_name(server: &witty_screens::ServerName, theme: &witty_screens::scene::Theme) -> witty_webview::ServerName {
     let mut parts = Vec::new();
     for part in &server.parts {
         let kind = part.color.as_ref().map_or("", |colour| colour.kind.as_str());

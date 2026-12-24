@@ -45,7 +45,7 @@ impl Client {
             admin: api.admin(),
         };
         let theme = self.view_theme();
-        let server_name = Some(modview::server_name(&self.server, &self.theme));
+        let server_name = Some(modview::server_name(&self.server, &self.page_theme));
         Some(Context { api, person, device, theme, folder: self.folder.clone(), server_name })
     }
 
