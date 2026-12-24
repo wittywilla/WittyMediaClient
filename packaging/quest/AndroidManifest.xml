@@ -19,6 +19,8 @@
     <!-- No camera and no microphone: nothing in the headset's app uses them. -->
 
     <!-- Khronos' OpenXR loader finds the headset's runtime through these (its own AAR's manifest, 1.1.65). -->
+    <!-- The check for new notices keeps its turn over a restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="org.khronos.openxr.permission.OPENXR" />
     <uses-permission android:name="org.khronos.openxr.permission.OPENXR_SYSTEM" />
     <queries>
@@ -86,7 +88,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- "Later" on one of the server's notices. -->
-        <receiver android:name="com.wittywilla.wittymediaclient.next.Notices" android:exported="false" />
+        <receiver android:name="com.wittywilla.wittymediaclient.next.Notices" android:exported="false" android:process=":notes" />
+        <!-- What is new, asked for while the app is closed: the headset shows it among its own notices. -->
+        <service android:name="com.wittywilla.wittymediaclient.next.NotesJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:process=":notes" />
         <service
             android:name="com.wittywilla.wittymediaclient.next.Playing"
             android:exported="false"
