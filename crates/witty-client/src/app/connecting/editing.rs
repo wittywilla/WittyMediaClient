@@ -49,13 +49,7 @@ fn is_the_same(was: &Saved, to: &str, trusted: &Trusted) -> Result<String, Strin
 }
 
 impl Client {
-    pub(super) fn edit_server(&mut self) {
-        if let Some(Over::One(saved)) = self.connect.over.take() {
-            self.connect.over = Some(Over::Edit(Editing::new(saved)));
-        }
-    }
-
-    /// The form that changes a server, opened straight from its row, with the name ready to type over.
+    /// The form that changes a server, opened from what "More" has, with the name ready to type over.
     pub(in crate::app) fn rename_server(&mut self, saved: Saved, ask: &mut Ask) {
         self.connect.over = Some(Over::Edit(Editing::new(saved)));
         ask.focus(NodeId::of(reaching::EDIT_NAME));

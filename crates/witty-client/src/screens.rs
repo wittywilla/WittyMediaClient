@@ -38,6 +38,7 @@ mod start;
 pub mod television;
 pub mod trouble;
 pub mod sure;
+pub mod todo_line;
 pub mod player_sheet;
 pub mod visualizer;
 
@@ -80,11 +81,8 @@ pub const CHANGE_SERVER: &str = "change-server";
 /// In that list: a server used before, one found on the network, the button to remove one, and the rest.
 pub const SAVED: &str = "server/";
 pub const FOUND: &str = "found/";
-pub const REMOVE: &str = "remove/";
-/// Gives a server of the list another name on this device.
-pub const RENAME: &str = "rename-server/";
+pub const MORE_OF: &str = "server-more/";
 pub const ENTER_ADDRESS: &str = "enter-address";
-pub const MANAGE: &str = "manage-servers";
 pub const REMOVE_OLD: &str = "remove-old/";
 /// Takes every server off the list, with a way back for a few seconds.
 pub const REMOVE_ALL: &str = "remove-all";
@@ -452,21 +450,31 @@ pub fn who(
     // mark under it. Smaller when there are so many that they wouldn't fit the window.
     let widest = if viewport.tv { 1680.0 * viewport.size.0 / 1920.0 } else { size * 44.0 };
     let (grid_x, grid_width) = column(viewport, widest);
-    let buttons = if switching { 1.0 + f32::from(u8::from(sign_out)) } else { 4.0 };
+    // The ways out stand in one row where they fit side by side.
+    let ways_count = if switching { 1.0 + f32::from(u8::from(sign_out)) } else { 3.0 };
+    let side_by_side = (grid_width - size * 0.6 * (ways_count - 1.0)) / ways_count >= size * 12.0;
+    let buttons = if side_by_side { 1.0 } else { ways_count };
     let room = (viewport.size.1 - form.y - viewport.insets.bottom - size * (2.0 + buttons * 3.6)).max(size * 8.0);
     let phone = !viewport.tv && viewport.size.0 < 600.0;
     let mut across = if phone { grid_width / 3.0 } else { (grid_width * 0.17).clamp(size * 5.5, size * 8.75) };
+    // Under the picture: the name in two lines, a mark, and the name to sign in with where one has another.
+    let under = size * if profiles.iter().any(|profile| profile.signs_in_as.is_some()) { 5.7 } else { 4.6 };
+    // No narrower than a name needs, or it is broken in the middle of a word.
+    let least = if phone { 0.0 } else { size * 6.2 };
     let (mut avatar, mut columns, mut rows);
     loop {
         avatar = (across - size).max(56.0);
         columns = ((grid_width / across + 0.01).floor() as usize).max(1);
         rows = profiles.len().div_ceil(columns);
-        if rows as f32 * (avatar + size * 5.7) <= room || avatar <= 56.0 {
+        if rows as f32 * (avatar + under) <= room || avatar <= 56.0 || across - 8.0 < least {
             break;
         }
         across -= 8.0;
     }
-    let cell = Rect::new(0.0, 0.0, across, avatar + size * 5.7);
+    // Smaller pictures only where that brings every row onto the screen; a list that scrolls anyway keeps them.
+    let high = room / rows.max(1) as f32 - under;
+    avatar = if high >= 56.0 { avatar.min(high) } else { (across - size).max(56.0) };
+    let cell = Rect::new(0.0, 0.0, across, avatar + under);
     let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
     for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
         let key = format!("{PROFILE}{at}");
@@ -497,8 +505,9 @@ pub fn who(
         let ring = profile.current.then_some((3.0, theme.accent));
         profile.avatar.draw(&mut form.scene, &format!("{key}/picture"), disc, None, ring);
         let style = TextStyle::new(size, theme.text).bold().centered().lines(2);
-        let tall = form.text.measure(profile.name, &style, tile.w).height.clamp(size * 1.3, size * 2.6);
-        let name = Rect::new(tile.x, disc.bottom() + size * 0.3, tile.w, tall);
+        let wide = tile.w - size * 0.3;
+        let tall = form.text.measure(profile.name, &style, wide).height.clamp(size * 1.3, size * 2.6);
+        let name = Rect::new(tile.x + size * 0.15, disc.bottom() + size * 0.3, wide, tall);
         form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
         let under = Rect::new(tile.x, name.bottom() + size * 0.15, tile.w, size * 1.2);
         if profile.current {
@@ -3309,14 +3318,9 @@ fn remove_old_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE_OLD, 8)
 }
 
-fn rename_names() -> &'static [&'static str] {
+fn more_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, RENAME, MOST_SERVERS)
-}
-
-fn remove_names() -> &'static [&'static str] {
-    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, REMOVE, MOST_SERVERS)
+    numbered(&NAMES, MORE_OF, MOST_SERVERS)
 }
 
 pub use crate::servers::Reach;
@@ -3361,10 +3365,6 @@ pub struct Card {
 pub struct Servers<'a> {
     pub saved: &'a [Card],
     pub found: &'a [Card],
-    /// Whether each server used before has a button to remove it.
-    pub manage: bool,
-    /// Each time a removal of the servers not reached for that many days is offered, with how many it would take.
-    pub old: &'a [(u64, usize)],
     /// Whether those used before are listed above those found.
     pub saved_first: bool,
     pub scrolled: Option<f32>,
@@ -3416,6 +3416,11 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
     base(viewport) * 9.0
 }
 
+/// The room for it where it only offers to carry on from another device: a television has its button beside the words.
+pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
+    if viewport.tv && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+}
+
 /// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
 /// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
@@ -3427,7 +3432,8 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let high = size * 8.2;
+    let beside = viewport.tv && matches!(bar.kind, BarKind::Continue { .. });
+    let high = size * if beside { 5.2 } else { 8.2 };
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3455,7 +3461,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         }
     }
     let text_x = picture.right() + pad;
-    let text_w = rect.right() - pad - text_x;
+    // Where the button stands beside the words, they end before it.
+    let kept = if beside { size * 9.0 } else { 0.0 };
+    let text_w = rect.right() - pad - text_x - kept;
     let spoken = match bar.subtitle {
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
@@ -3491,7 +3499,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
 
     // The buttons along the bottom of the bar, as many as fit.
     let tall = size * 2.6;
-    let row = rect.bottom() - pad - tall;
+    let row = if beside { rect.y + (rect.h - tall) / 2.0 } else { rect.bottom() - pad - tall };
     let group = Some("bar".to_owned());
     let mut buttons: Vec<(&'static str, &str, &str, Action, bool, bool)> = Vec::new();
     match &bar.kind {
@@ -3524,6 +3532,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let mut ids = Vec::new();
     for (at, (key, words, spoken, action, main, off)) in buttons.into_iter().enumerate() {
         let wide = (words_of(words) * 0.62 + 1.8) * text;
+        if beside {
+            x = rect.right() - pad - wide;
+        }
         let spoken = if key == BAR_CONTINUE { spoken_continue.as_str() } else { spoken };
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {

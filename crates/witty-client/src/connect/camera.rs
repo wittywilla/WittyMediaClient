@@ -25,10 +25,11 @@ pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
     None
 }
 
-/// Whether scanning a code is worth offering: a television has no camera to point, and some systems give the app none.
+/// Whether scanning a code is worth offering: a television has no camera to point, and some systems give the app none,
+/// nor does a headset.
 /// (The tests draw it wherever they run.)
 pub fn worth_offering(tv: bool) -> bool {
-    !tv && (cfg!(test) || of_system().is_some())
+    !tv && !crate::host::in_headset() && (cfg!(test) || of_system().is_some())
 }
 
 /// What a camera tells the app.

@@ -55,6 +55,8 @@ softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "
 winit.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
+# To ask the system for the eyes (`xr/session.rs`).
+jni = { version = "0.22", default-features = false }
 # Khronos' loader for Android is in the package (packaging/quest/build.sh).
 openxr = { version = "0.23", default-features = false, features = ["loaded"] }
 winit.workspace = true

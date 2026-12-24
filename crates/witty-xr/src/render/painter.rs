@@ -10,6 +10,7 @@ use wgpu::util::DeviceExt;
 use super::parts::{self, Dot, Frame, Item, Patch};
 use super::things::{self, Skin};
 use super::{Behind, DEPTH, Glow, Held, RANGE, TARGET, Targets, World};
+use crate::plate;
 use crate::rooms::{self, Kind, Part, Room, Vertex};
 use crate::space::{Eye, Pose, Shape, Surface, Which};
 
@@ -795,10 +796,11 @@ impl Painter {
                 guest.seat.point(Vec3::Y * rooms::EYES)
             };
             if let Some((view, (wide, tall))) = &guest.name {
-                // The same height for everybody, and larger further away, so that it can still be read.
-                let high = 0.055 * (name_at.distance(head) / 1.6).clamp(1.0, 2.2);
                 let group = self.item_group(device, Some(view));
                 let (wide, tall) = (*wide as f32, (*tall).max(1) as f32);
+                // As large to the eye from any seat, so that it can be read.
+                let points = tall / plate::NAME_SCALE;
+                let high = name_at.distance(head) * (points * plate::NAME_DEGREES).to_radians();
                 let item = Item {
                     a: name_at.extend(0.0),
                     b: Vec4::W * 4.0,

@@ -12,13 +12,14 @@ use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
 use witty_shell::hosted::{Held as Keys, Hosted, Wish};
-use witty_shell::{App as _, Key, NamedKey, Pointer, Viewport};
+use witty_shell::{App as _, Comfort, Key, NamedKey, Pointer, Viewport};
 
 use crate::around::{Around, Walls};
 use crate::bar;
 use crate::board::{Board, Kit};
 use crate::cinema::{self, EYE};
 use crate::film::{self, Hints, Layout, Stereo, View};
+use crate::gaze::{Anchor, Gaze};
 use crate::hands::{Closes, Edge, Input, Steady};
 use crate::keyboard::{self, Keyboard, Purpose};
 use crate::menu::{self, Menu, Person};
@@ -29,11 +30,16 @@ use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 
 /// The app's panel in points, at the usual size of words.
-const PANEL: (f32, f32) = (1254.0, 784.0);
+const PANEL: (f32, f32) = (1000.0, 625.0);
 /// Its shape.
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
 /// Pixels to a point: about 30 to a degree, a little more than a headset's own display has.
-const SHARP: f32 = 1.6;
+const SHARP: f32 = 2.0;
+/// The headset's text step, over the sizes every screen shares. The panel's points are millimetres seen at a metre
+/// (1000 across [`crate::prefs::PANEL_WIDE`]), so body words come to 24 of them, quieter ones to 20, none under 16.
+const LARGER: f32 = 1.5;
+/// How bright what is behind the menu or the first card is left.
+const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
 const PANEL_RISE: f32 = -0.05;
 /// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
@@ -56,6 +62,8 @@ pub struct Out {
     pub quit: bool,
     /// The display's rate was chosen.
     pub rate: Option<Option<u32>>,
+    /// Looking was turned on: a system that has to ask the person for their eyes does so now.
+    pub ask_eyes: bool,
 }
 
 /// What the headset can do.
@@ -67,6 +75,8 @@ pub struct Can {
     pub language: String,
     /// The widest picture worth making for a film, in pixels.
     pub film: u32,
+    /// It can tell where the eyes look.
+    pub eyes: bool,
 }
 
 /// What a hand that presses has hold of.
@@ -91,7 +101,12 @@ enum Hold {
 
 #[derive(Default)]
 struct HandState {
+    /// What it points with: its own ray, or where the person looks.
     ray: Option<Pose>,
+    /// Its own ray, whichever of the two is used.
+    own: Option<Pose>,
+    /// A pinch that began on what was looked at.
+    anchor: Option<Anchor>,
     steady: Steady,
     select: Closes,
     squeeze: Closes,
@@ -226,6 +241,8 @@ pub struct Stage {
     hint: bool,
     cards: Board,
     cards_new: bool,
+    /// The first card speaks of bare hands, and not of controllers.
+    hint_bare: bool,
     bar: Board,
     film: Film,
     /// The layout somebody picked, for the film of this title.
@@ -237,10 +254,17 @@ pub struct Stage {
     guests: Vec<(Person, bool, Board)>,
     hands: [HandState; 2],
     leads: usize,
+    gaze: Gaze,
+    /// The pointer's ray from looking, and whether it is the eyes'. `None` while the hands point.
+    looked: Option<(Pose, bool)>,
+    /// Two hands that pull the panel while looking: how far apart they were, and how wide it was.
+    spread: Option<(f32, f32)>,
     now: Option<(u64, Now)>,
     behind: Behind,
     seen: f32,
     lamps: f32,
+    /// How bright what is behind the menu or the first card is.
+    dim: f32,
     vignette: f32,
     changed: bool,
     /// Where the computer's mouse points, to the side and up, while it is in the headset.
@@ -370,7 +394,7 @@ impl Stage {
         let prefs = Prefs::load(folder.as_deref());
         hosted.app_mut().set_calm(prefs.calm);
         let mut menu = Menu::new(prefs.clone());
-        (menu.real, menu.rates) = (can.real, can.rates.clone());
+        (menu.real, menu.eyes, menu.rates) = (can.real, can.eyes, can.rates.clone());
         let spot = Spot { turn: 0.0, rise: PANEL_RISE, far: prefs.panel_distance };
         let hint = !prefs.met;
         let lamps = prefs.lamps;
@@ -395,6 +419,7 @@ impl Stage {
             hint,
             cards: Board::new(Which::Menu, 1.4),
             cards_new: true,
+            hint_bare: false,
             bar: Board::new(Which::Bar, 1.4),
             film: Film {
                 canvas: Canvas::default(),
@@ -413,9 +438,13 @@ impl Stage {
             guests: Vec::new(),
             hands: Default::default(),
             leads: usize::from(!prefs.left_handed),
+            gaze: Gaze::default(),
+            looked: None,
+            spread: None,
             now: None,
             behind: Behind::Dark,
             seen: 0.0,
+            dim: 1.0,
             lamps,
             vignette: 0.0,
             changed: true,
@@ -430,7 +459,8 @@ impl Stage {
 
     /// The viewport an app begins with.
     pub fn viewport() -> Viewport {
-        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort: Default::default() }
+        let comfort = Comfort { text_scale: LARGER, ..Comfort::USUAL };
+        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort }
     }
 
     /// Where the person sits, in the headset's own space.
@@ -443,7 +473,8 @@ impl Stage {
         let turn = Quat::from_rotation_y(head.heading());
         let turn = if lying { turn * Quat::from_rotation_x(head.pitch()) } else { turn };
         self.base = Some(Pose::new(head.at - turn * EYE, turn));
-        self.hands.iter_mut().for_each(|hand| hand.steady.lost());
+        self.hands.iter_mut().for_each(|hand| (hand.steady, hand.anchor) = Default::default());
+        self.gaze = Gaze::default();
     }
 
     /// The headset's own space moved under everything: what was in front has to be put there again.
@@ -522,10 +553,16 @@ impl Stage {
         (cinema::facing(turn, rise, far), cinema::bent(self.prefs.panel, PANEL_ASPECT, far))
     }
 
+    /// The headset's menu or card is in front of where the panel stands. The panel is wider than they are, so it goes
+    /// while they are up instead of showing its cut edges beside them. On the cinema's screen it has no edges to show.
+    fn covered(&self) -> bool {
+        self.cards.is_shown() && !self.on_screen()
+    }
+
     /// What can be pointed at now, nearest things last.
     fn places(&self) -> Vec<(Which, Pose, Shape)> {
         let mut all = Vec::new();
-        if !self.hidden {
+        if !self.hidden && !self.covered() {
             let (pose, shape) = self.app_place();
             all.push((Which::App, pose, shape));
             if self.bar.is_shown() {
@@ -540,15 +577,16 @@ impl Stage {
         if self.cards.is_shown() {
             let (w, h) = self.cards.size();
             let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
-            let wide = w * 0.048;
+            let wide = w * plate::DEGREES;
             all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
         }
         if self.keys.is_shown() {
             let turn = if self.on_screen() { 0.0 } else { self.spot.turn };
             // Low and near, tipped up to the eyes, as a keyboard on a lap is.
-            let pose = cinema::facing(turn, -0.56, 0.95);
+            let pose = cinema::facing(turn, -0.50, keyboard::AWAY);
             let (w, h) = keyboard::SIZE;
-            all.push((Which::Keyboard, pose, Shape::Panel { size: Vec2::new(0.86, 0.86 * h / w), radius: 0.95 }));
+            let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w);
+            all.push((Which::Keyboard, pose, Shape::Panel { size, radius: keyboard::AWAY }));
         }
         all
     }
@@ -673,7 +711,7 @@ impl Stage {
             .into_iter()
             .take(12)
             .map(|(person, away)| {
-                let mut plate = Board::new(Which::Menu, 1.5);
+                let mut plate = Board::new(Which::Menu, plate::NAME_SCALE);
                 plate.show(plate::name_plate(&person.name, person.colour, &person.state, &mut self.text));
                 (person, away, plate)
             })
@@ -682,8 +720,28 @@ impl Stage {
 
     fn hear(&mut self, input: &Input, dt: f32, out: &mut Out) {
         let now = Instant::now();
+        // Hands are often first found some frames after the card is up: it then speaks of what is really held.
+        if let Some(bare) = input.hands.iter().flatten().map(crate::hands::Hand::is_bare).next()
+            && self.hint
+            && bare != self.hint_bare
+        {
+            (self.hint_bare, self.cards_new) = (bare, true);
+        }
         let back = self.base().inverse();
         let places = self.places();
+        let under = |ray: Pose| {
+            let hits = places.iter().filter_map(|(which, pose, shape)| Some((*which, meet(&ray, pose, shape)?)));
+            hits.min_by(|a, b| a.1.far.total_cmp(&b.1.far))
+        };
+        // The computer's mouse points for itself.
+        let looks = self.prefs.look_to_point && !input.hands.iter().flatten().any(|hand| hand.mouse);
+        self.looked = looks.then(|| self.gaze.step(input.eyes.map(|eyes| back.then(&eyes)), self.head, dt));
+        if !looks {
+            self.gaze = Gaze::default();
+        } else if input.hands[self.leads].is_none() && input.hands[1 - self.leads].is_some() {
+            self.leads = 1 - self.leads;
+        }
+        let (leads, on_screen) = (self.leads, self.on_screen());
         let mut edges = [(None, None); 2];
         let mut taps = [[false; 4]; 2];
         for at in 0..2 {
@@ -694,13 +752,20 @@ impl Stage {
                     self.hosted.cancel();
                 }
                 *state = HandState { moved: state.moved, ..HandState::default() };
+                // With the hands down there is still something to see where one looks.
+                if let Some((look, _)) = self.looked
+                    && at == leads
+                    && input.hands[1 - at].is_none()
+                {
+                    (state.ray, state.on) = (Some(look), under(look));
+                }
                 continue;
             };
             let ray = hand.aim.map(|aim| back.then(&aim));
             if ray.is_none() {
                 state.steady.lost();
             }
-            state.ray = ray.map(|ray| if hand.mouse { ray } else { state.steady.step(ray, dt) });
+            state.own = ray.map(|ray| if hand.mouse { ray } else { state.steady.step(ray, dt) });
             state.held = match (&hand.joints, hand.grip) {
                 (Some(joints), _) => {
                     let mut joints = joints.clone();
@@ -720,11 +785,22 @@ impl Stage {
             ]) {
                 *tap = is && !std::mem::replace(was, is);
             }
-            state.on = state.ray.and_then(|ray| {
-                let hits = places.iter().filter_map(|(which, pose, shape)| Some((*which, meet(&ray, pose, shape)?)));
-                hits.min_by(|a, b| a.1.far.total_cmp(&b.1.far))
-            });
-            let ahead = state.ray.map_or(state.was, |ray| ray.ahead());
+            state.ray = match self.looked {
+                None => state.own,
+                Some((look, _)) => {
+                    // A squeeze holds on only where it takes something: a hand that rests closed still lets the eyes go.
+                    let grips = edges[at].1 == Some(Edge::Down) || state.squeeze.down && on_screen;
+                    if state.select.down || state.hold.is_some() || grips {
+                        let own = state.own;
+                        Some(state.anchor.get_or_insert_with(|| Anchor::new(look, own)).ray(own))
+                    } else {
+                        state.anchor = None;
+                        (at == leads).then_some(look)
+                    }
+                }
+            };
+            state.on = state.ray.and_then(under);
+            let ahead = state.own.map_or(state.was, |ray| ray.ahead());
             let busy =
                 state.pressed > 0.2 || hand.squeeze > 0.2 || hand.stick.length() > 0.3 || taps[at].contains(&true);
             if busy || ahead.angle_between(state.was) > 0.12 {
@@ -732,7 +808,12 @@ impl Stage {
             }
         }
         for at in 0..2 {
-            let Some(hand) = &input.hands[at] else { continue };
+            let Some(hand) = &input.hands[at] else {
+                if self.looked.is_some() {
+                    self.point(at, out);
+                }
+                continue;
+            };
             let [second, menu, stick_in, _] = taps[at];
             if menu {
                 self.toggle_menu();
@@ -830,7 +911,8 @@ impl Stage {
                 new |= self.hosted.point(spot).is_some();
             }
         }
-        if new {
+        // A buzz at everything the eyes pass over would never stop.
+        if new && self.looked.is_none() {
             out.buzz[at] = out.buzz[at].max(0.12);
         }
     }
@@ -846,7 +928,11 @@ impl Stage {
         let Some((which, met)) = self.hands[at].on else {
             // Pointing at nothing, the trigger presses what the stick is on.
             let focused = self.cards.focused.and_then(|id| self.cards.action(id));
+            // A bare hand that pinches while its person looks at the room means nothing by it.
+            let idle = self.looked.is_some()
+                && self.hands[at].held.as_ref().is_some_and(|held| matches!(held, Held::Hand { .. }));
             match focused {
+                _ if idle => {}
                 Some(action) => self.card(&action, out),
                 None => self.hosted.confirm(),
             }
@@ -980,12 +1066,23 @@ impl Stage {
             }
             *end = Some(ray.at + ray.ahead() * *along + *from);
         }
+        if ends.iter().any(Option::is_none) {
+            self.spread = None;
+        }
         match ends {
             [Some(left), Some(right)] => {
                 // Two hands pull it larger or smaller, and each takes hold anew as it goes.
                 let apart = |a: &Pose, b: &Pose| a.ahead().angle_between(b.ahead()).to_degrees();
-                if let (Some(a), Some(b)) = (self.hands[0].ray, self.hands[1].ray) {
-                    let wide = (apart(&a, &b) * 1.05).clamp(35.0, 100.0);
+                if let (Some(a), Some(b)) = (self.hands[0].own, self.hands[1].own) {
+                    let apart = apart(&a, &b);
+                    let wide = if self.looked.is_some() {
+                        // Both point at what is looked at, so only how they move apart counts.
+                        let (from, was) = *self.spread.get_or_insert((apart, self.prefs.panel));
+                        was + (apart - from) * 1.05
+                    } else {
+                        apart * 1.05
+                    };
+                    let wide = wide.clamp(35.0, 100.0);
                     self.prefs.panel += (wide - self.prefs.panel) * (1.0 - (-8.0 * dt).exp());
                 }
                 self.put((left + right) / 2.0, dt);
@@ -1230,6 +1327,7 @@ impl Stage {
         if before.rate != self.prefs.rate {
             out.rate = Some(self.prefs.rate);
         }
+        out.ask_eyes |= self.can.eyes && self.prefs.look_to_point && !before.look_to_point;
         if before.left_handed != self.prefs.left_handed {
             self.leads = usize::from(!self.prefs.left_handed);
         }
@@ -1275,6 +1373,8 @@ impl Stage {
             self.prefs.lamps
         };
         self.lamps = towards(self.lamps, lamps, dt / 1.5);
+        let dim = if self.menu_open || self.hint { BEHIND } else { 1.0 };
+        self.dim = towards(self.dim, dim, dt / 0.5);
         let closed = if self.is_carrying() { self.prefs.vignette } else { 0.0 };
         self.vignette = towards(self.vignette, closed, dt / 0.25);
     }
@@ -1302,8 +1402,7 @@ impl Stage {
                 self.menu.prefs = self.prefs.clone();
                 self.cards.show(self.menu.scene(&theme, &mut self.text));
             } else if self.hint {
-                let bare = self.hands.iter().any(|hand| matches!(hand.held, Some(Held::Hand { .. })));
-                self.cards.show(plate::first_steps(bare, self.prefs.left_handed, &theme));
+                self.cards.show(plate::first_steps(self.hint_bare, self.prefs.left_handed, &theme));
             }
             if self.on_screen() || self.hidden {
                 self.bar.hide();
@@ -1527,13 +1626,15 @@ impl Stage {
                 layered.push(which);
             }
             let view = sheet.view().clone();
-            surfaces.push(Surface { which, pose, shape, view, size: sheet.size, parts, opaque, corner, seen: 1.0 });
+            // The menu, the keyboard and the row under the panel are in front; the rest steps back with the room.
+            let seen = if matches!(which, Which::Menu | Which::Keyboard) { 1.0 } else { self.dim };
+            surfaces.push(Surface { which, pose, shape, view, size: sheet.size, parts, opaque, corner, seen });
         };
         if self.cinema {
             let place = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect);
             add(Which::Film, self.film.canvas.sheet(), place, film::parts(&self.film.layout), true, 0.0);
         }
-        if self.playing_music && !self.hidden {
+        if self.playing_music && !self.hidden && !self.covered() {
             add(Which::Music, self.music.sheet(), self.music_place(), [WHOLE; 2], true, 0.0);
         }
         for (which, pose, shape) in self.places() {
@@ -1550,14 +1651,22 @@ impl Stage {
         let room = cinema::room(&self.prefs);
         let still = |hand: &HandState| hand.moved.is_none_or(|at| at.elapsed() > STILL);
         let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
+        let looks = self.looked.is_some();
         let hands = self.hands.iter().enumerate().filter(|_| !quiet).filter_map(|(at, hand)| {
             Some(Hand {
                 held: hand.held.clone()?,
-                ray: hand.ray,
+                ray: hand.ray.filter(|_| !looks),
                 far: hand.on.map(|(_, met)| met.far),
                 pressed: hand.pressed,
                 leads: at == self.leads,
             })
+        });
+        // Where one looks is a dot and no ray. The head's shows on nothing too, so that it can be aimed.
+        let dot = self.looked.filter(|_| !quiet).and_then(|(_, by_eyes)| {
+            let hand = &self.hands[self.leads];
+            let far = hand.on.map(|(_, met)| met.far).or((!by_eyes).then_some(2.0))?;
+            let (ray, far) = (Some(hand.ray?), Some(far));
+            Some(Hand { held: Held::Nothing, ray, far, pressed: hand.pressed, leads: true })
         });
         let guests = if matches!(self.behind, Behind::Room(_)) { &self.guests[..] } else { &[] };
         let guests =
@@ -1568,7 +1677,7 @@ impl Stage {
                 away: *away,
             });
         Seen {
-            hands: hands.collect(),
+            hands: hands.chain(dot).collect(),
             guests: guests.collect(),
             surfaces,
             layered,
@@ -1581,7 +1690,41 @@ impl Stage {
             },
             around: self.around.as_ref().and_then(|around| around.view().cloned()),
             vignette: self.vignette,
-            seen: self.seen,
+            seen: self.seen * self.dim,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use witty_client::host;
+
+    #[test]
+    fn the_app_s_smallest_words_on_the_panel_are_large_enough_to_read() {
+        let folder = std::env::temp_dir().join(format!("witty-xr-read-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder of its own");
+        let viewport = Stage::viewport();
+        let mut hosted = Hosted::new(viewport, || {}, |waker| host::silent(&waker, Some(folder.clone())));
+        // The first page, as the app lays it out for this panel: nothing has to be drawn for its sizes.
+        let scene = hosted.app_mut().scene(&viewport, None, &mut Text::default());
+        // How much of the view a point of the panel takes, as wide as it stands before anyone pulls it.
+        let degrees = Prefs::default().panel / viewport.size.0;
+        let sizes = scene.nodes.iter().filter_map(|node| match &node.paint {
+            Paint::Text { style, .. } => Some(style.size),
+            _ => None,
+        });
+        let smallest = sizes.min_by(f32::total_cmp).expect("the page has words");
+        let high = smallest * 1.3 * degrees;
+        assert!(high >= plate::READ, "{smallest} points are {high} degrees high");
+        // A point is a millimetre seen at a metre: the smallest words are 16, body words 24, quieter ones 20.
+        let millimetre = 0.001_f32.to_degrees();
+        assert!((degrees / millimetre - 1.0).abs() < 1e-3, "{degrees} degrees to a point");
+        assert!(smallest >= 16.0, "{smallest}");
+        for (usual, wanted) in [(16.0, 24.0), (13.5, 20.0)] {
+            assert!(usual * viewport.comfort.text_scale >= wanted, "{usual} points");
+        }
+        hosted.close();
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
