@@ -102,14 +102,16 @@ fn all(
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
         help: None,
+        address: if found { String::new() } else { "media.example".into() },
+        who: (!found).then(|| "Signed in as Sam".into()),
         line: line.into(),
         tags: Vec::new(),
         found,
         asked: None,
         reach: screens::Reach::Unknown,
     };
-    let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
-    let found = [card("Attic", "On this network", true)];
+    let saved = [card("Den", "Reached today", false), card("Cabin", "Reached 40 days ago", false)];
+    let found = [card("Attic", "Found on your network · attic.local", true)];
     let servers = Servers {
         saved: &saved,
         found: &found,
@@ -120,6 +122,8 @@ fn all(
         undo: None,
         search: Search::Looked,
         chosen: None,
+        back: false,
+        logs: true,
     };
     let playing = Playing {
         skip: None,
@@ -146,7 +150,7 @@ fn all(
         screens::own(&viewport.comfort, theme, text, |theme, text| draw(theme, text))
     };
     let mut out = vec![
-        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, true, None, false))),
+        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, None, false))),
         (
             "connect-problem",
             own(text, &|theme, text| {
@@ -157,7 +161,6 @@ fn all(
                     &fields,
                     Some("That name or password isn't right."),
                     false,
-                    true,
                     None,
                     false,
                 )
@@ -165,6 +168,13 @@ fn all(
         ),
         ("who", own(text, &|theme, text| screens::who(viewport, theme, text, &people, &who))),
         ("servers", own(text, &|theme, text| screens::servers(viewport, theme, text, &servers))),
+        (
+            "start",
+            own(text, &|theme, text| {
+                let new = Servers { saved: &[], found: &[], search: Search::Looking, ..servers };
+                screens::servers(viewport, theme, text, &new)
+            }),
+        ),
         ("loading", own(text, &|theme, text| screens::message(viewport, theme, text, "Loading…", false, false))),
         (
             "failed",
@@ -295,7 +305,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
     skipped.controls = false;
     let rtl = crate::words::mirrored();
     let at = (if rtl { 0.2 } else { 0.8 }, 0.5);
-    let mark = skip_mark::Mark { forward: true, total: 20, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
+    let mark = skip_mark::Mark { forward: true, total: 20.0, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
     skipped.skip = Some(mark);
     out.push(("player-skip".to_owned(), player_one(viewport, theme, text, &skipped)));
     out
@@ -307,6 +317,8 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
         help: None,
+        address: "media.example".into(),
+        who: Some("Signed in as Sam".into()),
         line: line.into(),
         tags,
         found: false,
@@ -315,10 +327,10 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
     };
     let mut off = card("Cabin", "Reached 40 days ago", Reach::Offline, vec![Tag::Stale]);
     off.help = Some("It didn't answer. Check that it is switched on.".into());
-    let mut labelled = card("Grandma's", "media.example · Sam", Reach::AtHome, Vec::new());
+    let mut labelled = card("Grandma's", "Reached today", Reach::AtHome, Vec::new());
     labelled.own = Some(screens::face::Face::new("Server 4".to_owned(), None, None, names));
     let saved = [
-        card("Den", "media.example · Sam", Reach::AtHome, vec![Tag::InUse]),
+        card("Den", "Reached today", Reach::AtHome, vec![Tag::InUse]),
         card("Office", "Reached yesterday", Reach::Away, vec![Tag::Private]),
         off,
         labelled,
@@ -333,6 +345,8 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         undo: None,
         search: Search::Looked,
         chosen: None,
+        back: false,
+        logs: true,
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }

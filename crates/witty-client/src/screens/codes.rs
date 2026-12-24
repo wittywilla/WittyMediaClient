@@ -162,21 +162,6 @@ pub fn is_wide(viewport: &Viewport) -> bool {
     free >= base(viewport) * 60.0 && viewport.size.0 > viewport.size.1
 }
 
-/// Moves what is drawn so far to the left half, and goes on at its top in the right half. Returns the left edge and the
-/// width of both together, for what goes under them.
-pub(super) fn beside(form: &mut Form<'_>, top: f32) -> (f32, f32) {
-    let gap = form.size * 4.0;
-    let aside = (form.width + gap) / 2.0;
-    // The light behind it all stays where it is, across the window.
-    for node in form.scene.nodes.iter_mut().filter(|node| node.id != witty_scene::NodeId::of("glow")) {
-        node.rect.x -= aside;
-    }
-    let both = (form.x - aside, form.width * 2.0 + gap);
-    form.x += aside;
-    form.y = top;
-    both
-}
-
 /// The brand's picture across the window, under a veil of the theme's background so that the words still read. The veil
 /// is thicker on the left, where the words are.
 pub fn backdrop(scene: &mut Scene, viewport: &Viewport, theme: &Theme, url: &str) {

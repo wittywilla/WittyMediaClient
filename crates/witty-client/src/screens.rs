@@ -32,6 +32,7 @@ pub mod pairing;
 pub mod reaching;
 pub mod search;
 pub mod skip_mark;
+mod start;
 pub mod television;
 pub mod trouble;
 pub mod player_sheet;
@@ -165,23 +166,6 @@ impl Form<'_> {
         self.y += self.size * 3.6;
     }
 
-    /// Two buttons side by side, or one under the other where their words don't fit so.
-    fn button_pair(&mut self, colours: (Rgba, Rgba), pair: [(&'static str, &str, bool); 2]) {
-        let gap = self.size * 0.8;
-        let half = (self.width - gap) / 2.0;
-        let style = TextStyle::new(self.size, colours.1).bold();
-        let fits =
-            |form: &mut Self, words: &str| form.text.measure(words, &style, 10_000.0).width <= half - gap * 1.5;
-        if !(fits(self, pair[0].1) && fits(self, pair[1].1)) {
-            return pair.into_iter().for_each(|(key, words, works)| self.button(key, words, colours, works));
-        }
-        for (at, (key, words, works)) in pair.into_iter().enumerate() {
-            let focus = self.focus().map(|focus| Focus { group: Some(pair[0].0.to_owned()), ..focus });
-            self.button_in(key, words, colours, works, (self.x + at as f32 * (half + gap), half), focus);
-        }
-        self.y += self.size * 3.6;
-    }
-
     fn button_in(
         &mut self,
         key: &'static str,
@@ -248,51 +232,19 @@ fn entry(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &
 
 /// The buttons under such a page's fields.
 fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
-    // Two ways to sign in with a code that take the other end of it stand side by side.
-    let mut buttons = list.iter().peekable();
-    while let Some(&(key, words, main, works)) = buttons.next() {
+    for &(key, words, main, works) in list {
         let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-        match buttons.next_if(|_| key == reaching::ENTER_CODE) {
-            Some(&(other, others, _, on)) => {
-                form.button_pair(colours, [(key, words, works), (other, others, on)]);
-            }
-            None => form.button(key, words, colours, works),
-        }
+        form.button(key, words, colours, works);
     }
 }
 
-/// The title, the fields and the problem of such a page. What goes under them is for the caller.
-fn entry_top<'a>(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &'a mut dyn TextMeasure,
-    page: &Entry<'_>,
-    server: Option<face::At<'_>>,
-) -> Form<'a> {
-    let size = base(viewport);
-    // One column. A wide window's second column, with what is pressed, is the caller's: `codes::beside`.
-    let (x, width) = column(viewport, size * 26.0);
-    let corner = theme.button_radius(size * 2.8, viewport.tv);
-    let mut form =
-        Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
-    reaching::glow(&mut form.scene, theme);
-    let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
-    // High up, so an on-screen keyboard covers less of it.
-    form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
-
-    if let Some(server) = server {
-        server.draw(&mut form, theme);
-    }
-    form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
-    form.y += size * 1.2;
-    if let Some(intro) = page.intro {
-        form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
-        form.y += size * 1.2;
-    }
-    for field in page.fields {
+/// Labelled fields, one under the other in the form's column.
+fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
+    let size = form.size;
+    for field in fields {
         let label = TextStyle::new(size * 0.85, theme.text_secondary);
         let label_height = size * 1.2;
-        let rect = Rect::new(x, form.y, width, label_height);
+        let rect = Rect::new(form.x, form.y, form.width, label_height);
         form.scene.push(
             &format!("{}/label", field.key),
             rect,
@@ -305,7 +257,7 @@ fn entry_top<'a>(
         let shown = if hidden { "•".repeat(field.value.chars().count()) } else { field.value.to_owned() };
         let toggle = if field.secrecy == Secrecy::Open { 0.0 } else { size * 4.6 };
         let gap = if toggle > 0.0 { size * 0.6 } else { 0.0 };
-        let rect = Rect::new(x, form.y, width - toggle - gap, size * 2.6);
+        let rect = Rect::new(form.x, form.y, form.width - toggle - gap, size * 2.6);
         let mut focus = form.focus();
         if let Some(focus) = focus.as_mut().filter(|_| toggle > 0.0) {
             focus.group = Some(field.key.to_owned());
@@ -317,7 +269,7 @@ fn entry_top<'a>(
         // A secret field never says what it holds, only how much.
         let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
         node.access = Some(Access::new(Role::TextField, field.label).value(spoken));
-        let inside = Rect::new(x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
+        let inside = Rect::new(form.x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
         if toggle > 0.0 {
@@ -343,6 +295,37 @@ fn entry_top<'a>(
         form.y += rect.h + size;
     }
 
+}
+
+/// The title, the fields and the problem of such a page. What goes under them is for the caller.
+fn entry_top<'a>(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &'a mut dyn TextMeasure,
+    page: &Entry<'_>,
+    server: Option<face::At<'_>>,
+) -> Form<'a> {
+    let size = base(viewport);
+    let (x, width) = column(viewport, size * 26.0);
+    let corner = theme.button_radius(size * 2.8, viewport.tv);
+    let mut form =
+        Form { scene: Scene::new(page.scene, viewport.size, theme), text, x, width, y: 0.0, order: 0, size, corner };
+    reaching::glow(&mut form.scene, theme);
+    let height = size * (10.6 + page.fields.len() as f32 * 5.0 + if page.intro.is_some() { 4.0 } else { 0.0 });
+    // High up, so an on-screen keyboard covers less of it.
+    form.y = ((viewport.size.1 - height) * 0.15).max(viewport.insets.top + size);
+
+    if let Some(server) = server {
+        server.draw(&mut form, theme);
+    }
+    form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
+    form.y += size * 1.2;
+    if let Some(intro) = page.intro {
+        form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
+        form.y += size * 1.2;
+    }
+    field_rows(&mut form, theme, page.fields);
+
     if let Some(problem) = page.problem {
         form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
         form.y += size * 0.8;
@@ -350,55 +333,7 @@ fn entry_top<'a>(
     form
 }
 
-pub fn connect(
-    viewport: &Viewport,
-    theme: &Theme,
-    text: &mut dyn TextMeasure,
-    fields: &[Field<'_>],
-    problem: Option<&str>,
-    busy: bool,
-    known: bool,
-    server: Option<face::At<'_>>,
-    logs: bool,
-) -> Scene {
-    let words = if busy { "Connecting…" } else { "Sign in" };
-    let mut buttons = vec![
-        (CONNECT, words, true, !busy),
-        (PAIR, "Use a code instead", false, !busy),
-        (reaching::ENTER_CODE, "Enter a code", false, !busy),
-        (reaching::SCAN, "Scan a QR code", false, !busy),
-    ];
-    // Servers used before, and those found on the network, are chosen from a list.
-    buttons.push((CHANGE_SERVER, if known { "Change server" } else { "Find servers" }, false, !busy));
-    // For a server that is somewhere else: a television has no way to type an invite.
-    buttons.push((AWAY_CODE, "Show a code for a server away from here", false, !busy));
-    buttons.push((reaching::FORGOTTEN, "Forgotten password?", false, true));
-    // What to look in when connecting doesn't work, where the system can show it.
-    if logs {
-        buttons.push((reaching::LOGS, "Open logs folder", false, true));
-    }
-    // In the footer, as on every sign-in screen: what the app is built from.
-    buttons.push((crate::credits_screens::OPEN, "Open-source credits", false, !busy));
-    let page =
-        Entry { scene: "Connect", title: "Connect to your server", intro: Some(INVITES), fields, problem, buttons: &buttons };
-    let mut form = entry_top(viewport, theme, text, &page, server);
-    let foot = form.y;
-    // In a wide window what is pressed stands beside what is typed.
-    let both = codes::is_wide(viewport).then(|| {
-        let title = form.scene.nodes.iter().find(|node| node.id == NodeId::of("title"));
-        let top = title.map_or(form.y, |title| title.rect.y);
-        codes::beside(&mut form, top)
-    });
-    entry_buttons(&mut form, theme, page.buttons);
-    if let Some((x, width)) = both {
-        (form.x, form.width, form.y) = (x, width, form.y.max(foot));
-    }
-    let size = form.size;
-    form.y += size * 0.6;
-    form.line("legal", LEGAL, TextStyle::new(size * 0.8, theme.text_secondary).centered().lines(8), Role::Text);
-    form.scene.default_focus = page.fields.first().map(|field| NodeId::of(field.key));
-    form.scene
-}
+pub use start::{servers, sign_in as connect};
 
 /// One of the profiles to pick from.
 pub struct Who<'a> {
@@ -3294,9 +3229,6 @@ impl Tag {
     }
 }
 
-/// The mark of a server that was found on the network: Wi-Fi, on the catalogue's grid.
-const WIFI: &str = "outline:M12 21a2 2 0 1 0 0-4a2 2 0 1 0 0 4zM7.05 14.05l1.42 1.42a5 5 0 0 1 7.06 0l1.42-1.42a7 7 0 0 0-9.9 0zM3.51 10.51l1.42 1.42a10 10 0 0 1 14.14 0l1.42-1.42a12 12 0 0 0-16.98 0zM0 7l1.41 1.41a15 15 0 0 1 21.18 0L24 7a17 17 0 0 0-24 0z";
-
 /// One server on the list: how it looks, a line under its name, and what else is to be known of it.
 pub struct Card {
     pub face: face::Face,
@@ -3304,6 +3236,9 @@ pub struct Card {
     pub own: Option<face::Face>,
     /// What to do about why it couldn't be reached when it was last asked.
     pub help: Option<String>,
+    /// Where it is, and who is signed in to it here, each when there is something to say.
+    pub address: String,
+    pub who: Option<String>,
     pub line: String,
     pub tags: Vec<Tag>,
     /// It was heard on the network, and not used before.
@@ -3330,6 +3265,10 @@ pub struct Servers<'a> {
     pub search: Search,
     /// The server chosen last, by its place among those used before: a remote starts there.
     pub chosen: Option<usize>,
+    /// Whether there is somewhere to go back to: somebody is signed in.
+    pub back: bool,
+    /// Whether the system can show the folder of the logs.
+    pub logs: bool,
 }
 
 /// How looking for servers on the network goes.
@@ -3340,358 +3279,6 @@ pub enum Search {
     Looked,
     /// The system doesn't let the app look, as the person hasn't allowed it.
     Denied,
-}
-
-/// What to do when the system doesn't let the app look for servers.
-const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
-
-/// What to do about a server on the list that doesn't answer.
-/// The pencil of the button that renames a server, on the catalogue's grid.
-const PENCIL: &str = "outline:M4 16.5V20h3.5L18 9.5L14.5 6zM16 4.5L19.500 8l1-1a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z";
-
-const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
-
-/// What to do when no server is found.
-const TO_TRY: &str = "Check that your server is on, and that this device is on the same network as it: a guest Wi-Fi often keeps devices apart. A server that is somewhere else has to be entered by its address.";
-
-fn note_style(size: f32, theme: &Theme) -> TextStyle {
-    TextStyle::new(size, theme.text_secondary).lines(8)
-}
-
-/// What is said under a server's name: where it is from here, when that is known, and when it was last used.
-fn state_line(card: &Card) -> String {
-    let state = card.reach.words().unwrap_or("");
-    let told = match card.line.strip_prefix("Reached ") {
-        Some(when) => format!("Last used {when}"),
-        None => card.line.strip_prefix("Found on your network · ").unwrap_or(&card.line).to_owned(),
-    };
-    [state, told.as_str()].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join(" · ")
-}
-
-/// Choosing a server: those used before, those found on the network, and typing an address. Everything under the
-/// title scrolls, so a long list never pushes a button off the screen.
-pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, page: &Servers<'_>) -> Scene {
-    let size = base(viewport);
-    let (x, width) = column(viewport, size * 34.0);
-    let mut scene = Scene::new("Servers", viewport.size, theme);
-    let top = (viewport.insets.top + size).max(viewport.size.1 * 0.05);
-    let title = "Choose a server";
-    let style = TextStyle::new(size * 1.7, theme.text).bold().lines(2);
-    let height = text.measure(title, &style, width).height;
-    scene.push("title", Rect::new(x, top, width, height), None, Paint::Text { text: title.into(), style }).access =
-        Some(Access::new(Role::Heading, title));
-    let below = top + height + size;
-    let room = if page.undo.is_some() { size * 4.2 } else { 0.0 };
-    let list =
-        Rect::new(x, below, width, (viewport.size.1 - viewport.insets.bottom - below - size - room).max(size * 8.0));
-    let scroller = Some(scene.scrollers.len());
-    // Where things go is worked out before the scroller is made, as its content is as tall as all of them.
-    let (card_h, tags_h, button_h, gap) = (size * 4.4, size * 1.8, size * 2.8, size * 0.6);
-    let (join_h, remove_w) = (size * 3.4, size * 5.2);
-    enum Item<'a> {
-        Heading(&'static str),
-        /// Words under a heading, with what they are to a screen reader and how tall they are.
-        Note(&'static str, Role, f32),
-        /// A server, with the buttons that rename it and take it off the list when it was used before, and how tall
-        /// the words under it are.
-        Card(&'static str, &'a Card, Option<(&'static str, &'static str)>, f32, f32),
-        /// The other ways to a server: a code, its picture, a link.
-        Join,
-        Button(&'static str, String, bool),
-    }
-    let mut items: Vec<Item<'_>> = Vec::new();
-    // Room for more lines under the name, where where it is and when it was used don't fit on one.
-    let wraps = |text: &mut dyn TextMeasure, card: &Card, taken: f32| {
-        let ring = if card.asked.is_some() { size * 1.9 } else { 0.0 };
-        let wifi = if card.found { size * 1.4 } else { 0.0 };
-        let room = width - taken - size * 5.6 - ring - wifi;
-        let style = TextStyle::new(size * 0.8, theme.text_secondary).lines(3);
-        let line = state_line(card);
-        let one = text.measure(&line, &style, f32::MAX).height;
-        (text.measure(&line, &style, room).height - one).max(0.0)
-    };
-    let mut used: Vec<Item<'_>> = Vec::new();
-    if !page.saved.is_empty() {
-        used.push(Item::Heading("Used before"));
-        if page.saved.iter().any(|card| card.reach == Reach::Offline) {
-            let height = text.measure(IS_OFFLINE, &note_style(size, theme), width).height;
-            used.push(Item::Note(IS_OFFLINE, Role::Text, height));
-        }
-        // The one signed in to comes first, and the others stay newest first. Each keeps its own place's key.
-        let mut listed: Vec<(usize, &Card)> = page.saved.iter().enumerate().take(MOST_SERVERS).collect();
-        listed.sort_by_key(|(_, card)| !card.tags.contains(&Tag::InUse));
-        for (at, card) in listed {
-            let help = card.help.as_ref().map_or(0.0, |words| {
-                text.measure(words, &note_style(size * 0.85, theme), width - remove_w - gap).height
-            });
-            let more = wraps(text, card, remove_w + gap);
-            used.push(Item::Card(saved_names()[at], card, Some((rename_names()[at], remove_names()[at])), help, more));
-        }
-    }
-    let mut heard: Vec<Item<'_>> = Vec::new();
-    if page.found.is_empty() {
-        heard.push(Item::Heading("On your network"));
-        let style = note_style(size, theme);
-        let mut note = |words: &'static str, role: Role| {
-            let height = text.measure(words, &style, width).height;
-            heard.push(Item::Note(words, role, height));
-        };
-        match page.search {
-            Search::Looking => note("Looking for servers…", Role::Status),
-            Search::Denied => note(NOT_ALLOWED, Role::Status),
-            Search::Looked => {
-                note(if page.saved.is_empty() { "No servers found" } else { "No other servers found" }, Role::Status);
-                note(TO_TRY, Role::Text);
-            }
-        }
-    } else {
-        heard.push(Item::Heading("Found on this network"));
-        for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
-            heard.push(Item::Card(found_names()[at], card, None, 0.0, wraps(text, card, 0.0)));
-        }
-    }
-    let (first, second) = if page.saved_first { (used, heard) } else { (heard, used) };
-    items.extend(first);
-    items.extend(second);
-    items.push(Item::Join);
-    let nothing = page.saved.is_empty() && page.found.is_empty();
-    items.push(Item::Button(ENTER_ADDRESS, "Enter an address".into(), nothing));
-    if !page.saved.is_empty() {
-        items.push(Item::Button(MANAGE, if page.manage { "Done removing" } else { "Remove servers" }.into(), false));
-    }
-    if page.manage && !page.saved.is_empty() {
-        items.push(Item::Button(REMOVE_ALL, "Remove all servers".into(), false));
-    }
-    if page.manage {
-        for (at, (days, count)) in page.old.iter().enumerate() {
-            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
-            let words = format!("Remove {servers} not reached for {days} days");
-            items.push(Item::Button(remove_old_names()[at], words, false));
-        }
-    }
-    let first = if page.saved_first { "Saved servers first: on" } else { "Saved servers first: off" };
-    items.push(Item::Button(SAVED_FIRST, first.into(), false));
-    items.push(Item::Button(CANCEL, "Back".into(), false));
-    let heading_h = size * 1.4;
-    let own_h = size * 1.1;
-    let body_of = |card: &Card| card_h + if card.own.is_some() { own_h } else { 0.0 };
-    let height_of = |item: &Item<'_>| match item {
-        Item::Heading(_) => heading_h + gap * 0.5,
-        Item::Note(_, _, height) => height + gap,
-        Item::Card(_, card, _, help, more) => {
-            let under = if *help > 0.0 { help + gap * 0.5 } else { 0.0 };
-            body_of(card) + more + if card.tags.is_empty() { gap } else { gap + tags_h } + under
-        }
-        Item::Join => join_h + gap,
-        Item::Button(..) => button_h + gap,
-    };
-    let content: f32 = items.iter().map(height_of).sum();
-    let most = (content - list.h).max(0.0);
-    scene.scrollers.push(Scroller {
-        id: NodeId::of("servers/list"),
-        parent: None,
-        viewport: list,
-        axis: Axis::Vertical,
-        content,
-        offset: page.scrolled.unwrap_or(0.0).clamp(0.0, most),
-        margin: size * 0.5,
-        reversed: false,
-        covers: EVERYTHING,
-    });
-    let mut y = 0.0;
-    let mut order = 0;
-    for item in &items {
-        let step = height_of(item);
-        match item {
-            Item::Heading(words) => {
-                let rect = Rect::new(0.0, y, width, heading_h);
-                let style = TextStyle::new(size * 0.9, theme.text_secondary).bold();
-                scene
-                    .push(&format!("heading/{words}"), rect, scroller, Paint::Text { text: (*words).into(), style })
-                    .access = Some(Access::new(Role::Heading, *words));
-            }
-            Item::Note(words, role, height) => {
-                let rect = Rect::new(0.0, y, width, *height);
-                let paint = Paint::Text { text: (*words).into(), style: note_style(size, theme) };
-                scene.push(&format!("note/{words}"), rect, scroller, paint).access = Some(Access::new(*role, *words));
-            }
-            Item::Card(key, card, remove, help, more) => {
-                order += 1;
-                let taken = if remove.is_some() { remove_w + gap } else { 0.0 };
-                let card_h = body_of(card) + more;
-                let high = card_h + if card.tags.is_empty() { 0.0 } else { tags_h };
-                let rect = Rect::new(0.0, y, width - taken, high);
-                let paint =
-                    Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.8, border: Some((1.0, theme.border)) };
-                let node = scene.push(key, rect, scroller, paint);
-                node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(key));
-                // Its mark, then its name, and under it where it is and when it was last used.
-                let line_words = state_line(card);
-                let mut spoken = card.face.name.clone();
-                if let Some(own) = &card.own {
-                    spoken.push_str(", ");
-                    spoken.push_str(&own.name);
-                }
-                let silent = if card.reach == Reach::Offline { "Not answering" } else { "" };
-                let said = card.tags.iter().map(|tag| tag.words());
-                for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(said) {
-                    spoken.push_str(", ");
-                    spoken.push_str(words);
-                }
-                node.access = Some(Access::new(Role::Button, spoken));
-                let side = size * 2.8;
-                let mark = Rect::new(rect.x + size, rect.y + (card_h - side) / 2.0, side, side);
-                card.face.badge(&mut scene, theme, &format!("{key}/mark"), mark, scroller);
-                let at = mark.right() + size * 0.8;
-                let ring = size * 1.4;
-                let room = rect.right() - at - size - if card.asked.is_some() { ring + size * 0.5 } else { 0.0 };
-                let name = Rect::new(at, rect.y + size * 0.6, room, size * 1.4);
-                let look = (size, theme.text, false);
-                card.face.draw_name(&mut scene, text, &format!("{key}/name"), name, scroller, look);
-                if let Some(lit) = card.asked {
-                    let place = Rect::new(rect.right() - size - ring, rect.y + (card_h - ring) / 2.0, ring, ring);
-                    reaching::ring(&mut scene, &format!("{key}/ring"), place, scroller, theme.text, lit);
-                }
-                let mut under = name.bottom() + size * 0.1;
-                if let Some(own) = &card.own {
-                    let place = Rect::new(name.x, under, name.w, size);
-                    let look = (size * 0.75, theme.text_secondary, false);
-                    own.draw_name(&mut scene, text, &format!("{key}/own"), place, scroller, look);
-                    under += own_h;
-                }
-                let mut line = Rect::new(name.x, under, name.w, size * 1.2 + more);
-                if card.found {
-                    let icon = Rect::new(line.x, line.y + size * 0.05, size, size);
-                    let paint = Paint::Icon { name: WIFI.into(), color: theme.text_secondary };
-                    scene.push(&format!("{key}/wifi"), icon, scroller, paint);
-                    (line.x, line.w) = (line.x + size * 1.4, line.w - size * 1.4);
-                }
-                let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
-                let style = TextStyle::new(size * 0.8, colour).lines(if *more > 0.0 { 3 } else { 1 });
-                scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
-                let (mut x, tag_y) = (at, rect.y + card_h - size * 0.5);
-                for (number, tag) in card.tags.iter().enumerate() {
-                    let (fill, ink) = match tag {
-                        Tag::InUse | Tag::LastUsed => (theme.accent, theme.on_accent),
-                        Tag::Private => (theme.border, theme.text),
-                        Tag::Stale => (theme.border, theme.danger),
-                    };
-                    let style = TextStyle::new(size * 0.75, ink).bold().centered();
-                    let wide = text.measure(tag.words(), &style, width).width + size * 1.2;
-                    // In a narrow card the first one starts under the mark instead.
-                    if number == 0 && x + wide > rect.right() - size * 0.5 {
-                        x = rect.x + size * 0.5;
-                    }
-                    if x + wide > rect.right() - size * 0.5 {
-                        break;
-                    }
-                    let pill = Rect::new(x, tag_y, wide, size * 1.4);
-                    let paint = Paint::Box { fill: Fill::Solid(fill), radius: pill.h / 2.0, border: None };
-                    scene.push(&format!("{key}/tag/{number}"), pill, scroller, paint);
-                    let inside = Rect::new(pill.x, pill.y + size * 0.2, pill.w, size);
-                    let paint = Paint::Text { text: tag.words().to_owned(), style };
-                    scene.push(&format!("{key}/tag/{number}/words"), inside, scroller, paint);
-                    x += wide + size * 0.4;
-                }
-                if *help > 0.0
-                    && let Some(words) = &card.help
-                {
-                    let place = Rect::new(rect.x, rect.bottom() + gap * 0.5, rect.w, *help);
-                    let paint = Paint::Text { text: words.clone(), style: note_style(size * 0.85, theme) };
-                    scene.push(&format!("{key}/help"), place, scroller, paint).access =
-                        Some(Access::new(Role::Text, words.as_str()));
-                }
-                if let Some((rename, key)) = remove {
-                    // The two are one above the other, so the card keeps its width in a narrow window.
-                    let each = size * 2.1;
-                    let top = y + (card_h - each * 2.0 - gap * 0.3) / 2.0;
-                    order += 1;
-                    let at = Rect::new(rect.right() + gap, top, remove_w, each);
-                    let paint =
-                        Paint::Box { fill: Fill::Solid(theme.card), radius: at.h / 2.0, border: Some((1.0, theme.border)) };
-                    let node = scene.push(rename, at, scroller, paint);
-                    node.focus = Some(Focus { order, group: None });
-                    node.action = Some(Action::App(rename));
-                    node.access = Some(Access::new(Role::Button, format!("Rename {}", card.face.name)));
-                    let side = size * 1.1;
-                    let inside = Rect::new(at.x + (at.w - side) / 2.0, at.y + (at.h - side) / 2.0, side, side);
-                    let paint = Paint::Icon { name: PENCIL.into(), color: theme.text };
-                    scene.push(&format!("{rename}/icon"), inside, scroller, paint);
-                    order += 1;
-                    let at = Rect::new(at.x, at.bottom() + gap * 0.3, remove_w, each);
-                    let paint =
-                        Paint::Box { fill: Fill::Solid(theme.card), radius: at.h / 2.0, border: Some((1.0, theme.border)) };
-                    let node = scene.push(key, at, scroller, paint);
-                    node.focus = Some(Focus { order, group: None });
-                    node.action = Some(Action::App(key));
-                    node.access = Some(Access::new(Role::Button, format!("Remove {}", card.face.name)));
-                    let style = TextStyle::new(size * 0.9, theme.danger).bold().centered();
-                    let inside = Rect::new(at.x, at.y + (at.h - size * 1.2) / 2.0, at.w, size * 1.2);
-                    let paint = Paint::Text { text: "Remove".into(), style };
-                    scene.push(&format!("{key}/label"), inside, scroller, paint);
-                }
-            }
-            Item::Join => {
-                let mut ways = vec![(reaching::ENTER_CODE, "Enter a code"), (reaching::SCAN, "Scan a QR code")];
-                if witty_shell::system::can_copy() {
-                    ways.push((reaching::PASTE, "Paste a link"));
-                }
-                let each = (width - gap * (ways.len() - 1) as f32) / ways.len() as f32;
-                for (at, (key, words)) in ways.into_iter().enumerate() {
-                    order += 1;
-                    let rect = Rect::new(at as f32 * (each + gap), y, each, join_h);
-                    let paint =
-                        Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
-                    let node = scene.push(key, rect, scroller, paint);
-                    node.focus = Some(Focus { order, group: None });
-                    node.action = Some(Action::App(key));
-                    node.access = Some(Access::new(Role::Button, words));
-                    // Two lines where a narrow window has no room for one.
-                    let style = TextStyle::new(size * 0.9, theme.text).bold().centered().lines(2);
-                    let room = (rect.w - size * 0.8).max(size);
-                    let high = text.measure(words, &style, room).height.min(rect.h);
-                    let inside = Rect::new(rect.x + size * 0.4, rect.y + (rect.h - high) / 2.0, room, high);
-                    scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.into(), style });
-                }
-            }
-            Item::Button(key, words, main) => {
-                order += 1;
-                let rect = Rect::new(0.0, y, width, button_h);
-                let colours = if *main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-                let paint = Paint::Box { fill: Fill::Solid(colours.0), radius: rect.h / 2.0, border: None };
-                let node = scene.push(key, rect, scroller, paint);
-                node.focus = Some(Focus { order, group: None });
-                node.action = Some(Action::App(key));
-                node.access = Some(Access::new(Role::Button, words.as_str()));
-                let style = TextStyle::new(size, colours.1).bold().centered();
-                let inside = Rect::new(rect.x, rect.y + (rect.h - size * 1.3) / 2.0, rect.w, size * 1.3);
-                scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: words.clone(), style });
-            }
-        }
-        y += step;
-    }
-    let chosen = page.chosen.filter(|at| *at < page.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
-    scene.default_focus =
-        chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
-    if let Some(words) = page.undo {
-        let bar = Rect::new(x, viewport.size.1 - viewport.insets.bottom - size * 4.0, width, size * 3.4);
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
-        scene.push("undo/bar", bar, None, paint).access = Some(Access::new(Role::Status, words));
-        let label = Rect::new(bar.x + size, bar.y + (bar.h - size * 1.3) / 2.0, bar.w - size * 8.0, size * 1.3);
-        let style = TextStyle::new(size, theme.text);
-        scene.push("undo/words", label, None, Paint::Text { text: words.to_owned(), style });
-        let button = Rect::new(bar.right() - size * 7.0, bar.y + size * 0.4, size * 6.4, bar.h - size * 0.8);
-        let paint = Paint::Box { fill: Fill::Solid(theme.accent), radius: button.h / 2.0, border: None };
-        let node = scene.push(UNDO_REMOVE, button, None, paint);
-        node.focus = Some(Focus { order: 10_000, group: None });
-        node.action = Some(Action::App(UNDO_REMOVE));
-        node.access = Some(Access::new(Role::Button, "Undo"));
-        let inside = Rect::new(button.x, button.y + (button.h - size * 1.3) / 2.0, button.w, size * 1.3);
-        let style = TextStyle::new(size, theme.on_accent).bold().centered();
-        scene.push("undo/label", inside, None, Paint::Text { text: "Undo".into(), style });
-    }
-    scene
 }
 
 /// What the bar over a page is for.
