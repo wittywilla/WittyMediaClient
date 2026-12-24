@@ -43,6 +43,8 @@ pub(super) enum Got {
     Suggest(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
+    /// A few words about a title that plays.
+    About(String, String),
     /// Rows for a television's home screen.
     Shelf(Result<Vec<crate::system::Shelf>, String>),
 }
@@ -215,7 +217,10 @@ impl Client {
         if film.local.is_some() {
             if let Some(player) = &mut self.player {
                 match player.open(&film.url, place) {
-                    Ok(()) => (film.view.trouble, film.applied) = (None, false),
+                    Ok(()) => {
+                        (film.view.trouble, film.applied) = (None, false);
+                        film.view.blank = Default::default();
+                    }
                     Err(problem) => {
                         film.view.trouble = None;
                         self.troubled(Some(problem));
@@ -346,6 +351,7 @@ impl Client {
                 }
             }
             Got::Art(id, file) => self.got_art(&id, file),
+            Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
@@ -464,20 +470,42 @@ impl Client {
             } else if !scenes && std::mem::take(&mut film.view.paused_for_scenes) {
                 player.play();
             }
-            // Pictures that come say it isn't waiting.
-            let stalled = film.view.trouble.is_none()
+            // Paused is not stuck, and nor is what is being asked for again.
+            let going = film.view.trouble.is_none()
                 && film.view.over.is_none()
-                && matches!(film.status.state, State::Playing | State::Loading)
-                && !player.waiting()
-                && player.snapshot().stalled;
+                && self.replaying.is_none()
+                && matches!(film.status.state, State::Playing | State::Loading);
+            let (fresh, snapshot) = (player.waiting(), player.snapshot());
+            let grew = film.view.blank.filling(snapshot.buffered);
+            if !film.audio_only && !film.view.blank.seen {
+                film.view.blank.look(player.stats().map(|stats| stats.shown), fresh);
+            }
+            // Pictures that come say it isn't waiting.
+            let stalled = going && !fresh && snapshot.stalled;
             if stalled != film.view.waiting.is_some() {
                 film.view.waiting = stalled.then_some(now);
                 ask.refresh();
+            } else if stalled && grew {
+                film.view.waiting = Some(now);
+            }
+            // No first picture: the person is asked, and nothing is started again by itself.
+            if !film.audio_only && film.view.blank.too_long(going, grew, now) {
+                player.pause();
+                let cause = Cause::NoPicture;
+                log::warn!("{} showed no picture.", film.item);
+                film.view.waiting = None;
+                film.view.trouble = Some(Trouble { cause, detail: None, trying: false });
+                self.playing.mending.due = None;
+                ask.announce(cause.words());
+                ask.refresh();
             }
         }
-        if film.view.waiting.is_some_and(|since| now.saturating_duration_since(since) >= STALLED_FOR) {
+        // Before the first picture the wait above counts instead, where there is a picture to come.
+        if film.view.waiting.is_some_and(|since| now.saturating_duration_since(since) >= STALLED_FOR)
+            && (film.audio_only || film.view.blank.seen)
+        {
             film.view.waiting = None;
-            self.troubled(Some("Nothing came for half a minute.".into()));
+            self.troubled(Some("Nothing came for a quarter of a minute.".into()));
             ask.refresh();
         }
         if self.playing.mending.take(now)
@@ -561,7 +589,10 @@ impl Client {
             self.playing.sleep.at(),
             self.playing.mark_due,
             film.and(self.playing.mending.due),
-            film.and_then(|film| film.view.waiting).map(|since| since + STALLED_FOR),
+            film.filter(|film| film.audio_only || film.view.blank.seen)
+                .and_then(|film| film.view.waiting)
+                .map(|since| since + STALLED_FOR),
+            film.and_then(|film| film.view.blank.due()),
             // The last seconds of a day's screen time are counted closely.
             counting
                 .and(self.playing.limit.left)
@@ -651,6 +682,7 @@ impl Client {
             screens::OPEN_INFO => self.open_page(More::Info),
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
+            screens::SMALL => self.float(ask),
             screens::PAD_CARD | screens::FIND => {}
             _ => {
                 if let Some(command) = screens::pad_command(name) {

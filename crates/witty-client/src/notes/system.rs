@@ -10,6 +10,14 @@ pub fn ask() {
     }
 }
 
+/// Has the system wake the app now and then to look for news. To be called before the app has finished starting.
+#[cfg(target_os = "ios")]
+pub fn look_while_asleep(folder: std::path::PathBuf) {
+    if !cfg!(test) {
+        imp::background::register(folder);
+    }
+}
+
 /// Hears which are pressed, from when the app starts.
 pub fn listen() {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -259,20 +267,98 @@ mod imp {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod imp {
-    pub use super::plain::{badge, permission, post, withdraw};
+    use std::path::Path;
+    use std::sync::atomic::{AtomicU8, Ordering};
 
     use block2::RcBlock;
     use objc2::rc::Retained;
-    use objc2::runtime::{Bool, ProtocolObject};
-    use objc2::{AnyThread, define_class, msg_send};
-    use objc2_foundation::{NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
+    use objc2::runtime::{AnyObject, Bool, ProtocolObject};
+    use objc2::{AnyThread, define_class, msg_send, sel};
+    use objc2_foundation::{NSArray, NSBundle, NSError, NSMutableDictionary, NSObject, NSObjectProtocol, NSSet, NSString, NSURL};
     use objc2_user_notifications::{
-        UNAuthorizationOptions, UNMutableNotificationContent, UNNotification, UNNotificationPresentationOptions,
-        UNNotificationRequest, UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+        UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
+        UNNotificationAction, UNNotificationActionOptions, UNNotificationAttachment, UNNotificationCategory,
+        UNNotificationCategoryOptions, UNNotificationPresentationOptions, UNNotificationRequest,
+        UNNotificationResponse, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
 
-    /// What goes between a notification's own name and the link it opens.
-    const LINK: char = '\u{1f}';
+    use super::{Action, Button};
+
+    /// What a notice with a number of the server's is called, before the number.
+    const NAME: &str = "witty.note.";
+
+    /// What the system was last heard to say of the leave: 0 not heard, 1 not asked, 2 allowed, 3 denied.
+    static LEAVE: AtomicU8 = AtomicU8::new(0);
+
+    pub fn permission() -> Option<&'static str> {
+        match LEAVE.load(Ordering::Relaxed) {
+            1 => Some("notAsked"),
+            2 => Some("allowed"),
+            3 => Some("denied"),
+            _ => None,
+        }
+    }
+
+    fn word(action: Action) -> &'static str {
+        match action {
+            Action::Open => "open",
+            Action::Play => "play",
+            Action::Later => "later",
+            Action::Accept => "accept",
+            Action::Dismiss => "dismiss",
+        }
+    }
+
+    /// A category's name: its kind, and its buttons with their words. The system keeps categories between runs, so
+    /// notices left from an earlier run keep their buttons.
+    fn category_name(kind: &str, buttons: &[Button]) -> String {
+        let mut name = format!("witty.{kind}");
+        for button in buttons {
+            name.push_str(&format!(".{}={}", word(button.action), button.label));
+        }
+        name
+    }
+
+    fn category(name: &str, buttons: &[Button]) -> Retained<UNNotificationCategory> {
+        let buttons: Vec<_> = buttons
+            .iter()
+            .map(|button| {
+                let options = match button.action {
+                    // Neither of these opens the app.
+                    Action::Later => UNNotificationActionOptions::empty(),
+                    Action::Dismiss => UNNotificationActionOptions::Destructive,
+                    Action::Open | Action::Play | Action::Accept => UNNotificationActionOptions::Foreground,
+                };
+                UNNotificationAction::actionWithIdentifier_title_options(
+                    &NSString::from_str(word(button.action)),
+                    &NSString::from_str(&button.label),
+                    options,
+                )
+            })
+            .collect();
+        let none: Retained<NSArray<NSString>> = NSArray::new();
+        UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+            &NSString::from_str(name),
+            &NSArray::from_retained_slice(&buttons),
+            &none,
+            // A swipe that takes it away is heard, to take it away everywhere.
+            UNNotificationCategoryOptions::CustomDismissAction,
+        )
+    }
+
+    fn read_leave(centre: &UNUserNotificationCenter) {
+        let answered = RcBlock::new(|settings: std::ptr::NonNull<UNNotificationSettings>| {
+            // SAFETY: the system gives the settings for as long as the block runs.
+            let status = unsafe { settings.as_ref() }.authorizationStatus();
+            let heard = match status {
+                UNAuthorizationStatus::NotDetermined => 1,
+                UNAuthorizationStatus::Denied => 3,
+                _ => 2,
+            };
+            LEAVE.store(heard, Ordering::Relaxed);
+        });
+        centre.getNotificationSettingsWithCompletionHandler(&answered);
+    }
 
     define_class!(
         // SAFETY: NSObject asks nothing of a subclass, and this one has no `Drop`.
@@ -283,7 +369,8 @@ mod imp {
         unsafe impl NSObjectProtocol for Delegate {}
 
         unsafe impl UNUserNotificationCenterDelegate for Delegate {
-            // Without this the system shows none while the app is in front.
+            // Without this the system shows none while the app is in front. One has a sound only where the app said
+            // nothing plays.
             #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
             fn presents(
                 &self,
@@ -291,7 +378,9 @@ mod imp {
                 _: &UNNotification,
                 then: &block2::DynBlock<dyn Fn(UNNotificationPresentationOptions)>,
             ) {
-                then.call((UNNotificationPresentationOptions::Banner | UNNotificationPresentationOptions::List,));
+                then.call((UNNotificationPresentationOptions::Banner
+                    | UNNotificationPresentationOptions::List
+                    | UNNotificationPresentationOptions::Sound,));
             }
 
             #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
@@ -301,12 +390,37 @@ mod imp {
                 response: &UNNotificationResponse,
                 then: &block2::DynBlock<dyn Fn()>,
             ) {
-                let id = response.notification().request().identifier().to_string();
-                super::pressed(id.rsplit_once(LINK).map(|(_, link)| link.to_owned()).unwrap_or_default());
+                let what = match &*response.actionIdentifier().to_string() {
+                    "open" => super::Acted::Open,
+                    "play" => super::Acted::Play,
+                    "accept" => super::Acted::Accept,
+                    // Neither of these opens the app.
+                    "later" => super::Acted::Later,
+                    "dismiss" | "com.apple.UNNotificationDismissActionIdentifier" => super::Acted::Dismiss,
+                    _ => super::Acted::Open,
+                };
+                let note = response.notification();
+                let name = note.request().identifier().to_string();
+                let link = link_of(&note);
+                match name.strip_prefix(NAME).and_then(|id| id.parse().ok()) {
+                    Some(id) => super::acted(id, what, link),
+                    // One shown by words alone, which the server knows nothing of by number.
+                    None if what != super::Acted::Dismiss => super::pressed(link),
+                    None => {}
+                }
                 then.call(());
             }
         }
     );
+
+    /// The link a notice carries.
+    fn link_of(note: &UNNotification) -> String {
+        let info = note.request().content().userInfo();
+        let key = NSString::from_str("link");
+        // SAFETY: the dictionary this module filled: a string under "link", or nothing.
+        let link: Option<Retained<NSString>> = unsafe { msg_send![&*info, objectForKey: &*key] };
+        link.map(|link| link.to_string()).unwrap_or_default()
+    }
 
     /// Hears what is pressed. The system keeps its listener weakly, so this one is kept for good. One that was pressed
     /// while the app wasn't running is told as soon as there is a listener, so it is called when the app starts.
@@ -319,6 +433,7 @@ mod imp {
             let delegate: Retained<Delegate> = unsafe { msg_send![Delegate::alloc(), init] };
             centre.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
             std::mem::forget(delegate);
+            read_leave(&centre);
         });
     }
 
@@ -331,11 +446,116 @@ mod imp {
     pub fn ask() {
         let Some(centre) = centre() else { return };
         let answered = RcBlock::new(|given: Bool, _: *mut NSError| {
+            LEAVE.store(if given.as_bool() { 2 } else { 3 }, Ordering::Relaxed);
             if !given.as_bool() {
                 log::info!("The system was told not to show this app's notifications.");
             }
         });
-        centre.requestAuthorizationWithOptions_completionHandler(UNAuthorizationOptions::Alert, &answered);
+        centre.requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Badge | UNAuthorizationOptions::Sound,
+            &answered,
+        );
+    }
+
+    fn send(centre: &UNUserNotificationCenter, id: &str, content: &UNMutableNotificationContent, link: &str) {
+        if !link.is_empty() {
+            let info = NSMutableDictionary::<NSString, AnyObject>::new();
+            let (key, value) = (NSString::from_str("link"), NSString::from_str(link));
+            // SAFETY: a string under a string, which is what the property list asks for.
+            let () = unsafe { msg_send![&*info, setObject: &*value, forKey: &*key] };
+            // SAFETY: the dictionary holds only strings.
+            let () = unsafe { msg_send![content, setUserInfo: &*info] };
+        }
+        let request =
+            UNNotificationRequest::requestWithIdentifier_content_trigger(&NSString::from_str(id), content, None);
+        centre.addNotificationRequest_withCompletionHandler(&request, None);
+    }
+
+    /// Looking for news while the app sleeps (iPhone and iPad): the system wakes the app now and then, when it sees
+    /// fit, and the app asks its server what is new. Until Apple's push is set up, this is how a closed app hears.
+    #[cfg(target_os = "ios")]
+    pub mod background {
+        use std::path::PathBuf;
+        use std::ptr::NonNull;
+
+        use block2::RcBlock;
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyClass, AnyObject, Bool};
+        use objc2::msg_send;
+        use objc2_foundation::NSString;
+
+        #[link(name = "BackgroundTasks", kind = "framework")]
+        unsafe extern "C" {}
+
+        /// Also in Info.plist, under BGTaskSchedulerPermittedIdentifiers.
+        const TASK: &str = "com.wittywilla.wittymediaclient.news";
+        /// The soonest the system is asked to wake the app again.
+        const AGAIN_SECONDS: f64 = 15.0 * 60.0;
+
+        fn scheduler() -> Option<Retained<AnyObject>> {
+            let class = AnyClass::get(c"BGTaskScheduler")?;
+            // SAFETY: the class's one shared object.
+            unsafe { msg_send![class, sharedScheduler] }
+        }
+
+        /// Has to be called before the app has finished starting: the system takes no later registration.
+        pub fn register(folder: PathBuf) {
+            let Some(scheduler) = scheduler() else { return };
+            let run = RcBlock::new(move |task: NonNull<AnyObject>| {
+                // Asked for again first: a look that is cut off still leaves the next one coming.
+                schedule();
+                // SAFETY: the task the system gives, kept until it is told the work is done.
+                let Some(task) = (unsafe { Retained::retain(task.as_ptr()) }) else { return };
+                let task = Task(task);
+                let folder = folder.clone();
+                std::thread::spawn(move || {
+                    let task = task;
+                    crate::notes::check_in_background(&folder);
+                    // SAFETY: a BGTask's own method, which may be called from any thread.
+                    let () = unsafe { msg_send![&*task.0, setTaskCompletedWithSuccess: Bool::YES] };
+                });
+            });
+            let name = NSString::from_str(TASK);
+            // SAFETY: the registration's own signature: a name, no queue of our own, and the block the system keeps.
+            let taken: Bool = unsafe {
+                msg_send![
+                    &*scheduler,
+                    registerForTaskWithIdentifier: &*name,
+                    usingQueue: std::ptr::null::<AnyObject>(),
+                    launchHandler: &*run,
+                ]
+            };
+            if taken.as_bool() {
+                schedule();
+            } else {
+                log::info!("The system took no background task for notices.");
+            }
+        }
+
+        struct Task(Retained<AnyObject>);
+        // SAFETY: a BGTask is handed to one thread, which calls only its completion, as the system allows.
+        unsafe impl Send for Task {}
+
+        fn schedule() {
+            let (Some(scheduler), Some(class), Some(date)) =
+                (scheduler(), AnyClass::get(c"BGAppRefreshTaskRequest"), AnyClass::get(c"NSDate"))
+            else {
+                return;
+            };
+            // SAFETY: the request's initialiser and properties, and the scheduler's submission.
+            unsafe {
+                let request: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
+                let request: Retained<AnyObject> =
+                    msg_send![request, initWithIdentifier: &*NSString::from_str(TASK)];
+                let soonest: Retained<AnyObject> = msg_send![date, dateWithTimeIntervalSinceNow: AGAIN_SECONDS];
+                let () = msg_send![&*request, setEarliestBeginDate: &*soonest];
+                let _: Bool = msg_send![
+                    &*scheduler,
+                    submitTaskRequest: &*request,
+                    error: std::ptr::null_mut::<*mut AnyObject>(),
+                ];
+            }
+        }
     }
 
     pub fn show(title: &str, body: &str, link: &str) {
@@ -344,9 +564,91 @@ mod imp {
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
         // The same words again take the place of the earlier ones.
-        let id = NSString::from_str(&format!("{title}\n{body}{LINK}{link}"));
-        let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
-        centre.addNotificationRequest_withCompletionHandler(&request, None);
+        send(&centre, &format!("{title}\n{body}\n{link}"), &content, link);
+    }
+
+    fn name(id: i64) -> String {
+        format!("{NAME}{id}")
+    }
+
+    /// The picture as the system takes one: a copy of its own (it moves the file away), with an ending it knows.
+    fn attachment(picture: &Path, id: i64) -> Option<Retained<UNNotificationAttachment>> {
+        let start = std::fs::read(picture).ok()?;
+        let ending = match start.get(..4)? {
+            [0xFF, 0xD8, ..] => "jpg",
+            [0x89, b'P', b'N', b'G'] => "png",
+            [b'G', b'I', b'F', b'8'] => "gif",
+            _ => return None,
+        };
+        let copy = std::env::temp_dir().join(format!("note-{id}.{ending}"));
+        std::fs::write(&copy, &start).ok()?;
+        let url = NSURL::fileURLWithPath(&NSString::from_str(copy.to_str()?));
+        // SAFETY: a file address and no options.
+        unsafe {
+            UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(
+                &NSString::from_str("picture"),
+                &url,
+                None,
+            )
+        }
+        .map_err(|error| log::info!("A notification's picture wasn't taken: {error}"))
+        .ok()
+    }
+
+    pub fn post(notice: &super::Notice, link: &str) {
+        let Some(centre) = centre() else { return };
+        let content = UNMutableNotificationContent::new();
+        // The system can't say one thing on a locked screen and another off it, so the locked screen's words are kept
+        // to.
+        let hidden = notice.lock_title.is_some();
+        let title = match notice.lock_title.as_deref() {
+            None => notice.title.as_str(),
+            Some("") => "Something new",
+            Some(words) => words,
+        };
+        content.setTitle(&NSString::from_str(title));
+        if !hidden {
+            content.setBody(&NSString::from_str(&notice.body));
+        }
+        if notice.sound {
+            content.setSound(Some(&UNNotificationSound::defaultSound()));
+        }
+        content.setThreadIdentifier(&NSString::from_str(&notice.category));
+        if !hidden && let Some(picture) = notice.picture.as_deref().and_then(|picture| attachment(picture, notice.id)) {
+            content.setAttachments(&NSArray::from_retained_slice(&[picture]));
+        }
+        let id = name(notice.id);
+        let kind = category_name(&notice.category, &notice.actions);
+        content.setCategoryIdentifier(&NSString::from_str(&kind));
+        // The buttons are registered before the notice is sent: the system's set is asked for, and this one added.
+        let ours = category(&kind, &notice.actions);
+        let link = link.to_owned();
+        let add = RcBlock::new(move |known: std::ptr::NonNull<NSSet<UNNotificationCategory>>| {
+            // SAFETY: the system gives the set for as long as the block runs.
+            let known = unsafe { known.as_ref() };
+            let Some(centre) = self::centre() else { return };
+            let mut all: Vec<_> = known.iter().filter(|one| one.identifier().to_string() != kind).collect();
+            all.push(ours.clone());
+            centre.setNotificationCategories(&NSSet::from_retained_slice(&all));
+            send(&centre, &id, &content, &link);
+        });
+        centre.getNotificationCategoriesWithCompletionHandler(&add);
+    }
+
+    pub fn withdraw(id: i64) {
+        let Some(centre) = centre() else { return };
+        let ids = NSArray::from_retained_slice(&[NSString::from_str(&name(id))]);
+        centre.removeDeliveredNotificationsWithIdentifiers(&ids);
+        centre.removePendingNotificationRequestsWithIdentifiers(&ids);
+    }
+
+    pub fn badge(unread: i64) {
+        let Some(centre) = centre() else { return };
+        // Not on macOS before 13.
+        let can: Bool = unsafe { msg_send![&*centre, respondsToSelector: sel!(setBadgeCount:withCompletionHandler:)] };
+        if can.as_bool() {
+            centre.setBadgeCount_withCompletionHandler(unread as isize, None);
+        }
     }
 }
 

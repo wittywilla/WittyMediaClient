@@ -19,7 +19,7 @@ mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    PAD_CARD, ROTATE, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command, seek_part,
+    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;

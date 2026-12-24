@@ -60,12 +60,14 @@ pub fn wipe(folder: &Path, listed: &[String]) -> Result<(), Vec<String>> {
         gone(name, std::fs::remove_file(folder.join(name)));
         gone(name, std::fs::remove_file(folder.join(format!("{name}.part"))));
     }
+    crate::downloads::delete_elsewhere(folder);
     for name in FOLDERS {
         let path = folder.join(name);
         // A link is taken away itself: what it leads to isn't the app's.
         let link = std::fs::symlink_metadata(&path).is_ok_and(|about| about.file_type().is_symlink());
         gone(name, if link { std::fs::remove_file(&path) } else { std::fs::remove_dir_all(&path) });
     }
+    crate::keep::mirror(folder);
     // A secret that is still there is the one thing that must be said.
     if found.iter().chain(listed).any(|server| vault.get(server).is_some()) {
         left.insert(0, "a sign-in".to_owned());

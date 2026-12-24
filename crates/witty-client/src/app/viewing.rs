@@ -260,7 +260,13 @@ impl Client {
         if film.audio_only || film.local.is_some() {
             return;
         }
-        let at = (film.status.position * 1000.0) as i64;
+        // What stopped has no place of its own any more: it goes on from where it was last seen.
+        let place = if film.view.trouble.is_some() { film.view.place } else { film.status.position };
+        let at = (place * 1000.0) as i64;
+        if let Some(trouble) = &mut film.view.trouble {
+            trouble.trying = true;
+            film.sheet = None;
+        }
         let item = film.item.clone();
         let named = Named { title: film.title.clone(), subtitle: film.subtitle.clone(), picture: film.picture.clone() };
         film.view.asked = want;

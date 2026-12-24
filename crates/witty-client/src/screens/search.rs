@@ -24,6 +24,9 @@ pub const AGAIN: &str = "search/again";
 /// Starts and stops searching by voice.
 pub const VOICE: &str = "search/voice";
 pub const MORE: &str = "search/more";
+/// Asks for a title that isn't here: the server's page of wishes.
+pub const ASK: &str = "search/ask";
+const WISHES: &str = "/page/wishes%2Fmine";
 pub const FORGET_ALL: &str = "search/forget-all";
 /// The keys, the recent searches and their Forget buttons are named by these and a number.
 const KEY: &str = "search/key/";
@@ -117,6 +120,13 @@ pub struct Page<'a> {
     pub voice: Option<bool>,
     /// The server's legal notice for results.
     pub notice: Option<&'a str>,
+    /// The server takes wishes from this person.
+    pub wishes: bool,
+}
+
+/// Whether the server's own search page, as it sent it, offers to take a wish.
+pub fn takes_wishes(page: &[u8]) -> bool {
+    page.windows(WISHES.len()).any(|part| part == WISHES.as_bytes())
 }
 
 /// Draws the screen as it goes, from the top.
@@ -396,6 +406,17 @@ fn under(draw: &mut Draw<'_>, page: &Page<'_>, area: Rect) {
             rect.bottom()
         }
     };
+    let mut content = content;
+    if page.wishes && matches!(page.search.view(), View::Start | View::Found(_)) {
+        let words = "Not here? Ask for it";
+        let wide = draw.wide(words);
+        let rect = Rect::new((area.w - wide) / 2.0, content + draw.size * 0.8, wide, draw.size * 2.8);
+        draw.button(ASK, (words, words), rect, RESULTS, inside);
+        if let Some(node) = draw.scene.nodes.iter_mut().find(|node| node.id == NodeId::of(ASK)) {
+            node.action = Some(Action::Navigate(WISHES.to_owned()));
+        }
+        content = rect.bottom();
+    }
     let scroller = &mut draw.scene.scrollers[at];
     scroller.content = content + draw.size;
     scroller.offset = page.search.scrolled.clamp(0.0, (scroller.content - area.h).max(0.0));
@@ -673,7 +694,7 @@ mod tests {
 
     fn draw(size: (f32, f32), text_scale: f32, search: &Search, rtl: bool) -> Scene {
         let recent = ["paper boats".to_owned(), "tin moon".to_owned()];
-        let page = Page { search, recent: &recent, note: None, rtl, voice: None, notice: None };
+        let page = Page { search, recent: &recent, note: None, rtl, voice: None, notice: None, wishes: true };
         scene(&viewport(size, text_scale), &Theme::default(), &mut Even, &page)
     }
 
@@ -738,7 +759,7 @@ mod tests {
         let search = found(true);
         let (mut left, right) = (viewport(TV, 1.0), viewport(TV, 1.0));
         std::mem::swap(&mut left.insets.left, &mut left.insets.right);
-        let page = |rtl| Page { search: &search, recent: &[], note: None, rtl, voice: None, notice: None };
+        let page = |rtl| Page { search: &search, recent: &[], note: None, rtl, voice: None, notice: None, wishes: true };
         let one = scene(&left, &Theme::default(), &mut Even, &page(false));
         let other = scene(&right, &Theme::default(), &mut Even, &page(true));
         for (node, turned) in one.nodes.iter().zip(&other.nodes) {
