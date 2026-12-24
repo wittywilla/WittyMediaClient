@@ -368,7 +368,7 @@ impl State {
             Reply::Here(lyrics) => Some(lyrics),
             _ => None,
         });
-        (lyrics, about.and_then(|about| about.known.as_ref()), about.is_some_and(|about| about.clip_plays))
+        (lyrics, about.and_then(|about| about.known.as_ref()), self.moving.as_ref().is_some_and(|moving| moving.plays))
     }
 
     /// Whether the visualizer is wanted behind the player.

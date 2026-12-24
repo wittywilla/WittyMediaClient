@@ -266,7 +266,10 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         if heard {
             let shown = look.stage.hosted.app_mut().show_visualizer();
             println!("visualizer: {shown}");
-            look.wait(6.0)?;
+            look.wait(3.0)?;
+            // The app asks about flashing first; look with the calm choice.
+            look.stage.accept_calm();
+            look.wait(8.0)?;
             look.take(&format!("09-{at}-visualizer"), true)?;
             look.head = Pose::new(EYE, Quat::from_rotation_y(1.0) * Quat::from_rotation_x(0.2));
             look.wait(0.5)?;

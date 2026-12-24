@@ -1103,6 +1103,12 @@ impl Stage {
         self.hosted.let_go();
     }
 
+    /// At the visualizer's question about flashing, whose focus is on "Not now": takes the calm choice beside it.
+    pub fn accept_calm(&mut self) {
+        self.hosted.key(Key::Named(NamedKey::ArrowRight), None, false, Keys::default());
+        self.choose();
+    }
+
     /// Goes to the first field of the screen and brings the keyboard for it, to look at.
     pub fn type_first(&mut self) {
         for _ in 0..40 {
