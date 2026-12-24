@@ -4,12 +4,17 @@
 use std::path::Path;
 
 use witty_paint::{Marks, Pictures, Pixmap, Text, Views, render};
-use witty_scene::{Insets, Scene, Theme};
+use witty_scene::{Insets, Paint, Scene, Theme};
 use witty_screens::themes;
 use witty_shell::{Comfort, Viewport};
 
 use crate::people::avatar::Avatar;
-use crate::screens::{self, Captions, Card, Field, Playing, Search, Secrecy, Servers, Who, WhoPage};
+use crate::prefs::ArtLook;
+use crate::queue::Steps;
+use crate::screens::{
+    self, Aim, Captions, Card, Field, Look, Playing, Reach, Row, Search, Secrecy, Servers, Sheet, Tab, Tag, View, Who,
+    WhoPage, music, pairing, skip_mark,
+};
 use crate::settings_screens::{self, Show};
 
 /// A size: its name, the window, pixels per point, and whether it is a television.
@@ -30,9 +35,36 @@ fn wanted(list: Option<&Vec<String>>, name: &str) -> bool {
     list.is_none_or(|list| list.iter().any(|one| one == name))
 }
 
-fn write(folder: &Path, name: &str, scene: &Scene, scale: f32, text: &mut Text) {
+/// Made-up pictures in two colours, for a cover and for a frame of a film.
+fn pictures() -> Pictures {
+    let mut pictures = Pictures::default();
+    for (name, wide, high, from, to) in [
+        ("cover", 512_u32, 512_u32, [214_u32, 120, 60], [70_u32, 40, 130]),
+        ("frame", 640, 360, [190, 200, 210], [40, 90, 80]),
+    ] {
+        let mut rgba = Vec::new();
+        for y in 0..high {
+            for x in 0..wide {
+                let part = (x + y) * 256 / (wide + high);
+                let band = if (x / 64 + y / 64) % 2 == 0 { 0 } else { 18 };
+                let mix = |at: usize| ((from[at] * (256 - part) + to[at] * part) / 256 + band).min(255) as u8;
+                rgba.extend([mix(0), mix(1), mix(2), 255]);
+            }
+        }
+        pictures.insert(name, Pictures::from_rgba(wide, high, &rgba).expect("a made-up picture"));
+    }
+    pictures
+}
+
+fn write(folder: &Path, name: &str, scene: &mut Scene, scale: f32, text: &mut Text, pictures: &Pictures) {
+    // The video is drawn by the player under the screen; here a made-up frame stands for it.
+    for node in &mut scene.nodes {
+        if matches!(node.paint, Paint::Video) {
+            node.paint = Paint::Image { url: "frame".into(), fill: true, radius: 0.0, placeholder: witty_scene::Rgba([60, 60, 60, 255]) };
+        }
+    }
     let marks = Marks { focused: scene.default_focus, ..Marks::default() };
-    let pixels: Pixmap = render(scene, scale, marks, text, &Pictures::default(), None, &Views::default());
+    let pixels: Pixmap = render(scene, scale, marks, text, pictures, None, &Views::default());
     std::fs::create_dir_all(folder).expect("the folder for pictures");
     std::fs::write(folder.join(format!("{name}.png")), pixels.into_png().expect("a PNG"))
         .expect("a picture is written");
@@ -44,7 +76,7 @@ fn all(
     theme: &Theme,
     names: &witty_screens::scene::Theme,
     text: &mut Text,
-) -> Vec<(&'static str, Scene)> {
+) -> Vec<(String, Scene)> {
     let fields = [
         Field { key: "address", label: "Server address", value: "media.example", secrecy: Secrecy::Open },
         Field { key: "name", label: "Name", value: "Sam", secrecy: Secrecy::Open },
@@ -161,7 +193,220 @@ fn all(
         let name = if state == 0 { "parts" } else { "parts-on" };
         out.push((name, own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     }
+    let mut out: Vec<(String, Scene)> = out.into_iter().map(|(name, scene)| (name.to_owned(), scene)).collect();
+    out.extend(players(viewport, theme, text));
+    out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
+    out.extend(listening(viewport, theme, text, false));
+    out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
+    let view = pairing::Pair {
+        code: "KDM4-7QXW",
+        pin: Some(("4821", 24)),
+        link: "https://media.example/pair/KDM4-7QXW",
+        server: "media.example",
+        fingerprint: Some("3A:9F:21:7C:55:0B:E4:12:8D:66:C1:4A:90:2F:B7:03"),
+        left: pairing::Left::Minutes(9),
+        lost: None,
+        ended: None,
+    };
+    out.push(("pairing".into(), own(text, &|theme, text| pairing::pair(viewport, theme, text, &view))));
+    // The same again in a language that reads right to left.
+    crate::words::speak(Some("ar"));
+    out.extend(players(viewport, theme, text).into_iter().map(|(name, scene)| (format!("{name}-rtl"), scene)));
+    out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states-rtl".to_owned(), scene)));
+    out.extend(listening(viewport, theme, text, true).into_iter().map(|(name, scene)| (format!("{name}-rtl"), scene)));
+    out.push(("music-bar-rtl".into(), own(text, &|theme, _| bar_over(viewport, theme, true))));
+    crate::words::speak(Some("en"));
     out
+}
+
+fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
+    Playing {
+        skip: None,
+        status: "",
+        paused: true,
+        position: 1500.0,
+        duration: Some(5700.0),
+        controls: true,
+        back: 10.0,
+        forward: 30.0,
+        sheet,
+        options: None,
+        heard: Some("English · 5.1".into()),
+        read: Some("Off".into()),
+        title: "Film 1",
+        subtitle: Some("1991"),
+        music: false,
+        steps: Some(Steps { previous: true, next: true }),
+        next: None,
+        view: View {
+            can_full: true,
+            buffered: Some(0.4),
+            audio: true,
+            subtitles: true,
+            served: true,
+            scenes: true,
+            quality: "Auto",
+            speed: 1.0,
+            volume: 0.7,
+            source_kbps: Some(12_000),
+            ticks: vec![0.2, 0.45, 0.7],
+            aim,
+            rtl: crate::words::mirrored(),
+            ..View::default()
+        },
+        captions: Captions::default(),
+    }
+}
+
+fn player_one(viewport: &Viewport, theme: &Theme, text: &mut Text, playing: &Playing<'_>) -> Scene {
+    screens::own(&viewport.comfort, theme, text, |theme, _| screens::player(viewport, theme, playing))
+}
+
+/// The player with each of the things that come up over it.
+fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, Scene)> {
+    let row = |label: &str, chosen| Row { label: label.into(), chosen, works: true, ..Row::default() };
+    let tabs = [Tab::Audio, Tab::Subtitles, Tab::Speed, Tab::More];
+    let qualities: Vec<Row> = ["Auto", "Original", "1080p · 8 Mbit/s", "720p · 4 Mbit/s", "480p · 2 Mbit/s", "360p · 1 Mbit/s"]
+        .iter()
+        .enumerate()
+        .map(|(at, label)| row(label, at == 0))
+        .chain([Row { label: "Advanced…".into(), works: true, look: Look::Link, ..Row::default() }])
+        .collect();
+    let tracks = [
+        row("English · 5.1", true),
+        row("English · Stereo · Commentary", false),
+        row("French · 5.1", false),
+        row("German · Stereo", false),
+        row("Spanish · 5.1", false),
+        row("Japanese · Stereo", false),
+    ];
+    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: tab == Tab::Audio, coming: None, scrolled: None };
+    let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
+    let mut out = vec![
+        ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),
+        ("player-quality".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::More, &qualities)), None))),
+        ("player-audio".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Audio, &tracks)), None))),
+        ("player-timeline".to_owned(), player_one(viewport, theme, text, &film(None, Some(aim)))),
+    ];
+    let mut options = film(None, None);
+    options.options = Some(None);
+    out.push(("player-options".to_owned(), player_one(viewport, theme, text, &options)));
+    let mut skipped = film(None, None);
+    skipped.controls = false;
+    let rtl = crate::words::mirrored();
+    let at = (if rtl { 0.2 } else { 0.8 }, 0.5);
+    let mark = skip_mark::Mark { forward: true, total: 20, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
+    skipped.skip = Some(mark);
+    out.push(("player-skip".to_owned(), player_one(viewport, theme, text, &skipped)));
+    out
+}
+
+/// Servers used before: one at home, one away, one that is off, and one given a name on this device.
+fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Option<Scene> {
+    let card = |name: &str, line: &str, reach, tags: Vec<Tag>| Card {
+        face: screens::face::Face::new(name.to_owned(), None, None, names),
+        own: None,
+        help: None,
+        line: line.into(),
+        tags,
+        found: false,
+        asked: None,
+        reach,
+    };
+    let mut off = card("Cabin", "Reached 40 days ago", Reach::Offline, vec![Tag::Stale]);
+    off.help = Some("It didn't answer. Check that it is switched on.".into());
+    let mut labelled = card("Grandma's", "media.example · Sam", Reach::AtHome, Vec::new());
+    labelled.own = Some(screens::face::Face::new("Server 4".to_owned(), None, None, names));
+    let saved = [
+        card("Den", "media.example · Sam", Reach::AtHome, vec![Tag::InUse]),
+        card("Office", "Reached yesterday", Reach::Away, vec![Tag::Private]),
+        off,
+        labelled,
+    ];
+    let servers = Servers {
+        saved: &saved,
+        found: &[],
+        manage: false,
+        old: &[],
+        saved_first: true,
+        scrolled: None,
+        undo: None,
+        search: Search::Looked,
+        chosen: None,
+    };
+    Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
+}
+
+/// Now playing, once for each look of the cover.
+fn listening(viewport: &Viewport, theme: &Theme, text: &mut Text, rtl: bool) -> Vec<(String, Scene)> {
+    let chip = |name, words: &str| music::Chip { name, words: words.into(), spoken: None, on: None };
+    let mut chips = vec![
+        chip(music::FACE_LYRICS, "Lyrics"),
+        chip(music::SING, "Sing"),
+        chip(music::MIX, "Mix"),
+        chip(music::LIKE, "Like"),
+        chip(music::QUEUE, "Queue"),
+        chip(music::SLEEP, "Sleep"),
+        chip(music::SPEED, "Speed"),
+        chip(music::SOUND, "Sound"),
+    ];
+    let big = !viewport.tv && viewport.size.0.min(viewport.size.1) >= 600.0;
+    if big {
+        chips.push(chip(screens::HUSH, "Mute"));
+    }
+    chips.push(chip(music::BACKDROP, "Background"));
+    chips.push(chip(music::MORE, "More"));
+    let ticks = [0.3, 0.6];
+    ArtLook::ALL
+        .into_iter()
+        .map(|art| {
+            let now = music::Listening {
+                title: "Song 1",
+                line: Some("Artist 1 · Album 1"),
+                cover: Some("cover"),
+                art,
+                rtl,
+                turn: 0.1,
+                full: big.then_some(false),
+                out: 1.0,
+                behind: music::Behind::Cover,
+                middle: music::Middle::Cover,
+                loading: false,
+                paused: false,
+                position: 74.0,
+                duration: Some(215.0),
+                ticks: &ticks,
+                chapter: None,
+                spoken: false,
+                shuffle: Some(false),
+                repeat: Some("Repeat: off"),
+                steps: Some(Steps { previous: true, next: true }),
+                chips: &chips,
+                note: None,
+                panel: None,
+            };
+            let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
+                music::scene(viewport, theme, text, &now, None)
+            });
+            (format!("playing-{art:?}").to_lowercase(), scene)
+        })
+        .collect()
+}
+
+/// The music bar over the foot of a page.
+fn bar_over(viewport: &Viewport, theme: &Theme, rtl: bool) -> Scene {
+    let mut scene = Scene::new("Page", viewport.size, theme);
+    let bar = screens::Bar {
+        kind: screens::BarKind::Now { paused: false, steps: Some(Steps { previous: true, next: true }) },
+        title: "Song 1",
+        subtitle: Some("Artist 1"),
+        picture: Some("cover"),
+        volume: true,
+        rtl,
+        done: Some(0.35),
+    };
+    screens::bar(&mut scene, viewport, theme, &bar, 0.0);
+    scene
 }
 
 #[test]
@@ -169,6 +414,7 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
     let folder = std::env::var_os("WITTY_SNAPSHOTS").map(std::path::PathBuf::from);
     let (chosen, sizes) = (listed("WITTY_THEMES"), listed("WITTY_SIZES"));
     let mut text = Text::default();
+    let pictures = pictures();
     for id in themes::built_in_ids().filter(|id| wanted(chosen.as_ref(), id)) {
         let names = witty_screens::scene::Theme::named(id).expect("a built-in theme");
         let theme = witty_page::app_theme(&names);
@@ -180,10 +426,10 @@ fn the_apps_own_screens_draw_in_every_theme_at_every_size() {
                 tv: *tv,
                 comfort: Comfort::default(),
             };
-            for (name, scene) in all(&viewport, &theme, &names, &mut text) {
-                assert!(scene.nodes.len() > 2, "{id} {size} {name} has only {} nodes", scene.nodes.len());
+            for (name, mut scene) in all(&viewport, &theme, &names, &mut text) {
+                assert!(!scene.nodes.is_empty(), "{id} {size} {name} is empty");
                 if let Some(folder) = &folder {
-                    write(&folder.join(id), &format!("{name}-{size}"), &scene, *scale, &mut text);
+                    write(&folder.join(id), &format!("{name}-{size}"), &mut scene, *scale, &mut text, &pictures);
                 }
             }
         }

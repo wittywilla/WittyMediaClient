@@ -62,6 +62,27 @@ pub(super) enum Arrived {
     Changed(Result<String, String>),
 }
 
+/// A card that starts a station from its song says so among its parameters, which a scene's own "play" can't carry:
+/// those cards are turned into the station command.
+pub(super) fn stations(page: &Page, scene: &mut Scene) {
+    for node in &mut scene.nodes {
+        let Some(Action::Play { item, queue, .. }) = &node.action else { continue };
+        let radio = queue.is_empty()
+            && page.node_at(node.id).and_then(|from| from.action.as_ref()).is_some_and(|action| {
+                action.item == *item && action.params.flag("radio", false)
+            });
+        if radio {
+            node.action = Some(Action::Command {
+                op: witty_page::STATION.to_owned(),
+                item: item.clone(),
+                section: String::new(),
+                params: String::new(),
+                confirm: String::new(),
+            });
+        }
+    }
+}
+
 impl Client {
     /// The page that is seen, for changing.
     pub(super) fn page_mut(&mut self) -> Option<&mut Page> {

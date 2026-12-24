@@ -3394,12 +3394,22 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
         Note(&'static str, Role, f32),
         /// A server, with the buttons that rename it and take it off the list when it was used before, and how tall
         /// the words under it are.
-        Card(&'static str, &'a Card, Option<(&'static str, &'static str)>, f32),
+        Card(&'static str, &'a Card, Option<(&'static str, &'static str)>, f32, f32),
         /// The other ways to a server: a code, its picture, a link.
         Join,
         Button(&'static str, String, bool),
     }
     let mut items: Vec<Item<'_>> = Vec::new();
+    // Room for more lines under the name, where where it is and when it was used don't fit on one.
+    let wraps = |text: &mut dyn TextMeasure, card: &Card, taken: f32| {
+        let ring = if card.asked.is_some() { size * 1.9 } else { 0.0 };
+        let wifi = if card.found { size * 1.4 } else { 0.0 };
+        let room = width - taken - size * 5.6 - ring - wifi;
+        let style = TextStyle::new(size * 0.8, theme.text_secondary).lines(3);
+        let line = state_line(card);
+        let one = text.measure(&line, &style, f32::MAX).height;
+        (text.measure(&line, &style, room).height - one).max(0.0)
+    };
     let mut used: Vec<Item<'_>> = Vec::new();
     if !page.saved.is_empty() {
         used.push(Item::Heading("Used before"));
@@ -3414,7 +3424,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
             let help = card.help.as_ref().map_or(0.0, |words| {
                 text.measure(words, &note_style(size * 0.85, theme), width - remove_w - gap).height
             });
-            used.push(Item::Card(saved_names()[at], card, Some((rename_names()[at], remove_names()[at])), help));
+            let more = wraps(text, card, remove_w + gap);
+            used.push(Item::Card(saved_names()[at], card, Some((rename_names()[at], remove_names()[at])), help, more));
         }
     }
     let mut heard: Vec<Item<'_>> = Vec::new();
@@ -3436,7 +3447,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     } else {
         heard.push(Item::Heading("Found on this network"));
         for (at, card) in page.found.iter().enumerate().take(MOST_SERVERS) {
-            heard.push(Item::Card(found_names()[at], card, None, 0.0));
+            heard.push(Item::Card(found_names()[at], card, None, 0.0, wraps(text, card, 0.0)));
         }
     }
     let (first, second) = if page.saved_first { (used, heard) } else { (heard, used) };
@@ -3467,9 +3478,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
     let height_of = |item: &Item<'_>| match item {
         Item::Heading(_) => heading_h + gap * 0.5,
         Item::Note(_, _, height) => height + gap,
-        Item::Card(_, card, _, help) => {
+        Item::Card(_, card, _, help, more) => {
             let under = if *help > 0.0 { help + gap * 0.5 } else { 0.0 };
-            body_of(card) + if card.tags.is_empty() { gap } else { gap + tags_h } + under
+            body_of(card) + more + if card.tags.is_empty() { gap } else { gap + tags_h } + under
         }
         Item::Join => join_h + gap,
         Item::Button(..) => button_h + gap,
@@ -3504,10 +3515,10 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                 let paint = Paint::Text { text: (*words).into(), style: note_style(size, theme) };
                 scene.push(&format!("note/{words}"), rect, scroller, paint).access = Some(Access::new(*role, *words));
             }
-            Item::Card(key, card, remove, help) => {
+            Item::Card(key, card, remove, help, more) => {
                 order += 1;
                 let taken = if remove.is_some() { remove_w + gap } else { 0.0 };
-                let card_h = body_of(card);
+                let card_h = body_of(card) + more;
                 let high = card_h + if card.tags.is_empty() { 0.0 } else { tags_h };
                 let rect = Rect::new(0.0, y, width - taken, high);
                 let paint =
@@ -3523,8 +3534,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     spoken.push_str(&own.name);
                 }
                 let silent = if card.reach == Reach::Offline { "Not answering" } else { "" };
-                let more = card.tags.iter().map(|tag| tag.words());
-                for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(more) {
+                let said = card.tags.iter().map(|tag| tag.words());
+                for words in [line_words.as_str(), silent].into_iter().filter(|words| !words.is_empty()).chain(said) {
                     spoken.push_str(", ");
                     spoken.push_str(words);
                 }
@@ -3549,7 +3560,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     own.draw_name(&mut scene, text, &format!("{key}/own"), place, scroller, look);
                     under += own_h;
                 }
-                let mut line = Rect::new(name.x, under, name.w, size * 1.2);
+                let mut line = Rect::new(name.x, under, name.w, size * 1.2 + more);
                 if card.found {
                     let icon = Rect::new(line.x, line.y + size * 0.05, size, size);
                     let paint = Paint::Icon { name: WIFI.into(), color: theme.text_secondary };
@@ -3557,7 +3568,7 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     (line.x, line.w) = (line.x + size * 1.4, line.w - size * 1.4);
                 }
                 let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
-                let style = TextStyle::new(size * 0.8, colour);
+                let style = TextStyle::new(size * 0.8, colour).lines(if *more > 0.0 { 3 } else { 1 });
                 scene.push(&format!("{key}/line"), line, scroller, Paint::Text { text: line_words, style });
                 let (mut x, tag_y) = (at, rect.y + card_h - size * 0.5);
                 for (number, tag) in card.tags.iter().enumerate() {
@@ -3568,6 +3579,10 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, p
                     };
                     let style = TextStyle::new(size * 0.75, ink).bold().centered();
                     let wide = text.measure(tag.words(), &style, width).width + size * 1.2;
+                    // In a narrow card the first one starts under the mark instead.
+                    if number == 0 && x + wide > rect.right() - size * 0.5 {
+                        x = rect.x + size * 0.5;
+                    }
                     if x + wide > rect.right() - size * 0.5 {
                         break;
                     }

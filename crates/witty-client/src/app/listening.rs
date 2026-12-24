@@ -138,6 +138,7 @@ enum Do {
     SleepChapter,
     Behind(Backdrop),
     Cut(usize),
+    Way(usize),
     Sing,
     Guide,
     MixReset,
@@ -202,6 +203,8 @@ struct About {
     known: Option<Known>,
     lyrics: Reply<Lyrics>,
     karaoke: Reply<karaoke::Status>,
+    /// The way of taking the voice out that was chosen for this song; empty leaves it to the server.
+    way: String,
     /// The parts the engine was given, by the version of them.
     parts: Option<String>,
     poll: Option<Instant>,
@@ -648,9 +651,9 @@ impl Client {
             about.karaoke = Reply::Asked;
         }
         about.poll = None;
-        let item = about.item.clone();
+        let (item, way) = (about.item.clone(), about.way.clone());
         self.work.start(move || {
-            let status = api.karaoke(&item, !poll);
+            let status = api.karaoke(&item, !poll, &way);
             Done::Listening(Box::new(Arrived::Karaoke(item, status)))
         });
     }
@@ -664,7 +667,11 @@ impl Client {
             let waits = status.state == "preparing" || status.improving;
             let after = Duration::from_secs_f64(status.poll_seconds.clamp(2.0, 60.0));
             self.listening.about.poll = waits.then(|| Instant::now() + after);
-            let version = format!("{}/{}", status.version, status.quality);
+            let version = format!("{}/{}/{}", status.version, status.quality, status.way);
+            // Another way that isn't made yet: the parts of the one before are put away.
+            if !status.is_ready() && self.listening.about.parts.take().is_some() {
+                sound.parts(None);
+            }
             if status.is_ready() && self.listening.about.parts.as_ref() != Some(&version) {
                 let item = &self.listening.about.item;
                 let parts = status
@@ -673,7 +680,7 @@ impl Client {
                     .map(|(stem, role)| witty_sound::Part {
                         name: stem.name.clone(),
                         role,
-                        source: api.stem(item, &stem.name),
+                        source: api.stem(item, &stem.name, &status.way),
                     })
                     .collect();
                 sound.parts(Some(parts));
@@ -1717,6 +1724,24 @@ impl Client {
                 state.about.cut = at;
                 self.hear_apply();
             }
+            Do::Way(at) => {
+                let Reply::Here(status) = &state.about.karaoke else { return };
+                let Some(way) = status.ways.get(at) else { return };
+                if !way.available {
+                    return ask.announce(way.reason.clone());
+                }
+                let (item, way, name) = (state.about.item.clone(), way.id.clone(), way.name.clone());
+                state.about.way.clone_from(&way);
+                state.about.poll = None;
+                ask.announce(name);
+                // What is shown stays until the answer is here, so the choice keeps the focus.
+                if let Some(api) = api {
+                    self.work.start(move || {
+                        let status = api.karaoke(&item, true, &way);
+                        Done::Listening(Box::new(Arrived::Karaoke(item, status)))
+                    });
+                }
+            }
             Do::Sing => {
                 state.levels.sing = !state.levels.sing;
                 if matches!(state.about.karaoke, Reply::Here(ref status) if status.is_ready()) {
@@ -2195,6 +2220,17 @@ impl Client {
         let ready = matches!(&about.karaoke, Reply::Here(status) if status.is_ready());
         let broken = matches!(parts, Parts::Failed(_));
         add(out, Look::Words, self.hear_karaoke_words(), Do::Nothing);
+        if let Reply::Here(status) = &about.karaoke {
+            // The one chosen, else the one the answer is about.
+            let chosen = if about.way.is_empty() { &status.way } else { &about.way };
+            for (at, way) in status.ways.iter().enumerate() {
+                if way.available {
+                    add(out, Look::Choice(way.id == *chosen), way.name.as_str(), Do::Way(at));
+                } else {
+                    with(out, Look::Off, way.name.as_str(), way.reason.as_str(), Do::Way(at));
+                }
+            }
+        }
         if ready && !broken {
             add(out, Look::Switch(levels.sing), "Sing: the voice is off", Do::Sing);
             add(out, Look::Switch(levels.guided()), "Keep the singer quietly, as a guide", Do::Guide);

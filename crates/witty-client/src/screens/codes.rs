@@ -167,7 +167,8 @@ pub fn is_wide(viewport: &Viewport) -> bool {
 pub(super) fn beside(form: &mut Form<'_>, top: f32) -> (f32, f32) {
     let gap = form.size * 4.0;
     let aside = (form.width + gap) / 2.0;
-    for node in &mut form.scene.nodes {
+    // The light behind it all stays where it is, across the window.
+    for node in form.scene.nodes.iter_mut().filter(|node| node.id != witty_scene::NodeId::of("glow")) {
         node.rect.x -= aside;
     }
     let both = (form.x - aside, form.width * 2.0 + gap);
