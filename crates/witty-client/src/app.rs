@@ -48,8 +48,8 @@ use crate::router;
 use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
-    FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
-    REMOVE, REMOVE_OLD, RENAME, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
+    MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
 use crate::screens::face::{At, Face};
@@ -400,8 +400,6 @@ enum Screen {
 /// The list of servers, and how it is shown.
 #[derive(Default)]
 struct Choosing {
-    /// Each server used before has a button to remove it.
-    manage: bool,
     /// How far the list is scrolled, as the last scene had it.
     scrolled: Option<f32>,
     /// The list was just opened, so there is no scene of it to read the scroll from.
@@ -3809,7 +3807,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
+                let scrolled = choosing.scrolled;
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3858,16 +3856,9 @@ impl App for Client {
                         reach: screens::Reach::AtHome,
                     })
                     .collect();
-                let old: Vec<(u64, usize)> = servers::PERIODS
-                    .into_iter()
-                    .map(|days| (days, self.book.unreached_count(now, days)))
-                    .filter(|(_, count)| *count > 0)
-                    .collect();
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage,
-                    old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
                     scrolled,
                     undo: undo.as_deref(),
@@ -3991,6 +3982,9 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                if !viewport.tv {
+                    slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
+                }
                 paging::stations(page, &mut scene);
                 // The page's own bar, where it has one, stands over the foot as well.
                 let foot = here.insets.bottom;
@@ -4885,11 +4879,6 @@ impl Client {
                 self.password.clear();
                 self.screen = Screen::Connect { problem: None, busy: false };
             }
-            Action::App(MANAGE) => {
-                if let Screen::Servers(choosing) = &mut self.screen {
-                    choosing.manage = !choosing.manage;
-                }
-            }
             Action::App(SAVED_FIRST) => {
                 let first = !self.saved_first();
                 self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
@@ -4900,18 +4889,7 @@ impl Client {
                     self.ask_to_remove_old(days);
                 }
             }
-            Action::App(name) if name.starts_with(RENAME) => {
-                let at = screens::numbered_by(name, RENAME).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.rename_server(saved, ask);
-                }
-            }
-            Action::App(name) if name.starts_with(REMOVE) => {
-                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.remove_servers(vec![saved]);
-                }
-            }
+            Action::App(name) if name.starts_with(MORE_OF) => _ = self.server_context(NodeId::of(name)),
             Action::App(name) if name.starts_with(SAVED) => {
                 let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
                 if let Some(saved) = self.book.list().get(at).cloned() {
@@ -4992,6 +4970,17 @@ fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<Nod
         }
         _ => None,
     }
+}
+
+/// Home's notice of what there is to do is one line under the billboard.
+fn slim_notice(page: &Page, scene: &mut Scene, theme: &Theme, text: &mut Text, scale: f32) {
+    let Some(notice) = page.document().root.find(screens::todo_line::NOTICE) else { return };
+    let words = screens::todo_line::Words {
+        title: notice.props.text("title"),
+        text: notice.props.text("text"),
+        button: notice.props.text("buttonLabel"),
+    };
+    screens::todo_line::slim(scene, theme, text, scale, &words);
 }
 
 /// The buttons of the cards that lie over a page: a notice, a reminder. They are in no page's order.

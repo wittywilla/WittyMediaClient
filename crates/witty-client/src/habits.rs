@@ -40,7 +40,7 @@ impl Default for Habits {
             subtitles: Subtitles::Server,
             speed: 1.0,
             back: 10.0,
-            forward: 10.0,
+            forward: 30.0,
             recent_audio: Vec::new(),
             recent_subtitles: Vec::new(),
         }
@@ -63,7 +63,7 @@ impl Habits {
         let held =
             |seconds: f64, normal: f64| if seconds.is_finite() { seconds.clamp(1.0, 600.0).round() } else { normal };
         self.speed = witty_player::within(self.speed);
-        (self.back, self.forward) = (held(self.back, 10.0), held(self.forward, 10.0));
+        (self.back, self.forward) = (held(self.back, 10.0), held(self.forward, 30.0));
         self
     }
 }
@@ -119,7 +119,7 @@ mod tests {
         // A file someone edited badly, or from another version: what's missing is the usual, and nothing breaks.
         std::fs::write(folder.join(FILE), br#"{"speed": 40, "back": -3, "subtitles": "off"}"#).unwrap();
         let loaded = load(&folder);
-        assert_eq!((loaded.speed, loaded.back, loaded.forward), (16.0, 1.0, 10.0));
+        assert_eq!((loaded.speed, loaded.back, loaded.forward), (16.0, 1.0, 30.0));
         assert_eq!(loaded.subtitles, Subtitles::Off);
         std::fs::write(folder.join(FILE), b"not json").unwrap();
         assert_eq!(load(&folder), Habits::default());

@@ -38,6 +38,7 @@ mod start;
 pub mod television;
 pub mod trouble;
 pub mod sure;
+pub mod todo_line;
 pub mod player_sheet;
 pub mod visualizer;
 
@@ -80,11 +81,8 @@ pub const CHANGE_SERVER: &str = "change-server";
 /// In that list: a server used before, one found on the network, the button to remove one, and the rest.
 pub const SAVED: &str = "server/";
 pub const FOUND: &str = "found/";
-pub const REMOVE: &str = "remove/";
-/// Gives a server of the list another name on this device.
-pub const RENAME: &str = "rename-server/";
+pub const MORE_OF: &str = "server-more/";
 pub const ENTER_ADDRESS: &str = "enter-address";
-pub const MANAGE: &str = "manage-servers";
 pub const REMOVE_OLD: &str = "remove-old/";
 /// Takes every server off the list, with a way back for a few seconds.
 pub const REMOVE_ALL: &str = "remove-all";
@@ -3309,14 +3307,9 @@ fn remove_old_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE_OLD, 8)
 }
 
-fn rename_names() -> &'static [&'static str] {
+fn more_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, RENAME, MOST_SERVERS)
-}
-
-fn remove_names() -> &'static [&'static str] {
-    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, REMOVE, MOST_SERVERS)
+    numbered(&NAMES, MORE_OF, MOST_SERVERS)
 }
 
 pub use crate::servers::Reach;
@@ -3361,10 +3354,6 @@ pub struct Card {
 pub struct Servers<'a> {
     pub saved: &'a [Card],
     pub found: &'a [Card],
-    /// Whether each server used before has a button to remove it.
-    pub manage: bool,
-    /// Each time a removal of the servers not reached for that many days is offered, with how many it would take.
-    pub old: &'a [(u64, usize)],
     /// Whether those used before are listed above those found.
     pub saved_first: bool,
     pub scrolled: Option<f32>,

@@ -835,18 +835,35 @@ fn whom(form: &mut Form<'_>, theme: &Theme, view: &Approve<'_>) {
 }
 
 /// What can be done with one server of the list, opened from its card.
-pub fn one_server(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, name: &str, host: &str) -> Scene {
+pub fn one_server(
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    (name, host): (&str, &str),
+    (several, old): (bool, &[(u64, usize)]),
+) -> Scene {
     let mut form = form(viewport, theme, text, "One server", 28.0);
     heading(&mut form, theme, name);
     if host != name {
         paragraph(&mut form, theme, "host", host);
     }
-    let list = [
+    let older: Vec<String> = old
+        .iter()
+        .map(|(days, count)| {
+            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
+            format!("Remove {servers} not reached for {days} days")
+        })
+        .collect();
+    let mut list = vec![
         (ONE_CONNECT, "Connect", true, true),
-        (ONE_EDIT, "Change its name or address", false, true),
-        (ONE_REMOVE, "Remove this server", false, true),
-        (CANCEL, "Cancel", false, true),
+        (ONE_EDIT, "Rename", false, true),
+        (ONE_REMOVE, "Remove", false, true),
     ];
+    if several {
+        list.push((super::REMOVE_ALL, "Remove all servers", false, true));
+    }
+    list.extend(older.iter().enumerate().map(|(at, words)| (super::remove_old_names()[at], words.as_str(), false, true)));
+    list.push((CANCEL, "Cancel", false, true));
     buttons(&mut form, theme, &list);
     form.scene.default_focus = Some(NodeId::of(ONE_CONNECT));
     form.scene
@@ -893,7 +910,7 @@ pub fn remove_all(
         count if days.is_some() => {
             format!("Remove the {count} servers not reached for {} days?", days.unwrap_or_default())
         }
-        1 => "Remove the only server?".to_owned(),
+        1 => format!("Remove {}?", names[0]),
         count => format!("Remove all {count} servers?"),
     };
     heading(&mut form, theme, &title);
@@ -902,10 +919,9 @@ pub fn remove_all(
     form.y += size * 0.9;
     let words = "This device is signed out of them, and what it downloaded from them is deleted. Nothing on the servers themselves is touched. You can undo it for ten seconds.";
     paragraph(&mut form, theme, "what", words);
-    buttons(&mut form, theme, &[
-        (CANCEL, if names.len() == 1 { "Keep it" } else { "Keep them" }, true, true),
-        (REMOVE_ALL_YES, if names.len() == 1 { "Remove" } else { "Remove all" }, false, true),
-    ]);
+    buttons(&mut form, theme, &[(CANCEL, if names.len() == 1 { "Keep it" } else { "Keep them" }, true, true)]);
+    let words = if names.len() == 1 { "Remove" } else { "Remove all" };
+    form.button(REMOVE_ALL_YES, words, (theme.danger, super::WHITE), true);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
     form.scene
 }

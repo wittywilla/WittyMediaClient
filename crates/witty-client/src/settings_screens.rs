@@ -732,13 +732,24 @@ impl Laying<'_> {
         Cow::Owned(under)
     }
 
-    fn tile_height(&self, tile: &Tile) -> f32 {
-        self.size * if tile.detail.is_empty() { self.row } else { 4.2 }
+    fn tile_height(&mut self, tile: &Tile) -> f32 {
+        let line = if self.wraps(&tile.label) { 1.35 } else { 0.0 };
+        self.size * (line + if tile.detail.is_empty() { self.row } else { 4.2 })
+    }
+
+    /// Whether a line's name takes two lines: it is wrapped, not cut.
+    fn wraps(&mut self, label: &str) -> bool {
+        let name = TextStyle::new(self.size, self.theme.text).bold();
+        // The square, the arrow and the room round them.
+        self.text.measure(&tr(label), &name, 10_000.0).width > self.width - self.size * 5.3
     }
 
     /// The card under lines that belong together.
     fn card(&mut self, at: usize, tiles: &[&Tile]) {
-        let height = tiles.iter().map(|tile| self.tile_height(tile)).sum();
+        let mut height = 0.0;
+        for tile in tiles {
+            height += self.tile_height(tile);
+        }
         let paint = Paint::Box {
             fill: Fill::Solid(self.theme.card),
             radius: self.size * 0.8,
@@ -781,12 +792,13 @@ impl Laying<'_> {
 
         let left = square.right() + pad;
         let ink = if tile.danger { self.theme.danger } else { self.theme.text };
-        let style = TextStyle::new(size, ink).bold().lines(1);
+        let lines = if self.wraps(&tile.label) { 2_u8 } else { 1 };
+        let style = TextStyle::new(size, ink).bold().lines(lines.into());
         let end = self.width - pad - if key.is_some() { size * 1.1 } else { 0.0 };
         let room = (end - left).max(size * 4.0);
         // Its own name comes first: what it holds gets what is left.
         let label_w = self.text.measure(&label, &style, 10_000.0).width.min(room);
-        let line = size * 1.35;
+        let line = size * 1.35 * f32::from(lines);
         let top = self.top + if tile.detail.is_empty() { (height - line) / 2.0 } else { size * 0.75 };
         let paint = Paint::Text { text: label, style };
         self.scene.push(&format!("{name}/label"), Rect::new(left, top, label_w + 2.0, line), self.scroller, paint);
