@@ -9,12 +9,13 @@ use witty_client_api::types::{
 };
 use witty_client_api::types::QueueCurrentInput;
 use witty_client_api::types::{
-    GetLyricsQuery, KaraokePrepare, KaraokeState, LyricsChoice, LyricsOffset, LyricsSearch,
+    GetKaraokeQuery, GetLyricsQuery, KaraokePrepare, KaraokeState, LyricsChoice, LyricsOffset, LyricsSearch,
+    PlayStemQuery,
 };
 use witty_player::remote;
 
 use super::{Api, Failed};
-use crate::music::karaoke::{Status, Stem};
+use crate::music::karaoke::{Status, Stem, Way};
 use crate::music::lyrics::{Line, Lyrics, Match, Word};
 
 /// How many titles are asked for at a time, and at the most for "play all my music".
@@ -90,6 +91,12 @@ fn karaoke_of(answer: KaraokeState) -> Status {
         can_improve: answer.can_improve,
         message: answer.message,
         poll_seconds: f64::from(answer.poll_seconds),
+        ways: answer
+            .ways
+            .into_iter()
+            .map(|way| Way { id: way.id, name: way.name, available: way.available, reason: way.reason })
+            .collect(),
+        way: answer.way,
     }
 }
 
@@ -148,21 +155,24 @@ impl Api {
         })
     }
 
-    /// A song's separate parts: how they are doing, or `make` to have them made.
-    pub fn karaoke(&self, item: &str, make: bool) -> Result<Status, String> {
+    /// A song's separate parts: how they are doing, or `make` to have them made. An empty `way` leaves the choice to
+    /// the server.
+    pub fn karaoke(&self, item: &str, make: bool, way: &str) -> Result<Status, String> {
+        let way = (!way.is_empty()).then(|| way.to_owned());
         let answer = if make {
-            let body = KaraokePrepare { quick: Some(true) };
+            let body = KaraokePrepare { quick: Some(true), way };
             self.call(async |client| client.prepare_karaoke(item, &body).await)
         } else {
-            self.call(async |client| client.get_karaoke(item).await)
+            self.call(async |client| client.get_karaoke(item, &GetKaraokeQuery { way }).await)
         };
         answer.map(karaoke_of)
     }
 
     /// Where a part is. It takes the sign-in, which goes in the request and never in the address.
-    pub fn stem(&self, item: &str, stem: &str) -> witty_sound::Source {
+    pub fn stem(&self, item: &str, stem: &str, way: &str) -> witty_sound::Source {
+        let query = PlayStemQuery { way: (!way.is_empty()).then(|| way.to_owned()) };
         // It fails only for a name that is no name, and then nothing is there to play.
-        let path = self.call(async |client| client.play_stem_path(item, stem)).unwrap_or_default();
+        let path = self.call(async |client| client.play_stem_path(item, stem, &query)).unwrap_or_default();
         witty_sound::Source { url: self.url(&path), token: self.token().map(|token| token.expose().to_owned()) }
     }
 

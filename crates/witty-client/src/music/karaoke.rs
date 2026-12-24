@@ -22,6 +22,17 @@ pub struct Stem {
     pub mime: String,
 }
 
+/// One way of taking the voice out, as the server names it.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Way {
+    pub id: String,
+    pub name: String,
+    pub available: bool,
+    /// Why it can't be chosen.
+    pub reason: String,
+}
+
 /// The server's answer.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -36,6 +47,9 @@ pub struct Status {
     pub can_improve: bool,
     pub message: String,
     pub poll_seconds: f64,
+    /// Every way there is, in the server's order, and the one this answer is about.
+    pub ways: Vec<Way>,
+    pub way: String,
 }
 
 impl Status {
