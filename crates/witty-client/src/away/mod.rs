@@ -91,7 +91,7 @@ mod tests {
     #[test]
     fn a_server_known_only_from_away_has_an_address_of_its_own() {
         let address = address_of("12D3KooWMadeUpServerForTestsOnly");
-        assert_eq!(address, "http://p2p-erverfortestsonly.localhost");
+        assert_eq!(address, "http://p2p-rverfortestsonly.localhost");
         assert!(only_away(&address));
         assert!(!only_away("http://p2p-home.example"));
         assert_eq!(crate::address::normalise(&address).unwrap(), address);

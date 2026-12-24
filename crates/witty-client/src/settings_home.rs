@@ -50,6 +50,8 @@ fn own(row: &MenuRow, home: &Home<'_>, cx: &Context<'_>) -> Option<(&'static str
         None => "",
     };
     Some(match row.id.as_str() {
+        // The server's row, on the app's own page.
+        "notifications" => ("Notifications", String::new(), Press::Open(Page::Notes)),
         "password" => ("Password", String::new(), Press::Open(Page::Password)),
         "twoStep" => ("Two-step sign-in", two.into(), Press::Open(Page::TwoFactor)),
         "devices" => ("Your devices", String::new(), people(people::Page::Devices)),
@@ -105,7 +107,6 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
         }
         "yours" => vec![
             row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Route("/notifications".into())),
-            row(("Bell", "#99690a"), "Notifications", String::new(), Press::Open(Page::Notes)),
         ],
         "device" => vec![
             row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)),
@@ -174,7 +175,7 @@ mod tests {
     fn labels(admin: bool, role: &str) -> Vec<String> {
         let account: Account = serde_json::from_value(serde_json::json!({
             "id": "1", "name": "sam", "role": role, "hasPassword": true, "twoFactor": false,
-            "createdAt": "2030-01-01T00:00:00Z",
+            "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
         }))
         .unwrap();
         let (prefs, habits) = (Prefs::default(), Habits::default());

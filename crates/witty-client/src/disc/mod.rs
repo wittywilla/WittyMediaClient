@@ -1235,7 +1235,11 @@ impl Deck {
             return false;
         }
         if from == NodeId::of(draw::PICTURE) {
-            return self.show.is_bdj() || scene.node(NodeId::of(draw::BACK)).is_none();
+            // In a film left and right step through it, as the picture says, with the controls up or not.
+            let steps = matches!(direction, Direction::Left | Direction::Right)
+                && self.show.title().is_some()
+                && !self.show.popup_open;
+            return steps || self.show.is_bdj() || scene.node(NodeId::of(draw::BACK)).is_none();
         }
         self.button_of(from).is_some()
             && self.show.towards(direction).is_none()

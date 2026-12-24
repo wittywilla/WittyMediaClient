@@ -1083,7 +1083,7 @@ fn the_settings_sheet_chooses_sound_subtitles_and_speed_and_remembers() {
     assert!(sam.player.told().contains(&"select Audio Some(11)".to_owned()));
 }
 
-const CODE_WORDS: &str = "Enter the six digits from your authenticator app, or a recovery code";
+const CODE_WORDS: &str = "Enter the six digits from your authenticator app.";
 const WRONG_WORDS: &str = "That code was wrong, or it had already been used. Try again.";
 
 #[test]
@@ -1095,12 +1095,10 @@ fn a_sign_in_that_wants_a_code_asks_for_it_and_lets_them_try_again() {
     assert!(!home(&robin.scene));
 
     robin.type_in("Code", "000000");
-    robin.press("Sign in");
     robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
     // The same step, with the field empty to try again in.
     assert!(words(&robin.scene).contains(&CODE_WORDS));
     robin.type_in("Code", CODE);
-    robin.press("Sign in");
     robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
     assert_eq!(robin.asked("POST /api/v2/sessions"), 3);
 
@@ -1120,7 +1118,8 @@ fn a_recovery_code_works_once_and_cancel_goes_back_to_the_form() {
     assert!(asks_to_sign_in(&robin.scene));
     robin.press("Sign in");
     robin.until("the code step again", |scene| words(scene).contains(&CODE_WORDS));
-    robin.type_in("Code", RECOVERY);
+    robin.press("Use a recovery code");
+    robin.type_in("Recovery code", RECOVERY);
     robin.press("Sign in");
     robin.until("Home", |scene| !asks_to_sign_in(scene) && home(scene));
 
@@ -1130,7 +1129,8 @@ fn a_recovery_code_works_once_and_cancel_goes_back_to_the_form() {
     robin.type_in("Password", PASSWORD);
     robin.press("Sign in");
     robin.until("the code step", |scene| words(scene).contains(&CODE_WORDS));
-    robin.type_in("Code", RECOVERY);
+    robin.press("Use a recovery code");
+    robin.type_in("Recovery code", RECOVERY);
     robin.press("Sign in");
     robin.until("what's wrong", |scene| words(scene).contains(&WRONG_WORDS));
 }
