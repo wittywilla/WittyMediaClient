@@ -102,14 +102,16 @@ fn all(
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
         help: None,
+        address: if found { String::new() } else { "media.example".into() },
+        who: (!found).then(|| "Signed in as Sam".into()),
         line: line.into(),
         tags: Vec::new(),
         found,
         asked: None,
         reach: screens::Reach::Unknown,
     };
-    let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
-    let found = [card("Attic", "On this network", true)];
+    let saved = [card("Den", "Reached today", false), card("Cabin", "Reached 40 days ago", false)];
+    let found = [card("Attic", "Found on your network · attic.local", true)];
     let servers = Servers {
         saved: &saved,
         found: &found,
@@ -120,6 +122,8 @@ fn all(
         undo: None,
         search: Search::Looked,
         chosen: None,
+        back: false,
+        logs: true,
     };
     let playing = Playing {
         skip: None,
@@ -146,7 +150,7 @@ fn all(
         screens::own(&viewport.comfort, theme, text, |theme, text| draw(theme, text))
     };
     let mut out = vec![
-        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, true, None, false))),
+        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, None, false))),
         (
             "connect-problem",
             own(text, &|theme, text| {
@@ -157,7 +161,6 @@ fn all(
                     &fields,
                     Some("That name or password isn't right."),
                     false,
-                    true,
                     None,
                     false,
                 )
@@ -165,6 +168,13 @@ fn all(
         ),
         ("who", own(text, &|theme, text| screens::who(viewport, theme, text, &people, &who))),
         ("servers", own(text, &|theme, text| screens::servers(viewport, theme, text, &servers))),
+        (
+            "start",
+            own(text, &|theme, text| {
+                let new = Servers { saved: &[], found: &[], search: Search::Looking, ..servers };
+                screens::servers(viewport, theme, text, &new)
+            }),
+        ),
         ("loading", own(text, &|theme, text| screens::message(viewport, theme, text, "Loading…", false, false))),
         (
             "failed",
@@ -194,6 +204,8 @@ fn all(
         out.push((name, own(text, &|theme, text| settings_screens::page(viewport, theme, text, &show))));
     }
     let mut out: Vec<(String, Scene)> = out.into_iter().map(|(name, scene)| (name.to_owned(), scene)).collect();
+    let more = entering(viewport, theme, names, text, &servers, &people);
+    out.extend(more.into_iter().map(|(name, scene)| (name.to_owned(), scene)));
     out.extend(players(viewport, theme, text));
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
@@ -217,6 +229,129 @@ fn all(
     out.push(("music-bar-rtl".into(), own(text, &|theme, _| bar_over(viewport, theme, true))));
     crate::words::speak(Some("en"));
     out
+}
+
+/// The screens before and around signing in, and the first page of the settings.
+fn entering(
+    viewport: &Viewport,
+    theme: &Theme,
+    names: &witty_screens::scene::Theme,
+    text: &mut Text,
+    servers: &Servers<'_>,
+    people: &[Who<'_>],
+) -> Vec<(&'static str, Scene)> {
+    use crate::screens::{codes, reaching};
+    let face = screens::face::Face::new("Den".to_owned(), None, None, names);
+    let own = |text: &mut Text, draw: &dyn Fn(&mut dyn witty_scene::TextMeasure) -> Scene| {
+        screens::own(&viewport.comfort, theme, text, |_, text| draw(text))
+    };
+    let back = Servers { back: true, ..*servers };
+    let switching = WhoPage { problem: None, busy: false, server: None, switching: true, sign_out: true };
+    let secret = screens::Secret {
+        name: "Sam",
+        pin: false,
+        value: "secret",
+        secrecy: Secrecy::Hidden,
+        problem: Some("That password isn't right."),
+        busy: false,
+        server: None,
+    };
+    let code = [Some('K'), Some('D'), Some('M'), None, None, None, None, None];
+    let enter = reaching::Enter {
+        brand: &face,
+        fingerprint: Some("3A-9F-21-7C"),
+        boxes: &code,
+        spoken: "K D M",
+        aside: 0.0,
+        caret: true,
+        problem: None,
+        busy: false,
+    };
+    let two = codes::TwoFactor { value: "12", problem: None, busy: false, aside: 0.0 };
+    let trust = reaching::Trust {
+        brand: &face,
+        server: "https://media.example",
+        fingerprint: "3A-9F-21-7C",
+        was: None,
+        busy: false,
+    };
+    let steps = reaching::Steps {
+        first: None,
+        stage: crate::connect::Stage::Reaching,
+        last: "Signing in",
+        server: "https://media.example",
+        secure: true,
+        failed: true,
+        turn: None,
+    };
+    let trouble = reaching::Status {
+        brand: &face,
+        steps,
+        what: reaching::What::Trouble(reaching::Trouble {
+            title: "The server didn't answer",
+            body: "Check that it is switched on and on the same network as this device.",
+            code: None,
+            browser: false,
+            again: Some("Try again"),
+            secure: false,
+            by_itself: true,
+            busy: false,
+            can_show_logs: true,
+        }),
+        copy: Some("Copy what happened"),
+    };
+    let account: witty_client_api::types::Account = serde_json::from_value(serde_json::json!({
+        "id": "1", "name": "sam", "role": "admin", "hasPassword": true, "twoFactor": false,
+        "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
+    }))
+    .expect("an account");
+    let (prefs, habits) = (crate::prefs::Prefs::default(), crate::habits::Habits::default());
+    let cx = crate::settings::Context {
+        prefs: &prefs,
+        habits: &habits,
+        viewing: &Default::default(),
+        destinations: &[],
+        who: "sam",
+        server_name: "Den",
+        address: "https://media.example",
+        version: "1",
+        look: "",
+        form: witty_client_api::types::FormFactor::Desktop,
+        arranged: None,
+        shows: Default::default(),
+        fingerprint: None,
+        unread: 0,
+    };
+    let home = crate::settings_home::Home {
+        account: Some(&account),
+        admin: true,
+        looks_after: true,
+        features: &Default::default(),
+        mine: &Default::default(),
+    };
+    let items = crate::settings_home::items(&home, &cx);
+    let show = Show {
+        title: "Settings",
+        items: &items,
+        note: None,
+        busy: false,
+        scrolled: None,
+        fresh: true,
+        names,
+        leaving: "Back",
+    };
+    let v = viewport;
+    vec![
+        ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
+        ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
+        ("secret", own(text, &|t| screens::secret(v, theme, t, &secret))),
+        ("forgotten", own(text, &|t| reaching::forgotten(v, theme, t))),
+        ("enter-code", own(text, &|t| reaching::enter(v, theme, t, &enter))),
+        ("two-factor", own(text, &|t| codes::two_factor(v, theme, t, &two))),
+        ("trust", own(text, &|t| reaching::trust(v, theme, t, &trust))),
+        ("trouble", own(text, &|t| reaching::status(v, theme, t, &trouble))),
+        ("settings-home", own(text, &|t| settings_screens::page(v, theme, t, &show))),
+    ]
 }
 
 fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {
@@ -295,7 +430,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
     skipped.controls = false;
     let rtl = crate::words::mirrored();
     let at = (if rtl { 0.2 } else { 0.8 }, 0.5);
-    let mark = skip_mark::Mark { forward: true, total: 20, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
+    let mark = skip_mark::Mark { forward: true, total: 20.0, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
     skipped.skip = Some(mark);
     out.push(("player-skip".to_owned(), player_one(viewport, theme, text, &skipped)));
     out
@@ -307,6 +442,8 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
         help: None,
+        address: "media.example".into(),
+        who: Some("Signed in as Sam".into()),
         line: line.into(),
         tags,
         found: false,
@@ -315,10 +452,10 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
     };
     let mut off = card("Cabin", "Reached 40 days ago", Reach::Offline, vec![Tag::Stale]);
     off.help = Some("It didn't answer. Check that it is switched on.".into());
-    let mut labelled = card("Grandma's", "media.example · Sam", Reach::AtHome, Vec::new());
+    let mut labelled = card("Grandma's", "Reached today", Reach::AtHome, Vec::new());
     labelled.own = Some(screens::face::Face::new("Server 4".to_owned(), None, None, names));
     let saved = [
-        card("Den", "media.example · Sam", Reach::AtHome, vec![Tag::InUse]),
+        card("Den", "Reached today", Reach::AtHome, vec![Tag::InUse]),
         card("Office", "Reached yesterday", Reach::Away, vec![Tag::Private]),
         off,
         labelled,
@@ -333,6 +470,8 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         undo: None,
         search: Search::Looked,
         chosen: None,
+        back: false,
+        logs: true,
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
 }

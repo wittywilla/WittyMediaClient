@@ -7,8 +7,8 @@ use std::sync::OnceLock;
 use witty_scene::{Access, Action, Fill, NodeId, Paint, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme};
 use witty_shell::Viewport;
 
-use super::reaching::{buttons, form, heading, paragraph, problem};
-use super::{CANCEL, CODE, Form, VERIFY, base, numbered};
+use super::reaching::{buttons, column_at, form, heading, open, paragraph, problem};
+use super::{CANCEL, CODE, Form, VERIFY, base, middle, numbered};
 
 /// The digits of an authenticator app's code.
 pub const DIGITS: usize = 6;
@@ -93,7 +93,12 @@ pub struct TwoFactor<'a> {
 pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &TwoFactor<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Code", 26.0);
     let size = form.size;
+    let two = open(&mut form, viewport);
     heading(&mut form, theme, "Two-factor sign-in");
+    let top = form.y;
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, top);
+    }
     paragraph(&mut form, theme, "intro", "Enter the six digits from your authenticator app.");
     let mut letters = view.value.chars();
     let filled: Vec<Option<char>> = (0..DIGITS).map(|_| letters.next()).collect();
@@ -111,6 +116,11 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         form.y += size * 0.8;
     }
     problem(&mut form, theme, view.problem);
+    // Side by side, the other ways stay under the boxes and the digits stand beside them.
+    let first = form.y;
+    if let Some((_, second, each)) = two {
+        column_at(&mut form, second, each, top);
+    }
     let (key_h, gap) = (size * 2.8, size * 0.4);
     let key = (form.width / 3.0).min(size * 6.0);
     let left = form.x + (form.width - key * 3.0) / 2.0;
@@ -131,9 +141,16 @@ pub fn two_factor(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure
         form.scene.push(&format!("{name}/label"), inside, None, Paint::Text { text: label, style });
     }
     form.y += 4.0 * (key_h + gap) + size * 0.6;
+    let low = form.y;
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, first);
+    }
     let list = [(OTHER_WAY, "Use a recovery code", false, !view.busy), (CANCEL, "Cancel", false, !view.busy)];
     buttons(&mut form, theme, &list);
+    form.y = form.y.max(low);
     form.scene.default_focus = Some(NodeId::of(CODE));
+    // The page's scene has nothing behind it.
+    middle(&mut form.scene, viewport, 0);
     form.scene
 }
 
@@ -160,21 +177,6 @@ pub fn recovery(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
 pub fn is_wide(viewport: &Viewport) -> bool {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     free >= base(viewport) * 60.0 && viewport.size.0 > viewport.size.1
-}
-
-/// Moves what is drawn so far to the left half, and goes on at its top in the right half. Returns the left edge and the
-/// width of both together, for what goes under them.
-pub(super) fn beside(form: &mut Form<'_>, top: f32) -> (f32, f32) {
-    let gap = form.size * 4.0;
-    let aside = (form.width + gap) / 2.0;
-    // The light behind it all stays where it is, across the window.
-    for node in form.scene.nodes.iter_mut().filter(|node| node.id != witty_scene::NodeId::of("glow")) {
-        node.rect.x -= aside;
-    }
-    let both = (form.x - aside, form.width * 2.0 + gap);
-    form.x += aside;
-    form.y = top;
-    both
 }
 
 /// The brand's picture across the window, under a veil of the theme's background so that the words still read. The veil

@@ -167,6 +167,8 @@ impl Person {
         let mut app = Client::new(&waker, Ok(Box::new(player.clone())), Some(folder.clone()));
         app.find_servers_at(([127, 0, 0, 1], 9).into(), witty_client::FindRules { quiet: true, ..Default::default() });
         let mut text = Text::default();
+        // A new install opens the start page: the sign-in form is one press from it.
+        app.act(Action::App("enter-address"), &mut Ask::default());
         let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock, player, woken, text, scene, folder, pressed: Vec::new(), commands: 0 }
     }
