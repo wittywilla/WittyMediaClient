@@ -243,7 +243,23 @@ impl Client {
             return;
         }
         let detail = detail.or_else(|| self.player.as_ref().and_then(|player| player.snapshot().error));
+        // Once, at the same place, the server is asked to convert it. A module's stream has no such question.
+        let again = detail.as_deref().is_some_and(witty_player::unplayable)
+            && self.stream_now().is_none()
+            && self.film.as_ref().is_some_and(|film| {
+                film.local.is_none() && !film.playback.is_empty() && !film.view.asked.transcode
+            });
+        let Some(film) = &mut self.film else { return };
+        if again {
+            film.view.asked.transcode = true;
+            film.view.trouble = Some(Trouble { cause: Cause::Unplayable, detail: None, trying: true });
+            film.sheet = None;
+            let want = film.view.asked;
+            return self.reopen(want);
+        }
         let cause = Cause::of(detail.as_deref().unwrap_or_default());
+        // The words for it are all there is to say.
+        let detail = detail.filter(|_| cause != Cause::Unplayable);
         log::warn!("{} stopped at {:.0} s: {}", film.item, film.view.place, detail.as_deref().unwrap_or("no reason"));
         let trying = self.playing.mending.stopped(cause, Instant::now()).is_some();
         film.status.position = film.view.place;
@@ -258,6 +274,8 @@ impl Client {
         if film.view.trouble.take().is_none() {
             return false;
         }
+        // Asking to play it already tried the converted one.
+        film.view.asked.transcode |= witty_player::unplayable(problem);
         self.troubled(Some(problem.to_owned()));
         true
     }
@@ -593,6 +611,10 @@ impl Client {
     pub(super) fn playing_act(&mut self, name: &str, ask: &mut Ask) -> bool {
         match name {
             screens::TRY_AGAIN => {
+                // From the beginning of the tries: as it is first, then converted.
+                if let Some(film) = &mut self.film {
+                    film.view.asked.transcode = false;
+                }
                 self.mend_now();
                 self.playing_wake(ask);
             }

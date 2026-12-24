@@ -222,6 +222,8 @@ fn all(
     out.extend([("party".into(), party(viewport, theme, names, text))]);
     out.extend(server_list(viewport, theme, names, text).map(|scene| ("servers-states".to_owned(), scene)));
     out.extend(listening(viewport, theme, text, false));
+    out.extend(mixing(viewport, theme, text));
+    out.push(("bell".into(), bell(viewport, theme, names, text)));
     out.push(("music-bar".into(), own(text, &|theme, _| bar_over(viewport, theme, false))));
     let view = pairing::Pair {
         code: "KDM4-7QXW",
@@ -265,7 +267,10 @@ fn party(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme
         Item::Text("Watch or listen to the same thing at the same moment, each on your own screen.".into(), Tone::Quiet),
         Item::Heading("Join with a code or a link".into()),
         Item::Field { field: Field::PartyCode, label: "Code or link".into(), value: String::new() },
-        Item::Chips(vec![]),
+        Item::Chips(vec![
+            crate::settings::Chip::new("Join the party", crate::settings::Press::Party(crate::party::pages::Do::Join))
+                .works(false),
+        ]),
         Item::Heading("Start a watch party".into()),
         Item::Text("It starts with Film 1, from where it is now.".into(), Tone::Quiet),
         Item::Field { field: Field::PartyName, label: "Name (optional)".into(), value: String::new() },
@@ -516,6 +521,26 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
     let mark = skip_mark::Mark { forward: true, total: 20.0, at, age_ms: 120, shown_ms: 400, fade: 1.0, rtl };
     skipped.skip = Some(mark);
     out.push(("player-skip".to_owned(), player_one(viewport, theme, text, &skipped)));
+    let speeds: Vec<Row> = crate::settings::SPEEDS
+        .iter()
+        .map(|speed| Row {
+            label: screens::speed_words(*speed),
+            chosen: (*speed - 1.0).abs() < 0.01,
+            works: true,
+            detail: (*speed > witty_player::SOUND_MAX_SPEED).then(|| "May be muted".to_owned()),
+            ..Row::default()
+        })
+        .collect();
+    out.push(("player-speed".to_owned(), player_one(viewport, theme, text, &film(Some(sheet(Tab::Speed, &speeds)), None))));
+    let equalizer = screens::equalizer::View {
+        on: true,
+        preset: Some(1),
+        gains: [5.0, 4.0, 2.0, 0.0, -1.0, -2.0, 0.0, 2.0, 4.0, 5.0],
+        preamp: -3.0,
+    };
+    let mut equal = sheet(Tab::More, &[]);
+    equal.equalizer = Some(equalizer);
+    out.push(("player-equalizer".to_owned(), player_one(viewport, theme, text, &film(Some(equal), None))));
     out
 }
 
@@ -558,6 +583,99 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
         logs: true,
     };
     Some(screens::own(&viewport.comfort, theme, text, |theme, text| screens::servers(viewport, theme, text, &servers)))
+}
+
+/// Now playing with the mix open: with the voice apart from the music, and with only the amount of it to take out.
+fn mixing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, Scene)> {
+    use music::{Item, Kind};
+    let level = |label: &str, at: f32, words: &str| Item::new(Kind::Level(at), label).detail(words);
+    let apart = vec![
+        Item::new(Kind::Words, "The voice and the music are apart for this song."),
+        Item::new(Kind::Switch(false), "Sing: the voice is off"),
+        Item::new(Kind::Switch(true), "Keep the singer quietly, as a guide"),
+        level("Voice", 0.3, "30%"),
+        level("Background music", 1.0, "100%"),
+        level("Track", 1.0, "100%"),
+        Item::new(Kind::Button, "Voice").detail("Mid-range vocal, medium"),
+        level("Key", 0.5, "As recorded"),
+        Item::new(Kind::Button, "Reset every level"),
+    ];
+    let whole = vec![
+        level("Take out the voice", 0.6, "60%"),
+        level("Key", 0.5, "As recorded"),
+        Item::new(Kind::Button, "Reset every level"),
+    ];
+    [("playing-mix", apart), ("playing-voice", whole)]
+        .into_iter()
+        .map(|(name, items)| {
+            let now = music::Listening {
+                title: "Song 1",
+                line: Some("Artist 1 · Album 1"),
+                cover: Some("cover"),
+                art: ArtLook::ALL[0],
+                rtl: false,
+                turn: 0.1,
+                full: None,
+                out: 1.0,
+                behind: music::Behind::Cover,
+                middle: music::Middle::Cover,
+                loading: false,
+                paused: false,
+                position: 74.0,
+                duration: Some(215.0),
+                ticks: &[],
+                chapter: None,
+                spoken: false,
+                shuffle: Some(false),
+                repeat: Some("Repeat: off"),
+                steps: Some(Steps { previous: true, next: true }),
+                chips: &[],
+                note: None,
+                panel: Some(music::Panel { title: "Mix", inner: false, items: &items, scrolled: None, first: Some(3) }),
+            };
+            let scene = screens::own(&viewport.comfort, theme, text, |theme, text| {
+                music::scene(viewport, theme, text, &now, None)
+            });
+            (name.to_owned(), scene)
+        })
+        .collect()
+}
+
+/// A made-up Home with the bell's count on its menu, and the card of a notification.
+fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme, text: &mut Text) -> Scene {
+    let form = if viewport.tv {
+        "tv"
+    } else if viewport.size.0 < 600.0 {
+        "phone"
+    } else {
+        "desktop"
+    };
+    let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
+    let mut menu = witty_page::parse_menu(&witty_mock_server::menu(form, "lumen").expect("a menu")).expect("a menu");
+    let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "bell", "kind": "native",
+        "route": "/notifications", "placement": "end", "screen": "notifications"});
+    menu.items.extend(serde_json::from_value(entry).ok());
+    let mut document =
+        witty_page::parse(&witty_mock_server::page("home", form, "").expect("a page")).expect("a page");
+    let name = witty_screens::ServerName::plain("Den");
+    let mut chrome = witty_page::Chrome::new(menu, name, &space, names, text);
+    let around = chrome.as_ref().map_or(space, |chrome| chrome.page_space(&document));
+    let mut page = witty_page::Page::new(document.clone(), around.clone(), names, text);
+    let mut scene = page.scene(&around, None, text);
+    if let Some(chrome) = &mut chrome {
+        document.page.route = "/".into();
+        chrome.show(&document, false);
+        chrome.paint(&mut scene, None, text);
+        if let Some(stop) = chrome.stop_for("/notifications") {
+            screens::notices::count(&mut scene, theme, stop, 3);
+        }
+    }
+    // A phone's notices are the system's.
+    if viewport.tv || viewport.size.0 >= 600.0 {
+        let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+        screens::notices::card(&mut scene, viewport, theme, text, &card, 0.0);
+    }
+    scene
 }
 
 /// Now playing, once for each look of the cover.

@@ -175,6 +175,12 @@ impl Live {
         self.changed.notify_all();
     }
 
+    /// The server can't make the channel's stream: nothing more is waited for.
+    fn cannot(&self) {
+        self.held().error = Some(remote::UNPLAYABLE.into());
+        self.changed.notify_all();
+    }
+
     pub(crate) fn error(&self) -> Option<String> {
         self.held().error.clone()
     }
@@ -270,6 +276,11 @@ pub(crate) fn keep(live: &Arc<Live>, reached: impl Fn() -> u64, next: impl Fn(Op
                 wake();
             }
             Ok(_) => {}
+            Err(error) if remote::unplayable(&error) => {
+                live.cannot();
+                wake();
+                return;
+            }
             Err(error) => log::warn!("The channel's playlist didn't come: {error}"),
         }
         if good.elapsed() > GIVEN_UP {
@@ -369,12 +380,20 @@ impl Run {
             if let Err(error) = &tried {
                 // A segment that is lost is a hole: the run ends here, and the next begins after it.
                 log::warn!("A part of the channel didn't come: {error}");
+                if remote::unplayable(&error.to_string()) {
+                    self.live.cannot();
+                }
                 self.done = true;
                 return Ok(false);
             }
             tried
         };
-        let bytes = bytes.inspect_err(|error| self.trouble.say(error))?;
+        let bytes = bytes.inspect_err(|error| {
+            if remote::unplayable(&error.to_string()) {
+                self.live.cannot();
+            }
+            self.trouble.say(error);
+        })?;
         let starts = self.end;
         self.end += bytes.len() as u64;
         self.pieces.push((starts, bytes));
