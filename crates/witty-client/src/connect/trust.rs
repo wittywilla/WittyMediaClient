@@ -75,6 +75,11 @@ impl Trusted {
         }
     }
 
+    /// What is remembered about a server.
+    pub fn pin(&self, id: &str) -> Option<&Pin> {
+        self.pins.get(id)
+    }
+
     /// The fingerprint a server was trusted with.
     pub fn fingerprint(&self, id: &str) -> Option<&str> {
         self.pins.get(id).map(|pin| pin.fingerprint.as_str())

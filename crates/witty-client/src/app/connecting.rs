@@ -28,9 +28,11 @@ pub(super) mod letting;
 mod moving;
 mod over;
 pub(super) mod pairing;
+mod proving;
 mod two_factor;
 
 use over::Over;
+pub(crate) use proving::{Outcome, verify};
 
 /// How long a removal can be taken back.
 const UNDO_FOR: Duration = Duration::from_secs(10);
@@ -163,6 +165,8 @@ pub(super) struct Trusting {
     offered: Offered,
     was: Option<Pin>,
     next: Next,
+    /// This device has a sign-in for the server at this address, which waits for the answer.
+    resuming: bool,
     busy: bool,
 }
 
@@ -442,21 +446,6 @@ pub(super) enum Arrived {
     },
 }
 
-/// What looking at the server of a kept sign-in found.
-pub(crate) enum Outcome {
-    /// Nothing to be wary of; a server not seen before is trusted as it is, which it was by being signed in to.
-    Fine(Option<(Seen, Offered)>),
-    Changed {
-        seen: Seen,
-        offered: Offered,
-        was: Pin,
-    },
-    /// It didn't answer, in words.
-    Silent(String),
-    /// It isn't to be sent anything.
-    Refused(String),
-}
-
 impl Client {
     // ---- reaching a server ------------------------------------------------------------------------------------
 
@@ -474,12 +463,12 @@ impl Client {
         self.screen = Screen::Status(Box::new(shown));
     }
 
-    /// The identities that are remembered.
     /// The identity the server of this address is kept with, when it has proved one.
     pub(super) fn known_as(&self, server: &str) -> Option<String> {
         self.book.list().iter().find(|saved| saved.url == server).map(|saved| saved.id.clone()).filter(|id| !id.is_empty())
     }
 
+    /// The identities that are remembered.
     pub(super) fn connect_trusted(&self) -> Trusted {
         self.connect.trusted.clone()
     }
@@ -568,10 +557,10 @@ impl Client {
                 self.go_on(api, next);
             }
             Verdict::New => {
-                self.screen = Screen::Trust(Box::new(Trusting { api, seen, offered, was: None, next, busy: false }));
+                self.screen = Screen::Trust(Box::new(Trusting { api, seen, offered, was: None, next, resuming: false, busy: false }));
             }
             Verdict::Changed { was } => {
-                let trusting = Trusting { api, seen, offered, was: Some(was), next, busy: false };
+                let trusting = Trusting { api, seen, offered, was: Some(was), next, resuming: false, busy: false };
                 self.screen = Screen::Trust(Box::new(trusting));
             }
         }
@@ -631,9 +620,9 @@ impl Client {
 
     /// Asks the server of a kept sign-in who it is, before the token is sent to it.
     pub(super) fn verify_server(&mut self, kept: Kept) {
-        let trusted = self.connect.trusted.clone();
+        let (trusted, known) = (self.connect.trusted.clone(), self.known_as(&kept.server).unwrap_or_default());
         self.work.start(move || {
-            let (api, outcome) = verify(kept.server.clone(), &trusted);
+            let (api, outcome) = verify(kept.server.clone(), &known, &trusted);
             Done::Connect(Box::new(Arrived::Verified { kept, server: api.server().to_owned(), outcome }))
         });
     }
@@ -645,10 +634,7 @@ impl Client {
             Arrived::Probed { asked, api, seen, next } => self.probed(&asked, api, seen, next),
             Arrived::Identified { api, seen, offered, next } => self.identified(api, seen, offered, next),
             Arrived::Verified { mut kept, server, outcome } => match outcome {
-                Outcome::Fine(first) => {
-                    if let Some((seen, offered)) = first {
-                        self.pin(&seen, &offered);
-                    }
+                Outcome::Fine => {
                     // It is at the same place over HTTPS now, and what is kept for it is from here on.
                     if server != kept.server {
                         self.move_kept(&kept.server, &server);
@@ -671,11 +657,12 @@ impl Client {
                     log::warn!("Not signing in to {}: {words}", kept.server);
                     self.go_offline(words);
                 }
-                Outcome::Changed { seen, offered, was } => {
+                Outcome::Ask { seen, offered, was, same } => {
                     let api = Api::new(kept.server.clone());
                     api.known(&seen.id, &seen.name);
-                    let trusting =
-                        Trusting { api, seen, offered, was: Some(was), next: Next::Resume(kept.server), busy: false };
+                    // The sign-in is only for the server it was made for: another one is signed in to anew.
+                    let next = if same { Next::Resume(kept.server) } else { Next::SignIn };
+                    let trusting = Trusting { api, seen, offered, was, next, resuming: true, busy: false };
                     self.screen = Screen::Trust(Box::new(trusting));
                 }
             },
@@ -774,8 +761,15 @@ impl Client {
 
     fn trust_pressed(&mut self) {
         let Screen::Trust(trusting) = std::mem::replace(&mut self.screen, Screen::Loading) else { return };
-        let Trusting { api, seen, offered, next, .. } = *trusting;
+        let Trusting { api, seen, offered, next, resuming, .. } = *trusting;
         self.pin(&seen, &offered);
+        if resuming && next == Next::SignIn {
+            // Asked who it is again, then who's watching: nothing kept for the server that was here goes to this one.
+            api.server().clone_into(&mut self.address);
+            self.name.clear();
+            self.password.clear();
+            return self.sign_in();
+        }
         self.proved_look(&api, &seen);
         self.screen = Screen::Status(Box::new(Shown::new(api.server().to_owned(), Stage::Entering, next.clone())));
         self.go_on(api, next);
@@ -785,13 +779,14 @@ impl Client {
     fn forget_untrusted(&mut self) {
         let Screen::Trust(trusting) = &self.screen else { return };
         let (url, id) = (trusting.api.server().to_owned(), trusting.seen.id.clone());
-        self.connect.trusted.forget(&id);
+        // The one kept for this address goes. What answers there may say it is another that is remembered, which stays.
+        let mut list = self.book.list().iter();
+        let saved = list.clone().find(|saved| saved.url == url).or_else(|| list.find(|saved| saved.id == id)).cloned();
+        self.connect.trusted.forget(saved.as_ref().map_or(&id, |saved| &saved.id));
         if let Some(folder) = &self.folder {
             self.connect.trusted.save(folder);
         }
-        if let Some(saved) =
-            self.book.list().iter().find(|saved| saved.url == url || (!id.is_empty() && saved.id == id)).cloned()
-        {
+        if let Some(saved) = saved {
             self.forget_server(&saved);
         }
         self.choose_server();
@@ -1246,9 +1241,10 @@ impl Client {
             .collect();
         if let Some(folder) = &self.folder {
             self.book.save(folder);
-            let urls: Vec<&str> = removed.iter().map(|removed| removed.saved.url.as_str()).collect();
+            let going: Vec<(&str, &str)> =
+                removed.iter().map(|removed| (removed.saved.url.as_str(), removed.saved.id.as_str())).collect();
             // If the app stops before the way back closes, the removal stands at the next start.
-            if let Ok(bytes) = serde_json::to_vec(&urls)
+            if let Ok(bytes) = serde_json::to_vec(&going)
                 && let Err(error) = std::fs::write(folder.join(PENDING), bytes)
             {
                 log::warn!("What is being removed wasn't noted: {error}");
@@ -1264,7 +1260,7 @@ impl Client {
             self.forget_server(&removed.saved);
             self.connect.lost.remove(&removed.saved.url);
             if let Some(kept) = removed.kept {
-                self.tell_forgotten(kept);
+                self.tell_forgotten(kept, removed.saved.id);
             }
         }
         if let Some(folder) = &self.folder {
@@ -1276,7 +1272,12 @@ impl Client {
     fn undo_removal(&mut self) {
         let Some(undo) = self.connect.undo.take() else { return };
         for removed in undo.removed {
+            let (url, id) = (removed.saved.url.clone(), removed.saved.id.clone());
             self.book.restore(removed.saved);
+            // Another server was signed in to at this address meanwhile: the old sign-in isn't for that one.
+            if self.known_as(&url).unwrap_or_default() != id {
+                continue;
+            }
             if let (Some(folder), Some(kept)) = (&self.folder, &removed.kept) {
                 keep::save(folder, kept);
             }
@@ -1294,14 +1295,14 @@ impl Client {
     pub(super) fn settle_pending_removal(&mut self) {
         let Some(folder) = self.folder.clone() else { return };
         let Ok(bytes) = std::fs::read(folder.join(PENDING)) else { return };
-        if let Ok(urls) = serde_json::from_slice::<Vec<String>>(&bytes) {
-            for url in urls {
+        if let Ok(going) = serde_json::from_slice::<Vec<(String, String)>>(&bytes) {
+            for (url, id) in going {
                 let kept = keep::load(&folder, &url);
                 self.downloads.forget_server(&url);
                 self.away_forget(&url);
                 keep::forget_server(&folder, &url);
                 if let Some(kept) = kept {
-                    self.tell_forgotten(kept);
+                    self.tell_forgotten(kept, id);
                 }
             }
         }
@@ -1647,6 +1648,7 @@ impl Client {
                     server: trusting.api.server(),
                     fingerprint: &trusting.offered.fingerprint,
                     was,
+                    resuming: trusting.resuming,
                     busy: trusting.busy,
                 };
                 screens::own(&comfort, &self.theme, text, |theme, text| reaching::trust(viewport, theme, text, &view))
@@ -1764,24 +1766,4 @@ impl Client {
             self.looks_like(api.server(), look);
         }
     }
-}
-
-/// Looks at the server of a kept sign-in, with nothing of the sign-in sent, and says where it is now. A server that doesn't
-/// answer, or can't say who it is yet, isn't sent the sign-in either: nobody knows who would read it.
-pub(crate) fn verify(server: String, trusted: &Trusted) -> (Api, Outcome) {
-    let (api, seen) = Api::reach(server);
-    let outcome = match seen {
-        Ok(seen) => match api.challenge(&seen.id) {
-            Ok(offered) => match trusted.check(&seen.id, &offered) {
-                Verdict::Same => Outcome::Fine(None),
-                // It was signed in to before this was remembered: what it shows now is what is trusted from here on.
-                Verdict::New => Outcome::Fine(Some((seen, offered))),
-                Verdict::Changed { was } => Outcome::Changed { seen, offered, was },
-            },
-            Err(words) => Outcome::Refused(words),
-        },
-        Err(trouble @ (Trouble::Unreachable | Trouble::Offline)) => Outcome::Silent(trouble.words(api.server()).1),
-        Err(trouble) => Outcome::Refused(trouble.words(api.server()).1),
-    };
-    (api, outcome)
 }

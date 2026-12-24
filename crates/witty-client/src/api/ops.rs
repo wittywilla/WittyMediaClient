@@ -116,15 +116,15 @@ impl Api {
     }
 
     /// Waits for a server that was told to restart, at either of the addresses it may come back at: the same one, or the
-    /// one with the new port. It's the same server when its `id` is. Slow, so it's for a thread of its own.
-    pub fn restarted(&self, id: &str, addresses: &[String]) -> Result<Self, String> {
+    /// one with the new port. `proves` says whether the server at an address proved it is the same one, with nothing of the
+    /// sign-in sent to it. Slow, so it's for a thread of its own.
+    pub fn restarted(&self, proves: impl Fn(&str) -> bool, addresses: &[String]) -> Result<Self, String> {
         for _ in 0..WAIT_FOR_SERVER {
             std::thread::sleep(Duration::from_secs(1));
             for address in addresses {
                 let at = self.at(address.clone());
-                let same = at.call(async |client| client.get_server().await).is_ok_and(|found| found.id == id);
                 // The sign-in has to hold there too: it's the same data, so it should.
-                if same && at.call(async |client| client.get_me().await).is_ok() {
+                if proves(address) && at.call(async |client| client.get_me().await).is_ok() {
                     return Ok(at);
                 }
             }

@@ -13,7 +13,14 @@ impl Client {
     }
 
     /// Everything kept for the server at `from` is for `to` from now on.
-    pub(super) fn move_kept(&mut self, from: &str, to: &str) -> bool {
+    pub(in crate::app) fn move_kept(&mut self, from: &str, to: &str) -> bool {
+        // What another server left at that address isn't for the one that is there now.
+        if from != to
+            && self.known_as(from) != self.known_as(to)
+            && let Some(folder) = &self.folder
+        {
+            keep::forget_server(folder, to);
+        }
         self.book.moved(from, to);
         self.downloads.move_server(from, to);
         self.connect.lost.remove(from);
@@ -29,11 +36,11 @@ impl Client {
     /// Tells a server that a sign-in this device had is over, so that nobody can use it and the device goes from the
     /// server's own list. Only a server that proves it is the one the sign-in is for is given it. One that can't be
     /// reached isn't told: the sign-in is gone from here either way.
-    pub(in crate::app) fn tell_forgotten(&self, kept: Kept) {
+    pub(in crate::app) fn tell_forgotten(&self, kept: Kept, known: String) {
         let trusted = self.connect.trusted.clone();
         self.work.start(move || {
-            let (api, outcome) = verify(kept.server.clone(), &trusted);
-            if !matches!(outcome, Outcome::Fine(None)) || !keep::may_carry(&kept.server, api.server()) {
+            let (api, outcome) = verify(kept.server.clone(), &known, &trusted);
+            if !matches!(outcome, Outcome::Fine) || !keep::may_carry(&kept.server, api.server()) {
                 log::info!("{} wasn't told that this device forgot it", kept.server);
                 return Done::Saved;
             }
