@@ -237,7 +237,9 @@ fn joints(wrist: Pose, left: bool, bent: [f32; 5]) -> Box<[(Vec3, f32); 26]> {
     let side = if left { -1.0 } else { 1.0 };
     out[1] = (Vec3::ZERO, 0.024);
     out[0] = (Vec3::new(0.0, 0.0, -0.05), 0.02);
-    let fingers: [(usize, Vec3, f32, &[f32], [f32; 4]); 5] = [
+    /// Its first joint, where it starts, how far it turns out, how long its bones are, and how thick.
+    type Finger = (usize, Vec3, f32, &'static [f32], [f32; 4]);
+    let fingers: [Finger; 5] = [
         (2, Vec3::new(-0.022, -0.012, -0.022), 0.75, &[0.046, 0.034, 0.026], [0.0175, 0.0145, 0.012, 0.0095]),
         (6, Vec3::new(-0.018, 0.0, -0.030), 0.10, &[0.064, 0.040, 0.024, 0.019], [0.016, 0.0125, 0.010, 0.0088]),
         (11, Vec3::new(-0.002, 0.002, -0.030), 0.0, &[0.067, 0.045, 0.028, 0.020], [0.016, 0.0125, 0.010, 0.009]),
@@ -451,7 +453,7 @@ fn main() {
         let surfaces = [Surface { shape: Shape::Panel { size: Vec2::new(1.2, 0.75), radius: 2.0 }, ..app.clone() }];
         let world = World { surfaces: &surfaces, hands: &hands, guests: &guests, ..empty(Behind::Real) };
         let [mut left, _] = card.draw(&mut painter, &look(Vec3::Y * EYES, 0.0, -0.35), &world, false);
-        for (k, pixel) in left.chunks_exact_mut(4).enumerate() {
+        for (k, pixel) in left.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (x, y) = (k as u32 % SIZE.0, k as u32 / SIZE.0);
             let square = if (x / 40 + y / 40) % 2 == 0 { 0.45_f32 } else { 0.25 };
             let kept = 1.0 - f32::from(pixel[3]) / 255.0;

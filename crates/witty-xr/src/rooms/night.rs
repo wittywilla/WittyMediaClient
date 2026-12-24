@@ -11,7 +11,7 @@ use super::shape::{Block, Mesh, Paint, Point, UNDER, at, between, chance, layere
 use super::{Plan, Star, seat};
 
 const WOOD: Paint = Paint::new(0.215, 0.135, 0.085).wood(0.6).gloss(0.10);
-const GRASS: Paint = Paint::new(0.085, 0.122, 0.062).patches(0.35);
+const GRASS: Paint = Paint::new(0.090, 0.114, 0.068).patches(0.35);
 const CANVAS: Paint = Paint::new(0.30, 0.27, 0.22).cloth(0.9);
 const WOOL: Paint = Paint::new(0.26, 0.085, 0.055).cloth(1.0).patches(0.3);
 const IRON: Paint = Paint::new(0.030, 0.030, 0.034).gloss(0.25);
@@ -28,7 +28,7 @@ static WAY: LazyLock<Vec3> = LazyLock::new(|| Vec3::new(0.70, 0.52, 0.34).normal
 fn ground(x: f32, z: f32) -> f32 {
     let far = Vec2::new(x, z).length();
     let waves = noise(Vec3::new(x * 0.16, 0.0, z * 0.16)) * 0.40 + noise(Vec3::new(x * 0.45, 5.0, z * 0.45)) * 0.11;
-    let slope = -4.2 * smooth(3.0, 42.0, -z) + 2.6 * smooth(0.8, 14.0, z) - 2.0 * smooth(16.0, 46.0, far);
+    let slope = -4.2 * smooth(3.0, 42.0, -z) + 2.6 * smooth(0.8, 9.0, z) - 2.0 * smooth(16.0, 46.0, far);
     // Flat under and around the deck.
     let near = smooth(2.6, 7.0, far);
     -0.27 + slope + waves * near
@@ -63,7 +63,7 @@ pub fn plan() -> Plan {
         screen_far: 18.0,
         screen_high: 2.9,
         widest: 12.0,
-        lowest: (0.35, 0.35),
+        lowest: (0.50, 0.36),
         seats,
         rows,
         headrest: Vec3::new(0.0, 0.92, 0.33),
@@ -242,7 +242,7 @@ fn grass(mesh: &mut Mesh, plan: &Plan) {
                 let middle = from + Vec3::Y * high * (t - 0.22 * t * t) + way * Vec3::X * lean * t * t;
                 let across = way * Vec3::Z * wide * (1.0 - 0.96 * t * t);
                 let normal = (Vec3::Y + way * Vec3::X * 0.35).normalize();
-                let paint = GRASS.times(tint * (0.55 + 0.9 * t)).clear();
+                let paint = GRASS.times(tint * (1.15 + 0.7 * t)).clear();
                 for side in [-1.0, 1.0] {
                     mesh.points.push(Point { at: middle + across * side, normal, uv: Vec2::new(x, z), paint });
                 }
@@ -324,7 +324,7 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         p.uv = Vec2::new(p.at.x, p.at.z) * 0.35;
         // It fades into the mist.
         p.paint.colour *= 1.0 + 0.14 * noise(p.at * Vec3::new(1.3, 0.0, 1.3));
-        p.paint.colour *= 1.0 - 0.45 * smooth(12.0, 45.0, p.at.length());
+        p.paint = p.paint.always(0.10 * smooth(12.0, 32.0, p.at.length()));
     });
 
     // The deck: boards across, each a little different, and a beam around it.

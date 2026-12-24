@@ -76,7 +76,7 @@ pub fn grain() -> Vec<Vec<u8>> {
     };
     let size = GRAIN as usize;
     let mut now = vec![0.0_f32; size * size * 4];
-    for (k, out) in now.chunks_exact_mut(4).enumerate() {
+    for (k, out) in now.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = ((k % size) as f32 / size as f32, (k / size) as f32 / size as f32);
         let weave = (x * 128.0 * std::f32::consts::TAU).sin() * (y * 128.0 * std::f32::consts::TAU).sin();
         out[0] = 0.16 * weave + 0.50 * hill(x, y, 256, 256, 1) + 0.16 * hill(x, y, 100, 100, 2);

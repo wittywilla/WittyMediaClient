@@ -75,7 +75,7 @@ enum Place {
     Empty,
     /// Being built, on its own thread.
     Coming(JoinHandle<Room>),
-    Here(Here),
+    Here(Box<Here>),
     /// It couldn't be built, and would not be the next time either.
     Failed,
 }
@@ -622,7 +622,7 @@ impl Painter {
             (buffer, dots.len() as u32)
         });
         let mesh = Solid::new(device, "room", &room.vertices, &room.corners);
-        *place = Place::Here(Here { mesh, parts: room.parts, sky, stars, shown: 0 });
+        *place = Place::Here(Box::new(Here { mesh, parts: room.parts, sky, stars, shown: 0 }));
     }
 
     fn here(&self, kind: Option<Kind>) -> Option<&Here> {

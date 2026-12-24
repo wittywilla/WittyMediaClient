@@ -78,7 +78,9 @@ impl Plan {
         let along = ((distance - self.screen_least) / (self.screen_near - self.screen_least)).clamp(0.0, 1.0);
         let low = self.lowest.0 + (self.lowest.1 - self.lowest.0) * along;
         let tallest = 2.0 * (self.screen_high - low);
-        (size * (self.widest / size.x).min(tallest / size.y).min(1.0), distance)
+        // A very wide one that is bent would come round beside the seats in front.
+        let widest = self.widest.min(1.35 * distance);
+        (size * (widest / size.x).min(tallest / size.y).min(1.0), distance)
     }
 }
 
@@ -196,7 +198,7 @@ const WEDGES: usize = 24;
 fn cut(points: &[Vertex], corners: &[u32]) -> (Vec<Vertex>, Vec<u32>, Vec<Wedge>) {
     let mut sides: [Vec<[u32; 3]>; WEDGES] = std::array::from_fn(|_| Vec::new());
     let at = |k: u32| Vec3::from_array(points[k as usize].at);
-    for three in corners.chunks_exact(3) {
+    for three in corners.as_chunks::<3>().0 {
         let middle = at(three[0]) + at(three[1]) + at(three[2]);
         let turn = middle.x.atan2(middle.z) / std::f32::consts::TAU + 0.5;
         sides[((turn * WEDGES as f32) as usize).min(WEDGES - 1)].push([three[0], three[1], three[2]]);
@@ -262,6 +264,7 @@ mod tests {
     /// a side.
     #[test]
     fn nothing_covers_the_screen() {
+        let mut wrong = Vec::new();
         for kind in Kind::ALL {
             let (plan, tree) = (plan(kind), bake::Tree::new(&shapes(kind).0, true));
             let mut covered = Vec::new();
@@ -288,8 +291,11 @@ mod tests {
                     }
                 }
             }
-            assert!(covered.is_empty(), "{kind:?}, {}: {:#?}", covered.len(), &covered[..covered.len().min(12)]);
+            if !covered.is_empty() {
+                wrong.push(format!("{kind:?}, {}: {:#?}", covered.len(), &covered[..covered.len().min(12)]));
+            }
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]
