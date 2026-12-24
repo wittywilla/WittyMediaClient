@@ -3,4 +3,7 @@
     <string name="shortcut_search">Search</string>
     <string name="shortcut_downloads">Downloads</string>
     <string name="shortcut_playing">Now playing</string>
+    <string name="widget_name">Continue watching</string>
+    <string name="widget_about">What you are in the middle of, one press from playing.</string>
+    <string name="widget_empty">Nothing in progress yet.</string>
 </resources>

@@ -104,6 +104,15 @@
                 <data android:mimeType="application/ogg" />
             </intent-filter>
         </activity>
+        <!-- "Continue watching" on the home screen. -->
+        <receiver
+            android:name="com.wittywilla.wittymediaclient.next.Widget"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
         <receiver
             android:name="com.wittywilla.wittymediaclient.next.Notices"
             android:exported="false"
