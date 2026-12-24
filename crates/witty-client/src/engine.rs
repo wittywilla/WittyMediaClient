@@ -234,6 +234,9 @@ pub trait Engine {
     fn seek(&mut self, seconds: f64);
     fn mute(&mut self, muted: bool);
 
+    /// Pauses, and moves one picture on, or back.
+    fn step_frame(&mut self, _forward: bool) {}
+
     /// Moves by a number of seconds, back when it's negative, and stays inside the film.
     fn step(&mut self, by: f64) {
         let status = self.status();

@@ -56,6 +56,8 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod streams;
+pub use streams::PlayAsk;
 mod reading;
 mod search;
 mod tasks;
@@ -723,6 +725,10 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
+        // What a module plays gives its picture as an address already.
+        if id.starts_with("/api/v2/") {
+            return Some(id.to_owned());
+        }
         let query = GetPictureQuery { w: Some(160), h: Some(160), strict: None };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }

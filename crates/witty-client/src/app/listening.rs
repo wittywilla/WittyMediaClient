@@ -137,6 +137,8 @@ enum Do {
     SleepTitle,
     SleepChapter,
     Behind(Backdrop),
+    /// The visualizer alone, filling the screen, until something is pressed.
+    Alone,
     Cut(usize),
     Way(usize),
     Sing,
@@ -227,6 +229,8 @@ pub(super) struct State {
     /// The engine that isn't in use: the one with pictures while music plays, and the other way round.
     spare: Option<Box<dyn Engine>>,
     on: bool,
+    /// Only the visualizer is seen.
+    alone: bool,
     kept: Kept,
     levels: Levels,
     voice: voice::Values,
@@ -311,6 +315,7 @@ impl State {
             sound: None,
             spare: None,
             on: false,
+            alone: false,
             levels: kept.levels.sane(),
             voice: voice::sane(&kept.voice),
             face: kept.face,
@@ -423,6 +428,7 @@ impl Client {
         self.listening.about = About::default();
         self.listening.panels.clear();
         (self.listening.look, self.listening.sleep) = (None, Sleep::Off);
+        self.listening.alone = false;
         self.listening.slide = None;
         self.hear_dim(1.0);
     }
@@ -1387,8 +1393,19 @@ impl Client {
         self.listening.panels.pop().is_some()
     }
 
+    /// The player comes back over the visualizer.
+    fn hear_back_from_alone(&mut self, ask: &mut Ask) {
+        self.listening.alone = false;
+        ask.fullscreen(self.fullscreen);
+        ask.refresh();
+    }
+
     /// Typing in a panel, and the arrows while one is open. `true` when it was for here.
     pub(super) fn hear_event(&mut self, event: &Event, ask: &mut Ask) -> bool {
+        if self.listening.alone && !matches!(event, Event::Hidden | Event::Shown | Event::PlayPause) {
+            self.hear_back_from_alone(ask);
+            return true;
+        }
         if self.visual_event(event, ask) {
             return true;
         }
@@ -1464,6 +1481,7 @@ impl Client {
             return false;
         }
         match *name {
+            ALONE => self.hear_back_from_alone(ask),
             drawn::COLLAPSE => drop(self.back()),
             drawn::FULL => drop(self.player_command(Command::Fullscreen, ask)),
             drawn::FACE_ART => self.hear_face(Face::Cover, ask),
@@ -1705,6 +1723,13 @@ impl Client {
                 let position = self.film.as_ref().map_or(0.0, |film| film.status.position);
                 let next = self.hear_chapters().into_iter().map(|(_, start)| start).find(|start| *start > position + 1.0);
                 self.hear_sleep(next.map_or(Sleep::Title, Sleep::Chapter), ask);
+            }
+            Do::Alone => {
+                state.alone = true;
+                self.listening.panels.clear();
+                ask.fullscreen(true);
+                ask.announce("Only the visualizer. Press anything to bring the player back.");
+                ask.focus(NodeId::of(ALONE));
             }
             Do::Behind(backdrop) => {
                 state.kept.backdrop = backdrop;
@@ -2162,6 +2187,9 @@ impl Client {
             return;
         }
         add(out, Look::Choice(now == Backdrop::Visualizer), "Visualizer", Do::Behind(Backdrop::Visualizer));
+        if now == Backdrop::Visualizer {
+            add(out, Look::Button, "Show only the visualizer", Do::Alone);
+        }
     }
 
     fn hear_more_lines(&self, out: &mut Lines) {
@@ -2483,6 +2511,11 @@ impl Client {
                 first: (panel == Panel::Tap).then_some(0),
             }),
         };
+        if state.alone
+            && let Behind::View(slot) = &shown.behind
+        {
+            return alone_scene(viewport, &self.theme, slot);
+        }
         let show = self.show.as_mut().filter(|_| matches!(shown.behind, Behind::View(_)));
         let visual = show.map(|show| drawn::Visual { show, scrolled: visual_scroll });
         let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
@@ -2492,4 +2525,21 @@ impl Client {
         (self.listening.panel_at, self.listening.words_at) = (at("hear/panel/list"), at("hear/lyrics"));
         scene
     }
+}
+
+/// The node that fills the screen while only the visualizer is seen: a press on it brings the player back.
+const ALONE: &str = "hear/alone";
+
+fn alone_scene(viewport: &Viewport, theme: &Theme, slot: &str) -> Scene {
+    let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+    let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
+    let ground = Paint::Box { fill: Fill::Solid(witty_scene::Rgba([0, 0, 0, 255])), radius: 0.0, border: None };
+    scene.push("ground", everything, None, ground);
+    scene.push("visualizer", everything, None, Paint::View { slot: slot.to_owned() });
+    let node = scene.push(ALONE, everything, None, Paint::None);
+    node.action = Some(Action::App(ALONE));
+    node.focus = Some(witty_scene::Focus { order: 0, group: None });
+    node.access = Some(witty_scene::Access::new(witty_scene::Role::Button, "Bring the player back"));
+    scene.default_focus = Some(NodeId::of(ALONE));
+    scene
 }

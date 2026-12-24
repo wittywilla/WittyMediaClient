@@ -223,7 +223,7 @@ impl Client {
                     top.layer = true;
                 }
             }
-            "play" if !action.url.is_empty() => self.stream(&deed, ask),
+            "play" if Self::streams_play(action) => self.stream_action(&deed.action, ask),
             "copy" => {
                 let words = action.params.text("text").to_owned();
                 if witty_shell::system::can_copy() {
@@ -243,33 +243,6 @@ impl Client {
                 if let Some(action) = witty_page::action(action, &deed.section) {
                     self.act(action, ask);
                 }
-            }
-        }
-    }
-
-    /// A stream of this server's that is no title, such as a scene of a disc.
-    fn stream(&mut self, deed: &Deed, ask: &mut Ask) {
-        let action = &deed.action;
-        let Some(api) = &self.api else { return };
-        if !action.url.starts_with("/api/v2/") || action.url.contains("..") {
-            return self.say("This can't be played here.", true, ask);
-        }
-        let playback = serde_json::json!({
-            "id": "", "kind": "clip", "hasVideo": !action.params.flag("audioOnly", false), "method": "direct",
-            "segments": [], "reasons": [], "url": api.url(&action.url), "mimeType": "", "positionMs": 0,
-            "audioTracks": [], "subtitleTracks": [], "chapters": []
-        });
-        let named = Named { title: action.params.text("title").to_owned(), ..Named::default() };
-        match serde_json::from_value::<Playback>(playback) {
-            Ok(playback) => {
-                self.start(String::new(), playback, named, true);
-                if let Some(player) = self.player.as_mut().filter(|_| action.params.flag("muted", false)) {
-                    player.mute(true);
-                }
-            }
-            Err(error) => {
-                log::error!("A stream can't be described: {error}");
-                self.say("This can't be played here.", true, ask);
             }
         }
     }
@@ -634,7 +607,24 @@ impl Client {
             self.artwork.arrived(name, picture);
         }
         scene.washes = crate::frame::washes();
+        self.tag_version(scene);
         self.backdrop(scene, viewport);
+    }
+
+    /// The server's version, small and quiet, after the last of a page.
+    fn tag_version(&self, scene: &mut Scene) {
+        let tag = crate::frame::tag();
+        if tag.is_empty() || !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        let Some(page) = scene.scrollers.first_mut().filter(|page| page.axis == witty_scene::Axis::Vertical) else {
+            return;
+        };
+        let (width, end) = (page.viewport.w, page.content);
+        page.content += 28.0;
+        let style = witty_scene::TextStyle::new(12.0, self.theme.text_secondary).centered();
+        let rect = witty_scene::Rect::new(0.0, end + 4.0, width, 18.0);
+        scene.push("version", rect, Some(0), witty_scene::Paint::Text { text: tag, style });
     }
 
     // The page's own menu.
