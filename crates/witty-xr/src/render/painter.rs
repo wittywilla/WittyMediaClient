@@ -10,7 +10,7 @@ use wgpu::util::DeviceExt;
 use super::parts::{self, Dot, Frame, Item, Patch};
 use super::things::{self, Skin};
 use super::{Behind, DEPTH, Glow, Held, RANGE, TARGET, Targets, World};
-use crate::rooms::{self, Kind, Room, Vertex, Wedge};
+use crate::rooms::{self, Kind, Part, Room, Vertex};
 use crate::space::{Eye, Pose, Shape, Surface, Which};
 
 /// Items stand this far apart in their buffer: what every card can do.
@@ -65,7 +65,7 @@ impl Solid {
 
 struct Here {
     mesh: Solid,
-    parts: Vec<Wedge>,
+    parts: Vec<Part>,
     sky: Option<wgpu::TextureView>,
     stars: Option<(wgpu::Buffer, u32)>,
     shown: u32,
@@ -127,6 +127,7 @@ pub struct Painter {
     rooms: [Place; 3],
     /// The room the last frame was in.
     asked: Option<Kind>,
+    light: bool,
     panel: Solid,
     sphere: Solid,
     controller: Solid,
@@ -220,7 +221,7 @@ impl Here {
 }
 
 /// Whether some of a part can be inside the eye's edges.
-fn is_seen(sight: &Mat4, part: &Wedge) -> bool {
+fn is_seen(sight: &Mat4, part: &Part) -> bool {
     if part.corners.0 == part.corners.1 {
         return false;
     }
@@ -558,6 +559,7 @@ impl Painter {
             item_groups: Vec::new(),
             rooms: [Place::Empty, Place::Empty, Place::Empty],
             asked: None,
+            light: cfg!(target_os = "android"),
             panel: grid(device, BENT, 1),
             sphere: grid(device, ROUND, ROUND / 2),
             controller: Solid::new(device, "controller", &rooms::loose(&controller), &controller.corners),
@@ -570,11 +572,21 @@ impl Painter {
         }
     }
 
-    /// Starts building a room, if it isn't there yet. Asked for ahead of a change, the change itself needn't wait.
+    /// Whether the rooms are drawn with about half their triangles, for a phone's chip. They are on Android, unless told
+    /// otherwise. A change loads the room again.
+    pub fn set_light(&mut self, light: bool) {
+        if self.light != light {
+            self.light = light;
+            self.rooms = [Place::Empty, Place::Empty, Place::Empty];
+        }
+    }
+
+    /// Starts loading a room, if it isn't there yet. Asked for ahead of a change, the change itself needn't wait.
     pub fn prepare(&mut self, kind: Kind) {
+        let light = self.light;
         let place = &mut self.rooms[kind as usize];
         if matches!(place, Place::Empty) {
-            *place = Place::Coming(std::thread::spawn(move || rooms::build(kind)));
+            *place = Place::Coming(std::thread::spawn(move || rooms::load(kind, light)));
         }
     }
 

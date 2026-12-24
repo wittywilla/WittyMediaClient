@@ -1,5 +1,7 @@
 //! Draws the rooms and what can be in them to pictures, with no headset and no window:
-//! `cargo run -p witty-xr --example rooms -- <folder> [<only those whose name has this>]`.
+//! `cargo run -p witty-xr --example rooms -- [--light] <folder> [<only those whose name has this>]`.
+//!
+//! With `--bake` it writes the rooms' files instead, which is due after every change to a room.
 
 use std::f32::consts::{PI, TAU};
 use std::path::Path;
@@ -110,7 +112,7 @@ impl Card {
                 again = false;
                 if let Behind::Room(kind) = world.behind {
                     self.met.borrow_mut().push(kind);
-                    println!("{kind:?} was built in {:?}", start.elapsed());
+                    println!("{kind:?} was there after {:?}", start.elapsed());
                 }
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -265,14 +267,51 @@ fn joints(wrist: Pose, left: bool, bent: [f32; 5]) -> Box<[(Vec3, f32); 26]> {
     Box::new(out)
 }
 
+/// Prints what the crate says.
+struct Words;
+
+impl log::Log for Words {
+    fn enabled(&self, about: &log::Metadata<'_>) -> bool {
+        about.target().starts_with("witty_xr")
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            println!("{}", record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Writes the rooms' files, which are part of the program.
+fn bake(folder: Option<String>) {
+    if log::set_logger(&Words).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+    let folder = folder.unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/rooms").into());
+    for kind in Kind::ALL {
+        let start = std::time::Instant::now();
+        let (file, [whole, light]) = witty_xr::rooms::pack(kind);
+        let name = format!("{kind:?}").to_lowercase();
+        std::fs::write(Path::new(&folder).join(format!("{name}.room")), &file).expect("a file on the disk");
+        println!("{name}: {} bytes, {whole} and {light} triangles, in {:?}", file.len(), start.elapsed());
+    }
+}
+
 fn main() {
-    let mut words = std::env::args().skip(1);
+    let mut words = std::env::args().skip(1).peekable();
+    if words.next_if(|word| word == "--bake").is_some() {
+        return bake(words.next());
+    }
+    let light = words.next_if(|word| word == "--light").is_some();
     let folder = words.next().unwrap_or_else(|| "vr-look".into());
     let only = words.next().unwrap_or_default();
     let folder = Path::new(&folder);
     std::fs::create_dir_all(folder).expect("the folder");
     let card = Card::new();
     let mut painter = Painter::new(&card.device, &card.queue);
+    painter.set_light(light);
     let film = card.texture((1920, 1080), bay);
     let app = card.texture((1600, 1000), page);
     let label = card.texture((256, 64), |u, v| {
@@ -331,6 +370,9 @@ fn main() {
             ("up", eyes, 0.0, 1.0),
             ("down", eyes, 0.35, -0.75),
             ("last", plan(kind).rows[4].at + eyes, 0.0, -0.06),
+            // Standing, and a step to a side: the lighter form must have no holes there either.
+            ("stood", Vec3::new(-0.45, 1.70, 0.30), 0.6, -0.75),
+            ("round", Vec3::new(0.50, 1.70, -0.30), 2.6, -0.70),
         ];
         for (light, lamps, plays) in [("film", 0.0, true), ("lamps", 1.0, false), ("usual", 0.35, true)] {
             for (view, at, about, up) in views {

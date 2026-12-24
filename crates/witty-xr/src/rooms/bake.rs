@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use glam::{Vec3, Vec3A};
 
-use super::shape::{Mesh, Point, chance};
+use super::shape::{Mesh, Point};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Beam {
@@ -208,7 +208,7 @@ impl Tree {
         self.meet(from.into(), way.into(), from.distance(to) - 0.01, false).map(|hit| from + way * hit.far)
     }
 
-    fn open(&self, from: Vec3, to: Vec3) -> bool {
+    pub fn open(&self, from: Vec3, to: Vec3) -> bool {
         let way = to - from;
         let far = way.length();
         self.meet(from.into(), (way / far.max(1e-6)).into(), far - 0.01, true).is_none()
@@ -293,7 +293,24 @@ fn even_out(all: &mut [Lit], mesh: &Mesh) {
     }
 }
 
-pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
+/// How many rays are spent on a point.
+#[derive(Clone, Copy, Debug)]
+pub struct Care {
+    /// All about it.
+    pub ways: u32,
+    /// To each lamp, and to each third of the film.
+    pub lamp: u32,
+    pub film: u32,
+}
+
+impl Care {
+    /// For the rooms' files.
+    pub const FULL: Self = Self { ways: 640, lamp: 32, film: 32 };
+    /// For who is waiting for it.
+    pub const QUICK: Self = Self { ways: 40, lamp: 3, film: 4 };
+}
+
+pub fn bake(mesh: &Mesh, lights: &Lights, care: Care) -> Vec<Lit> {
     let tree = Tree::new(mesh, false);
     // Where rays start: a little off the surface and in from its edge, or a corner would see behind its own walls.
     let mut inwards = vec![(Vec3::ZERO, 0.0_f32); mesh.points.len()];
@@ -316,12 +333,15 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
         .collect();
 
     let (middle, half_wide, half_tall) = lights.screen;
-    // Spots on the film, four for each third.
-    let spots: Vec<[Vec3; 4]> = (0..3)
+    // Spots on each third of the film.
+    let spots: Vec<Vec<Vec3>> = (0..3)
         .map(|third| {
-            [(-0.6, -0.7), (0.6, -0.2), (-0.6, 0.3), (0.6, 0.8)].map(|(x, y)| {
-                middle + Vec3::new((third as f32 - 1.0 + x * 0.5) * half_wide * 2.0 / 3.0, y * half_tall, 0.0)
-            })
+            let spot = |k: u32| {
+                let (x, y) =
+                    ((k as f32 * 0.618_034 + 0.25).fract() - 0.5, (k as f32 + 0.5) / care.film as f32 * 2.0 - 1.0);
+                middle + Vec3::new((third as f32 - 1.0 + x) * half_wide * 2.0 / 3.0, y * half_tall, 0.0)
+            };
+            (0..care.film).map(spot).collect()
         })
         .collect();
     let shine = |light: &Light, k: usize| {
@@ -330,15 +350,16 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
         if whole.max_element() < 1e-4 {
             return Vec3::ZERO;
         }
-        // Three places on the lamp, or the edge of its shadow would be a hard line.
-        let seen = (0..3)
-            .filter(|n| {
-                let turn = (*n as f32 + chance(k as u32 & 3)) * 2.094;
-                let off = Vec3::new(turn.cos(), 0.6 * (turn * 1.7).sin(), turn.sin()) * light.size * 0.7;
+        // Some places on the lamp, or the edge of its shadow would be a hard line.
+        let seen = (0..care.lamp)
+            .filter(|&n| {
+                let high = 1.0 - 2.0 * (n as f32 + 0.5) / care.lamp as f32;
+                let (turn, wide) = (n as f32 * 2.399_963, (1.0 - high * high).sqrt());
+                let off = Vec3::new(turn.cos() * wide, high, turn.sin() * wide) * light.size * 0.7;
                 tree.open(at, light.at + off)
             })
             .count();
-        whole * (seen as f32 / 3.0)
+        whole * (seen as f32 / care.lamp as f32)
     };
     // How light the film alone would make each point, for a white film.
     let film_on = |at: Vec3, normal: Vec3, film: &[f32; 3]| {
@@ -356,7 +377,8 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
     let first: Vec<(Lit, f32)> = spread_out(mesh.points.len(), |k| {
         let (at, normal) = (start[k], mesh.points[k].normal);
         let film = std::array::from_fn(|third| {
-            spots[third].iter().filter(|&&spot| normal.dot(spot - at) > 0.0 && tree.open(at, spot)).count() as f32 / 4.0
+            let seen = |spot: &&Vec3| normal.dot(**spot - at) > 0.0 && tree.open(at, **spot);
+            spots[third].iter().filter(seen).count() as f32 / care.film as f32
         });
         let lit = Lit {
             lamps: lights.lamps.iter().map(|light| shine(light, k)).sum(),
@@ -367,7 +389,7 @@ pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
         (lit, film_on(at, normal, &film))
     });
 
-    let ways = spread(40);
+    let ways = spread(care.ways);
     let mut bounced = spread_out(mesh.points.len(), |k| {
         let (at, normal) = (start[k], mesh.points[k].normal);
         let side = normal.any_orthonormal_vector();
