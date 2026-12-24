@@ -143,6 +143,8 @@ pub enum Kind {
     Button,
     Switch(bool),
     Choice(bool),
+    /// A choice that can't be taken now: greyed, its reason as the detail, and still reached by arrows.
+    Off,
     /// Moved down and up: where it is, from 0 to 1.
     Level(f32),
     Field,
@@ -1125,10 +1127,11 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
             small(scene, plus_name(at), "Down", format!("Move {} down", item.label), place(1.0), !down, 2);
             small(scene, drop_name(at), "Remove", format!("Remove {}", item.label), place(2.0), false, 3);
         }
-        Kind::Button | Kind::Switch(_) | Kind::Choice(_) => {
+        Kind::Button | Kind::Switch(_) | Kind::Choice(_) | Kind::Off => {
             let on = matches!(item.kind, Kind::Switch(true) | Kind::Choice(true));
             let filled = item.kind == Kind::Choice(true);
             let (fill, color) = if filled { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
+            let color = if item.kind == Kind::Off { theme.text_secondary } else { color };
             let paint = Paint::Box { fill: Fill::Solid(fill), radius: size * 0.6, border: Some((1.0, theme.border)) };
             let node = scene.push(name, rect, scroller, paint);
             node.focus = Some(Focus { order, group: None });
@@ -1136,6 +1139,7 @@ fn line(scene: &mut Scene, theme: &Theme, size: f32, rect: Rect, scroller: Optio
             let mut access = match item.kind {
                 Kind::Switch(_) => Access::new(Role::Switch, item.label.as_str()).checked(on),
                 Kind::Choice(_) => Access::new(Role::Radio, item.label.as_str()).checked(on),
+                Kind::Off => Access::new(Role::Radio, item.label.as_str()).checked(false).disabled(true),
                 _ => Access::new(Role::Button, item.label.as_str()),
             };
             if let Some(detail) = &item.detail {
