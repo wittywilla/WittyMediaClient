@@ -16,8 +16,6 @@ use super::WHITE;
 const DOUBLE_TAP_MS: u64 = 300;
 /// How soon each more tap has to come while it skips, and how long the mark stays after the last.
 const MORE_TAPS_MS: u64 = 650;
-/// What one tap skips.
-const SKIP_SECONDS: u32 = 10;
 /// How long the buttons a tap brought up let the finger through.
 const GUARD_MS: u64 = DOUBLE_TAP_MS + 50;
 const FADE_IN_MS: f32 = 120.0;
@@ -44,16 +42,16 @@ fn side_of(part: f32) -> Side {
 }
 
 /// What a tap is to do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Step {
     Nothing,
     ToggleControls,
     Skip {
-        /// Ten on, or ten back (negative).
-        seconds: i32,
+        /// One step on, or one back (negative): as far as the player's button goes.
+        seconds: f64,
         /// What the run has skipped so far.
         #[allow(dead_code)]
-        total: i32,
+        total: f64,
         /// The skip begins: the controls the first tap may have brought go.
         hide_controls: bool,
     },
@@ -63,7 +61,7 @@ pub enum Step {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
     pub forward: bool,
-    pub total: u32,
+    pub total: f64,
     /// Where the finger was, as parts of the picture's width (from its left edge) and height.
     pub at: (f32, f32),
     /// Since the last tap.
@@ -79,7 +77,7 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug)]
 struct Shown {
     forward: bool,
-    total: u32,
+    total: f64,
     at: (f32, f32),
     last: Instant,
     since: Instant,
@@ -97,8 +95,16 @@ pub struct TapRun {
 
 impl TapRun {
     /// A finger's tap on the picture. `at` is in parts of the picture from its left top corner; `hidden` says the
-    /// controls had gone when the press began.
-    pub fn tap(&mut self, now: Instant, at: (f32, f32), rtl: bool, paused: bool, hidden: bool) -> Step {
+    /// controls had gone when the press began. `steps` are what the player's buttons skip: back, then on.
+    pub fn tap(
+        &mut self,
+        now: Instant,
+        at: (f32, f32),
+        rtl: bool,
+        paused: bool,
+        hidden: bool,
+        (back, on): (f64, f64),
+    ) -> Step {
         let side = side_of(if rtl { 1.0 - at.0 } else { at.0 });
         let prev = self.last;
         let skipping = prev.is_some_and(|(.., count)| count > 1);
@@ -121,16 +127,16 @@ impl TapRun {
         self.last = Some((now, side, count));
         self.guard_until = None;
         let forward = side == Side::Forward;
-        let total = (count - 1).saturating_mul(SKIP_SECONDS);
+        let step = if forward { on } else { back };
+        let total = f64::from(count - 1) * step;
         let since = self
             .shown
             .filter(|shown| shown.forward == forward && up(shown.last, now))
             .map_or(now, |shown| shown.since);
         self.shown = Some(Shown { forward, total, at, last: now, since, rtl });
-        let ten = SKIP_SECONDS as i32;
         Step::Skip {
-            seconds: if forward { ten } else { -ten },
-            total: i32::try_from(total).unwrap_or(i32::MAX),
+            seconds: if forward { step } else { -step },
+            total,
             hide_controls: !skipping && !paused,
         }
     }
@@ -300,8 +306,9 @@ mod tests {
     const LEFT: f32 = 0.1;
     const MIDDLE: f32 = 0.5;
     const RIGHT: f32 = 0.9;
+    const STEPS: (f64, f64) = (10.0, 30.0);
 
-    fn skip(seconds: i32, total: i32, hide_controls: bool) -> Step {
+    fn skip(seconds: f64, total: f64, hide_controls: bool) -> Step {
         Step::Skip { seconds, total, hide_controls }
     }
 
@@ -311,7 +318,7 @@ mod tests {
         let mut run = TapRun::default();
         let mut step = Step::Nothing;
         for &(at, x) in all {
-            step = run.tap(start + Duration::from_millis(at), (x, 0.5), false, false, false);
+            step = run.tap(start + Duration::from_millis(at), (x, 0.5), false, false, false, STEPS);
         }
         (run, step)
     }
@@ -319,7 +326,7 @@ mod tests {
     #[test]
     fn a_finger_shows_the_controls_or_hides_them() {
         for hidden in [true, false] {
-            let step = TapRun::default().tap(Instant::now(), (MIDDLE, 0.5), false, false, hidden);
+            let step = TapRun::default().tap(Instant::now(), (MIDDLE, 0.5), false, false, hidden, STEPS);
             assert_eq!(step, Step::ToggleControls);
         }
     }
@@ -327,8 +334,8 @@ mod tests {
     #[test]
     fn the_controls_stay_while_the_picture_is_paused() {
         let now = Instant::now();
-        assert_eq!(TapRun::default().tap(now, (MIDDLE, 0.5), false, true, false), Step::Nothing);
-        assert_eq!(TapRun::default().tap(now, (MIDDLE, 0.5), false, true, true), Step::ToggleControls);
+        assert_eq!(TapRun::default().tap(now, (MIDDLE, 0.5), false, true, false, STEPS), Step::Nothing);
+        assert_eq!(TapRun::default().tap(now, (MIDDLE, 0.5), false, true, true, STEPS), Step::ToggleControls);
     }
 
     #[test]
@@ -346,20 +353,21 @@ mod tests {
 
     #[test]
     fn a_double_tap_on_a_side_skips_and_the_controls_go() {
-        assert_eq!(taps(&[(0, LEFT), (200, LEFT)]).1, skip(-10, 10, true));
-        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT)]).1, skip(10, 10, true));
+        assert_eq!(taps(&[(0, LEFT), (200, LEFT)]).1, skip(-10.0, 10.0, true));
+        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT)]).1, skip(30.0, 30.0, true));
     }
 
     #[test]
-    fn while_it_skips_each_more_tap_adds_ten_with_a_little_longer_to_make_it() {
-        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (200 + MORE_TAPS_MS, RIGHT)]).1, skip(10, 20, false));
-        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (400, RIGHT), (600, RIGHT)]).1, skip(10, 30, false));
+    fn while_it_skips_each_more_tap_adds_a_step_with_a_little_longer_to_make_it() {
+        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (200 + MORE_TAPS_MS, RIGHT)]).1, skip(30.0, 60.0, false));
+        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (400, RIGHT), (600, RIGHT)]).1, skip(30.0, 90.0, false));
+        assert_eq!(taps(&[(0, LEFT), (200, LEFT), (400, LEFT), (600, LEFT)]).1, skip(-10.0, 30.0, false));
         assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (201 + MORE_TAPS_MS, RIGHT)]).1, Step::ToggleControls);
     }
 
     #[test]
     fn while_it_skips_one_tap_on_the_other_side_turns_round_and_counts_anew() {
-        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (400, RIGHT), (800, LEFT)]).1, skip(-10, 10, false));
+        assert_eq!(taps(&[(0, RIGHT), (200, RIGHT), (400, RIGHT), (800, LEFT)]).1, skip(-10.0, 10.0, false));
     }
 
     #[test]
@@ -373,23 +381,23 @@ mod tests {
     fn read_from_the_right_the_sides_swap() {
         let now = Instant::now();
         let mut run = TapRun::default();
-        run.tap(now, (LEFT, 0.5), true, false, false);
-        assert_eq!(run.tap(now, (LEFT, 0.5), true, false, false), skip(10, 10, true));
+        run.tap(now, (LEFT, 0.5), true, false, false, STEPS);
+        assert_eq!(run.tap(now, (LEFT, 0.5), true, false, false, STEPS), skip(30.0, 30.0, true));
     }
 
     #[test]
     fn a_paused_picture_keeps_its_controls_through_a_skip() {
         let now = Instant::now();
         let mut run = TapRun::default();
-        run.tap(now, (RIGHT, 0.5), false, true, true);
-        assert_eq!(run.tap(now, (RIGHT, 0.5), false, true, false), skip(10, 10, false));
+        run.tap(now, (RIGHT, 0.5), false, true, true, STEPS);
+        assert_eq!(run.tap(now, (RIGHT, 0.5), false, true, false, STEPS), skip(30.0, 30.0, false));
     }
 
     #[test]
     fn controls_just_brought_up_let_the_finger_through() {
         let now = Instant::now();
         let mut run = TapRun::default();
-        run.tap(now, (MIDDLE, 0.5), false, false, true);
+        run.tap(now, (MIDDLE, 0.5), false, false, true, STEPS);
         assert!(run.lets_through(now + Duration::from_millis(GUARD_MS - 1)));
         assert!(!run.lets_through(now + Duration::from_millis(GUARD_MS)));
     }
@@ -398,8 +406,8 @@ mod tests {
     fn the_mark_stays_a_moment_and_fades() {
         let start = Instant::now();
         let mut run = TapRun::default();
-        run.tap(start, (RIGHT, 0.5), false, false, false);
-        run.tap(start, (RIGHT, 0.5), false, false, false);
+        run.tap(start, (RIGHT, 0.5), false, false, false, STEPS);
+        run.tap(start, (RIGHT, 0.5), false, false, false, STEPS);
         let at = |ms| run.mark(start + Duration::from_millis(ms));
         assert_eq!(at(MORE_TAPS_MS).map(|mark| mark.fade), Some(1.0));
         assert_eq!(at(MORE_TAPS_MS + FADE_OUT_MS / 2).map(|mark| mark.fade), Some(0.5));
