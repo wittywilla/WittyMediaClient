@@ -102,6 +102,8 @@ pub struct View<'a> {
     pub can_full: bool,
     /// The device turns, the title has scenes, and the server sends it (so its quality can be asked for).
     pub turns: bool,
+    /// Picture in picture can be asked for by a button.
+    pub pip: bool,
     pub scenes: bool,
     pub served: bool,
     /// The title isn't one of a queue, though something follows it.

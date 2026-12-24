@@ -30,6 +30,7 @@ pub const OPEN_KEYS: &str = "video/open/keys";
 pub const FRAME_BACK: &str = "video/frame/back";
 pub const FRAME_ON: &str = "video/frame/on";
 pub const ROTATE: &str = "video/rotate";
+pub const SMALL: &str = "video/small";
 /// The field for words to look for, in the tracks and in the subtitles.
 pub const FIND: &str = "video/find";
 

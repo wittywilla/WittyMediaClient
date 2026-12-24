@@ -43,6 +43,8 @@ pub(super) enum Got {
     Suggest(String, Result<Over, String>),
     /// The picture of what plays, as a file.
     Art(String, Option<std::path::PathBuf>),
+    /// A few words about a title that plays.
+    About(String, String),
     /// Rows for a television's home screen.
     Shelf(Result<Vec<crate::system::Shelf>, String>),
 }
@@ -243,7 +245,23 @@ impl Client {
             return;
         }
         let detail = detail.or_else(|| self.player.as_ref().and_then(|player| player.snapshot().error));
+        // Once, at the same place, the server is asked to convert it. A module's stream has no such question.
+        let again = detail.as_deref().is_some_and(witty_player::unplayable)
+            && self.stream_now().is_none()
+            && self.film.as_ref().is_some_and(|film| {
+                film.local.is_none() && !film.playback.is_empty() && !film.view.asked.transcode
+            });
+        let Some(film) = &mut self.film else { return };
+        if again {
+            film.view.asked.transcode = true;
+            film.view.trouble = Some(Trouble { cause: Cause::Unplayable, detail: None, trying: true });
+            film.sheet = None;
+            let want = film.view.asked;
+            return self.reopen(want);
+        }
         let cause = Cause::of(detail.as_deref().unwrap_or_default());
+        // The words for it are all there is to say.
+        let detail = detail.filter(|_| cause != Cause::Unplayable);
         log::warn!("{} stopped at {:.0} s: {}", film.item, film.view.place, detail.as_deref().unwrap_or("no reason"));
         let trying = self.playing.mending.stopped(cause, Instant::now()).is_some();
         film.status.position = film.view.place;
@@ -258,6 +276,8 @@ impl Client {
         if film.view.trouble.take().is_none() {
             return false;
         }
+        // Asking to play it already tried the converted one.
+        film.view.asked.transcode |= witty_player::unplayable(problem);
         self.troubled(Some(problem.to_owned()));
         true
     }
@@ -328,6 +348,7 @@ impl Client {
                 }
             }
             Got::Art(id, file) => self.got_art(&id, file),
+            Got::About(item, words) => self.got_about(&item, words),
             Got::Shelf(rows) => self.got_shelf(rows),
             Got::Work(_, Err(problem)) | Got::After(_, Err(problem)) | Got::Suggest(_, Err(problem)) => {
                 log::info!("The player asked, and the server didn't answer: {problem}");
@@ -593,6 +614,10 @@ impl Client {
     pub(super) fn playing_act(&mut self, name: &str, ask: &mut Ask) -> bool {
         match name {
             screens::TRY_AGAIN => {
+                // From the beginning of the tries: as it is first, then converted.
+                if let Some(film) = &mut self.film {
+                    film.view.asked.transcode = false;
+                }
                 self.mend_now();
                 self.playing_wake(ask);
             }
@@ -629,6 +654,7 @@ impl Client {
             screens::OPEN_INFO => self.open_page(More::Info),
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
+            screens::SMALL => self.float(ask),
             screens::PAD_CARD | screens::FIND => {}
             _ => {
                 if let Some(command) = screens::pad_command(name) {

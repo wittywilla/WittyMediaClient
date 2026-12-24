@@ -227,3 +227,23 @@ fn hls_is_the_init_and_the_segments_in_turn() {
     assert_eq!(end, later[far as usize..]);
     assert!(stream.seek(SeekFrom::End(0)).is_err());
 }
+
+#[test]
+fn a_stream_the_server_cant_make_is_said_at_once() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/index.m3u8", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let _ = stream.read(&mut [0; 4096]);
+            let body = r#"{"status":422,"code":"unplayable"}"#;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 422 Unprocessable Entity\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let mut file = Ranged::new(agent(), &address);
+    assert!(unplayable(&file.kind().unwrap_err().to_string()));
+    assert!(unplayable(&Playlist::fetch(&agent(), &address).unwrap_err()));
+}

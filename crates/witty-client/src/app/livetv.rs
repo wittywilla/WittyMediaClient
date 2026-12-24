@@ -397,8 +397,12 @@ impl Client {
             title: draw::named(number, name),
             line: watch.programme(channel).map(|programme| programme.title.clone()).unwrap_or_default(),
             playing: watch.status.state == State::Playing,
+            description: watch.programme(channel).map(|programme| programme.desc.clone()).unwrap_or_default(),
+            speed: 1.0,
             next: true,
+            previous: true,
             film: true,
+            live: true,
             ..Now::default()
         };
         let full = watch.place == Place::Full && matches!(self.screen, Screen::Live);
@@ -420,6 +424,18 @@ impl Client {
         let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
         let (paused, at) = (watch.status.state == State::Paused, watch.at());
         match heard {
+            // A call or an alarm: held, and it goes on only if it was playing.
+            Heard::Interrupted(true) => {
+                self.own.interrupted = !paused;
+                if !paused {
+                    self.live_pause();
+                }
+            }
+            Heard::Interrupted(false) => {
+                if std::mem::take(&mut self.own.interrupted) && paused {
+                    self.live_pause();
+                }
+            }
             Heard::PlayPause => self.live_pause(),
             // There is no place in a broadcast that the system was told of.
             Heard::Seek(_) => {}
@@ -1189,12 +1205,22 @@ impl Client {
                     self.live_say("Back to live", false);
                     return ask.refresh();
                 }
-                State::Ended | State::Failed if watch.retries < RETRIES => {
+                // A stream the server can't make is tuned once more, no more.
+                State::Ended | State::Failed
+                    if watch.retries
+                        < if player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words)) {
+                            1
+                        } else {
+                            RETRIES
+                        } =>
+                {
                     watch.retries += 1;
                     again = true;
                 }
                 State::Ended | State::Failed => {
-                    watch.refusal = Some(Refusal::Stopped("The channel stopped sending its picture.".into()));
+                    let cannot = player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words));
+                    let words = if cannot { witty_player::UNPLAYABLE } else { "The channel stopped sending its picture." };
+                    watch.refusal = Some(Refusal::Stopped(words.into()));
                     player.stop();
                 }
                 State::Playing | State::Loading | State::Paused => {}

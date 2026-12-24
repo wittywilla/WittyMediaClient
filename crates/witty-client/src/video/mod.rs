@@ -187,6 +187,8 @@ pub struct Session {
     pub place: f64,
     /// Whether it is on a screen that turns.
     pub turns: bool,
+    /// Whether picture in picture can be asked for by a button.
+    pub pip: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -238,6 +240,8 @@ pub struct Request {
     pub streaming: viewing::Streaming,
     /// Whether to time the connection first.
     pub measure: bool,
+    /// Convert it whatever this device could play: it couldn't be played as it was.
+    pub transcode: bool,
 }
 
 /// What plays next is offered this long before the end, where the server names no place for it.
@@ -282,6 +286,7 @@ impl Session {
             stay: mine.stay(),
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
+            pip: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -295,6 +300,7 @@ impl Session {
             subtitles: None,
             streaming: kept.streaming,
             measure: kept.measure,
+            transcode: false,
         }
     }
 
@@ -303,7 +309,7 @@ impl Session {
         let wanted =
             Request { audio: self.asked.audio, subtitles: self.asked.subtitles, ..Self::request(picture, kept) };
         // Timing the connection is for the next title.
-        let wanted = Request { measure: self.asked.measure, ..wanted };
+        let wanted = Request { measure: self.asked.measure, transcode: self.asked.transcode, ..wanted };
         (wanted != self.asked).then_some(wanted)
     }
 
@@ -465,6 +471,7 @@ impl Session {
             stay: CONTROLS_STAY,
             place: 0.0,
             turns: false,
+            pip: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }
