@@ -35,7 +35,7 @@ pub fn start(folder: Option<&Path>) {
     init(folder);
     if let Some(folder) = folder {
         crash::install_hook(folder.to_path_buf());
-        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+        #[cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))]
         crash::native::start(folder.to_path_buf());
     }
 }

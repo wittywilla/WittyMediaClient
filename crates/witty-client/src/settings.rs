@@ -1343,7 +1343,7 @@ impl View {
         let prefs = cx.prefs;
         let tri = |now: Option<bool>, make: fn(Option<bool>) -> Press, words: [&str; 2]| {
             Item::Chips(vec![
-                Chip::new("As the system sets it", make(None)).chosen(now.is_none()),
+                Chip::new("Automatic", make(None)).chosen(now.is_none()),
                 Chip::new(words[0], make(Some(true))).chosen(now == Some(true)),
                 Chip::new(words[1], make(Some(false))).chosen(now == Some(false)),
             ])
@@ -1353,13 +1353,13 @@ impl View {
             Chip::new(name.clone(), Press::OpensOn(Some(route.clone())))
                 .chosen(prefs.opens_on.as_deref() == Some(route))
         }));
-        let mut sizes = vec![Chip::new("As the system sets it", Press::TextSize(None)).chosen(prefs.text.is_none())];
+        let mut sizes = vec![Chip::new("Automatic", Press::TextSize(None)).chosen(prefs.text.is_none())];
         sizes.extend(TEXT_SIZES.iter().map(|(name, size)| {
             Chip::new(*name, Press::TextSize(Some(*size)))
                 .chosen(prefs.text.is_some_and(|now| (now - size).abs() < 0.01))
         }));
         let mut items = vec![
-            Item::Text("These are kept on this device. The server never hears of them.".into(), Tone::Quiet),
+            Item::Text("Kept on this device; the server never hears of them. Automatic follows the system.".into(), Tone::Quiet),
             Item::Heading("Opens on".into()),
             Item::Text("Where the app starts after you sign in.".into(), Tone::Quiet),
             Item::Chips(opens),
@@ -1373,7 +1373,7 @@ impl View {
             tri(prefs.bold, Press::Bolder, ["Bold", "Usual"]),
             Item::Heading("Letters".into()),
             Item::Chips(
-                std::iter::once(Chip::new("As the theme has them", Press::Letters(None)).chosen(prefs.letters.is_none()))
+                std::iter::once(Chip::new("From the theme", Press::Letters(None)).chosen(prefs.letters.is_none()))
                     .chain(Letters::ALL.into_iter().map(|set| {
                         Chip::new(set.name(), Press::Letters(Some(set))).chosen(prefs.letters == Some(set))
                     }))
@@ -1393,7 +1393,7 @@ impl View {
             Item::Text("What the server sends comes in the server's language.".into(), Tone::Quiet),
             Item::Chips(
                 std::iter::once(
-                    Chip::new("As the system sets it", Press::Language(None)).chosen(prefs.language.is_none()),
+                    Chip::new("Automatic", Press::Language(None)).chosen(prefs.language.is_none()),
                 )
                 .chain(crate::words::languages().map(|(tag, name)| {
                     Chip::new(name, Press::Language(Some(tag.into())))

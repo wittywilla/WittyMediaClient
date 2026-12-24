@@ -59,7 +59,7 @@ pub fn set_folder(folder: &Path) {
 
 fn folder() -> Option<PathBuf> {
     let said = FOLDER.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", vega)))]
     let said = said.or_else(crate::keep::folder);
     said
 }

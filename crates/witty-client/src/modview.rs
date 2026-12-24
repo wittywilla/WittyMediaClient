@@ -825,7 +825,7 @@ pub fn dialog(
 pub const OPEN_BROWSER: &str = "view/browser";
 
 /// Whether this system has a browser to hand a page to. A phone or desktop does; a television shows a code instead.
-pub const CAN_OPEN_BROWSER: bool = !cfg!(target_os = "tvos");
+pub const CAN_OPEN_BROWSER: bool = !cfg!(any(target_os = "tvos", vega));
 
 /// Opens an address in the system's browser.
 pub fn open_in_browser(url: &str) -> Result<(), String> {

@@ -1,0 +1,20 @@
+[package]
+name = "witty-vega"
+description = "WittyMediaClient on Vega OS, the Fire TVs that aren't Android"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Only with `--cfg vega`, and as a static library: vega/build.sh. Elsewhere there is nothing in it.
+[target.'cfg(vega)'.dependencies]
+log.workspace = true
+winit.workspace = true
+witty-client = { path = "../witty-client", default-features = false, features = ["store"] }
+witty-shell.workspace = true
+wmp-media.workspace = true
+
+[lints]
+workspace = true

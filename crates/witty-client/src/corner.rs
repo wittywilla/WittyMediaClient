@@ -37,7 +37,7 @@ pub const fn corner_wanted(apple_tv: bool) -> bool {
 }
 
 /// Whether this build has a corner at all.
-pub const SUPPORTED: bool = corner_wanted(cfg!(target_os = "tvos"));
+pub const SUPPORTED: bool = corner_wanted(cfg!(any(target_os = "tvos", vega)));
 
 #[cfg(test)]
 mod tests {

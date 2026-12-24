@@ -496,7 +496,7 @@ impl Client {
         if !shown {
             let plays = self.film.is_some() || self.disc.is_some();
             let idle = self.away.road.as_ref().is_some_and(|road| road.why.is_none()) && !plays;
-            if idle && cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos")) {
+            if idle && cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)) {
                 self.away.resting = self.away_end().map(|road| road.server);
             }
             return;
