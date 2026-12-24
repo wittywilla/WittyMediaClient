@@ -160,7 +160,7 @@ impl Client {
     }
 
     /// The places the menu goes to, in its order.
-    fn tabs(&self) -> Vec<String> {
+    pub(super) fn tabs(&self) -> Vec<String> {
         self.chrome.as_ref().map(|chrome| chrome.tabs().map(str::to_owned).collect()).unwrap_or_default()
     }
 
@@ -170,7 +170,7 @@ impl Client {
     }
 
     /// Goes to a tab, with focus on it in the menu.
-    fn go_to_tab(&mut self, tab: &str, ask: &mut Ask) {
+    pub(super) fn go_to_tab(&mut self, tab: &str, ask: &mut Ask) {
         self.under = None;
         self.go(tab);
         let chrome = self.chrome.as_ref();
@@ -244,7 +244,7 @@ impl Client {
         self.open_list("WittyMediaClient".to_owned(), lines);
     }
 
-    fn open_list(&mut self, title: String, lines: Vec<(String, Action)>) {
+    pub(super) fn open_list(&mut self, title: String, lines: Vec<(String, Action)>) {
         self.open_over(Over::List { title, lines });
     }
 
@@ -382,7 +382,7 @@ impl Client {
             return false;
         }
         match (key, ctrl) {
-            (Key::Char('k' | 'f'), true) => {
+            (Key::Char('k' | 'f'), true) if !self.in_field => {
                 if !matches!(self.screen, Screen::Search) {
                     self.go("/search");
                 }

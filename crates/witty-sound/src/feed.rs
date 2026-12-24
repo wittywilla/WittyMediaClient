@@ -12,7 +12,8 @@ use ffm::software::resampling;
 use ffm::{ChannelLayout, Dictionary, codec, format, frame, media};
 use witty_player::Chapter;
 use witty_player::remote::{self, Hls, Playlist, Ranged, Trouble};
-use wmp_media::player::{ALLOWED_PROTOCOLS, MEDIA_FORMATS};
+use wmp_media::formats::media_formats;
+use wmp_media::player::ALLOWED_PROTOCOLS;
 
 pub(crate) fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
@@ -184,7 +185,7 @@ enum Asked {
 
 fn options(protocols: &str) -> Dictionary<'static> {
     let mut options = Dictionary::new();
-    options.set("format_whitelist", MEDIA_FORMATS);
+    options.set("format_whitelist", media_formats());
     options.set("protocol_whitelist", protocols);
     options
 }
