@@ -83,6 +83,16 @@ fn ask(folder: &Path) -> Vec<Found> {
     out
 }
 
+/// Tells the server where to knock while the device sleeps, where its part has kept such an address (Android's
+/// UnifiedPush, `push.json`). A server that won't take it is asked again next time.
+fn push_address(folder: &Path, api: &Api) {
+    let kept = std::fs::read(folder.join("push.json")).ok();
+    let Some(push) = kept.and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else { return };
+    if api.put_notes(true, &serde_json::json!({ "push": push })).is_err() {
+        log::info!("The server didn't take the address for push messages.");
+    }
+}
+
 /// What is kept of one that was shown.
 pub fn whose(note: &Note, server: &str, profile: &str) -> outbox::Whose {
     let mut said = DefaultHasher::new();
@@ -105,6 +115,7 @@ fn one(folder: &Path, server_id: &str, kept: keep::Kept) -> Option<Found> {
     api.me().ok()?;
     let profile = api.account().unwrap_or_default().to_owned();
     api.note_waiting(folder);
+    push_address(folder, &api);
     // All the unread ones: what the app saw last isn't moved on from here.
     let changes = api.note_changes(None).ok()??;
     let notices = changes
