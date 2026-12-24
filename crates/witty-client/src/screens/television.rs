@@ -108,7 +108,15 @@ fn press(scene: &mut Scene, theme: &Theme, size: f32, order: &mut u32, button: &
 }
 
 /// A list to choose from, over the screen, with its first line to start from.
-pub fn list(scene: &mut Scene, viewport: &Viewport, theme: &Theme, title: &str, lines: &[String], before: Option<&Scene>) {
+pub fn list(
+    scene: &mut Scene,
+    viewport: &Viewport,
+    theme: &Theme,
+    text: &mut dyn TextMeasure,
+    title: &str,
+    lines: &[String],
+    before: Option<&Scene>,
+) {
     let size = base(viewport);
     beneath(scene, viewport);
     // A page draws its own focus, and what lies over it has the app's.
@@ -117,7 +125,11 @@ pub fn list(scene: &mut Scene, viewport: &Viewport, theme: &Theme, title: &str, 
     let width = (size * 24.0).min(viewport.size.0 - size * 2.0);
     let lines = &lines[..lines.len().min(MOST_LINES)];
     let content = lines.len() as f32 * (row + gap) + gap;
-    let head = size * 3.4;
+    // The title starts where the lines' words do, and a long one takes a second line.
+    let style = TextStyle::new(size * 1.25, theme.text).bold().lines(2);
+    let inset = size * 1.6;
+    let high = text.measure(title, &style, width - inset * 2.0).height.max(size * 1.7);
+    let head = high + size * 1.7;
     let room = viewport.size.1 - viewport.insets.top.max(size) - viewport.insets.bottom.max(size);
     let height = (head + content + size * 0.6).min(room);
     let x = (viewport.size.0 - width) / 2.0;
@@ -126,8 +138,7 @@ pub fn list(scene: &mut Scene, viewport: &Viewport, theme: &Theme, title: &str, 
     let whole = Rect::new(x, y, width, height);
     let node = scene.push("tv/list", whole, None, card);
     node.access = Some(Access::new(Role::Group, title));
-    let style = TextStyle::new(size * 1.25, theme.text).bold();
-    let words = Rect::new(x + size, y + size, width - size * 2.0, size * 1.7);
+    let words = Rect::new(x + inset, y + size, width - inset * 2.0, high);
     scene.push("tv/list/title", words, None, Paint::Text { text: title.to_owned(), style }).access =
         Some(Access::new(Role::Heading, title));
     let id = NodeId::of("tv/lines");

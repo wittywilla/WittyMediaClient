@@ -733,7 +733,7 @@ impl Client {
             Some(Over::List { title, lines }) => {
                 let lines: Vec<String> = lines.iter().map(|(words, _)| words.clone()).collect();
                 let before = before.filter(|_| !self.television.over_new);
-                television::list(&mut scene, viewport, &theme, title, &lines, before);
+                television::list(&mut scene, viewport, &theme, text, title, &lines, before);
             }
             Some(Over::Keys(keys)) => {
                 let shown = television::Keys {

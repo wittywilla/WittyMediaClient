@@ -851,7 +851,7 @@ fn around_a_film(
         ["Open", "Play", "Play from the start", "Add to Watch later", "Mark as watched", "Mark as not watched"];
     let lines: Vec<String> = lines.into_iter().map(str::to_owned).collect();
     let title = "Harbour Lights: The Long Way Round, Extended Edition";
-    screens::television::list(&mut menu, viewport, theme, title, &lines, None);
+    screens::television::list(&mut menu, viewport, theme, text, title, &lines, None);
     out.push(("card-menu".to_owned(), menu));
     let _ = names;
     out
