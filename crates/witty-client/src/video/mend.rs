@@ -23,6 +23,8 @@ pub enum Cause {
     Server,
     /// This device can't play what it was sent.
     Device,
+    /// The server can't make a stream of it.
+    Unplayable,
 }
 
 impl Cause {
@@ -30,7 +32,9 @@ impl Cause {
     pub fn of(words: &str) -> Self {
         let words = words.to_lowercase();
         let has = |some: &[&str]| some.iter().any(|one| words.contains(one));
-        if has(&["403", "forbidden", "not allowed", "may not", "screen time", "turned off", "limit"]) {
+        if has(&[&witty_player::UNPLAYABLE.to_lowercase()]) {
+            Self::Unplayable
+        } else if has(&["403", "forbidden", "not allowed", "may not", "screen time", "turned off", "limit"]) {
             Self::Refused
         } else if has(&["429", "503", "busy", "too many"]) {
             Self::Busy
@@ -50,12 +54,13 @@ impl Cause {
             Self::Refused => "This title can't be played on this profile now.",
             Self::Server => "The server couldn't send this title. Its log may say why.",
             Self::Device => "This device can't play this title as it was sent.",
+            Self::Unplayable => witty_player::UNPLAYABLE,
         }
     }
 
     /// Whether starting it again by itself may help.
     pub const fn mends(self) -> bool {
-        !matches!(self, Self::Refused)
+        !matches!(self, Self::Refused | Self::Unplayable)
     }
 }
 
@@ -122,5 +127,7 @@ mod tests {
         assert_eq!(Cause::of("No decoder for this"), Cause::Device);
         assert_eq!(Cause::of("connection reset"), Cause::Lost);
         assert_eq!(Cause::of("Screen time is over for today."), Cause::Refused);
+        let broke = format!("The film stopped coming: {}", witty_player::UNPLAYABLE);
+        assert_eq!(Mending::default().stopped(Cause::of(&broke), Instant::now()), None);
     }
 }
