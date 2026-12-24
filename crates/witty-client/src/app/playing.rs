@@ -20,6 +20,8 @@ const MARK_FRAME: Duration = Duration::from_millis(16);
 const DOUBLE: Duration = Duration::from_millis(320);
 /// Steps by a key closer than this are a key held, or pressed again and again.
 const REPEAT: Duration = Duration::from_millis(450);
+/// The longest a remote takes to repeat a held arrow for the first time.
+const HELD: Duration = Duration::from_millis(700);
 
 /// How far the step in this place of a row of them goes: the step itself at first, then further.
 fn grown(step: f64, in_a_row: u32) -> f64 {
@@ -840,6 +842,16 @@ impl Client {
             }
         }
         ask.refresh();
+    }
+
+    /// Whether Left and Right stay with the film: an arrow held down goes on stepping it, although its first press
+    /// brought the controls and they took focus.
+    pub(super) fn steps_keep(&self, direction: Direction) -> bool {
+        self.tv
+            && matches!(self.screen, Screen::Player)
+            && matches!(direction, Direction::Left | Direction::Right)
+            && self.film.as_ref().is_some_and(|film| !film.audio_only && film.sheet.is_none())
+            && self.playing.stepped.is_some_and(|(then, ..)| then.elapsed() <= HELD)
     }
 
     /// A step back or on by a key or a remote, which goes further the longer it is held.
