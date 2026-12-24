@@ -111,7 +111,7 @@ fn meaning(data: &str) -> Option<Heard> {
         serde_json::from_str(data).map_err(|error| log::warn!("An event that can't be read: {error}")).ok()?;
     match event.kind {
         EventKind::Unknown if data.contains("\"syncplay\"") => Some(Heard::Party),
-        EventKind::Unknown if data.contains("\"notifications\"") => Some(Heard::Notices),
+        EventKind::Notifications => Some(Heard::Notices),
         EventKind::Libraries => Some(Heard::Changed),
         EventKind::Resync | EventKind::Me | EventKind::Server => Some(Heard::Rules),
         EventKind::Queue => Some(Heard::Queue(event.id.and_then(|id| id.parse().ok()))),

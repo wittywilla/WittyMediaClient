@@ -775,6 +775,11 @@ impl View {
         effect
     }
 
+    /// Opens the signed-in devices, for a notice about a new sign-in.
+    pub fn devices_page(&mut self) -> Effect {
+        self.go(Page::People(people::Page::Devices))
+    }
+
     /// The page that says a profile's screen time is over, over whatever was on the screen.
     pub fn time_over(time: witty_client_api::types::ScreenTime) -> Self {
         let (mut view, _) = Self::open(false);
