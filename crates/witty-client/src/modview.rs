@@ -740,6 +740,8 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
         // The app's own page buttons are at the foot of a page and in its menu: none lies over a view's first row.
         heading_end: 0.0,
         control_radius: (f64::from(theme.button) != radius).then_some(theme.button),
+        heading_font: None,
+        values: Default::default(),
     }
 }
 

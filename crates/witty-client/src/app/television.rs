@@ -88,6 +88,22 @@ pub(super) struct Arrived {
     result: Result<TvSummary, String>,
 }
 
+impl State {
+    /// The keys a page is to name, once something other than a pointer was in hand.
+    pub(super) fn held_keys(&self) -> Option<witty_screens::Held> {
+        use witty_screens::Held;
+        Some(match self.hand {
+            Hand::Pointer => return None,
+            Hand::Keyboard if cfg!(vega) => Held::Remote,
+            Hand::Keyboard => Held::Keyboard,
+            Hand::Remote => Held::Remote,
+            Hand::Pad(Pad::Letters) => Held::Letters,
+            Hand::Pad(Pad::Crossed) => Held::Crossed,
+            Hand::Pad(Pad::Shapes) => Held::Shapes,
+        })
+    }
+}
+
 /// What being driven by a remote or a controller keeps.
 #[derive(Default)]
 pub(super) struct State {
@@ -753,9 +769,8 @@ impl Client {
                     scene.claim = scene.claim.or(Some(id));
                 }
                 let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
-                // A page with a line of its own for the keys needs no second one.
-                let told = matches!(self.screen, Screen::Page)
-                    && self.page().is_some_and(|page| crate::livetv::keys::hints(&page.document().root));
+                // A server's page has its hints in it.
+                let told = matches!(self.screen, Screen::Page);
                 if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
                     television::legend(&mut scene, viewport, &theme, text, self.television.hand);
                 }
@@ -771,6 +786,9 @@ impl Client {
     /// Notes which tab this is in. On a television a tab is a new start: Back doesn't go through those before it.
     fn keep_to_the_tab(&mut self) {
         if !self.tv || self.opening.is_some() || self.under.is_some() || !matches!(self.screen, Screen::Page) {
+            return;
+        }
+        if self.chrome.as_ref().is_some_and(witty_page::Chrome::in_world) {
             return;
         }
         if let Some(tab) = self.tab_now() {

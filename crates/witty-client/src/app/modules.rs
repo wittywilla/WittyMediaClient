@@ -44,7 +44,7 @@ impl Client {
             profile: None,
             admin: api.admin(),
         };
-        let theme = modview::look(&self.theme);
+        let theme = self.view_theme();
         Some(Context { api, person, device, theme, folder: self.folder.clone() })
     }
 
@@ -473,7 +473,8 @@ impl Client {
     /// The look changed: views are told.
     pub(super) fn modules_restyle(&mut self) {
         if self.modules.any() {
-            self.modules.restyle(&modview::look(&self.theme));
+            let theme = self.view_theme();
+            self.modules.restyle(&theme);
         }
     }
 }
