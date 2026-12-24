@@ -229,6 +229,7 @@ pub fn heard(what: &str, value: i64) {
         "seek" => Heard::Seek(value as f64 / 1000.0),
         "small" => Heard::Small(value != 0),
         "guide" => Heard::Guide,
+        "network" => Heard::Network,
         _ => return,
     };
     Inbox::shared().put(heard);

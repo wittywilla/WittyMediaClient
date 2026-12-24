@@ -165,14 +165,14 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let kind = shape(show);
     let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
     let several = several.filter(|_| groups > 1);
+    // A grid of looks takes up to 1200 points; other pages of one column are as narrow as is comfortably read.
+    let grid = show.items.iter().any(|item| matches!(item, Item::Cards(_)));
     let (x, width) = match several {
         Some((count, left, each, across)) => (left, across * (count - 1) as f32 + each),
         // A headset's panel is wide and low: pictures to choose from stand in one row there, with what goes on after
         // them in view.
-        None if crate::host::in_headset() && show.items.iter().any(|item| matches!(item, Item::Cards(_))) => {
-            column(viewport, size * 52.0)
-        }
-        None => column(viewport, size * 34.0),
+        None if crate::host::in_headset() && grid => column(viewport, size * 52.0),
+        None => column(viewport, size * if grid { 75.0 } else { 34.0 }),
     };
     let mut scene = Scene::new(show.title, viewport.size, theme);
     let chip_h = size * 2.6;
@@ -544,7 +544,8 @@ impl Laying<'_> {
     fn person(&mut self, at: usize, avatar: &crate::people::avatar::Avatar, label: &str, value: &str, window: f32) {
         let size = self.size;
         let Some(key) = self.take() else { return };
-        let side = size * if window < 600.0 { 4.0 } else { 4.5 };
+        // The picture doesn't grow with very large text past what leaves the words their room.
+        let side = (size * if window < 600.0 { 4.0 } else { 4.5 }).min(self.width * 0.22);
         let pad = size * 0.9;
         let height = side + pad * 2.0;
         let rect = Rect::new(0.0, self.top, self.width, height);
@@ -554,6 +555,7 @@ impl Laying<'_> {
             radius: size * 0.8,
             border: Some((1.0, self.theme.border)),
         };
+        let card = self.scene.nodes.len();
         let node = self.scene.push(key, rect, self.scroller, paint);
         node.focus = Some(focus);
         node.action = Some(Action::App(key));
@@ -562,10 +564,16 @@ impl Laying<'_> {
         avatar.draw(self.scene, &format!("{key}/avatar"), picture, self.scroller, None);
         let (left, line) = (picture.right() + pad, size * 1.4);
         let room = self.width - left - pad;
-        let top = self.top + (height - line * 2.0 - size * 0.2) / 2.0;
-        let style = TextStyle::new(size * 1.2, self.theme.text).bold().lines(1);
+        let style = TextStyle::new(size * 1.2, self.theme.text).bold().lines(2);
+        // A long name, or large text, takes a second line: the card grows with it rather than cut it.
+        let tall = self.text.measure(label, &style, room).height.max(line);
+        let height = height.max(tall + line + size * 0.2 + pad * 2.0);
+        let top = self.top + (height - tall - line - size * 0.2) / 2.0;
         let words = Paint::Text { text: label.to_owned(), style };
-        let name = Rect::new(left, top, room, line + size * 0.2);
+        let name = Rect::new(left, top, room, tall + size * 0.2);
+        if let Some(node) = self.scene.nodes.get_mut(card) {
+            node.rect.h = height;
+        }
         self.scene.push(&format!("pref/item/{at}/label"), name, self.scroller, words);
         let style = TextStyle::new(size * 0.95, self.theme.text_secondary).lines(1);
         let words = Paint::Text { text: format!("{}  ›", tr(value)), style };
@@ -590,8 +598,10 @@ impl Laying<'_> {
     }
 
     fn words(&mut self, key: &str, words: &str, style: TextStyle, role: Role, level: u8) -> f32 {
-        let height = self.text.measure(words, &style, self.width).height;
-        let rect = Rect::new(0.0, self.top, self.width, height);
+        // A centred sentence keeps to about 60 letters a line, however wide the page is.
+        let width = if style.align == witty_scene::Align::Center { self.width.min(self.size * 30.0) } else { self.width };
+        let height = self.text.measure(words, &style, width).height;
+        let rect = Rect::new((self.width - width) / 2.0, self.top, width, height);
         let node = self.scene.push(key, rect, self.scroller, Paint::Text { text: words.to_owned(), style });
         let mut access = Access::new(role, words);
         access.level = level;
@@ -1102,10 +1112,12 @@ impl Laying<'_> {
     fn cards(&mut self, at: usize, cards: &[Card]) {
         let size = self.size;
         let (gap, pad) = (size * 0.8, size * 0.6);
+        // As many as fit at 260 points each or more (16 sizes of text), and never fewer than two. A headset keeps to
+        // the one row its low panel has room for.
         let per = match () {
-            () if self.shape > 1.0 && self.width > size * 30.0 => 3,
             () if crate::host::in_headset() && self.width > size * 44.0 => 4,
-            () => 2,
+            () if crate::host::in_headset() => 2,
+            () => (((self.width + gap) / (size * 16.0 + gap)).floor() as usize).max(2),
         };
         let width = (self.width - gap * (per - 1) as f32) / per as f32;
         let picture = (width - pad * 2.0, (width - pad * 2.0) * self.shape);
