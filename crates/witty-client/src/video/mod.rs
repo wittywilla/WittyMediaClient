@@ -172,6 +172,8 @@ pub struct Session {
     pub trouble: Option<Trouble>,
     /// Waiting for data now, and since when.
     pub waiting: Option<Instant>,
+    /// Whether a picture has come.
+    pub blank: mend::Blank,
     /// It came to its end, and stays on the screen with what to watch next.
     pub over: Option<Over>,
     /// Something else to watch, offered near the end of a title with nothing after it, and whether it was asked for.
@@ -278,6 +280,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,
@@ -463,6 +466,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,

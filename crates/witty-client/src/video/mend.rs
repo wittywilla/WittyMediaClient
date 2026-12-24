@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 const WAITS: [u64; 5] = [1, 3, 8, 20, 45];
 /// A title that has played this long since the last try is well again.
 const WELL_AFTER: Duration = Duration::from_secs(60);
-/// Waiting for data this long is the same as having stopped.
-pub const STALLED_FOR: Duration = Duration::from_secs(30);
+/// Waiting for data, or for the first picture, this long with nothing more coming is the same as having stopped.
+pub const STALLED_FOR: Duration = Duration::from_secs(15);
 
 /// Why a title doesn't play, as far as what to do about it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +25,8 @@ pub enum Cause {
     Device,
     /// The server can't make a stream of it.
     Unplayable,
+    /// It was opened, and no picture came.
+    NoPicture,
 }
 
 impl Cause {
@@ -55,12 +57,66 @@ impl Cause {
             Self::Server => "The server couldn't send this title. Its log may say why.",
             Self::Device => "This device can't play this title as it was sent.",
             Self::Unplayable => witty_player::UNPLAYABLE,
+            Self::NoPicture => "No picture came from this video.",
         }
     }
 
     /// Whether starting it again by itself may help.
     pub const fn mends(self) -> bool {
-        !matches!(self, Self::Refused | Self::Unplayable)
+        !matches!(self, Self::Refused | Self::Unplayable | Self::NoPicture)
+    }
+}
+
+/// Whether a video has shown a picture, and how long it has been without its first.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Blank {
+    since: Option<Instant>,
+    /// How many pictures the engine had shown when this was first looked at.
+    first: Option<i64>,
+    /// Up to where data had come at the last look.
+    filled: f64,
+    pub seen: bool,
+}
+
+impl Blank {
+    /// Whether more data has come since the last look: slow, but getting there.
+    pub fn filling(&mut self, buffered: Option<f64>) -> bool {
+        let Some(to) = buffered else { return false };
+        let grew = to > self.filled + 0.25;
+        // A seek back starts over.
+        if grew || to < self.filled - 5.0 {
+            self.filled = to;
+        }
+        grew
+    }
+
+    /// A look at the engine: the pictures it has shown (`None` when it can't tell) and whether one waits to be drawn.
+    pub fn look(&mut self, shown: Option<i64>, fresh: bool) {
+        self.seen |= match shown {
+            None => true,
+            Some(shown) => fresh || (shown > 0 && shown != *self.first.get_or_insert(shown)),
+        };
+    }
+
+    /// Counts the time with no picture while it should be coming. `true` once, when that has been too long.
+    pub fn too_long(&mut self, going: bool, grew: bool, now: Instant) -> bool {
+        if !going || self.seen {
+            self.since = None;
+            return false;
+        }
+        if grew {
+            self.since = None;
+        }
+        let long = now.saturating_duration_since(*self.since.get_or_insert(now)) >= STALLED_FOR;
+        if long {
+            self.since = None;
+        }
+        long
+    }
+
+    /// When it will have been too long.
+    pub fn due(&self) -> Option<Instant> {
+        self.since.map(|since| since + STALLED_FOR)
     }
 }
 

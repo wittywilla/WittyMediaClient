@@ -58,6 +58,13 @@ impl Api {
                     Ok(Appearance { list, themes: client.list_themes().await?.themes })
                 })
                 .map(|there| Answer::Looks(Box::new(there))),
+            // A server without them, or one that can't say just now, offers no choice rather than a made-up one.
+            Op::Preferences => Ok(Answer::Preferences(
+                self.attempt(async |client| client.get_my_preferences().await).ok().map(Box::new),
+            )),
+            Op::ChangePreferences(change) => self
+                .attempt(async |client| client.change_my_preferences(change).await)
+                .map(|kept| Answer::Preferences(Some(Box::new(kept)))),
             Op::ChooseLook(choice) => {
                 self.attempt(async |client| client.choose_look(choice).await).map(|()| Answer::Done)
             }
