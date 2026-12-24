@@ -583,7 +583,10 @@ fn top(scene: &mut Scene, theme: &Theme, size: f32, free: Rect, now: &Listening<
     let style = TextStyle { color: WHITE.with_opacity(0.85), ..style };
     // Between the two ends; a narrow window has no room for it, and a screen reader still hears it.
     let aside = right * (tall + size * 0.4);
-    let rect = Rect::new(free.x + aside, free.y + size * 0.7, (free.w - aside * 2.0).max(0.0), size * 1.3);
+    // Cut to a few letters it says nothing, as in a headset, whose words are large for its panel.
+    let between = free.w - aside * 2.0;
+    let wide = if between < size * 6.0 { 0.0 } else { between };
+    let rect = Rect::new(free.x + aside, free.y + size * 0.7, wide, size * 1.3);
     scene.push("hear/heading", rect, None, Paint::Text { text: words.to_owned(), style }).access =
         Some(Access::new(Role::Status, words));
 }
