@@ -50,6 +50,12 @@ are there at once. After changing anything in `src/rooms/`, write them again:
 `cargo run -p witty-xr --example rooms -- --bake` (a test fails until you do). Without its file a room is built on the
 device.
 
+**Television sets** (`src/sets/`) are five sets to walk around, from 1955 to today, each with its remote. All of it is made in
+code: the shapes, the wood and cloth and metal on them, the names, and the sounds a tube makes as it comes on. Their shapes
+are files in `sets/`, with the soft shadows on them worked out ahead; what covers them is painted when one is loaded. After
+changing a shape write them again: `cargo run --release -p witty-xr --example tv -- --bake` (a test fails until you do).
+`--example tv -- <folder>` draws them to pictures. Nothing in the app puts one in a room yet.
+
 **Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
 cuts between rooms; the view narrows a little while something is carried; a line of the smallest words is at least
 1.2° of sight high and a button 64 mm at a metre or more (one point of the panel is 65/44 mm, so a finger's least target on a
@@ -87,6 +93,7 @@ both can be open at once; you sign in to a server in each.
 | `gaze.rs` | Look and pinch |
 | `hands.rs`, `board.rs`, `sheet.rs` | What hands do, the headset's own screens, and what pictures are drawn on |
 | `render/`, `rooms/` | The room as meshes and shaders, and the rooms |
+| `sets/` | The television sets: their shapes, skins, light and sounds |
 | `bar.rs`, `keyboard.rs`, `menu.rs`, `plate.rs` | The buttons under the panel, the keyboard, the headset's menu, names and hints |
 | `film.rs`, `cinema.rs` | A film's shape, and the screen it is on |
 | `around.rs` | Music's light around the person, behind the flash guard |
