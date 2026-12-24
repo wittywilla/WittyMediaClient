@@ -11248,7 +11248,6 @@ dependencies = [
  "bytemuck",
  "glam",
  "image",
- "libc",
  "log",
  "openxr",
  "pollster",
