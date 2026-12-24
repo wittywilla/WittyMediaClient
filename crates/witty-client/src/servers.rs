@@ -405,6 +405,18 @@ mod reach_tests {
     use super::*;
 
     #[test]
+    fn the_name_given_here_is_kept_and_emptying_it_gives_the_own_one_back() {
+        let saved = Saved { url: "http://den".into(), name: "Den".into(), ..Saved::default() };
+        let mut book = Book { list: vec![saved] };
+        book.call("http://den", " Upstairs ");
+        let kept = serde_json::to_string(&book.list()[0]).unwrap();
+        let back: Saved = serde_json::from_str(&kept).unwrap();
+        assert_eq!((back.shown().as_str(), back.name.as_str()), ("Upstairs", "Den"));
+        book.call("http://den", "");
+        assert_eq!(book.list()[0].shown(), "Den");
+    }
+
+    #[test]
     fn a_server_is_at_home_away_offline_or_unknown() {
         let saved = Saved {
             url: "http://home.example".into(),

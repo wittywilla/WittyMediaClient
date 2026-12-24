@@ -55,6 +55,13 @@ impl Client {
         }
     }
 
+    /// The form that changes a server, opened straight from its row, with the name ready to type over.
+    pub(in crate::app) fn rename_server(&mut self, saved: Saved, ask: &mut Ask) {
+        self.connect.over = Some(Over::Edit(Editing::new(saved)));
+        ask.focus(NodeId::of(reaching::EDIT_NAME));
+        ask.refresh();
+    }
+
     /// Keeps the name at once, and the address when the server there is the same one.
     pub(super) fn save_edited(&mut self, ask: &mut Ask) {
         let Some(Over::Edit(editing)) = &mut self.connect.over else { return };
@@ -148,6 +155,8 @@ impl Client {
         match &mut self.screen {
             Screen::Enter(entering) => entering.problem = Some(words.into()),
             Screen::Scan(scanning) => scanning.other = Some(words.into()),
+            // The list of servers has no line for it, so it is said over the list.
+            Screen::Servers(_) => self.toast = Some((words.to_owned(), true, Instant::now() + TOAST)),
             _ => {}
         }
         ask.announce(words);

@@ -68,11 +68,13 @@ fn all(
     let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false };
     let card = |name: &str, line: &str, found| Card {
         face: screens::face::Face::new(name.to_owned(), None, None, names),
+        own: None,
+        help: None,
         line: line.into(),
         tags: Vec::new(),
         found,
         asked: None,
-        lost: false,
+        reach: screens::Reach::Unknown,
     };
     let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
     let found = [card("Attic", "On this network", true)];

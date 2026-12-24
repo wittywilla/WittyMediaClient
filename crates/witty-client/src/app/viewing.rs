@@ -456,7 +456,7 @@ impl Client {
             Command::VolumeUp | Command::VolumeDown => {
                 let Some(player) = &mut self.player else { return true };
                 let engine = player.as_mut();
-                let step = if command == Command::VolumeUp { 0.1 } else { -0.1 };
+                let step = if command == Command::VolumeUp { 0.05 } else { -0.05 };
                 let volume = (engine.volume() + step).clamp(0.0, 1.0);
                 engine.set_volume(volume);
                 ask.announce(format!("Volume {}%", (volume * 100.0).round()));
@@ -483,6 +483,8 @@ impl Client {
             Command::Skip => self.skip_now(ask),
             Command::Info => self.open_page(More::Info),
             Command::Sheet => self.open_page(More::Shortcuts),
+            Command::Quality if music => return false,
+            Command::Quality => self.open_page(More::Quality),
             Command::Fullscreen => {
                 self.fullscreen = !self.fullscreen;
                 ask.fullscreen(self.fullscreen);

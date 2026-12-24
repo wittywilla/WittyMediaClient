@@ -5,6 +5,7 @@
 //! What a server sends, and what people wrote, is never looked up: only the app's own words go through [`tr`].
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, PoisonError, RwLock};
 
 /// The catalogues there are: the language's tag, its name in itself, and its file. English needs none.
@@ -13,6 +14,27 @@ const FILES: &[(&str, &str, &str)] = &[];
 type Words = HashMap<String, &'static str>;
 
 static WORN: LazyLock<RwLock<Option<Words>>> = LazyLock::new(|| RwLock::new(None));
+
+/// Whether the interface language is written right to left, as [`speak`] last settled it.
+static MIRRORED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a language is written right to left. A script in the tag says so by itself; without one the language does.
+fn right_to_left(language: &str) -> bool {
+    // A system may say it as `ar_EG.UTF-8`.
+    let tag = language.split(['.', '@']).next().unwrap_or_default();
+    let mut parts = tag.split(['-', '_']);
+    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let script = parts.find(|part| part.len() == 4 && part.bytes().all(|byte| byte.is_ascii_alphabetic()));
+    match script {
+        Some(script) => ["arab", "hebr", "thaa"].iter().any(|known| script.eq_ignore_ascii_case(known)),
+        None => ["ar", "he", "iw", "fa", "ur", "ps", "sd", "ug", "yi", "dv", "ckb"].contains(&primary.as_str()),
+    }
+}
+
+/// Whether the screens that can mirror do.
+pub fn mirrored() -> bool {
+    MIRRORED.load(Ordering::Relaxed)
+}
 
 /// The languages the app's words can be had in, as a tag and a name.
 pub fn languages() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -48,6 +70,9 @@ fn read(file: &str) -> Words {
 /// Speaks this language from now on: a tag, or `None` for the system's.
 pub fn speak(chosen: Option<&str>) {
     let tag = settled(chosen);
+    // From what was asked for, not from the catalogue: words nobody translated are still read by the same person.
+    let wanted = chosen.map(str::to_owned).or_else(sys_locale::get_locale);
+    MIRRORED.store(wanted.as_deref().is_some_and(right_to_left), Ordering::Relaxed);
     let words = FILES.iter().find(|(known, ..)| *known == tag).map(|(.., file)| read(file));
     *WORN.write().unwrap_or_else(PoisonError::into_inner) = words;
 }
@@ -61,6 +86,19 @@ pub fn tr(english: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_language_or_its_script_says_which_way_it_reads() {
+        for tag in ["ar", "ar-EG", "he_IL.UTF-8", "iw", "FA-ir", "ur", "ps", "sd", "ug", "yi", "dv", "ckb", "ku-Arab"] {
+            assert!(right_to_left(tag), "{tag}");
+        }
+        for tag in ["pa-Arab-PK", "az_Arab", "xx-Hebr", "xx-thaa"] {
+            assert!(right_to_left(tag), "{tag}");
+        }
+        for tag in ["en", "en-GB", "da_DK.UTF-8", "ku", "ku-Latn", "ug-Cyrl", "zh-Hans-CN", "arn", "", "C"] {
+            assert!(!right_to_left(tag), "{tag}");
+        }
+    }
 
     #[test]
     fn words_nobody_translated_stay_english_and_unsure_ones_are_left_out() {

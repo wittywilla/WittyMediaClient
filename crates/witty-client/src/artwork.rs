@@ -16,6 +16,9 @@ struct Entry {
     last: u64,
 }
 
+/// What the kept marks of servers begin with among the pictures: a few small ones, which stay.
+const KEPT_LOGO: &str = "local:logo:";
+
 pub struct Artwork {
     pub pictures: Pictures,
     known: HashMap<String, Entry>,
@@ -47,8 +50,10 @@ impl Artwork {
 
     /// Forgets every picture, so what the server has changed is fetched again.
     pub fn forget(&mut self) {
-        self.known.clear();
-        self.pictures.retain(|_| false);
+        // A server's kept mark is this device's own, and the list of servers shows it: it is read only once a run.
+        self.known.retain(|url, _| url.starts_with(KEPT_LOGO));
+        let known = &self.known;
+        self.pictures.retain(|url| known.contains_key(url));
     }
 
     /// Lets go of the logos, so that they are asked for again: the page turned light or dark.
@@ -68,7 +73,7 @@ impl Artwork {
 
         let mut total: usize = self.known.values().map(|entry| entry.bytes).sum();
         while total > self.keep {
-            let oldest = self.known.iter().filter(|(_, entry)| entry.bytes > 0).min_by_key(|(_, entry)| entry.last);
+            let oldest = self.known.iter().filter(|(url, entry)| entry.bytes > 0 && !url.starts_with(KEPT_LOGO)).min_by_key(|(_, entry)| entry.last);
             let Some((url, bytes)) = oldest.map(|(url, entry)| (url.clone(), entry.bytes)) else { break };
             self.known.remove(&url);
             total -= bytes;
