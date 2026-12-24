@@ -404,7 +404,13 @@ impl Client {
                 self.play_file(url, std::path::Path::new(&name));
             }
             link if self.api.is_none() => self.own.waiting = Some(link),
-            Link::Route(route) if links::known(&route, &self.routes) => self.go(&route),
+            Link::Route(route) if links::known(&route, &self.routes) => {
+                // From one of the app's own screens too: a pressed notice must get through wherever the person was.
+                if !matches!(self.screen, Screen::Page | Screen::Player | Screen::Disc) {
+                    self.settle();
+                }
+                self.go(&route);
+            }
             Link::Route(_) => log::info!("The app was opened with a place it doesn't have"),
             Link::Play(item) => self.play(item, true, None),
         }

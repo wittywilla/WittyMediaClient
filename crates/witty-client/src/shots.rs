@@ -99,7 +99,7 @@ fn all(
         person("Gus", Some("Guest"), false, false),
         person("Alexandra Quillfeather", None, true, false),
     ];
-    let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false };
+    let who = WhoPage { problem: None, busy: false, server: None, switching: false, sign_out: false, view: crate::screens::WhoView::Grid };
     let card = |name: &str, line: &str, found| Card {
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
@@ -304,7 +304,7 @@ fn entering(
         screens::own(&viewport.comfort, theme, text, |_, text| draw(text))
     };
     let back = Servers { back: true, ..*servers };
-    let switching = WhoPage { problem: None, busy: false, server: None, switching: true, sign_out: true };
+    let switching = WhoPage { problem: None, busy: false, server: None, switching: true, sign_out: true, view: crate::screens::WhoView::List };
     let secret = screens::Secret {
         name: "Sam",
         pin: false,
