@@ -262,7 +262,9 @@ pub fn options_sheet(
     for (at, row) in rows.iter().enumerate() {
         let rect = Rect::new(0.0, row_h * at as f32, list.w, row_h);
         let (from, room) = (size * 0.5, rect.w - size);
-        let node = scene.push(row.key, rect, scroller, Paint::None);
+        // Nothing to see until it has focus, whose ring takes its corners from this.
+        let ground = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: None };
+        let node = scene.push(row.key, rect, scroller, ground);
         node.focus = Some(Focus { order: 2 + at as u32, group: None });
         node.action = Some(Action::App(row.key));
         let access = Access::new(Role::Button, row.label.as_str());

@@ -846,10 +846,7 @@ pub fn one_server(
     }
     let older: Vec<String> = old
         .iter()
-        .map(|(days, count)| {
-            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
-            format!("Remove {servers} not reached for {days} days")
-        })
+        .map(|(days, count)| format!("Remove {count} not reached for {days} days"))
         .collect();
     let mut list = vec![
         (ONE_CONNECT, "Connect", true, true),
@@ -861,7 +858,12 @@ pub fn one_server(
     }
     list.extend(older.iter().enumerate().map(|(at, words)| (super::remove_old_names()[at], words.as_str(), false, true)));
     list.push((CANCEL, "Cancel", false, true));
-    buttons(&mut form, theme, &list);
+    for (key, words, main, works) in list {
+        // What takes servers away says so by its colour as well.
+        let takes = key != ONE_CONNECT && key != ONE_EDIT && key != CANCEL;
+        let (fill, ink) = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        form.button(key, words, (fill, if takes { theme.danger } else { ink }), works);
+    }
     form.scene.default_focus = Some(NodeId::of(ONE_CONNECT));
     form.scene
 }

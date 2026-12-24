@@ -346,6 +346,17 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
         }
         let list = &mut scene.scrollers[inside].viewport;
         (list.y, list.h) = (list.y + down, list.h - down);
+        // The way back stands with it, not alone at the foot.
+        let (end, foot) = (list.y + content, list.bottom());
+        let back = scene.nodes.iter().find(|node| node.id == NodeId::of(BACK)).map(|node| node.rect);
+        if let Some(back) = back.filter(|back| back.y > end) {
+            for node in scene.nodes.iter_mut().filter(|node| node.scroller.is_none()) {
+                if node.rect.y >= back.y && node.rect.bottom() <= back.bottom() {
+                    node.rect.y -= back.y - end;
+                }
+            }
+            scene.scrollers[inside].viewport.h -= foot - end;
+        }
     }
     let list = scene.scrollers[inside].viewport;
     let most = (content - list.h).max(0.0);
@@ -614,7 +625,7 @@ impl Laying<'_> {
                 // A short quiet line under a group's heading is centred with it.
                 let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
                 let role = Role::Text;
-                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * if *tone == Tone::Lead { 1.2 } else { 0.5 };
+                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
             }
             Item::Row { label, value, press: _ } => self.row(at, label, value, None, None),
             Item::Person { avatar, label, value, press: _ } => {

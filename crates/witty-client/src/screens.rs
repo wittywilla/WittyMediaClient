@@ -1934,7 +1934,9 @@ fn list_sheet(
     // As tall as what is in it. The queue draws its own lines, and has the whole height.
     let most_h = height - inset.top - inset.bottom - margin * 2.0;
     let queue = sheet.tab == Tab::Queue && sheet.coming.is_some();
-    let panel_h = if queue { most_h } else { (laid.high + tab_h + size + pad * 2.0).min(most_h) };
+    let around = tab_h + size + pad * 2.0;
+    let panel_h = (laid.high + around).min(most_h);
+    let panel_h = if queue { most_h } else { panel_h - sliver(&laid, panel_h - around) };
     // Near the thumb on a phone; where there are tabs it hangs from the top, so that they stay where they are.
     let low = sheet.tabs.is_empty() && width < 600.0;
     let top = if low { height - inset.bottom - margin - panel_h } else { inset.top + margin };
@@ -2147,6 +2149,23 @@ struct Laid {
     places: Vec<(f32, f32, f32, f32)>,
     across: usize,
     high: f32,
+}
+
+/// How much shorter a list this tall is better drawn, so that the line cut off at its foot shows enough of itself to
+/// say that there is more.
+fn sliver(laid: &Laid, room: f32) -> f32 {
+    if laid.high <= room {
+        return 0.0;
+    }
+    let Some(last) = laid.places.iter().rposition(|place| place.1 < room) else { return 0.0 };
+    let shows = |at: usize| (room - laid.places[at].1) / laid.places[at].3.max(1.0);
+    if shows(last) >= 0.4 {
+        return 0.0;
+    }
+    // The line before it is the one to cut, then.
+    let top = laid.places[last].1;
+    let before = laid.places[..last].iter().rfind(|place| place.1 < top);
+    before.map_or(0.0, |place| (room - place.1 - place.3 * 0.6).max(0.0))
 }
 
 fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {

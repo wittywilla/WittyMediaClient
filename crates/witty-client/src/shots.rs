@@ -784,7 +784,7 @@ fn around_a_film(
     let mut sleep = vec![
         Row { label: "‹ More".into(), works: true, look: Look::Link, detail: Some("Sleep timer".into()), ..Row::default() },
         Row { label: "Playing stops in 24 min.".into(), look: Look::Text, ..Row::default() },
-        line("Off", false),
+        line("Turn off", false),
         line("At the end of this title", false),
     ];
     sleep.extend(crate::video::sleep::MINUTES.iter().map(|minutes| line(&format!("In {minutes} minutes"), false)));

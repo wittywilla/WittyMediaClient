@@ -417,7 +417,8 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 None => "Playing stops by itself after a while.".to_owned(),
             };
             out.push(Line::text(words, None));
-            out.push(Line::radio("Off", ctx.sleep == Sleep::Off, Pick::Sleep(Sleep::Off)));
+            let off = if ctx.sleep == Sleep::Off { "Off" } else { "Turn off" };
+            out.push(Line::radio(off, ctx.sleep == Sleep::Off, Pick::Sleep(Sleep::Off)));
             out.push(Line::radio("At the end of this title", ctx.sleep == Sleep::End, Pick::Sleep(Sleep::End)));
             out.extend(sleep::MINUTES.iter().map(|minutes| {
                 Line::does(format!("In {minutes} minutes"), None, Pick::Sleep(Sleep::after(*minutes, ctx.now)))

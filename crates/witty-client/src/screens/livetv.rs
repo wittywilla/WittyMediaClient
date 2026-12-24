@@ -112,11 +112,6 @@ impl Press {
         self
     }
 
-    fn works(mut self, works: bool) -> Self {
-        self.works = works;
-        self
-    }
-
     fn wide(&self, size: f32) -> f32 {
         (self.words.chars().count() as f32 * size * 0.62 + size * 1.6).max(size * 3.4)
     }
