@@ -3835,6 +3835,7 @@ impl App for Client {
                     server: at,
                     switching: *switching,
                     sign_out: !self.kept_on_device,
+                    view: self.here.get(HERE, "whoView").and_then(serde_json::Value::as_str).and_then(screens::WhoView::of).unwrap_or_default(),
                 };
                 screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::who(viewport, theme, text, &tiles, &page)
@@ -5013,6 +5014,10 @@ impl Client {
                 if let Some(found) = self.found_servers().get(at) {
                     self.use_server(found.url.clone());
                 }
+            }
+            Action::App(name) if screens::WhoView::of(name).is_some() => {
+                let word = screens::WhoView::of(name).unwrap_or_default().word();
+                self.here.set(self.folder.as_deref(), HERE, "whoView", word.into());
             }
             Action::App(OTHER) => {
                 self.name.clear();

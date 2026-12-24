@@ -10,7 +10,7 @@ use witty_shell::Viewport;
 use super::codes::{Boxes, boxes};
 use super::face::Face;
 use super::{
-    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, split,
+    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, signing_size, split,
 };
 use crate::connect::Stage;
 use crate::servers::Reach;
@@ -102,7 +102,7 @@ pub(super) fn form<'a>(
     name: &'static str,
     wide: f32,
 ) -> Form<'a> {
-    let size = base(viewport);
+    let size = signing_size(viewport);
     let (x, width) = column(viewport, size * wide);
     let corner = theme.button_radius(size * 2.8, viewport.tv);
     let mut form =
@@ -584,12 +584,7 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     mark(&mut form, theme, view.brand);
     let changed = view.was.is_some();
     let title = if changed { "This isn't the server you used before" } else { "Is this your server?" };
-    let two = open(&mut form, viewport);
     heading(&mut form, theme, title);
-    let top = form.y;
-    if let Some((left, _, each)) = two {
-        column_at(&mut form, left, each, top);
-    }
     let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
     let intro = if changed {
         format!(
@@ -601,10 +596,6 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         )
     };
     paragraph(&mut form, theme, "intro", &intro);
-    let low = form.y;
-    if let Some((_, second, each)) = two {
-        column_at(&mut form, second, each, top);
-    }
     let style = TextStyle::new(size * 1.7, theme.text).bold().centered();
     let spoken: String =
         view.fingerprint.chars().map(|c| if c == '-' { ", ".to_owned() } else { format!("{c} ") }).collect();
@@ -626,7 +617,6 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         list.push((FORGET, "Remove this server from this device", false, !view.busy));
     }
     buttons(&mut form, theme, &list);
-    form.y = form.y.max(low);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
     middle(&mut form.scene, viewport, 1);
     form.scene
