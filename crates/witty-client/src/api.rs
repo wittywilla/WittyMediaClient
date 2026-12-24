@@ -720,7 +720,16 @@ impl Api {
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
             body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
-        let mut playback = self.call(async |client| client.start_playback(item, &body).await)?;
+        let mut asked = self.attempt(async |client| client.start_playback(item, &body).await);
+        // What the server can't make as it is, it is asked once to convert.
+        if body.force_transcode.is_none() && asked.as_ref().is_err_and(|failed| failed.code == UNPLAYABLE_CODE) {
+            body.force_transcode = Some(true);
+            asked = self.attempt(async |client| client.start_playback(item, &body).await);
+        }
+        let mut playback = asked.map_err(|failed| match failed.code.as_str() {
+            UNPLAYABLE_CODE => witty_player::UNPLAYABLE.to_owned(),
+            _ => failed.words,
+        })?;
         if let Some(next) = playback.next.as_mut().filter(|next| next.kind == ItemKind::Episode) {
             self.untell(next);
         }
@@ -871,6 +880,9 @@ impl Api {
         format!("{}/{}", self.server, path.trim_start_matches('/'))
     }
 }
+
+/// The server's name for a stream it can't make.
+const UNPLAYABLE_CODE: &str = "unplayable";
 
 /// Makes a word safe to put in an address. A slash stays, as folders' names are paths.
 pub(crate) fn encode(word: &str) -> String {

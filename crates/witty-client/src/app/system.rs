@@ -263,6 +263,7 @@ impl Client {
         }
         self.notice_sleep();
         self.tell_system();
+        self.own.system.fetching(self.downloads.busy());
         self.fill_shelf();
     }
 

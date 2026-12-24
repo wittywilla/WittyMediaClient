@@ -17,6 +17,7 @@ pub struct Phone {
     no_bars: bool,
     bars_over: Option<u32>,
     small: Option<(u32, u32)>,
+    fetching: bool,
 }
 
 /// Runs something in `Playing`, with the activity.
@@ -157,6 +158,12 @@ impl System for Phone {
             let args = [JValue::Object(activity), JValue::Int(wide as i32), JValue::Int(high as i32)];
             env.call_static_method(class, jni_str!("small"), jni_sig!("(Landroid/app/Activity;II)V"), &args).map(drop)
         });
+    }
+
+    fn fetching(&mut self, on: bool) {
+        if std::mem::replace(&mut self.fetching, on) != on {
+            flag("fetching", on);
+        }
     }
 
     fn shelf(&mut self, rows: &[Shelf]) {

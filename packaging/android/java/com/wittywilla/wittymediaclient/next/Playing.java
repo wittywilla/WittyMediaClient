@@ -268,7 +268,9 @@ public final class Playing extends Service {
 
     static void flag(Activity activity, String what, boolean on) {
         activity.runOnUiThread(() -> {
-            if (what.equals("awake")) {
+            if (what.equals("fetching")) {
+                Fetching.set(activity, on);
+            } else if (what.equals("awake")) {
                 int flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
                 if (on) {
                     activity.getWindow().addFlags(flag);
