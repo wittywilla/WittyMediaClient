@@ -812,6 +812,8 @@ pub struct Client {
     bar_nodes: Vec<NodeId>,
     /// How much of the foot of the window lies over the page: the safe area, the frame's strip and the bars.
     covered: f32,
+    /// What last had focus on a page, to bring it out from under the bar when the page comes back.
+    page_focus: Option<NodeId>,
     /// The node where a module's view or a page of the server has focus, and the view's name; and whether focus is on
     /// its way out of it.
     web_focus: Option<(NodeId, String)>,
@@ -1002,6 +1004,7 @@ impl Client {
             others: Vec::new(),
             bar_nodes: Vec::new(),
             covered: 0.0,
+            page_focus: None,
             web_focus: None,
             web_left: false,
             fullscreen: false,
@@ -3616,6 +3619,7 @@ impl App for Client {
             self.modules_focused(id, self.focus_rect);
         }
         if matches!(self.screen, Screen::Page) {
+            self.page_focus = Some(id);
             if stop.is_none()
                 && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
             {
@@ -3986,7 +3990,8 @@ impl App for Client {
                 let lift = here.insets.bottom;
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
                 if bar.is_some() && !corner {
-                    here.insets.bottom += screens::bar_height(viewport);
+                    let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
+                    here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
@@ -4007,6 +4012,12 @@ impl App for Client {
                 let foot = here.insets.bottom;
                 let dock = page.dock_height();
                 self.covered = foot + dock;
+                // Back from another screen: what has focus may be where the bar now stands.
+                if before.is_none_or(|before| before.id != scene.id)
+                    && let Some(id) = self.page_focus
+                {
+                    uncover(&mut scene, id, self.covered);
+                }
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
                 }

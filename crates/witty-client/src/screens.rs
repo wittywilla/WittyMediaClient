@@ -3405,6 +3405,11 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
     base(viewport) * 9.0
 }
 
+/// The room for it where it only offers to carry on from another device: a television has its button beside the words.
+pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
+    if viewport.tv && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+}
+
 /// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
 /// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
@@ -3416,7 +3421,8 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let high = size * 8.2;
+    let beside = viewport.tv && matches!(bar.kind, BarKind::Continue { .. });
+    let high = size * if beside { 5.2 } else { 8.2 };
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3444,7 +3450,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         }
     }
     let text_x = picture.right() + pad;
-    let text_w = rect.right() - pad - text_x;
+    // Where the button stands beside the words, they end before it.
+    let kept = if beside { size * 9.0 } else { 0.0 };
+    let text_w = rect.right() - pad - text_x - kept;
     let spoken = match bar.subtitle {
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
@@ -3480,7 +3488,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
 
     // The buttons along the bottom of the bar, as many as fit.
     let tall = size * 2.6;
-    let row = rect.bottom() - pad - tall;
+    let row = if beside { rect.y + (rect.h - tall) / 2.0 } else { rect.bottom() - pad - tall };
     let group = Some("bar".to_owned());
     let mut buttons: Vec<(&'static str, &str, &str, Action, bool, bool)> = Vec::new();
     match &bar.kind {
@@ -3513,6 +3521,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let mut ids = Vec::new();
     for (at, (key, words, spoken, action, main, off)) in buttons.into_iter().enumerate() {
         let wide = (words_of(words) * 0.62 + 1.8) * text;
+        if beside {
+            x = rect.right() - pad - wide;
+        }
         let spoken = if key == BAR_CONTINUE { spoken_continue.as_str() } else { spoken };
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {
