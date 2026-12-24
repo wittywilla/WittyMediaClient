@@ -20,7 +20,8 @@ pub fn hertz(frequency: f32) -> String {
 }
 
 pub fn decibels(gain: f32) -> String {
-    format!("{}{} dB", if gain > 0.0 { "+" } else { "" }, number(f64::from(gain)))
+    let sign = if gain > 0.0 { "+" } else if gain < 0.0 { "−" } else { "" };
+    format!("{sign}{} dB", number(f64::from(gain.abs())))
 }
 
 pub fn fade_words(seconds: f64) -> String {

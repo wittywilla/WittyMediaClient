@@ -518,12 +518,16 @@ pub struct FromAway<'a> {
 pub fn from_away(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, view: &FromAway<'_>) -> Scene {
     let mut form = form(viewport, theme, text, "Reaching from away", 28.0);
     mark(&mut form, theme, view.brand);
-    let two = open(&mut form, viewport);
+    // It is short: two columns only where there isn't the height for one.
+    let two = if viewport.size.1 < form.size * 34.0 { open(&mut form, viewport) } else { None };
+    let connected = matches!(view.way, Way::Connected { .. });
+    // The server's name stands right over it.
     let title = match view.failed {
-        Some(_) => format!("{} wasn't reached", view.brand.name),
-        None => format!("Connecting to {}", view.brand.name),
+        Some(_) => "No connection",
+        None if connected => "Connected",
+        None => "Connecting from away",
     };
-    heading(&mut form, theme, &title);
+    heading(&mut form, theme, title);
     let top = form.y;
     if let Some((left, _, each)) = two {
         column_at(&mut form, left, each, top);
@@ -534,7 +538,6 @@ pub fn from_away(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
         () if at => Stands::Now,
         () => Stands::Waiting,
     };
-    let connected = matches!(view.way, Way::Connected { .. });
     let relay = match view.way {
         Way::Connected { relayed: true } => Stands::Done,
         Way::Connected { relayed: false } => Stands::Skipped,
@@ -552,14 +555,19 @@ pub fn from_away(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure,
     if let Some((_, second, each)) = two {
         column_at(&mut form, second, each, top);
     }
-    let words = view.failed.unwrap_or("It doesn't answer on this network, so it is being reached from away.");
+    let words = view.failed.unwrap_or(match view.way {
+        Way::Connected { relayed: true } => "A relay passes everything on. It can't read any of it.",
+        Way::Connected { relayed: false } => "This device talks straight to the server.",
+        Way::Finding | Way::Direct => "The server isn't on this network.",
+    });
     paragraph(&mut form, theme, "body", words);
+    form.y += form.size * 0.4;
     let mut list = Vec::new();
     if view.failed.is_some() {
         list.push((AWAY_AGAIN, "Try again", true, true));
         list.push((AWAY_STOP, "Go on without it", false, true));
     } else {
-        list.push((AWAY_STOP, "Stop waiting", false, true));
+        list.push((AWAY_STOP, "Cancel", false, true));
     }
     buttons(&mut form, theme, &list);
     form.y = form.y.max(low);
@@ -846,10 +854,7 @@ pub fn one_server(
     }
     let older: Vec<String> = old
         .iter()
-        .map(|(days, count)| {
-            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
-            format!("Remove {servers} not reached for {days} days")
-        })
+        .map(|(days, count)| format!("Remove {count} not reached for {days} days"))
         .collect();
     let mut list = vec![
         (ONE_CONNECT, "Connect", true, true),
@@ -861,7 +866,12 @@ pub fn one_server(
     }
     list.extend(older.iter().enumerate().map(|(at, words)| (super::remove_old_names()[at], words.as_str(), false, true)));
     list.push((CANCEL, "Cancel", false, true));
-    buttons(&mut form, theme, &list);
+    for (key, words, main, works) in list {
+        // What takes servers away says so by its colour as well.
+        let takes = key != ONE_CONNECT && key != ONE_EDIT && key != CANCEL;
+        let (fill, ink) = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        form.button(key, words, (fill, if takes { theme.danger } else { ink }), works);
+    }
     form.scene.default_focus = Some(NodeId::of(ONE_CONNECT));
     form.scene
 }

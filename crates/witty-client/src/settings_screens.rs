@@ -342,6 +342,27 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let content = content + edge;
     let wider = &mut scene.scrollers[inside].viewport;
     (wider.x, wider.y, wider.w, wider.h) = (wider.x - edge, wider.y - edge, wider.w + edge * 2.0, wider.h + edge);
+    // A page that only has something to say doesn't leave all its room under it.
+    if let (Some(Item::Text(_, Tone::Lead)), None) = (show.items.first(), show.note) {
+        let list = scene.scrollers[inside].viewport;
+        let down = (list.h - content).max(0.0) * 0.35;
+        if let Some(title) = scene.nodes.iter_mut().find(|node| node.id == NodeId::of("pref/title")) {
+            title.rect.y += down;
+        }
+        let list = &mut scene.scrollers[inside].viewport;
+        (list.y, list.h) = (list.y + down, list.h - down);
+        // The way back stands with it, not alone at the foot.
+        let (end, foot) = (list.y + content, list.bottom());
+        let back = scene.nodes.iter().find(|node| node.id == NodeId::of(BACK)).map(|node| node.rect);
+        if let Some(back) = back.filter(|back| back.y > end) {
+            for node in scene.nodes.iter_mut().filter(|node| node.scroller.is_none()) {
+                if node.rect.y >= back.y && node.rect.bottom() <= back.bottom() {
+                    node.rect.y -= back.y - end;
+                }
+            }
+            scene.scrollers[inside].viewport.h -= foot - end;
+        }
+    }
     let list = scene.scrollers[inside].viewport;
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
@@ -610,16 +631,16 @@ impl Laying<'_> {
             Item::Text(words, tone) => {
                 let words = &tr(words);
                 let ink = match tone {
-                    Tone::Plain => self.theme.text,
+                    Tone::Plain | Tone::Lead => self.theme.text,
                     Tone::Quiet => self.theme.text_secondary,
                     Tone::Bad => self.theme.danger,
                     Tone::Good => self.theme.accent,
                 };
                 let style = TextStyle::new(size * 0.95, ink).lines(60);
                 // A short quiet line under a group's heading is centred with it.
-                let style = if *tone == Tone::Quiet { style.centered() } else { style };
+                let style = if matches!(tone, Tone::Quiet | Tone::Lead) { style.centered() } else { style };
                 let role = Role::Text;
-                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
+                self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + if *tone == Tone::Lead { size * 1.2 } else { size * 0.5 };
             }
             Item::Row { label, value, press: _ } => self.row(at, label, value, None, None),
             Item::Person { avatar, label, value, press: _ } => {

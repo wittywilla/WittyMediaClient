@@ -123,79 +123,110 @@ pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32) {
 
 /// Why it stopped, in the middle.
 pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, stopped: &Stopped<'_>) {
-    let (width, height) = viewport.size;
-    let wide = (size * 30.0).min(width - size * 2.0);
-    let high = size * if stopped.trying { 7.6 } else if stopped.quality { 16.0 } else { 12.4 };
-    let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
-    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let head = match (stopped.trying, stopped.never) {
         (true, _) => "Starting it again…",
         (false, true) => "This video can’t play",
         (false, false) => "This title stopped",
     };
-    scene.push("video/stopped", card, None, paint).access =
-        Some(Access::new(if stopped.trying { Role::Status } else { Role::Alert }, format!("{head} {}", stopped.why)));
-    let (x, w) = (card.x + size, card.w - size * 2.0);
-    let mut line = |key: &str, y: f32, h: f32, text: &str, style: TextStyle| {
-        scene.push(key, Rect::new(x, card.y + y, w, h), None, Paint::Text { text: text.to_owned(), style });
-    };
-    line("video/stopped/head", size, size * 1.6, head, TextStyle::new(size * 1.2, theme.text).bold());
-    line("video/stopped/why", size * 3.0, size * 2.8, stopped.why, TextStyle::new(size, theme.text).lines(2));
-    if stopped.trying {
-        return;
+    let detail = stopped.detail.filter(|_| !stopped.trying);
+    let role = if stopped.trying { Role::Status } else { Role::Alert };
+    let mut asking = Asking::new(viewport, size * 32.0, size);
+    asking.line("video/stopped/head", head, TextStyle::new(size * 1.3, theme.text).bold(), 2);
+    asking.line("video/stopped/why", stopped.why, TextStyle::new(size, theme.text), 4);
+    if let Some(detail) = detail {
+        asking.line("video/stopped/detail", detail, TextStyle::new(size * 0.85, theme.text_secondary), 3);
     }
-    if let Some(detail) = stopped.detail {
-        let style = TextStyle::new(size * 0.8, theme.text_secondary).lines(2);
-        line("video/stopped/detail", size * 5.9, size * 2.2, detail, style);
+    let mut buttons = Vec::new();
+    if !stopped.trying {
+        buttons.push((TRY_AGAIN, "Try again", Action::App(TRY_AGAIN)));
+        if stopped.quality {
+            buttons.push((OPEN_QUALITY, "Other quality", Action::App(OPEN_QUALITY)));
+        }
+        buttons.push(("video/stopped/back", "Back", Action::Back));
     }
-    let each = (w - size) / 2.0;
-    let y = card.bottom() - size * if stopped.quality { 7.4 } else { 3.8 };
-    let half = |at: f32| Rect::new(x + at * (each + size), y, each, size * 2.8);
-    let under = Rect::new(x, y + size * 3.6, w, size * 2.8);
-    let other = (OPEN_QUALITY, "Other quality", "Try another quality", Action::App(OPEN_QUALITY));
-    let back = ("video/stopped/back", "Back", "Back", Action::Back);
-    let mut buttons = vec![(TRY_AGAIN, "Try again", "Try again", Action::App(TRY_AGAIN))];
-    let mut places = vec![half(0.0)];
-    if stopped.quality {
-        buttons.extend([other, back]);
-        places.extend([half(1.0), under]);
-    } else {
-        buttons.push(back);
-        places.push(half(1.0));
-    }
-    for (at, ((key, words, spoken, action), rect)) in buttons.into_iter().zip(places).enumerate() {
-        let (fill, color) = if at == 0 { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
-        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/stopped".into()) });
-        pill(scene, size, Pill { off: false, key, words, spoken, rect, action, fill, color, focus });
-    }
-    scene.default_focus = Some(NodeId::of(TRY_AGAIN));
+    asking.draw(scene, theme, "video/stopped", (role, format!("{head} {}", stopped.why)), buttons);
 }
 
-/// Whether anyone is still there, asked before autoplay goes on.
-pub(super) fn still_watching(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32) {
-    let (width, height) = viewport.size;
-    let wide = (size * 24.0).min(width - size * 2.0);
-    let high = size * 8.4;
-    let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
-    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+/// Whether anyone is still there, asked before autoplay goes on. `title`: what was playing.
+pub(super) fn still_watching(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, title: &str) {
     let asked = "Are you still watching?";
-    scene.push("video/still", card, None, paint).access = Some(Access::new(Role::Alert, asked));
-    let (x, w) = (card.x + size, card.w - size * 2.0);
-    let style = TextStyle::new(size * 1.2, theme.text).bold().centered();
-    let at = Rect::new(x, card.y + size * 1.4, w, size * 1.6);
-    scene.push("video/still/head", at, None, Paint::Text { text: asked.into(), style });
-    let each = (w - size) / 2.0;
-    let buttons = [
-        (KEEP_WATCHING, "Keep watching", theme.accent, theme.on_accent),
-        (STOP_HERE, "Stop here", theme.background, theme.text),
+    let why = format!("{title} is over. Nothing was pressed for a while.");
+    let mut asking = Asking::new(viewport, size * 30.0, size);
+    asking.line("video/still/head", asked, TextStyle::new(size * 1.4, theme.text).bold(), 2);
+    asking.line("video/still/why", &why, TextStyle::new(size, theme.text_secondary), 3);
+    let buttons = vec![
+        (KEEP_WATCHING, "Keep watching", Action::App(KEEP_WATCHING)),
+        (STOP_HERE, "Stop here", Action::App(STOP_HERE)),
     ];
-    for (at, (key, words, fill, color)) in buttons.into_iter().enumerate() {
-        let rect = Rect::new(x + at as f32 * (each + size), card.bottom() - size * 3.8, each, size * 2.8);
-        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/still".into()) });
-        let action = Action::App(key);
-        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+    asking.draw(scene, theme, "video/still", (Role::Alert, format!("{asked} {why}")), buttons);
+}
+
+/// A card in the middle of the darkened picture that says something and waits for an answer: as tall as its words, the
+/// likeliest answer first and in the accent.
+struct Asking<'a> {
+    viewport: &'a Viewport,
+    size: f32,
+    /// The left edge and width of the words.
+    room: (f32, f32),
+    lines: Vec<(&'static str, String, TextStyle, f32)>,
+}
+
+impl<'a> Asking<'a> {
+    fn new(viewport: &'a Viewport, widest: f32, size: f32) -> Self {
+        let (left, wide) = column(viewport, widest);
+        let pad = size * 1.6;
+        Self { viewport, size, room: (left + pad, wide - pad * 2.0), lines: Vec::new() }
     }
-    scene.default_focus = Some(NodeId::of(KEEP_WATCHING));
+
+    fn line(&mut self, key: &'static str, words: &str, style: TextStyle, most: usize) {
+        let lines = (about_wide(words, style.size) / self.room.1).ceil().clamp(1.0, most as f32);
+        let high = lines * style.size * 1.35;
+        self.lines.push((key, words.to_owned(), style.centered().lines(most), high));
+    }
+
+    fn draw(
+        self,
+        scene: &mut Scene,
+        theme: &Theme,
+        key: &str,
+        (role, said): (Role, String),
+        buttons: Vec<(&'static str, &'static str, Action)>,
+    ) {
+        let Self { viewport, size, room: (x, wide), lines } = self;
+        let (pad, gap, tall) = (size * 1.6, size * 0.6, size * 2.8);
+        let words_h = lines.iter().map(|(.., high)| high + gap).sum::<f32>() - gap;
+        // Side by side where all fit, else each on a line of its own.
+        let count = buttons.len();
+        let longest = buttons.iter().map(|(_, words, _)| about_wide(words, size) + size * 1.6).fold(0.0, f32::max);
+        let each = (wide - gap * count.saturating_sub(1) as f32) / count.max(1) as f32;
+        let beside = each >= longest;
+        let rows = if beside { 1 } else { count } as f32;
+        let buttons_h = if count == 0 { 0.0 } else { size * 1.4 + rows * (tall + gap) - gap };
+        let high = pad * 2.0 + words_h + buttons_h;
+        dimmed(scene, viewport, &format!("{key}/dim"));
+        let card = Rect::new(x - pad, (viewport.size.1 - high) / 2.0, wide + pad * 2.0, high);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+        scene.push(key, card, None, paint).access = Some(Access::new(role, said));
+        let mut y = card.y + pad;
+        for (key, text, style, high) in lines {
+            scene.push(key, Rect::new(x, y, wide, high), None, Paint::Text { text, style });
+            y += high + gap;
+        }
+        y += size * 1.4 - gap;
+        for (at, (name, words, action)) in buttons.into_iter().enumerate() {
+            let rect = if beside {
+                Rect::new(x + at as f32 * (each + gap), y, each, tall)
+            } else {
+                Rect::new(x, y + at as f32 * (tall + gap), wide, tall)
+            };
+            let (fill, color) = if at == 0 { (theme.accent, theme.on_accent) } else { (raised(theme), theme.text) };
+            if at == 0 {
+                scene.default_focus = Some(NodeId::of(name));
+            }
+            let focus = Some(Focus { order: at as u32 + 1, group: Some(key.to_owned()) });
+            pill(scene, size, Pill { off: false, key: name, words, spoken: words, rect, action, fill, color, focus });
+        }
+    }
 }
 
 /// What to watch next, over the picture the title ended with: in the middle, and as large as there is room for.

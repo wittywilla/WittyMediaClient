@@ -779,7 +779,15 @@ mod tests {
             let row = (0..9).map(|at| scene.on_screen(scene.node(hit_id(&format!("Films-{at}"))).unwrap()).0);
             row.filter(|rect| rect.y == first.y).count()
         };
-        assert_eq!((columns(PHONE), columns(DESKTOP)), (3, 8));
+        assert_eq!((columns(PHONE), columns(DESKTOP)), (3, 9));
+        for size in [PHONE, DESKTOP, TV] {
+            let scene = draw(size, 1.0, &found(false), false);
+            let place = |id| scene.on_screen(scene.node(id).unwrap()).0;
+            for (heading, first) in [("Films", "Films-0"), ("Videos", "Videos-0"), ("Music", "Music-0")] {
+                let (over, card) = (place(NodeId::of(&format!("search/group/{heading}"))), place(hit_id(first)));
+                assert!((over.x - card.x).abs() < 0.5 && over.bottom() <= card.y, "{heading}: {over:?} {card:?}");
+            }
+        }
         let scene = draw(PHONE, 1.0, &found(false), false);
         let headings: Vec<&str> = scene
             .nodes
