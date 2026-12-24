@@ -190,10 +190,17 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         ..Default::default()
     }))
     .map_err(|error| error.to_string())?;
-    // Kept apart from the app's own folder, and gone before each look.
-    let kept = folder.join("kept");
-    let _ = std::fs::remove_dir_all(&kept);
-    std::fs::create_dir_all(&kept).map_err(|error| error.to_string())?;
+    // Kept apart from the app's own folder, and gone before each look; or a folder that is given, to be signed in to a
+    // made-up server.
+    let kept = match std::env::var_os("WITTY_DATA") {
+        Some(given) => given.into(),
+        None => {
+            let kept = folder.join("kept");
+            let _ = std::fs::remove_dir_all(&kept);
+            std::fs::create_dir_all(&kept).map_err(|error| error.to_string())?;
+            kept
+        }
+    };
     let hosted = Hosted::new(Stage::viewport(), || {}, |waker| host::silent(&waker, Some(kept.clone())));
     let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096 };
     let stage = Stage::new(hosted, Some(kept), can);
@@ -225,7 +232,9 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         look.take(&format!("04-menu-{}", tab.words().to_lowercase()), false)?;
     }
     look.stage.back();
-    // The first field of the start page.
+    // The first field of the page for an address.
+    look.stage.choose();
+    look.settle()?;
     look.stage.type_first();
     look.settle()?;
     look.take("05-keyboard", false)?;

@@ -55,5 +55,6 @@ pub fn silent(waker: &Waker, folder: Option<PathBuf>) -> Client {
     }
     let mut client = Client::new(waker, engine(), folder);
     client.set_player_maker(engine);
+    client.set_sound(witty_sound::Sound::silent());
     client
 }
