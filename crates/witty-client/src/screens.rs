@@ -220,6 +220,36 @@ pub(crate) fn safe(viewport: &Viewport) -> Viewport {
     safe
 }
 
+/// The part of a very wide window that what is read and pressed keeps to, in its middle: as wide as a 16:9 picture of the
+/// window's height. Only the picture itself and its shades go on to the edges.
+pub(crate) fn stage(viewport: &Viewport) -> Viewport {
+    let mut stage = *viewport;
+    let free = stage.size.0 - stage.insets.left - stage.insets.right;
+    let spare = (free - (stage.size.1 * 16.0 / 9.0).max(1600.0)).max(0.0) / 2.0;
+    stage.insets.left += spare;
+    stage.insets.right += spare;
+    stage
+}
+
+/// What a button that isn't the main one is filled with on a card: a step from the card toward its words, so that it is
+/// seen as a button in every theme.
+pub(crate) fn raised(theme: &Theme) -> Rgba {
+    let (Rgba(card), Rgba(text)) = (theme.card, theme.text);
+    let mix = |at: usize| (f32::from(card[at]) * 0.87 + f32::from(text[at]) * 0.13).round() as u8;
+    Rgba([mix(0), mix(1), mix(2), 255])
+}
+
+/// Darkens the whole picture under a card that asks something.
+pub(crate) fn dimmed(scene: &mut Scene, viewport: &Viewport, key: &str) {
+    let everything = Rect::new(0.0, 0.0, viewport.size.0, viewport.size.1);
+    scene.push(key, everything, None, Paint::Box { fill: Fill::Solid(black(140)), radius: 0.0, border: None });
+}
+
+/// About how wide words are, for places where nothing can be measured.
+pub(crate) fn about_wide(words: &str, points: f32) -> f32 {
+    words.chars().count() as f32 * points * 0.56
+}
+
 /// Left edge and width of a column in the middle of what the system leaves free.
 pub(crate) fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
@@ -1774,25 +1804,29 @@ fn list_sheet(
     named: Option<(&str, &'static str)>,
 ) {
     let name = named.map_or("Playback settings", |(name, _)| name);
+    let viewport = &stage(&safe(viewport));
     let (width, height) = viewport.size;
     let inset = viewport.insets;
     let margin = size;
     let panel_w = (size * 24.0).min(width - inset.left - inset.right - margin * 2.0);
-    let panel = Rect::new(
-        width - inset.right - margin - panel_w,
-        inset.top + margin,
-        panel_w,
-        height - inset.top - inset.bottom - margin * 2.0,
-    );
+    let (pad, tab_h) = (size, size * 2.8);
+    let rows = &sheet.rows[..sheet.rows.len().min(MOST_ROWS)];
+    let laid = lay(rows, size, panel_w - pad * 2.0, sheet.grid);
+    // As tall as what is in it. The queue draws its own lines, and has the whole height.
+    let most_h = height - inset.top - inset.bottom - margin * 2.0;
+    let queue = sheet.tab == Tab::Queue && sheet.coming.is_some();
+    let panel_h = if queue { most_h } else { (laid.high + tab_h + size + pad * 2.0).min(most_h) };
+    // Near the thumb on a phone; where there are tabs it hangs from the top, so that they stay where they are.
+    let low = sheet.tabs.is_empty() && width < 600.0;
+    let top = if low { height - inset.bottom - margin - panel_h } else { inset.top + margin };
+    let panel = Rect::new(width - inset.right - margin - panel_w, top, panel_w, panel_h);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
     let node = scene.push("sheet", panel, None, paint);
     node.action = Some(Action::App(SHEET));
     node.access = Some(Access::new(Role::Group, name));
 
-    let pad = size;
     let inner = Rect::new(panel.x + pad, panel.y + pad, panel.w - pad * 2.0, panel.h - pad * 2.0);
     // Tabs share the width, in a row that left and right move along.
-    let tab_h = size * 2.8;
     if let Some((heading, close)) = named {
         let wide = size * 6.0;
         let style = TextStyle::new(size * 1.15, theme.text).bold();
@@ -1806,7 +1840,7 @@ fn list_sheet(
             spoken: "Close",
             rect: Rect::new(inner.right() - wide, inner.y, wide, tab_h),
             action: Action::App(close),
-            fill: theme.background,
+            fill: raised(theme),
             color: theme.text,
             focus: Some(Focus { order: 1, group: Some("sheet/tabs".into()) }),
         };
@@ -1828,7 +1862,7 @@ fn list_sheet(
         node.action = Some(Action::App(tab.key()));
         node.access = Some(Access::new(Role::Tab, tab.label()).selected(on).inside(strip).at(at + 1, count));
         let style = TextStyle::new(tab_text, color).bold().centered();
-        let inside = Rect::new(rect.x, rect.y + (tab_h - size * 1.3) / 2.0, rect.w, size * 1.3);
+        let inside = Rect::new(rect.x, rect.y + (tab_h - tab_text * 1.3) / 2.0, rect.w, tab_text * 1.3);
         scene.push(&format!("{}/label", tab.key()), inside, None, Paint::Text { text: tab.label().into(), style });
     }
 
@@ -1838,45 +1872,16 @@ fn list_sheet(
         coming_list(scene, theme, size, list, coming, sheet.scrolled);
         return;
     }
-    let rows = &sheet.rows[..sheet.rows.len().min(MOST_ROWS)];
     let (row_h, between) = (size * 2.8, size * 0.4);
     let pitch = row_h + between;
-    // A line of words alone may be long: it takes two lines of room.
-    let tall_text = |row: &Row| row.look == Look::Text && row.detail.is_none() && row.label.chars().count() > 30;
-    let across = if sheet.grid && list.w >= size * 18.0 { 2 } else { 1 };
-    let tile_w = (list.w - between) / 2.0;
-    // Where each line stands: its left edge, top, width and height. Tiles share a line; anything else has its own.
-    let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
-    let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
-    for row in rows {
-        let tile = across > 1 && row.look == Look::Radio;
-        if !tile && column > 0 {
-            at_y += line_h + between;
-            (column, line_h) = (0, 0.0);
-        }
-        let high = match () {
-            () if tall_text(row) => size * 4.4,
-            () if tile && row.picture.is_some() => tile_w * 9.0 / 16.0 + size * 2.4,
-            () => row_h,
-        };
-        let (left, wide) = if tile { (column as f32 * (tile_w + between), tile_w) } else { (0.0, list.w) };
-        places.push((left, at_y, wide, high));
-        line_h = line_h.max(high);
-        column += 1;
-        if !tile || column == across {
-            at_y += line_h + between;
-            (column, line_h) = (0, 0.0);
-        }
-    }
-    if column > 0 {
-        at_y += line_h + between;
-    }
+    let Laid { places, across, high: at_y } = laid;
     let content = at_y.max(list.h.min(pitch));
     let most = (content - list.h).max(0.0);
     // What is chosen, or else the first line there is to press.
     let chosen = rows
         .iter()
         .position(|row| row.chosen && row.look != Look::Text)
+        .or_else(|| rows.iter().position(|row| row.works && !row.label.starts_with('‹')))
         .or_else(|| rows.iter().position(|row| row.works))
         .unwrap_or(0);
     let chosen_top = places.get(chosen).map_or(0.0, |place| place.1);
@@ -1915,9 +1920,11 @@ fn list_sheet(
             let node = scene.push(names[at], rect, scroller, Paint::None);
             node.access = Some(Access::new(Role::Text, spoken));
             let style = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
-            let (label_w, detail_w) =
-                if row.detail.is_some() { (rect.w * 0.5, rect.w * 0.5 - size) } else { (rect.w - size, 0.0) };
-            let inside = Rect::new(rect.x + size * 0.5, rect.y + size * 0.5, label_w, rect.h - size);
+            let (label_w, detail_w) = shares(row, rect.w - size, size);
+            // One line stands in the middle of its row, two fill it.
+            let tall = |words: &str, wide: f32| if about_wide(words, size * 0.9) > wide { 2.4 } else { 1.2 } * size;
+            let high = tall(&row.label, label_w);
+            let inside = Rect::new(rect.x + size * 0.5, rect.y + (rect.h - high) / 2.0, label_w, high);
             scene.push(
                 &format!("{}/label", names[at]),
                 inside,
@@ -1927,8 +1934,9 @@ fn list_sheet(
             if let Some(detail) = &row.detail {
                 let mut style = TextStyle::new(size * 0.9, theme.text).lines(2);
                 style.align = Align::Right;
-                let inside =
-                    Rect::new(rect.right() - size * 0.5 - detail_w, rect.y + size * 0.5, detail_w, rect.h - size);
+                let high = tall(detail, detail_w);
+                let left = rect.right() - size * 0.5 - detail_w;
+                let inside = Rect::new(left, rect.y + (rect.h - high) / 2.0, detail_w, high);
                 scene.push(
                     &format!("{}/detail", names[at]),
                     inside,
@@ -1995,20 +2003,76 @@ fn list_sheet(
         } else {
             0.0
         };
-        let label_w = if row.detail.is_some() { rect.w * 0.55 - size } else { rect.w - size * 2.0 };
+        let (label_w, detail_w) = shares(row, rect.w - size * 2.0, size);
         let label_w = if before > 0.0 { rect.w * 0.8 - size - before } else { label_w };
         let inside = Rect::new(rect.x + size + before, rect.y + (row_h - size * 1.3) / 2.0, label_w, size * 1.3);
         scene.push(&format!("{}/label", names[at]), inside, scroller, Paint::Text { text: row.label.clone(), style });
         if let Some(detail) = &row.detail {
             let mut style = TextStyle::new(size * 0.9, color);
             style.align = Align::Right;
-            let wide = rect.w * 0.45 - size;
+            let wide = detail_w;
             let inside = Rect::new(rect.right() - size - wide, rect.y + (row_h - size * 1.2) / 2.0, wide, size * 1.2);
             scene.push(&format!("{}/detail", names[at]), inside, scroller, Paint::Text { text: detail.clone(), style });
         }
     }
     let first = rows.get(chosen).filter(|row| row.look != Look::Text).map_or(Tab::Audio.key(), |_| names[chosen]);
     scene.default_focus = Some(NodeId::of(first));
+}
+
+/// Where the lines of a list stand (left edge, top, width and height), how many are beside each other, and how tall
+/// they are together.
+struct Laid {
+    places: Vec<(f32, f32, f32, f32)>,
+    across: usize,
+    high: f32,
+}
+
+fn lay(rows: &[Row], size: f32, room: f32, grid: bool) -> Laid {
+    let (row_h, between) = (size * 2.8, size * 0.4);
+    // A line of words alone may be long: it takes two lines of room.
+    let tall_text = |row: &Row| {
+        row.look == Look::Text && row.detail.is_none() && about_wide(&row.label, size * 0.9) > room - size
+    };
+    let across = if grid && room >= size * 18.0 { 2 } else { 1 };
+    let tile_w = (room - between) / 2.0;
+    // Tiles share a line; anything else has its own.
+    let mut places: Vec<(f32, f32, f32, f32)> = Vec::with_capacity(rows.len());
+    let (mut at_y, mut column, mut line_h) = (0.0_f32, 0_usize, 0.0_f32);
+    for row in rows {
+        let tile = across > 1 && row.look == Look::Radio;
+        if !tile && column > 0 {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+        let high = match () {
+            () if tall_text(row) => size * 3.6,
+            () if tile && row.picture.is_some() => tile_w * 9.0 / 16.0 + size * 2.4,
+            () => row_h,
+        };
+        let (left, wide) = if tile { (column as f32 * (tile_w + between), tile_w) } else { (0.0, room) };
+        places.push((left, at_y, wide, high));
+        line_h = line_h.max(high);
+        column += 1;
+        if !tile || column == across {
+            at_y += line_h + between;
+            (column, line_h) = (0, 0.0);
+        }
+    }
+    if column > 0 {
+        at_y += line_h + between;
+    }
+    // Nothing in it is said in words, which take a line and a half.
+    Laid { places, across, high: if rows.is_empty() { size * 3.0 } else { (at_y - between).max(row_h) } }
+}
+
+/// How a line's room is shared between its words and what stands at its end, which takes only what it needs. Where both
+/// are long the words keep a little more than half.
+fn shares(row: &Row, room: f32, size: f32) -> (f32, f32) {
+    let Some(detail) = &row.detail else { return (room, 0.0) };
+    let gap = size * 0.6;
+    let spare = room - gap - about_wide(&row.label, size) - size * 0.4;
+    let wide = (about_wide(detail, size * 0.9) + size * 0.4).min(spare.max(room * 0.45));
+    (room - gap - wide, wide)
 }
 
 /// The names of the buttons of the queue's entries, each made once, as many as the queue has been long.

@@ -6,25 +6,28 @@ use std::borrow::Cow;
 use super::*;
 
 /// Outlines on a 24 by 24 grid.
-const BACK: &str = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
+pub(super) const BACK: &str = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
 const BACK_RTL: &str = "M4 11h12.2l-5.6-5.6L12 4l8 8-8 8-1.4-1.4 5.6-5.6H4z";
-const PLAY: &str = "M8 5v14l11-7z";
-const PAUSE: &str = "M6 5h4v14H6zM14 5h4v14h-4z";
+pub(super) const PLAY: &str = "M8 5v14l11-7z";
+pub(super) const PAUSE: &str = "M6 5h4v14H6zM14 5h4v14h-4z";
 const PREV: &str = "M6 6h2v12H6zM9.5 12l8.5 6V6z";
 const SKIP_ON: &str = "M16 6h2v12h-2zM6 18l8.5-6L6 6z";
-const SOUND: &str = "M3 9v6h4l5 5V4L7 9zM16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z";
-const MUTED: &str = "M3 9v6h4l5 5V4L7 9zM15 9.4L16.4 8l2.1 2.1L20.6 8 22 9.4 19.9 11.5 22 13.6 20.6 15l-2.1-2.1L16.4 15 15 13.6l2.1-2.1z";
+pub(super) const SOUND: &str = "M3 9v6h4l5 5V4L7 9zM16.5 12a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z";
+pub(super) const MUTED: &str = "M3 9v6h4l5 5V4L7 9zM15 9.4L16.4 8l2.1 2.1L20.6 8 22 9.4 19.9 11.5 22 13.6 20.6 15l-2.1-2.1L16.4 15 15 13.6l2.1-2.1z";
 const AUDIO: &str = "M11 4h2v16h-2zM7 8h2v8H7zM15 8h2v8h-2zM3 10.5h2v3H3zM19 10.5h2v3h-2z";
 const SUBS: &str = "M3 5h18v14H3zM5 7v10h14V7zM7 13h6v2H7zM15 13h2v2h-2z";
 const CHAPTERS: &str = "M4 5h3v3H4zM9 5h11v3H9zM4 10.5h3v3H4zM9 10.5h11v3H9zM4 16h3v3H4zM9 16h11v3H9z";
 const REMOTE_ICON: &str = "M8 2h8v20H8zM10 4v16h4V4zM11 6h2v2h-2zM11 10h2v2h-2z";
-const MORE: &str = "M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z";
-const FULL_ICON: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
-const WINDOW_ICON: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
+pub(super) const MORE: &str = "M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z";
+pub(super) const FULL_ICON: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
+pub(super) const WINDOW_ICON: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
 const PARTY_ICON: &str = "M5 6h6v6H5zM13 6h6v6h-6zM3 14h10v4H3zM15 14h6v4h-6z";
 const DEVICES: &str = "M2 5h14v2H4v8h8v2H2zM15 9h7v11h-7zM17 11v7h3v-7z";
-const MINI_ICON: &str = "M3 5h18v14H3zM5 7v10h14V7zM12 12h6v4h-6z";
-const LIST: &str = "M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM16 14v7l5-3.5z";
+pub(super) const MINI_ICON: &str = "M3 5h18v14H3zM5 7v10h14V7zM12 12h6v4h-6z";
+pub(super) const LIST: &str = "M4 6h12v2H4zM4 11h12v2H4zM4 16h8v2H4zM16 14v7l5-3.5z";
+
+/// Words somebody said.
+const SPEECH: &str = "M3 4h18v13H10l-5 4v-4H3zM5 6v9h2v2l2.4-2H19V6zM8 9.5h2v2H8zM11 9.5h2v2h-2zM14 9.5h2v2h-2z";
 
 const NEXT_EPISODE: &str = "player/next-episode";
 
@@ -40,22 +43,22 @@ pub(super) fn fits(viewport: &Viewport) -> bool {
 }
 
 /// One control: an icon, words, or both.
-struct Control<'a> {
-    key: &'static str,
-    icon: Option<&'static str>,
-    words: Option<String>,
-    spoken: Cow<'a, str>,
-    wide: f32,
-    order: u32,
-    off: bool,
+pub(super) struct Control<'a> {
+    pub(super) key: &'static str,
+    pub(super) icon: Option<&'static str>,
+    pub(super) words: Option<String>,
+    pub(super) spoken: Cow<'a, str>,
+    pub(super) wide: f32,
+    pub(super) order: u32,
+    pub(super) off: bool,
     /// Filled with the accent: what is on, and the round Play.
-    on: bool,
+    pub(super) on: bool,
     /// A chip has a box; an icon alone has none.
-    boxed: bool,
+    pub(super) boxed: bool,
 }
 
 impl<'a> Control<'a> {
-    fn chip(key: &'static str, icon: Option<&'static str>, words: Option<&str>, spoken: &'a str, u: f32) -> Self {
+    pub(super) fn chip(key: &'static str, icon: Option<&'static str>, words: Option<&str>, spoken: &'a str, u: f32) -> Self {
         let letters = words.map_or(0.0, |words| words.chars().count() as f32 * u * 0.54);
         let pictured = if icon.is_some() { u * 1.125 } else { 0.0 };
         let between = if icon.is_some() && words.is_some() { u * 0.25 } else { 0.0 };
@@ -66,13 +69,13 @@ impl<'a> Control<'a> {
         Self { key, icon, words, spoken, wide, order: 0, off: false, on: false, boxed: true }
     }
 
-    fn icon(key: &'static str, icon: &'static str, spoken: &'a str, u: f32) -> Self {
+    pub(super) fn icon(key: &'static str, icon: &'static str, spoken: &'a str, u: f32) -> Self {
         let wide = u * 2.5;
         let spoken = spoken.into();
         Self { key, icon: Some(icon), words: None, spoken, wide, order: 0, off: false, on: false, boxed: false }
     }
 
-    fn draw(self, scene: &mut Scene, theme: &Theme, u: f32, x: f32, middle: f32, group: &str) {
+    pub(super) fn draw(self, scene: &mut Scene, theme: &Theme, u: f32, x: f32, middle: f32, group: &str) {
         let round = self.on && !self.boxed;
         let tall = if round { u * 3.0 } else if self.boxed { u * 2.35 } else { u * 2.5 };
         let rect = Rect::new(x, middle - tall / 2.0, self.wide, tall);
@@ -106,17 +109,27 @@ impl<'a> Control<'a> {
     }
 }
 
-fn row_width(row: &[Control<'_>], gap: f32) -> f32 {
+pub(super) fn row_width(row: &[Control<'_>], gap: f32) -> f32 {
     row.iter().map(|control| control.wide).sum::<f32>() + gap * row.len().saturating_sub(1) as f32
 }
 
 /// The pickers at the far end of the row.
 fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
+    // Words beside the icons only where the bar is very wide, and only where the transport still stands in the middle.
+    let most = room / 2.0 - u * 8.5;
+    if room >= u * 85.0 {
+        let worded = pickers(playing, u, true);
+        if row_width(&worded, u * 0.25) <= most {
+            return worded;
+        }
+    }
+    pickers(playing, u, false)
+}
+
+fn pickers(playing: &Playing<'_>, u: f32, worded: bool) -> Vec<Control<'static>> {
     let view = &playing.view;
     let steps = playing.steps;
     let film = !playing.music;
-    // Words beside the icons only where the bar is very wide.
-    let worded = room >= u * 85.0;
     let said = |words: &'static str| worded.then_some(words);
     let mut ends = Vec::new();
     if steps.is_some() && !view.no_queue {
@@ -129,7 +142,7 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
         ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
     }
     if view.said {
-        ends.push(Control::chip(playing::SAID, None, Some("What did they say?"), "What did they say?", u));
+        ends.push(Control::chip(playing::SAID, Some(SPEECH), said("What did they say?"), "What did they say?", u));
     }
     if film && view.served {
         let size = if view.quality.is_empty() { "Auto" } else { view.quality };
@@ -168,6 +181,7 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
 /// Where the unit and the two ends of the row are.
 fn across(viewport: &Viewport, u: f32) -> (f32, f32) {
     let edge = if viewport.tv { u * 2.0 } else { u };
+    let viewport = &stage(viewport);
     (viewport.insets.left + edge, viewport.size.0 - viewport.insets.right - edge)
 }
 

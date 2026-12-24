@@ -4342,7 +4342,7 @@ impl App for Client {
                     back: self.habits.back,
                     forward: self.habits.forward,
                     sheet: film.sheet.as_ref().map(|sheet| screens::Sheet {
-                        grid: matches!(sheet.tab, Tab::Audio | Tab::Subtitles)
+                        grid: matches!(sheet.tab, Tab::Audio | Tab::Subtitles | Tab::Speed)
                             || sheet.tab == Tab::More && film.view.page == video::pages::Page::Scenes,
                         tab: sheet.tab,
                         tabs,

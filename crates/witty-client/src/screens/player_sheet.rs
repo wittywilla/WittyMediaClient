@@ -114,7 +114,7 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         return;
     }
     // Thin to see; the part a finger hits is as tall as `TOUCH`.
-    let track = Rect::new(left + size * 0.6, foot - TOUCH / 2.0 - 2.0, right - left - size * 1.2, 4.0);
+    let track = Rect::new(left, foot - TOUCH / 2.0 - 2.0, right - left, 4.0);
     let Some(duration) = playing.duration.filter(|duration| *duration > 0.0) else {
         let paint = Paint::Box { fill: Fill::Solid(WHITE.with_opacity(0.35)), radius: 2.0, border: None };
         scene.push("track", track, None, paint);
@@ -238,14 +238,14 @@ pub fn options_sheet(
         spoken: "Close options",
         rect: Rect::new(inner_x + inner_w - close_w, card.y + grab, close_w, head),
         action: Action::App(OPTIONS_CLOSE),
-        fill: theme.background,
+        fill: raised(theme),
         color: theme.text,
         focus: Some(Focus { order: 1, group: None }),
     };
     pill(scene, size, close);
 
     let list_y = card.y + grab + head;
-    let list = Rect::new(inner_x, list_y, inner_w, (height - inset.bottom - list_y).max(0.0));
+    let list = Rect::new(inner_x - size * 0.8, list_y, inner_w + size * 1.6, (height - inset.bottom - list_y).max(0.0));
     let offset = scrolled.unwrap_or(0.0).clamp(0.0, (content - list.h).max(0.0));
     scene.scrollers.push(Scroller {
         id: NodeId::of("options/list"),
@@ -261,6 +261,7 @@ pub fn options_sheet(
     let scroller = Some(scene.scrollers.len() - 1);
     for (at, row) in rows.iter().enumerate() {
         let rect = Rect::new(0.0, row_h * at as f32, list.w, row_h);
+        let (from, room) = (size * 0.8, rect.w - size * 1.6);
         let node = scene.push(row.key, rect, scroller, Paint::None);
         node.focus = Some(Focus { order: 2 + at as u32, group: None });
         node.action = Some(Action::App(row.key));
@@ -271,14 +272,19 @@ pub fn options_sheet(
         };
         node.access = Some(access.at(at + 1, rows.len()));
         let text_y = rect.y + (row_h - size * 1.3) / 2.0;
-        let label_w = if row.value.is_some() { rect.w * 0.55 } else { rect.w };
+        // What it is set to takes what it needs, and the words the rest.
+        let value_w = row.value.as_deref().map_or(0.0, |value| {
+            let spare = room - about_wide(&row.label, size) - size;
+            (about_wide(value, size * 0.9) + size * 0.4).min(spare.max(room * 0.45))
+        });
+        let label_w = room - value_w - if value_w > 0.0 { size * 0.6 } else { 0.0 };
         let paint = Paint::Text { text: row.label.clone(), style: TextStyle::new(size, theme.text) };
-        scene.push(&format!("{}/label", row.key), Rect::new(0.0, text_y, label_w, size * 1.3), scroller, paint);
+        scene.push(&format!("{}/label", row.key), Rect::new(from, text_y, label_w, size * 1.3), scroller, paint);
         if let Some(value) = &row.value {
             let mut style = TextStyle::new(size * 0.9, theme.text_secondary);
             style.align = Align::Right;
             let paint = Paint::Text { text: value.clone(), style };
-            let inside = Rect::new(rect.w * 0.55, text_y, rect.w * 0.45, size * 1.3);
+            let inside = Rect::new(from + room - value_w, text_y, value_w, size * 1.3);
             scene.push(&format!("{}/value", row.key), inside, scroller, paint);
         }
     }
