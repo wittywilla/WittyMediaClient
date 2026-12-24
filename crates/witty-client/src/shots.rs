@@ -341,7 +341,24 @@ fn entering(
         leaving: "Back",
     };
     let v = viewport;
-    vec![
+    use crate::settings::{Page, View as Pages};
+    let mut pages: Vec<(&'static str, Scene)> = [
+        ("sub-device", Page::Device),
+        ("sub-playing", Page::Playing),
+        ("sub-keys", Page::Keys),
+        ("sub-password", Page::Password),
+        ("sub-about", Page::About),
+        ("sub-notes", Page::Notes),
+        ("sub-everywhere", Page::Everywhere),
+    ]
+    .into_iter()
+    .map(|(name, page)| {
+        let items = Pages::sample(page).items(&cx);
+        let show = Show { title: page.title(), items: &items, ..show };
+        (name, own(text, &|t| settings_screens::page(v, theme, t, &show)))
+    })
+    .collect();
+    pages.extend([
         ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
         ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
         ("secret", own(text, &|t| screens::secret(v, theme, t, &secret))),
@@ -351,7 +368,8 @@ fn entering(
         ("trust", own(text, &|t| reaching::trust(v, theme, t, &trust))),
         ("trouble", own(text, &|t| reaching::status(v, theme, t, &trouble))),
         ("settings-home", own(text, &|t| settings_screens::page(v, theme, t, &show))),
-    ]
+    ]);
+    pages
 }
 
 fn film<'a>(sheet: Option<Sheet<'a>>, aim: Option<Aim<'a>>) -> Playing<'a> {

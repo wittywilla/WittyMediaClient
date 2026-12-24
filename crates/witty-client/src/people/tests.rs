@@ -6,7 +6,7 @@ use super::*;
 
 fn account(id: &str, role: &str) -> Account {
     serde_json::from_value(json!({
-        "id": id, "name": id, "role": role, "hasPassword": true, "twoFactor": false, "createdAt": "2030-01-01T00:00:00Z",
+        "id": id, "name": id, "role": role, "hasPassword": true, "twoFactor": false, "showUsername": false, "createdAt": "2030-01-01T00:00:00Z",
     }))
     .unwrap()
 }
@@ -106,7 +106,8 @@ fn signing_out_the_others_leaves_this_device() {
     room.enter(Page::Devices);
     let one = |id: &str, current: bool| -> Session {
         serde_json::from_value(json!({
-            "id": id, "device": id, "createdAt": "2030-01-01T00:00:00Z", "lastSeenAt": "2030-01-01T00:00:00Z",
+            "id": id, "device": id, "accountId": "ada", "accountName": "ada", "expiresAt": "2031-01-01T00:00:00Z",
+            "address": "", "place": "", "via": "", "streaming": false, "plainAway": false, "createdAt": "2030-01-01T00:00:00Z", "lastSeenAt": "2030-01-01T00:00:00Z",
             "current": current,
         }))
         .unwrap()

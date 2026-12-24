@@ -719,6 +719,12 @@ impl View {
         (view, Op::Me)
     }
 
+    /// One page with nothing read from a server, for the pictures of the screens.
+    #[cfg(test)]
+    pub(crate) fn sample(page: Page) -> Self {
+        Self { page, busy: 0, ..Self::open(true).0 }
+    }
+
     /// The page that says a profile's screen time is over, over whatever was on the screen.
     pub fn time_over(time: witty_client_api::types::ScreenTime) -> Self {
         let (mut view, _) = Self::open(false);
@@ -2322,7 +2328,7 @@ pub fn speed_words(speed: f64) -> String {
 
 fn about_page(cx: &Context<'_>) -> Vec<Item> {
     let mut items = vec![
-        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Plain),
+        Item::Text(format!("WittyMediaClient {}", cx.version), Tone::Quiet),
         Item::Text(format!("Signed in to {} at {}.", cx.server_name, cx.address), Tone::Quiet),
     ];
     if let Some(fingerprint) = cx.fingerprint {
@@ -2336,7 +2342,12 @@ fn about_page(cx: &Context<'_>) -> Vec<Item> {
         own.split("\n\n")
             .map(str::trim)
             .filter(|paragraph| !paragraph.is_empty())
-            .map(|paragraph| Item::Text(paragraph.to_owned(), Tone::Quiet)),
+            .enumerate()
+            // After the name and its two lines, the file's line ends are only its own width: the screen wraps.
+            .map(|(at, paragraph)| {
+                let words = if at == 0 { paragraph.to_owned() } else { paragraph.replace('\n', " ") };
+                Item::Text(words, Tone::Quiet)
+            }),
     );
     items.push(Item::Row {
         label: "Open-source credits".into(),

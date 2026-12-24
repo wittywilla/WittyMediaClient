@@ -292,7 +292,7 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         if let Some(focus) = focus.as_mut().filter(|_| toggle > 0.0) {
             focus.group = Some(field.key.to_owned());
         }
-        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.border)) };
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
         let node = form.scene.push(field.key, rect, None, paint);
         node.focus = focus;
         node.action = Some(Action::App(field.key));
@@ -2785,7 +2785,8 @@ pub(crate) struct Typed<'a> {
 
 pub(crate) fn typed(scene: &mut Scene, theme: &Theme, size: f32, field: Typed<'_>) {
     let Typed { key, label, shown, spoken, rect, focus, scroller } = field;
-    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.border)) };
+    // The edge of a box to type in has to be seen on a light theme too.
+    let paint = Paint::Box { fill: Fill::Solid(theme.background), radius: 10.0, border: Some((1.0, theme.text_secondary)) };
     let node = scene.push(key, rect, scroller, paint);
     node.focus = Some(focus);
     node.action = Some(Action::App(key));

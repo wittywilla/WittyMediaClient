@@ -497,7 +497,11 @@ mod tests {
         // One that is away has nothing to press.
         let away = [device(|den| den["online"] = false.into())];
         let page = items(&View::new(None), &cx(&away));
-        assert_eq!(acts_of(&page).len(), 1, "only the switch: {:?}", words(&page));
+        assert!(
+            acts_of(&page).iter().all(|act| matches!(act, Act::Press(Press::Remote(Do::Allow(_) | Do::PlaceButton(_))))),
+            "only the switches: {:?}",
+            words(&page)
+        );
     }
 
     #[test]

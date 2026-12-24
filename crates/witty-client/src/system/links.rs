@@ -42,7 +42,7 @@ pub fn read(text: &str) -> Option<Link> {
     let url = Url::parse(text).ok()?;
     match url.scheme() {
         SCHEME if witty_away::looks_like(text) => witty_away::invite(text).map(|_| Link::Invite(text.to_owned())),
-        SCHEME => ours(&url),
+        SCHEME => ours(text, &url),
         "wms" => Some(Link::Pair(text.to_owned())),
         "http" | "https" if url.path().trim_end_matches('/').ends_with("/pair") => Some(Link::Pair(text.to_owned())),
         "http" | "https" => party(&url),
@@ -70,10 +70,15 @@ pub fn file(path: PathBuf) -> Option<Link> {
 }
 
 /// `wittymedia://item/12`, `wittymedia://show/12`, `wittymedia://play/12` and `wittymedia://route/%2Falbum%2F5`.
-fn ours(url: &Url) -> Option<Link> {
+fn ours(text: &str, url: &Url) -> Option<Link> {
     let rest = url.path().strip_prefix('/')?;
     let id = || (!rest.is_empty() && rest.len() <= 64 && rest.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
         .then(|| rest.to_owned());
+    // Dot segments are resolved away by the parser, so a link that has them is not what it reads as.
+    let dots = |part: &str| matches!(part.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | "..");
+    if text.split(['/', '\\', '?', '#']).any(dots) {
+        return None;
+    }
     match url.host_str()? {
         "item" => Some(Link::Route(format!("/item/{}", id()?))),
         "show" => Some(Link::Route(format!("/show/{}", id()?))),
