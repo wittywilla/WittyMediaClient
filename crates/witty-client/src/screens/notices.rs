@@ -25,7 +25,9 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let size = base(viewport);
     let margin = if viewport.tv { size * 3.0 } else { size };
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
-    let width = (size * 22.0).min(free - margin * 2.0);
+    // Narrower on a television, where a wide card reaches the title in the middle of the page.
+    let widest = if viewport.tv { 17.0 } else { 22.0 };
+    let width = (size * widest).min(free - margin * 2.0);
     let inner = width - size * 1.6;
     let title = TextStyle::new(size, theme.text).bold().lines(2);
     let body = TextStyle::new(size * 0.85, theme.text_secondary).lines(2);
