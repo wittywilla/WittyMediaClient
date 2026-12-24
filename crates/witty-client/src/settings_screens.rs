@@ -167,6 +167,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let several = several.filter(|_| groups > 1);
     let (x, width) = match several {
         Some((count, left, each, across)) => (left, across * (count - 1) as f32 + each),
+        // A headset's panel is wide and low: pictures to choose from stand in one row there, with what goes on after
+        // them in view.
+        None if crate::host::in_headset() && show.items.iter().any(|item| matches!(item, Item::Cards(_))) => {
+            column(viewport, size * 52.0)
+        }
         None => column(viewport, size * 34.0),
     };
     let mut scene = Scene::new(show.title, viewport.size, theme);
@@ -1076,7 +1081,11 @@ impl Laying<'_> {
     fn cards(&mut self, at: usize, cards: &[Card]) {
         let size = self.size;
         let (gap, pad) = (size * 0.8, size * 0.6);
-        let per = if self.shape > 1.0 && self.width > size * 30.0 { 3 } else { 2 };
+        let per = match () {
+            () if self.shape > 1.0 && self.width > size * 30.0 => 3,
+            () if crate::host::in_headset() && self.width > size * 44.0 => 4,
+            () => 2,
+        };
         let width = (self.width - gap * (per - 1) as f32) / per as f32;
         let picture = (width - pad * 2.0, (width - pad * 2.0) * self.shape);
         let bold = TextStyle::new(size, self.theme.text).bold();

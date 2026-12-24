@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Downloads go on while the app is left (Fetching.java). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- No camera and no microphone: nothing in the headset's app uses them. -->
 
     <!-- Khronos' OpenXR loader finds the headset's runtime through these (its own AAR's manifest, 1.1.65). -->
@@ -95,6 +97,10 @@
         <!-- What is new, asked for while the app is closed: the headset shows it among its own notices. -->
         <service android:name="com.wittywilla.wittymediaclient.next.NotesJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" android:process=":notes" />
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.Fetching"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name="com.wittywilla.wittymediaclient.next.Playing"
             android:exported="false"
