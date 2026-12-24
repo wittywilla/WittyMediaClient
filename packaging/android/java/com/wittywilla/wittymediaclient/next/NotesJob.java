@@ -8,6 +8,8 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.PersistableBundle;
 
 /**
  * Asks the saved servers what is new while the app is closed, with no push service of anybody's. It runs in its own
@@ -16,12 +18,28 @@ import android.content.pm.PackageManager;
  */
 public final class NotesJob extends JobService {
     private static final int ID = 7;
+    private static final int NOW = 8;
+    private static final String ALWAYS = "always";
+
+    /** One check as soon as there is a network: after a push message, or with a new address to tell the servers. */
+    static void now(Context app, boolean always) {
+        PersistableBundle what = new PersistableBundle();
+        what.putBoolean(ALWAYS, always);
+        JobInfo.Builder job = new JobInfo.Builder(NOW, new ComponentName(app, NotesJob.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setExtras(what);
+        if (Build.VERSION.SDK_INT >= 31) {
+            job.setExpedited(true);
+        }
+        app.getSystemService(JobScheduler.class).schedule(job.build());
+    }
 
     static void plan(Context app) {
         // A television shows none of the system's notices.
         if (app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
             return;
         }
+        Push.plan(app);
         JobScheduler jobs = app.getSystemService(JobScheduler.class);
         // Planned once: planning it again would start the wait over each time the app is opened.
         if (jobs.getPendingJob(ID) != null) {
@@ -36,7 +54,7 @@ public final class NotesJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters asked) {
-        if (onScreen()) {
+        if (onScreen() && !asked.getExtras().getBoolean(ALWAYS)) {
             return false;
         }
         new Thread(() -> {

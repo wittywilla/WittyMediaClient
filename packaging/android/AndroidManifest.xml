@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
+        <!-- Which installed apps can carry push messages. -->
+        <intent>
+            <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -95,6 +99,27 @@
             android:name="com.wittywilla.wittymediaclient.next.Notices"
             android:exported="false"
             android:process=":notes" />
+        <!-- UnifiedPush: the distributor, another app, has to be able to send these. -->
+        <receiver
+            android:name="com.wittywilla.wittymediaclient.next.Push"
+            android:exported="true"
+            android:process=":notes">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+                <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+                <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+                <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+                <action android:name="org.unifiedpush.android.connector.TEMP_UNAVAILABLE" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name="com.wittywilla.wittymediaclient.next.Push$Raise"
+            android:exported="true"
+            android:process=":notes">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+            </intent-filter>
+        </service>
         <!-- What is new, asked for while the app is closed. -->
         <service
             android:name="com.wittywilla.wittymediaclient.next.NotesJob"
