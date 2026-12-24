@@ -61,6 +61,8 @@ pub struct Now {
     pub next: bool,
     /// It has a picture that moves.
     pub film: bool,
+    /// A book or a podcast, which is stepped through by seconds.
+    pub spoken: bool,
 }
 
 /// A film's frame rate and range, for a screen that can be set to them.
@@ -180,6 +182,9 @@ pub trait System {
 
     /// Takes a phone's status and navigation bars away, or puts them back. A swipe shows them for a moment.
     fn bars_hidden(&mut self, _on: bool) {}
+
+    /// The colour, as `0xRRGGBB`, the app draws under the system's bars, so their icons show on it.
+    fn bars_over(&mut self, _colour: u32) {}
 
     /// Holds a phone on its side, or lets it turn as it is held.
     fn sideways(&mut self, _on: bool) {}

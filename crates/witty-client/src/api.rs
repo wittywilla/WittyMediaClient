@@ -27,10 +27,19 @@ use crate::command::Answer;
 use crate::connect::guard::AtHome;
 use crate::connect::reach;
 use crate::device;
+use crate::system::conditions::{self, Conditions as _};
 use crate::looks::{Sample, Trial};
 use crate::router::Target;
 
 pub(crate) mod away;
+/// Kilobits a second asked for at most on a connection that is counted, or saves data.
+const METERED_KBPS: i32 = 8000;
+
+/// What the connection allows. Asks the system, so only from a thread of work.
+fn metered_most() -> Option<i32> {
+    (conditions::here().read().metered == Some(true)).then_some(METERED_KBPS)
+}
+
 mod connect;
 pub(crate) mod games;
 pub mod music;
@@ -676,9 +685,9 @@ impl Api {
             body.position_ms = Some(at.max(0));
         }
         self.wanting(&mut body, want);
-        // From away it starts small. Whoever chose a quality gets that one.
+        // From away, or on a counted connection, it starts small. Whoever chose a quality gets that one.
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
-            body.max_bitrate_kbps = witty_player::way::most(self.server());
+            body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
         let playback = self.call(async |client| client.start_playback(item, &body).await)?;
         Ok(self.whole(playback))
