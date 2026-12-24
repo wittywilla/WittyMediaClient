@@ -126,13 +126,75 @@ pub fn move_server(index: &mut Index, from: &str, to: &str, running: Option<&str
     names
 }
 
-/// The place the downloads live in.
+/// The place the downloaded files live in. On an iPhone or iPad the app's own keeps them in Documents, where the Files
+/// app shows them; the list of them stays in the app's data.
 pub fn folder(data: &Path) -> PathBuf {
+    #[cfg(target_os = "ios")]
+    if crate::keep::folder().as_deref() == Some(data)
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        return PathBuf::from(home).join("Documents/Downloads");
+    }
     data.join(FOLDER)
 }
 
+/// Makes that folder. What is in it can be fetched again, so it is left out of the iPhone's backups.
+pub fn make(data: &Path) -> std::io::Result<PathBuf> {
+    let folder = folder(data);
+    std::fs::create_dir_all(&folder)?;
+    #[cfg(target_os = "ios")]
+    leave_out_of_backup(&folder);
+    Ok(folder)
+}
+
+#[cfg(target_os = "ios")]
+fn leave_out_of_backup(folder: &Path) {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::msg_send;
+    use objc2_foundation::{NSString, NSURL};
+
+    #[link(name = "Foundation", kind = "framework")]
+    unsafe extern "C" {
+        static NSURLIsExcludedFromBackupKey: &'static NSString;
+    }
+
+    let Some(path) = folder.to_str() else { return };
+    let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(path), true);
+    let Some(numbers) = AnyClass::get(c"NSNumber") else { return };
+    // SAFETY: Foundation's own key, which takes a number that says yes; no error is asked for.
+    let kept: Bool = unsafe {
+        let yes: Retained<AnyObject> = msg_send![numbers, numberWithBool: true];
+        let error: *mut *mut AnyObject = std::ptr::null_mut();
+        msg_send![&*url, setResourceValue: &*yes, forKey: NSURLIsExcludedFromBackupKey, error: error]
+    };
+    if !kept.as_bool() {
+        log::warn!("The downloads couldn't be left out of the backups");
+    }
+}
+
+/// Deletes the downloaded files that aren't in the app's data folder, by name: the folder is one the person sees, and
+/// may have put other things in.
+pub fn delete_elsewhere(data: &Path) {
+    let folder = folder(data);
+    if folder == data.join(FOLDER) {
+        return;
+    }
+    for item in load(data).items.iter().filter(|item| !item.file.is_empty()) {
+        for name in [item.file.clone(), format!("{}.part", item.file)] {
+            if let Err(error) = std::fs::remove_file(folder.join(&name))
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                log::warn!("{name} couldn't be deleted: {error}");
+            }
+        }
+    }
+    // Gone only if nothing else is in it.
+    let _ = std::fs::remove_dir(folder);
+}
+
 pub fn load(data: &Path) -> Index {
-    let Ok(bytes) = std::fs::read(folder(data).join(INDEX)) else { return Index::default() };
+    let Ok(bytes) = std::fs::read(data.join(FOLDER).join(INDEX)) else { return Index::default() };
     match serde_json::from_slice::<Index>(&bytes) {
         Ok(mut index) => {
             // A start cannot find a download in the middle of coming: it carries on from what is on disk.
@@ -158,7 +220,7 @@ pub fn save(data: &Path, index: &Index) {
 }
 
 fn write(data: &Path, index: &Index) -> std::io::Result<()> {
-    let folder = folder(data);
+    let folder = data.join(FOLDER);
     std::fs::create_dir_all(&folder)?;
     // Written whole beside it, then moved over, so a stop half way leaves the old one.
     let part = folder.join(format!("{INDEX}.part"));

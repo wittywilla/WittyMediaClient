@@ -183,6 +183,7 @@ pub fn rows(playing: &Playing<'_>) -> Vec<OptionRow> {
         (UP_NEXT, "Up next", None, queued && !view.no_queue),
         (playing::HUSH, sound, None, true),
         (playing::ROTATE, "Rotate the picture", None, film && view.turns),
+        (playing::SMALL, "Picture in picture", None, film && view.pip),
         (MINI, "Mini player", None, film),
         (REMOTE_OPEN, "Remote", None, view.can_remote),
         (PARTY_OPEN, "Watch party", party, view.party.is_some()),

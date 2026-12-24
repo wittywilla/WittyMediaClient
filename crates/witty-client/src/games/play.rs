@@ -1898,6 +1898,19 @@ impl Game {
         }
     }
 
+    /// How many pictures a second the game makes, as the server said; 0 when it hasn't.
+    pub fn rate(&self) -> f64 {
+        let said = self.info.get("fps").and_then(Value::as_f64);
+        said.filter(|rate| *rate > 0.0).unwrap_or_else(|| f64::from(self.session.fps))
+    }
+
+    /// Tells the server how often this screen draws now, so that it paces the game to it.
+    pub fn report_rate(&self, hz: f64) {
+        if let Some(stream) = &self.stream {
+            stream.words(json!({"type": "report", "hz": (hz * 1000.0).round() / 1000.0}));
+        }
+    }
+
     /// The app went out of sight, or came back.
     pub fn away(&mut self, hidden: bool) {
         if self.hidden == hidden {

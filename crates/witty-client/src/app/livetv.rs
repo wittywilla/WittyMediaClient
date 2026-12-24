@@ -397,8 +397,12 @@ impl Client {
             title: draw::named(number, name),
             line: watch.programme(channel).map(|programme| programme.title.clone()).unwrap_or_default(),
             playing: watch.status.state == State::Playing,
+            description: watch.programme(channel).map(|programme| programme.desc.clone()).unwrap_or_default(),
+            speed: 1.0,
             next: true,
+            previous: true,
             film: true,
+            live: true,
             ..Now::default()
         };
         let full = watch.place == Place::Full && matches!(self.screen, Screen::Live);
@@ -420,6 +424,18 @@ impl Client {
         let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
         let (paused, at) = (watch.status.state == State::Paused, watch.at());
         match heard {
+            // A call or an alarm: held, and it goes on only if it was playing.
+            Heard::Interrupted(true) => {
+                self.own.interrupted = !paused;
+                if !paused {
+                    self.live_pause();
+                }
+            }
+            Heard::Interrupted(false) => {
+                if std::mem::take(&mut self.own.interrupted) && paused {
+                    self.live_pause();
+                }
+            }
             Heard::PlayPause => self.live_pause(),
             // There is no place in a broadcast that the system was told of.
             Heard::Seek(_) => {}

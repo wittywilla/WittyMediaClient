@@ -189,6 +189,8 @@ pub struct Session {
     pub place: f64,
     /// Whether it is on a screen that turns.
     pub turns: bool,
+    /// Whether picture in picture can be asked for by a button.
+    pub pip: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -287,6 +289,7 @@ impl Session {
             stay: mine.stay(),
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
+            pip: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -472,6 +475,7 @@ impl Session {
             stay: CONTROLS_STAY,
             place: 0.0,
             turns: false,
+            pip: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }
