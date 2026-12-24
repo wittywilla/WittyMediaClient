@@ -24,6 +24,10 @@ packaged or started on a device. Everything on screen was looked at with the des
 the film shows through the clear window and sits in place, seeking, HDR, the remote's keys, reading out, sound in and out of
 sight, memory, and that the system's C library is new enough (the app is built for glibc 2.28).
 
+**Notifications** are the app's own: the small card in the corner and the bell's list, as on every television. No system
+notices: Amazon documents local ones for React Native apps only, and no push for Vega apps at all but its own device
+messaging, which needs a developer account and a server that speaks it. While the app is closed nothing arrives.
+
 **Memory**: Amazon ends an app over 420 MB in front and 150 MB out of sight. Ten seconds after it goes out of sight the
 app gives back what it draws with, and what plays stops at once.
 
