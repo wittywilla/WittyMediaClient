@@ -258,8 +258,18 @@ pub fn items(more: Option<&Value>, shows: Shows, news: &News, choices: Option<Op
     news.items(idle, &mut items);
     if system::THERE {
         items.push(Item::Heading("On this device".into()));
-        let words = "Shown by the system, while the app is open. Nobody but your server is asked about them.";
+        // An Android phone also looks while the app is closed, when the system lets it; a television never does.
+        let words = if cfg!(target_os = "android") {
+            "Shown by the system, also while the app is closed. Nobody but your server is asked about them."
+        } else {
+            "Shown by the system, while the app is open. Nobody but your server is asked about them."
+        };
         items.push(Item::Text(words.into(), Tone::Quiet));
+        #[cfg(target_os = "android")]
+        if (shows.server || shows.downloads) && crate::system::android::notices_off() {
+            let words = "Notifications are off for this app. Turn them on in the system's settings for this app.";
+            items.push(Item::Text(words.into(), Tone::Quiet));
+        }
         for (label, on, press) in [
             ("What is new on the server", shows.server, Do::Server(!shows.server)),
             ("Downloads that are done", shows.downloads, Do::Downloads(!shows.downloads)),
