@@ -2,7 +2,8 @@
 
 use witty_client_api::Secret;
 use witty_client_api::types::{
-    Account, LookChoice, Network, RecoveryCodes, Settings, SettingsChange, TwoFactor, TwoFactorSetup,
+    Account, LookChoice, Network, Preferences, PreferencesChange, RecoveryCodes, Settings, SettingsChange, TwoFactor,
+    TwoFactorSetup,
 };
 
 use crate::looks::{Appearance, Sample, Scope, Trial};
@@ -32,6 +33,9 @@ pub enum Op {
     ChangePort(i32),
     Restart,
     Looks,
+    /// What the account chose about watching, kept on the server.
+    Preferences,
+    ChangePreferences(Box<PreferencesChange>),
     ChooseLook(LookChoice),
     /// A look and theme drawn on a made-up Home, to see before choosing.
     Sample(Trial),
@@ -63,6 +67,8 @@ pub enum Answer {
     Settings(Box<Settings>),
     Network(Network),
     Looks(Box<Appearance>),
+    /// Nothing when the server has no such choices.
+    Preferences(Option<Box<Preferences>>),
     Sample(Box<Sample>),
     People(people::Told),
     Style(style::Told),
