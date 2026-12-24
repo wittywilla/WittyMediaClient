@@ -657,7 +657,7 @@ fn bell(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene::Theme,
     };
     let space = witty_page::Space { size: viewport.size, insets: viewport.insets, ..witty_page::Space::default() };
     let mut menu = witty_page::parse_menu(&witty_mock_server::menu(form, "lumen").expect("a menu")).expect("a menu");
-    let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "bell", "kind": "native",
+    let entry = serde_json::json!({"id": "bell", "label": "Notifications", "icon": "notifications", "kind": "native",
         "route": "/notifications", "placement": "end", "screen": "notifications"});
     menu.items.extend(serde_json::from_value(entry).ok());
     let mut document =
