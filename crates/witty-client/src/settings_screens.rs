@@ -180,11 +180,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let mut access = Access::new(Role::Heading, title);
     access.level = 1;
     node.access = Some(access);
-    // How far along the app is, at the end of the title's line, as it is at the foot of the server's pages.
+    // How far along the app is, over the end of the title's line: a long title reaches to the column's edge.
     if let Some(word) = crate::built::stage(crate::built::VERSION) {
         let style = TextStyle::new(size * 0.7, theme.text_secondary).bold().lines(1);
         let style = TextStyle { align: witty_scene::Align::Right, ..style };
-        let at = Rect::new(x + width - size * 7.0, y + size * 0.5, size * 7.0, size);
+        let at = Rect::new(x + width - size * 7.0, y - size * 0.9, size * 7.0, size * 0.9);
         let paint = Paint::Text { text: word.into(), style };
         scene.push("pref/stage", at, None, paint).access = Some(Access::new(Role::Text, word));
     }
