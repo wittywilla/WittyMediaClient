@@ -43,7 +43,7 @@ wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/
 witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
 wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
-wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "6a9b14cddf9b9a70bf52b588673d4be3d36fc482" }
+wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "edf5a8902556c7255853da16fbd78d1ad4b720bc" }
 
 # The drawing stack, at the versions WittyMediaSDK draws with.
 vello_gpu = { version = "0.5", default-features = false, features = ["wgpu", "text"] }
@@ -60,7 +60,7 @@ log = "0.4"
 # The bindings to FFmpeg as WittyMediaPlayer builds them: bindgen kept to FFmpeg's own API, and rebuilt when the FFmpeg
 # it finds changes (its vendor/ffmpeg-sys-next/PATCH.md).
 [patch.crates-io]
-ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "6a9b14cddf9b9a70bf52b588673d4be3d36fc482" }
+ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "edf5a8902556c7255853da16fbd78d1ad4b720bc" }
 # str0m's pure-Rust crypto, without the aws-lc C library it pulled in only to make its certificate. The same copy as the
 # games module's own (vendor/str0m-rust-crypto/README.md).
 str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }
