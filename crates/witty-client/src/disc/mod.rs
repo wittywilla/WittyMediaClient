@@ -41,13 +41,13 @@ pub use sounds::Maker;
 use subs::{Subs, Window};
 use wire::{Act, Answer, Kind, Open, Poll, Start, Stream, SubEvent};
 
-use crate::video::mend::Blank;
 use crate::api::Api;
 use crate::artwork::{Artwork, decode};
 use crate::engine::{Engine, Fit, ThreeD};
 use crate::remote::rules::{self, CANT, NO_TRACK};
 use crate::remote::wire::{Command as Asked, State as Said, Status as Doing, Track as Named};
 use crate::screens::{self, CHOOSE, Look, MOST_ROWS, Row, SEEK, SEEK_PARTS, WHITE, numbered, numbered_by};
+use crate::video::mend::Blank;
 use crate::video::pages::{ELSEWHERE, PARTY};
 use crate::work::Work;
 
@@ -1057,7 +1057,14 @@ impl Deck {
         let line = |(at, start): (usize, &f64)| {
             let label = self.show.chapter_name(at).map_or_else(|| format!("Chapter {}", at + 1), str::to_owned);
             let chosen = here == Some(at);
-            Row { label, chosen, works: true, look: Look::Radio, detail: Some(screens::clock(*start)), ..Row::default() }
+            Row {
+                label,
+                chosen,
+                works: true,
+                look: Look::Radio,
+                detail: Some(screens::clock(*start)),
+                ..Row::default()
+            }
         };
         title.chapters.iter().enumerate().take(MOST_ROWS).map(line).collect()
     }

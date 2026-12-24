@@ -62,9 +62,7 @@ impl Place {
         going: bool,
         now: Instant,
     ) -> Option<Save> {
-        let kept = |ttn: i64| {
-            self.series.as_ref().is_some_and(|series| series.contains(&ttn) || main == Some(ttn))
-        };
+        let kept = |ttn: i64| self.series.as_ref().is_some_and(|series| series.contains(&ttn) || main == Some(ttn));
         let playing = playing.filter(|(ttn, length, _)| *length > 0.0 && kept(*ttn));
         // Another title, or a menu: what was held is kept before it is forgotten.
         if self.held.as_ref().is_some_and(|held| playing.is_none_or(|(ttn, ..)| ttn != held.ttn)) {
