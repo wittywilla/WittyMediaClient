@@ -49,16 +49,13 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     let title_x = left + back_w + gap;
     top_title(scene, size, Rect::new(title_x, top, (right - back_w - gap - title_x).max(0.0), tall), playing);
 
-    // -10, play and +30, large and round, inside the middle third: the sides are for the double tap. Where three
-    // fingers' worth don't fit there, play stays alone and the other two go to the bottom row.
-    let third = width / 3.0;
-    let fits = third >= SMALLEST * 3.0;
+    // -10, play and +30, large and round, in the middle half: the sides are for the double tap.
+    let room = width * 0.5;
     let (step, big, apart) = ((size * 4.4).max(68.0), (size * 5.5).max(88.0), size * 1.5);
-    let scale = (third / (big + step * 2.0 + apart * 2.0)).min(1.0);
+    let scale = (room / (big + step * 2.0 + apart * 2.0)).min(1.0);
     let step = (step * scale).max(SMALLEST);
-    let room = if fits { third - step * 2.0 } else { third };
-    let big = (big * scale).min(room).max(SMALLEST);
-    let apart = (apart * scale).min((third - big - step * 2.0) / 2.0).max(0.0);
+    let big = (big * scale).max(SMALLEST);
+    let apart = (apart * scale).max(size * 0.5);
     let middle = height / 2.0;
     let play_x = (width - big) / 2.0;
     let play = if playing.paused { "Play" } else { "Pause" };
@@ -71,9 +68,6 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
     ];
     for (key, words, spoken, x, across, order) in buttons {
         let main = key == PLAY_PAUSE;
-        if !main && !fits {
-            continue;
-        }
         let button = Pill {
             off: false,
             key,
@@ -117,25 +111,6 @@ pub fn simple_bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f
         pill(scene, size, button);
         edge -= gap;
     }
-    if !fits {
-        let wide = ((edge - left - gap) / 2.0).clamp(SMALLEST, TOUCH);
-        let ends = [(REWIND, &back_words, &back_spoken, 4), (FORWARD, &on_words, &on_spoken, 6)];
-        for (at, (key, words, spoken, order)) in ends.into_iter().enumerate() {
-            let button = Pill {
-                off: false,
-                key,
-                words,
-                spoken,
-                rect: Rect::new(left + (wide + gap) * at as f32, foot, wide, tall),
-                action: Action::App(key),
-                fill: glass,
-                color: WHITE,
-                focus: focus(order, "player/foot"),
-            };
-            pill(scene, size.min(wide * 0.3), button);
-        }
-    }
-
     let line = foot - TOUCH - size * 1.3;
     let half = (right - left) / 2.0;
     let elapsed = match playing.duration {

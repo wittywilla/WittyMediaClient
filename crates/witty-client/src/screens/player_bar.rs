@@ -7,6 +7,7 @@ use super::*;
 
 /// Outlines on a 24 by 24 grid.
 const BACK: &str = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
+const BACK_RTL: &str = "M4 11h12.2l-5.6-5.6L12 4l8 8-8 8-1.4-1.4 5.6-5.6H4z";
 const PLAY: &str = "M8 5v14l11-7z";
 const PAUSE: &str = "M6 5h4v14H6zM14 5h4v14h-4z";
 const PREV: &str = "M6 6h2v12H6zM9.5 12l8.5 6V6z";
@@ -329,7 +330,13 @@ pub(super) fn draw(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: 
     }
     // As the web does: the whole bar, its timeline too, runs the other way.
     if view.rtl {
+        let back = NodeId::of("player/back/icon");
         for node in &mut scene.nodes[first..] {
+            if node.id == back
+                && let Paint::Icon { name, .. } = &mut node.paint
+            {
+                *name = format!("outline:{BACK_RTL}");
+            }
             node.rect.x = width - node.rect.x - node.rect.w;
             if let Paint::Text { style, .. } = &mut node.paint
                 && style.align != Align::Center

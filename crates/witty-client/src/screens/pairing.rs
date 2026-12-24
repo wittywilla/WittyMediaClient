@@ -104,7 +104,12 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
         }
     };
     let quiet = TextStyle::new(size * 0.9, theme.text_secondary).lines(2);
-    form.line("code", view.code, TextStyle::new(size * 3.2, theme.text).bold(), Role::Text);
+    let mut large = TextStyle::new(size * 3.2, theme.text).bold();
+    let wide = form.text.measure(view.code, &large, f32::MAX).width;
+    if wide > form.width {
+        large.size *= form.width / wide * 0.98;
+    }
+    form.line("code", view.code, large, Role::Text);
     spoken(form, spelled(view.code));
     let time = match view.left {
         Left::Minutes(1) => "This code works for 1 more minute".to_owned(),
@@ -136,11 +141,13 @@ fn code(form: &mut Form<'_>, theme: &Theme, view: &Pair<'_>, beside: bool) {
         }
         None => form.line("wait", "This screen goes on by itself.", quiet, Role::Text),
     }
-    let server = match view.fingerprint {
-        Some(print) => format!("{}, fingerprint {print}", view.server),
-        None => view.server.to_owned(),
-    };
-    form.line("server", &server, quiet, Role::Text);
+    form.line("server", view.server, quiet, Role::Text);
+    if let Some(print) = view.fingerprint {
+        // It has no spaces to break at, so it may break after any colon.
+        let shown = format!("Fingerprint {}", print.replace(':', ":\u{200b}"));
+        form.line("server/print", &shown, TextStyle::new(size * 0.9, theme.text_secondary).lines(4), Role::Text);
+        spoken(form, format!("Fingerprint {print}"));
+    }
     form.y += size * 1.5;
 }
 

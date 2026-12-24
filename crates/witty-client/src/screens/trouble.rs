@@ -23,9 +23,15 @@ pub fn failed(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, wo
     .filter_map(|(there, key, label, to)| there.then_some((key, label, to)))
     .collect();
     let (button, gap) = ((width / 2.0 - size / 2.0).min(size * 13.0), size);
-    let all = ways.len() as f32 * button + ways.len().saturating_sub(1) as f32 * gap;
+    let bold = TextStyle::new(size, theme.text).bold();
+    let stacked = ways.iter().any(|way| text.measure(way.1, &bold, f32::MAX).width > button - size);
+    let button = if stacked { width } else { button };
+    let across = if stacked { 1 } else { ways.len() };
+    let all = across as f32 * button + across.saturating_sub(1) as f32 * gap;
     for (at, (key, label, to)) in ways.into_iter().enumerate() {
-        let rect = Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y, button, size * 2.6);
+        let (column, line) = if stacked { (0, at) } else { (at, 0) };
+        let left = x + width / 2.0 - all / 2.0 + column as f32 * (button + gap);
+        let rect = Rect::new(left, y + line as f32 * size * 3.4, button, size * 2.6);
         let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: rect.h / 2.0, border: None };
         let node = scene.push(key, rect, None, paint);
         node.focus = Some(Focus { order: at as u32 + 3, group: None });
