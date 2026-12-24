@@ -1,5 +1,9 @@
 //! Draws what the eyes would see to pictures, with no headset: `--look <folder> [files…]`. The app, the room and the hands are
 //! the real ones; only the head and the hands are made up. Nothing is heard.
+//!
+//! With `WITTY_DATA` naming a folder that is signed in to a server, `WITTY_SHOW` may list `wittymedia:` links, parted by
+//! spaces, to look at its pages: `wittymedia://route/%2F` is home, `wittymedia://item/<id>` a title's page and
+//! `wittymedia://play/<id>` the player.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -175,6 +179,34 @@ impl Looking {
         self.queue.submit([encoder.finish()]);
     }
 
+    /// Looks at what a link opens: a page once it has arrived; a playing title with its controls and without; a song
+    /// with its visualizer too, after the calm choice at the app's question about flashing.
+    fn show(&mut self, name: &str, link: &str) -> Result<(), String> {
+        if !self.stage.hosted.app_mut().open_link(link) {
+            return Err(format!("{link} isn't a link the app opens."));
+        }
+        self.stage.hosted.redraw();
+        self.wait(4.0)?;
+        self.settle()?;
+        self.take(name, false)?;
+        if !link.starts_with("wittymedia://play/") {
+            return Ok(());
+        }
+        if self.stage.hosted.app_mut().show_visualizer() {
+            self.wait(3.0)?;
+            self.take(&format!("{name}-flashing-question"), false)?;
+            self.stage.accept_calm();
+            self.wait(5.0)?;
+            self.take(&format!("{name}-visualizer"), true)?;
+        } else {
+            self.wait(8.0)?;
+            self.take(&format!("{name}-playing"), true)?;
+        }
+        // Out of the player, so that the next link starts from a page.
+        self.stage.back();
+        self.wait(1.0)
+    }
+
     fn prefs(&mut self, change: impl FnOnce(&mut Prefs)) {
         change(&mut self.stage.prefs);
     }
@@ -242,6 +274,10 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
     look.settle()?;
     look.take("06-real-room", false)?;
     look.prefs(|prefs| prefs.place = Place::Room);
+    let links = std::env::var("WITTY_SHOW").unwrap_or_default();
+    for (at, link) in links.split_whitespace().enumerate() {
+        look.show(&format!("10-{at}"), link)?;
+    }
     let mut films =
         films.iter().map(|film| std::fs::canonicalize(film).map_err(|error| format!("{}: {error}", film.display())));
     let Some(film) = films.next().transpose()? else { return Ok(()) };
