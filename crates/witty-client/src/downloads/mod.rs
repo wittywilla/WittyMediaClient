@@ -37,6 +37,8 @@ const MARGIN: u64 = 16 * 1024 * 1024;
 pub const MOST: usize = 64;
 /// How often a progress is allowed to wake the window.
 const WAKE_EVERY: Duration = Duration::from_millis(250);
+/// The same while the Downloads screen is not showing: only a system's notice of the transfer wants to know.
+const NOTICE_EVERY: Duration = Duration::from_secs(2);
 /// How long to wait before asking again after a cut, each time.
 #[cfg(not(test))]
 const BACKOFF: [u64; 3] = [2, 5, 10];
@@ -193,9 +195,18 @@ impl Downloads {
         self.shared.watching.store(on, Ordering::Relaxed);
     }
 
-    /// Whether something is being fetched: the thread that does it only exists then.
-    pub fn busy(&self) -> bool {
-        lock(&self.shared.inner).worker
+    /// What is being fetched now, for a system's notice: its title (empty between two) and how far it is in
+    /// hundredths, where its size is known. `None` when nothing is fetched: the thread that does it only exists then.
+    pub fn current(&self) -> Option<(String, Option<u8>)> {
+        let inner = lock(&self.shared.inner);
+        if !inner.worker {
+            return None;
+        }
+        let item = inner.running.as_ref().and_then(|(id, _)| inner.index.items.iter().find(|item| item.id == *id));
+        Some(item.map_or_else(Default::default, |item| {
+            let far = item.total.filter(|total| *total > 0).map(|total| (item.done.min(total) * 100 / total) as u8);
+            (item.title.clone(), far)
+        }))
     }
 
     /// Whether anything changed since the last time this was asked.
@@ -681,7 +692,8 @@ impl Downloads {
             }
         }
         self.shared.changed.store(true, Ordering::Relaxed);
-        if self.shared.watching.load(Ordering::Relaxed) && inner.last_wake.elapsed() >= WAKE_EVERY {
+        let every = if self.shared.watching.load(Ordering::Relaxed) { WAKE_EVERY } else { NOTICE_EVERY };
+        if inner.last_wake.elapsed() >= every {
             inner.last_wake = Instant::now();
             self.shared.waker.wake();
         }
