@@ -344,6 +344,20 @@ impl Client {
             return self.live_dismiss();
         }
         self.live.typed.clear();
+        // With a remote, Back over a playing picture first takes the controls away.
+        if self.tv
+            && matches!(self.screen, Screen::Live)
+            && let Some(watch) = &mut self.live.watch
+            && watch.panel.is_none()
+            && watch.started
+            && watch.refusal.is_none()
+            && watch.status.state != State::Paused
+            && watch.controls()
+        {
+            watch.controls_until = None;
+            self.waker.wake();
+            return;
+        }
         let corner = self.viewing.corner_on_back && !self.tv && !self.trail.is_empty();
         let previews = self.top_page().is_some_and(|page| page.grid_preview().is_some());
         let Some(watch) = &mut self.live.watch else { return self.settle() };

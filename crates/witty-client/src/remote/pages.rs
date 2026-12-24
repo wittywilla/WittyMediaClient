@@ -12,7 +12,10 @@ use super::rules::{controls, place_now, plays};
 use super::wire::{Command, Device, Status, Track};
 use crate::party::pages::Offered;
 use crate::screens::{clock, speed_words};
-use crate::settings::{Act, Chip, Item, Note, Press, SPEEDS, Tone};
+use crate::settings::{Act, Chip, Field, Item, Note, Press, SPEEDS, Tone};
+
+/// The most characters the server passes on to be typed.
+pub const MOST_TYPED: usize = 500;
 
 /// What a button of the screen asks for.
 #[derive(Clone, Debug, PartialEq)]
@@ -96,6 +99,8 @@ pub struct View {
     /// The device whose remote is open.
     pub open: Option<String>,
     pub queue: bool,
+    /// What is to be typed on the open device.
+    pub typed: String,
     /// Something was asked, and hasn't been answered.
     pub busy: bool,
     pub note: Option<Note>,
@@ -402,6 +407,12 @@ fn remote(view: &View, device: &Device, now: i64) -> Vec<Item> {
             key("Menu", "menu"),
             key("Play or pause", "playpause"),
         ]));
+    }
+    if can.typing {
+        out.push(Item::Heading("Type on that screen".into()));
+        out.push(Item::Field { field: Field::RemoteText, label: "Words for the line in focus".into(), value: view.typed.clone() });
+        let words = Command { text: Some(view.typed.clone()), ..Command::new("type") };
+        out.push(Item::Chips(vec![chip("Send", ask(words))]));
     }
     // The longest part comes last, so that nothing is pushed off the end of the page.
     if can.play && state.queue.len() > 1 {

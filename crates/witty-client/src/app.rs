@@ -2128,6 +2128,16 @@ impl Client {
         if matches!(self.screen, Screen::Servers(_)) && self.api.is_none() {
             return false;
         }
+        // With a remote, Back over a playing film first takes the controls away.
+        if self.tv
+            && matches!(self.screen, Screen::Player)
+            && let Some(film) = &mut self.film
+            && !film.audio_only
+            && film.status.state == State::Playing
+            && film.controls_until.take().is_some()
+        {
+            return true;
+        }
         match &self.screen {
             // Music goes on in the bar over the page; a film stops.
             Screen::Player if self.film.as_ref().is_some_and(|film| film.audio_only || self.viewing.corner_on_back) => {
@@ -3460,6 +3470,7 @@ impl App for Client {
             return true;
         }
         self.corner_keeps()
+            || self.steps_keep(direction)
             || self.page_keeps(from, direction)
             || self.arrange_keeps(from, direction)
             || self.web_keeps(from)
@@ -4511,6 +4522,8 @@ impl App for Client {
             Event::Erase(field) if self.connect_typing(field, None) => {}
             Event::Type(field, words) if self.party_typed(field, Some(&words)) => {}
             Event::Erase(field) if self.party_typed(field, None) => {}
+            Event::Type(field, words) if self.remote_typed(field, Some(&words)) => {}
+            Event::Erase(field) if self.remote_typed(field, None) => {}
             Event::Type(field, words) if self.away_typed(field, Some(&words)) => {}
             Event::Erase(field) if self.away_typed(field, None) => {}
             Event::Type(field, words) if matches!(self.screen, Screen::Preferences(_)) => {

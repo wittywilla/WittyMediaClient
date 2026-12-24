@@ -6,10 +6,10 @@ use witty_scene::Range;
 use super::*;
 use crate::remote::channel::Channel;
 use crate::remote::pages::{self, Bar, Cx, Handed, View};
-use crate::remote::rules::{self, CANT, END, LATE, NO_TRACK, NOTHING, START, Seen};
+use crate::remote::rules::{self, CANT, END, LATE, NO_LINE, NO_TRACK, NOTHING, START, Seen};
 use crate::remote::watch::Watch;
 use crate::remote::wire::{Command, Device, Info, Sent, State as Said, Status as Doing, Track as Listed, VERSION};
-use crate::settings::{Act, Note, Press};
+use crate::settings::{Act, Field, Note, Press};
 use crate::settings_screens::{self, Show as Shown};
 
 pub(super) use crate::remote::pages::Do as Asked;
@@ -395,6 +395,7 @@ impl Client {
         match command.kind.as_str() {
             "play" => return self.remote_play(command),
             "navigate" => return self.remote_key(command.key.as_deref().unwrap_or_default(), ask).map(|()| true),
+            "type" => self.remote_type(command.text.as_deref().unwrap_or_default(), ask)?,
             "stop" => {
                 (self.remote.wanted, self.remote.opening) = (None, None);
                 self.end_disc(false);
@@ -573,6 +574,24 @@ impl Client {
             }
             _ => return Err(CANT.into()),
         });
+        Ok(())
+    }
+
+    /// A remote's words for the line in focus, in place of what is in it.
+    fn remote_type(&mut self, words: &str, ask: &mut Ask) -> Result<(), String> {
+        let field = self.remote.focus.ok_or(NO_LINE)?;
+        if !self.event(Event::Erase(field), ask) {
+            return Err(NO_LINE.into());
+        }
+        // Lines are erased a letter at a time.
+        for _ in 1..pages::MOST_TYPED {
+            self.event(Event::Erase(field), ask);
+        }
+        let words: String = words.chars().filter(|letter| !letter.is_control()).take(pages::MOST_TYPED).collect();
+        if !words.is_empty() {
+            self.event(Event::Type(field, words), ask);
+        }
+        ask.refresh();
         Ok(())
     }
 
@@ -900,9 +919,37 @@ impl Client {
             return true;
         }
         let Some(at) = settings_screens::which(name) else { return false };
-        if let Some(Act::Press(Press::Remote(what))) = over.view.drawn.get(at).cloned() {
-            self.remote_do(what);
-            ask.refresh();
+        match over.view.drawn.get(at).cloned() {
+            Some(Act::Press(Press::Remote(what))) => self.remote_do(what),
+            // Enter in the line sends it.
+            Some(Act::Field(Field::RemoteText)) => {
+                if let Some(id) = over.view.open.clone() {
+                    let words = Command { text: Some(over.view.typed.clone()), ..Command::new("type") };
+                    self.remote_do(Asked::Send(id, words));
+                }
+            }
+            _ => return true,
+        }
+        ask.refresh();
+        true
+    }
+
+    /// Typed into the line of words for the other screen, or its last letter taken away.
+    pub(super) fn remote_typed(&mut self, id: NodeId, words: Option<&str>) -> bool {
+        let Screen::Remote(over) = &mut self.screen else { return false };
+        let is_line = over.view.drawn.iter().enumerate().any(|(at, act)| {
+            matches!(act, Act::Field(Field::RemoteText)) && settings_screens::act_name(at).is_some_and(|name| NodeId::of(name) == id)
+        });
+        if !is_line {
+            return false;
+        }
+        let typed = &mut over.view.typed;
+        match words {
+            Some(words) => {
+                let more = words.chars().filter(|letter| !letter.is_control());
+                *typed = typed.chars().chain(more).take(pages::MOST_TYPED).collect();
+            }
+            None => drop(typed.pop()),
         }
         true
     }
