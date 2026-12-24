@@ -33,7 +33,7 @@ fn note(computer: bool) -> &'static str {
 }
 
 /// Whether this system is one whose windows can be a television or not: the rest always are one, or never.
-pub const CHOOSES: bool = !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"));
+pub const CHOOSES: bool = !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega));
 
 /// Whether the desktop this runs in is one for a television or a controller, as Plasma Bigscreen is.
 pub fn made_for_tv() -> bool {
@@ -289,7 +289,17 @@ impl Client {
 
     /// Whether OK held down on something asks what can be done with it.
     pub(super) fn tv_offers(&self, id: NodeId) -> bool {
-        !self.tv_over() && (matches!(self.screen, Screen::Servers(_)) || !self.offered(id).is_empty())
+        if self.tv_over() {
+            return false;
+        }
+        // A card has the page's own menu, and a programme of a guide a page of what can be done with it.
+        let page_has = || {
+            self.page().is_some_and(|page| {
+                page.node_at(id).is_some_and(|node| node.component == "Card")
+                    || page.grid_slot(id).is_some_and(|slot| !slot.actions.is_empty())
+            })
+        };
+        matches!(self.screen, Screen::Servers(_)) || !self.offered(id).is_empty() || page_has()
     }
 
     /// Something else was taken in hand.
@@ -746,7 +756,10 @@ impl Client {
                     scene.claim = scene.claim.or(Some(id));
                 }
                 let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
-                if self.television.legend.is_some() && !plays && self.bar_nodes.is_empty() {
+                // A page with a line of its own for the keys needs no second one.
+                let told = matches!(self.screen, Screen::Page)
+                    && self.page().is_some_and(|page| crate::livetv::keys::hints(&page.document().root));
+                if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
                     television::legend(&mut scene, viewport, &theme, text, self.television.hand);
                 }
                 return scene;

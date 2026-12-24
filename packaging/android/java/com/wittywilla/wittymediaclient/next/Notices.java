@@ -12,6 +12,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 
 /**
  * The server's notices as the system's own: a category each that a person can switch off, buttons, and the server's id
@@ -44,42 +46,52 @@ public final class Notices extends BroadcastReceiver {
     }
 
     static void post(Context from, long id, String category, String title, String body, String link,
-            String play, int actions, String picture, boolean urgent, boolean secret) {
+            String play, int actions, String picture, boolean sound, String lock, int count, String expires) {
         Context app = from.getApplicationContext();
         // A television shows none of the system's: the app's own card does.
         if (app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
             return;
         }
-        show(app, id, category, title, body, link, play, actions, picture, urgent, secret);
+        show(app, id, category, title, body, link, play, actions, picture, sound, lock, count, expires);
     }
 
     private static void show(Context app, long id, String category, String title, String body, String link, String play,
-            int actions, String picture, boolean urgent, boolean secret) {
+            int actions, String picture, boolean sound, String lock, int count, String expires) {
+        long left = left(expires);
+        if (left < 0) {
+            withdraw(app, id);
+            return;
+        }
         NotificationManager all = app.getSystemService(NotificationManager.class);
-        String channel = "n-" + (category.isEmpty() ? "other" : category);
-        all.createNotificationChannel(new NotificationChannel(channel, named(category),
-                urgent ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT));
+        String channel = channel(all, category);
         Notification.Builder one = new Notification.Builder(app, channel)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
-                .setNumber(Math.max(unread, 1))
+                .setNumber(Math.max(count, 1))
                 .setContentIntent(open(app, link, id, 0))
                 .setDeleteIntent(gone(app, id, false));
         Bitmap art = picture.isEmpty() ? null : BitmapFactory.decodeFile(picture);
         if (art != null) {
             one.setLargeIcon(art);
         }
-        if (secret) {
+        // The server's choice for a locked screen: everything (no title given), its other words, or nothing at all.
+        if (lock != null && lock.isEmpty()) {
+            one.setVisibility(Notification.VISIBILITY_SECRET);
+        } else if (lock != null) {
             one.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(new Notification.Builder(app, channel)
                     .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                    .setContentTitle("Something new")
+                    .setContentTitle(lock)
                     .build());
         }
-        // While something plays there is no sound: only a group's summary would make one, and there is none.
-        if (Playing.going()) {
+        if (left > 0) {
+            one.setTimeoutAfter(left);
+        }
+        // Quiet by the server's say (quiet hours, the person's choices) or while something plays: only a group's
+        // summary would make a sound, and there is none.
+        if (!sound || Playing.going()) {
             one.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY);
         }
         if ((actions & PLAY) != 0) {
@@ -136,6 +148,53 @@ public final class Notices extends BroadcastReceiver {
         }
         return PendingIntent.getActivity(app, code(id, which), open,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** How long it still counts, in milliseconds: 0 with no end, less than 0 when it is over. */
+    private static long left(String expires) {
+        if (expires.isEmpty()) {
+            return 0;
+        }
+        try {
+            long left = OffsetDateTime.parse(expires).toInstant().toEpochMilli() - System.currentTimeMillis();
+            return left > 0 ? left : -1;
+        } catch (DateTimeParseException unreadable) {
+            return 0;
+        }
+    }
+
+    /**
+     * The kind's channel, made if it isn't there. How loud it is belongs to the person once it is made: this is only
+     * where it starts. Somebody waiting (an invite, a sign-in) pops up; the server's own housekeeping is silent.
+     */
+    private static String channel(NotificationManager all, String category) {
+        String id = "n-" + (category.isEmpty() ? "other" : category);
+        int importance;
+        switch (category) {
+            case "invites":
+            case "signins":
+            case "messages":
+                importance = NotificationManager.IMPORTANCE_HIGH;
+                break;
+            case "scans":
+            case "modules":
+            case "server":
+                importance = NotificationManager.IMPORTANCE_LOW;
+                break;
+            default:
+                importance = NotificationManager.IMPORTANCE_DEFAULT;
+        }
+        all.createNotificationChannel(new NotificationChannel(id, named(category), importance));
+        return id;
+    }
+
+    /** Every kind's channel from the start, so each can be set in the system's settings before its first notice. */
+    static void channels(Context app) {
+        NotificationManager all = app.getSystemService(NotificationManager.class);
+        for (String kind : new String[] {"titles", "episodes", "recordings", "downloads", "invites", "signins",
+                "scans", "modules", "server", "messages"}) {
+            channel(all, kind);
+        }
     }
 
     /** What a category is called in the system's settings: the server's kinds (shared/NOTIFICATIONS.md). */

@@ -39,6 +39,7 @@ public final class NotesJob extends JobService {
         if (app.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
             return;
         }
+        Notices.channels(app);
         Push.plan(app);
         JobScheduler jobs = app.getSystemService(JobScheduler.class);
         // Planned once: planning it again would start the wait over each time the app is opened.

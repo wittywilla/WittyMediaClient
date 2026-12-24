@@ -14,7 +14,7 @@ const APP: &str = "app";
 
 /// How large text may be asked to be, as a share of the usual size, with how each is told.
 pub const TEXT_SIZES: [(&str, f32); 5] =
-    [("Smaller", 0.85), ("Usual", 1.0), ("Larger", 1.25), ("Large", 1.5), ("Largest", 2.0)];
+    [("Smaller", 0.85), ("Usual", 1.0), ("Large", 1.25), ("Larger", 1.5), ("Largest", 2.0)];
 
 /// What a person chose for this device. `None` is "as the system sets it".
 #[derive(Clone, Debug, Default, PartialEq)]

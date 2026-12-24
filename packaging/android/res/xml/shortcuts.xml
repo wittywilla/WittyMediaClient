@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on the app's icon. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="search" android:icon="@drawable/shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
+        <intent android:action="android.intent.action.VIEW" android:data="wittymedia://route/%2Fsearch"
+            android:targetPackage="com.wittywilla.wittymediaclient.next"
+            android:targetClass="com.wittywilla.wittymediaclient.next.Main" />
+    </shortcut>
+    <shortcut android:shortcutId="downloads" android:icon="@drawable/shortcut_downloads" android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent android:action="android.intent.action.VIEW" android:data="wittymedia://route/%2Fdownloads"
+            android:targetPackage="com.wittywilla.wittymediaclient.next"
+            android:targetClass="com.wittywilla.wittymediaclient.next.Main" />
+    </shortcut>
+    <shortcut android:shortcutId="playing" android:icon="@drawable/shortcut_playing" android:shortcutShortLabel="@string/shortcut_playing">
+        <intent android:action="android.intent.action.VIEW" android:data="wittymedia://route/%2Fnow-playing"
+            android:targetPackage="com.wittywilla.wittymediaclient.next"
+            android:targetClass="com.wittywilla.wittymediaclient.next.Main" />
+    </shortcut>
+</shortcuts>

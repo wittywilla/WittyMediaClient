@@ -4,6 +4,7 @@ use witty_scene::{Access, Action, Fill, Focus, NodeId, Paint, Rect, Role, Scene,
 use witty_shell::Viewport;
 
 use super::{base, column, message};
+use crate::words::tr;
 
 /// Runs the connection check.
 const CHECK: &str = "native:connection-check";
@@ -13,14 +14,14 @@ pub fn failed(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, wo
     let mut scene = message(viewport, theme, text, words, true, true);
     let size = base(viewport);
     let (x, width) = column(viewport, size * 32.0);
-    // What it is, above what went wrong.
     if let Some(top) = scene.node(NodeId::of("message")).map(|node| node.rect.y) {
-        let words = "This page couldn't be loaded";
-        let style = TextStyle::new(size * 1.6, theme.text).bold().lines(2).centered();
-        let height = text.measure(words, &style, width).height;
-        let rect = Rect::new(x, top - height - size, width, height);
-        let paint = Paint::Text { text: words.into(), style };
-        scene.push("failed/title", rect, None, paint).access = Some(Access::new(Role::Heading, words));
+        let title = tr("This page didn't open");
+        let style = TextStyle::new(size * 1.5, theme.text).bold().lines(2).centered();
+        let height = text.measure(&title, &style, width).height;
+        let place = Rect::new(x, top - height - size * 0.8, width, height);
+        let mut access = Access::new(Role::Heading, title.as_str());
+        access.level = 1;
+        scene.push("failed/title", place, None, Paint::Text { text: title.clone(), style }).access = Some(access);
     }
     let under = scene.nodes.iter().filter(|node| node.action.is_some()).map(|node| node.rect.y + node.rect.h);
     let y = under.fold(viewport.size.1 / 2.0, f32::max) + size;

@@ -37,7 +37,7 @@ pub fn here() -> impl Conditions {
 
 struct Here;
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 impl Conditions for Here {
     fn read(&self) -> State {
         let bus = pollster::block_on(zbus::Connection::system()).ok();
@@ -49,8 +49,17 @@ impl Conditions for Here {
     }
 }
 
+/// Vega says only how its memory is doing.
+#[cfg(vega)]
+impl Conditions for Here {
+    fn read(&self) -> State {
+        let words = std::fs::read_to_string("/proc/meminfo").ok();
+        State { short_of_memory: words.and_then(|words| short(&words)), ..State::default() }
+    }
+}
+
 /// The power profile, as the desktop's own switch sets it.
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 fn saving_power(bus: &zbus::Connection) -> Option<bool> {
     let ask = |name: &'static str, path: &'static str| {
         let proxy = pollster::block_on(zbus::Proxy::new(bus, name, path, name)).ok()?;
@@ -62,7 +71,7 @@ fn saving_power(bus: &zbus::Connection) -> Option<bool> {
 }
 
 /// What NetworkManager says of the connection in use.
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 fn metered(bus: &zbus::Connection) -> Option<bool> {
     let proxy = pollster::block_on(zbus::Proxy::new(
         bus,
