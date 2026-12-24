@@ -289,7 +289,17 @@ impl Client {
 
     /// Whether OK held down on something asks what can be done with it.
     pub(super) fn tv_offers(&self, id: NodeId) -> bool {
-        !self.tv_over() && (matches!(self.screen, Screen::Servers(_)) || !self.offered(id).is_empty())
+        if self.tv_over() {
+            return false;
+        }
+        // A card has the page's own menu, and a programme of a guide a page of what can be done with it.
+        let page_has = || {
+            self.page().is_some_and(|page| {
+                page.node_at(id).is_some_and(|node| node.component == "Card")
+                    || page.grid_slot(id).is_some_and(|slot| !slot.actions.is_empty())
+            })
+        };
+        matches!(self.screen, Screen::Servers(_)) || !self.offered(id).is_empty() || page_has()
     }
 
     /// Something else was taken in hand.
