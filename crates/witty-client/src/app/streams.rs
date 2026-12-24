@@ -170,7 +170,7 @@ impl Client {
     }
 
     /// What plays, when it is one of these.
-    fn stream_now(&self) -> Option<&Playing> {
+    pub(super) fn stream_now(&self) -> Option<&Playing> {
         let film = self.film.as_ref().filter(|film| film.item.is_empty())?;
         self.streamed.as_ref().filter(|playing| playing.opened == film.url)
     }
