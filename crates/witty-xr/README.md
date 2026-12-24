@@ -39,6 +39,11 @@ red, each cell through the core's own `FlashGuard` at its *calm* limits, and not
 The light the film throws on the walls goes through the same. If the guard can't prove itself there is no picture, and
 nothing around either. Calm mode is on until the person turns it off.
 
+**Rooms** are finished files in `rooms/` (shape and light, in a full form and a lighter one that Android uses), so they
+are there at once. After changing anything in `src/rooms/`, write them again:
+`cargo run -p witty-xr --example rooms -- --bake` (a test fails until you do). Without its file a room is built on the
+device.
+
 **Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
 cuts between rooms; the view narrows a little while something is carried; the smallest words are about 0.8° of sight
 high as a line, and can be made larger. A lying person has the whole room turned towards where they look. A hand that is
