@@ -371,6 +371,7 @@ impl Client {
             Move::Seek(to) => {
                 engine.seek(to);
                 film.status.position = to;
+                film.view.sent(status.position, to, Instant::now());
             }
             Move::Next => {}
         }

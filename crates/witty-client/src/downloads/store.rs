@@ -6,6 +6,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use witty_client_api::types::PlaybackFilter;
+
+use crate::video::filters::Rules;
 
 /// The folder inside the app's data folder that holds every downloaded file and the index.
 const FOLDER: &str = "downloads";
@@ -58,6 +61,9 @@ pub struct Download {
     /// How far the server is with making the copy, while it is: 0 to 1, and its place in the queue (1 for next).
     #[serde(default)]
     pub preparing: Option<Preparing>,
+    /// The parts the title marks, for the profile's content filters. `None` until the server was asked.
+    #[serde(default)]
+    pub marks: Option<Vec<PlaybackFilter>>,
 }
 
 /// What the server said of a copy it is making.
@@ -80,6 +86,9 @@ pub struct Index {
     /// Whether the account may keep downloads, as the server last said: `server\naccount`. What isn't here is allowed.
     #[serde(default)]
     pub allowed: BTreeMap<String, bool>,
+    /// Each account's content filters, as the server last said, for playing copies without it.
+    #[serde(default)]
+    pub filters: BTreeMap<String, Rules>,
 }
 
 pub fn account_key(server: &str, account: &str) -> String {
@@ -123,6 +132,9 @@ pub fn move_server(index: &mut Index, from: &str, to: &str, running: Option<&str
         .collect();
     index.allowed.retain(|key, _| !key.starts_with(&was));
     index.allowed.extend(said);
+    let filters = std::mem::take(&mut index.filters);
+    let moved = |key: String| key.strip_prefix(&was).map(|account| account_key(to, account)).unwrap_or(key);
+    index.filters = filters.into_iter().map(|(key, rules)| (moved(key), rules)).collect();
     names
 }
 
@@ -364,6 +376,7 @@ mod tests {
             position_ms: 0,
             unsynced: false,
             preparing: None,
+            marks: None,
         }
     }
 

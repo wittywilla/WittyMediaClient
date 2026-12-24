@@ -10,7 +10,6 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::equalizer::FilmSound;
-use super::filters::Choice as Filters;
 use super::quality::Quality;
 use super::segments::Skips;
 use crate::disc::prefs::Discs;
@@ -193,7 +192,6 @@ pub struct Kept {
     /// By title's number, the last asked for last.
     pub titles: Vec<(String, Own)>,
     pub skips: Skips,
-    pub filters: Filters,
     /// Going down a size by itself when the picture keeps stopping.
     pub auto_drop: bool,
     /// Back from a film keeps it playing in the corner, where it stops by default.
@@ -222,7 +220,6 @@ impl Default for Kept {
             device: Picture::default(),
             titles: Vec::new(),
             skips: Skips::default(),
-            filters: Filters::default(),
             auto_drop: true,
             corner_on_back: false,
             streaming: Streaming::Server,
@@ -318,7 +315,6 @@ impl Kept {
             own.zoom = own.zoom.map(held);
             own.hide_after = own.hide_after.filter(|seconds| HIDES.contains(seconds));
         }
-        self.filters.from = self.filters.from.clamp(1, 3);
         self.pad.size = PAD_SIZES.iter().copied().min_by_key(|size| size.abs_diff(self.pad.size)).unwrap_or(100);
         self.pad.clear = self.pad.clear.min(2);
         self.pad.at = self.pad.at.filter(|(x, y)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y));
@@ -399,9 +395,9 @@ mod tests {
         kept.device.look.color = SubtitleColor::Yellow;
         save(&folder, &kept);
         assert_eq!(load(&folder), kept);
-        std::fs::write(folder.join(FILE), br#"{"device": {"zoom": 133}, "filters": {"from": 9}}"#).unwrap();
+        std::fs::write(folder.join(FILE), br#"{"device": {"zoom": 133}}"#).unwrap();
         let loaded = load(&folder);
-        assert_eq!((loaded.device.zoom, loaded.filters.from), (125, 3));
+        assert_eq!(loaded.device.zoom, 125);
         std::fs::write(folder.join(FILE), b"not json").unwrap();
         assert_eq!(load(&folder), Kept::default());
         let _ = std::fs::remove_dir_all(&folder);

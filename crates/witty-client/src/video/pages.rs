@@ -8,7 +8,8 @@ use super::segments::{Kind, Skip};
 use super::shortcuts;
 use super::sleep::{self, Sleep};
 use super::viewing::{Change, HIDES, Kept, MOST_DELAY, PAD_SIZES, Scope, Streaming, ZOOMS};
-use super::{Session, filters};
+use super::filters::{self, Act, Rule, Rules};
+use super::Session;
 use crate::engine::{Aspect, Features, Fit, Snapshot, Stats, SubtitleColor, SubtitleSize, SubtitleStyle, ThreeD};
 use crate::screens::clock;
 
@@ -85,10 +86,8 @@ pub enum Pick {
     Change(Change),
     Scope(Scope),
     Skip(Kind, Skip),
-    Filters(bool),
-    FilterFrom(u8),
-    FilterForce(filters::Force),
-    FilterCategory(String),
+    /// What the content filters do about a kind, by its place in [`filters::KINDS`].
+    Filter(usize, filters::Rule),
     AutoDrop(bool),
     CornerOnBack(bool),
     Seek(f64),
@@ -313,7 +312,8 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 let playing = here == Some(at);
                 let when = if playing { "Playing now".to_owned() } else { clock(scene.start) };
                 let line = Line::radio(scene.words(at), playing, Pick::Seek(scene.start)).with(when);
-                out.push(Line { picture: scene.picture.clone(), ..line });
+                let picture = scene.picture.clone().filter(|_| !ctx.session.filterer.hidden(scene.start));
+                out.push(Line { picture, ..line });
             }
         }
         Page::Skip => {
@@ -330,35 +330,36 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 out.push(Line::does(label, Some(choice.words().into()), Pick::Skip(kind, next)));
             }
         }
+        Page::Filters if !ctx.session.chooses => {
+            out.push(Line::text("Whoever looks after this profile chooses these.", None));
+        }
         Page::Filters => {
-            let choice = &ctx.kept.filters;
-            out.push(Line::switch("Filter what the title marks", choice.on, Pick::Filters(!choice.on)));
             let marked = ctx.session.filterer.hits().len();
             out.push(Line::text(
-                if marked == 0 {
-                    "This title has nothing marked.".to_owned()
-                } else {
-                    format!("{marked} stretches are marked in this title.")
+                match marked {
+                    0 => "This title has nothing marked.".to_owned(),
+                    1 => "1 part is marked in this title.".to_owned(),
+                    many => format!("{many} parts are marked in this title."),
                 },
                 None,
             ));
-            out.push(heading("Act on"));
-            out.extend((1..=3).rev().map(|from| {
-                Line::radio(filters::Choice::severity_words(from), choice.from == from, Pick::FilterFrom(from))
-            }));
-            out.push(heading("What to do"));
-            out.extend(
-                filters::Force::ALL
-                    .iter()
-                    .map(|force| Line::radio(force.words(), choice.force == *force, Pick::FilterForce(*force))),
-            );
-            let categories = ctx.session.filterer.categories();
-            if !categories.is_empty() {
-                out.push(heading("Kinds"));
-                out.extend(categories.into_iter().map(|category| {
-                    let on = !choice.except.contains(&category);
-                    Line::switch(capital(&category), on, Pick::FilterCategory(category))
-                }));
+            let rules = ctx.session.filterer.rules();
+            if *rules == Rules::Unread {
+                out.push(Line::text("Your filters couldn't be read. Until they are, every marked part is skipped.", None));
+            } else {
+                out.push(Line::text("These are your profile's, on every device.", None));
+                for (kind, (_, words)) in filters::KINDS.iter().enumerate() {
+                    let rule = rules.rule(kind);
+                    let at = Act::ALL.iter().position(|act| *act == rule.act).unwrap_or(0);
+                    let act = Act::ALL[(at + 1) % Act::ALL.len()];
+                    let pick = Pick::Filter(kind, Rule { act, ..rule });
+                    out.push(Line::does(*words, Some(rule.act.words().into()), pick));
+                    if rule.act != Act::Off {
+                        let pick = Pick::Filter(kind, Rule { from: rule.from % 3 + 1, ..rule });
+                        let strength = Rule::strength_words(rule.from).into();
+                        out.push(Line::does(format!("{words}: how strong"), Some(strength), pick));
+                    }
+                }
             }
         }
         Page::ThreeD => {
@@ -459,7 +460,9 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 )),
                 Some(_) if ctx.session.find.trim().is_empty() => {}
                 Some(lines) => {
-                    let said = lines.find(&ctx.session.find, delay, MOST_FOUND);
+                    let mut said = lines.find(&ctx.session.find, delay, MOST_FOUND);
+                    // What the filters mute or skip isn't to be read here either.
+                    said.retain(|(at, _)| !ctx.session.filterer.silences(*at));
                     if said.is_empty() {
                         out.push(Line::text("Nobody says that.", None));
                     }
@@ -571,11 +574,11 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
         Some(if marked == 0 { "Nothing marked".to_owned() } else { format!("{marked} marked") }),
         Page::Skip,
     ));
-    out.push(Line::link(
-        Page::Filters.label(),
-        Some(if ctx.kept.filters.on { "On".to_owned() } else { "Off".to_owned() }),
-        Page::Filters,
-    ));
+    // A child's or a guest's are chosen by whoever looks after the profile.
+    if session.chooses {
+        let on = session.filterer.rules().any();
+        out.push(Line::link(Page::Filters.label(), Some(if on { "On" } else { "Off" }.to_owned()), Page::Filters));
+    }
     if session.served.stereo3d.is_some() {
         out.push(Line::link(Page::ThreeD.label(), Some(mine.three_d.words().to_owned()), Page::ThreeD));
     }

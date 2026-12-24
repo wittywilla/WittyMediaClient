@@ -124,24 +124,11 @@ impl Client {
                 self.viewing.skips.set(kind, skip);
                 changed = true;
             }
-            Chosen::Filters(on) => {
-                self.viewing.filters.on = on;
-                said = Some(if on { "Filters on" } else { "Filters off" }.to_owned());
-                changed = true;
-            }
-            Chosen::FilterFrom(from) => {
-                self.viewing.filters.from = from;
-                changed = true;
-            }
-            Chosen::FilterForce(force) => {
-                self.viewing.filters.force = force;
-                changed = true;
-            }
-            Chosen::FilterCategory(category) => {
-                if !self.viewing.filters.except.remove(&category) {
-                    self.viewing.filters.except.insert(category);
-                }
-                changed = true;
+            Chosen::Filter(kind, rule) => {
+                let from = video::filters::Rule::strength_words(rule.from);
+                let what = video::filters::KINDS[kind].1;
+                said = Some(format!("{what}: {}, {from}", rule.act.words()));
+                self.choose_filter(kind, rule);
             }
             Chosen::AutoDrop(on) => {
                 self.viewing.auto_drop = on;
@@ -353,7 +340,7 @@ impl Client {
         replay.corner
     }
 
-    /// Looks at the film's place for what the title marks: the skip button, what the filters do, what plays next, and
+    /// Looks at the film's place for what the title marks: the skip button, what plays next, and
     /// how the picture is doing. Sets when to look next.
     pub(super) fn viewing_tick(&mut self, now: Instant) {
         let features = self.engine_features();
@@ -385,14 +372,12 @@ impl Client {
         let wait = [wait, suggest].into_iter().flatten().min();
         film.view_at = wait.map(|wait| now + wait);
         let engine = player.as_mut();
-        // In a watch party a scene is only skipped for everyone, but what a filter hides is hidden here all the same.
-        if let Some(to) = if together { looked.filtered } else { looked.jump } {
+        // In a watch party a part is only skipped for everyone. What the content filters do is in `filtering`.
+        if let Some(to) = looked.jump.filter(|_| !together) {
+            let to = film.view.filterer.allowed(to, false, film.status.duration.or(film.duration));
             engine.seek(to);
             film.status.position = to;
-            self.party.jumped(to);
-        }
-        if let Some(mute) = looked.mute {
-            engine.mute(self.muted || film.hushed || mute);
+            film.view.sent(position, to, now);
         }
         // The picture kept stopping: a smaller one is asked for.
         if features.buffered && self.viewing.auto_drop && playing && engine.changed() {

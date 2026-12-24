@@ -64,6 +64,7 @@ mod search;
 mod tasks;
 mod sharing;
 mod sheets;
+mod filters;
 mod remote;
 mod views;
 mod television;
@@ -152,6 +153,8 @@ pub struct Api {
     identity: Arc<std::sync::OnceLock<(String, String)>>,
     /// The code and the words of the last title the server wouldn't start.
     refusal: Arc<std::sync::Mutex<Option<(String, String)>>>,
+    /// The profile's content filters, as last read.
+    filters: Arc<std::sync::Mutex<crate::video::filters::Rules>>,
 }
 
 /// What the server says when an account signs in with a code as well, and when the code isn't right.
@@ -217,6 +220,7 @@ impl Api {
             ended: Arc::default(),
             identity: Arc::default(),
             refusal: Arc::default(),
+            filters: Arc::default(),
         }
     }
 
@@ -235,7 +239,7 @@ impl Api {
 
     /// The same server with nobody signed in, for somebody who signs in beside this one for a moment.
     pub fn beside(&self) -> Self {
-        Self { token: None, name: None, account: None, role: None, ..self.apart() }
+        Self { token: None, name: None, account: None, role: None, filters: Arc::default(), ..self.apart() }
     }
 
     pub fn server(&self) -> &str {
@@ -742,6 +746,10 @@ impl Api {
         if let Some(next) = playback.next.as_mut().filter(|next| next.kind == ItemKind::Episode) {
             self.untell(next);
         }
+        // The app does the filtering: a title with marked parts goes by the filters as they are now.
+        if playback.has_video && playback.filters.as_ref().is_some_and(|marks| !marks.is_empty()) {
+            let _ = self.preferences();
+        }
         Ok(self.whole(playback))
     }
 
@@ -762,7 +770,7 @@ impl Api {
 
     /// After how many episodes played by themselves the account wants to be asked whether it is still watching.
     pub fn still_watching(&self) -> Result<i32, String> {
-        Ok(self.call(async |client| client.get_my_preferences().await)?.still_watching)
+        Ok(self.preferences()?.still_watching)
     }
 
     /// An episode that comes next, as the account is to be told of it: the title itself is asked for, which the server

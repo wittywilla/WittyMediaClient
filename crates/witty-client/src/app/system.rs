@@ -586,7 +586,8 @@ impl Client {
             if let Some(film) = &self.film {
                 self.own.system.picture_words(&film.captions);
             }
-            if let Some(frame) = self.player.as_mut().and_then(|player| player.frame()) {
+            let hidden = self.picture_hidden();
+            if let Some(frame) = self.player.as_mut().filter(|_| !hidden).and_then(|player| player.frame()) {
                 self.own.system.picture(&frame);
             }
         }

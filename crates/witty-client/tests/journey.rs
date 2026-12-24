@@ -3578,7 +3578,7 @@ fn key(c: char) -> Event {
 }
 
 #[test]
-fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_the_corner() {
+fn the_video_controls_skip_mark_scenes_ask_for_another_size_and_play_in_the_corner() {
     mock_only!();
     let mut sam = Person::new();
     sam.server().marked(true);
@@ -3610,35 +3610,14 @@ fn the_video_controls_skip_filter_mark_scenes_ask_for_another_size_and_play_in_t
     assert_eq!(player.status().position, 12.0);
 
     // Credits have a button, and it goes to the end of them.
-    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 16.0), &mut ask));
+    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 15.2), &mut ask));
     sam.until("the credits button", |scene| words(scene).contains(&"Skip credits"));
     sam.press("Skip credits");
     assert_eq!(player.status().position, 20.0);
 
-    // Filters are off until the viewer turns them on; then a mute mutes, and a skip skips.
-    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 10.4), &mut ask));
-    std::thread::sleep(Duration::from_millis(1300));
-    sam.app.wake(&mut ask);
-    assert!(player.told().iter().all(|told| told != "mute true"), "{:?}", player.told());
-    sam.press("Settings: audio, subtitles and speed");
-    sam.press("More");
-    sam.press("Content filters");
-    sam.press("Filter what the title marks");
-    assert_eq!(chosen_of(&sam.scene, "Filter what the title marks"), Some(Checked::Yes));
-    assert!(sam.app.event(Event::Back, &mut ask));
-    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 10.4), &mut ask));
-    sam.until("the sound off", |_| player.told().contains(&"mute true".to_owned()));
-    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 12.5), &mut ask));
-    sam.until("the sound back", |_| {
-        let told = player.told();
-        told.iter().rposition(|told| told == "mute false") > told.iter().position(|told| told == "mute true")
-    });
-    assert!(sam.app.event(Event::SetValue(NodeId::of("seek"), 16.2), &mut ask));
-    sam.until("the scare skipped", |_| player.status().position >= 17.0);
-    assert!(kept_viewing(&sam).contains(r#""on":true"#), "{}", kept_viewing(&sam));
-
     // The scenes are a list that goes to them.
-    sam.press("Settings: audio, subtitles and speed");
+    sam.press("Options: audio, subtitles, quality and more");
+    sam.press("All playback settings");
     sam.press("More");
     sam.press("Scenes");
     for scene in ["Opening", "The long road", "Ending"] {
@@ -3971,6 +3950,8 @@ fn a_view_that_keeps_playing_goes_to_the_corner_and_back_to_its_page_or_stops() 
 
 #[path = "journey/search_journeys.rs"]
 mod search_journeys;
+#[path = "journey/filter_journeys.rs"]
+mod filter_journeys;
 #[path = "journey/tv_journeys.rs"]
 mod tv_journeys;
 

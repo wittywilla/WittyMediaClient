@@ -35,6 +35,9 @@ impl Client {
             self.screen = Screen::Disc;
             return true;
         }
+        if !self.disc_may_play(to, &route.item) {
+            return true;
+        }
         let Some(api) = self.api.clone() else { return true };
         self.stop_film();
         self.end_disc(false);

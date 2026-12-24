@@ -66,6 +66,7 @@ fn asked(command: &Command) -> witty_client_api::types::RemoteCommand {
         rate: command.rate,
         key: command.key.clone(),
         from: command.from.clone(),
+        text: None,
     }
 }
 
