@@ -17,6 +17,11 @@ crate-type = ["cdylib", "rlib"]
 name = "witty-media-vr"
 path = "src/main.rs"
 
+[features]
+# Khronos' own loader, built from its source into the program (needs cmake): nothing to install and nothing to find beside
+# it. What is packaged for computers has it (packaging/linux/build-vr.sh, packaging/windows/build-vr.ps1).
+built-in-loader = ["openxr/static"]
+
 [dependencies]
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = { version = "0.34", features = ["bytemuck"] }
@@ -40,8 +45,8 @@ ash = { version = "0.38", default-features = false, features = ["loaded"] }
 wgpu-hal = { version = "30", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-# Khronos' own loader, built from its source into the program: nothing to install and nothing to find beside it.
-openxr = { version = "0.23", default-features = false, features = ["static"] }
+# Without `built-in-loader` it loads the loader the system has, if any: enough to compile and to try.
+openxr = { version = "0.23", default-features = false, features = ["loaded"] }
 # The small window that takes the mouse and keyboard.
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 winit.workspace = true

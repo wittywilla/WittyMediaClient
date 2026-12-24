@@ -49,14 +49,15 @@ pub enum Held {
     Controller { grip: Pose, left: bool },
     /// The 26 joints of `XR_EXT_hand_tracking` in its order, and the radius of each.
     Hand { joints: Box<[(Vec3, f32); 26]> },
-    /// A computer's mouse: only the dot where it points is drawn.
+    /// A computer's mouse, which points from the eyes: only the dot where it meets something is drawn.
     Nothing,
 }
 
 /// Somebody else in a watch party: a seat with their name over it. Never a face.
 #[derive(Clone, Debug)]
 pub struct Guest {
-    /// Where the seat is.
+    /// The floor under their seat, in the same space as everything else here: a seat of [`crate::rooms::Plan`] put through
+    /// `World::room`.
     pub seat: Pose,
     /// Their colour, linear.
     pub colour: Vec3,
@@ -94,12 +95,15 @@ pub struct World<'a> {
 pub struct Targets<'a> {
     pub eyes: [&'a wgpu::TextureView; 2],
     pub size: (u32, u32),
-    /// Straight to a picture for looking at, on black; otherwise premultiplied alpha is left for the compositor.
+    /// Straight to a picture for looking at, on black; otherwise premultiplied alpha is left for the compositor. There is no
+    /// compositor then, so `World::layered` is not looked at and every surface is drawn whole.
     pub flat: bool,
 }
 
 mod painter;
-pub use painter::Painter;
+mod parts;
+mod things;
+pub use painter::{Cost, Painter};
 
 /// Near and far, in metres.
 pub const RANGE: (f32, f32) = (0.05, 120.0);

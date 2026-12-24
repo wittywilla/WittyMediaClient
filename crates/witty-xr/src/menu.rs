@@ -9,7 +9,7 @@ use witty_scene::{
     Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
 };
 
-use crate::plate::{Button, Look, SMALL, TARGET, Ui, outline};
+use crate::plate::{Button, Look, SMALL, TARGET, Ui};
 use crate::prefs::{Place, Prefs};
 use crate::rooms::Kind;
 

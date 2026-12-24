@@ -9,7 +9,7 @@ out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
 FFMPEG_DIR=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" | tail -n 1)
 export FFMPEG_DIR
-cargo build --release -p witty-xr
+cargo build --release -p witty-xr --features built-in-loader
 built=${CARGO_TARGET_DIR:-target}/release
 . "$built/witty-version.env"
 name=wittymediaclient-vr-$APP_VERSION-linux-$(uname -m)

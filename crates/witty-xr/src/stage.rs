@@ -12,7 +12,7 @@ use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
 use witty_shell::hosted::{Held as Keys, Hosted, Wish};
-use witty_shell::{Key, NamedKey, Pointer, Viewport};
+use witty_shell::{App as _, Key, NamedKey, Pointer, Viewport};
 
 use crate::around::{Around, Walls};
 use crate::bar;
@@ -25,7 +25,7 @@ use crate::menu::{self, Menu, Person};
 use crate::plate::{self, UNDERSTOOD};
 use crate::prefs::{Place, Prefs};
 use crate::render::{Behind, Glow, Guest, Hand, Held, World};
-use crate::sheet::{PAINT, Plain, Sheet, Sheets};
+use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 
 /// The app's panel in points, at the usual size of words.

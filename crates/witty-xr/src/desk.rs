@@ -294,7 +294,7 @@ pub fn beside(work: impl FnOnce(Desk) -> Result<(), String> + Send + 'static) ->
         text: Text::default(),
         work: Some(handle),
     };
-    let ran = event_loop.run_app(taker).map_err(|error| error.to_string());
+    let ran = event_loop.run_app(Box::new(taker)).map_err(|error| error.to_string());
     desk.with(|came| came.quit = true);
     ran?;
     result

@@ -72,6 +72,8 @@ struct Real {
 
 impl Real {
     fn new(session: &xr::Session<xr::Vulkan>) -> xr::Result<Self> {
+        // Running from the start: `Passthrough::start` of openxr 0.23 calls the system's *pause*. Only the layer is paused
+        // and resumed after this.
         let pass = session.create_passthrough(xr::PassthroughFlagsFB::IS_RUNNING_AT_CREATION)?;
         let layer = session.create_passthrough_layer(
             &pass,
@@ -81,7 +83,7 @@ impl Real {
         Ok(Self { _pass: pass, layer, runs: false })
     }
 
-    /// The cameras only run while their picture is seen.
+    /// Shows the cameras' picture or not. Whether the headset turns its cameras off for a paused layer is up to it.
     fn run(&mut self, on: bool) {
         if self.runs != on {
             self.runs = on;
@@ -91,8 +93,11 @@ impl Real {
 }
 
 fn entry(#[allow(unused)] start: &Start) -> Result<xr::Entry, String> {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(all(not(target_os = "android"), feature = "built-in-loader"))]
     return xr::Entry::linked(&()).map_err(|error| words("The headset software", error));
+    #[cfg(all(not(target_os = "android"), not(feature = "built-in-loader")))]
+    // SAFETY: the loader the system has, which is Khronos' own.
+    return unsafe { xr::Entry::load(&()) }.map_err(|error| format!("OpenXR's loader isn't on this computer: {error}"));
     #[cfg(target_os = "android")]
     // SAFETY: the activity and the VM are the system's own, and live as long as the app does; the loader is the one in
     // this app's package.
@@ -500,10 +505,13 @@ fn hand_in(
         .layer_flags(xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA)
         .space(space)
         .views(&both);
-    let through = real.map(|real| {
-        xr::CompositionLayerPassthroughFB::new()
-            .flags(xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA)
-            .layer_handle(&real.layer)
+    // The crate has this layer's own builder but doesn't give it out.
+    let through = real.map(|real| xr::sys::CompositionLayerPassthroughFB {
+        ty: xr::sys::CompositionLayerPassthroughFB::TYPE,
+        next: std::ptr::null(),
+        flags: xr::CompositionLayerFlags::BLEND_TEXTURE_SOURCE_ALPHA,
+        space: <xr::sys::Space as xr::sys::Handle>::NULL,
+        layer_handle: xr::AsHandle::as_handle(&real.layer),
     });
     let mut all: Vec<&xr::CompositionLayerBase<'_, xr::Vulkan>> = Vec::with_capacity(layers.len() + 2);
     if let Some(through) = &through {
