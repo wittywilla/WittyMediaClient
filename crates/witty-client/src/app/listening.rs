@@ -98,6 +98,8 @@ enum Panel {
 /// What a level in a panel moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Knob {
+    /// How much of the voice this device takes out.
+    Cut,
     Volume,
     Band(usize),
     Preamp,
@@ -137,7 +139,6 @@ enum Do {
     SleepTitle,
     SleepChapter,
     Behind(Backdrop),
-    Cut(usize),
     Way(usize),
     Sing,
     Guide,
@@ -208,8 +209,8 @@ struct About {
     /// The parts the engine was given, by the version of them.
     parts: Option<String>,
     poll: Option<Instant>,
-    /// Without separate parts: how much of the voice is taken out of the middle.
-    cut: usize,
+    /// Without separate parts: how much of the voice this device takes out, from 0 to 1.
+    cut: f32,
     key: i32,
     clip: Reply<Option<tempfile::TempPath>>,
     clip_plays: bool,
@@ -447,7 +448,7 @@ impl Client {
             Reply::Here(status) if karaoke && status.is_ready() => status.gains(&state.levels),
             _ => Default::default(),
         };
-        let cut = if karaoke && !playing { karaoke::CUTS[state.about.cut.min(2)].0 } else { 0.0 };
+        let cut = if karaoke && !playing { state.about.cut } else { 0.0 };
         let voice = if karaoke { voice::wanted(&state.voice) } else { witty_sound::Voice::default() };
         sound.change(|settings| {
             settings.equalizer = state.kept.sound.equalizer();
@@ -1556,6 +1557,7 @@ impl Client {
             Knob::Voice => {
                 (state.levels.voice, state.levels.sing) = (karaoke::stepped(state.levels.voice, by), false);
             }
+            Knob::Cut => state.about.cut = karaoke::stepped(state.about.cut, by),
             Knob::Music => state.levels.music = karaoke::stepped(state.levels.music, by),
             Knob::Track => state.levels.track = karaoke::stepped(state.levels.track, by),
             Knob::Effect(at) => {
@@ -1720,10 +1722,6 @@ impl Client {
                 }
                 self.hear_clip_fetch();
             }
-            Do::Cut(at) => {
-                state.about.cut = at;
-                self.hear_apply();
-            }
             Do::Way(at) => {
                 let Reply::Here(status) = &state.about.karaoke else { return };
                 let Some(way) = status.ways.get(at) else { return };
@@ -1749,7 +1747,7 @@ impl Client {
                         state.levels.voice = 1.0;
                     }
                 } else {
-                    state.about.cut = if state.about.cut == 0 { 2 } else { 0 };
+                    state.about.cut = if state.about.cut > 0.0 { 0.0 } else { 1.0 };
                 }
                 ask.announce(if state.levels.sing { "You sing" } else { "With the singer" });
                 self.hear_apply();
@@ -2244,10 +2242,9 @@ impl Client {
             }
             with(out, Look::Button, "Voice", voice::preset_name(&state.voice), Do::Open(Panel::Voice));
         } else {
-            for (at, (_, words)) in karaoke::CUTS.iter().enumerate() {
-                add(out, Look::Choice(about.cut == at), *words, Do::Cut(at));
-            }
-            if about.cut > 0 && state.sound.as_ref().and_then(Sound::is_mono) == Some(true) {
+            let look = Look::Level(about.cut);
+            with(out, look, "Take out the voice", karaoke::percent(about.cut), Do::Knob(Knob::Cut));
+            if about.cut > 0.0 && state.sound.as_ref().and_then(Sound::is_mono) == Some(true) {
                 add(out, Look::Words, karaoke::MONO, Do::Nothing);
             }
         }
@@ -2332,7 +2329,7 @@ impl Client {
         }
         if state.face == Face::Karaoke {
             let ready = matches!(&state.about.karaoke, Reply::Here(status) if status.is_ready());
-            let on = if ready { state.levels.sing } else { state.about.cut > 0 };
+            let on = if ready { state.levels.sing } else { state.about.cut > 0.0 };
             let spoken = Some("Sing: take the singer out, or put them back".to_owned());
             chips.push(Chip { name: drawn::SING, words: "Sing".into(), spoken, on: Some(on) });
             chips.push(chip(drawn::MIX, "Mix", None));
