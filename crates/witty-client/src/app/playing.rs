@@ -622,6 +622,8 @@ impl Client {
             screens::OPEN_SPEED => self.open_sheet(Tab::Speed),
             screens::OPEN_QUALITY => self.open_page(More::Quality),
             screens::OPEN_SCENES => self.open_page(More::Scenes),
+            screens::FRAME_BACK => self.step_frame(false),
+            screens::FRAME_ON => self.step_frame(true),
             screens::OPEN_INFO => self.open_page(More::Info),
             screens::OPEN_KEYS => self.open_page(More::Shortcuts),
             screens::ROTATE => self.turn_film(ask),
@@ -652,6 +654,15 @@ impl Client {
             None => drop(film.view.find.pop()),
         }
         true
+    }
+
+    /// A picture on or back. It stays paused there.
+    pub(super) fn step_frame(&mut self, forward: bool) {
+        let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };
+        player.step_frame(forward);
+        film.status = player.status();
+        film.show_controls();
+        film.next_tick = Instant::now() + Duration::from_millis(100);
     }
 
     /// The keys the player's commands of its own go by.

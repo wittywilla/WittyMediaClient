@@ -90,7 +90,7 @@ pub const LINES: &[Line] = &[
     line("[ and ]", "Slower and faster", Command::Slower),
     line("\\", "Normal speed", Command::Normal),
     line("S", "Skip what the button offers", Command::Skip),
-    line(", and .", "Back to the scene, on to the next", Command::PreviousScene),
+    line(", and .", "Back to the scene, on to the next; paused, a frame at a time", Command::PreviousScene),
     line("N and P", "Next and previous in the queue", Command::Next),
     line("Z", "Picture: fit, fill or stretch", Command::Fit),
     line("X", "Picture: zoom in steps", Command::Zoom),

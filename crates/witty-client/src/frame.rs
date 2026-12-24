@@ -11,6 +11,7 @@ use witty_screens::{NameColour as Colour, NamePart, ServerName};
 /// The server's name in the parts the frame draws. WittyScreens draws a gradient letter by letter from
 /// left to right: one that runs the other way is given turned round. It has no picture for the badge: it gets the name's first letter then.
 pub fn server_name(info: &ServerInfo) -> ServerName {
+    info.version.as_deref().map(version_tag).unwrap_or_default().clone_into(&mut TAG.lock().unwrap_or_else(PoisonError::into_inner));
     let colour = |colour: &NameColour| Colour {
         // What the frame doesn't know, it draws in the text colour.
         kind: match colour.kind {
@@ -72,6 +73,21 @@ fn stops(kind: NameColourKind, stops: Vec<String>, angle: Option<i32>) -> Vec<St
 /// What a finished scene needs to draw the server's name as it was chosen.
 pub fn washes() -> Vec<Wash> {
     WASHES.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// The server's version and stage, as every page says it.
+static TAG: Mutex<String> = Mutex::new(String::new());
+
+/// "0.10.0-alpha.3" is "WittyMediaServer 0.10.0 ALPHA".
+fn version_tag(version: &str) -> String {
+    let (number, stage) = version.split_once('-').unwrap_or((version, ""));
+    let stage = stage.split(['.', '+']).next().unwrap_or_default().to_uppercase();
+    format!("WittyMediaServer {number} {stage}").trim_end().to_owned()
+}
+
+/// What the foot of a page says. Empty before a server has said its version.
+pub fn tag() -> String {
+    TAG.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// The time as the frame writes it, and when it next changes.

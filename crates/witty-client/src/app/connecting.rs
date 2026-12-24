@@ -305,6 +305,8 @@ pub(super) struct State {
     /// How many codes of an authenticator app were wrong, and whether a recovery code is typed instead.
     tries: u32,
     recovery: bool,
+    /// How many sign-in codes typed here weren't taken, since the last that was.
+    wrong_codes: u32,
     /// When a wrong code began to shake the boxes, and how far they are.
     shook: Option<Instant>,
     /// When something was last typed in the boxes of a code, and whether the caret was there when they were drawn.
@@ -722,9 +724,17 @@ impl Client {
         let words = match result {
             Redeemed::SignedIn => {
                 self.finish(Done::SignedIn(Ok((api, SignIn::Done))), ask);
+                self.connect.wrong_codes = 0;
                 return self.signed_in_by(SIGNED_BY_CODE, ask);
             }
-            Redeemed::Wrong => format!("That code doesn't work. {}", asking::ASK_FOR_NEW),
+            Redeemed::Wrong => {
+                self.connect.wrong_codes += 1;
+                let tries = match self.connect.wrong_codes {
+                    1 => String::new(),
+                    wrong => format!(" That is {wrong} that didn't."),
+                };
+                format!("That code doesn't work.{tries} {}", asking::ASK_FOR_NEW)
+            }
             Redeemed::Used => "That code was used already, or it ended just now. Ask for a new one: each works once, for ten minutes.".to_owned(),
             Redeemed::Lies => format!(
                 "{} said it made this code and couldn't prove it. Nothing was given to it.",
