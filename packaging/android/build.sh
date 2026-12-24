@@ -38,19 +38,20 @@ for abi in "$@"; do
 	cp "$target_dir/$target/release/witty-client" "$ffmpeg"/lib/lib*.so "$out/$abi/"
 done
 
+# The resources first: they name the R class the app's own classes use.
+# The version's numbers, as the build of the library wrote them.
+. "$target_dir/$target/release/witty-version.env"
+"$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
+"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
+	--java "$out/gen" --version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
 # The classes the library calls into (the module views' web views), as the one dex the app has.
 mkdir -p "$out/classes"
 # The on-screen keyboard's Java is WittyMediaSDK's, beside its shell.
 shell=$(cargo metadata --format-version 1 |
 	python3 -c 'import json,sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "witty-shell"))')
 javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$out/classes" \
-	$(find packaging/android/java "$(dirname "$shell")/android/java" -name '*.java')
+	$(find packaging/android/java "$(dirname "$shell")/android/java" "$out/gen" -name '*.java')
 "$tools/d8" --min-api 26 --lib "$platform/android.jar" --output "$out/apk" $(find "$out/classes" -name '*.class')
-# The version's numbers, as the build of the library wrote them.
-. "$target_dir/$target/release/witty-version.env"
-"$tools/aapt2" compile --dir packaging/android/res -o "$out/res.zip"
-"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/android/AndroidManifest.xml -o "$out/bare.apk" "$out/res.zip" \
-	--version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
 key=${WITTY_DEBUG_KEY:-$HOME/.android/debug.keystore}
 if [ ! -f "$key" ]; then
 	mkdir -p "$(dirname "$key")"

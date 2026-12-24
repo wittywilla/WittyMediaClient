@@ -518,7 +518,9 @@ impl Client {
         }
         if self.playing.sleep.due(now) {
             self.playing.sleep = Sleep::Off;
-            if playing {
+            // Also while it loads or is being started again, or it would play on once it comes back.
+            self.playing.mending = Mending::default();
+            if self.film.as_ref().is_some_and(|film| matches!(film.status.state, State::Playing | State::Loading)) {
                 self.play_pause();
                 ask.announce("The sleep timer stopped what was playing.");
                 ask.refresh();
