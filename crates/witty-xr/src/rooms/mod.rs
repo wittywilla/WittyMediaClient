@@ -1,5 +1,6 @@
-//! The rooms, all drawn by us: made of simple shapes when they are first needed, so there is no file to load.
+//! The rooms, all drawn by us: made of simple shapes, with their light worked out ahead and kept in files (`stored.rs`).
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use bytemuck::{Pod, Zeroable};
@@ -9,12 +10,15 @@ use serde::{Deserialize, Serialize};
 use crate::space::Pose;
 
 mod bake;
+mod fewer;
 mod living;
 mod night;
 mod shape;
+mod stored;
 mod theatre;
 
 pub(crate) use shape::{Mesh, Paint, Point, chance, smooth};
+pub use stored::pack;
 
 /// Where the person sits.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -183,32 +187,39 @@ fn half(x: f32) -> u16 {
     if power <= 0 { 0 } else { ((power as u32) << 10 | (bits & 0x007f_ffff) >> 13) as u16 }
 }
 
-/// A piece of a room, all to one side of its origin, so that what is behind the person needn't be drawn. Those beside each
-/// other follow each other in `corners`.
+/// A piece of a room, so that what isn't before the person needn't be drawn. Those beside each other follow each other in
+/// `corners`.
 #[derive(Clone, Copy, Debug)]
-pub struct Wedge {
+pub struct Part {
     pub corners: (u32, u32),
     pub least: Vec3,
     pub most: Vec3,
 }
 
-const WEDGES: usize = 24;
+/// Which piece a triangle is in, by its middle: squares of the floor, and further out sides of the sky.
+fn part_of(middle: Vec3) -> (i32, i32) {
+    const WIDE: f32 = 3.0;
+    if middle.x.abs().max(middle.z.abs()) > 13.5 {
+        let turn = middle.x.atan2(middle.z) / std::f32::consts::TAU + 0.5;
+        return (i32::MAX, (turn * 16.0) as i32);
+    }
+    ((middle.z / WIDE).round() as i32, (middle.x / WIDE).round() as i32)
+}
 
-/// Puts the triangles in order around the origin, and the points in the order they are asked for.
-fn cut(points: &[Vertex], corners: &[u32]) -> (Vec<Vertex>, Vec<u32>, Vec<Wedge>) {
-    let mut sides: [Vec<[u32; 3]>; WEDGES] = std::array::from_fn(|_| Vec::new());
+/// Puts the triangles in order by their piece, and the points in the order they are asked for.
+fn cut(points: &[Vertex], corners: &[u32]) -> (Vec<Vertex>, Vec<u32>, Vec<Part>) {
+    let mut pieces: BTreeMap<(i32, i32), Vec<u32>> = BTreeMap::new();
     let at = |k: u32| Vec3::from_array(points[k as usize].at);
     for three in corners.as_chunks::<3>().0 {
-        let middle = at(three[0]) + at(three[1]) + at(three[2]);
-        let turn = middle.x.atan2(middle.z) / std::f32::consts::TAU + 0.5;
-        sides[((turn * WEDGES as f32) as usize).min(WEDGES - 1)].push([three[0], three[1], three[2]]);
+        pieces.entry(part_of((at(three[0]) + at(three[1]) + at(three[2])) / 3.0)).or_default().extend(three);
     }
-    let (mut vertices, mut ordered, mut wedges) = (Vec::with_capacity(points.len()), Vec::new(), Vec::new());
+    let (mut vertices, mut ordered) = (Vec::with_capacity(points.len()), Vec::with_capacity(corners.len()));
+    let mut parts = Vec::with_capacity(pieces.len());
     let mut now = vec![u32::MAX; points.len()];
-    for side in sides {
+    for piece in pieces.into_values() {
         let first = ordered.len() as u32;
         let (mut least, mut most) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        for k in side.into_iter().flatten() {
+        for k in piece {
             least = least.min(at(k));
             most = most.max(at(k));
             if now[k as usize] == u32::MAX {
@@ -217,41 +228,62 @@ fn cut(points: &[Vertex], corners: &[u32]) -> (Vec<Vertex>, Vec<u32>, Vec<Wedge>
             }
             ordered.push(now[k as usize]);
         }
-        wedges.push(Wedge { corners: (first, ordered.len() as u32), least, most });
+        parts.push(Part { corners: (first, ordered.len() as u32), least, most });
     }
-    (vertices, ordered, wedges)
+    (vertices, ordered, parts)
 }
 
 /// A room, ready to be handed to the graphics card.
 pub struct Room {
     pub vertices: Vec<Vertex>,
     pub corners: Vec<u32>,
-    pub parts: Vec<Wedge>,
+    pub parts: Vec<Part>,
     /// What is seen where there is no wall.
     pub sky: Option<Sky>,
     pub stars: Vec<Star>,
 }
 
-/// Builds a room and works out its light. It takes a moment, so not on the thread that draws.
-pub fn build(kind: Kind) -> Room {
+/// The room, from its file. `light`: with half the triangles, for a phone's chip. Not on the thread that draws, all the same.
+pub fn load(kind: Kind, light: bool) -> Room {
+    stored::load(kind, light).unwrap_or_else(|| {
+        log::warn!("The room {kind:?} has no file that can be read, and is built here");
+        build(kind)
+    })
+}
+
+/// Builds a room and works out its light, in a hurry. A computer needs seconds for it, and a headset much longer.
+fn build(kind: Kind) -> Room {
     let (mesh, lights, stars) = shapes(kind);
-    let lit = bake::bake(&mesh, &lights);
-    let sky = match kind {
+    let points = points(&mesh, &bake::bake(&mesh, &lights, bake::Care::QUICK));
+    let (vertices, corners, parts) = cut(&points, &mesh.corners);
+    Room { vertices, corners, parts, sky: sky(kind), stars }
+}
+
+fn points(mesh: &Mesh, lit: &[bake::Lit]) -> Vec<Vertex> {
+    mesh.points.iter().zip(lit).map(|(point, lit)| Vertex::new(point, lit)).collect()
+}
+
+fn sky(kind: Kind) -> Option<Sky> {
+    match kind {
         Kind::Theatre => None,
         Kind::Living => Some(Sky::new(512, living::sky)),
-        Kind::Night => Some(Sky::new(1536, night::sky)),
-    };
-    let points: Vec<Vertex> = mesh.points.iter().zip(&lit).map(|(point, lit)| Vertex::new(point, lit)).collect();
-    let (vertices, corners, parts) = cut(&points, &mesh.corners);
-    Room { vertices, corners, parts, sky, stars }
+        Kind::Night => Some(Sky::new(1024, night::sky)),
+    }
 }
 
 fn shapes(kind: Kind) -> (Mesh, bake::Lights, Vec<Star>) {
-    match kind {
+    let (mut mesh, lights, stars) = match kind {
         Kind::Theatre => theatre::build(),
         Kind::Living => living::build(),
         Kind::Night => night::build(),
-    }
+    };
+    // Where a sheet runs together in a point, some of its triangles are nothing.
+    let flat = |three: &[u32; 3]| {
+        let [a, b, c] = three.map(|k| mesh.points[k as usize].at);
+        a == b || b == c || c == a
+    };
+    mesh.corners = mesh.corners.as_chunks::<3>().0.iter().filter(|three| !flat(three)).flatten().copied().collect();
+    (mesh, lights, stars)
 }
 
 #[cfg(test)]
@@ -302,9 +334,9 @@ mod tests {
     fn a_room_keeps_all_its_triangles() {
         let (mesh, ..) = shapes(Kind::Living);
         let points: Vec<Vertex> = mesh.points.iter().map(|p| Vertex::new(p, &bake::Lit::default())).collect();
-        let (vertices, corners, wedges) = cut(&points, &mesh.corners);
+        let (vertices, corners, parts) = cut(&points, &mesh.corners);
         assert_eq!(corners.len(), mesh.corners.len());
         assert!(vertices.len() <= points.len());
-        assert_eq!(wedges.last().map(|w| w.corners.1), Some(corners.len() as u32));
+        assert_eq!(parts.last().map(|part| part.corners.1), Some(corners.len() as u32));
     }
 }
