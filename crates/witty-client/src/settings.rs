@@ -593,6 +593,8 @@ pub struct Context<'a> {
     pub unread: i64,
     /// The server's fingerprint, to compare with the one it shows.
     pub fingerprint: Option<&'a str>,
+    /// How that server is connected.
+    pub reach: crate::servers::Reach,
     /// What this device shows in the system's notifications.
     pub shows: notes::Shows,
 }

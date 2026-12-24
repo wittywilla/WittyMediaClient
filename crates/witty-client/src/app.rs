@@ -3581,7 +3581,9 @@ impl App for Client {
             return over;
         }
         let signing = self.signing();
-        let at = signing.as_ref().map(|(face, print)| At { face, fingerprint: print.as_deref() });
+        let at = signing
+            .as_ref()
+            .map(|(face, print, reach)| At { face, fingerprint: print.as_deref(), reach: *reach });
         let logs = self.folder.is_some() && crate::diagnostics::outside::get().can_show_folder();
         let mut drawn = match &mut self.screen {
             Screen::Connect { problem, busy } => {
@@ -3655,6 +3657,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
+                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3665,7 +3668,6 @@ impl App for Client {
                     let tags = [
                         (used, screens::Tag::InUse),
                         (!used && self.book.used_last(saved), screens::Tag::LastUsed),
-                        (away::is_private(&self.here, &saved.url), screens::Tag::Private),
                         (Book::stale(saved, now), screens::Tag::Stale),
                     ];
                     screens::Card {
@@ -3681,14 +3683,8 @@ impl App for Client {
                         }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
-                        found: false,
                         asked: self.connect.is_asked(&saved.url).then_some(turn),
-                        reach: servers::reach_of(
-                            saved,
-                            heard.iter().map(|found| (found.id.as_str(), found.url.as_str())),
-                            away::has_way(&self.here, &saved.url),
-                            self.connect.is_down(&saved.url),
-                        ),
+                        reach: self.reach_now(&saved.url),
                     }
                 };
                 let used: Vec<screens::Card> = self.book.list().iter().map(card).collect();
@@ -3706,7 +3702,6 @@ impl App for Client {
                         who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
-                        found: true,
                         asked: None,
                         reach: screens::Reach::AtHome,
                     })
@@ -3719,10 +3714,10 @@ impl App for Client {
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage: choosing.manage,
+                    manage,
                     old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
-                    scrolled: choosing.scrolled,
+                    scrolled,
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
