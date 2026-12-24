@@ -1921,6 +1921,7 @@ impl Client {
                 NamedKey::VolumeMute => return self.live_act(draw::MUTE, ask),
                 NamedKey::VolumeUp => self.live_volume(0.05),
                 NamedKey::VolumeDown => self.live_volume(-0.05),
+                NamedKey::Green => self.live_next_set(-1),
                 NamedKey::Yellow => self.live_next_set(1),
                 NamedKey::Blue => self.live_panel(Panel::Channels, ask),
                 _ => return false,
@@ -2091,6 +2092,8 @@ impl Client {
                 self.live_panel(Panel::Record, ask);
             }
             draw::SETTINGS => self.live_panel(Panel::Settings, ask),
+            draw::SET_BEFORE => self.live_next_set(-1),
+            draw::SET_AFTER => self.live_next_set(1),
             draw::SET => {
                 self.live.picking = true;
                 if let Some(watch) = &mut self.live.watch {

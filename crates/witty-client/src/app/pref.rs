@@ -291,7 +291,14 @@ impl Client {
                     ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
                 }
             }
-            Effect::OpenLink(link) => ask.open_link(link),
+            Effect::Authenticator(link) => {
+                if let (Err(words), Screen::Preferences(view)) =
+                    (crate::authenticator::open(&link), &mut self.screen)
+                {
+                    view.told(&words, true);
+                    ask.announce(words);
+                }
+            }
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
@@ -310,6 +317,10 @@ impl Client {
 
     /// Opens a page of the server from the settings, which are there again on the way back.
     pub(super) fn visit(&mut self, route: &str) {
+        // One of the settings' own pages: they stay where they are.
+        if route.split('?').next() == Some("/settings/security") {
+            return self.go(route);
+        }
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();

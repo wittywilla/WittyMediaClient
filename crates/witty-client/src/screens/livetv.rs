@@ -38,6 +38,8 @@ pub const CLOSE: &str = "live/close";
 pub const RETRY: &str = "live/retry";
 pub const INSTEAD: &str = "live/instead";
 pub const SET: &str = "live/set";
+pub const SET_BEFORE: &str = "live/set/before";
+pub const SET_AFTER: &str = "live/set/after";
 /// The field of the list of channels that finds one by name or number, and what stands by it.
 pub const FIND: &str = "live/list/find";
 pub const EVERY: &str = "live/list/every";
@@ -638,7 +640,9 @@ pub fn channels(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Ch
     let close_w = close.wide(size);
     let group = "live/list/head";
     let spot = |left, room, order| Spot { left, top: inner.y, room, order, group, card: true, right: false };
-    flow(scene, theme, size, &spot(inner.x, inner.w - close_w - size, 1), &[set]);
+    let before = press(SET_BEFORE, "‹", "The set of channels before");
+    let after = press(SET_AFTER, "›", "The next set of channels");
+    flow(scene, theme, size, &spot(inner.x, inner.w - close_w - size, 1), &[before, set, after]);
     flow(scene, theme, size, &spot(inner.right() - close_w, close_w, 2), &[close]);
 
     let field = Rect::new(inner.x, inner.y + size * 3.6, inner.w, size * 2.8);

@@ -21,6 +21,7 @@ use witty_webview::{
 };
 
 use crate::api::{Api, Operation, ViewInfo};
+use crate::given::{Given, NEEDED, Wrong};
 
 /// The view that fills the page below the bar.
 pub const PAGE: &str = "page";
@@ -206,6 +207,21 @@ pub enum Outcome {
     },
 }
 
+/// What a view's thread says about the password one of its module's routes asks for.
+pub struct Asks {
+    /// Which asking it is about.
+    pub turn: u64,
+    pub what: Asking,
+}
+
+pub enum Asking {
+    /// The person is to type it. What is sent back goes with the one request; dropping `reply` says that they won't.
+    Password { key: String, title: String, reply: Sender<Given> },
+    Wrong(Wrong),
+    /// The route has answered.
+    Over,
+}
+
 /// A view that is being opened or is open.
 struct Live {
     /// `<module>.<view>`, once the server has said which view it is.
@@ -240,6 +256,8 @@ pub struct Views {
     tell: Sender<Fetched>,
     news: Receiver<News>,
     tell_news: Sender<News>,
+    asked: Receiver<Asks>,
+    tell_asks: Sender<Asks>,
     waker: Waker,
 }
 
@@ -250,6 +268,19 @@ struct Server {
     view: String,
     /// The module's routes this person may call from a view.
     operations: Vec<Operation>,
+    /// The name it is open under, and what it is called.
+    key: String,
+    title: String,
+    tell: Sender<Asks>,
+    waker: Waker,
+}
+
+impl Server {
+    fn tell(&self, turn: u64, what: Asking) {
+        if self.tell.send(Asks { turn, what }).is_ok() {
+            self.waker.wake();
+        }
+    }
 }
 
 impl Backend for Server {
@@ -261,7 +292,42 @@ impl Backend for Server {
     }
 
     fn ask(&self, open: &Open, method: &str, params: &Map<String, Value>) -> Result<Reply, Problem> {
-        self.api.view_ask(&open.module, &open.view, &self.operations, method, params)
+        self.answer((&open.module, &open.view), method, params)
+    }
+}
+
+impl Server {
+    fn answer(
+        &self,
+        (module, view): (&str, &str),
+        method: &str,
+        params: &Map<String, Value>,
+    ) -> Result<Reply, Problem> {
+        let made =
+            |given: Option<&Given>| self.api.view_ask(module, view, &self.operations, method, params, given);
+        let first = made(None);
+        if method != "call" || !first.as_ref().is_err_and(|refused| refused.code == NEEDED) {
+            return first;
+        }
+        // The route takes the password. The app asks for it, and the view never sees it; each thing that is typed goes
+        // with one request.
+        let (reply, typed) = channel();
+        let turn = crate::app::sure::turn();
+        self.tell(turn, Asking::Password { key: self.key.clone(), title: self.title.clone(), reply });
+        while let Ok(given) = typed.recv() {
+            let answer = made(Some(&given));
+            drop(given);
+            let wrong = answer.as_ref().err().and_then(|refused| {
+                let words = refused.detail.as_deref().unwrap_or(&refused.title);
+                Wrong::of(refused.status.into(), &refused.code, words)
+            });
+            let Some(wrong) = wrong else {
+                self.tell(turn, Asking::Over);
+                return answer;
+            };
+            self.tell(turn, Asking::Wrong(wrong));
+        }
+        first
     }
 }
 
@@ -269,6 +335,7 @@ impl Views {
     pub fn new(waker: &Waker) -> Self {
         let (tell, arrived) = channel();
         let (tell_news, news) = channel();
+        let (tell_asks, asked) = channel();
         let wake = waker.clone();
         Self {
             host: Box::new(SystemHost::new(Arc::new(move || wake.wake()))),
@@ -277,8 +344,15 @@ impl Views {
             tell,
             news,
             tell_news,
+            asked,
+            tell_asks,
             waker: waker.clone(),
         }
+    }
+
+    /// What the views' threads said about passwords since last time.
+    pub fn asks(&mut self) -> Vec<Asks> {
+        self.asked.try_iter().collect()
     }
 
     /// Something else shows the views: a test's stand-in.
@@ -514,8 +588,16 @@ impl Views {
             reader: info.reader,
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
         };
-        let backend =
-            Arc::new(Server { api: context.api.clone(), module, view, operations: info.operations.clone() });
+        let backend = Arc::new(Server {
+            api: context.api.clone(),
+            module,
+            view,
+            operations: info.operations.clone(),
+            key: key.clone(),
+            title: info.title.clone(),
+            tell: self.tell_asks.clone(),
+            waker: self.waker.clone(),
+        });
         match self.host.open(&key, open, backend) {
             Ok(()) => {
                 if let Some(live) = self.live.get_mut(&key) {
@@ -966,5 +1048,51 @@ mod tests {
         assert_eq!(std::fs::read(&first).unwrap(), b"a");
         assert_eq!(std::fs::read(&second).unwrap(), b"b");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_route_that_takes_the_password_gets_what_was_typed_once_and_nothing_when_nobody_types() {
+        let refused = |code: &str| (403, serde_json::json!({"title": "No", "status": 403, "code": code}).to_string());
+        let (address, heard) = crate::given::trial::serve(vec![
+            refused("WM4062"),
+            refused("WM2011"),
+            (200, r#"{"done":true}"#.into()),
+            refused("WM4062"),
+        ]);
+        let (tell, asked) = channel();
+        let operation = serde_json::json!({"id": "wipe", "method": "POST", "path": "/wipe"});
+        let server = Server {
+            api: Api::resume(address, "Sam".into(), "a token".to_owned().into()),
+            module: "shelf".into(),
+            view: "main".into(),
+            operations: vec![serde_json::from_value(operation).unwrap()],
+            key: PAGE.into(),
+            title: "Shelf".into(),
+            tell,
+            waker: Waker::new(|| {}),
+        };
+        let params = Map::from_iter([("operation".to_owned(), Value::from("wipe"))]);
+        let call = || server.answer(("shelf", "main"), "call", &params);
+        std::thread::scope(|scope| {
+            let made = scope.spawn(call);
+            let Asking::Password { reply, .. } = asked.recv().unwrap().what else { panic!("it asks first") };
+            reply.send(Given::new("not-it".into(), "")).unwrap();
+            assert!(matches!(asked.recv().unwrap().what, Asking::Wrong(wrong) if !wrong.code));
+            assert_eq!(heard.lock().unwrap().len(), 2, "nothing is sent again by itself");
+            reply.send(Given::new("made-up".into(), "123456")).unwrap();
+            assert!(matches!(asked.recv().unwrap().what, Asking::Over));
+            assert!(made.join().unwrap().is_ok());
+            // Cancelled: the view hears the refusal, and nothing more was sent.
+            let made = scope.spawn(call);
+            drop(asked.recv().unwrap());
+            assert_eq!(made.join().unwrap().err().unwrap().code, "WM4062");
+        });
+        let heard = heard.lock().unwrap();
+        let of = |at: usize, words: &str| heard[at].contains(words);
+        assert_eq!(heard.len(), 4);
+        assert!(!of(0, "x-wms-confirm") && !of(3, "x-wms-confirm"));
+        assert!(of(1, "x-wms-confirm-password: not-it") && !of(1, "x-wms-confirm-code"));
+        assert!(of(2, "x-wms-confirm-password: made-up") && of(2, "x-wms-confirm-code: 123456"));
+        assert!(heard.iter().all(|request| request.starts_with("POST /api/v2/modules/shelf/wipe HTTP")));
     }
 }

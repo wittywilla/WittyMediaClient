@@ -3,21 +3,12 @@
 use std::time::{Duration, Instant};
 
 use super::system::{Action, Button};
-use super::{Note, background, over};
+use super::{Note, over};
 
 /// How long one stays.
 const STAYS: Duration = Duration::from_secs(12);
 /// The most that wait their turn. The rest are in the list.
 const MOST: usize = 4;
-
-/// What can be done from one, beside putting it off.
-pub fn actions(kind: &str, page: Option<&str>) -> Option<Action> {
-    let page = page?;
-    if page.starts_with("/party") {
-        return Some(Action::Accept);
-    }
-    (matches!(kind, "episodes" | "recordings") && page.starts_with("/item/")).then_some(Action::Play)
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -44,6 +35,9 @@ pub struct Cards {
 fn several(kind: &str, count: usize) -> String {
     let what = match kind {
         "episodes" => "new episodes",
+        "titles" => "new titles",
+        "invites" => "invitations",
+        "signins" => "new sign-ins",
         "recordings" => "recordings finished",
         "modules" => "module updates",
         "scans" => "failed scans",
@@ -80,7 +74,7 @@ impl Cards {
                     title: note.title.clone(),
                     body: note.body.clone().unwrap_or_default(),
                     page: note.page().map(str::to_owned),
-                    actions: background::buttons(note),
+                    actions: note.actions.clone(),
                     expires: note.expires_at.clone(),
                     urgent: note.urgent,
                     until: None,

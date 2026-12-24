@@ -27,6 +27,8 @@ pub const OPEN_QUALITY: &str = "video/open/quality";
 pub const OPEN_SCENES: &str = "video/open/scenes";
 pub const OPEN_INFO: &str = "video/open/info";
 pub const OPEN_KEYS: &str = "video/open/keys";
+pub const FRAME_BACK: &str = "video/frame/back";
+pub const FRAME_ON: &str = "video/frame/on";
 pub const ROTATE: &str = "video/rotate";
 pub const SMALL: &str = "video/small";
 /// The field for words to look for, in the tracks and in the subtitles.
