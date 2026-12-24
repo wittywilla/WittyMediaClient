@@ -504,6 +504,8 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
         Pixels::Nv12(_) => code(b"420v"),
         Pixels::P010(_) if video.full_range => code(b"xf20"),
         Pixels::P010(_) => code(b"x420"),
+        // Drawn by the system under the window: there are no pixels here to copy.
+        Pixels::Under(_) => return None,
     };
     let key = NSString::from_str("IOSurfaceProperties");
     let mut buffer: Ref = ptr::null_mut();
@@ -533,6 +535,7 @@ fn pixel_buffer(video: &Video<'_>, words: Option<&Overlay>) -> Option<Ref> {
             }
             Pixels::Nv12(planes) => copy_planes(buffer, planes, width, height, 1),
             Pixels::P010(planes) => copy_planes(buffer, planes, width, height, 2),
+            Pixels::Under(_) => {}
         }
         // Subtitles are burned into the picture: the small window shows nothing else of the app's.
         for over in video.subtitles.iter().filter(|over| over.is_whole()) {

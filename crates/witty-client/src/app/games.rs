@@ -138,7 +138,12 @@ impl Client {
         let look = |game: &Game| (game.pressed(), game.menu.is_some());
         let before = look(game);
         let used = game.input(input);
-        if look(game) != before {
+        let after = look(game);
+        if after != before {
+            // A drawn button that went down is felt, where the device can.
+            if after.0 & !before.0 != 0 {
+                ask.haptic();
+            }
             ask.refresh();
         }
         self.game_asked(ask);
