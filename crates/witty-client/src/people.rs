@@ -77,7 +77,7 @@ impl Page {
             Self::Time => "Screen time",
             Self::Delete => "Delete this profile",
             Self::Devices => "Devices signed in",
-            Self::Over => "Screen time is over",
+            Self::Over => "No more for now",
             Self::Parent => "Ask a parent",
             Self::History => "History",
             Self::LeaveByPin => "Leave this profile",

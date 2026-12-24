@@ -67,8 +67,8 @@ impl Reach {
     pub const fn words(self) -> Option<&'static str> {
         match self {
             Self::AtHome => Some("At home"),
-            Self::Direct => Some("Direct"),
-            Self::Relayed => Some("Relayed"),
+            Self::Direct => Some("Connected from away"),
+            Self::Relayed => Some("Connected through a relay"),
             Self::Private => Some("Private connection"),
             Self::Web => Some("Web address"),
             Self::Offline => Some("Offline"),

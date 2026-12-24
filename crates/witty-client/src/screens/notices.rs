@@ -6,7 +6,9 @@ use witty_scene::{
 };
 use witty_shell::Viewport;
 
-use super::base;
+use super::{base, raised, stage};
+
+const BELL: &str = "M12 3a1.5 1.5 0 0 1 1.5 1.5v.7A6 6 0 0 1 18 11v5l2 2v1H4v-1l2-2v-5a6 6 0 0 1 4.5-5.8v-.7A1.5 1.5 0 0 1 12 3zM10 20h4a2 2 0 0 1-4 0z";
 
 /// The card's buttons, in order.
 pub const BUTTONS: [&str; 3] = ["notice/go", "notice/second", "notice/third"];
@@ -23,6 +25,7 @@ pub struct Card<'a> {
 /// `top` is what already stands there, such as the app's title bar.
 pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, card: &Card<'_>, top: f32) {
     let size = base(viewport);
+    let viewport = &stage(viewport);
     let margin = if viewport.tv { size * 3.0 } else { size };
     let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
     // Narrower on a television, where a wide card reaches the title in the middle of the page.
@@ -31,7 +34,10 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let inner = width - size * 1.6;
     let title = TextStyle::new(size, theme.text).bold().lines(2);
     let body = TextStyle::new(size * 0.85, theme.text_secondary).lines(2);
-    let high = text.measure(card.title, &title, inner).height;
+    // The bell stands before the title, so that the card says what it is.
+    let bell = size * 1.3;
+    let beside = bell + size * 0.6;
+    let high = text.measure(card.title, &title, inner - beside).height;
     let low = if card.body.is_empty() { 0.0 } else { text.measure(card.body, &body, inner).height + size * 0.2 };
     let button = (size * 2.4).max(44.0);
     let height = size * 1.6 + high + low + size * 0.6 + button;
@@ -43,14 +49,16 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let at = Rect::new(x, viewport.insets.top + top + margin, width, height);
     let paint = Paint::Box {
         fill: Fill::Solid(theme.card),
-        radius: theme.button_radius(size * 2.8, viewport.tv),
+        radius: size * 0.8,
         border: Some((1.0, theme.border)),
     };
     let spoken = format!("{}. {}", card.title, card.body);
     scene.push("notice", at, None, paint).access = Some(Access::new(Role::Status, spoken));
     let (left, mut y) = (at.x + size * 0.8, at.y + size * 0.8);
     let paint = Paint::Text { text: card.title.into(), style: title };
-    scene.push("notice/title", Rect::new(left, y, inner, high), None, paint);
+    scene.push("notice/title", Rect::new(left + beside, y, inner - beside, high), None, paint);
+    let paint = Paint::Icon { name: format!("outline:{BELL}"), color: theme.accent };
+    scene.push("notice/bell", Rect::new(left, y, bell, bell), None, paint);
     y += high;
     if !card.body.is_empty() {
         let paint = Paint::Text { text: card.body.into(), style: body };
@@ -62,12 +70,12 @@ pub fn card(scene: &mut Scene, viewport: &Viewport, theme: &Theme, text: &mut dy
     let count = card.buttons.len().clamp(1, BUTTONS.len());
     let each = (inner - gap * (count - 1) as f32) / count as f32;
     for (number, (key, words)) in BUTTONS.into_iter().zip(card.buttons.iter().copied()).enumerate() {
-        let (fill, ink) = if number == 0 { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
+        let (fill, ink) = if number == 0 { (theme.accent, theme.on_accent) } else { (raised(theme), theme.text) };
         let rect = Rect::new(left + (each + gap) * number as f32, y, each, button);
         let paint = Paint::Box {
             fill: Fill::Solid(fill),
             radius: theme.button_radius(button, viewport.tv),
-            border: Some((1.0, theme.border)),
+            border: None,
         };
         let node = scene.push(key, rect, None, paint);
         node.focus = Some(Focus { order: ORDER + number as u32, group: Some("notice".into()) });

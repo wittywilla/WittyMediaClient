@@ -129,6 +129,11 @@ enum Panel {
     Titles,
 }
 
+/// What a chapter is called in the list: its number, and its name where the disc has one.
+pub fn chapter_words(at: usize, name: Option<&str>) -> String {
+    name.map_or_else(|| format!("Chapter {}", at + 1), |name| format!("{}. {name}", at + 1))
+}
+
 /// A line of the title list.
 pub fn title_row(number: i64, main: bool, playing: bool) -> Row {
     Row {
@@ -1069,7 +1074,7 @@ impl Deck {
         let Some(title) = self.show.title() else { return Vec::new() };
         let here = plan::chapter_at(&title.chapters, self.status.position);
         let line = |(at, start): (usize, &f64)| {
-            let label = self.show.chapter_name(at).map_or_else(|| format!("Chapter {}", at + 1), str::to_owned);
+            let label = chapter_words(at, self.show.chapter_name(at));
             let chosen = here == Some(at);
             Row {
                 label,

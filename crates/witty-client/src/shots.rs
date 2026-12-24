@@ -451,6 +451,10 @@ fn entering(
         }),
     ));
     pages.extend([
+        (
+            "servers-more",
+            own(text, &|t| reaching::one_server(v, theme, t, ("Den", "media.example"), (true, &[(90, 2)]))),
+        ),
         ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
         ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),
         ("secret", own(text, &|t| screens::secret(v, theme, t, &secret))),
@@ -525,7 +529,7 @@ fn players(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Vec<(String, 
         row("Spanish · 5.1", false),
         row("Japanese · Stereo", false),
     ];
-    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: tab == Tab::Audio, coming: None, scrolled: None, equalizer: None };
+    let sheet = |tab, rows| Sheet { tab, tabs: &tabs, rows, grid: matches!(tab, Tab::Audio | Tab::Speed), coming: None, scrolled: None, equalizer: None };
     let aim = Aim { at: 0.62, chapter: Some("Chapter 4"), picture: Some("frame") };
     let mut out = vec![
         ("player-film".to_owned(), player_one(viewport, theme, text, &film(None, None))),
@@ -739,16 +743,14 @@ fn watching_live(
             scrolled: None,
             note: (shown == Shown::Finding).then_some("No channel here has that name or number."),
         };
-        let recent: Vec<Row> = all.iter().take(5).map(|one| live::recent_row(one, watch.server_now())).collect();
+        let lately = live::Channels { set: "", channels: &all[1..6], find: "", search: false, note: None, ..page };
         let scene = screens::own(&viewport.comfort, theme, text, |theme, _| {
             let mut scene = live::channel(viewport, theme, &over);
             match shown {
                 Shown::Mini => live::mini_guide(&mut scene, viewport, &tv, &page),
                 Shown::Info => live::about(&mut scene, viewport, theme, &over),
                 Shown::Channels | Shown::Finding => live::channels(&mut scene, viewport, &tv, &page),
-                Shown::Recent => {
-                    screens::list_panel(&mut scene, viewport, theme, "Recent channels", &recent, None, live::CLOSE);
-                }
+                Shown::Recent => live::recent(&mut scene, viewport, &tv, &lately),
                 _ => {}
             }
             scene
@@ -780,9 +782,9 @@ fn around_a_film(
 
     let line = |label: &str, chosen| Row { label: label.into(), chosen, works: true, look: Look::Radio, ..Row::default() };
     let mut sleep = vec![
-        Row { label: "‹ More".into(), works: true, look: Look::Link, ..Row::default() },
+        Row { label: "‹ More".into(), works: true, look: Look::Link, detail: Some("Sleep timer".into()), ..Row::default() },
+        Row { label: "Playing stops in 24 min.".into(), look: Look::Text, ..Row::default() },
         line("Off", false),
-        Row { label: "Stops".into(), look: Look::Text, detail: Some("in 24 minutes".into()), ..Row::default() },
         line("At the end of this title", false),
     ];
     sleep.extend(crate::video::sleep::MINUTES.iter().map(|minutes| line(&format!("In {minutes} minutes"), false)));
@@ -820,11 +822,12 @@ fn around_a_film(
     };
     let chapters: Vec<Row> = (0..14_usize)
         .map(|at| {
-            let label = match at {
-                2 => "The Lamp Keeper Counts One Light Too Many".to_owned(),
-                4 => "Low Tide".to_owned(),
-                _ => format!("Chapter {}", at + 1),
+            let name = match at {
+                2 => Some("The Lamp Keeper Counts One Light Too Many"),
+                4 => Some("Low Tide"),
+                _ => None,
             };
+            let label = crate::disc::chapter_words(at, name);
             radio(label, at == 3, Some(screens::clock(at as f64 * 412.0)))
         })
         .collect();

@@ -1004,7 +1004,12 @@ impl Client {
                 Some(NodeId::of(&format!("live/channel/{}", watch.key)))
             }
             Some(Panel::Mini) => Some(NodeId::of(&format!("live/mini-guide/{}", watch.key))),
-            Some(Panel::Info) => Some(NodeId::of(draw::CLOSE)),
+            Some(Panel::Recent) => {
+                let first = self.live_lately().first().map(|one| draw::row_key(&one.key));
+                Some(NodeId::of(first.as_deref().unwrap_or(draw::CLOSE)))
+            }
+            // The first of what can be done, which only the scene knows.
+            Some(Panel::Info) => None,
             Some(_) => {
                 let rows = self.live_rows();
                 let at = rows.iter().position(|row| row.chosen).or_else(|| rows.iter().position(|row| row.works))?;
@@ -1068,10 +1073,6 @@ impl Client {
                 let chosen = |id: &str| id == now || (now.is_empty() && id == "all");
                 self.live.sets.iter().map(|(id, name)| pick(name.clone(), chosen(id))).collect()
             }
-            Some(Panel::Recent) => {
-                let at = watch.server_now();
-                self.live_lately().into_iter().map(|one| draw::recent_row(one, at)).collect()
-            }
             Some(Panel::Record) => {
                 let options = self.live.options;
                 if let Some(recording) = self.live.recording() {
@@ -1105,7 +1106,7 @@ impl Client {
                     let chosen = self.live_tracks(kind).into_iter().find(|choice| choice.chosen);
                     chosen.map_or("Off".to_owned(), |choice| choice.label)
                 };
-                vec![
+                let mut rows = vec![
                     link("Audio", named(Kind::Audio)),
                     link("Subtitles", named(Kind::Subtitles)),
                     link("Quality", self.live_wish(watch)),
@@ -1117,7 +1118,16 @@ impl Client {
                         },
                     ),
                     switch("Favourite channels only", self.live_favourites_only()),
-                ]
+                ];
+                let on = |key| match key {
+                    draw::FAVOURITE => self.live.channel(&watch.key).is_some_and(|channel| channel.favourite),
+                    _ => self.live.hushed,
+                };
+                rows.extend(self.live_rest().into_iter().map(|(key, words)| match key {
+                    draw::FAVOURITE | draw::MUTE => switch(words, on(key)),
+                    _ => link(words, String::new()),
+                }));
+                rows
             }
             Some(Panel::Audio) => {
                 let mut rows = vec![pick("Automatic".into(), self.live_kept(Kind::Audio).is_none())];
@@ -1134,8 +1144,26 @@ impl Client {
             Some(Panel::Quality) => {
                 Wish::ALL.into_iter().map(|wish| pick(wish.words(), wish == watch.wish)).collect()
             }
-            Some(Panel::Channels | Panel::Mini | Panel::Info) | None => Vec::new(),
+            Some(Panel::Channels | Panel::Mini | Panel::Info | Panel::Recent) | None => Vec::new(),
         }
+    }
+
+    /// What the controls of a small window or a television have no room for, at the end of the Settings panel.
+    fn live_rest(&self) -> Vec<(&'static str, &'static str)> {
+        if !self.viewport.as_ref().is_some_and(draw::tight) {
+            return Vec::new();
+        }
+        let known = self.live.watch.as_ref().is_some_and(|watch| self.live.channel(&watch.key).is_some());
+        [
+            (draw::FAVOURITE, "This channel is a favourite", known),
+            (draw::MUTE, "Sound off", true),
+            (draw::RECENT, "Recent channels", true),
+            (draw::LAST, "Last channel", self.live_last().is_some()),
+        ]
+        .into_iter()
+        .filter(|(.., there)| *there)
+        .map(|(key, words, _)| (key, words))
+        .collect()
     }
 
     fn live_wish(&self, watch: &Watch) -> String {
@@ -1170,6 +1198,8 @@ impl Client {
                 } else if at == 4 {
                     let on = !self.live_favourites_only();
                     self.here.set(self.folder.as_deref(), HERE, "tvFavourites", on.into());
+                } else if let Some((key, _)) = at.checked_sub(5).and_then(|at| self.live_rest().get(at).copied()) {
+                    self.live_act(key, ask);
                 }
             }
             Panel::Audio => {
@@ -1198,13 +1228,7 @@ impl Client {
                 self.here.set(self.folder.as_deref(), HERE, "tvHeight", kept);
                 self.live_quality(choice);
             }
-            Panel::Recent => {
-                let picked = self.live_lately().get(at).map(|one| one.key.clone());
-                if let Some(key) = picked {
-                    self.live_watch(&key, When::Now, Place::Full);
-                }
-            }
-            Panel::Channels | Panel::Mini | Panel::Info => {}
+            Panel::Channels | Panel::Mini | Panel::Info | Panel::Recent => {}
         }
     }
 
@@ -1752,7 +1776,21 @@ impl Client {
                 draw::mini_guide(&mut scene, viewport, &tv, &list);
                 ""
             }
-            Some(Panel::Recent) => "Recent channels",
+            Some(Panel::Recent) => {
+                let list = draw::Channels {
+                    set: "",
+                    channels: &self.live_lately(),
+                    find: "",
+                    every: false,
+                    search: false,
+                    current: &watch.key,
+                    at: watch.server_now(),
+                    scrolled: watch.scrolled,
+                    note: None,
+                };
+                draw::recent(&mut scene, viewport, &tv, &list);
+                ""
+            }
             Some(Panel::Channels) => "Which channels",
             Some(Panel::Record) => "Record",
             Some(Panel::Settings) => "Settings",

@@ -328,9 +328,9 @@ impl Page<'_> {
         list.push(Press { kind: Kind::Quiet, ..credits });
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
-        let style = TextStyle::new(size * 0.75, self.theme.text_secondary).centered().lines(8);
+        let style = TextStyle::new(size * 0.8, self.theme.text_secondary).centered().lines(8);
         // In a headset a line across the whole panel is more than a head should turn for.
-        let wide = if crate::host::in_headset() { width.min(720.0) } else { width };
+        let wide = if crate::host::in_headset() { width.min(720.0) } else { width.min(size * 48.0) };
         self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
@@ -392,8 +392,7 @@ fn server_row(
     let after_name = name_w + tags_w <= room;
     let small = TextStyle::new(size * 0.8, theme.text_secondary);
     let line_words = state_line(card, |words| text.measure(words, &small, 10_000.0).width <= room);
-    let colour = if card.reach == Reach::Offline { theme.danger } else { theme.text_secondary };
-    let line_style = TextStyle::new(size * 0.8, colour).lines(4);
+    let line_style = TextStyle::new(size * 0.8, theme.text_secondary).lines(4);
     let line_h = text.measure(&line_words, &line_style, room).height;
     let own_h = if card.own.is_some() { size * 1.1 } else { 0.0 };
     let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
@@ -500,7 +499,7 @@ fn used_before(
         return y;
     }
     y = page.section(scene, text, "Used before", (x, y, width));
-    if list.saved.iter().any(|card| card.reach == Reach::Offline) {
+    if list.saved.iter().any(|card| card.reach == Reach::Offline && card.help.is_none()) {
         y = page.note(scene, text, IS_OFFLINE, Role::Text, (x, y, width));
     }
     // The one signed in to comes first, and the others stay newest first. Each keeps its own place's key.
@@ -509,8 +508,9 @@ fn used_before(
     for (at, card) in listed {
         y = server_row(page, scene, text, (saved_names()[at], card), Some(more_names()[at]), (x, y, width));
     }
-    let first = if list.saved_first { "Saved servers first: on" } else { "Saved servers first: off" };
-    page.pairs(scene, text, &[Press::new(SAVED_FIRST, first, None)], (x, y, width)) + page.size * 0.75
+    let first = if list.saved_first { "Show those on your network first" } else { "Show those used before first" };
+    let first = Press { kind: Kind::Quiet, ..Press::new(SAVED_FIRST, first, None) };
+    page.pairs(scene, text, &[first], (x, y, width)) + page.size * 0.75
 }
 
 /// Those found on the network, or how looking for them goes and what to do.

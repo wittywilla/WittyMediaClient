@@ -244,7 +244,7 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
     let mine = ctx.kept.of(ctx.item);
     let mut out = Vec::new();
     if page != Page::Menu {
-        out.push(Line::back());
+        out.push(Line::back().with(page.label()));
     }
     match page {
         Page::Menu => menu(ctx, &mut out),
@@ -411,11 +411,13 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
             out.push(Line::switch("Turn a phone on its side for a film", kept.turn, Pick::Turn(!kept.turn)));
         }
         Page::Sleep => {
-            out.push(Line::text("Playing stops by itself.", None));
+            // What is set comes first, and the way to turn it off beside it.
+            let words = match ctx.sleep.at() {
+                Some(_) => format!("Playing stops {}.", ctx.sleep.words(ctx.now).to_lowercase()),
+                None => "Playing stops by itself after a while.".to_owned(),
+            };
+            out.push(Line::text(words, None));
             out.push(Line::radio("Off", ctx.sleep == Sleep::Off, Pick::Sleep(Sleep::Off)));
-            if ctx.sleep.at().is_some() {
-                out.push(Line::text("Stops", Some(ctx.sleep.words(ctx.now))));
-            }
             out.push(Line::radio("At the end of this title", ctx.sleep == Sleep::End, Pick::Sleep(Sleep::End)));
             out.extend(sleep::MINUTES.iter().map(|minutes| {
                 Line::does(format!("In {minutes} minutes"), None, Pick::Sleep(Sleep::after(*minutes, ctx.now)))

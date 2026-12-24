@@ -1363,7 +1363,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
     scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
     if playing.view.asking {
-        playing::still_watching(&mut scene, viewport, theme, size);
+        playing::still_watching(&mut scene, viewport, theme, size, playing.title);
         return scene;
     }
     if let Some(ended) = &playing.view.over {
