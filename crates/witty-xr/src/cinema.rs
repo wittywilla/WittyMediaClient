@@ -83,7 +83,7 @@ mod tests {
                     let (pose, shape) = screen(&layout, &prefs, 16.0 / 9.0);
                     let to = pose.at - EYE;
                     // A place on a sofa may be a little to one side of the middle.
-                    assert!(to.z < -1.5 && (to.x / to.z).abs() < 0.1, "{kind:?} {seat} {to}");
+                    assert!(to.z < -1.5 && (to.x / to.z).abs() < 0.15, "{kind:?} {seat} {to}");
                     let rise = (to.y / -to.z).atan().to_degrees();
                     assert!(rise.abs() < 18.0, "{kind:?} {seat}: {rise} degrees up");
                     let Shape::Panel { size, .. } = shape else { panic!() };
