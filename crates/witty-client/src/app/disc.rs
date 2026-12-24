@@ -6,9 +6,11 @@ use std::time::Instant;
 use witty_scene::{NodeId, Scene};
 use witty_shell::{Ask, Button, Event, Key, NamedKey, Viewport};
 
-use super::{Client, Screen};
+use super::{Client, Screen, TOAST};
 use crate::disc::{self, Deck, Found, Hands};
-use crate::engine::Engine;
+use crate::engine::{Engine, State};
+use crate::remote::wire::{Command as Asked, Status as Doing};
+use crate::system::{Heard, Now};
 use crate::{screens, video};
 
 impl Client {
@@ -78,6 +80,73 @@ impl Client {
         if matches!(self.screen, Screen::Disc) {
             self.settle();
         }
+    }
+
+    /// How the disc stands, while it has something on.
+    pub(super) fn disc_state(&self) -> Option<State> {
+        let status = self.player.as_ref().map(|player| player.status()).unwrap_or_default();
+        match self.disc.as_ref()?.said(&status).status {
+            Doing::Playing => Some(State::Playing),
+            Doing::Buffering => Some(State::Loading),
+            Doing::Paused => Some(State::Paused),
+            Doing::Idle => None,
+        }
+    }
+
+    /// The disc as the system's card says it, with whether it is on its own screen and what names it. A menu has no
+    /// length, no place and no chapters either side.
+    pub(super) fn disc_on_card(&self) -> Option<(Now, bool, String)> {
+        let state = self.disc_state()?;
+        let deck = self.disc.as_ref()?;
+        let player = self.player.as_ref();
+        let status = player.map(|player| player.status()).unwrap_or_default();
+        let said = deck.said(&status);
+        let film = said.duration_sec.is_some();
+        let now = Now {
+            title: deck.heading().to_owned(),
+            line: deck.line(),
+            duration: said.duration_sec,
+            position: said.position_sec.unwrap_or(0.0),
+            speed: if film { player.map_or(1.0, |player| player.speed()) } else { 0.0 },
+            playing: state == State::Playing,
+            next: film,
+            film: true,
+            ..Now::default()
+        };
+        let name = if film { "disc" } else { "disc menu" };
+        Some((now, matches!(self.screen, Screen::Disc), name.to_owned()))
+    }
+
+    /// What the system's own media controls asked for, when it is a disc that plays.
+    pub(super) fn disc_heard(&mut self, heard: &Heard, ask: &mut Ask) -> bool {
+        let Some(state) = self.disc_state() else { return false };
+        let going = matches!(state, State::Playing | State::Loading);
+        let (back, on) = self.hear_steps();
+        let command = |kind: &str| Asked { kind: kind.to_owned(), ..Asked::default() };
+        let by = |seconds: f64| Asked { by_sec: Some(seconds), ..command("seek") };
+        let asked = match heard {
+            Heard::PlayPause => command(if going { "pause" } else { "resume" }),
+            Heard::Play if !going => command("resume"),
+            Heard::Pause if going => command("pause"),
+            Heard::Play | Heard::Pause => return true,
+            Heard::Stop => {
+                self.end_disc(false);
+                return true;
+            }
+            Heard::Next => command("next"),
+            Heard::Previous => command("previous"),
+            Heard::Seek(to) => Asked { position_sec: Some(*to), ..command("seek") },
+            Heard::Step(seconds) => by(*seconds),
+            Heard::Back => by(-back),
+            Heard::On => by(on),
+            _ => return false,
+        };
+        if let Some(Err(words)) = self.with_disc(|deck, hands, now| deck.steer(&asked, hands, now)) {
+            self.toast = Some((words, true, Instant::now() + TOAST));
+        }
+        self.disc_asked(ask);
+        self.waker.wake();
+        true
     }
 
     pub(super) fn disc_in_corner(&self) -> bool {
@@ -180,7 +249,9 @@ impl Client {
 
     pub(super) fn disc_scene(&mut self, viewport: &Viewport, before: Option<&Scene>) -> Scene {
         let theme = screens::comfortable(&viewport.comfort, &self.theme);
+        let small = self.own.small;
         let drawn = self.with_disc(|deck, hands, now| {
+            deck.small = small;
             let (scene, ahead) = deck.scene(viewport, &theme, before, hands, now);
             (scene, ahead)
         });

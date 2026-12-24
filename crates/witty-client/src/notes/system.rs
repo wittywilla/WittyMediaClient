@@ -352,7 +352,15 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
-    pub use super::plain::{badge, permission, post, withdraw};
+    pub use super::plain::permission;
+
+    use jni::objects::{JValue};
+    use jni::{jni_sig, jni_str};
+
+    use super::{Action, Notice};
+    use crate::system::android::with_class;
+
+    const CLASS: &str = "com.wittywilla.wittymediaclient.next.Notices";
 
     pub fn ask() {
         witty_webview::android::ask_to_notify();
@@ -360,6 +368,71 @@ mod imp {
 
     pub fn show(title: &str, body: &str, link: &str) {
         witty_webview::android::notify(title, body, link);
+    }
+
+    pub fn post(notice: &Notice, link: &str) {
+        let mut actions = 0;
+        for action in &notice.actions {
+            actions |= match action.action {
+                Action::Play => 1,
+                Action::Later => 2,
+                Action::Accept => 4,
+                // Pressing the notice opens it, and a swipe dismisses it.
+                Action::Open | Action::Dismiss => 0,
+            };
+        }
+        // Play goes straight to playing when the notice is about a title.
+        let play = notice
+            .route
+            .as_deref()
+            .and_then(|route| route.strip_prefix("/item/"))
+            .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
+            .unwrap_or_default();
+        let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        with_class(CLASS, |env, activity, class| {
+            let category = env.new_string(&notice.category)?;
+            let title = env.new_string(&notice.title)?;
+            let body = env.new_string(&notice.body)?;
+            let link = env.new_string(link)?;
+            let play = env.new_string(&play)?;
+            let picture = env.new_string(&picture)?;
+            env.call_static_method(
+                class,
+                jni_str!("post"),
+                jni_sig!("(Landroid/app/Activity;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                &[
+                    JValue::Object(activity),
+                    JValue::Long(notice.id),
+                    JValue::Object(&category),
+                    JValue::Object(&title),
+                    JValue::Object(&body),
+                    JValue::Object(&link),
+                    JValue::Object(&play),
+                    JValue::Int(actions),
+                    JValue::Object(&picture),
+                    JValue::Bool(notice.urgent),
+                    JValue::Bool(notice.lock_title.is_some()),
+                ],
+            )
+            .map(drop)
+        });
+    }
+
+    pub fn withdraw(id: i64) {
+        number("withdraw", id);
+    }
+
+    pub fn badge(unread: i64) {
+        number("badge", unread);
+    }
+
+    fn number(method: &str, value: i64) {
+        with_class(CLASS, |env, activity, class| {
+            let args = [JValue::Object(activity), JValue::Long(value)];
+            let sig = jni_sig!("(Landroid/app/Activity;J)V");
+            let method = if method == "badge" { jni_str!("badge") } else { jni_str!("withdraw") };
+            env.call_static_method(class, method, sig, &args).map(drop)
+        });
     }
 }
 
