@@ -1,0 +1,349 @@
+//! The light that never moves, worked out once for every point of a room: the lamps, what is always there (dusk, the
+//! moon, the steps' small lights), how much of the film each point can see, and what all of these throw back once.
+//! Drawing then costs next to nothing.
+
+use glam::{Vec3, Vec3A};
+
+use super::shape::{Mesh, chance};
+
+#[derive(Clone, Copy, Debug)]
+pub enum Beam {
+    /// To every side.
+    All,
+    /// About a direction, whole inside the first angle and nothing outside the second (as cosines).
+    Cone { along: Vec3, whole: f32, none: f32 },
+    /// From a flat piece that looks along here, such as a window.
+    Side { along: Vec3 },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Light {
+    pub at: Vec3,
+    /// How light it makes something white one metre away.
+    pub colour: Vec3,
+    /// Its own size, which softens its shadows.
+    pub size: f32,
+    pub beam: Beam,
+}
+
+impl Light {
+    fn on(&self, from: Vec3, at: Vec3, normal: Vec3) -> Vec3 {
+        let way = from - at;
+        let far = way.length_squared();
+        let way = way / far.sqrt().max(1e-4);
+        let shape = match self.beam {
+            Beam::All => 1.0,
+            Beam::Cone { along, whole, none } => super::shape::smooth(none, whole, -way.dot(along)),
+            Beam::Side { along } => (-way.dot(along)).max(0.0),
+        };
+        self.colour * (shape * normal.dot(way).max(0.0) / far.max(self.size * self.size).max(0.01))
+    }
+}
+
+/// What lights a room.
+pub struct Lights {
+    /// With the lamps up.
+    pub lamps: Vec<Light>,
+    /// Always.
+    pub still: Vec<Light>,
+    /// What comes from outside where a ray meets nothing: always there.
+    pub sky: fn(Vec3) -> Vec3,
+    /// The film's screen where it usually is: the middle, half its width and half its height. It looks along +z.
+    pub screen: (Vec3, f32, f32),
+}
+
+/// What is worked out for each point.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lit {
+    pub lamps: Vec3,
+    pub still: Vec3,
+    /// How much it sees of the left, middle and right of the film.
+    pub film: [f32; 3],
+    /// How much of the film's light comes to it from the rest of the room.
+    pub back: f32,
+    /// How open it is to what is around, from 0 to 1.
+    pub open: f32,
+}
+
+struct Three {
+    a: Vec3A,
+    ab: Vec3A,
+    ac: Vec3A,
+    points: [u32; 3],
+}
+
+struct Node {
+    least: Vec3A,
+    most: Vec3A,
+    /// The first of its two parts, or the first triangle when `count` isn't 0.
+    first: u32,
+    count: u32,
+}
+
+struct Tree {
+    nodes: Vec<Node>,
+    threes: Vec<Three>,
+}
+
+struct Hit {
+    far: f32,
+    three: usize,
+    b: f32,
+    c: f32,
+    front: bool,
+}
+
+impl Tree {
+    fn new(mesh: &Mesh) -> Self {
+        let mut threes = Vec::with_capacity(mesh.corners.len() / 3);
+        for c in mesh.corners.chunks_exact(3) {
+            let points = [c[0], c[1], c[2]];
+            let [a, b, c] = points.map(|k| &mesh.points[k as usize]);
+            if a.paint.clear {
+                continue;
+            }
+            threes.push(Three { a: a.at.into(), ab: (b.at - a.at).into(), ac: (c.at - a.at).into(), points });
+        }
+        let mut tree = Self { nodes: Vec::with_capacity(threes.len()), threes };
+        tree.nodes.push(Node { least: Vec3A::ZERO, most: Vec3A::ZERO, first: 0, count: 0 });
+        let all = tree.threes.len();
+        tree.split(0, 0, all);
+        tree
+    }
+
+    fn split(&mut self, node: usize, from: usize, to: usize) {
+        let (mut least, mut most) = (Vec3A::INFINITY, Vec3A::NEG_INFINITY);
+        let (mut low, mut high) = (least, most);
+        let middle = |t: &Three| t.a + (t.ab + t.ac) / 3.0;
+        for t in &self.threes[from..to] {
+            for p in [t.a, t.a + t.ab, t.a + t.ac] {
+                least = least.min(p);
+                most = most.max(p);
+            }
+            low = low.min(middle(t));
+            high = high.max(middle(t));
+        }
+        if to - from <= 4 {
+            self.nodes[node] = Node { least, most, first: from as u32, count: (to - from) as u32 };
+            return;
+        }
+        let wide = high - low;
+        let axis = if wide.x > wide.y.max(wide.z) {
+            0
+        } else if wide.y > wide.z {
+            1
+        } else {
+            2
+        };
+        let half = (to - from) / 2;
+        self.threes[from..to].select_nth_unstable_by(half, |a, b| middle(a)[axis].total_cmp(&middle(b)[axis]));
+        let first = self.nodes.len();
+        for _ in 0..2 {
+            self.nodes.push(Node { least, most, first: 0, count: 0 });
+        }
+        self.nodes[node] = Node { least, most, first: first as u32, count: 0 };
+        self.split(first, from, from + half);
+        self.split(first + 1, from + half, to);
+    }
+
+    /// The nearest thing within `far`, or with `any` just whether there is one.
+    fn meet(&self, from: Vec3A, way: Vec3A, far: f32, any: bool) -> Option<Hit> {
+        let over = way.recip();
+        let mut best: Option<Hit> = None;
+        let mut far = far;
+        let mut stack = [0_u32; 48];
+        let mut top = 1;
+        let enter = |node: &Node, far: f32| {
+            let (one, two) = ((node.least - from) * over, (node.most - from) * over);
+            let near = one.min(two).max_element().max(0.0);
+            (near <= one.max(two).min_element().min(far)).then_some(near)
+        };
+        while top > 0 {
+            top -= 1;
+            let node = &self.nodes[stack[top] as usize];
+            if enter(node, far).is_none() {
+                continue;
+            }
+            if node.count == 0 {
+                let (a, b) = (node.first, node.first + 1);
+                let near = |k: u32| enter(&self.nodes[k as usize], far).unwrap_or(f32::INFINITY);
+                let (a, b) = if near(a) < near(b) { (b, a) } else { (a, b) };
+                stack[top] = a;
+                stack[top + 1] = b;
+                top += 2;
+                continue;
+            }
+            for k in node.first..node.first + node.count {
+                let t = &self.threes[k as usize];
+                let p = way.cross(t.ac);
+                let det = t.ab.dot(p);
+                if det.abs() < 1e-12 {
+                    continue;
+                }
+                let s = from - t.a;
+                let b = s.dot(p) / det;
+                let q = s.cross(t.ab);
+                let c = way.dot(q) / det;
+                let d = t.ac.dot(q) / det;
+                if b >= 0.0 && c >= 0.0 && b + c <= 1.0 && d > 1e-4 && d < far {
+                    far = d;
+                    best = Some(Hit { far: d, three: k as usize, b, c, front: det > 0.0 });
+                    if any {
+                        return best;
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    fn open(&self, from: Vec3, to: Vec3) -> bool {
+        let way = to - from;
+        let far = way.length();
+        self.meet(from.into(), (way / far.max(1e-6)).into(), far - 0.01, true).is_none()
+    }
+}
+
+/// Directions over the half around +z, more of them where they count more, spread evenly.
+fn spread(count: u32) -> Vec<Vec3> {
+    (0..count)
+        .map(|k| {
+            let r = ((k as f32 + 0.5) / count as f32).sqrt();
+            let turn = k as f32 * 2.399_963;
+            Vec3::new(r * turn.cos(), r * turn.sin(), (1.0 - r * r).sqrt())
+        })
+        .collect()
+}
+
+/// Runs `work` for every number below `count`, on a few threads.
+pub fn spread_out<T: Copy + Default + Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let mut all = vec![T::default(); count];
+    // Not every core: the headset is drawing at the same time.
+    let threads = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 8));
+    let each = count.div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        for (k, part) in all.chunks_mut(each).enumerate() {
+            let work = &work;
+            scope.spawn(move || {
+                for (i, one) in part.iter_mut().enumerate() {
+                    *one = work(k * each + i);
+                }
+            });
+        }
+    });
+    all
+}
+
+pub fn bake(mesh: &Mesh, lights: &Lights) -> Vec<Lit> {
+    let tree = Tree::new(mesh);
+    // Where rays start: a little off the surface and in from its edge, or a corner would see behind its own walls.
+    let mut inwards = vec![(Vec3::ZERO, 0.0_f32); mesh.points.len()];
+    for c in mesh.corners.chunks_exact(3) {
+        let three = [c[0], c[1], c[2]].map(|k| k as usize);
+        let middle = three.iter().map(|&k| mesh.points[k].at).sum::<Vec3>() / 3.0;
+        for k in three {
+            inwards[k].0 += middle;
+            inwards[k].1 += 1.0;
+        }
+    }
+    let start: Vec<Vec3> = mesh
+        .points
+        .iter()
+        .zip(&inwards)
+        .map(|(p, (sum, count))| {
+            let to = *sum / count.max(1.0) - p.at;
+            p.at + p.normal * 0.008 + to.normalize_or_zero() * (to.length() * 0.2).min(0.02)
+        })
+        .collect();
+
+    let (middle, half_wide, half_tall) = lights.screen;
+    // Spots on the film, four for each third.
+    let spots: Vec<[Vec3; 4]> = (0..3)
+        .map(|third| {
+            [(-0.6, -0.7), (0.6, -0.2), (-0.6, 0.3), (0.6, 0.8)].map(|(x, y)| {
+                middle + Vec3::new((third as f32 - 1.0 + x * 0.5) * half_wide * 2.0 / 3.0, y * half_tall, 0.0)
+            })
+        })
+        .collect();
+    let shine = |light: &Light, k: usize| {
+        let (at, normal) = (start[k], mesh.points[k].normal);
+        let whole = light.on(light.at, at, normal);
+        if whole.max_element() < 1e-4 {
+            return Vec3::ZERO;
+        }
+        // Three places on the lamp, or the edge of its shadow would be a hard line.
+        let seen = (0..3)
+            .filter(|n| {
+                let turn = (*n as f32 + chance(k as u32 & 3)) * 2.094;
+                let off = Vec3::new(turn.cos(), 0.6 * (turn * 1.7).sin(), turn.sin()) * light.size * 0.7;
+                tree.open(at, light.at + off)
+            })
+            .count();
+        whole * (seen as f32 / 3.0)
+    };
+    // How light the film alone would make each point, for a white film.
+    let film_on = |at: Vec3, normal: Vec3, film: &[f32; 3]| {
+        let area = half_wide * half_tall * 4.0 / 3.0;
+        (0..3)
+            .map(|third| {
+                let from = middle + Vec3::X * (third as f32 - 1.0) * half_wide * 2.0 / 3.0;
+                let way = from - at;
+                let far = way.length_squared();
+                let way = way / far.sqrt();
+                film[third] * normal.dot(way).max(0.0) * (-way.z).max(0.0) * area / (std::f32::consts::PI * far + area)
+            })
+            .sum::<f32>()
+    };
+    let first: Vec<(Lit, f32)> = spread_out(mesh.points.len(), |k| {
+        let (at, normal) = (start[k], mesh.points[k].normal);
+        let film = std::array::from_fn(|third| {
+            spots[third].iter().filter(|&&spot| normal.dot(spot - at) > 0.0 && tree.open(at, spot)).count() as f32 / 4.0
+        });
+        let lit = Lit {
+            lamps: lights.lamps.iter().map(|light| shine(light, k)).sum(),
+            still: lights.still.iter().map(|light| shine(light, k)).sum(),
+            film,
+            ..Lit::default()
+        };
+        (lit, film_on(at, normal, &film))
+    });
+
+    let ways = spread(40);
+    spread_out(mesh.points.len(), |k| {
+        let (at, normal) = (start[k], mesh.points[k].normal);
+        let side = normal.any_orthonormal_vector();
+        let other = normal.cross(side);
+        let (mut lamps, mut still, mut back, mut open) = (Vec3::ZERO, Vec3::ZERO, 0.0, 0.0);
+        for way in &ways {
+            let way = side * way.x + other * way.y + normal * way.z;
+            let Some(hit) = tree.meet(at.into(), way.into(), 60.0, false) else {
+                still += (lights.sky)(way);
+                open += 1.0;
+                continue;
+            };
+            open += (hit.far / 1.6).min(1.0);
+            if !hit.front {
+                continue;
+            }
+            let points = tree.threes[hit.three].points.map(|p| p as usize);
+            let share = [1.0 - hit.b - hit.c, hit.b, hit.c];
+            let paint = &mesh.points[points[0]].paint;
+            for (p, share) in points.into_iter().zip(share) {
+                lamps += first[p].0.lamps * paint.colour * share;
+                still += first[p].0.still * paint.colour * share;
+                back += first[p].1 * paint.colour.element_sum() / 3.0 * share;
+            }
+        }
+        let count = ways.len() as f32;
+        // What came back once comes back again, a little less each time.
+        let again = 1.5;
+        let direct = first[k].0;
+        Lit {
+            lamps: direct.lamps + lamps / count * again,
+            still: direct.still + still / count,
+            film: direct.film,
+            back: back / count * again,
+            open: open / count,
+        }
+    })
+}
