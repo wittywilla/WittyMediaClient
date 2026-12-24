@@ -1,0 +1,60 @@
+# witty-xr: WittyMediaClient in a headset
+
+One app on [OpenXR](https://www.khronos.org/openxr/), for Meta Quest (Android, arm64) and for headsets on a Windows or
+Linux computer (SteamVR, Monado, or whichever runtime the computer has). The screens are the app's own
+(`witty-client`), so a headset shows what every other device shows; this crate gives them a room.
+
+## Design
+
+**Drawing.** The app draws with wgpu 30, and `witty_paint::Gpu` draws a scene onto any texture. On a headset OpenXR has
+to make the graphics device, so `gpu.rs` lets it (`XR_KHR_vulkan_enable2`) and hands that Vulkan device to wgpu
+(`wgpu-hal`'s `from_raw`). The images of an OpenXR swapchain become wgpu textures the same way, so nothing is copied.
+Vulkan is the one graphics API on all three systems: Quest has only it, SteamVR and Monado take it.
+
+**Surfaces.** Everything flat or curved that shows a picture is a `space::Surface`: the app's panel, the cinema's
+screen, the keyboard, the settings, the sphere of a 360° film. A surface has a texture, a place, a shape (a piece of a
+cylinder, or of a sphere) and for 3D the part of the texture each eye sees.
+
+| What | How it reaches the eyes |
+|---|---|
+| Surfaces, where the runtime can (`XR_KHR_composition_layer_cylinder`, `_equirect2`, quads always) | Its own layers, under the room. The compositor samples them once, at the display's own sharpness and rate, so words stay sharp and film stays smooth even if the room is late. |
+| The same surfaces, where it can't | Drawn into the room by `render/`. |
+| The room, hands, controllers, rays | The projection layer, on top, with a hole where a surface shows (so a hand in front covers the panel). |
+| The real room | Under everything: passthrough (`XR_FB_passthrough`, or the alpha blend mode). |
+
+**One loop, one thread.** `session.rs` waits for the runtime's frame, reads the hands, tells the app, draws what changed
+and hands in the layers. The app is a `witty_shell::App` in a `witty_shell::Hosted`, the shell without a window: a ray
+is its pointer, and a panel that didn't change isn't drawn again. When the headset comes off, the session stops being
+visible: film and music pause, and nothing is drawn.
+
+**Video.** The client's one engine (FFmpeg, with MediaCodec, D3D11VA/NVDEC or VA-API). `film.rs` finds the shape (flat, side by
+side, top and bottom, 180°, 360°) from what the server and the file's name and size say, or takes what was picked. The
+picture is turned into colour once, straight into the screen's image. Controls and subtitles stay on the app's panel,
+which then has no picture and stands a little in front of the screen, at a depth the person chooses.
+
+**Flashing.** `around.rs`. The visualizer's guard works on 8 × 5 parts of a *panel*; blown up to the whole view one part
+would be larger than the area that counts (a quarter of any 10° of sight). So its guarded picture stays on a panel of at
+most 35°. What is around the person is made from it anew: averages of light over cells of under 3°, no saturated
+red, each cell through the core's own `FlashGuard` at its *calm* limits, and nothing finer than a cell is ever added that moves.
+The light the film throws on the walls goes through the same. If the guard can't prove itself there is no picture, and
+nothing around either. Calm mode is on until the person turns it off.
+
+**Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
+cuts between rooms; a vignette while something is carried; words at least 1° of sight tall per 3 letters' height… see
+`comfort.rs` for the numbers.
+
+**Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
+no OpenXR at all, on any computer (a Mac too). With [Monado](https://monado.freedesktop.org/)'s simulated headset the whole loop runs.
+
+## Where things are
+
+| File | What |
+|---|---|
+| `space.rs` | Places, shapes, surfaces, and where a ray meets them |
+| `gpu.rs`, `session.rs`, `layers.rs`, `input.rs` | OpenXR: the device, the loop, the layers, the hands |
+| `render/`, `rooms/` | The room as meshes and shaders, and the rooms |
+| `panel.rs`, `keyboard.rs`, `menu.rs` | The app's panel, the keyboard, what belongs to the headset only |
+| `film.rs`, `cinema.rs` | A film's shape, and the screen it is on |
+| `around.rs` | Music's light around the person, behind the flash guard |
+| `seats.rs` | Watching together |
+| `prefs.rs` | What is kept, in `headset.json` in the app's folder |

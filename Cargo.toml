@@ -13,6 +13,7 @@ repository = "https://github.com/wittywilla/WittyMediaClient"
 publish = false
 
 [workspace.dependencies]
+witty-client = { path = "crates/witty-client", default-features = false }
 witty-player = { path = "crates/witty-player" }
 witty-game = { path = "crates/witty-game" }
 witty-sound = { path = "crates/witty-sound" }

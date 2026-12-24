@@ -1,0 +1,53 @@
+[package]
+name = "witty-xr"
+description = "WittyMediaClient in a headset: Meta Quest, and OpenXR on a computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "witty-media-vr"
+
+[lib]
+# A shared library for Quest, and an ordinary one for everything else.
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "witty-media-vr"
+path = "src/main.rs"
+
+[dependencies]
+bytemuck = { version = "1.25", features = ["derive"] }
+glam = { version = "0.34", features = ["bytemuck"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+log.workspace = true
+pollster = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+wgpu.workspace = true
+witty-client = { workspace = true }
+witty-paint.workspace = true
+witty-player.workspace = true
+witty-scene.workspace = true
+witty-shell.workspace = true
+witty-sound.workspace = true
+witty-visualizer-core.workspace = true
+
+# There is no OpenXR on a Mac: there the app only draws its pictures (`--look`).
+[target.'cfg(any(windows, target_os = "linux", target_os = "android"))'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["loaded"] }
+wgpu-hal = { version = "30", default-features = false, features = ["vulkan"] }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+# Khronos' own loader, built from its source into the program: nothing to install and nothing to find beside it.
+openxr = { version = "0.23", default-features = false, features = ["static"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Khronos' loader for Android is in the package (packaging/quest/build.sh).
+openxr = { version = "0.23", default-features = false, features = ["loaded"] }
+ndk-context = "0.1"
+jni = { version = "0.22", default-features = false }
+
+[lints]
+workspace = true

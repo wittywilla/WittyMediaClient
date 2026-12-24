@@ -221,7 +221,7 @@ pub fn start() -> Result<(), String> {
     result
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "android-main"))]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
     // The app's own folder, which no other app can read.
