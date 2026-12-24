@@ -383,9 +383,9 @@ mod imp {
         }
         // Play goes straight to playing when the notice is about a title.
         let play = notice
-            .route
-            .as_deref()
-            .and_then(|route| route.strip_prefix("/item/"))
+            .actions
+            .iter()
+            .find_map(|one| one.item.as_deref().filter(|_| one.action == Action::Play))
             .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
             .unwrap_or_default();
         let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
@@ -399,7 +399,7 @@ mod imp {
             env.call_static_method(
                 class,
                 jni_str!("post"),
-                jni_sig!("(Landroid/app/Activity;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                jni_sig!("(Landroid/content/Context;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
                 &[
                     JValue::Object(activity),
                     JValue::Long(notice.id),
@@ -429,7 +429,7 @@ mod imp {
     fn number(method: &str, value: i64) {
         with_class(CLASS, |env, activity, class| {
             let args = [JValue::Object(activity), JValue::Long(value)];
-            let sig = jni_sig!("(Landroid/app/Activity;J)V");
+            let sig = jni_sig!("(Landroid/content/Context;J)V");
             let method = if method == "badge" { jni_str!("badge") } else { jni_str!("withdraw") };
             env.call_static_method(class, method, sig, &args).map(drop)
         });

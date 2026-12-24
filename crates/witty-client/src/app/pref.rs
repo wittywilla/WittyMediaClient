@@ -317,6 +317,10 @@ impl Client {
 
     /// Opens a page of the server from the settings, which are there again on the way back.
     pub(super) fn visit(&mut self, route: &str) {
+        // One of the settings' own pages: they stay where they are.
+        if route.split('?').next() == Some("/settings/security") {
+            return self.go(route);
+        }
         let screen = std::mem::replace(&mut self.screen, Screen::Loading);
         self.settle();
         let from = self.trail.len();

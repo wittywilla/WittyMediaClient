@@ -441,6 +441,9 @@ impl Client {
             self.party_join(Join { invite: Some(secret), window: WINDOW.into(), ..Join::default() });
         } else if code.is_some() {
             self.party_join(Join { code, window: WINDOW.into(), ..Join::default() });
+        } else if let Some(room_id) = pages::room_of(to) {
+            // An invitation's notice names the room.
+            self.party_join(Join { room_id: Some(room_id), window: WINDOW.into(), ..Join::default() });
         }
         true
     }

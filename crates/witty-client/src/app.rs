@@ -1541,6 +1541,9 @@ impl Client {
         if matches!(to, "native:notifications" | "/notifications") {
             return self.open_notifications();
         }
+        if to == "/settings/security" {
+            return self.open_security();
+        }
         self.reader_save();
         self.tv_part = None;
         if self.tv_go(to) {
@@ -4285,6 +4288,7 @@ impl App for Client {
             }
             if event == Event::Shown {
                 self.party_shown();
+                self.notes.look();
             }
         }
         if self.corner_event(&event, ask) || self.party_banner_key(&event, ask) {
@@ -4514,6 +4518,7 @@ impl App for Client {
                     self.say_contact("The server answers again.", false, ask);
                     self.mend_now();
                     self.changed();
+                    self.notes.look();
                 }
                 Heard::Module(module) => {
                     if let Some(api) = &self.api {

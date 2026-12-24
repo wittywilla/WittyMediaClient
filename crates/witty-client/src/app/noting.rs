@@ -70,7 +70,6 @@ impl Client {
             && self.notes.asks()
         {
             let folder = self.folder.clone();
-            // A server without versions is told nothing.
             let since = self.here.get(SEEN, &format!("version {whose}")).and_then(serde_json::Value::as_i64);
             // The server is told when what the system allows is new to it.
             let permission = system::permission().filter(|now| self.told_permission != Some(now));
@@ -100,8 +99,7 @@ impl Client {
         if self.seen_key().as_deref() != Some(whose) {
             return;
         }
-        let versioned = matches!(&came, Ok(Some(changes)) if changes.version.is_some());
-        let key = if versioned { format!("version {whose}") } else { whose.to_owned() };
+        let key = format!("version {whose}");
         let told = self.here.get(SEEN, &key).and_then(serde_json::Value::as_i64);
         let unread = self.notes.unread;
         let (fresh, newest) = self.notes.heard(came, told);
@@ -147,6 +145,16 @@ impl Client {
         }
         let Screen::Preferences(view) = &mut self.screen else { return };
         let effect = view.notes_page();
+        self.effect(effect, &mut Ask::default());
+    }
+
+    /// Where a new sign-in can be seen and signed out: your devices.
+    pub(super) fn open_security(&mut self) {
+        if !matches!(self.screen, Screen::Preferences(_)) && self.api.is_some() {
+            self.open_preferences();
+        }
+        let Screen::Preferences(view) = &mut self.screen else { return };
+        let effect = view.devices_page();
         self.effect(effect, &mut Ask::default());
     }
 
