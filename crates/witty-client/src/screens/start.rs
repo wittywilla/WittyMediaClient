@@ -327,7 +327,9 @@ impl Page<'_> {
         let narrow = width.min(size * 32.0);
         y = self.pairs(scene, text, &list, (x + (width - narrow) / 2.0, y, narrow));
         let style = TextStyle::new(size * 0.75, self.theme.text_secondary).centered().lines(8);
-        self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x, y, width))
+        // In a headset a line across the whole panel is more than a head should turn for.
+        let wide = if crate::host::in_headset() { width.min(720.0) } else { width };
+        self.words(scene, text, ("legal", LEGAL, Role::Text), style, (x + (width - wide) / 2.0, y, wide))
     }
 }
 

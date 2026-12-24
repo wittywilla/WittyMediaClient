@@ -12,7 +12,7 @@ use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
 use witty_shell::hosted::{Held as Keys, Hosted, Wish};
-use witty_shell::{App as _, Key, NamedKey, Pointer, Viewport};
+use witty_shell::{App as _, Comfort, Key, NamedKey, Pointer, Viewport};
 
 use crate::around::{Around, Walls};
 use crate::bar;
@@ -30,11 +30,16 @@ use crate::sheet::{PAINT, Plain, Sheet};
 use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 
 /// The app's panel in points, at the usual size of words.
-const PANEL: (f32, f32) = (1254.0, 784.0);
+const PANEL: (f32, f32) = (1000.0, 625.0);
 /// Its shape.
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
 /// Pixels to a point: about 30 to a degree, a little more than a headset's own display has.
-const SHARP: f32 = 1.6;
+const SHARP: f32 = 2.0;
+/// The headset's text step, over the sizes every screen shares. The panel's points are millimetres seen at a metre
+/// (1000 across [`crate::prefs::PANEL_WIDE`]), so body words come to 24 of them, quieter ones to 20, none under 16.
+const LARGER: f32 = 1.5;
+/// How bright what is behind the menu or the first card is left.
+const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
 const PANEL_RISE: f32 = -0.05;
 /// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
@@ -258,6 +263,8 @@ pub struct Stage {
     behind: Behind,
     seen: f32,
     lamps: f32,
+    /// How bright what is behind the menu or the first card is.
+    dim: f32,
     vignette: f32,
     changed: bool,
     /// Where the computer's mouse points, to the side and up, while it is in the headset.
@@ -437,6 +444,7 @@ impl Stage {
             now: None,
             behind: Behind::Dark,
             seen: 0.0,
+            dim: 1.0,
             lamps,
             vignette: 0.0,
             changed: true,
@@ -451,7 +459,8 @@ impl Stage {
 
     /// The viewport an app begins with.
     pub fn viewport() -> Viewport {
-        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort: Default::default() }
+        let comfort = Comfort { text_scale: LARGER, ..Comfort::USUAL };
+        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort }
     }
 
     /// Where the person sits, in the headset's own space.
@@ -574,7 +583,7 @@ impl Stage {
         if self.keys.is_shown() {
             let turn = if self.on_screen() { 0.0 } else { self.spot.turn };
             // Low and near, tipped up to the eyes, as a keyboard on a lap is.
-            let pose = cinema::facing(turn, -0.56, keyboard::AWAY);
+            let pose = cinema::facing(turn, -0.50, keyboard::AWAY);
             let (w, h) = keyboard::SIZE;
             let size = Vec2::new(keyboard::WIDTH, keyboard::WIDTH * h / w);
             all.push((Which::Keyboard, pose, Shape::Panel { size, radius: keyboard::AWAY }));
@@ -1364,6 +1373,8 @@ impl Stage {
             self.prefs.lamps
         };
         self.lamps = towards(self.lamps, lamps, dt / 1.5);
+        let dim = if self.menu_open || self.hint { BEHIND } else { 1.0 };
+        self.dim = towards(self.dim, dim, dt / 0.5);
         let closed = if self.is_carrying() { self.prefs.vignette } else { 0.0 };
         self.vignette = towards(self.vignette, closed, dt / 0.25);
     }
@@ -1615,7 +1626,9 @@ impl Stage {
                 layered.push(which);
             }
             let view = sheet.view().clone();
-            surfaces.push(Surface { which, pose, shape, view, size: sheet.size, parts, opaque, corner, seen: 1.0 });
+            // The menu, the keyboard and the row under the panel are in front; the rest steps back with the room.
+            let seen = if matches!(which, Which::Menu | Which::Keyboard) { 1.0 } else { self.dim };
+            surfaces.push(Surface { which, pose, shape, view, size: sheet.size, parts, opaque, corner, seen });
         };
         if self.cinema {
             let place = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect);
@@ -1677,7 +1690,41 @@ impl Stage {
             },
             around: self.around.as_ref().and_then(|around| around.view().cloned()),
             vignette: self.vignette,
-            seen: self.seen,
+            seen: self.seen * self.dim,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use witty_client::host;
+
+    #[test]
+    fn the_app_s_smallest_words_on_the_panel_are_large_enough_to_read() {
+        let folder = std::env::temp_dir().join(format!("witty-xr-read-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder of its own");
+        let viewport = Stage::viewport();
+        let mut hosted = Hosted::new(viewport, || {}, |waker| host::silent(&waker, Some(folder.clone())));
+        // The first page, as the app lays it out for this panel: nothing has to be drawn for its sizes.
+        let scene = hosted.app_mut().scene(&viewport, None, &mut Text::default());
+        // How much of the view a point of the panel takes, as wide as it stands before anyone pulls it.
+        let degrees = Prefs::default().panel / viewport.size.0;
+        let sizes = scene.nodes.iter().filter_map(|node| match &node.paint {
+            Paint::Text { style, .. } => Some(style.size),
+            _ => None,
+        });
+        let smallest = sizes.min_by(f32::total_cmp).expect("the page has words");
+        let high = smallest * 1.3 * degrees;
+        assert!(high >= plate::READ, "{smallest} points are {high} degrees high");
+        // A point is a millimetre seen at a metre: the smallest words are 16, body words 24, quieter ones 20.
+        let millimetre = 0.001_f32.to_degrees();
+        assert!((degrees / millimetre - 1.0).abs() < 1e-3, "{degrees} degrees to a point");
+        assert!(smallest >= 16.0, "{smallest}");
+        for (usual, wanted) in [(16.0, 24.0), (13.5, 20.0)] {
+            assert!(usual * viewport.comfort.text_scale >= wanted, "{usual} points");
+        }
+        hosted.close();
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

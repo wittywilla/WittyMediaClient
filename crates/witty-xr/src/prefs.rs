@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::rooms::Kind;
 
 /// Where the person is.
+/// How wide the app's panel is to start with, in degrees: 1000 mm round a circle a metre away.
+pub const PANEL_WIDE: f32 = 57.295_78;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -70,7 +73,7 @@ impl Default for Prefs {
             distance: 7.0,
             curve: 0.25,
             seat: 0,
-            panel: 66.0,
+            panel: PANEL_WIDE,
             panel_distance: 1.9,
             words_depth: 0.12,
             left_handed: false,
