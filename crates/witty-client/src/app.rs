@@ -700,6 +700,8 @@ pub struct Client {
     address: String,
     name: String,
     password: String,
+    /// The form for an address was just opened, empty: focus starts where the form says, not where it was last left.
+    fresh_form: bool,
     /// What was typed for the second step of signing in.
     code: String,
     api: Option<Api>,
@@ -942,6 +944,7 @@ impl Client {
             address: given("WITTY_ADDRESS"),
             name: given("WITTY_NAME"),
             password: given("WITTY_PASSWORD"),
+            fresh_form: false,
             code: String::new(),
             api: None,
             artwork: Artwork::default(),
@@ -3898,9 +3901,12 @@ impl App for Client {
                     Field { key: NAME, label: "Name", value: &self.name, secrecy: Secrecy::Open },
                     Field { key: PASSWORD, label: "Password", value: &self.password, secrecy: self.connect.secrecy() },
                 ];
-                let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
+                let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, at, logs)
                 });
+                if std::mem::take(&mut self.fresh_form) {
+                    scene.claim = scene.default_focus;
+                }
                 screens::reaching::fits(viewport, before, scene)
             }
             Screen::Who { api, profiles, problem, busy, switching } => {
@@ -5125,6 +5131,7 @@ impl Client {
             Action::App(ENTER_ADDRESS) => {
                 (self.address, self.name) = (String::new(), String::new());
                 self.password.clear();
+                self.fresh_form = true;
                 self.screen = Screen::Connect { problem: None, busy: false };
             }
             Action::App(SAVED_FIRST) => {
