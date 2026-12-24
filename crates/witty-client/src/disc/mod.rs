@@ -593,7 +593,12 @@ impl Deck {
                 self.status = hands.player.as_ref().map(|player| player.status()).unwrap_or_default();
             }
             if self.show.has_clip() && self.status.state == State::Failed {
-                self.stage = Stage::Failed("The disc's picture stopped, and can't be played on.".into());
+                let error = hands.player.as_ref().and_then(|player| player.snapshot().error);
+                let words = match error {
+                    Some(words) if witty_player::unplayable(&words) => witty_player::UNPLAYABLE,
+                    _ => "The disc's picture stopped, and can't be played on.",
+                };
+                self.stage = Stage::Failed(words.into());
             }
         }
         if self.status.state != State::Loading {

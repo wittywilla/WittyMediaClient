@@ -490,7 +490,9 @@ impl Player {
             let broke =
                 opened.trouble.as_ref().filter(|_| status.state == State::Failed).and_then(remote::Trouble::said);
             let live = opened.live.as_ref().and_then(|live| live.0.error());
-            opened.error.clone().or(live).or(now.error).or(broke)
+            // The engine's own words for a stream that never came say less than the server's.
+            let cannot = broke.clone().filter(|words| remote::unplayable(words));
+            opened.error.clone().or(live).or(cannot).or(now.error).or(broke)
         };
         let tracks = |list: &[wmp_media::TrackInfo], current: i32| {
             list.iter()

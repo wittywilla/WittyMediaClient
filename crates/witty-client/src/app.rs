@@ -2206,6 +2206,12 @@ impl Client {
         self.pull_others();
     }
 
+    /// Whether what stopped is a stream the server can't make.
+    fn cannot_be_played(&self) -> bool {
+        let error = self.player.as_ref().and_then(|player| player.snapshot().error);
+        error.is_some_and(|words| witty_player::unplayable(&words))
+    }
+
     /// Plays a title. `known` is what it is called, when that is known already.
     fn play(&mut self, item: String, resume: bool, known: Option<Named>) {
         let Some(api) = self.api.clone() else { return };
@@ -2773,6 +2779,8 @@ impl Client {
             State::Ended => self.finished(),
             // A module's address may have run out.
             State::Failed if self.take_fresh() => {}
+            // Asking for it smaller, as music does, is no help for this.
+            State::Failed if self.cannot_be_played() => self.troubled(None),
             State::Failed if self.hear_failed() => {}
             State::Failed => self.troubled(None),
             State::Playing if saved.elapsed() >= SAVE_EVERY => self.save(),
