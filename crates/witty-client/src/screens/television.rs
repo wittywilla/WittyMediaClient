@@ -254,6 +254,8 @@ pub fn keyboard(scene: &mut Scene, viewport: &Viewport, theme: &Theme, keys: &Ke
 pub const fn legend_of(hand: Hand) -> &'static [(&'static str, &'static str)] {
     match hand {
         Hand::Pointer => &[],
+        // On Vega the keys that arrive are the remote's.
+        Hand::Keyboard if cfg!(vega) => legend_of(Hand::Remote),
         Hand::Keyboard => &[("Enter", "Select"), ("Esc", "Back"), ("Hold Enter", "Options"), ("Ctrl K", "Search")],
         Hand::Remote => &[("OK", "Select"), ("Back", "Back"), ("Hold OK", "Options")],
         Hand::Pad(Pad::Letters | Pad::Crossed) => &[("A", "Select"), ("B", "Back"), ("X", "Options"), ("Y", "Search")],
