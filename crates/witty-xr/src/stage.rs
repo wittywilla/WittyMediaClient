@@ -31,23 +31,25 @@ use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
 
 /// How wide and high the app's panel is at first, in millimetres seen at a metre (across
 /// [`crate::prefs::PANEL_WIDE`]).
-const WIDE: (f32, f32) = (1000.0, 625.0);
+const WIDE: (f32, f32) = (1400.0, 1000.0);
 /// Millimetres to a point of the panel. This is the headset's one step over the sizes every screen shares: what a
-/// finger's target is on a phone, 44 points, is 64 mm here, and no word is small.
-const MM: f32 = 64.0 / 44.0;
-/// The app's panel in points, at the usual size of words.
+/// finger's target is on a phone, 44 points, is 65 mm here, and words of 11 points are 1.2 degrees high.
+const MM: f32 = 65.0 / 44.0;
+/// The app's panel in points, at the usual size of words: room enough for the layout of a tablet or a computer.
 const PANEL: (f32, f32) = (WIDE.0 / MM, WIDE.1 / MM);
+/// How wide the words and controls on the cinema's screen are laid out, in millimetres: narrower than the panel, as
+/// the screen is narrower to the eye.
+const ON_SCREEN: f32 = 1000.0;
 /// Its shape.
 const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
+/// The visualizer's picture is wider than the panel: its guard counts parts of a picture of this shape (see `around.rs`).
+const MUSIC_ASPECT: f32 = 1.6;
 /// Pixels to a point: about 35 to a degree, a little more than a headset's own display has.
 const SHARP: f32 = 2.0 * MM;
-/// The headset's text step, on top of [`MM`]: the app's body words come to 26 mm and its quieter ones to 20, and a
-/// shared button is still only as high as its least.
-const LARGER: f32 = 1.15;
 /// How bright what is behind the menu or the first card is left.
 const BEHIND: f32 = 0.4;
 /// Where the panel is at first: a little under the eyes, where a neck rests.
-const PANEL_RISE: f32 = -0.05;
+const PANEL_RISE: f32 = -0.07;
 /// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
 const MUSIC: f32 = 34.0;
 /// How long a hand has to be still before it and its ray go away over a film.
@@ -465,8 +467,8 @@ impl Stage {
 
     /// The viewport an app begins with.
     pub fn viewport() -> Viewport {
-        let comfort = Comfort { text_scale: LARGER, ..Comfort::USUAL };
-        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort }
+        // No step for words: at this size the smallest of them are 1.2 degrees high already, and titles stay calm.
+        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort: Comfort::USUAL }
     }
 
     /// Where the person sits, in the headset's own space.
@@ -533,6 +535,7 @@ impl Stage {
     fn fit_app(&mut self) {
         let mut size = (PANEL.0 / self.prefs.text, PANEL.1 / self.prefs.text);
         if self.on_screen() {
+            size.0 = ON_SCREEN / MM / self.prefs.text;
             size.1 = size.0 * 9.0 / 16.0;
         }
         let size = (size.0.round(), size.1.round());
@@ -573,8 +576,9 @@ impl Stage {
             all.push((Which::App, pose, shape));
             if self.bar.is_shown() {
                 let Spot { turn, rise, far } = self.spot;
-                let high = self.prefs.panel / PANEL_ASPECT;
-                let under = rise - (high / 2.0 + 4.0).to_radians();
+                // Half the panel's height as the eye sees it: it is bent round, and not up and down.
+                let half = (self.prefs.panel.to_radians() / PANEL_ASPECT / 2.0).atan();
+                let under = rise - half - 4.0_f32.to_radians();
                 let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / WIDE.0);
                 all.push((Which::Bar, cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far }));
             }
@@ -1557,7 +1561,7 @@ impl Stage {
     fn music_place(&self) -> (Pose, Shape) {
         let Spot { turn, rise, far } = self.spot;
         let far = far * 1.12;
-        (cinema::facing(turn, rise, far), cinema::bent(MUSIC, PANEL_ASPECT, far))
+        (cinema::facing(turn, rise, far), cinema::bent(MUSIC, MUSIC_ASPECT, far))
     }
 
     fn draw_music(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
@@ -1569,7 +1573,7 @@ impl Stage {
         };
         if let Some((view, width, height)) = &guarded {
             let shape = self.music_place().1;
-            self.music.fit(kit, Which::Music, (1024, (1024.0 / PANEL_ASPECT) as u32), &shape)?;
+            self.music.fit(kit, Which::Music, (1024, (1024.0 / MUSIC_ASPECT) as u32), &shape)?;
             if let (Some((painter, _)), Some(sheet)) = (&mut self.music.painter, &mut self.music.sheet) {
                 let size = (sheet.size.0 as f32, sheet.size.1 as f32);
                 let mut scene = Scene::new("Visualizer", size, &plate::over_the_room());
@@ -1731,9 +1735,12 @@ mod tests {
         // The shared screens' buttons are at least 44 points where fingers press, and their smallest words 11.5.
         assert!(44.0 * millimetres >= 63.9);
         assert!(11.5 * 1.3 * millimetres >= 21.0);
-        // The app's own screens: body words 24 mm, quieter ones 20.
-        let text = viewport.comfort.text_scale * millimetres;
-        assert!(16.0 * text >= 24.0 && 16.0 * 0.75 * text >= 20.0, "{text}");
+        // The app's own screens: their quieter words are 0.75 of the body's 16 points.
+        let quiet = 16.0 * 0.75 * viewport.comfort.text_scale * millimetres;
+        assert!(quiet * 1.3 >= 21.0, "{quiet}");
+        // Room for the layout of a tablet or a computer, and top and bottom in view without looking far.
+        assert!(viewport.size.0.min(viewport.size.1) >= 600.0);
+        assert!(2.0 * (WIDE.1 / 2000.0).atan() < 55.0_f32.to_radians());
         hosted.close();
         let _ = std::fs::remove_dir_all(&folder);
     }

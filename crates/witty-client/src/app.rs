@@ -635,7 +635,7 @@ fn form_for(viewport: &Viewport) -> FormFactor {
     let (width, height) = viewport.size;
     match () {
         () if viewport.tv => FormFactor::Tv,
-        // A phone on its side is still a phone. So is a headset's panel: few points, each for a finger's target.
+        // A phone on its side is still a phone.
         () if width.min(height) < 600.0 => FormFactor::Phone,
         () => FormFactor::Desktop,
     }
@@ -851,6 +851,8 @@ pub struct Client {
     search: searching::State,
     /// Whether what has focus is a field that is typed in: no key goes elsewhere from there.
     in_field: bool,
+    /// What a headset's ray rests on in the player, whose name is then shown.
+    over: Option<NodeId>,
     /// What the server's pages keep in the app.
     paging: paging::State,
     /// Where the small player was put, and where the grip that moves it was last held.
@@ -1029,6 +1031,7 @@ impl Client {
             replaying: None,
             search: searching::State::default(),
             in_field: false,
+            over: None,
             paging: paging::State::default(),
             finish: crate::finish::Finish::default(),
             television: television::State::default(),
@@ -3638,8 +3641,11 @@ impl App for Client {
         let _ = scene;
         let aim = id.filter(|_| matches!(self.screen, Screen::Player)).and_then(screens::seek_part);
         let aimed = std::mem::replace(&mut self.playing.aim, aim) != aim;
+        // The player's buttons are pictures: in a headset the one pointed at says its name.
+        let named = crate::host::in_headset() && matches!(self.screen, Screen::Player);
+        let renamed = named && std::mem::replace(&mut self.over, id) != id;
         let over = id.is_some_and(|id| self.chrome.as_ref().is_some_and(|chrome| chrome.stop_of(id).is_some()));
-        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over)) || aimed
+        self.chrome.as_mut().is_some_and(|chrome| chrome.hover(over)) || aimed || renamed
     }
 
     fn focused(&mut self, scene: &Scene, id: NodeId) -> bool {
@@ -4038,13 +4044,21 @@ impl App for Client {
                 };
                 self.television.top = here.insets.top;
                 here.insets.top += self.television.lift;
+                // In a headset the tab bar has its own place: the page ends where the bar begins, so nothing of it shows
+                // under or beside it.
+                let mut cut = 0.0;
+                if crate::host::in_headset() && self.chrome.is_some() {
+                    cut = here.insets.bottom;
+                    here.size.1 -= cut;
+                    here.insets.bottom = 0.0;
+                }
                 // The words about an away connection have a row of their own above the page.
                 let strip = here.insets.top;
                 if away.is_some() {
                     here.insets.top += screens::bar_height(viewport) * 0.25;
                 }
                 // The bar over the foot of the page stands above the frame's own bar, and the page ends above it.
-                let lift = here.insets.bottom;
+                let lift = here.insets.bottom + cut;
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
                 if bar.is_some() && !corner {
                     let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
@@ -4052,13 +4066,14 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                scene.size.1 += cut;
                 if !viewport.tv {
                     slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
                 }
                 paging::stations(page, &mut scene);
                 // On a phone the page fades out under the tab bar, so no cover shows through it.
                 let narrow = !viewport.tv && viewport.size.0 < 600.0;
-                if narrow && self.chrome.is_some() && lift > 0.0 {
+                if narrow && self.chrome.is_some() && lift > 0.0 && cut == 0.0 {
                     let (width, height) = viewport.size;
                     let ground = scene.background;
                     let fill = Fill::Vertical(ground.with_opacity(0.0), ground);
@@ -4066,7 +4081,7 @@ impl App for Client {
                     scene.push("page/fade", Rect::new(0.0, height - lift, width, lift), None, paint);
                 }
                 // The page's own bar, where it has one, stands over the foot as well.
-                let foot = here.insets.bottom;
+                let foot = here.insets.bottom + cut;
                 let dock = page.dock_height();
                 self.covered = foot + dock;
                 // Back from another screen: what has focus may be where the bar now stands.
@@ -4151,7 +4166,7 @@ impl App for Client {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
                 self.live_on_page(&mut scene, viewport, lift);
-                self.page_foot(&mut scene, viewport, before, (foot, dock), text);
+                self.page_foot(&mut scene, viewport, before, (foot - cut, dock), text);
                 self.doing_button(&mut scene, viewport, foot + dock);
                 let added = self.bar_nodes.iter().copied().chain(["foot/legal", "foot/credits"].map(NodeId::of));
                 for id in added.collect::<Vec<_>>() {
@@ -4310,7 +4325,7 @@ impl App for Client {
                         .map(|to| (to / all) as f32),
                     hushed: film.hushed,
                     full: self.fullscreen,
-                    can_full: !viewport.tv,
+                    can_full: !viewport.tv && !crate::host::in_headset(),
                     no_queue: queue.is_none(),
                     method: match film.view.served.method {
                         _ if film.local.is_some() => None,
@@ -4406,6 +4421,9 @@ impl App for Client {
                 {
                     let theme = screens::comfortable(&viewport.comfort, &self.theme);
                     let mut scene = screens::player(viewport, &theme, &playing);
+                    if crate::host::in_headset() {
+                        screens::player_sheet::name_shown(&mut scene, viewport, &theme, self.over);
+                    }
                     screens::heavy(&viewport.comfort, &mut scene);
                     self.playing.window = viewport.size;
                     self.playing.track = scene.node(NodeId::of("track")).map(|node| node.rect).unwrap_or_default();

@@ -52,8 +52,9 @@ device.
 
 **Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
 cuts between rooms; the view narrows a little while something is carried; a line of the smallest words is at least
-1.2° of sight high and a button 64 mm at a metre (one point of the panel is 64/44 mm, so a finger's least target on a
-phone is that; `MM` in `stage.rs`), and words can be made larger. A lying person has the whole room turned towards where they look. A hand that is
+1.2° of sight high and a button 64 mm at a metre or more (one point of the panel is 65/44 mm, so a finger's least target on a
+phone is 65; `MM` in `stage.rs`), and words can be made larger. The panel is 1400 × 1000 mm at a metre (80° by 53°),
+room for the layout of a tablet or a computer; no step is put on every word, so titles stay calm. A lying person has the whole room turned towards where they look. A hand that is
 still for three seconds goes away over a film, with its ray.
 
 **Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
