@@ -35,6 +35,7 @@ pub mod skip_mark;
 mod start;
 pub mod television;
 pub mod trouble;
+pub mod sure;
 pub mod player_sheet;
 pub mod visualizer;
 

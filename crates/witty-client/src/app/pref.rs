@@ -287,7 +287,14 @@ impl Client {
                     ask.announce(view.note.as_ref().map(|note| note.words.clone()).unwrap_or_default());
                 }
             }
-            Effect::OpenLink(link) => ask.open_link(link),
+            Effect::Authenticator(link) => {
+                if let (Err(words), Screen::Preferences(view)) =
+                    (crate::authenticator::open(&link), &mut self.screen)
+                {
+                    view.told(&words, true);
+                    ask.announce(words);
+                }
+            }
             Effect::Route(route) => self.visit(&route),
             Effect::Credits => self.open_credits(),
             Effect::ApproveDevice => self.open_approve(None),
