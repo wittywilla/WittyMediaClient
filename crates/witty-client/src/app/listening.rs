@@ -344,7 +344,6 @@ impl State {
         self.panels.is_empty()
     }
 
-    /// Whether the visualizer is wanted behind the player.
     /// What a host is told of the song that plays: its words and what is known of it, and whether a music video is
     /// behind it.
     pub(super) fn seen(&self, item: &str) -> (Option<&Lyrics>, Option<&Known>, bool) {
@@ -356,6 +355,7 @@ impl State {
         (lyrics, about.and_then(|about| about.known.as_ref()), about.is_some_and(|about| about.clip_plays))
     }
 
+    /// Whether the visualizer is wanted behind the player.
     pub(super) fn visualizes(&self) -> bool {
         self.kept.backdrop == Backdrop::Visualizer
     }
@@ -1611,12 +1611,12 @@ impl Client {
         });
     }
 
-    /// What a line of a panel does.
     /// Chooses the visualizer behind the song, for a host.
     pub(super) fn hear_visualizer(&mut self) {
         self.hear_do(Do::Behind(Backdrop::Visualizer), &mut Ask::default());
     }
 
+    /// What a line of a panel does.
     fn hear_do(&mut self, does: Do, ask: &mut Ask) {
         let item = self.listening.about.item.clone();
         let api = self.api.clone();
