@@ -33,6 +33,11 @@ pub const ROTATE: &str = "video/rotate";
 pub const SMALL: &str = "video/small";
 /// The field for words to look for, in the tracks and in the subtitles.
 pub const FIND: &str = "video/find";
+/// Back a little, with subtitles.
+pub const SAID: &str = "video/said";
+/// The answers to "Are you still watching?".
+pub const KEEP_WATCHING: &str = "video/still/yes";
+pub const STOP_HERE: &str = "video/still/no";
 
 /// What the remote has, in the order it is reached.
 pub const PAD: [(Command, &str, &str); 14] = [
@@ -164,6 +169,33 @@ pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, siz
         pill(scene, size, Pill { off: false, key, words, spoken, rect, action, fill, color, focus });
     }
     scene.default_focus = Some(NodeId::of(TRY_AGAIN));
+}
+
+/// Whether anyone is still there, asked before autoplay goes on.
+pub(super) fn still_watching(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32) {
+    let (width, height) = viewport.size;
+    let wide = (size * 24.0).min(width - size * 2.0);
+    let high = size * 8.4;
+    let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    let asked = "Are you still watching?";
+    scene.push("video/still", card, None, paint).access = Some(Access::new(Role::Alert, asked));
+    let (x, w) = (card.x + size, card.w - size * 2.0);
+    let style = TextStyle::new(size * 1.2, theme.text).bold().centered();
+    let at = Rect::new(x, card.y + size * 1.4, w, size * 1.6);
+    scene.push("video/still/head", at, None, Paint::Text { text: asked.into(), style });
+    let each = (w - size) / 2.0;
+    let buttons = [
+        (KEEP_WATCHING, "Keep watching", theme.accent, theme.on_accent),
+        (STOP_HERE, "Stop here", theme.background, theme.text),
+    ];
+    for (at, (key, words, fill, color)) in buttons.into_iter().enumerate() {
+        let rect = Rect::new(x + at as f32 * (each + size), card.bottom() - size * 3.8, each, size * 2.8);
+        let focus = Some(Focus { order: at as u32 + 1, group: Some("video/still".into()) });
+        let action = Action::App(key);
+        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+    }
+    scene.default_focus = Some(NodeId::of(KEEP_WATCHING));
 }
 
 /// What to watch next, over the picture the title ended with: in the middle, and as large as there is room for.

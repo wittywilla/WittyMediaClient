@@ -417,6 +417,15 @@ impl Draft {
         }
     }
 
+    /// The episodes a day, 0 for no limit.
+    pub fn episodes(&self) -> i32 {
+        self.now.time.as_ref().and_then(|time| time.episodes_a_day).unwrap_or(0)
+    }
+
+    pub fn set_episodes(&mut self, most: i32) {
+        self.time().episodes_a_day = Some(most.clamp(0, 100)).filter(|most| *most > 0);
+    }
+
     pub fn clock(&self, which: Clock) -> Option<&str> {
         let time = self.now.time.as_ref()?;
         match which {

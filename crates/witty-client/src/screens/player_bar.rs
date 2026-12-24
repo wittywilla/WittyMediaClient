@@ -128,6 +128,9 @@ fn ends(playing: &Playing<'_>, u: f32, room: f32) -> Vec<Control<'static>> {
     if film && view.subtitles {
         ends.push(Control::chip(playing::OPEN_SUBTITLES, Some(SUBS), said("Subtitles"), "Choose subtitles", u));
     }
+    if view.said {
+        ends.push(Control::chip(playing::SAID, None, Some("What did they say?"), "What did they say?", u));
+    }
     if film && view.served {
         let size = if view.quality.is_empty() { "Auto" } else { view.quality };
         let mut quality = Control::chip(playing::OPEN_QUALITY, None, Some(size), "Choose the quality", u);

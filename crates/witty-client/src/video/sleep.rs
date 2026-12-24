@@ -13,7 +13,7 @@ pub enum Sleep {
 }
 
 /// What can be chosen, in minutes.
-pub const MINUTES: [u64; 6] = [15, 30, 45, 60, 90, 120];
+pub const MINUTES: [u64; 5] = [15, 30, 45, 60, 90];
 
 impl Sleep {
     pub fn after(minutes: u64, now: Instant) -> Self {

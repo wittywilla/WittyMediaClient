@@ -19,7 +19,7 @@ mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command, seek_part,
+    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
@@ -1179,6 +1179,10 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // What the player is doing, for those who can't see it: heard when it changes.
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
     scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
+    if playing.view.asking {
+        playing::still_watching(&mut scene, viewport, theme, size);
+        return scene;
+    }
     if let Some(ended) = &playing.view.over {
         playing::over(&mut scene, viewport, theme, size, playing.title, ended);
         return scene;
@@ -1453,6 +1457,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         (playing::OPEN_SCENES, ("Scenes", "Choose a scene"), 6.0, 18, film && view.scenes),
         (playing::OPEN_INFO, ("Info", "How this is playing"), 4.5, 19, film),
         (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film),
+        (playing::SAID, ("What did they say?", "What did they say?"), 11.0, 21, view.said),
     ]);
     for (key, (words, spoken), wide, order, there) in ends {
         let wide = size * wide;
