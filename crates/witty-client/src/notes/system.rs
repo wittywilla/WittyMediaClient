@@ -25,6 +25,69 @@ pub fn show(title: &str, body: &str, route: Option<&str>) {
     }
 }
 
+/// What can be done from a notice without opening the app first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Play,
+    Later,
+    Accept,
+}
+
+/// One notice, the same on every device. A device's part shows as much of it as its system has room for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notice {
+    /// The server's id: the same on every device, so it can be taken away again ([`withdraw`]).
+    pub id: i64,
+    /// The kind (`episodes`, `recordings`…): a channel or category where the system lets a person switch them off.
+    pub category: String,
+    pub title: String,
+    pub body: String,
+    /// The server's page it opens. Never another place's address.
+    pub route: Option<String>,
+    pub actions: Vec<Action>,
+    /// A picture already on this device.
+    pub picture: Option<std::path::PathBuf>,
+    /// May be shown over a film (TV and VR cards).
+    pub urgent: bool,
+    /// A locked screen shows no title.
+    pub private: bool,
+}
+
+/// Shows one. No sound, and nothing takes the focus.
+pub fn post(notice: &Notice) {
+    if !cfg!(test) {
+        imp::post(notice, &link(notice.route.as_deref().unwrap_or_default()));
+    }
+}
+
+/// Takes one away: it was read, opened or dismissed on another device.
+pub fn withdraw(id: i64) {
+    if !cfg!(test) {
+        imp::withdraw(id);
+    }
+}
+
+/// How many are unread, on the app's icon.
+pub fn badge(unread: i64) {
+    if !cfg!(test) {
+        imp::badge(unread.max(0));
+    }
+}
+
+/// What a system without its own part does: the plain notice, nothing to take back and no count. A device's part
+/// replaces the `use` of this in its `imp` with its own three functions.
+mod plain {
+    pub fn post(notice: &super::Notice, link: &str) {
+        let title = if notice.private { "Something new" } else { notice.title.as_str() };
+        let body = if notice.private { "" } else { notice.body.as_str() };
+        super::imp::show(title, body, link);
+    }
+
+    pub fn withdraw(_id: i64) {}
+
+    pub fn badge(_unread: i64) {}
+}
+
 /// A route as a link the app may be opened with: it is looked at as any other link is, and no more is done with it.
 fn link(route: &str) -> String {
     if route.is_empty() {
@@ -58,6 +121,8 @@ mod tests {
 
 #[cfg(windows)]
 mod imp {
+    pub use super::plain::{badge, post, withdraw};
+
     use tauri_winrt_notification::Toast;
 
     pub fn ask() {}
@@ -77,6 +142,8 @@ mod imp {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod imp {
+    pub use super::plain::{badge, post, withdraw};
+
     pub fn ask() {}
 
     pub fn show(title: &str, body: &str, link: &str) {
@@ -108,6 +175,8 @@ mod imp {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod imp {
+    pub use super::plain::{badge, post, withdraw};
+
     use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, ProtocolObject};
@@ -199,6 +268,8 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
+    pub use super::plain::{badge, post, withdraw};
+
     pub fn ask() {
         witty_webview::android::ask_to_notify();
     }
@@ -217,6 +288,8 @@ mod imp {
     target_os = "android"
 )))]
 mod imp {
+    pub use super::plain::{badge, post, withdraw};
+
     pub fn ask() {}
     pub fn show(_: &str, _: &str, _: &str) {}
 }
