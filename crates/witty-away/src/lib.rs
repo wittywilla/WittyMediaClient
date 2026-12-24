@@ -126,6 +126,9 @@ pub enum Heard {
         path: Path,
         #[serde(default)]
         error: String,
+        /// Why it is this way, for the person: in particular why it may be slow.
+        #[serde(default)]
+        reason: String,
         /// What a relay allows, when the node knows and says.
         #[serde(default, rename = "relayLimits")]
         limits: Option<Limits>,
@@ -260,7 +263,7 @@ mod tests {
         );
         assert_eq!(
             read(r#"{"type":"state","path":"relayed"}"#),
-            Heard::State { path: Path::Relayed, error: String::new(), limits: None }
+            Heard::State { path: Path::Relayed, error: String::new(), reason: String::new(), limits: None }
         );
         let Heard::Enrol(answer) = read(r#"{"type":"enrol","ok":false,"reason":"expired","addrs":[],"relayReady":false}"#)
         else {

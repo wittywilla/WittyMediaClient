@@ -277,10 +277,14 @@ impl Client {
                 }
                 self.away_through(ask);
             }
-            Told::State { path, error, limits } => {
+            Told::State { path, error, reason, limits } => {
                 road.limits = limits;
                 let changed = std::mem::replace(&mut road.path, path) != path;
-                road.error = error;
+                // The plain reason is what is shown, when the node gives one for a way that is slow or gone.
+                road.error = match path {
+                    Path::Relayed | Path::Offline if !reason.is_empty() => reason,
+                    _ => error,
+                };
                 if changed {
                     log::info!("{server} from away: {}", away::words(path));
                     way::carries(&server, carries(path, limits));
