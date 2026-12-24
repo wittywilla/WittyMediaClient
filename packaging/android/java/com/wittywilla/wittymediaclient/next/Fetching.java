@@ -23,6 +23,10 @@ public final class Fetching extends Service {
     private static final int ID = 8;
     private static boolean running;
 
+    static boolean off(Context app) {
+        return !app.getSystemService(NotificationManager.class).areNotificationsEnabled();
+    }
+
     private static String title = "";
     private static int far = -1;
 

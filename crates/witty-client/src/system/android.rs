@@ -188,6 +188,15 @@ impl System for Phone {
     }
 }
 
+/// Whether the person has this app's notices turned off, so the screen that offers them can say so.
+pub(crate) fn notices_off() -> bool {
+    with_class(FETCHING, |env, activity, class| {
+        let args = [JValue::Object(activity)];
+        env.call_static_method(class, jni_str!("off"), jni_sig!("(Landroid/content/Context;)Z"), &args)?.z()
+    })
+    .unwrap_or(false)
+}
+
 fn flag(what: &str, on: bool) {
     with_java(|env, activity, class| {
         let what = env.new_string(what)?;
