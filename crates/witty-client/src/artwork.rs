@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use image::{DynamicImage, ImageReader, Limits};
+use resvg::{tiny_skia, usvg};
 use witty_paint::{Pictures, Pixmap};
 
 /// Decoded pictures kept, in bytes. The design's budget: half on phones and TV boxes.
@@ -83,18 +84,36 @@ impl Artwork {
     }
 }
 
-/// The largest side an SVG may say it has, in its own units.
-const LARGEST_DRAWING: f32 = 16_384.0;
+/// The largest SVG file that is drawn, in bytes.
+const LARGEST_SVG: usize = 4 << 20;
+/// The most pixels a side of a drawn SVG may have, whatever size it says it is.
+const LARGEST_DRAWN: f32 = 4096.0;
+
+fn is_svg(bytes: &[u8]) -> bool {
+    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
+    start.first() == Some(&b'<')
+}
 
 /// Decodes a server's logo to fit a square of `side` pixels: a picture, or an SVG.
 pub fn decode_logo(bytes: &[u8], side: u16) -> Option<Arc<Pixmap>> {
-    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
-    if start.first() == Some(&b'<') { draw(bytes, side) } else { decode(bytes, u32::from(side), u32::from(side)) }
+    if !is_svg(bytes) {
+        return decode(bytes, u32::from(side), u32::from(side));
+    }
+    kept(draw(bytes, |width, height| f32::from(side) / width.max(height))?)
 }
 
-/// Draws an SVG. It is only shapes: nothing it names is opened, on this device or anywhere else.
-fn draw(bytes: &[u8], side: u16) -> Option<Arc<Pixmap>> {
-    use resvg::{tiny_skia, usvg};
+fn kept(drawn: tiny_skia::Pixmap) -> Option<Arc<Pixmap>> {
+    let (width, height) = (drawn.width(), drawn.height());
+    Pictures::from_rgba(width, height, &drawn.take_demultiplied())
+}
+
+/// Draws an SVG at the scale `fit` gives for its size. It is only shapes: nothing it names is opened, on this device
+/// or anywhere else, and no fonts are read.
+fn draw(bytes: &[u8], fit: impl FnOnce(f32, f32) -> f32) -> Option<tiny_skia::Pixmap> {
+    if bytes.len() > LARGEST_SVG {
+        log::warn!("An SVG that is too large: {} bytes", bytes.len());
+        return None;
+    }
     // By itself it would read any file of this device that the drawing names as a picture.
     let nothing = usvg::Resolvers {
         image_href: usvg::ImageHrefResolver {
@@ -104,23 +123,22 @@ fn draw(bytes: &[u8], side: u16) -> Option<Arc<Pixmap>> {
     };
     let options = usvg::Options { max_depth: 64, ..usvg::Options::default() };
     let tree = usvg::Tree::from_data(bytes, &options, &nothing)
-        .map_err(|error| log::warn!("An SVG logo that can't be read: {error}"))
+        .map_err(|error| log::warn!("An SVG that can't be read: {error}"))
         .ok()?;
     let (width, height) = (tree.size().width(), tree.size().height());
-    if width.max(height) > LARGEST_DRAWING {
-        log::warn!("An SVG logo that is too large: {width} by {height}");
-        return None;
-    }
-    let scale = f32::from(side) / width.max(height);
-    let pixels = |length: f32| (length * scale).round().clamp(1.0, f32::from(side));
-    let mut drawn = tiny_skia::Pixmap::new(pixels(width) as u32, pixels(height) as u32)?;
+    let scale = fit(width, height).min(LARGEST_DRAWN / width.max(height));
+    let pixels = |length: f32| (length * scale).round().clamp(1.0, LARGEST_DRAWN) as u32;
+    let mut drawn = tiny_skia::Pixmap::new(pixels(width), pixels(height))?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut drawn.as_mut());
-    let (width, height) = (drawn.width(), drawn.height());
-    Pictures::from_rgba(width, height, &drawn.take_demultiplied())
+    Some(drawn)
 }
 
 /// Decodes a picture no larger than it's shown, filling `width` by `height` pixels.
 pub fn decode(bytes: &[u8], width: u32, height: u32) -> Option<Arc<Pixmap>> {
+    if is_svg(bytes) {
+        // Drawn at the size it's shown, however small or large it says it is.
+        return kept(draw(bytes, |own_width, own_height| (width as f32 / own_width).max(height as f32 / own_height))?);
+    }
     let mut reader = ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(LARGEST);
@@ -170,6 +188,26 @@ mod tests {
         assert!(decode_logo(b"<html><body>Not a logo</body></html>", 128).is_none());
         let deep = format!("<svg xmlns='http://www.w3.org/2000/svg'>{}", "<g>".repeat(50_000));
         assert!(decode_logo(deep.as_bytes(), 128).is_none());
+    }
+
+    #[test]
+    fn an_svg_loads_nothing_from_a_file_and_is_never_huge() {
+        let other = std::env::temp_dir().join(format!("witty-svg-{}.svg", std::process::id()));
+        let red = "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect width='9' height='9' fill='red'/></svg>";
+        std::fs::write(&other, red).unwrap();
+        let drawing = format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><image href='file://{}' width='9' height='9'/></svg>",
+            other.display()
+        );
+        let drawn = draw(drawing.as_bytes(), |_, _| 1.0).unwrap();
+        std::fs::remove_file(other).unwrap();
+        assert!(drawn.data().iter().all(|byte| *byte == 0));
+
+        let huge = b"<svg xmlns='http://www.w3.org/2000/svg' width='1000000' height='10'/>";
+        let wide = decode(huge, 100, 100).unwrap();
+        assert_eq!((u32::from(wide.width()), u32::from(wide.height())), (LARGEST_DRAWN as u32, 1));
+        let square = decode(red.as_bytes(), 100_000, 100_000).unwrap();
+        assert_eq!(u32::from(square.width()), LARGEST_DRAWN as u32);
     }
 
     #[test]
