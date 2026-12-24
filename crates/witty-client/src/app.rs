@@ -2303,6 +2303,66 @@ impl Client {
         self.hear_started();
     }
 
+    fn ordered_next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+        if self.tv_over() {
+            return None;
+        }
+        if let Some(to) = self.tv_next(scene, from, direction) {
+            return Some(to);
+        }
+        if matches!(self.screen, Screen::Disc) {
+            return self.disc_next(scene, from, direction);
+        }
+        if matches!(self.screen, Screen::Search) {
+            return screens::search::next(scene, from, direction);
+        }
+        // These cover the page they were opened from: the order of their own stops says where focus goes.
+        if matches!(
+            self.screen,
+            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::Live | Screen::Game
+        ) {
+            return None;
+        }
+        if let Some(to) = self.live_next(scene, from, direction) {
+            return Some(to);
+        }
+        let page = self.page()?;
+        // What is open over the page holds focus.
+        if page.is_asking() {
+            return page.next(scene, from, direction);
+        }
+        let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
+        // Along the buttons of the bar, and up out of it into the page.
+        if let Some(at) = self.bar_nodes.iter().position(|id| *id == from) {
+            return match direction {
+                Direction::Left | Direction::Previous => {
+                    at.checked_sub(1).and_then(|before| self.bar_nodes.get(before)).copied().or(Some(from))
+                }
+                Direction::Right | Direction::Next => self.bar_nodes.get(at + 1).copied().or(Some(from)),
+                Direction::Up => page.towards(scene, rect(from), direction).or(Some(from)),
+                Direction::Down => Some(from),
+            };
+        }
+        if let Some(to) = from_the_end(scene, from, direction) {
+            return Some(to);
+        }
+        let found = self.found_in_page(scene, from, direction);
+        if direction != Direction::Down {
+            return found;
+        }
+        // Down never goes back up. Where the page has nothing lower: the buttons at its end, and then the bar.
+        let below = |to: NodeId| to != from && rect(to).y > rect(from).y + 1.0;
+        if found.is_some_and(below) {
+            return found;
+        }
+        let at_end = |node: &witty_scene::Node| node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")));
+        let lower = scene.nodes.iter().filter(|node| at_end(node) && below(node.id)).map(|node| node.id);
+        lower
+            .min_by(|a, b| (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal))
+            .or_else(|| self.bar_nodes.first().copied())
+            .or(found.map(|_| from))
+    }
+
     /// Where focus goes from a place on the page, by the page and the frame around it.
     fn found_in_page(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
         let page = self.page()?;
@@ -3439,63 +3499,10 @@ impl App for Client {
     }
 
     fn next(&self, scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
-        if self.tv_over() {
-            return None;
+        if let Some(to) = from_card(scene, from, direction) {
+            return to;
         }
-        if let Some(to) = self.tv_next(scene, from, direction) {
-            return Some(to);
-        }
-        if matches!(self.screen, Screen::Disc) {
-            return self.disc_next(scene, from, direction);
-        }
-        if matches!(self.screen, Screen::Search) {
-            return screens::search::next(scene, from, direction);
-        }
-        // These cover the page they were opened from: the order of their own stops says where focus goes.
-        if matches!(
-            self.screen,
-            Screen::Photo(_) | Screen::Module(_) | Screen::Reader(_) | Screen::Gallery(_) | Screen::Live | Screen::Game
-        ) {
-            return None;
-        }
-        if let Some(to) = self.live_next(scene, from, direction) {
-            return Some(to);
-        }
-        let page = self.page()?;
-        // What is open over the page holds focus.
-        if page.is_asking() {
-            return page.next(scene, from, direction);
-        }
-        let rect = |id: NodeId| scene.node(id).map(|node| scene.on_screen(node).0).unwrap_or_default();
-        // Along the buttons of the bar, and up out of it into the page.
-        if let Some(at) = self.bar_nodes.iter().position(|id| *id == from) {
-            return match direction {
-                Direction::Left | Direction::Previous => {
-                    at.checked_sub(1).and_then(|before| self.bar_nodes.get(before)).copied().or(Some(from))
-                }
-                Direction::Right | Direction::Next => self.bar_nodes.get(at + 1).copied().or(Some(from)),
-                Direction::Up => page.towards(scene, rect(from), direction).or(Some(from)),
-                Direction::Down => Some(from),
-            };
-        }
-        if let Some(to) = from_the_end(scene, from, direction) {
-            return Some(to);
-        }
-        let found = self.found_in_page(scene, from, direction);
-        if direction != Direction::Down {
-            return found;
-        }
-        // Down never goes back up. Where the page has nothing lower: the buttons at its end, and then the bar.
-        let below = |to: NodeId| to != from && rect(to).y > rect(from).y + 1.0;
-        if found.is_some_and(below) {
-            return found;
-        }
-        let at_end = |node: &witty_scene::Node| node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")));
-        let lower = scene.nodes.iter().filter(|node| at_end(node) && below(node.id)).map(|node| node.id);
-        lower
-            .min_by(|a, b| (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal))
-            .or_else(|| self.bar_nodes.first().copied())
-            .or(found.map(|_| from))
+        into_card(scene, direction, from, self.ordered_next(scene, from, direction))
     }
 
     fn scrolled(&mut self, scene: &Scene) -> bool {
@@ -4369,6 +4376,7 @@ impl App for Client {
             }
             // The media key works for what is in the bar, too.
             Event::PlayPause if self.film.is_some() => self.play_pause(),
+            Event::Key { ref key, ctrl: false, .. } if !playing && self.bar_key(key, ask) => {}
             Event::Up | Event::Down | Event::Left | Event::Right
                 if playing
                     && !sheet
@@ -4961,6 +4969,34 @@ fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<Nod
         }
         _ => None,
     }
+}
+
+/// The buttons of the cards that lie over a page: a notice, a reminder. They are in no page's order.
+fn cards() -> [Vec<NodeId>; 2] {
+    let reminder = [screens::livetv::REMINDER_WATCH, screens::livetv::REMINDER_DISMISS];
+    [screens::notices::BUTTONS.iter().map(|one| NodeId::of(one)).collect(), reminder.map(NodeId::of).to_vec()]
+}
+
+/// From a card's button: left and right go along the card, up and down leave it for what lies that way.
+fn from_card(scene: &Scene, from: NodeId, direction: Direction) -> Option<Option<NodeId>> {
+    let card = cards().into_iter().find(|card| card.contains(&from))?;
+    let at = card.iter().position(|id| *id == from)?;
+    let there = |id: &NodeId| scene.node(*id).is_some();
+    match direction {
+        Direction::Left => Some(at.checked_sub(1).map(|at| card[at]).or(Some(from))),
+        Direction::Right => Some(card.get(at + 1).copied().filter(there).or(Some(from))),
+        Direction::Up | Direction::Down => Some(None),
+        _ => None,
+    }
+}
+
+/// With nowhere else to go up or right, a remote reaches a card that shows.
+fn into_card(scene: &Scene, direction: Direction, from: NodeId, to: Option<NodeId>) -> Option<NodeId> {
+    if to != Some(from) || !matches!(direction, Direction::Up | Direction::Right) {
+        return to;
+    }
+    let first = cards().into_iter().filter_map(|card| card.first().copied()).find(|id| scene.node(*id).is_some());
+    first.or(to)
 }
 
 /// A ring round what the app adds over a page, which shows when it has focus: a page draws rings for its own only.

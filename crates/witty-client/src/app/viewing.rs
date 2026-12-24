@@ -470,8 +470,28 @@ impl Client {
         if !matches!(self.screen, Screen::Player) || self.film.is_none() {
             return false;
         }
+        // A remote's Menu: the sound, the subtitles and the rest, as a controller's opens them.
+        if self.tv && matches!(key, Key::Named(witty_shell::NamedKey::ContextMenu)) {
+            self.open_sheet(Tab::Audio);
+            return true;
+        }
         let Some(command) = shortcuts::command(key, ctrl) else { return false };
         self.player_command(command, ask)
+    }
+
+    /// The media keys work for music that plays in the bar, too.
+    pub(super) fn bar_key(&mut self, key: &Key, ask: &mut Ask) -> bool {
+        if !self.film.as_ref().is_some_and(|film| film.audio_only) {
+            return false;
+        }
+        match shortcuts::command(key, false) {
+            Some(command @ (Command::Back | Command::Forward | Command::Next | Command::Previous | Command::Stop))
+                if matches!(key, Key::Named(_)) =>
+            {
+                self.player_command(command, ask)
+            }
+            _ => false,
+        }
     }
 
     /// What a key of the player does. `false` when it has nothing to do here (the film is music, say).

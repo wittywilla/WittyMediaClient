@@ -11148,6 +11148,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-vega"
+version = "0.10.0-alpha"
+dependencies = [
+ "log",
+ "winit",
+ "witty-client",
+ "witty-shell",
+ "wmp-media",
+]
+
+[[package]]
 name = "witty-visualizer"
 version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=d89fd2b598271121acbbc4a38d1ed1de69d1d9f6#d89fd2b598271121acbbc4a38d1ed1de69d1d9f6"
