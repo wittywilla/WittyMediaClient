@@ -5,21 +5,10 @@ use witty_sound::{Equalizer, Leveling};
 
 use super::number;
 
-/// A preset of the equalizer: what it is kept as, its name, and each band's decibels.
-pub const PRESETS: [(&str, &str, [f32; 10]); 10] = [
-    ("flat", "Flat", [0.0; 10]),
-    ("bass", "More bass", [6.0, 5.0, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
-    ("treble", "More treble", [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 5.0, 6.0]),
-    ("vocal", "Clear voices", [-2.0, -2.0, -1.0, 0.0, 2.0, 4.0, 4.0, 2.0, 0.0, -1.0]),
-    ("rock", "Rock", [4.0, 3.0, 1.0, -1.0, -1.0, 0.0, 2.0, 3.0, 4.0, 4.0]),
-    ("pop", "Pop", [-1.0, 0.0, 2.0, 3.0, 3.0, 1.0, 0.0, 0.0, 1.0, 1.0]),
-    ("classical", "Classical", [3.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0]),
-    ("jazz", "Jazz", [3.0, 2.0, 1.0, 1.0, -1.0, -1.0, 0.0, 1.0, 2.0, 3.0]),
-    ("night", "Quiet room", [-4.0, -3.0, -1.0, 0.0, 1.0, 2.0, 1.0, 0.0, -2.0, -3.0]),
-    ("speech", "Speech", [-6.0, -4.0, -2.0, 1.0, 3.0, 4.0, 3.0, 2.0, 0.0, -3.0]),
-];
+/// The presets of the equalizer, the same for music and films: what each is kept as, its name, and each band's decibels.
+pub use witty_player::EQ_PRESETS as PRESETS;
 /// What is chosen once a band was moved by hand.
-pub const OWN: &str = "custom";
+pub const OWN: &str = "own";
 
 /// Seconds one song fades over the next.
 pub const FADES: [f64; 6] = [0.0, 2.0, 4.0, 6.0, 8.0, 12.0];
@@ -135,7 +124,7 @@ impl Sound {
     }
 
     pub fn preset_name(&self) -> &'static str {
-        PRESETS.iter().find(|preset| preset.0 == self.eq_preset).map_or("Your own", |preset| preset.1)
+        PRESETS.iter().find(|preset| preset.0 == self.eq_preset).map_or("My own", |preset| preset.1)
     }
 
     pub fn equalizer(&self) -> Option<Equalizer> {

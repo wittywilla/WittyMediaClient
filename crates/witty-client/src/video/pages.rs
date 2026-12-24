@@ -35,6 +35,8 @@ pub enum Page {
     Streaming,
     /// What the controls show, and for how long.
     Controls,
+    /// Drawn by itself: `screens/equalizer.rs`.
+    Equalizer,
 }
 
 impl Page {
@@ -56,6 +58,7 @@ impl Page {
             Self::Find => "Find in the subtitles",
             Self::Streaming => "Streaming",
             Self::Controls => "Controls",
+            Self::Equalizer => "Equalizer",
         }
     }
 }
@@ -473,6 +476,8 @@ pub fn lines(page: Page, ctx: &Ctx<'_>) -> Vec<Line> {
                 Pick::Measure(!ctx.kept.measure),
             ));
         }
+        // Only the way back: the rest is its own panel.
+        Page::Equalizer => {}
         Page::Controls => {
             let kept = ctx.kept;
             out.push(scope_line(ctx));
@@ -572,6 +577,9 @@ fn menu(ctx: &Ctx<'_>, out: &mut Vec<Line>) {
         out.push(Line::link(Page::ThreeD.label(), Some(mine.three_d.words().to_owned()), Page::ThreeD));
     }
     out.push(Line::link(Page::Sleep.label(), Some(ctx.sleep.words(ctx.now)), Page::Sleep));
+    let sound = &ctx.kept.equalizer;
+    let chosen = if sound.on { sound.preset_name() } else { "Off" };
+    out.push(Line::link(Page::Equalizer.label(), Some(chosen.to_owned()), Page::Equalizer));
     out.push(Line::does("Sound off or on", None, Pick::Do(shortcuts::Command::Mute)));
     out.push(Line::does("Full screen", None, Pick::Do(shortcuts::Command::Fullscreen)));
     if session.turns {

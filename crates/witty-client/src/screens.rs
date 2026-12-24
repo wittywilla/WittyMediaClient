@@ -23,6 +23,7 @@ pub use playing::{
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
+pub mod equalizer;
 pub mod player_menus;
 pub mod face;
 pub mod games;
@@ -883,6 +884,8 @@ pub struct Sheet<'a> {
     pub coming: Option<Coming<'a>>,
     /// How far the list is scrolled. `None` for the first time, which shows what's chosen.
     pub scrolled: Option<f32>,
+    /// The equaliser, which stands in the middle instead of the list.
+    pub equalizer: Option<equalizer::View>,
 }
 
 /// What plays next, counting down.
@@ -1098,6 +1101,10 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // Covers the picture, so a tap anywhere shows or hides the controls, or puts the sheet away.
     let everything = Rect::new(0.0, 0.0, width, height);
     if let Some(sheet) = &playing.sheet {
+        if let Some(view) = &sheet.equalizer {
+            equalizer::draw(&mut scene, viewport, theme, size, view, sheet.scrolled);
+            return scene;
+        }
         if !playing.music && player_bar::fits(viewport) && menu(&mut scene, viewport, theme, size, playing, sheet) {
             return scene;
         }
@@ -1663,7 +1670,7 @@ pub(crate) fn list_panel(
     scrolled: Option<f32>,
     close: &'static str,
 ) {
-    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false };
+    let sheet = Sheet { tab: Tab::More, tabs: &[], rows, coming: None, scrolled, grid: false, equalizer: None };
     list_sheet(scene, viewport, theme, base(viewport), &sheet, Some((heading, close)));
 }
 

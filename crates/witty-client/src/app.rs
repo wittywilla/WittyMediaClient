@@ -91,6 +91,8 @@ pub(crate) mod sure;
 mod system;
 pub mod television;
 mod noting;
+#[path = "outside.rs"]
+pub(crate) mod outside;
 pub(crate) use connecting::{Outcome, verify};
 pub(crate) mod leaving;
 mod tabs;
@@ -795,6 +797,8 @@ pub struct Client {
     routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
+    /// What a host that shows the app in its own way has asked of it.
+    host: outside::Host,
     /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
     queue: Option<Queue>,
     edits: VecDeque<(Edit, Then)>,
@@ -985,6 +989,7 @@ impl Client {
             browser: None,
             discovery: (discover::GROUP, Rules::default()),
             film: None,
+            host: Default::default(),
             queue: None,
             edits: VecDeque::new(),
             editing: false,
@@ -2676,6 +2681,7 @@ impl Client {
             film.applied = true;
             self.habits_apply();
             self.apply_picture();
+            self.apply_equalizer();
         }
         self.viewing_tick(now);
         let on_player = matches!(self.screen, Screen::Player);
@@ -2835,7 +2841,7 @@ impl Client {
                     label: screens::speed_words(speed),
                     chosen: (film.speed - speed).abs() < 0.01,
                     works: true,
-                    detail: (speed > 2.0).then(|| "Sound may be muted".to_owned()),
+                    detail: (speed > witty_player::SOUND_MAX_SPEED).then(|| "May be muted".to_owned()),
                     ..Row::default()
                 })
                 .collect(),
@@ -4213,6 +4219,8 @@ impl App for Client {
                             note: self.queue_note.as_deref(),
                         }),
                         scrolled: sheet.scrolled,
+                        equalizer: (sheet.tab == Tab::More && film.view.page == video::pages::Page::Equalizer)
+                            .then(|| self.viewing.equalizer.view()),
                     }),
                     title: if film.title.is_empty() { "Playing" } else { &film.title },
                     subtitle: film.subtitle.as_deref().filter(|sub| !sub.is_empty()),
@@ -4748,6 +4756,7 @@ impl Client {
             Action::App(REWIND) => self.step(-self.habits.back),
             Action::App(FORWARD) => self.step(self.habits.forward),
             Action::App(SETTINGS) => self.open_sheet(Tab::Audio),
+            Action::App(name) if name.starts_with(screens::equalizer::PREFIX) => self.equalizer_action(name, ask),
             Action::App(screens::player_sheet::OPTIONS) => {
                 if let Some(film) = &mut self.film {
                     film.options = true;

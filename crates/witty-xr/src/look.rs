@@ -1,0 +1,283 @@
+//! Draws what the eyes would see to pictures, with no headset: `--look <folder> [files…]`. The app, the room and the hands are
+//! the real ones; only the head and the hands are made up. Nothing is heard.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use glam::{Quat, Vec3};
+use witty_client::host;
+use witty_shell::Event;
+use witty_shell::hosted::Hosted;
+
+use crate::board::Kit;
+use crate::cinema::EYE;
+use crate::hands::{Hand, Input};
+use crate::menu::Tab;
+use crate::prefs::{Place, Prefs};
+use crate::render::{DEPTH, Painter, TARGET, Targets, eyes_at};
+use crate::rooms::Kind;
+use crate::sheet::Plain;
+use crate::space::{Fov, Pose};
+use crate::stage::{Can, Stage};
+
+/// One eye's picture: what is seen of a headset at once.
+const SIZE: (u32, u32) = (1600, 1200);
+const HIGH: f32 = 1.45;
+const DT: f32 = 1.0 / 72.0;
+
+struct Looking {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    painter: Painter,
+    stage: Stage,
+    folder: PathBuf,
+    input: Input,
+    head: Pose,
+}
+
+fn hand(left: bool, at: Vec3, to: Vec3) -> Hand {
+    let along = (to - at).normalize();
+    let turn = Quat::from_rotation_y((-along.x).atan2(-along.z)) * Quat::from_rotation_x(along.y.asin());
+    let _ = left;
+    Hand {
+        aim: Some(Pose::new(at, turn)),
+        grip: Some(Pose::new(at - along * 0.05, turn)),
+        select: 0.0,
+        squeeze: 0.0,
+        stick: glam::Vec2::ZERO,
+        stick_in: false,
+        first: false,
+        second: false,
+        menu: false,
+        joints: None,
+        mouse: false,
+    }
+}
+
+impl Looking {
+    fn frame(&mut self) -> Result<(), String> {
+        let out = self.stage.step(&self.input, Some(self.head), DT);
+        drop(out);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let mut kit = Kit { device: &self.device, queue: &self.queue, encoder: &mut encoder, sheets: &mut Plain };
+        let drawn = self.stage.draw(&mut kit, DT);
+        self.queue.submit([encoder.finish()]);
+        self.stage.sent();
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        drawn
+    }
+
+    /// Lets this much time go by.
+    fn wait(&mut self, seconds: f32) -> Result<(), String> {
+        for _ in 0..(seconds / DT) as usize {
+            self.frame()?;
+            std::thread::sleep(Duration::from_secs_f32(DT));
+        }
+        Ok(())
+    }
+
+    /// What the left eye sees, or both beside each other.
+    fn take(&mut self, name: &str, both: bool) -> Result<(), String> {
+        let extent = wgpu::Extent3d { width: SIZE.0, height: SIZE.1, depth_or_array_layers: 1 };
+        let make = |format, usage| {
+            self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("look"),
+                size: extent,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
+        };
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
+        let pictures = [make(TARGET, usage), make(TARGET, usage)];
+        let _ = DEPTH;
+        let views = pictures.each_ref().map(|picture| picture.create_view(&Default::default()));
+        let fov = Fov::even(HIGH, SIZE.0 as f32 / SIZE.1 as f32);
+        let eyes = eyes_at(self.stage.base().inverse().then(&self.head), fov);
+        let seen = self.stage.seen();
+        let row = (SIZE.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let buffers = [0, 1].map(|_| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: u64::from(row * SIZE.1),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+        });
+        // Twice, as a room that is made on another thread may not be there the first time.
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let targets = Targets { eyes: [&views[0], &views[1]], size: SIZE, flat: true };
+        self.painter.draw(&self.device, &self.queue, &mut encoder, &targets, &eyes, &seen.world());
+        for (picture, buffer) in pictures.iter().zip(&buffers) {
+            encoder.copy_texture_to_buffer(
+                picture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer,
+                    layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None },
+                },
+                extent,
+            );
+        }
+        self.queue.submit([encoder.finish()]);
+        let count = if both { 2 } else { 1 };
+        let mut out = image::RgbaImage::new(SIZE.0 * count, SIZE.1);
+        for (eye, buffer) in buffers.iter().take(count as usize).enumerate() {
+            buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
+            let bytes = buffer.slice(..).get_mapped_range().map_err(|error| error.to_string())?;
+            for (y, line) in bytes.chunks(row as usize).enumerate() {
+                for (x, pixel) in line[..SIZE.0 as usize * 4].chunks(4).enumerate() {
+                    let pixel = image::Rgba([pixel[0], pixel[1], pixel[2], 255]);
+                    out.put_pixel(x as u32 + eye as u32 * SIZE.0, y as u32, pixel);
+                }
+            }
+        }
+        let path = self.folder.join(format!("{name}.png"));
+        out.save(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        println!("{}", path.display());
+        Ok(())
+    }
+
+    /// Draws the room until it is there: rooms are made away from the frame.
+    fn settle(&mut self) -> Result<(), String> {
+        self.wait(1.2)?;
+        self.take_nothing();
+        for _ in 0..200 {
+            if self.painter.is_ready() {
+                break;
+            }
+            self.take_nothing();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.wait(0.2)
+    }
+
+    fn take_nothing(&mut self) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d { width: 16, height: 16, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TARGET,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let seen = self.stage.seen();
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let targets = Targets { eyes: [&view, &view], size: (16, 16), flat: true };
+        let eyes = eyes_at(self.head, Fov::even(HIGH, 1.0));
+        self.painter.draw(&self.device, &self.queue, &mut encoder, &targets, &eyes, &seen.world());
+        self.queue.submit([encoder.finish()]);
+    }
+
+    fn prefs(&mut self, change: impl FnOnce(&mut Prefs)) {
+        change(&mut self.stage.prefs);
+    }
+}
+
+pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).map_err(|e| e.to_string())?;
+    println!("Drawn on {}", adapter.get_info().name);
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+        ..Default::default()
+    }))
+    .map_err(|error| error.to_string())?;
+    // Kept apart from the app's own folder, and gone before each look; or a folder that is given, to be signed in to a
+    // made-up server.
+    let kept = match std::env::var_os("WITTY_DATA") {
+        Some(given) => given.into(),
+        None => {
+            let kept = folder.join("kept");
+            let _ = std::fs::remove_dir_all(&kept);
+            std::fs::create_dir_all(&kept).map_err(|error| error.to_string())?;
+            kept
+        }
+    };
+    let hosted = Hosted::new(Stage::viewport(), || {}, |waker| host::silent(&waker, Some(kept.clone())));
+    let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096 };
+    let stage = Stage::new(hosted, Some(kept), can);
+    let head = Pose::new(EYE, Quat::IDENTITY);
+    let painter = Painter::new(&device, &queue);
+    let mut look = Looking { device, queue, painter, stage, folder: folder.to_owned(), input: Input::default(), head };
+    let right = Vec3::new(0.22, 0.85, -0.35);
+    look.input.hands = [
+        Some(hand(true, Vec3::new(-0.25, 0.8, -0.3), Vec3::new(-0.5, 0.6, -1.6))),
+        Some(hand(false, right, Vec3::new(0.2, 1.2, -1.9))),
+    ];
+    look.settle()?;
+    look.take("01-first-steps", false)?;
+    look.stage.back();
+    for (name, room) in [("theatre", Kind::Theatre), ("living", Kind::Living), ("night", Kind::Night)] {
+        look.prefs(|prefs| prefs.room = room);
+        look.settle()?;
+        look.take(&format!("02-{name}"), name == "living")?;
+    }
+    look.head = Pose::new(EYE, Quat::from_rotation_y(1.2));
+    look.wait(0.1)?;
+    look.take("03-night-aside", false)?;
+    look.head = Pose::new(EYE, Quat::IDENTITY);
+    look.prefs(|prefs| prefs.room = Kind::Living);
+    for tab in Tab::ALL {
+        look.stage.open_menu(tab);
+        look.settle()?;
+        look.take(&format!("04-menu-{}", tab.words().to_lowercase()), false)?;
+    }
+    look.stage.back();
+    // The first field of the page for an address.
+    look.stage.choose();
+    look.settle()?;
+    look.stage.type_first();
+    look.settle()?;
+    look.take("05-keyboard", false)?;
+    look.stage.back();
+    look.prefs(|prefs| prefs.place = Place::Real);
+    look.settle()?;
+    look.take("06-real-room", false)?;
+    look.prefs(|prefs| prefs.place = Place::Room);
+    let mut films =
+        films.iter().map(|film| std::fs::canonicalize(film).map_err(|error| format!("{}: {error}", film.display())));
+    let Some(film) = films.next().transpose()? else { return Ok(()) };
+    look.stage.hosted.tell(Event::FilesOpened(vec![film]));
+    for (name, room) in [("theatre", Kind::Theatre), ("living", Kind::Living), ("night", Kind::Night)] {
+        look.prefs(|prefs| prefs.room = room);
+        look.wait(1.5)?;
+        look.settle()?;
+        look.take(&format!("07-film-{name}"), true)?;
+    }
+    look.head = Pose::new(EYE, Quat::from_rotation_y(0.9) * Quat::from_rotation_x(0.2));
+    look.wait(0.2)?;
+    look.take("08-film-aside", false)?;
+    look.head = Pose::new(EYE, Quat::IDENTITY);
+    for (at, film) in films.enumerate() {
+        let film = film?;
+        let heard = film.extension().is_some_and(|kind| kind == "flac" || kind == "mp3" || kind == "opus");
+        look.stage.hosted.tell(Event::FilesOpened(vec![film]));
+        look.wait(3.0)?;
+        look.take(&format!("09-{at}"), true)?;
+        // A song is seen with its visualizer.
+        if heard {
+            let shown = look.stage.hosted.app_mut().show_visualizer();
+            println!("visualizer: {shown}");
+            look.wait(3.0)?;
+            // The app asks about flashing first; look with the calm choice.
+            look.stage.accept_calm();
+            look.wait(1.0)?;
+            look.take(&format!("09-{at}-visualizer-chosen"), false)?;
+            look.wait(4.0)?;
+            look.take(&format!("09-{at}-visualizer"), true)?;
+            look.head = Pose::new(EYE, Quat::from_rotation_y(1.0) * Quat::from_rotation_x(0.2));
+            look.wait(0.5)?;
+            look.take(&format!("09-{at}-visualizer-aside"), false)?;
+            look.head = Pose::new(EYE, Quat::IDENTITY);
+        }
+    }
+    Ok(())
+}

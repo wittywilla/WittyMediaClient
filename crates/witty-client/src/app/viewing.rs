@@ -199,6 +199,45 @@ impl Client {
         self.viewing_tick(Instant::now());
     }
 
+    /// One of the equaliser's own buttons was pressed.
+    pub(super) fn equalizer_action(&mut self, name: &str, ask: &mut Ask) {
+        use screens::equalizer::Press;
+        let Some(press) = screens::equalizer::pressed(name) else { return };
+        let kept = &mut self.viewing.equalizer;
+        let said = match press {
+            Press::Back => return self.open_page(More::Menu),
+            Press::Switch => {
+                kept.on = !kept.on;
+                if kept.on { "Equalizer on" } else { "Equalizer off" }.to_owned()
+            }
+            Press::Preset(at) => {
+                kept.preset(at);
+                kept.preset_name().to_owned()
+            }
+            Press::Band(at, by) => {
+                kept.band(at, by);
+                kept.band_words(at)
+            }
+            Press::Preamp(by) => {
+                kept.turn(by);
+                kept.preamp_words()
+            }
+        };
+        if let Some(folder) = &self.folder {
+            seen::save(folder, &self.viewing);
+        }
+        self.apply_equalizer();
+        ask.announce(said);
+    }
+
+    /// Puts the kept equaliser on what plays, if it is a film.
+    pub(super) fn apply_equalizer(&mut self) {
+        let (Some(film), Some(player)) = (&self.film, &mut self.player) else { return };
+        if !film.audio_only {
+            player.set_equalizer(self.viewing.equalizer.wanted());
+        }
+    }
+
     /// Tells the engine how the picture and the subtitles are to look, when that isn't what it was last told.
     pub(super) fn apply_picture(&mut self) {
         let (Some(film), Some(player)) = (&mut self.film, &mut self.player) else { return };

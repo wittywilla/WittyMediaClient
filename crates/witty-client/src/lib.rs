@@ -32,6 +32,7 @@ mod gallery;
 mod games;
 mod given;
 mod habits;
+pub mod host;
 mod here;
 mod keep;
 mod keys_page;
@@ -79,6 +80,9 @@ mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use app::outside::{
+    FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
+};
 pub use connect::camera::{Camera, CameraEvent, CameraSink};
 pub use connect::scan::Frame;
 pub use corner::{CornerView, ViewHost};
@@ -227,7 +231,7 @@ pub fn start() -> Result<(), String> {
     result
 }
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "android-main"))]
 #[unsafe(no_mangle)]
 fn android_main(android: witty_shell::AndroidApp) {
     // The library that starts the app leaves the Application as "the context", and every call into the app's Java classes
