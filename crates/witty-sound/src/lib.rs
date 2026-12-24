@@ -10,6 +10,7 @@ mod dsp;
 mod feed;
 mod mix;
 mod tempo;
+mod unvoice;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -44,7 +45,7 @@ pub struct Settings {
     pub speed: f64,
     /// Semitones up or down.
     pub key: f64,
-    /// How far the voice is taken out of a song that has no separate parts, from 0 to 1.
+    /// How much of the voice is taken out of a song that has no separate parts, from 0 to 1.
     pub voice_cut: f32,
     /// How loud each of a song's parts is, by its name. A part that isn't here is as loud as it is.
     pub parts: BTreeMap<String, f32>,

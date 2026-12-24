@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use witty_client_api::types::PersonalFor;
 use witty_scene::{
-    Access, Action, Align, Axis, EVERYTHING, Fill, Focus, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
+    Access, Action, Align, Axis, EVERYTHING, Enter, Fill, Focus, Keyboard, NodeId, Paint, Range, Rect, Rgba, Role, Scene, Scroller,
     TextMeasure, TextSize, TextStyle, Theme,
 };
 use witty_shell::{Comfort, Viewport};
@@ -27,6 +27,7 @@ pub mod player_menus;
 pub mod face;
 pub mod games;
 pub mod music;
+pub mod notices;
 pub mod sleeve;
 pub mod pairing;
 pub mod reaching;
@@ -269,6 +270,17 @@ fn entry_buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str
     }
 }
 
+/// Which on-screen keyboard a field asks for. An address is read back from `value`, so it is never a secret one.
+fn keyboard_of(field: &Field<'_>) -> Keyboard {
+    match field.secrecy {
+        _ if field.key.ends_with("address") => Keyboard::Url,
+        Secrecy::Open if field.key.ends_with("two") => Keyboard::Number,
+        Secrecy::Open => Keyboard::Plain,
+        _ if field.key.ends_with("pin") => Keyboard::Pin,
+        _ => Keyboard::Password,
+    }
+}
+
 /// Labelled fields, one under the other in the form's column.
 fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
     let size = form.size;
@@ -299,7 +311,7 @@ fn field_rows(form: &mut Form<'_>, theme: &Theme, fields: &[Field<'_>]) {
         node.action = Some(Action::App(field.key));
         // A secret field never says what it holds, only how much.
         let spoken = if hidden { format!("{} characters", shown.chars().count()) } else { shown.clone() };
-        node.access = Some(Access::new(Role::TextField, field.label).value(spoken));
+        node.access = Some(Access::new(Role::TextField, field.label).value(spoken).typing(keyboard_of(field), Enter::default()));
         let inside = Rect::new(form.x + size * 0.8, form.y + size * 0.65, rect.w - size * 1.6, size * 1.3);
         let paint = Paint::Text { text: shown, style: TextStyle::new(size, theme.text) };
         form.scene.push(&format!("{}/{FIELDS}", field.key), inside, None, paint);
@@ -3267,7 +3279,6 @@ pub use crate::servers::Reach;
 pub enum Tag {
     InUse,
     LastUsed,
-    Private,
     Stale,
 }
 
@@ -3276,7 +3287,6 @@ impl Tag {
         match self {
             Self::InUse => "This server",
             Self::LastUsed => "Last used",
-            Self::Private => "Private connection",
             Self::Stale => "Not reached lately",
         }
     }
@@ -3294,8 +3304,6 @@ pub struct Card {
     pub who: Option<String>,
     pub line: String,
     pub tags: Vec<Tag>,
-    /// It was heard on the network, and not used before.
-    pub found: bool,
     /// It is being asked whether it is there, and which dot of the ring is lit then.
     pub asked: Option<usize>,
     /// Where it is from here.
