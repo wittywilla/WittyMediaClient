@@ -388,6 +388,13 @@ impl Player {
         engine.open_with(stream(hls, "film.mp4".into()), options(seconds - base));
     }
 
+    /// Pauses, and moves one picture on, or back.
+    pub fn step_frame(&mut self, forward: bool) {
+        if let Some(engine) = &self.engine {
+            engine.step_frame(forward);
+        }
+    }
+
     pub fn mute(&mut self, muted: bool) {
         self.muted = muted;
         if let Some(engine) = &self.engine {
