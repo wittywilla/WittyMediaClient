@@ -71,15 +71,16 @@ build_apk() {
 	grep -q 'loadLibrary("witty_xr")' "$work/java/Notices.java"
 	grep -q 'wittymediaclient\.vr\.shared"' "$work/java/Shared.java"
 	grep -q 'wittymediaclient\.vr\.shelf/' "$work/java/ShelfPictures.java"
-	javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$work/classes" \
-		"$work"/java/*.java $(find packaging/quest/java "$libs/java" -name '*.java')
-	"$tools/d8" --min-api 32 --lib "$platform/android.jar" --output "$work/apk" $(find "$work/classes" -name '*.class')
-
 	. "$libs/witty-version.env"
-	# The icons and the two XML files are the phone app's.
+	# The resources are the phone app's. The widget's class is compiled with the rest, so R is made in its package first.
 	"$tools/aapt2" compile --dir packaging/android/res -o "$work/res.zip"
 	"$tools/aapt2" link -I "$platform/android.jar" --manifest packaging/quest/AndroidManifest.xml -A "$work/assets" \
+		--java "$work/gen" --custom-package com.wittywilla.wittymediaclient.next \
 		-o "$work/part.apk" "$work/res.zip" --version-code "$ANDROID_VERSION_CODE" --version-name "$APP_VERSION_SHOWN"
+	javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$work/classes" \
+		"$work"/java/*.java $(find packaging/quest/java "$libs/java" "$work/gen" -name '*.java')
+	"$tools/d8" --min-api 32 --lib "$platform/android.jar" --output "$work/apk" $(find "$work/classes" -name '*.class')
+
 	# Libraries stored, not squeezed, so the system can run them straight from the file.
 	(cd "$work/apk" && zip -q -0 -r ../part.apk lib && zip -q ../part.apk classes.dex)
 	local apk=$out/WittyMediaClient-quest.apk
