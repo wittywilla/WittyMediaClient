@@ -47,7 +47,7 @@ impl Client {
     /// Does what the page says a key does. `false` when it says nothing of it.
     pub(super) fn page_key(&mut self, key: &str, ask: &mut Ask) -> bool {
         let Some(action) = self.page_says(key) else { return false };
-        witty_shell::App::acted(self, action, ask);
+        self.acted(action, ask);
         true
     }
 
@@ -76,7 +76,7 @@ impl Client {
 
     pub(super) fn world_wake(&mut self, ask: &mut Ask) {
         for action in std::mem::take(&mut self.highlighted) {
-            witty_shell::App::acted(self, action, ask);
+            self.acted(action, ask);
         }
         if self.settle_due.is_some_and(|due| due <= Instant::now()) {
             self.settle_due = None;

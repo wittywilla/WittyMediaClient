@@ -97,9 +97,9 @@ impl State {
             Hand::Keyboard if cfg!(vega) => Held::Remote,
             Hand::Keyboard => Held::Keyboard,
             Hand::Remote => Held::Remote,
-            Hand::Pad(Pad::Letters) => Held::Letters,
-            Hand::Pad(Pad::Crossed) => Held::Crossed,
-            Hand::Pad(Pad::Shapes) => Held::Shapes,
+            Hand::Pad(witty_shell::Pad::Letters) => Held::Letters,
+            Hand::Pad(witty_shell::Pad::Crossed) => Held::Crossed,
+            Hand::Pad(witty_shell::Pad::Shapes) => Held::Shapes,
         })
     }
 }
