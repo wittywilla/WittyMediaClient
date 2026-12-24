@@ -344,6 +344,20 @@ impl Client {
             return self.live_dismiss();
         }
         self.live.typed.clear();
+        // With a remote, Back over a playing picture first takes the controls away.
+        if self.tv
+            && matches!(self.screen, Screen::Live)
+            && let Some(watch) = &mut self.live.watch
+            && watch.panel.is_none()
+            && watch.started
+            && watch.refusal.is_none()
+            && watch.status.state != State::Paused
+            && watch.controls()
+        {
+            watch.controls_until = None;
+            self.waker.wake();
+            return;
+        }
         let corner = self.viewing.corner_on_back && !self.tv && !self.trail.is_empty();
         let previews = self.top_page().is_some_and(|page| page.grid_preview().is_some());
         let Some(watch) = &mut self.live.watch else { return self.settle() };
@@ -1582,7 +1596,8 @@ impl Client {
                 let wide = (viewport.size.0 * 0.26).clamp(220.0, 480.0);
                 let high = wide * 9.0 / 16.0;
                 let x = viewport.size.0 - viewport.insets.right - wide - 16.0;
-                let y = viewport.size.1 - viewport.insets.bottom.max(lift) - high - 56.0;
+                // Never over the bar at the top, however much the foot of the window takes.
+                let y = (viewport.size.1 - viewport.insets.bottom.max(lift) - high - 56.0).max(places.head.y);
                 (Rect::new(x, y, wide, high), Rect::new(x, y + high + 6.0, wide, 44.0), None)
             } else {
                 (preview.rect, preview.controls, Some(0))

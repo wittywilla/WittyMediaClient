@@ -130,6 +130,8 @@ pub enum Field {
     PartyCode,
     /// What a watch party is called.
     PartyName,
+    /// Words for the line in focus on the device a remote steers.
+    RemoteText,
     /// The password again, a code of two-step sign-in, and a television's code, on the private connection's screen.
     AwayPassword,
     AwaySecond,
@@ -168,6 +170,7 @@ impl Field {
             Self::Pin => 12,
             Self::PartyCode => crate::party::pages::LONGEST_LINK,
             Self::PartyName => crate::party::pages::LONGEST_NAME,
+            Self::RemoteText => crate::remote::pages::MOST_TYPED,
             Self::AwayPassword => MOST_PASSWORD,
             Self::AwaySecond => 32,
             Self::AwayCode => crate::away::pages::CODE + 1,
@@ -301,6 +304,8 @@ pub enum Press {
     Watching(watching::Set),
     // The account's, kept on the server.
     Spoilers(SpoilerChoice),
+    /// After how many episodes played by themselves to ask whether anyone is still watching.
+    StillWatching(i32),
     Together(bool),
     Wipe,
     Notes(notes::Do),
@@ -1503,6 +1508,13 @@ impl View {
                 let chip = Chip::new(words, Press::Spoilers(choice)).chosen(kept.spoilers == choice);
                 chip.works(self.busy == 0)
             };
+            items.push(Item::Heading("Ask \"Are you still watching?\"".into()));
+            let asks = crate::video::around::ASKS.map(|most| {
+                let words = if most == 0 { "Off".to_owned() } else { format!("After {most} episodes") };
+                let chip = Chip::new(words, Press::StillWatching(most)).chosen(kept.still_watching == most);
+                chip.works(self.busy == 0)
+            });
+            items.push(Item::Chips(asks.to_vec()));
             items.push(Item::Heading("Episodes you haven't seen".into()));
             items.push(Item::Chips(vec![
                 chip("Shown", SpoilerChoice::Shown),
@@ -1743,6 +1755,10 @@ impl View {
             }
             Press::Spoilers(spoilers) => {
                 let change = PreferencesChange { spoilers: Some(spoilers), ..PreferencesChange::default() };
+                return self.run(Op::ChangePreferences(Box::new(change)));
+            }
+            Press::StillWatching(most) => {
+                let change = PreferencesChange { still_watching: Some(most), ..PreferencesChange::default() };
                 return self.run(Op::ChangePreferences(Box::new(change)));
             }
             Press::Together(together) => {
@@ -2132,7 +2148,12 @@ impl View {
             Field::Pin => self.press(Press::SetPin, cx),
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
             // These lines are on the party's own screen, which hears of them itself.
-            Field::PartyCode | Field::PartyName | Field::AwayPassword | Field::AwaySecond | Field::AwayCode => {
+            Field::PartyCode
+            | Field::PartyName
+            | Field::RemoteText
+            | Field::AwayPassword
+            | Field::AwaySecond
+            | Field::AwayCode => {
                 Effect::Next
             }
             Field::People(line) => {

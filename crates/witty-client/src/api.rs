@@ -150,6 +150,8 @@ pub struct Api {
     ended: Arc<AtomicBool>,
     /// What the server said it is when it was checked: its identity and its name.
     identity: Arc<std::sync::OnceLock<(String, String)>>,
+    /// The code and the words of the last title the server wouldn't start.
+    refusal: Arc<std::sync::Mutex<Option<(String, String)>>>,
 }
 
 /// What the server says when an account signs in with a code as well, and when the code isn't right.
@@ -214,6 +216,7 @@ impl Api {
             role: None,
             ended: Arc::default(),
             identity: Arc::default(),
+            refusal: Arc::default(),
         }
     }
 
@@ -726,6 +729,8 @@ impl Api {
             body.force_transcode = Some(true);
             asked = self.attempt(async |client| client.start_playback(item, &body).await);
         }
+        *self.refusal.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
+            asked.as_ref().err().map(|failed| (failed.code.clone(), failed.words.clone()));
         let mut playback = asked.map_err(|failed| match failed.code.as_str() {
             UNPLAYABLE_CODE => witty_player::UNPLAYABLE.to_owned(),
             _ => failed.words,
@@ -734,6 +739,26 @@ impl Api {
             self.untell(next);
         }
         Ok(self.whole(playback))
+    }
+
+    fn refused_as(&self, code: &str) -> Option<String> {
+        let refusal = self.refusal.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        refusal.as_ref().filter(|(said, _)| said == code).map(|(_, words)| words.clone())
+    }
+
+    /// The server's words, when the last title wasn't started because the day's episodes are used up.
+    pub fn episodes_used_up(&self) -> Option<String> {
+        self.refused_as("episode_limit")
+    }
+
+    /// The server's words, when it couldn't make a stream of the last title.
+    pub fn unplayable_words(&self) -> Option<String> {
+        self.refused_as(UNPLAYABLE_CODE)
+    }
+
+    /// After how many episodes played by themselves the account wants to be asked whether it is still watching.
+    pub fn still_watching(&self) -> Result<i32, String> {
+        Ok(self.call(async |client| client.get_my_preferences().await)?.still_watching)
     }
 
     /// An episode that comes next, as the account is to be told of it: the title itself is asked for, which the server

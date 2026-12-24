@@ -19,7 +19,7 @@ mod player_bar;
 pub(crate) use video::marks;
 pub use playing::{
     VOLUME, VOLUME_STEPS, FIND, FRAME_BACK, FRAME_ON, FULL, HUSH, OFFERED, OPEN_AUDIO, OPEN_INFO, OPEN_KEYS, OPEN_QUALITY, OPEN_SCENES, OPEN_SPEED, OPEN_SUBTITLES,
-    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, is_seek, pad_command, seek_part,
+    PAD_CARD, ROTATE, SMALL, Stopped, TRY_AGAIN, WATCH_AGAIN, KEEP_WATCHING, SAID, STOP_HERE, is_seek, pad_command, seek_part,
 };
 pub use video::{Aim, MINI, Mini, PARTY_OPEN, PLAY_ON, REMOTE_CLOSE, REMOTE_OPEN, SKIP, SKIP_UNDO, View, mini, remote_key};
 pub mod codes;
@@ -38,6 +38,7 @@ mod start;
 pub mod television;
 pub mod trouble;
 pub mod sure;
+pub mod todo_line;
 pub mod player_sheet;
 pub mod visualizer;
 
@@ -80,11 +81,8 @@ pub const CHANGE_SERVER: &str = "change-server";
 /// In that list: a server used before, one found on the network, the button to remove one, and the rest.
 pub const SAVED: &str = "server/";
 pub const FOUND: &str = "found/";
-pub const REMOVE: &str = "remove/";
-/// Gives a server of the list another name on this device.
-pub const RENAME: &str = "rename-server/";
+pub const MORE_OF: &str = "server-more/";
 pub const ENTER_ADDRESS: &str = "enter-address";
-pub const MANAGE: &str = "manage-servers";
 pub const REMOVE_OLD: &str = "remove-old/";
 /// Takes every server off the list, with a way back for a few seconds.
 pub const REMOVE_ALL: &str = "remove-all";
@@ -1181,6 +1179,10 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
     // What the player is doing, for those who can't see it: heard when it changes.
     let state = if playing.paused { "Paused" } else if playing.status.is_empty() { "Playing" } else { playing.status };
     scene.push("player/state", Rect::default(), None, Paint::None).access = Some(Access::new(Role::Status, state));
+    if playing.view.asking {
+        playing::still_watching(&mut scene, viewport, theme, size);
+        return scene;
+    }
     if let Some(ended) = &playing.view.over {
         playing::over(&mut scene, viewport, theme, size, playing.title, ended);
         return scene;
@@ -1455,6 +1457,7 @@ pub fn player(viewport: &Viewport, theme: &Theme, playing: &Playing<'_>) -> Scen
         (playing::OPEN_SCENES, ("Scenes", "Choose a scene"), 6.0, 18, film && view.scenes),
         (playing::OPEN_INFO, ("Info", "How this is playing"), 4.5, 19, film),
         (playing::OPEN_KEYS, ("?", "Keys of the player"), 3.0, 20, film),
+        (playing::SAID, ("What did they say?", "What did they say?"), 11.0, 21, view.said),
     ]);
     for (key, (words, spoken), wide, order, there) in ends {
         let wide = size * wide;
@@ -3320,14 +3323,9 @@ fn remove_old_names() -> &'static [&'static str] {
     numbered(&NAMES, REMOVE_OLD, 8)
 }
 
-fn rename_names() -> &'static [&'static str] {
+fn more_names() -> &'static [&'static str] {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, RENAME, MOST_SERVERS)
-}
-
-fn remove_names() -> &'static [&'static str] {
-    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    numbered(&NAMES, REMOVE, MOST_SERVERS)
+    numbered(&NAMES, MORE_OF, MOST_SERVERS)
 }
 
 pub use crate::servers::Reach;
@@ -3372,10 +3370,6 @@ pub struct Card {
 pub struct Servers<'a> {
     pub saved: &'a [Card],
     pub found: &'a [Card],
-    /// Whether each server used before has a button to remove it.
-    pub manage: bool,
-    /// Each time a removal of the servers not reached for that many days is offered, with how many it would take.
-    pub old: &'a [(u64, usize)],
     /// Whether those used before are listed above those found.
     pub saved_first: bool,
     pub scrolled: Option<f32>,
@@ -3427,6 +3421,11 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
     base(viewport) * 9.0
 }
 
+/// The room for it where it only offers to carry on from another device: a television has its button beside the words.
+pub fn bar_room(viewport: &Viewport, carries_on: bool) -> f32 {
+    if viewport.tv && carries_on { base(viewport) * 6.0 } else { bar_height(viewport) }
+}
+
 /// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
 /// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
@@ -3438,7 +3437,8 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let size = base(viewport);
     let (width, height) = viewport.size;
     let inset = viewport.insets;
-    let high = size * 8.2;
+    let beside = viewport.tv && matches!(bar.kind, BarKind::Continue { .. });
+    let high = size * if beside { 5.2 } else { 8.2 };
     let rect = Rect::new(
         inset.left + size,
         height - inset.bottom.max(lift) - high - size * 0.6,
@@ -3466,7 +3466,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
         }
     }
     let text_x = picture.right() + pad;
-    let text_w = rect.right() - pad - text_x;
+    // Where the button stands beside the words, they end before it.
+    let kept = if beside { size * 9.0 } else { 0.0 };
+    let text_w = rect.right() - pad - text_x - kept;
     let spoken = match bar.subtitle {
         Some(subtitle) => format!("{}, {subtitle}", bar.title),
         None => bar.title.to_owned(),
@@ -3502,7 +3504,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
 
     // The buttons along the bottom of the bar, as many as fit.
     let tall = size * 2.6;
-    let row = rect.bottom() - pad - tall;
+    let row = if beside { rect.y + (rect.h - tall) / 2.0 } else { rect.bottom() - pad - tall };
     let group = Some("bar".to_owned());
     let mut buttons: Vec<(&'static str, &str, &str, Action, bool, bool)> = Vec::new();
     match &bar.kind {
@@ -3535,6 +3537,9 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let mut ids = Vec::new();
     for (at, (key, words, spoken, action, main, off)) in buttons.into_iter().enumerate() {
         let wide = (words_of(words) * 0.62 + 1.8) * text;
+        if beside {
+            x = rect.right() - pad - wide;
+        }
         let spoken = if key == BAR_CONTINUE { spoken_continue.as_str() } else { spoken };
         let (fill, color) = if main { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let button = Pill {

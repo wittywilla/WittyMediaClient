@@ -55,6 +55,7 @@ fn refused_words(one: &RefusedRequest) -> String {
                 Some(ScreenTimeReason::Allowance) => "the day's time was used up",
                 Some(ScreenTimeReason::Bedtime) => "it was past bedtime",
                 Some(ScreenTimeReason::Early) => "it was too early",
+                Some(ScreenTimeReason::Episodes) => "the day's episodes were used up",
                 _ => "watching wasn't allowed",
             };
             format!("Tried to play when time was up: {why}")

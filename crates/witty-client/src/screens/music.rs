@@ -226,8 +226,8 @@ fn blend(from: Rgba, to: Rgba, part: f32) -> Rgba {
 }
 
 /// The shapes of the buttons, as filled outlines on a grid of 24.
-const PLAY_SHAPE: &str = "M7 4l13 8l-13 8z";
-const PAUSE_SHAPE: &str = "M6 4h4v16H6zM14 4h4v16h-4z";
+pub(super) const PLAY_SHAPE: &str = "M7 4l13 8l-13 8z";
+pub(super) const PAUSE_SHAPE: &str = "M6 4h4v16H6zM14 4h4v16h-4z";
 const PREVIOUS_SHAPE: &str = "M5 5h3v14H5zM20 5v14L9 12z";
 const NEXT_SHAPE: &str = "M16 5h3v14h-3zM4 5l11 7L4 19z";
 const SHUFFLE_SHAPE: &str = "M3 6h4l8 10h2v-3l5 4l-5 4v-3h-3L6 8H3zM3 16h3l2.5-3l1.5 2l-3 3H3zM12.5 9L15 6h2V3l5 4l-5 4V8h-1l-2 3z";
@@ -241,17 +241,28 @@ const LOUDER_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 11h2.5V8.5h2V11H22v2h-2.5v2
 const OPEN_SHAPE: &str = "M12 7l8 8l-2 2l-6-6l-6 6l-2-2z";
 const MUTE_SHAPE: &str = "M3 9h4l5-5v16l-5-5H3zM15 9.4L16.4 8l2.6 2.6L21.6 8L23 9.4L20.4 12l2.6 2.6l-1.4 1.4l-2.6-2.6l-2.6 2.6l-1.4-1.4l2.6-2.6z";
 const HEART_SHAPE: &str = "M12 21l-8-8a5 5 0 0 1 8-7a5 5 0 0 1 8 7z";
-const MORE_SHAPE: &str = "M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
-const FULL_SHAPE: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
-const WINDOW_SHAPE: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
+const AGAIN_SHAPE: &str = "M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+const COVER_SHAPE: &str = "M3 3h18v18H3zM5 5v14h14V5zM6 17l4-5l3 3l2-2l3 4z";
+const MIC_SHAPE: &str = "M9 3h6v10H9zM5 10h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 7v4h-2v-4a7 7 0 0 1-6-7z";
+const SING_SHAPE: &str = "M4 4h9v8H4zM2 21a6 6 0 0 1 12 0zM16 8l1.4-1.4a7 7 0 0 1 0 9.8L16 15a5 5 0 0 0 0-7z";
+const MIX_SHAPE: &str =
+    "M5 3h2v10h2v3H7v5H5v-5H3v-3h2zM11 3h2v3h2v3h-2v12h-2V9H9V6h2zM17 3h2v12h2v3h-2v3h-2v-3h-2v-3h2z";
+const CHAPTERS_SHAPE: &str = "M3 5h3v3H3zM8 5h13v3H8zM3 11h3v3H3zM8 11h13v3H8zM3 17h3v3H3zM8 17h13v3H8z";
+const MOON_SHAPE: &str = "M12 3a9 9 0 1 0 9 9a7 7 0 0 1-9-9z";
+const GAUGE_SHAPE: &str =
+    "M12 5a10 10 0 0 1 10 10v3h-3v-3a7 7 0 0 0-14 0v3H2v-3A10 10 0 0 1 12 5zM11 16l5-7l-2 8a2 2 0 0 1-3-1z";
+const BACKDROP_SHAPE: &str = "M12 3l10 6l-10 6L2 9zM4 13l8 5l8-5l2 1.5l-10 6.5l-10-6.5z";
+pub(super) const MORE_SHAPE: &str = "M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
+pub(super) const FULL_SHAPE: &str = "M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z";
+pub(super) const WINDOW_SHAPE: &str = "M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z";
 const STOP_SHAPE: &str = "M6 6h12v12H6z";
 const COLLAPSE_SHAPE: &str = "M12 17l-8-8l2-2l6 6l6-6l2 2z";
 /// An arrow most of the way round, open at the top: anticlockwise for back, clockwise for on.
-const BACK_SHAPE: &str = "M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
-const ON_SHAPE: &str = "M12 5V1l5 5l-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z";
+pub(super) const BACK_SHAPE: &str = "M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z";
+pub(super) const ON_SHAPE: &str = "M12 5V1l5 5l-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z";
 
 /// A round button with a shape in it. The words it is given are what a screen reader says.
-fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
+pub(super) fn round(scene: &mut Scene, button: Pill<'_>, shape: &str) {
     let Pill { off, key, spoken, rect, action, fill, color, focus, .. } = button;
     let (fill, color) = if off { (fill.with_opacity(0.45), color.with_opacity(0.45)) } else { (fill, color) };
     let paint = Paint::Box { fill: Fill::Solid(fill), radius: rect.h / 2.0, border: None };
@@ -396,7 +407,7 @@ pub(super) fn bar(
 }
 
 /// A button that jumps: the arrow round, with the seconds small inside it.
-fn jump(scene: &mut Scene, button: Pill<'_>, shape: &str, seconds: &str) {
+pub(super) fn jump(scene: &mut Scene, button: Pill<'_>, shape: &str, seconds: &str) {
     let Pill { off, key, rect, color, .. } = button;
     let color = if off { color.with_opacity(0.45) } else { color };
     round(scene, button, "");
@@ -631,7 +642,21 @@ fn shade_art(scene: &mut Scene, size: f32, look: ArtLook) {
     }
 }
 
-/// The buttons under the others that are a shape instead of words.
+/// A button with its picture and then its words.
+fn pictured(scene: &mut Scene, size: f32, button: Pill<'_>, shape: &str, words: &str) {
+    let (key, rect, color) = (button.key, button.rect, button.color);
+    round(scene, button, shape);
+    let side = rect.h * 0.5;
+    if let Some(icon) = scene.nodes.last_mut() {
+        icon.rect.x = rect.x + rect.h * 0.25;
+    }
+    let x = rect.x + rect.h * 0.25 + side + size * 0.5;
+    let inside = Rect::new(x, rect.y + (rect.h - size * 1.3) / 2.0, (rect.right() - x).max(0.0), size * 1.3);
+    let style = TextStyle::new(size, color).bold();
+    scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: words.to_owned(), style });
+}
+
+/// The picture of each button that isn't one of the transport's.
 fn chip_shape(name: &str) -> Option<&'static str> {
     match name {
         LIKE => Some(HEART_SHAPE),
@@ -640,6 +665,17 @@ fn chip_shape(name: &str) -> Option<&'static str> {
         FACE_LYRICS => Some(LYRICS_SHAPE),
         SOUND => Some(VOLUME_SHAPE),
         crate::screens::HUSH => Some(MUTE_SHAPE),
+        crate::screens::TRY_AGAIN => Some(AGAIN_SHAPE),
+        FACE_ART => Some(COVER_SHAPE),
+        FACE_KARAOKE => Some(MIC_SHAPE),
+        SING => Some(SING_SHAPE),
+        MIX => Some(MIX_SHAPE),
+        CHAPTER_BACK => Some(PREVIOUS_SHAPE),
+        CHAPTER_ON => Some(NEXT_SHAPE),
+        CHAPTERS => Some(CHAPTERS_SHAPE),
+        SLEEP => Some(MOON_SHAPE),
+        SPEED => Some(GAUGE_SHAPE),
+        BACKDROP => Some(BACKDROP_SHAPE),
         _ => None,
     }
 }
@@ -653,7 +689,6 @@ fn controls(
     free: Rect,
     now: &Listening<'_>,
 ) -> f32 {
-    let tall = size * 2.6;
     let gap = size * 0.5;
     let widest = free.w.min(size * 60.0);
     let left = free.x + (free.w - widest) / 2.0;
@@ -661,26 +696,29 @@ fn controls(
     // The buttons that open things, in as many rows as they take, from the foot up.
     let small = size * 0.9;
     let style = TextStyle::new(small, WHITE).bold();
+    // Each has its picture; its words stand beside it where the window is wide.
+    let (square, between, worded) = (48.0, 8.0, free.w >= 840.0);
     let mut rows: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
     let mut used = 0.0;
     for (at, chip) in now.chips.iter().enumerate().filter(|(_, chip)| !TOP.contains(&chip.name)) {
-        let wide = match chip_shape(chip.name) {
-            Some(_) => tall,
-            None => (text.measure(&chip.words, &style, widest).width + size * 1.8).min(widest),
+        let wide = if worded {
+            (text.measure(&chip.words, &style, widest).width + square + small).min(widest)
+        } else {
+            square
         };
         if used > 0.0 && used + wide > widest {
             rows.push(Vec::new());
             used = 0.0;
         }
-        used += wide + gap;
+        used += wide + between;
         if let Some(row) = rows.last_mut() {
             row.push((at, wide));
         }
     }
-    let mut y = free.bottom() - rows.len() as f32 * (tall + gap) + gap;
+    let mut y = free.bottom() - rows.len() as f32 * (square + between) + between;
     let chips_top = y;
     for (line, row) in rows.iter().enumerate() {
-        let all: f32 = row.iter().map(|(_, wide)| wide + gap).sum::<f32>() - gap;
+        let all: f32 = row.iter().map(|(_, wide)| wide + between).sum::<f32>() - between;
         let mut x = left + (widest - all) / 2.0;
         for (at, wide) in row {
             let chip = &now.chips[*at];
@@ -688,24 +726,26 @@ fn controls(
             let button = Pill {
                 off: false,
                 key: chip.name,
-                words: &chip.words,
+                words: "",
                 spoken: chip.spoken.as_deref().unwrap_or(&chip.words),
-                rect: Rect::new(x, y, *wide, tall),
+                rect: Rect::new(x, y, *wide, square),
                 action: Action::App(chip.name),
                 fill: if on { theme.accent } else { black(150) },
                 color: if on { theme.on_accent } else { WHITE },
                 focus: Some(Focus { order: 40 + *at as u32, group: Some(format!("hear/chips/{line}")) }),
             };
-            match chip_shape(chip.name) {
-                Some(shape) => round(scene, button, shape),
-                None => pill(scene, small, button),
+            let shape = chip_shape(chip.name).unwrap_or(MORE_SHAPE);
+            if worded {
+                pictured(scene, small, button, shape, &chip.words);
+            } else {
+                round(scene, button, shape);
             }
             if let Some(access) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of(chip.name)) {
                 access.access = access.access.take().map(|access| access.selected(on));
             }
-            x += wide + gap;
+            x += wide + between;
         }
-        y += tall + gap;
+        y += square + between;
     }
 
     // The buttons that move it: a shape, or an arrow with the seconds that it jumps.

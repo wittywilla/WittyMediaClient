@@ -9,22 +9,23 @@ use witty_scene::{
 use witty_shell::Viewport;
 
 use super::{
-    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MANAGE, MOST_SERVERS, PAIR,
-    REMOVE_ALL, Reach, SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, base, face, field_rows, found_names, reaching,
-    remove_names, remove_old_names, rename_names, saved_names,
+    AWAY_CODE, CANCEL, CHANGE_SERVER, CONNECT, Card, ENTER_ADDRESS, Field, Form, LEGAL, MOST_SERVERS, PAIR, Reach,
+    SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, base, face, field_rows, found_names, more_names, reaching,
+    saved_names,
 };
 
-/// The widest a column gets, in sizes of text: 640 points where the text is 16.
+/// The widest a column gets alone, in sizes of text: 640 points where the text is 16.
 const WIDEST: f32 = 40.0;
+/// The widest each of two gets: 1040 points together with what is between them, where the text is 16.
+const WIDEST_OF_TWO: f32 = 31.5;
 /// The narrowest a column may be for two of them to stand side by side.
 const NARROWEST: f32 = 22.0;
 
 /// The play triangle of the mark, on the icons' grid of 24.
 const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
 const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
-/// The pencil of the button that renames a server, on the catalogue's grid.
-const PENCIL: &str =
-    "outline:M4 16.5V20h3.5L18 9.5L14.5 6zM16 4.5L19.500 8l1-1a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z";
+/// The three dots of a server's "More" button, on the icons' grid of 24.
+const DOTS: &str = "outline:M3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4z";
 const LOOKING: &str = "Servers on your network show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
@@ -55,7 +56,7 @@ fn across(viewport: &Viewport) -> Across {
     let margin = if viewport.tv { size * 3.0 } else { size * 1.25 };
     let (avail, gutter) = (free - margin * 2.0, size * 2.0);
     let two = (avail - gutter) / 2.0 >= size * NARROWEST;
-    let column = (size * WIDEST).min(if two { (avail - gutter) / 2.0 } else { avail });
+    let column = if two { (size * WIDEST_OF_TWO).min((avail - gutter) / 2.0) } else { (size * WIDEST).min(avail) };
     let width = if two { column * 2.0 + gutter } else { column };
     let x = (free - width) / 2.0;
     Across { size, x, width, column, second: if two { x + column + gutter } else { x }, two }
@@ -76,6 +77,8 @@ struct Page<'a> {
     far: bool,
     order: u32,
     scroller: Option<usize>,
+    /// How large the button of what else can be done with a server is.
+    dots: f32,
 }
 
 /// What a button is for, which says how strongly it is drawn.
@@ -353,27 +356,22 @@ fn state_line(card: &Card, mut fits: impl FnMut(&str) -> bool) -> String {
 }
 
 /// One server: its mark, its name with what is to be known of it beside, and a line of where it is, who is signed in
-/// and when it was last used. One used before has the buttons that rename it and take it off the list. Returns where
-/// the row ends.
+/// and when it was last used. One used before has a button for what else can be done with it. Returns where the row
+/// ends.
 fn server_row(
     page: &mut Page<'_>,
     scene: &mut Scene,
     text: &mut dyn TextMeasure,
     (key, card): (&'static str, &Card),
-    remove: Option<(&'static str, &'static str)>,
+    more: Option<&'static str>,
     (x, y, width): (f32, f32, f32),
 ) -> f32 {
     let (theme, size, scroller) = (page.theme, page.size, page.scroller);
     let gap = size * 0.4;
-    // The two buttons stand side by side where the column is wide, and one over the other where it isn't.
     let beside = width >= size * 28.0;
-    let (rename_w, remove_w) = if beside { (size * 2.8, size * 4.6) } else { (size * 4.2, size * 4.2) };
-    let taken = match remove {
-        Some(_) if beside => rename_w + remove_w + gap * 2.0,
-        Some(_) => remove_w + gap,
-        None => 0.0,
-    };
-    let card_w = width - taken;
+    // One button at the row's end has what else can be done with it.
+    let more_w = page.dots;
+    let card_w = width - if more.is_some() { more_w + gap } else { 0.0 };
     let side = size * if beside { 2.4 } else { 2.0 };
     let mark_x = x + size * 0.6;
     let at = mark_x + side + size * 0.7;
@@ -402,8 +400,7 @@ fn server_row(
     let tags_h = if after_name || tags.is_empty() { 0.0 } else { size * 1.5 };
     let mark_h = if card.reach == Reach::Unknown { 0.0 } else { size * 1.15 };
     let body = size * 1.35 + own_h + line_h + mark_h + tags_h;
-    let least = if remove.is_some() && !beside { size * 5.0 } else { size * 3.6 };
-    let high = (body + size).max(least);
+    let high = (body + size).max(size * 3.6).max(if more.is_some() { more_w } else { 0.0 });
 
     let rect = Rect::new(x, y, card_w, high);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
@@ -417,9 +414,9 @@ fn server_row(
         spoken.push_str(&own.name);
     }
     let state = card.reach.words().unwrap_or("");
-    let more = card.tags.iter().map(|tag| tag.words());
+    let tagged = card.tags.iter().map(|tag| tag.words());
     for words in
-        [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(more)
+        [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(tagged)
     {
         spoken.push_str(", ");
         spoken.push_str(words);
@@ -472,32 +469,18 @@ fn server_row(
         reaching::ring(scene, &format!("{key}/ring"), place, scroller, theme.text, lit);
     }
 
-    if let Some((rename, key)) = remove {
-        let (first, second) = if beside {
-            let first = Rect::new(rect.right() + gap, y, rename_w, high);
-            (first, Rect::new(first.right() + gap, y, remove_w, high))
-        } else {
-            let each = (high - gap) / 2.0;
-            let first = Rect::new(rect.right() + gap, y, remove_w, each);
-            (first, Rect::new(first.x, first.bottom() + gap, remove_w, each))
-        };
-        let paint = |radius| Paint::Box { fill: Fill::Solid(theme.card), radius, border: Some((1.0, theme.border)) };
+    if let Some(key) = more {
+        let place = Rect::new(rect.right() + gap, y + (high - more_w) / 2.0, more_w, more_w);
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size * 0.6, border: Some((1.0, theme.border)) };
         let focus = page.focus();
-        let node = scene.push(rename, first, scroller, paint(size * 0.6));
-        node.focus = focus;
-        node.action = Some(Action::App(rename));
-        node.access = Some(Access::new(Role::Button, format!("Rename {}", card.face.name)));
-        let icon = size * 1.1;
-        let inside = Rect::new(first.x + (first.w - icon) / 2.0, first.y + (first.h - icon) / 2.0, icon, icon);
-        scene.push(&format!("{rename}/icon"), inside, scroller, Paint::Icon { name: PENCIL.into(), color: theme.text });
-        let focus = page.focus();
-        let node = scene.push(key, second, scroller, paint(size * 0.6));
+        let node = scene.push(key, place, scroller, paint);
         node.focus = focus;
         node.action = Some(Action::App(key));
-        node.access = Some(Access::new(Role::Button, format!("Remove {}", card.face.name)));
-        let style = TextStyle::new(size * 0.85, theme.danger).bold().centered();
-        let inside = Rect::new(second.x, second.y + (second.h - size * 1.2) / 2.0, second.w, size * 1.2);
-        scene.push(&format!("{key}/label"), inside, scroller, Paint::Text { text: "Remove".into(), style });
+        node.access = Some(Access::new(Role::Button, format!("More for {}", card.face.name)));
+        let icon = more_w * 0.5;
+        let inside = Rect::new(place.x + (more_w - icon) / 2.0, place.y + (more_w - icon) / 2.0, icon, icon);
+        let paint = Paint::Icon { name: DOTS.into(), color: theme.text };
+        scene.push(&format!("{key}/icon"), inside, scroller, paint);
     }
     let mut y = rect.bottom() + gap;
     if let Some(words) = &card.help {
@@ -525,25 +508,10 @@ fn used_before(
     let mut listed: Vec<(usize, &Card)> = list.saved.iter().enumerate().take(MOST_SERVERS).collect();
     listed.sort_by_key(|(_, card)| !card.tags.contains(&Tag::InUse));
     for (at, card) in listed {
-        let remove = Some((rename_names()[at], remove_names()[at]));
-        y = server_row(page, scene, text, (saved_names()[at], card), remove, (x, y, width));
+        y = server_row(page, scene, text, (saved_names()[at], card), Some(more_names()[at]), (x, y, width));
     }
-    let removing = if list.manage { "Done removing" } else { "Remove servers" };
     let first = if list.saved_first { "Saved servers first: on" } else { "Saved servers first: off" };
-    let old: Vec<String> = list
-        .old
-        .iter()
-        .map(|(days, count)| {
-            let servers = if *count == 1 { "1 server".to_owned() } else { format!("{count} servers") };
-            format!("Remove {servers} not reached for {days} days")
-        })
-        .collect();
-    let mut manage = vec![Press::new(MANAGE, removing, None), Press::new(SAVED_FIRST, first, None)];
-    if list.manage {
-        manage.push(Press::new(REMOVE_ALL, "Remove all servers", None));
-        manage.extend(old.iter().enumerate().map(|(at, words)| Press::new(remove_old_names()[at], words, None)));
-    }
-    page.pairs(scene, text, &manage, (x, y, width)) + page.size * 0.75
+    page.pairs(scene, text, &[Press::new(SAVED_FIRST, first, None)], (x, y, width)) + page.size * 0.75
 }
 
 /// Those found on the network, or how looking for them goes and what to do.
@@ -590,26 +558,28 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
         (viewport.size.1 - insets.bottom - top - room).max(size * 8.0),
     );
     let scroller = Some(scene.scrollers.len());
-    let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller };
+    let dots = if viewport.tv { 64.0 * viewport.size.1 / 1080.0 } else { 48.0 };
+    let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller, dots };
     let first_node = scene.nodes.len();
 
     let y = page.lockup(&mut scene, text, (at.x, 0.0, at.width));
     let words = ("Find your server", "Pick your WittyMediaServer, or enter its address.");
     let y = page.heading(&mut scene, text, words, (at.x, y, at.width));
     let mut left = y;
-    let lower = scene.nodes.len();
     for used in [list.saved_first, !list.saved_first] {
         let group = if used { used_before } else { found_here };
         left = group(&mut page, &mut scene, text, list, (at.x, left, at.column));
     }
 
     let nothing = list.saved.is_empty() && list.found.is_empty();
-    // With no server to list there is room to say what one is.
-    if nothing {
-        left = page.section(&mut scene, text, "New here?", (at.x, left, at.column));
-        left = page.note(&mut scene, text, NEW_HERE, Role::Text, (at.x, left, at.column)) + size * 0.75;
+    // With no server to list there is room to say what one is: beside the other ways, or after them in one column.
+    let new_here = |page: &Page<'_>, scene: &mut Scene, text: &mut dyn TextMeasure, y: f32| {
+        let y = page.section(scene, text, "New here?", (at.x, y, at.column));
+        page.note(scene, text, NEW_HERE, Role::Text, (at.x, y, at.column)) + size * 0.75
+    };
+    if nothing && at.two {
+        left = new_here(&page, &mut scene, text, left);
     }
-    let beside = scene.nodes.len();
 
     let mut right = if at.two { y } else { left };
     right = page.section(&mut scene, text, "Connect another way", (at.second, right, at.column));
@@ -628,13 +598,8 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let away = "For a server away from here.";
     ways.push(Press::new(AWAY_CODE, "Show a code", Some(away)));
     right = page.stack(&mut scene, text, &ways, (at.second, right, at.column)) + size * 0.75;
-    // A short first column stands beside the middle of the buttons, so the two weigh the same.
-    if nothing && at.two {
-        let down = ((right - left) / 2.0).max(0.0);
-        for node in &mut scene.nodes[lower..beside] {
-            node.rect.y += down;
-        }
-        left += down;
+    if nothing && !at.two {
+        right = new_here(&page, &mut scene, text, right);
     }
 
     let end = page.foot(&mut scene, text, list.logs, (at.x, left.max(right), at.width));
@@ -702,7 +667,7 @@ pub fn sign_in(
     let insets = viewport.insets;
     let mut scene = Scene::new("Connect", viewport.size, theme);
     reaching::glow(&mut scene, theme);
-    let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller: None };
+    let mut page = Page { theme, size, far: viewport.tv, order: 0, scroller: None, dots: 0.0 };
     let first_node = scene.nodes.len();
     let x = insets.left + at.x;
     let second = insets.left + at.second;
@@ -766,8 +731,9 @@ pub fn sign_in(
     }
     // Back to the start page, where servers are found and chosen.
     back(&mut scene, viewport, theme, size, CHANGE_SERVER, !busy);
-    scene.default_focus =
-        if headset { Some(NodeId::of(PAIR)) } else { fields.first().map(|field| NodeId::of(field.key)) };
+    // A television and a headset have no way to type that isn't slow, so they start on the code.
+    let typed = fields.first().map(|field| field.key);
+    scene.default_focus = if (viewport.tv || headset) && !busy { Some(PAIR) } else { typed }.map(NodeId::of);
     scene
 }
 
@@ -824,8 +790,6 @@ mod tests {
         let list = Servers {
             saved: &saved,
             found: &[],
-            manage: false,
-            old: &[],
             saved_first: true,
             scrolled: None,
             undo: None,
@@ -845,7 +809,7 @@ mod tests {
         let at = |id| scene.node(id).expect("a node").rect;
         let card = NodeId::of(saved_names()[0]);
         let address = NodeId::of(ENTER_ADDRESS);
-        // Right goes by the card's own two buttons to the other column, and Left comes back to this one.
+        // Right goes by the card's own button to the other column, and Left comes back to this one.
         let mut here = card;
         for _ in 0..4 {
             if at(here).x >= at(address).x {

@@ -53,6 +53,12 @@ final class HomeRows {
                     channel(app, row.getString("title"), items, channels);
                 }
             }
+            // What the television now holds of ours: a launcher may show none of it, so the log says it.
+            Log.i("WittyMediaClient", "Home screen rows: " + kept(system, TvContract.Channels.CONTENT_URI,
+                    TvContract.Channels.COLUMN_INTERNAL_PROVIDER_ID, null).size() + " channels, "
+                    + kept(system, TvContract.WatchNextPrograms.CONTENT_URI,
+                            TvContract.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
+                            TvContract.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS).size() + " to continue");
             // What is left is in no row any more.
             for (Kept gone : channels.values()) {
                 system.delete(TvContract.buildChannelUri(gone.id), null, null);

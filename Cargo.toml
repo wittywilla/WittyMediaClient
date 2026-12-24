@@ -36,14 +36,14 @@ witty-mock-server = { git = "https://github.com/wittywilla/WittyMediaSDK", rev =
 witty-screens = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
 witty-screens-assets = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
 witty-app-credits = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "46ba81bb49bb22c672600afefe0cdd2d23967a23" }
-witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "e757bf12381b17ac13b107bbe90f046406983f91" }
+witty-client-api = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
 # The server's own node for private connections from away, which is the device's too.
-wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "e757bf12381b17ac13b107bbe90f046406983f91" }
+wms-connect = { package = "wittymediaserver-connect", git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
 # The server's voice removal, run on this device's own sound.
-witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "e757bf12381b17ac13b107bbe90f046406983f91" }
-wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "e757bf12381b17ac13b107bbe90f046406983f91" }
+witty-voice = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
+wms-p2p = { git = "https://github.com/wittywilla/WittyMediaServer", rev = "9cd7abc7a85985a7db740ac7e7f45df808ad3609" }
 # The one engine: WittyMediaPlayer's FFmpeg player, on every platform (docs/RUST-REBUILD.md, "Video and audio").
-wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "675214a18252d5b7cb43245a402845ecb0ae259d" }
+wmp-media = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "6a9b14cddf9b9a70bf52b588673d4be3d36fc482" }
 
 # The drawing stack, at the versions WittyMediaSDK draws with.
 vello_gpu = { version = "0.5", default-features = false, features = ["wgpu", "text"] }
@@ -60,7 +60,7 @@ log = "0.4"
 # The bindings to FFmpeg as WittyMediaPlayer builds them: bindgen kept to FFmpeg's own API, and rebuilt when the FFmpeg
 # it finds changes (its vendor/ffmpeg-sys-next/PATCH.md).
 [patch.crates-io]
-ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "675214a18252d5b7cb43245a402845ecb0ae259d" }
+ffmpeg-sys-next = { git = "https://github.com/wittywilla/WittyMediaPlayer", rev = "6a9b14cddf9b9a70bf52b588673d4be3d36fc482" }
 # str0m's pure-Rust crypto, without the aws-lc C library it pulled in only to make its certificate. The same copy as the
 # games module's own (vendor/str0m-rust-crypto/README.md).
 str0m-rust-crypto = { path = "vendor/str0m-rust-crypto" }

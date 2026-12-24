@@ -554,6 +554,20 @@ impl Room {
             }
             items.push(Item::Chips(chips));
         }
+        items.push(heading("Episodes a day"));
+        let now = draft.episodes();
+        let mut most: Vec<i32> = vec![0, 1, 2, 3, 5, 10];
+        if !most.contains(&now) {
+            most.push(now);
+        }
+        let chips = most.into_iter().map(|one| {
+            let words = if one == 0 { "No limit".to_owned() } else { one.to_string() };
+            chip(words, Do::Episodes(one)).chosen(now == one).spoken(match one {
+                0 => "Episodes a day: no limit".to_owned(),
+                _ => format!("Episodes a day: {one}"),
+            })
+        });
+        items.push(Item::Chips(chips.collect()));
         for (clock, words) in [
             (Clock::From, "Not before"),
             (Clock::SchoolNight, "Bedtime before a school day"),
@@ -632,14 +646,18 @@ pub fn today(time: &ScreenTime) -> Vec<String> {
             words.push(format!("Until {until}."));
         }
     } else {
-        words.push(
+        words.extend(
             match time.reason {
+                // The server's own words above say it.
+                Some(ScreenTimeReason::Episodes) => None,
+                reason => Some(match reason {
                 Some(ScreenTimeReason::Allowance) => "Today's time is used up.",
                 Some(ScreenTimeReason::Bedtime) => "It's past bedtime.",
                 Some(ScreenTimeReason::Early) => "It's too early in the day.",
                 _ => "Watching isn't allowed now.",
+                }),
             }
-            .to_owned(),
+            .map(str::to_owned),
         );
         if let Some(next) = clock(&time.next_at) {
             words.push(format!("Again from {next}."));

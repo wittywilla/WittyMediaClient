@@ -329,6 +329,10 @@ impl Client {
             Ok((playback, named)) => self.start(item, playback, named, false),
             Err(problem) => {
                 self.replaying = None;
+                if let Some(words) = self.api.as_ref().and_then(Api::episodes_used_up) {
+                    self.stop_film();
+                    return self.episodes_over(words);
+                }
                 if !self.not_replayed(&problem) {
                     ask.announce(problem);
                 }
@@ -596,6 +600,7 @@ impl Client {
             | Command::Stop
             | Command::Small
             | Command::Leaving
+            | Command::Said
             | Command::Turn => return false,
             Command::Fit | Command::Zoom | Command::ThreeD if music => return false,
             Command::Fit => {

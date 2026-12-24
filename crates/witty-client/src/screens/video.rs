@@ -92,6 +92,10 @@ pub struct View<'a> {
     pub stopped: Option<super::playing::Stopped<'a>>,
     /// It is over, and this is what could be next.
     pub over: Option<&'a crate::video::Over>,
+    /// "Are you still watching?" is asked.
+    pub asking: bool,
+    /// "What did they say?" is offered.
+    pub said: bool,
     /// It waits for data.
     pub waiting: bool,
     /// How much of it is loaded, as a part of the bar.
