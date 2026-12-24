@@ -482,9 +482,6 @@ impl Client {
             television::CHANGE | television::SERVERS => {
                 self.close_over();
                 self.choose_server();
-                if let Screen::Servers(choosing) = &mut self.screen {
-                    choosing.manage = *name == television::SERVERS;
-                }
             }
             television::QUIT => {
                 self.close_over();

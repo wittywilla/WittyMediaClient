@@ -116,8 +116,6 @@ fn all(
     let servers = Servers {
         saved: &saved,
         found: &found,
-        manage: false,
-        old: &[],
         saved_first: true,
         scrolled: None,
         undo: None,
@@ -577,8 +575,6 @@ fn server_list(viewport: &Viewport, theme: &Theme, names: &witty_screens::scene:
     let servers = Servers {
         saved: &saved,
         found: &[],
-        manage: false,
-        old: &[],
         saved_first: true,
         scrolled: None,
         undo: None,
