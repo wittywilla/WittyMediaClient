@@ -214,6 +214,11 @@ fn settings(view: &View, cx: &Cx<'_>) -> Vec<Item> {
             out.push(Item::Chips(vec![chip("Stop connecting from away", Do::Stopping(true)).works(!view.busy)]));
         }
     } else if allowed {
+        if cx.info.is_some_and(|info| info.enrolled == Some(false)) {
+            out.push(plain(
+                "This device isn't on the server's list for this profile. Connect it again to reach the server from away.",
+            ));
+        }
         out.push(quiet(
             "Use this server away from home without opening it to the internet. The connection goes straight to your \
              server, or through a relay that can't read it.",

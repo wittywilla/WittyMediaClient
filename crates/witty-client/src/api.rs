@@ -723,6 +723,10 @@ impl Api {
         if body.quality.is_none() && body.max_bitrate_kbps.is_none() {
             body.max_bitrate_kbps = [witty_player::way::most(self.server()), metered_most()].into_iter().flatten().min();
         }
+        // A relay may allow no taller picture than so many lines.
+        if body.quality.is_none() {
+            body.quality = witty_player::way::tallest(self.server()).map(|lines| format!("h{lines}"));
+        }
         let mut asked = self.attempt(async |client| client.start_playback(item, &body).await);
         // What the server can't make as it is, it is asked once to convert.
         if body.force_transcode.is_none() && asked.as_ref().is_err_and(|failed| failed.code == UNPLAYABLE_CODE) {

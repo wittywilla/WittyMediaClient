@@ -331,6 +331,7 @@ fn entering(
         server: "https://media.example",
         fingerprint: "3A-9F-21-7C",
         was: None,
+        resuming: false,
         busy: false,
     };
     let steps = reaching::Steps {
