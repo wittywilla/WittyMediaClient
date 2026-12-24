@@ -52,6 +52,9 @@ pub struct ViewEntry {
     /// `page` (the default) or `dialog`.
     #[serde(default)]
     pub display: String,
+    /// What the view asks of its frame, as its module's manifest lists it, such as `gamepad`.
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -92,6 +95,8 @@ pub struct ViewInfo {
     /// Whether the view goes on playing in a corner of the screen when its page is left: the module names it as a
     /// player of its media, which is what plays on after the page is gone.
     pub keeps_playing: bool,
+    /// Whether it may have the controllers: its `features` list `gamepad`.
+    pub gamepad: bool,
     pub operations: Vec<Operation>,
 }
 
@@ -170,6 +175,7 @@ impl Api {
             reader: of.readers.iter().any(|reader| reader.view == view),
             display: entry.display.clone(),
             keeps_playing: of.players.iter().any(|player| player.view == view),
+            gamepad: entry.features.iter().any(|feature| feature == "gamepad"),
             operations: of.operations.clone(),
         })
     }
