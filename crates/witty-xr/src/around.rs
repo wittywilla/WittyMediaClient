@@ -70,6 +70,16 @@ impl Held {
         &self.shown
     }
 
+    /// Dark at once, for when there is no picture to make light from. The guards are told, so that light comes back only
+    /// as slowly as after any other fall.
+    pub fn out(&mut self, dt: f32) {
+        let dt = if dt.is_finite() { dt.clamp(0.0, LONGEST) } else { 0.0 };
+        for (at, guard) in self.guards.iter_mut().enumerate() {
+            (self.soft[at], self.shown[at]) = (Vec3::ZERO, Vec3::ZERO);
+            guard.step(0.0, f64::from(dt));
+        }
+    }
+
     pub fn shown(&self) -> &[Vec3] {
         &self.shown
     }
@@ -125,7 +135,7 @@ impl Around {
         }
     }
 
-    /// `guarded` is the visualizer's picture after its guard; `None` when there is none, and the light goes out by itself.
+    /// `guarded` is the visualizer's picture after its guard; `None` when there is none, and the light is dark at once.
     pub fn step(
         &mut self,
         device: &wgpu::Device,
@@ -145,6 +155,9 @@ impl Around {
             None => {
                 drop(self.sampler.take());
                 self.light.clear();
+                self.held.out(dt);
+                self.dark = true;
+                return;
             }
         }
         if self.dark && self.light.is_empty() {
@@ -231,6 +244,18 @@ impl Walls {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn out_is_dark_at_once_and_light_comes_back_slowly() {
+        let mut held = super::Held::new(1);
+        let bright = [super::Vec3::splat(0.5)];
+        (0..600).for_each(|_| drop(held.step(&bright, 0.1, 1.0 / 72.0)));
+        let before = held.shown()[0].x;
+        held.out(1.0 / 72.0);
+        assert_eq!(held.shown()[0].x, 0.0);
+        let next = held.step(&bright, 0.1, 1.0 / 72.0)[0].x;
+        assert!(next < before * 0.5, "{next} {before}");
+    }
+
     use super::*;
     use witty_visualizer_core::safety::worst_flashes_per_second;
 
