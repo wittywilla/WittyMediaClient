@@ -1189,12 +1189,22 @@ impl Client {
                     self.live_say("Back to live", false);
                     return ask.refresh();
                 }
-                State::Ended | State::Failed if watch.retries < RETRIES => {
+                // A stream the server can't make is tuned once more, no more.
+                State::Ended | State::Failed
+                    if watch.retries
+                        < if player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words)) {
+                            1
+                        } else {
+                            RETRIES
+                        } =>
+                {
                     watch.retries += 1;
                     again = true;
                 }
                 State::Ended | State::Failed => {
-                    watch.refusal = Some(Refusal::Stopped("The channel stopped sending its picture.".into()));
+                    let cannot = player.snapshot().error.is_some_and(|words| witty_player::unplayable(&words));
+                    let words = if cannot { witty_player::UNPLAYABLE } else { "The channel stopped sending its picture." };
+                    watch.refusal = Some(Refusal::Stopped(words.into()));
                     player.stop();
                 }
                 State::Playing | State::Loading | State::Paused => {}

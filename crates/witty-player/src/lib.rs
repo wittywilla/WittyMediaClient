@@ -12,6 +12,7 @@ mod live;
 mod player;
 
 pub use live::{LiveStart, LiveWindow};
+pub use remote::{UNPLAYABLE, unplayable};
 pub use player::{Cue, Player, Stats, hand};
 pub use wmp_media::{
     EQ_BANDS, EQ_MAX_DB, EQ_PRESETS, Equalizer, Hdr, Matrix, Pixels, Planes, Primaries, SOUND_MAX_SPEED, SubtitleImage,
