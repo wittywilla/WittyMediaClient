@@ -43,13 +43,18 @@ impl Saved {
     }
 }
 
-/// Where a server is from here, as far as the app knows without asking anything more.
+/// How a server is connected, as far as the app knows without asking anything more. It is said wherever a server
+/// appears, and it is decided in one place: `Client::reach_now`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reach {
     /// Heard on this network just now.
     AtHome,
-    /// Not heard here, and this device holds a way to it from away.
-    Away,
+    /// Connected from away, straight to the server.
+    Direct,
+    /// Connected from away, through a relay.
+    Relayed,
+    /// This device holds a private connection to it, or is using one on the same network.
+    Private,
     /// It didn't answer when it was last asked.
     Offline,
     Unknown,
@@ -60,9 +65,22 @@ impl Reach {
     pub const fn words(self) -> Option<&'static str> {
         match self {
             Self::AtHome => Some("At home"),
-            Self::Away => Some("Away"),
+            Self::Direct => Some("Direct"),
+            Self::Relayed => Some("Relayed"),
+            Self::Private => Some("Private connection"),
             Self::Offline => Some("Offline"),
             Self::Unknown => None,
+        }
+    }
+
+    /// What a connection that is in use says of its server. Nothing while it is still being made.
+    pub const fn live(path: witty_away::Path) -> Option<Self> {
+        match path {
+            witty_away::Path::Local => Some(Self::Private),
+            witty_away::Path::Direct => Some(Self::Direct),
+            witty_away::Path::Relayed => Some(Self::Relayed),
+            witty_away::Path::Offline => Some(Self::Offline),
+            witty_away::Path::Connecting => None,
         }
     }
 }
@@ -78,7 +96,7 @@ pub fn reach_of<'a>(saved: &Saved, heard: impl IntoIterator<Item = (&'a str, &'a
     match found {
         Some((_, url)) if !(down && url == saved.url) => Reach::AtHome,
         Some(_) => Reach::Offline,
-        None if away => Reach::Away,
+        None if away => Reach::Private,
         None if down => Reach::Offline,
         None => Reach::Unknown,
     }
@@ -432,7 +450,7 @@ mod reach_tests {
         assert_eq!(reach_of(&saved, here, true, false), Reach::AtHome);
         assert_eq!(reach_of(&saved, here, false, true), Reach::Offline);
         assert_eq!(reach_of(&saved, moved, false, true), Reach::AtHome);
-        assert_eq!(reach_of(&saved, other, true, true), Reach::Away);
+        assert_eq!(reach_of(&saved, other, true, true), Reach::Private);
         assert_eq!(reach_of(&saved, other, false, true), Reach::Offline);
         assert_eq!(reach_of(&saved, other, false, false), Reach::Unknown);
     }

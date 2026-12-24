@@ -8,9 +8,10 @@ use std::time::Duration;
 use ebur128::{EbuR128, Mode};
 use wmp_media::AudioOutput;
 
-use crate::dsp::{Eq, Limiter, MonoCheck, MusicChain, VoiceChain, VoiceCut, from_db};
+use crate::dsp::{Eq, Limiter, MonoCheck, MusicChain, VoiceChain, from_db};
 use crate::feed::{About, Feed, Loudness, Took, lock};
 use crate::tempo::Tempo;
+use crate::unvoice::{Timed, Unvoice};
 use crate::{Leveling, Listener, Part, Parts, Role, Settings, Source, on_clock};
 
 /// Each title has this many seconds of the output's clock to itself, so its times say which title it is.
@@ -148,7 +149,7 @@ impl Mixer {
             next: None,
             leaving: None,
             change: None,
-            cut: VoiceCut::new(shared.out.sample_rate()),
+            unvoice: Unvoice::new(shared.out.sample_rate()),
             eq: None,
             voice: None,
             music: None,
@@ -313,7 +314,7 @@ struct Bench {
     next: Option<Deck>,
     leaving: Option<Leaving>,
     change: Option<Change>,
-    cut: VoiceCut,
+    unvoice: Unvoice,
     eq: Option<Eq>,
     voice: Option<VoiceChain>,
     music: Option<MusicChain>,
@@ -394,6 +395,7 @@ impl Bench {
             Order::Open { source, start, turn } => {
                 self.now = Some(Deck::new(source, start, 0.0, turn, self.rate, self.measures.clone()));
                 (self.next, self.leaving, self.change, self.tempo) = (None, None, None, None);
+                self.unvoice.reset();
                 self.mono = MonoCheck::default();
             }
             Order::Next(next) => {
@@ -403,6 +405,7 @@ impl Bench {
             }
             Order::Seek(to) => {
                 (self.leaving, self.tempo) = (None, None);
+                self.unvoice.reset();
                 let Some(now) = &mut self.now else { return };
                 let mut seen = lock(&self.shared.seen);
                 // The end of one title can be heard while the next is being made already: that one starts then.
@@ -588,9 +591,8 @@ impl Bench {
             self.now = Some(now);
         }
         self.fade(&mut block, n);
-        self.shape(&mut block);
-        self.send(&block, on_clock(turn, at), generation);
-        self.block = block;
+        let ready = self.unvoice.push(block, on_clock(turn, at), self.settings.voice_cut.clamp(0.0, 1.0));
+        self.put(ready, generation);
         Did::Made
     }
 
@@ -708,8 +710,16 @@ impl Bench {
         }
     }
 
+    /// Shapes what is ready and sends it on. A buffer is kept for the next block.
+    fn put(&mut self, ready: Timed, generation: u64) {
+        for (mut sound, at) in ready {
+            self.shape(&mut sound);
+            self.send(&sound, at, generation);
+            self.block = sound;
+        }
+    }
+
     fn shape(&mut self, block: &mut [f32]) {
-        self.cut.run(block, self.settings.voice_cut.clamp(0.0, 1.0));
         match &self.settings.equalizer {
             Some(set) => {
                 if self.eq.as_ref().is_none_or(|eq| !eq.is(set)) {
@@ -803,6 +813,8 @@ impl Bench {
             }
             return Did::Rest(Duration::from_millis(20));
         }
+        let held = self.unvoice.finish();
+        self.put(held, generation);
         self.finish(generation);
         if queued > 0.0 {
             return Did::Rest(Duration::from_secs_f64(queued + 0.02));

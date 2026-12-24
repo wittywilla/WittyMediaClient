@@ -56,6 +56,8 @@ mod style;
 mod photos;
 mod playing;
 mod queue;
+mod streams;
+pub use streams::PlayAsk;
 mod reading;
 mod search;
 mod tasks;
@@ -723,6 +725,10 @@ impl Api {
 
     /// Where a picture of the queue's is, as an address of this server for [`Api::fetch`].
     pub fn picture_url(&self, id: &str) -> Option<String> {
+        // What a module plays gives its picture as an address already.
+        if id.starts_with("/api/v2/") {
+            return Some(id.to_owned());
+        }
         let query = GetPictureQuery { w: Some(160), h: Some(160), strict: None };
         self.call(async |client| client.get_picture_path(id, &query)).ok()
     }
@@ -757,6 +763,7 @@ impl Api {
                 _ => failed.words,
             },
             status: failed.status,
+            code: failed.code,
             control: failed
                 .field
                 .as_deref()
@@ -764,7 +771,7 @@ impl Api {
                 .map(str::to_owned),
         };
         let bytes = sent.map_err(refused)?;
-        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, control: None })
+        Answer::read(&bytes).map(Box::new).map_err(|words| Refused { words, status: 0, code: String::new(), control: None })
     }
 
     /// What is at an address the server's page gives: a picture, or more of the page.
@@ -889,6 +896,8 @@ pub struct Refused {
     /// Words that can be shown as they are.
     pub words: String,
     pub status: i32,
+    /// The server's own name for what was wrong.
+    pub code: String,
     /// The control it names, for a 422 that does: the last part of the field.
     pub control: Option<String>,
 }

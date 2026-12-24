@@ -31,7 +31,7 @@ use crate::settings_home;
 use crate::{notes, style, watching};
 
 /// How fast a film may play, and how far the buttons step.
-pub const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+pub const SPEEDS: [f64; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
 const STEPS_BACK: [f64; 5] = [5.0, 10.0, 15.0, 30.0, 60.0];
 const STEPS_ON: [f64; 5] = [10.0, 15.0, 30.0, 60.0, 120.0];
 /// Languages offered for sound and subtitles, by their two letters. A language someone chose before is offered too.
@@ -544,7 +544,8 @@ pub enum Effect {
     /// Put words on the clipboard.
     Copy(String),
     /// Hand an address to whatever on this device takes it.
-    OpenLink(String),
+    /// The setup of two-step sign-in, for an authenticator app on this device.
+    Authenticator(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -593,6 +594,8 @@ pub struct Context<'a> {
     pub unread: i64,
     /// The server's fingerprint, to compare with the one it shows.
     pub fingerprint: Option<&'a str>,
+    /// How that server is connected.
+    pub reach: crate::servers::Reach,
     /// What this device shows in the system's notifications.
     pub shows: notes::Shows,
 }
@@ -1453,6 +1456,7 @@ impl View {
                     })
                     .collect(),
             ),
+            Item::Text("Above 2×, sound may be muted. A title never goes faster than the server allows.".into(), Tone::Quiet),
             Item::Heading("Skip back".into()),
             Item::Chips(
                 STEPS_BACK
@@ -1752,7 +1756,7 @@ impl View {
             Press::TwoLink(open) => {
                 if let Two::Setup(setup) = &self.two {
                     let uri = setup.uri.clone();
-                    return if open { Effect::OpenLink(uri) } else { Effect::Copy(uri) };
+                    return if open { Effect::Authenticator(uri) } else { Effect::Copy(uri) };
                 }
             }
             Press::TwoCopy => {
