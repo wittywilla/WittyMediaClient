@@ -719,6 +719,12 @@ impl View {
         (view, Op::Me)
     }
 
+    /// One page with nothing read from a server, for the pictures of the screens.
+    #[cfg(test)]
+    pub(crate) fn sample(page: Page) -> Self {
+        Self { page, busy: 0, ..Self::open(true).0 }
+    }
+
     /// The page that says a profile's screen time is over, over whatever was on the screen.
     pub fn time_over(time: witty_client_api::types::ScreenTime) -> Self {
         let (mut view, _) = Self::open(false);

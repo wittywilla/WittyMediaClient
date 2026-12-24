@@ -2,6 +2,7 @@
 //! What a page holds is `settings::Item`; this only lays it out. Every button and line is named by [`ACT`] and its place
 //! in the page, so the app maps a press to what [`crate::settings::acts_of`] says is there.
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use witty_scene::{
@@ -71,6 +72,12 @@ pub struct Show<'a> {
     pub leaving: &'static str,
 }
 
+/// Some words with their first letter large, as a heading has it.
+fn capital(words: &str) -> String {
+    let mut letters = words.chars();
+    letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
 fn rgba(colour: witty_screens::scene::Colour) -> Rgba {
     Rgba(colour.parts())
 }
@@ -84,14 +91,37 @@ fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
     measure(text, &format!("|{words}|")) - measure(text, "||")
 }
 
+/// Where the columns of a page of several groups go: how many, the left edge of the first, how wide each is and how far
+/// it is from one to the next. None where one column is all there is room for.
+fn columns(viewport: &Viewport, size: f32, most: usize) -> Option<(usize, f32, f32, f32)> {
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    let (gutter, avail) = (size * 1.5, free - size * 2.5);
+    let each = (avail - gutter * 2.0) / 3.0;
+    if most > 2 && each >= size * 18.0 {
+        let each = each.min(size * 28.0);
+        let left = viewport.insets.left + (free - each * 3.0 - gutter * 2.0) / 2.0;
+        return Some((3, left, each, each + gutter));
+    }
+    split(viewport, size).map(|(left, second, each)| (2, left, each, second - left))
+}
+
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
+    // Two columns where they hold it all, and a third where they don't and there is room for it.
+    let two = drawn(viewport, theme, text, show, 2);
+    match two.scrollers.first() {
+        Some(list) if list.content > list.viewport.h => drawn(viewport, theme, text, show, 3),
+        _ => two,
+    }
+}
+
+fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>, most_columns: usize) -> Scene {
     let title = tr(show.title);
     let size = base(viewport);
     // A page of several groups stands in two columns where the window has room for them.
     let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
-    let two = split(viewport, size).filter(|_| groups > 1);
-    let (x, width) = match two {
-        Some((left, second, each)) => (left, second + each - left),
+    let several = columns(viewport, size, most_columns).filter(|_| groups > 1);
+    let (x, width) = match several {
+        Some((count, left, each, across)) => (left, across * (count - 1) as f32 + each),
         None => column(viewport, size * 34.0),
     };
     let mut scene = Scene::new(show.title, viewport.size, theme);
@@ -164,8 +194,10 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         theme,
         text,
         size,
-        width: two.map_or(list.w, |(_, _, each)| each),
+        width: several.map_or(list.w, |(_, _, each, _)| each),
         marks: Vec::new(),
+        card_node: 0,
+        row: if several.is_some() { 2.9 } else { 3.2 },
         scroller,
         top: 0.0,
         act: 0,
@@ -181,29 +213,68 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
     for (at, item) in show.items.iter().enumerate() {
         let is_tile = |item: Option<&Item>| matches!(item, Some(Item::Tile(_)));
         if let Item::Tile(tile) = item {
+            let tile = &*laid.fitted(tile);
             // Lines that follow each other stand on one card.
             if at == 0 || !is_tile(show.items.get(at - 1)) {
                 let together = show.items[at..].iter().map_while(|item| match item {
-                    Item::Tile(tile) => Some(tile),
+                    Item::Tile(tile) => Some(laid.fitted(tile)),
                     _ => None,
                 });
-                laid.card(at, &together.collect::<Vec<_>>());
+                let together: Vec<_> = together.collect();
+                laid.card(at, &together.iter().map(|tile| &**tile).collect::<Vec<_>>());
+            }
+            // A long group may go on in the next column, with two lines of it at least on each side.
+            let lines = |from: usize, step: isize| {
+                (0..2).all(|more| is_tile(from.checked_add_signed(step * more).and_then(|at| show.items.get(at))))
+            };
+            if at >= 2 && lines(at - 1, -1) && lines(at, 1) {
+                laid.mark(Some(at));
             }
             laid.tile(at, tile, is_tile(show.items.get(at + 1)));
             continue;
         }
         laid.item(at, item);
     }
-    let height = match two {
-        Some((left, second, _)) => laid.halve(second - left),
+    let height = match several {
+        Some((count, _, _, across)) => laid.flow(count, across),
         None => laid.top,
     };
     let (content, first) = (height + size, laid.first);
+    // A little room round the list, so that the ring round what has focus is whole.
+    let edge = (size * 0.4).round();
+    let inside = scene.scrollers.len() - 1;
+    for node in scene.nodes.iter_mut().filter(|node| node.scroller == Some(inside)) {
+        node.rect.x += edge;
+        node.rect.y += edge;
+    }
+    let content = content + edge;
+    let wider = &mut scene.scrollers[inside].viewport;
+    (wider.x, wider.y, wider.w, wider.h) = (wider.x - edge, wider.y - edge, wider.w + edge * 2.0, wider.h + edge);
+    let list = scene.scrollers[inside].viewport;
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
     scene.scrollers[0].offset = show.scrolled.filter(|_| !show.fresh).unwrap_or(0.0).clamp(0.0, most);
     scene.default_focus = Some(NodeId::of(first.unwrap_or(BACK)));
     scene
+}
+
+#[derive(Clone)]
+struct Mark {
+    /// The first node of what may begin a column, and how far down the page it was laid.
+    node: usize,
+    top: f32,
+    /// Set where this is in the middle of a group.
+    cut: Option<Cut>,
+}
+
+#[derive(Clone)]
+struct Cut {
+    /// The item that goes to the next column first.
+    at: usize,
+    /// The node of its group's heading, how much room that takes, and the node of the card being broken.
+    heading: usize,
+    head: f32,
+    card: usize,
 }
 
 struct Laying<'a> {
@@ -214,8 +285,12 @@ struct Laying<'a> {
     width: f32,
     scroller: Option<usize>,
     top: f32,
-    /// Where each group begins: its first node, and how far down it is.
-    marks: Vec<(usize, f32)>,
+    /// Where a column may begin.
+    marks: Vec<Mark>,
+    /// The node of the card that the lines being laid stand on.
+    card_node: usize,
+    /// How tall a line of one card is, in sizes of text.
+    row: f32,
     /// How many buttons and lines the items had so far.
     act: usize,
     /// How many bars they had.
@@ -233,18 +308,98 @@ struct Laying<'a> {
 }
 
 impl Laying<'_> {
-    /// Takes the later groups to a second column, `across` to the right, split so that the two are as even as the
-    /// groups allow. Returns how tall the page is then.
-    fn halve(&mut self, across: f32) -> f32 {
-        let total = self.top;
-        let taller = |top: f32| top.max(total - top);
-        let best = self.marks.iter().skip(1).min_by(|a, b| taller(a.1).total_cmp(&taller(b.1)));
-        let Some(&(node, top)) = best else { return total };
-        for moved in &mut self.scene.nodes[node..] {
-            moved.rect.x += across;
-            moved.rect.y -= top;
+    /// A column may begin here: at a heading, or at the line of a group that is the item `at`.
+    fn mark(&mut self, at: Option<usize>) {
+        let cut = at.map(|at| {
+            let head = self.marks.iter().rev().find(|mark| mark.cut.is_none());
+            let (node, top) = head.map_or((0, self.top), |mark| (mark.node, mark.top));
+            // The heading is said again over the lines that go on, so their cards line up with the others.
+            let height = self.scene.nodes.get(node).map_or(0.0, |node| node.rect.h) + self.size * 0.4;
+            Cut { at, heading: node, head: height.min(self.top - top), card: self.card_node }
+        });
+        self.marks.push(Mark { node: self.scene.nodes.len(), top: self.top, cut });
+    }
+
+    /// Takes what comes later to the next columns, `across` to the right of one another, so that the tallest of them is
+    /// as short as it can be. Breaking a group costs a little, so groups stay whole where that is about as even.
+    /// Returns how tall the page is then.
+    fn flow(&mut self, columns: usize, across: f32) -> f32 {
+        let (total, size) = (self.top, self.size);
+        let marks = &self.marks;
+        let extra = |mark: &Mark| mark.cut.as_ref().map_or(0.0, |cut| cut.head);
+        let tall = |from: Option<&Mark>, to: Option<&Mark>| {
+            to.map_or(total, |mark| mark.top) - from.map_or(0.0, |mark| mark.top) + from.map_or(0.0, extra)
+        };
+        let cost = |cuts: &[usize]| {
+            let mut from = None;
+            let mut most = 0.0_f32;
+            for &at in cuts {
+                most = most.max(tall(from, Some(&marks[at])));
+                from = Some(&marks[at]);
+            }
+            let broken = cuts.iter().filter(|&&at| marks[at].cut.is_some()).count();
+            most.max(tall(from, None)) + broken as f32 * size * 1.5
+        };
+        let mut best: (f32, Vec<usize>) = (total, Vec::new());
+        for first in 1..marks.len() {
+            let mut tried = vec![vec![first]];
+            if columns > 2 {
+                tried.extend((first + 1..marks.len()).map(|second| vec![first, second]));
+            }
+            for cuts in tried {
+                let cost = cost(&cuts);
+                if cost < best.0 {
+                    best = (cost, cuts);
+                }
+            }
         }
-        taller(top)
+        let cuts: Vec<Mark> = best.1.iter().map(|&at| marks[at].clone()).collect();
+        if cuts.is_empty() {
+            return total;
+        }
+        let mut height = tall(None, cuts.first());
+        for (column, mark) in cuts.iter().enumerate() {
+            let next = cuts.get(column + 1);
+            height = height.max(tall(Some(mark), next));
+            let end = next.map_or(self.scene.nodes.len(), |next| next.node);
+            for node in &mut self.scene.nodes[mark.node..end] {
+                node.rect.x += across * (column + 1) as f32;
+                node.rect.y -= mark.top - extra(mark);
+            }
+        }
+        // A card that was broken ends where its column does, and goes on in the next. Later ones first, so that the
+        // places of the earlier ones still hold as nodes are put in.
+        let mut ends: Vec<(usize, f32)> = Vec::new();
+        for (column, mark) in cuts.iter().enumerate().rev() {
+            let Some(cut) = mark.cut.clone() else { continue };
+            let card = self.scene.nodes[cut.card].clone();
+            let end = ends.iter().find(|(card, _)| *card == cut.card).map(|end| end.1);
+            // How far down the card ends on the page as it was laid, before anything moved.
+            let started = cuts.iter().rev().find(|before| before.node <= cut.card);
+            let moved = started.map_or(0.0, |mark| mark.top - extra(mark));
+            let bottom = end.unwrap_or(card.rect.y + moved + card.rect.h);
+            ends.retain(|(card, _)| *card != cut.card);
+            ends.push((cut.card, mark.top));
+            let rule = NodeId::of(&format!("pref/item/{}/rule", cut.at - 1));
+            if let Some(rule) = self.scene.nodes.iter_mut().find(|node| node.id == rule) {
+                rule.paint = Paint::None;
+            }
+            let x = across * (column + 1) as f32;
+            let mut heading = self.scene.nodes[cut.heading].clone();
+            let again = format!("pref/again/{column}");
+            (heading.rect.x, heading.rect.y) = (x, 0.0);
+            // Seen, and not heard twice.
+            self.scene.push(&again, heading.rect, self.scroller, heading.paint);
+            let repeated = self.scene.nodes.pop();
+            let rect = Rect::new(x, cut.head, self.width, bottom - mark.top);
+            self.scene.push(&format!("pref/card/{}", cut.at), rect, self.scroller, card.paint);
+            let piece = self.scene.nodes.pop();
+            for node in [piece, repeated].into_iter().flatten() {
+                self.scene.nodes.insert(mark.node, node);
+            }
+            self.scene.nodes[cut.card].rect.h -= bottom - mark.top;
+        }
+        height
     }
 
     fn focus(&mut self, group: Option<String>) -> Focus {
@@ -282,12 +437,12 @@ impl Laying<'_> {
         let size = self.size;
         match item {
             Item::Heading(words) => {
-                let words = &tr(words);
+                let words = &capital(&tr(words));
                 self.heading.clone_from(words);
                 if at > 0 {
                     self.top += size * 0.9;
                 }
-                self.marks.push((self.scene.nodes.len(), self.top));
+                self.mark(None);
                 let style = TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2);
                 self.top += self.words(&format!("pref/item/{at}"), words, style, Role::Heading, 2) + size * 0.4;
             }
@@ -413,8 +568,28 @@ impl Laying<'_> {
         }
     }
 
+    /// A line as it fits: what it holds goes under its name where it doesn't fit beside it.
+    fn fitted<'t>(&mut self, tile: &'t Tile) -> Cow<'t, Tile> {
+        if tile.value.is_empty() || !tile.detail.is_empty() {
+            return Cow::Borrowed(tile);
+        }
+        let size = self.size;
+        let name = TextStyle::new(size, self.theme.text).bold();
+        let held = TextStyle::new(size * 0.9, self.theme.text_secondary);
+        // The square, the arrow and the room round them.
+        let taken = size * 6.5 + if tile.here { size * 6.0 } else { 0.0 };
+        let wanted = self.text.measure(&tr(&tile.label), &name, 10_000.0).width
+            + self.text.measure(&tile.value, &held, 10_000.0).width;
+        if wanted + taken <= self.width {
+            return Cow::Borrowed(tile);
+        }
+        let mut under = tile.clone();
+        under.detail = std::mem::take(&mut under.value);
+        Cow::Owned(under)
+    }
+
     fn tile_height(&self, tile: &Tile) -> f32 {
-        self.size * if tile.detail.is_empty() { 3.2 } else { 4.2 }
+        self.size * if tile.detail.is_empty() { self.row } else { 4.2 }
     }
 
     /// The card under lines that belong together.
@@ -425,6 +600,7 @@ impl Laying<'_> {
             radius: self.size * 0.8,
             border: Some((1.0, self.theme.border)),
         };
+        self.card_node = self.scene.nodes.len();
         self.scene.push(&format!("pref/card/{at}"), Rect::new(0.0, self.top, self.width, height), self.scroller, paint);
     }
 
@@ -520,7 +696,16 @@ impl Laying<'_> {
         let label = &*tr(label);
         let size = self.size;
         let Some(key) = self.take() else { return };
-        let height = size * 3.0;
+        let pad = size * 0.9;
+        let more = if value.is_empty() { "›".to_owned() } else { format!("{value}  ›") };
+        let small = TextStyle::new(size * 0.9, self.theme.text_secondary);
+        // What it holds takes the room it needs, up to under half; the words wrap in what is left.
+        let value_w = self.text.measure(&more, &small, 10_000.0).width.min(self.width * 0.45) + 4.0;
+        let style = TextStyle::new(size, self.theme.text).bold().lines(3);
+        let label_room = (self.width - pad * 3.0 - value_w).max(size * 4.0);
+        let measured = self.text.measure(label, &style, label_room);
+        let label_h = measured.height.max(size * 1.3);
+        let height = (label_h + size * 1.4).max(size * 3.0);
         let rect = Rect::new(0.0, self.top, self.width, height);
         let focus = self.focus(None);
         let paint = Paint::Box {
@@ -537,20 +722,16 @@ impl Laying<'_> {
                 Access::new(Role::Button, if value.is_empty() { label.to_owned() } else { format!("{label}, {value}") })
             }
         });
-        let pad = size * 0.9;
-        let style = TextStyle::new(size, self.theme.text).bold();
         let mid = (height - size * 1.3) / 2.0;
-        let label_w = self.text.measure(label, &style, self.width).width.min(self.width - pad * 2.0);
-        let inner = Rect::new(pad, self.top + mid, label_w + 4.0, size * 1.3);
+        let inner = Rect::new(pad, self.top + (height - label_h) / 2.0, label_room, label_h);
         self.scene.push(
             &format!("pref/item/{at}/label"),
             inner,
             self.scroller,
             Paint::Text { text: label.into(), style },
         );
-        let more = if value.is_empty() { "›".to_owned() } else { format!("{value}  ›") };
         let quiet = TextStyle::new(size * 0.9, self.theme.text_secondary).lines(1);
-        let room = (self.width - pad * 3.0 - label_w).max(size * 4.0);
+        let room = value_w;
         let right = Rect::new(self.width - pad - room, self.top + mid, room, size * 1.3);
         let quiet = TextStyle { align: witty_scene::Align::Right, ..quiet };
         self.scene.push(
@@ -606,6 +787,8 @@ impl Laying<'_> {
         let style = TextStyle::new(size * 0.9, self.theme.text).bold();
         let mut left = 0.0;
         let mut line = 0;
+        // Each line of them stands in the middle of the column.
+        let mut first_node = None;
         self.groups += 1;
         let mut group = format!("pref/chips/{}/{line}", self.groups);
         // Choices of which one is chosen are told as a group, named by the heading above them.
@@ -624,6 +807,7 @@ impl Laying<'_> {
             let wanted =
                 (wide(self.text, &words, &style) + size * 1.6 + swatch).max(size * 3.0).min(self.width);
             if left > 0.0 && left + wanted > self.width {
+                self.centre(first_node.take(), left - gap);
                 left = 0.0;
                 line += 1;
                 self.top += height + gap;
@@ -650,6 +834,7 @@ impl Laying<'_> {
                 scroller: self.scroller,
                 plain,
             };
+            first_node.get_or_insert(self.scene.nodes.len());
             chip(self.scene, self.theme, size, button);
             for (nth, hex) in chip_of.swatches.iter().enumerate() {
                 let left = rect.x + size * (0.5 + 0.7 * nth as f32);
@@ -665,7 +850,17 @@ impl Laying<'_> {
             }
             left += wanted + gap;
         }
+        self.centre(first_node, left - gap);
         self.top += height + size * 0.6;
+    }
+
+    /// Moves a line, from its first node to the last laid and `used` wide, to the middle of the column.
+    fn centre(&mut self, first: Option<usize>, used: f32) {
+        let Some(first) = first else { return };
+        let across = ((self.width - used) / 2.0).max(0.0);
+        for node in &mut self.scene.nodes[first..] {
+            node.rect.x += across;
+        }
     }
 
     /// Choices with a picture each, two beside each other, or more where the window is taller than it is wide.
