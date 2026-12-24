@@ -47,12 +47,19 @@ impl Client {
         }
         let told = self.here.get(SEEN, whose).and_then(serde_json::Value::as_i64);
         let (fresh, newest) = self.notes.heard(came, told);
+        system::badge(self.notes.unread);
         if let Some(newest) = newest.filter(|newest| Some(*newest) != told) {
             self.here.set(self.folder.as_deref(), SEEN, whose, newest.into());
         }
         if self.shows.server {
             for note in fresh {
-                system::show(&note.title, note.body.as_deref().unwrap_or_default(), Some(note.page().unwrap_or("/notifications")));
+                system::post(&system::Notice {
+                    id: note.id,
+                    title: note.title.clone(),
+                    body: note.body.clone().unwrap_or_default(),
+                    route: Some(note.page().unwrap_or("/notifications").to_owned()),
+                    ..system::Notice::default()
+                });
             }
         }
     }
