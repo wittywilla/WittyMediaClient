@@ -12,6 +12,8 @@ pub(super) const LOOK_FOR: Duration = Duration::from_secs(6);
 
 pub(super) enum Over {
     One(Saved),
+    /// The question before that one goes.
+    Remove(Saved),
     /// Another name or address for one of them.
     Edit(Editing),
     All,
@@ -80,8 +82,18 @@ impl Client {
             Over::Old(days) => self.book.unreached_list(now(), *days).iter().map(Saved::shown).collect(),
             _ => self.book.list().iter().map(Saved::shown).collect(),
         };
+        let old: Vec<(u64, usize)> = servers::PERIODS
+            .into_iter()
+            .map(|days| (days, self.book.unreached_count(now(), days)))
+            .filter(|(_, count)| *count > 0)
+            .collect();
         let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| match over {
-            Over::One(saved) => reaching::one_server(viewport, theme, text, &saved.shown(), &host_of(&saved.url)),
+            Over::One(saved) => {
+                let server = (saved.shown(), host_of(&saved.url));
+                let more = (names.len() > 1, old.as_slice());
+                reaching::one_server(viewport, theme, text, (&server.0, &server.1), more)
+            }
+            Over::Remove(saved) => reaching::remove_all(viewport, theme, text, &[saved.shown()], None),
             Over::Edit(editing) => reaching::edit(viewport, theme, text, &reaching::Edit {
                 name: &editing.name,
                 address: &editing.address,
@@ -95,13 +107,13 @@ impl Client {
         Some(reaching::fits(viewport, before, scene))
     }
 
-    /// The server used before whose card, or whose button to remove it, this is.
+    /// The server used before whose card, or whose "More" button, this is.
     fn saved_at(&self, node: NodeId) -> Option<Saved> {
         if !matches!(self.screen, Screen::Servers(_)) || self.connect.is_over() {
             return None;
         }
         let is = |prefix: &str, at: usize| node == NodeId::of(&format!("{prefix}{at}"));
-        let own = |at| is(SAVED, at) || is(RENAME, at) || is(REMOVE, at);
+        let own = |at| is(SAVED, at) || is(MORE_OF, at);
         let found = self.book.list().iter().enumerate().find(|(at, _)| own(*at));
         found.map(|(_, saved)| saved.clone())
     }
@@ -144,6 +156,7 @@ impl Client {
                 let gone = match self.connect.over.take() {
                     Some(Over::All) => self.book.list().to_vec(),
                     Some(Over::Old(days)) => self.book.unreached_list(now(), days),
+                    Some(Over::Remove(saved)) => vec![saved],
                     _ => Vec::new(),
                 };
                 if !gone.is_empty() {
@@ -155,10 +168,14 @@ impl Client {
                     self.use_server(self.address_of(&saved));
                 }
             }
-            reaching::ONE_EDIT => self.edit_server(),
+            reaching::ONE_EDIT => {
+                if let Some(Over::One(saved)) = self.connect.over.take() {
+                    self.rename_server(saved, ask);
+                }
+            }
             reaching::ONE_REMOVE => {
                 if let Some(Over::One(saved)) = self.connect.over.take() {
-                    self.remove_said(vec![saved], ask);
+                    self.connect.over = Some(Over::Remove(saved));
                 }
             }
             _ => return false,

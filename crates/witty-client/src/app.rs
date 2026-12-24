@@ -48,8 +48,8 @@ use crate::router;
 use crate::screens::{
     self, Secrecy, BAR_CONTINUE, BAR_NEXT, BAR_OPEN, BAR_PLAY_PAUSE, BAR_PREVIOUS, BAR_STOP, CANCEL, CHANGE_SERVER, CHOOSE,
     CLOSE, CODE, CONNECT, CUSTOMISE, DONE, DOWN, ENTER, ENTER_ADDRESS, EntryButton, FOR_EVERYONE, FOR_ME, FORWARD,
-    FOUND, Field, HIDE, MANAGE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
-    REMOVE, REMOVE_OLD, RENAME, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
+    FOUND, Field, HIDE, NEXT, NEXT_CANCEL, NEXT_NOW, OTHER, PAIR, PIN, PLAY_PAUSE, PREVIOUS, PROFILE, Playing,
+    MORE_OF, REMOVE_OLD, REPEAT, RESET, RETRY, REWIND, Row, SAVED, SAVED_FIRST, SEEK, SEEK_PARTS, SETTINGS, SHEET,
     SHUFFLE, SIGN_OUT, SIZES, Tab, UNDO, UP, UP_NEXT, VERIFY,
 };
 use crate::screens::face::{At, Face};
@@ -401,8 +401,6 @@ enum Screen {
 /// The list of servers, and how it is shown.
 #[derive(Default)]
 struct Choosing {
-    /// Each server used before has a button to remove it.
-    manage: bool,
     /// How far the list is scrolled, as the last scene had it.
     scrolled: Option<f32>,
     /// The list was just opened, so there is no scene of it to read the scroll from.
@@ -815,6 +813,10 @@ pub struct Client {
     bar_nodes: Vec<NodeId>,
     /// How much of the foot of the window lies over the page: the safe area, the frame's strip and the bars.
     covered: f32,
+    /// What last had focus on a page, to bring it out from under the bar when the page comes back.
+    page_focus: Option<NodeId>,
+    /// The profiles a code was asked for from, which Back returns to.
+    paired_from: Option<(Api, Vec<Profile>, bool)>,
     /// The node where a module's view or a page of the server has focus, and the view's name; and whether focus is on
     /// its way out of it.
     web_focus: Option<(NodeId, String)>,
@@ -1007,6 +1009,8 @@ impl Client {
             others: Vec::new(),
             bar_nodes: Vec::new(),
             covered: 0.0,
+            page_focus: None,
+            paired_from: None,
             web_focus: None,
             web_left: false,
             fullscreen: false,
@@ -1097,6 +1101,7 @@ impl Client {
 
     /// Opens the list of servers.
     fn choose_server(&mut self) {
+        self.paired_from = None;
         self.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
         self.connect.list_opened();
     }
@@ -1299,6 +1304,7 @@ impl Client {
 
     /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
     fn signed_in(&mut self, api: Api, keeping: bool) {
+        self.paired_from = None;
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             let (server, token) = (api.server().to_owned(), token.expose().to_owned());
@@ -1989,6 +1995,10 @@ impl Client {
 
     /// Asks the server for a code, for a device that's no good for typing on.
     fn pair(&mut self) {
+        self.paired_from = match &self.screen {
+            Screen::Who { api, profiles, switching, .. } => Some((api.clone(), profiles.clone(), *switching)),
+            _ => None,
+        };
         match address::normalise(&self.address) {
             Ok(server) => self.reach(server, connecting::Next::Pair),
             Err(wrong) => self.screen = Screen::Connect { problem: Some(wrong.to_string()), busy: false },
@@ -2029,6 +2039,13 @@ impl Client {
             return true;
         }
         if self.hear_back() || self.tv_part.take().is_some() {
+            return true;
+        }
+        // From a code that was asked for among the profiles, to the profiles again.
+        if matches!(self.screen, Screen::Pair(_) | Screen::Status(_))
+            && let Some((api, profiles, switching)) = self.paired_from.take()
+        {
+            self.screen = Screen::Who { api, profiles, problem: None, busy: false, switching };
             return true;
         }
         if self.connect_back() {
@@ -3624,6 +3641,7 @@ impl App for Client {
             self.modules_focused(id, self.focus_rect);
         }
         if matches!(self.screen, Screen::Page) {
+            self.page_focus = Some(id);
             if stop.is_none()
                 && let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut())
             {
@@ -3823,7 +3841,7 @@ impl App for Client {
                 {
                     choosing.scrolled = before.scrollers.first().map(|list| list.offset);
                 }
-                let (manage, scrolled) = (choosing.manage, choosing.scrolled);
+                let scrolled = choosing.scrolled;
                 let now = now();
                 let turn = if viewport.comfort.reduce_motion { 0 } else { screens::reaching::turn(self.turning) };
                 let in_use = self.api.as_ref().map(Api::server);
@@ -3872,16 +3890,9 @@ impl App for Client {
                         reach: screens::Reach::AtHome,
                     })
                     .collect();
-                let old: Vec<(u64, usize)> = servers::PERIODS
-                    .into_iter()
-                    .map(|days| (days, self.book.unreached_count(now, days)))
-                    .filter(|(_, count)| *count > 0)
-                    .collect();
                 let page = screens::Servers {
                     saved: &used,
                     found: &found,
-                    manage,
-                    old: &old,
                     saved_first: self.here.get(HERE, SAVED_FIRST).and_then(serde_json::Value::as_bool).unwrap_or(true),
                     scrolled,
                     undo: undo.as_deref(),
@@ -4001,15 +4012,34 @@ impl App for Client {
                 let lift = here.insets.bottom;
                 let corner = self.film.as_ref().is_some_and(|film| film.view.corner && !film.audio_only);
                 if bar.is_some() && !corner {
-                    here.insets.bottom += screens::bar_height(viewport);
+                    let carries_on = bar.as_ref().is_some_and(|bar| bar.device.is_some());
+                    here.insets.bottom += screens::bar_room(viewport, carries_on);
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                if !viewport.tv {
+                    slim_notice(page, &mut scene, &self.theme, text, viewport.comfort.text_scale);
+                }
                 paging::stations(page, &mut scene);
+                // On a phone the page fades out under the tab bar, so no cover shows through it.
+                let narrow = !viewport.tv && viewport.size.0 < 600.0;
+                if narrow && self.chrome.is_some() && lift > 0.0 {
+                    let (width, height) = viewport.size;
+                    let ground = scene.background;
+                    let fill = Fill::Vertical(ground.with_opacity(0.0), ground);
+                    let paint = Paint::Box { fill, radius: 0.0, border: None };
+                    scene.push("page/fade", Rect::new(0.0, height - lift, width, lift), None, paint);
+                }
                 // The page's own bar, where it has one, stands over the foot as well.
                 let foot = here.insets.bottom;
                 let dock = page.dock_height();
                 self.covered = foot + dock;
+                // Back from another screen: what has focus may be where the bar now stands.
+                if before.is_none_or(|before| before.id != scene.id)
+                    && let Some(id) = self.page_focus
+                {
+                    uncover(&mut scene, id, self.covered);
+                }
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
                 }
@@ -4907,11 +4937,6 @@ impl Client {
                 self.password.clear();
                 self.screen = Screen::Connect { problem: None, busy: false };
             }
-            Action::App(MANAGE) => {
-                if let Screen::Servers(choosing) = &mut self.screen {
-                    choosing.manage = !choosing.manage;
-                }
-            }
             Action::App(SAVED_FIRST) => {
                 let first = !self.saved_first();
                 self.here.set(self.folder.as_deref(), HERE, SAVED_FIRST, serde_json::Value::Bool(first));
@@ -4922,18 +4947,7 @@ impl Client {
                     self.ask_to_remove_old(days);
                 }
             }
-            Action::App(name) if name.starts_with(RENAME) => {
-                let at = screens::numbered_by(name, RENAME).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.rename_server(saved, ask);
-                }
-            }
-            Action::App(name) if name.starts_with(REMOVE) => {
-                let at = screens::numbered_by(name, REMOVE).unwrap_or(usize::MAX);
-                if let Some(saved) = self.book.list().get(at).cloned() {
-                    self.remove_servers(vec![saved]);
-                }
-            }
+            Action::App(name) if name.starts_with(MORE_OF) => _ = self.server_context(NodeId::of(name)),
             Action::App(name) if name.starts_with(SAVED) => {
                 let at = screens::numbered_by(name, SAVED).unwrap_or(usize::MAX);
                 if let Some(saved) = self.book.list().get(at).cloned() {
@@ -5014,6 +5028,18 @@ fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<Nod
         }
         _ => None,
     }
+}
+
+/// Home's notice of what there is to do is one line under the billboard.
+fn slim_notice(page: &Page, scene: &mut Scene, theme: &Theme, text: &mut Text, scale: f32) {
+    use witty_screens::PropsExt as _;
+    let Some(notice) = page.document().find(screens::todo_line::NOTICE) else { return };
+    let words = screens::todo_line::Words {
+        title: notice.props.text("title"),
+        text: notice.props.text("text"),
+        button: notice.props.text("buttonLabel"),
+    };
+    screens::todo_line::slim(scene, theme, text, scale, &words);
 }
 
 /// The buttons of the cards that lie over a page: a notice, a reminder. They are in no page's order.

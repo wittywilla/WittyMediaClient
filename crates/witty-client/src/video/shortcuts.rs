@@ -67,7 +67,7 @@ const fn line(keys: &'static str, does: &'static str, command: Command) -> Line 
 /// seek bar when nothing else takes them), and they are on the sheet too.
 pub const LINES: &[Line] = &[
     line("Space or K", "Play or pause", Command::PlayPause),
-    Line { keys: "← and →", does: "Back 10 seconds, forward 10 seconds", command: None },
+    Line { keys: "← and →", does: "Back 10 seconds, forward 30 seconds", command: None },
     line("Page Up and Page Down", "Forward or back a minute", Command::MinuteBack),
     line("Home and End", "The start or the end", Command::Start),
     Line { keys: "↑ and ↓", does: "Volume up or down", command: None },
