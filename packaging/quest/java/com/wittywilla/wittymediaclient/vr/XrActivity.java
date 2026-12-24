@@ -17,6 +17,7 @@ public final class XrActivity extends NativeActivity {
         // Java's own native methods (Playing.heard, Views.serve, ...) are looked for only in libraries Java loaded.
         System.loadLibrary("witty_xr");
         super.onCreate(saved);
+        planNotes();
         if (saved == null) {
             opened(getIntent());
         }
@@ -26,6 +27,18 @@ public final class XrActivity extends NativeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         opened(intent);
+    }
+
+    /** Asks for what is new while the app is closed, as the phone app does. */
+    private void planNotes() {
+        try {
+            Class<?> job = Class.forName("com.wittywilla.wittymediaclient.next.NotesJob");
+            Method method = job.getDeclaredMethod("plan", android.content.Context.class);
+            method.setAccessible(true);
+            method.invoke(null, getApplicationContext());
+        } catch (ReflectiveOperationException error) {
+            android.util.Log.w("witty", "The check for notices couldn't be planned", error);
+        }
     }
 
     private static void opened(Intent intent) {

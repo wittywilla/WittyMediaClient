@@ -65,6 +65,10 @@ build_apk() {
 	# A notice's press opens the phone app's window by its class: here it is this package's own.
 	sed -i.bak 's|Main\.class|com.wittywilla.wittymediaclient.vr.XrActivity.class|g' "$work/java/Notices.java"
 	grep -q 'vr\.XrActivity\.class' "$work/java/Notices.java"
+	# The check while the app is closed loads this package's library.
+	sed -i.bak 's|loadLibrary("witty_client")|loadLibrary("witty_xr")|' "$work/java/NotesJob.java" "$work/java/Notices.java"
+	grep -q 'loadLibrary("witty_xr")' "$work/java/NotesJob.java"
+	grep -q 'loadLibrary("witty_xr")' "$work/java/Notices.java"
 	grep -q 'wittymediaclient\.vr\.shared"' "$work/java/Shared.java"
 	grep -q 'wittymediaclient\.vr\.shelf/' "$work/java/ShelfPictures.java"
 	javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$work/classes" \
