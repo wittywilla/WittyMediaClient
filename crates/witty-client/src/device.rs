@@ -1,7 +1,7 @@
 //! What this device is, and what its player can play.
 
 use witty_client_api::types::{
-    AudioSupport, ContainerSupport, HdrFormat, PlaybackDevice, SubtitleSupport, VideoSupport,
+    AudioSupport, ContainerSupport, HdrFormat, PlaybackDevice, SubtitleSupport, VideoMode, VideoSupport,
 };
 
 /// The name the server's contract gives this system. Android on a television is a platform of its own.
@@ -9,7 +9,9 @@ pub fn platform(tv: bool) -> &'static str {
     if cfg!(target_os = "android") && tv { "androidtv" } else { PLATFORM }
 }
 
-const PLATFORM: &str = if cfg!(target_os = "tvos") {
+const PLATFORM: &str = if cfg!(vega) {
+    "firetv"
+} else if cfg!(target_os = "tvos") {
     "tvos"
 } else if cfg!(target_os = "ios") {
     "ios"
@@ -21,6 +23,9 @@ const PLATFORM: &str = if cfg!(target_os = "tvos") {
 
 /// What a person sees in the list of devices that are signed in.
 pub fn name() -> &'static str {
+    if cfg!(vega) {
+        return "WittyMediaClient on Fire TV";
+    }
     match std::env::consts::OS {
         "macos" => "WittyMediaClient on a Mac",
         "windows" => "WittyMediaClient on Windows",
@@ -78,12 +83,44 @@ fn audio(codecs: &[&str], channels: i32) -> Vec<AudioSupport> {
     codecs.iter().map(support).collect()
 }
 
+/// What this device plays.
+pub fn plays() -> PlaybackDevice {
+    if cfg!(vega) { vega_plays() } else { engine_plays() }
+}
+
+/// A Fire TV's own decoders play the picture; FFmpeg reads the files, and decodes the sounds the system can't. What
+/// its decoders haven't got (VC-1, WMV) the server converts.
+fn vega_plays() -> PlaybackDevice {
+    let hdr = |codec: &str, level: i32| VideoSupport {
+        hdr: Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]),
+        ..video(codec, 10, level)
+    };
+    let mpeg4 = VideoSupport {
+        modes: Some(vec![VideoMode { width: 1920, height: 1080, frames_per_second: None }]),
+        ..video("mpeg4", 8, 0)
+    };
+    let mut all = engine_plays();
+    all.video = vec![
+        video("h264", 8, 52),
+        hdr("hevc", 153),
+        hdr("av1", 13),
+        hdr("vp9", 51),
+        video("vp8", 8, 0),
+        video("mpeg2video", 8, 0),
+        mpeg4,
+    ];
+    for sound in &mut all.audio {
+        sound.max_channels = Some(if matches!(sound.codec.as_str(), "ac3" | "eac3") { 8 } else { 6 });
+    }
+    all
+}
+
 /// What the one engine plays, the same on every device: WittyMediaPlayer's FFmpeg, with the decoders and containers its
 /// build has (its scripts/ffmpeg-components.sh), decoded in software where there is no hardware for it. HDR10 and HLG
 /// are drawn by the client's own tone-mapping. Every sound is mixed down to what the device plays. Subtitles are drawn
 /// by the client, words and pictures (Blu-ray's PGS, DVD's and DVB's, DivX's XSUB) alike, so the server never burns
 /// them in.
-pub fn plays() -> PlaybackDevice {
+fn engine_plays() -> PlaybackDevice {
     let mut hevc = video("hevc", 10, 186);
     hevc.hdr = Some(vec![HdrFormat::Hdr10, HdrFormat::Hlg]);
     let mut av1 = video("av1", 10, 23);

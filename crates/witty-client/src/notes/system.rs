@@ -1,7 +1,7 @@
 //! The system's own notifications. Nothing is shown while tests run.
 
 /// Whether this system has any. A television shows none.
-pub const THERE: bool = cfg!(not(target_os = "tvos"));
+pub const THERE: bool = cfg!(not(any(target_os = "tvos", vega)));
 
 /// Asks for the system's leave, where one is needed. The person answers the system, not the app.
 pub fn ask() {
@@ -98,7 +98,7 @@ fn link(route: &str) -> String {
 }
 
 /// One was pressed.
-#[cfg_attr(target_os = "android", allow(dead_code, reason = "there the system opens the app with the link"))]
+#[cfg_attr(any(target_os = "android", vega), allow(dead_code, reason = "Android opens the app with the link; Vega has none"))]
 fn pressed(link: String) {
     use crate::system::{Heard, Inbox};
     Inbox::shared().put(Heard::Front);
@@ -140,7 +140,7 @@ mod imp {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))]
 mod imp {
     pub use super::plain::{badge, post, withdraw};
 
@@ -279,14 +279,17 @@ mod imp {
     }
 }
 
-#[cfg(not(any(
-    windows,
-    target_os = "linux",
-    target_os = "freebsd",
-    target_os = "macos",
-    target_os = "ios",
-    target_os = "android"
-)))]
+#[cfg(any(
+    vega,
+    not(any(
+        windows,
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))
+))]
 mod imp {
     pub use super::plain::{badge, post, withdraw};
 

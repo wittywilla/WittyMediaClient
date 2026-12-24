@@ -2,7 +2,7 @@
 //! subtitles look like are drawn by the client from what is kept here, so they are the same on every platform.
 
 use witty_paint::{Eyes, Fit as Drawn, Hdr, Overlay, Pixels, Placement, Planes, Primaries, Transfer, Video};
-use witty_player::Player;
+use witty_player::{Film, Player};
 
 use crate::system::Range;
 use super::{
@@ -18,6 +18,8 @@ pub struct Wmp {
     seen: Option<Snapshot>,
     /// The subtitles that are pictures, as the last frame was drawn with them.
     overlays: Vec<Overlay>,
+    /// The film a television's own player shows, as the last frame was of one.
+    shown: Option<Elsewhere>,
     /// The range of the frame last handed over.
     range: Range,
 }
@@ -31,6 +33,7 @@ impl Wmp {
             look: SubtitleLook::default(),
             seen: None,
             overlays: Vec::new(),
+            shown: None,
             range: Range::Sdr,
         }
     }
@@ -38,6 +41,16 @@ impl Wmp {
     /// How the subtitles are to look, as last chosen.
     pub fn look(&self) -> SubtitleLook {
         self.look
+    }
+}
+
+/// A film that is shown under the window, not drawn in it.
+#[derive(Debug)]
+struct Elsewhere(std::sync::Arc<dyn Film>);
+
+impl witty_paint::Under for Elsewhere {
+    fn at(&self, frame: [f32; 4]) {
+        self.0.place(frame);
     }
 }
 
@@ -199,6 +212,10 @@ impl Engine for Wmp {
             Some(witty_player::Transfer::Pq) => Range::Pq,
             Some(witty_player::Transfer::Hlg) => Range::Hlg,
         };
+        self.shown = match &frame.pixels {
+            witty_player::Pixels::Elsewhere(film) => Some(Elsewhere(film.clone())),
+            _ => None,
+        };
         fn planes(planes: &witty_player::Planes) -> Planes<'_> {
             let witty_player::Planes { y, y_stride, uv, uv_stride } = planes;
             Planes { y, y_stride: *y_stride, uv, uv_stride: *uv_stride }
@@ -207,6 +224,11 @@ impl Engine for Wmp {
             width: frame.width,
             height: frame.height,
             pixels: match &frame.pixels {
+                // `shown` was set from the same frame above.
+                witty_player::Pixels::Elsewhere(_) => match &self.shown {
+                    Some(shown) => Pixels::Under(shown),
+                    None => Pixels::Rgba(&[]),
+                },
                 witty_player::Pixels::Rgba(rgba) => Pixels::Rgba(rgba),
                 witty_player::Pixels::Nv12(two) => Pixels::Nv12(planes(two)),
                 witty_player::Pixels::P010(two) => Pixels::P010(planes(two)),

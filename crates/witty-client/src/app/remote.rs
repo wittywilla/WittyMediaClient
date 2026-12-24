@@ -242,7 +242,7 @@ impl Client {
     fn remote_kind(&self) -> &'static str {
         let small = self.viewport.as_ref().is_some_and(|view| view.size.0.min(view.size.1) < 600.0);
         match () {
-            () if self.tv || cfg!(target_os = "tvos") => "tv",
+            () if self.tv || cfg!(any(target_os = "tvos", vega)) => "tv",
             () if !cfg!(any(target_os = "android", target_os = "ios")) => "desktop",
             () if small => "phone",
             () => "tablet",

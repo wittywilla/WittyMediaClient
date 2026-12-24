@@ -13,6 +13,7 @@ mod player;
 
 pub use live::{LiveStart, LiveWindow};
 pub use player::{Cue, Player, Stats};
+pub use wmp_media::renderer::Film;
 pub use wmp_media::{Hdr, Matrix, Pixels, Planes, Primaries, SubtitleImage, Transfer, VideoFrame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

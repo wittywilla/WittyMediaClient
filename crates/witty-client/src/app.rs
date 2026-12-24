@@ -3187,7 +3187,8 @@ impl Client {
 
 impl App for Client {
     fn television(&self) -> bool {
-        self.tv_mode()
+        // Vega is only ever on a television, with nothing to choose.
+        cfg!(vega) || self.tv_mode()
     }
 
     fn attach(&mut self, window: RawWindowHandle) {

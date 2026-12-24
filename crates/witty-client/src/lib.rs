@@ -56,7 +56,11 @@ mod router;
 mod screens;
 mod search;
 mod servers;
+#[cfg(not(vega))]
 mod system;
+/// Public on Vega, where the engine and the platform are another crate's.
+#[cfg(vega)]
+pub mod system;
 mod settings;
 mod settings_home;
 mod settings_icons;
@@ -156,8 +160,8 @@ pub fn main() -> i32 {
             }
         };
     }
-    // On Android the app is the library the system starts; the program only runs the check above.
-    #[cfg(not(target_os = "android"))]
+    // On Android and Vega the app is a library that something else starts; the program only runs the check above.
+    #[cfg(not(any(target_os = "android", vega)))]
     if let Err(error) = start() {
         log::error!("{error}");
         return 1;
@@ -174,7 +178,7 @@ pub extern "C" fn witty_client_main() -> i32 {
 }
 
 /// Opens the app, and returns when it's closed.
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", vega)))]
 pub fn start() -> Result<(), String> {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     if diagnostics::crash::native::run_if_monitor() {
@@ -221,9 +225,21 @@ pub fn start() -> Result<(), String> {
     result
 }
 
-#[cfg(target_os = "android")]
-#[unsafe(no_mangle)]
-fn android_main(android: witty_shell::AndroidApp) {
+/// Opens the app on Vega OS, on a window, a remote and speakers its own program brings, and returns when it is over.
+#[cfg(vega)]
+pub fn vega_main(host: Box<dyn witty_shell::Host>, folder: std::path::PathBuf) -> Result<(), String> {
+    diagnostics::start(Some(&folder));
+    let ended = witty_shell::run(TITLE, witty_shell::Options::default(), host, |waker| {
+        let mut client = Client::new(&waker, engine(), Some(folder));
+        client.set_player_maker(engine);
+        client.set_sound(witty_sound::Sound::new());
+        Box::new(client)
+    });
+    diagnostics::flush();
+    ended
+}
+
+/// What the Java class that holds the module views calls(android: witty_shell::AndroidApp) {
     // The app's own folder, which no other app can read.
     let folder = android.internal_data_path();
     diagnostics::start(folder.as_deref());

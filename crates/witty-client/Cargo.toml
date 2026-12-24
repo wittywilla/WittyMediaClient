@@ -66,7 +66,8 @@ jiff = "1"
 # A theme's typefaces come as WOFF and WOFF2.
 wuff = { version = "0.2", default-features = false, features = ["brotli", "z"] }
 
-[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos")))'.dependencies]
+# Vega (`--cfg vega`) is a Linux without a desktop: each table for Linux leaves it out.
+[target.'cfg(not(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)))'.dependencies]
 keyring = "4"
 
 # keyring's own store for an iPhone, which keyring itself doesn't reach.
@@ -82,20 +83,20 @@ souvlaki = { version = "0.9", default-features = false }
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 
 # A page of the server that is a game or a player opens in the person's own browser from a button.
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))'.dependencies]
 open = "5"
 rfd = "0.18"
 # The card and the keys for what plays, the tray, starting with the computer.
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 auto-launch = "0.6"
 
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies.keepawake]
+[target.'cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))'.dependencies.keepawake]
 version = "0.6"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.28", default-features = false }
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(all(any(target_os = "linux", target_os = "freebsd"), not(vega)))'.dependencies]
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 # The power profile and whether the connection is counted, over D-Bus.
 zbus = "6"
@@ -116,7 +117,7 @@ version = "0.62"
 features = ["Networking_Connectivity", "Win32_System_Power", "Win32_System_SystemInformation"]
 
 # The desktop's own notifications.
-[target.'cfg(any(windows, target_os = "linux", target_os = "freebsd"))'.dependencies]
+[target.'cfg(all(any(windows, target_os = "linux", target_os = "freebsd"), not(vega)))'.dependencies]
 notify-rust = "4"
 
 [target.'cfg(windows)'.dependencies]
@@ -140,7 +141,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 libc = "0.2"
 
 # Crashes a panic can't see, on the systems that have a window of their own and room for a helper process.
-[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+[target.'cfg(all(any(windows, target_os = "macos", target_os = "linux"), not(vega)))'.dependencies]
 crash-handler = "0.8"
 minidumper = "0.11"
 

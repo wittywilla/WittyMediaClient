@@ -33,7 +33,7 @@ fn note(computer: bool) -> &'static str {
 }
 
 /// Whether this system is one whose windows can be a television or not: the rest always are one, or never.
-pub const CHOOSES: bool = !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos"));
+pub const CHOOSES: bool = !cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega));
 
 /// Whether the desktop this runs in is one for a television or a controller, as Plasma Bigscreen is.
 pub fn made_for_tv() -> bool {

@@ -66,6 +66,8 @@ winit-android = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "18
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# `vega` is Amazon's Vega OS (Fire TV), given through RUSTFLAGS. `target_os = "linux"` is also true there.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(vega)'] }
 
 [workspace.lints.clippy]
 all = "warn"
