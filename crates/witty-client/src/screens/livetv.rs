@@ -10,7 +10,8 @@ use witty_shell::Viewport;
 use super::video::{self, View, marks};
 use super::{Captions, Pill, WHITE, base, black, column, pill, seek_bar, toast};
 use crate::engine::State;
-use crate::livetv::watch::{Watch, When};
+use crate::livetv::banner::Banner;
+use crate::livetv::watch::{Panel, Watch, When};
 use crate::livetv::{Channel, Programme, Refusal, Reminder, times, wall};
 
 pub const PICTURE: &str = "live/picture";
@@ -24,6 +25,9 @@ pub const SKIP: &str = "live/skip";
 pub const RECORD: &str = "live/record";
 pub const CHANNELS: &str = "live/channels";
 pub const INFO: &str = "live/info";
+pub const MINI: &str = "live/mini-guide";
+pub const RECENT: &str = "live/recent";
+pub const TITLE: &str = "live/open-title";
 pub const GUIDE: &str = "live/guide";
 pub const SETTINGS: &str = "live/settings";
 pub const UP: &str = "live/up";
@@ -202,6 +206,12 @@ pub struct Over<'a> {
     /// What is on is being recorded, or will be.
     pub recording: bool,
     pub reminded: bool,
+    /// What the banner says.
+    pub banner: &'a Banner,
+    /// A finger or a mouse is in hand, so the banner has a button of its own.
+    pub pointer: bool,
+    /// When the programme is on again, in words.
+    pub again: &'a str,
     pub toast: Option<(&'a str, bool)>,
 }
 
@@ -226,6 +236,10 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
         if watch.panel.is_none() {
             problem(&mut scene, viewport, theme, over, refusal);
         }
+        number(&mut scene, viewport, over);
+        if let Some((words, bad)) = over.toast {
+            toast(&mut scene, viewport, theme, words, bad);
+        }
         return scene;
     }
     scene.background = Rgba::TRANSPARENT;
@@ -235,7 +249,13 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
     let node = scene.push("picture", everything, None, Paint::None);
     node.action = Some(Action::App(PICTURE));
     node.access = Some(Access::new(Role::Button, if panel { "Close" } else { "Show or hide the controls" }));
-    super::captions(&mut scene, viewport, size, &over.captions, watch.controls());
+    // Subtitles move up above whatever is at the foot.
+    let mut under = *viewport;
+    if watch.panel == Some(Panel::Mini) {
+        under.insets.bottom += mini_high(viewport);
+    }
+    let raised = watch.controls() || (!panel && (watch.banner_until.is_some() || watch.up_next()));
+    super::captions(&mut scene, &under, size, &over.captions, raised);
     bug(&mut scene, viewport, over);
 
     if !watch.started {
@@ -268,18 +288,25 @@ pub fn channel(viewport: &Viewport, theme: &Theme, over: &Over<'_>) -> Scene {
             scene.default_focus = Some(NodeId::of(SKIP));
         }
     }
-    if !over.typed.is_empty() {
-        let words = format!("{}   {}", over.typed, over.typed_name);
-        let words = words.trim_end();
-        let wide = (words.chars().count() as f32 * size * 1.1 + size * 3.0).min(width - size * 4.0);
-        let x = width - viewport.insets.right - size * 2.0 - wide;
-        let rect = Rect::new(x, viewport.insets.top + size * 5.5, wide, size * 4.0);
-        chip(&mut scene, "live/number", rect, size * 1.7, words);
-    }
+    number(&mut scene, viewport, over);
     if let Some((words, bad)) = over.toast {
         toast(&mut scene, viewport, theme, words, bad);
     }
     scene
+}
+
+/// The number being typed, and the channels it may mean.
+fn number(scene: &mut Scene, viewport: &Viewport, over: &Over<'_>) {
+    if over.typed.is_empty() {
+        return;
+    }
+    let size = base(viewport);
+    let words = format!("{}   {}", over.typed, over.typed_name);
+    let words = words.trim_end();
+    let wide = (words.chars().count() as f32 * size * 1.1 + size * 3.0).min(viewport.size.0 - size * 4.0);
+    let x = viewport.size.0 - viewport.insets.right - size * 2.0 - wide;
+    let rect = Rect::new(x, viewport.insets.top + size * 5.5, wide, size * 4.0);
+    chip(scene, "live/number", rect, size * 1.7, words);
 }
 
 fn chip(scene: &mut Scene, key: &str, rect: Rect, size: f32, words: &str) {
@@ -348,63 +375,87 @@ fn coming(next: &Programme) -> String {
     format!("Next: {} {}", wall(next.start).unwrap_or_default(), next.title)
 }
 
+/// Where something at the foot of the picture goes: centred over it, and never wider than is read at a glance.
+fn foot(viewport: &Viewport, high: f32) -> Rect {
+    let size = base(viewport);
+    let inset = viewport.insets;
+    let room = viewport.size.0 - inset.left - inset.right - size * 3.0;
+    let wide = room.min(1280.0);
+    let x = inset.left + size * 1.5 + (room - wide) / 2.0;
+    Rect::new(x, viewport.size.1 - inset.bottom - size * 2.0 - high, wide, high)
+}
+
 /// The channel and what is on it, on a card at the foot of the picture. `next`: it is about what comes after.
 fn banner(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_>, next: bool) {
     let size = base(viewport);
-    let inset = viewport.insets;
     let watch = over.watch;
-    let wide = (size * 44.0).min(viewport.size.0 - inset.left - inset.right - size * 4.0);
-    let card = Rect::new(inset.left + size * 2.0, viewport.size.1 - inset.bottom - size * 13.0, wide, size * 11.0);
-    let (now, after) = (watch.programme(over.channel), watch.next(over.channel));
-    let mut said = over.heading.to_owned();
-    for (word, programme) in [("Now", now), ("Next", after)] {
-        if let Some(programme) = programme {
-            said.push_str(&format!(". {word}: {}, {}", programme.title, times(programme)));
-        }
-    }
+    let shown = over.banner;
+    let card = foot(viewport, size * 11.0);
+    let channel = named(&shown.number, &shown.name);
+    let title = if shown.title.is_empty() { "No programme information" } else { &shown.title };
+    let said = joined([channel.clone(), title.to_owned(), shown.times.clone(), shown.next.clone()]);
     let ground = boxed(theme.card.with_opacity(0.92), size, Some((1.0, theme.border)));
-    scene.push("live/banner", card, None, ground).access = Some(Access::new(Role::Status, said));
+    let node = scene.push("live/banner", card, None, ground);
+    node.access = Some(Access::new(Role::Status, said));
+    node.action = Some(Action::App(super::SHEET));
     let mut x = card.x + size * 1.2;
-    let picture = over.channel.and_then(Channel::picture).or_else(|| {
-        let tuned = watch.tuned.as_ref()?;
-        [tuned.logo.as_str(), tuned.made.as_str()].into_iter().find(|url| !url.is_empty())
-    });
-    if let Some(url) = picture.filter(|_| wide > size * 26.0) {
+    if let Some(url) = shown.logo.as_deref().filter(|_| card.w > size * 26.0) {
         logo(scene, "live/banner/logo", Rect::new(x, card.y + size * 1.2, size * 7.0, size * 5.0), None, url);
         x += size * 8.4;
     }
-    let room = card.right() - size * 1.2 - x;
-    let mut put = |key: &str, y: f32, points: f32, bold: bool, words: &str| {
+    let right = card.right() - size * 1.2;
+    let button = press(INFO, "More info", "About this programme");
+    let button_wide = if over.pointer && !next { button.wide(size) } else { 0.0 };
+    let room = right - x;
+    let mut put = |key: &str, y: f32, wide: f32, points: f32, bold: bool, align: Align, words: &str| {
         let style = TextStyle::new(points, if bold { theme.text } else { theme.text_secondary });
-        let style = if bold { style.bold() } else { style };
+        let mut style = if bold { style.bold() } else { style };
+        style.align = align;
         let paint = Paint::Text { text: words.to_owned(), style };
-        scene.push(key, Rect::new(x, card.y + y, room, points * 1.4), None, paint);
+        let left = if align == Align::Right { right - wide } else { x };
+        scene.push(key, Rect::new(left, card.y + y, wide, points * 1.4), None, paint);
     };
+    let small = size * 0.95;
     if next {
-        let Some(after) = after else { return };
-        put("live/banner/channel", size, size * 0.95, false, "Up next");
-        put("live/banner/title", size * 2.6, size * 1.5, true, &after.title);
-        put("live/banner/line", size * 5.0, size * 0.95, false, &after.line());
-        put("live/banner/times", size * 6.6, size * 0.95, false, &times(after));
+        let Some(after) = watch.next(over.channel) else { return };
+        put("live/banner/channel", size, room, small, false, Align::Start, "Up next");
+        put("live/banner/title", size * 2.6, room, size * 1.5, true, Align::Start, &after.title);
+        put("live/banner/line", size * 5.0, room, small, false, Align::Start, &after.line());
+        put("live/banner/times", size * 6.6, room, small, false, Align::Start, &times(after));
         return;
     }
-    put("live/banner/channel", size, size * 0.95, false, over.heading);
-    put("live/banner/title", size * 2.6, size * 1.5, true, now.map_or("No programme information", |now| &now.title));
-    if let Some(now) = now {
-        let line = joined([times(now), really(watch).unwrap_or_else(|| now.line())]);
-        put("live/banner/line", size * 4.9, size * 0.95, false, &line);
+    put("live/banner/channel", size, room - size * 5.0, small, false, Align::Start, &channel);
+    put("live/banner/clock", size, size * 4.5, small, false, Align::Right, &shown.clock);
+    let name = joined([title.to_owned(), shown.rating.clone()]);
+    put("live/banner/title", size * 2.6, room - button_wide - size, size * 1.5, true, Align::Start, &name);
+    put("live/banner/line", size * 4.9, room - button_wide - size, small, false, Align::Start, &shown.line);
+    put("live/banner/times", size * 6.6, size * 8.0, small, false, Align::Start, &shown.times);
+    let badges = shown.badges.join("  ·  ");
+    let badge_wide = if badges.is_empty() { 0.0 } else { (room * 0.34).min(size * 20.0) };
+    put("live/banner/next", size * 8.4, room - badge_wide - size, small, false, Align::Start, &shown.next);
+    if !badges.is_empty() {
+        put("live/banner/badges", size * 8.4, badge_wide, small, true, Align::Right, &badges);
     }
-    if let Some(after) = after {
-        put("live/banner/next", size * 8.4, size * 0.95, false, &coming(after));
-    }
-    if let Some(now) = now {
-        let track = Rect::new(x, card.y + size * 7.2, room, 4.0);
-        progress(scene, "live/banner/progress", theme, track, None, now.part(watch.at()), false);
-        let part = f64::from(now.part(watch.at()).clamp(0.0, 1.0)) * 100.0;
+    if let Some(part) = shown.part {
+        let track = Rect::new(x + size * 8.6, card.y + size * 7.1, (room - size * 8.6).max(size), 4.0);
+        progress(scene, "live/banner/progress", theme, track, None, part, false);
+        let done = f64::from(part.clamp(0.0, 1.0)) * 100.0;
         if let Some(node) = scene.nodes.iter_mut().rev().find(|node| node.id == NodeId::of("live/banner/progress")) {
             node.access =
-                Some(Access::new(Role::Progress, "How far the programme is").range(Range::percent(part.round())));
+                Some(Access::new(Role::Progress, "How far the programme is").range(Range::percent(done.round())));
         }
+    }
+    if button_wide > 0.0 {
+        let spot = Spot {
+            left: right - button_wide,
+            top: card.y + size * 3.1,
+            room: button_wide,
+            order: 2,
+            group: "live/banner/more",
+            card: true,
+            right: true,
+        };
+        flow(scene, theme, size, &spot, &[button]);
     }
 }
 
@@ -454,6 +505,8 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
     if over.last {
         foot.push(press(LAST, "Last channel", "The channel watched before this one"));
     }
+    foot.push(press(MINI, "Mini guide", "Mini guide"));
+    foot.push(press(RECENT, "Recent", "Channels watched lately"));
     if let Some(channel) = over.channel {
         let star = if channel.favourite {
             ("★ Favourite", "Remove from favourites")
@@ -496,6 +549,7 @@ fn controls(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'
         really(watch).unwrap_or_default(),
         watch.next(over.channel).map(coming).unwrap_or_default(),
         security.map(|security| security.label.clone()).unwrap_or_default(),
+        over.banner.badges.join("  ·  "),
     ]);
     let style = TextStyle::new(size * 0.9, WHITE.with_opacity(0.85));
     say(scene, "live/line", Rect::new(left, head_y + size * 3.5, room, size * 1.3), None, &words, style, Role::Text);
@@ -577,30 +631,139 @@ fn problem(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<'_
     presses.push(press(CHANNELS, "Channels", "Channels, and what is on them"));
     presses.push(press(GUIDE, "Back to the guide", "Back to the TV guide"));
     presses[0].main = true;
-    let (left, wide) = column(viewport, size * 38.0);
-    let room = wide - size * 4.0;
+    let mut card = foot(viewport, size);
+    let room = card.w - size * 4.0;
     let lines = (refusal.words().chars().count() as f32 * size * 0.56 / room).ceil().clamp(1.0, 7.0);
-    let high = size * 9.0 + lines * size * 1.45 + rows_high(&presses, size, room);
-    let card = Rect::new(left, (viewport.size.1 - high) / 2.0, wide, high);
-    let said = format!("{}. {}", refusal.heading(), refusal.words());
+    let high = size * 7.6 + lines * size * 1.45 + rows_high(&presses, size, room);
+    card = foot(viewport, high);
+    let channel = named(&over.banner.number, &over.banner.name);
+    let said = format!("{channel}. {}. {}", refusal.heading(), refusal.words());
     let node = scene.push("live/problem", card, None, boxed(theme.card, size, Some((1.0, theme.border))));
     node.access = Some(Access::new(Role::Alert, said));
     let x = card.x + size * 2.0;
     let soft = TextStyle::new(size, theme.text_secondary).bold();
-    let heading = TextStyle::new(size * 1.6, theme.text).bold();
+    let heading = TextStyle::new(size * 1.3, theme.text).bold();
     let plain = TextStyle::new(size, theme.text).lines(7);
     for (key, y, high, words, style) in [
-        ("live/problem/channel", 1.6, 1.4, over.heading, soft),
-        ("live/problem/heading", 3.2, 2.2, refusal.heading(), heading),
-        ("live/problem/words", 5.8, lines * 1.45, refusal.words(), plain),
+        ("live/problem/channel", 1.0, 1.4, channel.as_str(), soft),
+        ("live/problem/heading", 2.6, 1.8, refusal.heading(), heading),
+        ("live/problem/words", 4.8, lines * 1.45, refusal.words(), plain),
     ] {
         let paint = Paint::Text { text: words.to_owned(), style };
         scene.push(key, Rect::new(x, card.y + y * size, room, high * size), None, paint);
     }
-    let top = card.y + size * 7.0 + lines * size * 1.45;
+    let top = card.y + size * 5.8 + lines * size * 1.45;
     let spot = Spot { left: x, top, room, order: 1, group: "live/problem", card: true, right: false };
     flow(scene, theme, size, &spot, &presses);
     scene.default_focus = Some(NodeId::of(presses[0].key));
+}
+
+/// How many channels the mini guide shows.
+fn mini_rows(viewport: &Viewport) -> f32 {
+    if viewport.size.0 < 600.0 { 5.0 } else { 7.0 }
+}
+
+fn mini_pitch(viewport: &Viewport) -> f32 {
+    let size = base(viewport);
+    ((viewport.size.1 * 0.45 - size * 4.6) / mini_rows(viewport)).clamp(size * 2.0, size * 3.2)
+}
+
+fn mini_high(viewport: &Viewport) -> f32 {
+    mini_pitch(viewport) * mini_rows(viewport) + base(viewport) * 4.6
+}
+
+/// A few channels at the foot of the picture, the one that plays in their middle: what is on each now, next and later.
+/// The picture and its sound go on behind it.
+pub fn mini_guide(scene: &mut Scene, viewport: &Viewport, theme: &Theme, list: &Channels<'_>) {
+    let size = base(viewport);
+    let panel = foot(viewport, mini_high(viewport));
+    let ground = boxed(theme.card.with_opacity(0.94), size, Some((1.0, theme.border)));
+    let node = scene.push("live/mini-guide/panel", panel, None, ground);
+    node.access = Some(Access::new(Role::Group, "Mini guide"));
+    node.action = Some(Action::App(super::SHEET));
+    let inner = Rect::new(panel.x + size, panel.y + size * 0.6, panel.w - size * 2.0, panel.h - size * 1.2);
+    let full = press(GUIDE, "Full guide", "Open the full TV guide");
+    let wide = full.wide(size);
+    let spot = Spot {
+        left: inner.right() - wide,
+        top: inner.y,
+        room: wide,
+        order: 1,
+        group: "live/mini-guide/head",
+        card: true,
+        right: true,
+    };
+    flow(scene, theme, size, &spot, &[full]);
+    let area = Rect::new(inner.x, inner.y + size * 3.2, inner.w, inner.h - size * 3.2);
+    let pitch = mini_pitch(viewport);
+    let count = list.channels.len();
+    let content = (count as f32 * pitch).max(1.0);
+    let here = list.channels.iter().position(|channel| channel.key == list.current);
+    let start = here.map_or(0.0, |at| at as f32 * pitch - (area.h - pitch) / 2.0);
+    let offset = list.scrolled.unwrap_or(start).clamp(0.0, (content - area.h).max(0.0));
+    let from = (offset / pitch - AHEAD).floor().max(0.0) as usize;
+    let to = (((offset + area.h) / pitch + AHEAD).ceil() as usize).min(count);
+    let covers = (
+        if from == 0 { 0.0 } else { (from as f32 + 2.0) * pitch },
+        if to == count { f32::INFINITY } else { ((to as f32 - 2.0) * pitch - area.h).max(0.0) },
+    );
+    scene.scrollers.push(Scroller {
+        id: NodeId::of(LIST),
+        parent: None,
+        viewport: area,
+        axis: Axis::Vertical,
+        content,
+        offset,
+        margin: 0.0,
+        reversed: false,
+        covers,
+    });
+    let scroller = Some(scene.scrollers.len() - 1);
+    if let Some(note) = list.note {
+        let style = TextStyle::new(size, theme.text_secondary).lines(3);
+        say(scene, "live/mini-guide/note", Rect::new(0.0, size, area.w, size * 4.5), scroller, note, style, Role::Status);
+    }
+    // The channel, what is on now, next, and later where there is room for it.
+    let parts: &[f32] = if area.w < 600.0 { &[0.3, 0.45, 0.25] } else { &[0.22, 0.34, 0.24, 0.2] };
+    for (at, channel) in list.channels.iter().enumerate().take(to).skip(from) {
+        let rect = Rect::new(0.0, at as f32 * pitch, area.w, pitch - size * 0.25);
+        let on = channel.key == list.current;
+        let key = format!("live/mini-guide/{}", channel.key);
+        let now = channel.on_at(list.at);
+        let next = channel.after(list.at);
+        let later = next.and_then(|next| channel.after(next.start as f64));
+        let left = now.map(|now| format!("{} min left", ((now.end as f64 - list.at) / 60.0).ceil().max(0.0) as i64));
+        let timed = |programme: Option<&Programme>| {
+            programme.map(|one| format!("{} {}", wall(one.start).unwrap_or_default(), one.title)).unwrap_or_default()
+        };
+        let name = named(&channel.number, &channel.name);
+        let playing = now.map_or_else(|| "No programme information".to_owned(), |now| now.title.clone());
+        let words = [
+            if channel.favourite { format!("{name} ★") } else { name.clone() },
+            joined([playing, left.unwrap_or_default()]),
+            timed(next),
+            timed(later),
+        ];
+        let said = joined([name, words[1].clone(), words[2].clone()]);
+        let border = if on { (2.0, theme.accent) } else { (1.0, theme.border) };
+        let node = scene.push(&key, rect, scroller, boxed(theme.background, size * 0.5, Some(border)));
+        node.focus = Some(Focus { order: 10 + at as u32, group: None });
+        node.action = Some(Action::Navigate(format!("native:livePlayer/{}", channel.key)));
+        node.access = Some(Access::new(Role::Button, said).selected(on).at(at + 1, count));
+        let mut x = rect.x;
+        for (column, share) in parts.iter().enumerate() {
+            let wide = rect.w * share;
+            let color = if column < 2 { theme.text } else { theme.text_secondary };
+            let style = TextStyle::new(size * 0.9, color).bold();
+            let inside = Rect::new(x + size * 0.6, rect.y + (rect.h - size * 1.2) / 2.0, wide - size, size * 1.2);
+            let paint = Paint::Text { text: words[column].clone(), style };
+            scene.push(&format!("{key}/{column}"), inside, scroller, paint);
+            x += wide;
+        }
+    }
+    let first = here.filter(|at| (from..to).contains(at));
+    let first = first.map(|at| format!("live/mini-guide/{}", list.channels[at].key));
+    scene.default_focus = Some(NodeId::of(first.as_deref().unwrap_or(GUIDE)));
 }
 
 /// The list of channels with what is on each now and next: the quick list and the small guide in one.
@@ -791,6 +954,9 @@ pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<
         let words = if over.reminded { "Remove the reminder for what is next" } else { "Remind me of what is next" };
         presses.push(press(REMIND, words, words));
     }
+    if now.is_some_and(|now| now.item_id > 0) {
+        presses.push(press(TITLE, "Open the title", "Open the title's own page"));
+    }
     presses.push(press(GUIDE, "Guide", "TV guide"));
     let tuned = watch.tuned.as_ref();
     let description = now
@@ -799,12 +965,12 @@ pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<
         .or_else(|| tuned.map(|tuned| tuned.description.as_str()))
         .unwrap_or_default();
     let buttons = rows_high(&presses, size, room);
-    let free = viewport.size.1 - viewport.insets.top - viewport.insets.bottom - size * 13.0 - buttons;
+    let free = viewport.size.1 - viewport.insets.top - viewport.insets.bottom - size * 14.5 - buttons;
     let most = (free / (size * 1.45)).floor().max(1.0);
     let lines = (description.chars().count() as f32 * size * 0.56 / room).ceil().clamp(0.0, most);
     let security = tuned.and_then(|tuned| tuned.security.as_ref());
     let state = security.map(|state| joined([state.label.clone(), state.detail.clone()])).unwrap_or_default();
-    let high = size * 11.5 + lines * size * 1.45 + buttons;
+    let high = size * 13.0 + lines * size * 1.45 + buttons;
     let card = Rect::new(left, (viewport.size.1 - high) / 2.0, wide, high);
     let title = now.map_or(over.heading, |now| now.title.as_str());
     let node = scene.push("live/about", card, None, boxed(theme.card, size, Some((1.0, theme.border))));
@@ -822,6 +988,7 @@ pub fn about(scene: &mut Scene, viewport: &Viewport, theme: &Theme, over: &Over<
         ("live/about/facts", 1.8, &facts, soft, Role::Text),
         ("live/about/words", lines * 1.45 + 0.4, description, words, Role::Text),
         ("live/about/next", 1.5, &after, soft, Role::Text),
+        ("live/about/again", 1.5, over.again, soft, Role::Text),
         ("live/about/state", 1.5, &state, soft, Role::Text),
     ] {
         say(scene, key, Rect::new(x, y, room, high * size), None, words, style, role);

@@ -1052,7 +1052,8 @@ fn panel(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, panel
         })
         .collect();
     let pressed = |item: &&Item| !matches!(item.kind, Kind::Heading | Kind::Words | Kind::Picture);
-    let chosen = panel.first.or_else(|| {
+    // A place past the end is no place: the list can be shorter than the one it was counted in.
+    let chosen = panel.first.filter(|at| *at < panel.items.len()).or_else(|| {
         panel.items.iter().position(|item| matches!(item.kind, Kind::Choice(true) | Kind::Entry { now: true, .. }))
     });
     let start = chosen.or_else(|| panel.items.iter().position(|item| pressed(&item)));
