@@ -172,6 +172,8 @@ pub struct Session {
     pub trouble: Option<Trouble>,
     /// Waiting for data now, and since when.
     pub waiting: Option<Instant>,
+    /// Whether a picture has come.
+    pub blank: mend::Blank,
     /// It came to its end, and stays on the screen with what to watch next.
     pub over: Option<Over>,
     /// Something else to watch, offered near the end of a title with nothing after it, and whether it was asked for.
@@ -187,6 +189,8 @@ pub struct Session {
     pub place: f64,
     /// Whether it is on a screen that turns.
     pub turns: bool,
+    /// Whether picture in picture can be asked for by a button.
+    pub pip: bool,
     /// The request this playing was made with: quality, and whether one eye of a 3D picture.
     pub asked: Request,
 }
@@ -276,6 +280,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,
@@ -284,6 +289,7 @@ impl Session {
             stay: mine.stay(),
             place: playback.position_ms as f64 / 1000.0,
             turns: false,
+            pip: false,
             asked: Self::request(mine, kept),
         }
     }
@@ -460,6 +466,7 @@ impl Session {
             work: None,
             trouble: None,
             waiting: None,
+            blank: mend::Blank::default(),
             over: None,
             suggest: None,
             suggested: false,
@@ -468,6 +475,7 @@ impl Session {
             stay: CONTROLS_STAY,
             place: 0.0,
             turns: false,
+            pip: false,
             asked: Self::request(Picture::default(), &Kept::default()),
         }
     }

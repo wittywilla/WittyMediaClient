@@ -397,8 +397,12 @@ impl Client {
             title: draw::named(number, name),
             line: watch.programme(channel).map(|programme| programme.title.clone()).unwrap_or_default(),
             playing: watch.status.state == State::Playing,
+            description: watch.programme(channel).map(|programme| programme.desc.clone()).unwrap_or_default(),
+            speed: 1.0,
             next: true,
+            previous: true,
             film: true,
+            live: true,
             ..Now::default()
         };
         let full = watch.place == Place::Full && matches!(self.screen, Screen::Live);
@@ -420,6 +424,18 @@ impl Client {
         let Some(watch) = self.live.watch.as_ref().filter(|watch| watch.place != Place::Preview) else { return false };
         let (paused, at) = (watch.status.state == State::Paused, watch.at());
         match heard {
+            // A call or an alarm: held, and it goes on only if it was playing.
+            Heard::Interrupted(true) => {
+                self.own.interrupted = !paused;
+                if !paused {
+                    self.live_pause();
+                }
+            }
+            Heard::Interrupted(false) => {
+                if std::mem::take(&mut self.own.interrupted) && paused {
+                    self.live_pause();
+                }
+            }
             Heard::PlayPause => self.live_pause(),
             // There is no place in a broadcast that the system was told of.
             Heard::Seek(_) => {}
@@ -1173,6 +1189,26 @@ impl Client {
                 watch.banner_until = Some(now + watch::BANNER);
                 show = true;
                 tracks = true;
+            }
+            // The stream opened and no picture comes: the same wait as for a film, then the person is told.
+            let grew = watch.blank.filling(player.snapshot().buffered);
+            if !watch.blank.seen {
+                watch.blank.look(player.stats().map(|stats| stats.shown), player.waiting());
+            }
+            let going = matches!(state, State::Playing | State::Loading) && !again;
+            if watch.blank.too_long(going, grew, now) {
+                // A station with sound and no picture at all is as it should be.
+                let sound_only = player
+                    .stats()
+                    .is_some_and(|stats| stats.video_codec.is_empty() && !stats.audio_codec.is_empty());
+                if sound_only {
+                    watch.blank.seen = true;
+                } else {
+                    let words = "No picture came from this channel.";
+                    watch.refusal = Some(Refusal::Stopped(words.into()));
+                    player.stop();
+                    ask.announce(words);
+                }
             }
             if watch.started
                 && let (Some(at), Some(_)) = (watch.wanted, watch.lag)

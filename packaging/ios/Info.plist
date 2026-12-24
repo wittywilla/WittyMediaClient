@@ -24,13 +24,15 @@
 			</array>
 		</dict>
 	</dict>
-	<key>UIBackgroundModes</key><array><string>audio</string></array>
+	<key>UIBackgroundModes</key><array><string>audio</string><string>fetch</string></array>
+	<!-- Looking for news while the app sleeps (notes/system.rs). -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>com.wittywilla.wittymediaclient.news</string></array>
 	<key>CFBundleURLTypes</key>
 	<array><dict>
 		<key>CFBundleURLName</key><string>com.wittywilla.wittymediaclient</string>
 		<key>CFBundleURLSchemes</key><array><string>wittymedia</string><string>wms</string></array>
 	</dict></array>
-	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Launch</string></dict>
+	<key>UILaunchScreen</key><dict><key>UIColorName</key><string>Launch</string><key>UIImageName</key><string>LaunchMark</string></dict>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -43,6 +45,91 @@
 		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<!-- A trackpad or mouse on an iPad gives pointer and scroll events of its own, not made-up touches. -->
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
+	<!-- Screens that draw 120 times a second are used for it. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+	<!-- Controllers drive the app; on an Apple TV the Siri Remote too. -->
+	<key>GCSupportsControllerUserInteraction</key><true/>
+	<key>GCSupportedGameControllers</key>
+	<array>
+		<dict><key>ProfileName</key><string>ExtendedGamepad</string></dict>
+		<dict><key>ProfileName</key><string>MicroGamepad</string></dict>
+	</array>
+	<!-- Downloads and what the app saves are seen in the Files app, and films there open in the app where they lie. -->
+	<key>UIFileSharingEnabled</key><true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
+	<key>CFBundleDocumentTypes</key>
+	<array><dict>
+		<key>CFBundleTypeName</key><string>Video and music</string>
+		<key>CFBundleTypeRole</key><string>Viewer</string>
+		<key>LSHandlerRank</key><string>Alternate</string>
+		<key>LSItemContentTypes</key>
+		<array>
+			<string>public.movie</string>
+			<string>public.audio</string>
+			<string>org.matroska.mkv</string>
+			<string>org.webmproject.webm</string>
+			<string>org.xiph.ogg-video</string>
+			<string>com.adobe.flash.video</string>
+			<string>com.microsoft.windows-media-wmv</string>
+			<string>org.xiph.ogg-audio</string>
+			<string>org.xiph.opus</string>
+			<string>com.microsoft.windows-media-wma</string>
+		</array>
+	</dict></array>
+	<!-- The kinds the system doesn't know by itself. -->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>org.matroska.mkv</string>
+			<key>UTTypeDescription</key><string>Matroska video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mkv</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>org.webmproject.webm</string>
+			<key>UTTypeDescription</key><string>WebM video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>webm</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>org.xiph.ogg-video</string>
+			<key>UTTypeDescription</key><string>Ogg video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ogv</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.adobe.flash.video</string>
+			<key>UTTypeDescription</key><string>Flash video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>flv</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.microsoft.windows-media-wmv</string>
+			<key>UTTypeDescription</key><string>Windows Media video</string>
+			<key>UTTypeConformsTo</key><array><string>public.movie</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>wmv</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>org.xiph.ogg-audio</string>
+			<key>UTTypeDescription</key><string>Ogg audio</string>
+			<key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ogg</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>org.xiph.opus</string>
+			<key>UTTypeDescription</key><string>Opus audio</string>
+			<key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>opus</string></array></dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.microsoft.windows-media-wma</string>
+			<key>UTTypeDescription</key><string>Windows Media audio</string>
+			<key>UTTypeConformsTo</key><array><string>public.audio</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>wma</string></array></dict>
+		</dict>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>WittyMediaClient connects to the media server on your own network.</string>

@@ -13,7 +13,7 @@ use crate::keep;
 pub mod sealed;
 
 /// The name the system store files the app's secrets under.
-#[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
+#[cfg(not(any(target_os = "android", vega)))]
 const SERVICE: &str = "WittyMediaClient";
 const FILE: &str = "secret";
 
@@ -113,24 +113,24 @@ impl Vault {
 
 /// Whether the system's store is what this folder's secrets go to: it is the app's own folder, and the system has one.
 fn uses_system(folder: &Path) -> bool {
-    #[cfg(any(target_os = "android", target_os = "tvos", vega))]
+    #[cfg(any(target_os = "android", vega))]
     {
         let _ = folder;
         false
     }
-    #[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
+    #[cfg(not(any(target_os = "android", vega)))]
     {
         std::env::var_os("WITTY_DATA").is_none() && keep::folder().as_deref() == Some(folder)
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "tvos", vega)))]
+#[cfg(not(any(target_os = "android", vega)))]
 mod system {
     use super::{SERVICE, Why};
 
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     use keyring::{Entry, Error, Result};
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
     use keyring_core::{Entry, Error, Result};
 
     /// `errSecMissingEntitlement`: what an app that isn't signed gets from Apple's store.
@@ -148,13 +148,13 @@ mod system {
         }
     }
 
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
     fn open(server: &str) -> Result<Entry> {
         Entry::new(SERVICE, server)
     }
 
     /// The app's own part of the Keychain, on this device only.
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "tvos"))]
     fn open(server: &str) -> Result<Entry> {
         let store = apple_native_keyring_store::protected::Store::new()?;
         Entry::new_in_store(&(store as _), SERVICE, server)
@@ -185,7 +185,7 @@ mod system {
     }
 }
 
-#[cfg(any(target_os = "android", target_os = "tvos", vega))]
+#[cfg(any(target_os = "android", vega))]
 mod system {
     pub fn get(_: &str) -> Option<String> {
         None

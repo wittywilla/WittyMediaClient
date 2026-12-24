@@ -317,7 +317,7 @@ impl Values {
         if self.on("audio.mute", false) {
             return 0.0;
         }
-        (self.number("audio.volume", 100.0) / 100.0).clamp(0.0, 1.0) as f32
+        self.number("audio.volume", 1.0).clamp(0.0, 1.0) as f32
     }
 }
 

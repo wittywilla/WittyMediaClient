@@ -14,6 +14,7 @@
 mod remote;
 pub mod screen;
 mod store;
+pub use store::delete_elsewhere;
 mod transfer;
 pub(crate) use remote::epoch_secs;
 
@@ -579,10 +580,10 @@ impl Downloads {
     /// Fetches one title, asking again when the connection is cut.
     fn fetch(&self, download: &Download, api: &Api, control: &AtomicU8) -> Ended {
         let Some(data) = self.shared.data.clone() else { return Ended::Failed("There is nowhere to keep it.".into()) };
-        let folder = store::folder(&data);
-        if let Err(error) = std::fs::create_dir_all(&folder) {
-            return Ended::Failed(format!("The downloads folder can't be made: {error}"));
-        }
+        let folder = match store::make(&data) {
+            Ok(folder) => folder,
+            Err(error) => return Ended::Failed(format!("The downloads folder can't be made: {error}")),
+        };
         let agent = api.transfer_agent();
         let mut tries = 0;
         loop {

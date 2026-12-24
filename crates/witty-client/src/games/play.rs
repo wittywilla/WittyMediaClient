@@ -1525,7 +1525,8 @@ impl Game {
 
     /// Louder or quieter, by tenths.
     pub fn louder(&mut self, by: f64) {
-        let to = (self.values.number("audio.volume", 100.0) + by).clamp(0.0, 100.0);
+        // Kept from 0 to 1, as WittyPlay has it; `by` is in hundredths.
+        let to = ((self.values.number("audio.volume", 1.0) * 100.0 + by).round() / 100.0).clamp(0.0, 1.0);
         self.muted = false;
         self.keep("audio.volume", json!(to));
         if let Some(stream) = &self.stream {
@@ -1894,6 +1895,19 @@ impl Game {
                 Some(_) => _ = link.leave_seat(&sid),
                 None => _ = link.stop(&sid, true),
             });
+        }
+    }
+
+    /// How many pictures a second the game makes, as the server said; 0 when it hasn't.
+    pub fn rate(&self) -> f64 {
+        let said = self.info.get("fps").and_then(Value::as_f64);
+        said.filter(|rate| *rate > 0.0).unwrap_or_else(|| f64::from(self.session.fps))
+    }
+
+    /// Tells the server how often this screen draws now, so that it paces the game to it.
+    pub fn report_rate(&self, hz: f64) {
+        if let Some(stream) = &self.stream {
+            stream.words(json!({"type": "report", "hz": (hz * 1000.0).round() / 1000.0}));
         }
     }
 
