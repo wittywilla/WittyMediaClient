@@ -32,6 +32,7 @@
     </queries>
 
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <!-- Hands and the real room are used when there, and the app works without. -->
     <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
     <uses-feature android:name="oculus.software.handtracking" android:required="false" />
@@ -84,6 +85,8 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- "Later" on one of the server's notices. -->
+        <receiver android:name="com.wittywilla.wittymediaclient.next.Notices" android:exported="false" />
         <service
             android:name="com.wittywilla.wittymediaclient.next.Playing"
             android:exported="false"

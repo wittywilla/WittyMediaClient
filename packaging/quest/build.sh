@@ -62,6 +62,9 @@ build_apk() {
 	cp packaging/android/java/$next/*.java "$work/java/"
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shared"|com.wittywilla.wittymediaclient.vr.shared"|' "$work/java/Shared.java"
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shelf/|com.wittywilla.wittymediaclient.vr.shelf/|' "$work/java/ShelfPictures.java"
+	# A notice's press opens the phone app's window by its class: here it is this package's own.
+	sed -i.bak 's|Main\.class|com.wittywilla.wittymediaclient.vr.XrActivity.class|g' "$work/java/Notices.java"
+	grep -q 'vr\.XrActivity\.class' "$work/java/Notices.java"
 	grep -q 'wittymediaclient\.vr\.shared"' "$work/java/Shared.java"
 	grep -q 'wittymediaclient\.vr\.shelf/' "$work/java/ShelfPictures.java"
 	javac -source 17 -target 17 -Xlint:-options -classpath "$platform/android.jar" -d "$work/classes" \
