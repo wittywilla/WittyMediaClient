@@ -15,6 +15,9 @@ pub mod android;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod apple;
 
+/// Whether a device like this can have a camera to point at a code. A television can't.
+pub const POINTS: bool = !cfg!(any(target_os = "tvos", vega));
+
 /// This system's camera. `None` where the app has no way to one: there the code is typed.
 pub fn of_system() -> Option<fn(CameraSink) -> Box<dyn Camera>> {
     #[cfg(target_os = "android")]

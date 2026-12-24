@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::cursor::{CustomCursor, CustomCursorSource};
-use winit::error::{NotSupportedError, RequestError};
+use winit::error::{CreateWindowError, CustomCursorError};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, DeviceEvents, EventLoopProxy, EventLoopProxyProvider, OwnedDisplayHandle,
@@ -99,17 +99,15 @@ impl EventLoopProxyProvider for Proxy {
     }
 }
 
-const NOT_HERE: NotSupportedError = NotSupportedError::new("a television has no pointer");
-
 impl ActiveEventLoop for Loop {
     fn create_proxy(&self) -> EventLoopProxy {
         EventLoopProxy::new(Arc::new(Proxy))
     }
-    fn create_window(&self, _: WindowAttributes) -> Result<Box<dyn Window>, RequestError> {
+    fn create_window(&self, _: WindowAttributes) -> Result<Box<dyn Window>, CreateWindowError> {
         Ok(Box::new(Screen))
     }
-    fn create_custom_cursor(&self, _: CustomCursorSource) -> Result<CustomCursor, RequestError> {
-        Err(NOT_HERE.into())
+    fn create_custom_cursor(&self, _: CustomCursorSource) -> Result<CustomCursor, CustomCursorError> {
+        Err(CustomCursorError::NotSupported)
     }
     fn available_monitors(&self) -> Box<dyn Iterator<Item = MonitorHandle>> {
         Box::new(std::iter::empty())

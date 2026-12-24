@@ -12,7 +12,7 @@ use super::face::Face;
 use super::{
     CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, split,
 };
-use crate::connect::Stage;
+use crate::connect::{Stage, camera};
 use crate::connect::pad::{self, LENGTH};
 
 pub const CONTINUE: &str = "reach/continue";
@@ -609,7 +609,10 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         low = form.y;
         column_at(&mut form, left, each, first);
     }
-    let mut list = vec![(SCAN, "Scan a QR code instead", false, !view.busy)];
+    let mut list = Vec::new();
+    if camera::POINTS {
+        list.push((SCAN, "Scan a QR code instead", false, !view.busy));
+    }
     if witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
     }

@@ -13,6 +13,7 @@ use super::{
     REMOVE_ALL, Reach, SAVED_FIRST, Search, Servers, Tag, UNDO_REMOVE, base, face, field_rows, found_names, reaching,
     remove_names, remove_old_names, rename_names, saved_names,
 };
+use crate::connect::camera;
 
 /// The widest a column gets, in sizes of text: 640 points where the text is 16.
 const WIDEST: f32 = 40.0;
@@ -615,8 +616,10 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let mut ways = vec![
         Press { kind: if nothing { Kind::Main } else { Kind::Other }, ..enter },
         Press::new(reaching::ENTER_CODE, "Enter a code", Some("Type a signed-in device's code.")),
-        Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")),
     ];
+    if camera::POINTS {
+        ways.push(Press::new(reaching::SCAN, "Scan a QR code", Some("Point the camera at a device's code.")));
+    }
     if witty_shell::system::can_copy() {
         ways.push(Press::new(reaching::PASTE, "Paste a link", Some("Use a link or code you copied.")));
     }
@@ -706,7 +709,8 @@ pub fn sign_in(
         Some(server) => page.server(&mut scene, text, server, (x, 0.0, at.width)),
         None => page.lockup(&mut scene, text, (x, 0.0, at.width)),
     };
-    let words = ("Connect to your server", "Type its address, or paste an invite link.");
+    let paste = "Type its address, or paste an invite link.";
+    let words = ("Connect to your server", if witty_shell::system::can_copy() { paste } else { "Type its address." });
     let y = page.heading(&mut scene, text, words, (x, y, at.width));
 
     let left = page.section(&mut scene, text, "With a name and password", (x, y, at.column));
@@ -740,7 +744,10 @@ pub fn sign_in(
         ),
         (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
     ]
-    .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) });
+    .into_iter()
+    .filter(|(key, ..)| camera::POINTS || *key != reaching::SCAN)
+    .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
+    .collect::<Vec<_>>();
     let right = page.stack(&mut scene, text, &ways, (second, right, at.column)) + size * 0.75;
     let end = page.foot(&mut scene, text, logs, (x, left.max(right), at.width));
 

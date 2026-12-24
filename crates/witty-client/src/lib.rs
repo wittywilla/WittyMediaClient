@@ -1,4 +1,5 @@
 //! WittyMediaClient: one app for every device. See docs/RUST-REBUILD.md.
+#![cfg_attr(vega, allow(dead_code))] // What only a desk or a phone has.
 
 mod activity;
 mod colour;

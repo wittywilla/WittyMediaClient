@@ -122,6 +122,7 @@ void vp_window_size(int *w, int *h) { *w = W, *h = H; }
 bool vp_gl_load(void) { return true; }
 void *vp_gl_get_proc(const char *name) { return (void *)eglGetProcAddress(name); }
 bool vp_gl_create_context(void) {
+    setenv("EGL_PLATFORM", "surfaceless", 0); /* no screen is needed */
     display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(display, NULL, NULL)) return false;
     eglBindAPI(EGL_OPENGL_ES_API);
@@ -171,8 +172,12 @@ void vp_video_quit(void) {}
 static void shot(const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) return vp_log("desk: %s can't be written", path);
-    fprintf(f, "P6\n%d %d\n255\n", W, H);
     pthread_mutex_lock(&mu);
+    if (!shown) {
+        pthread_mutex_unlock(&mu), fclose(f);
+        return vp_log("desk: nothing was drawn yet");
+    }
+    fprintf(f, "P6\n%d %d\n255\n", W, H);
     size_t clear = 0;
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {

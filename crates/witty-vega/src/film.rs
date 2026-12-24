@@ -50,7 +50,7 @@ impl Renderer for Television {
         let layout = match picture.codec.as_str() {
             "h264" => !matches!(picture.profile, 110 | 122 | 244 | 44),
             "hevc" => picture.profile != 4,
-            "vp9" => matches!(picture.profile, ..=0 | 2),
+            "vp9" => picture.profile <= 0 || picture.profile == 2,
             _ => true,
         };
         picture_kind(&picture.codec).is_some()
