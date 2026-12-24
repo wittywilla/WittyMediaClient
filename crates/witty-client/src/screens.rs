@@ -3372,7 +3372,8 @@ pub fn bar_height(viewport: &Viewport) -> f32 {
     base(viewport) * 9.0
 }
 
-/// Draws the bar over the foot of a page, `lift` above the window's edge (a frame's own bar of tabs is under it). The
+/// Draws the bar over the foot of a page, above `lift`: what the page leaves at the window's edge (the safe area, and a
+/// frame's own bar of tabs or key hints when there is one). The
 /// nodes it makes are named so that the app can find them: the ids of its buttons are returned, in the order they are
 /// reached.
 pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>, lift: f32) -> Vec<NodeId> {
@@ -3385,7 +3386,7 @@ pub fn bar(scene: &mut Scene, viewport: &Viewport, theme: &Theme, bar: &Bar<'_>,
     let high = size * 8.2;
     let rect = Rect::new(
         inset.left + size,
-        height - inset.bottom - lift - high - size * 0.6,
+        height - inset.bottom.max(lift) - high - size * 0.6,
         width - inset.left - inset.right - size * 2.0,
         high,
     );

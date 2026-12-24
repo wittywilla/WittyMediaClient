@@ -805,6 +805,8 @@ pub struct Client {
     others: Vec<QueueSummary>,
     /// The buttons of the bar over the page, in order, as the last scene had them.
     bar_nodes: Vec<NodeId>,
+    /// How much of the foot of the window lies over the page: the safe area, the frame's strip and the bars.
+    covered: f32,
     /// The node where a module's view or a page of the server has focus, and the view's name; and whether focus is on
     /// its way out of it.
     web_focus: Option<(NodeId, String)>,
@@ -991,6 +993,7 @@ impl Client {
             queue_note: None,
             others: Vec::new(),
             bar_nodes: Vec::new(),
+            covered: 0.0,
             web_focus: None,
             web_left: false,
             fullscreen: false,
@@ -3469,15 +3472,24 @@ impl App for Client {
                 Direction::Down => Some(from),
             };
         }
-        // Down from the foot of the page, into the bar.
-        let found = self.found_in_page(scene, from, direction);
-        if direction == Direction::Down
-            && found.is_none_or(|found| found == from)
-            && let Some(first) = self.bar_nodes.first()
-        {
-            return Some(*first);
+        if let Some(to) = from_the_end(scene, from, direction) {
+            return Some(to);
         }
-        found
+        let found = self.found_in_page(scene, from, direction);
+        if direction != Direction::Down {
+            return found;
+        }
+        // Down never goes back up. Where the page has nothing lower: the buttons at its end, and then the bar.
+        let below = |to: NodeId| to != from && rect(to).y > rect(from).y + 1.0;
+        if found.is_some_and(below) {
+            return found;
+        }
+        let at_end = |node: &witty_scene::Node| node.focus.as_ref().is_some_and(|focus| matches!(focus.group.as_deref(), Some("foot" | "page/foot")));
+        let lower = scene.nodes.iter().filter(|node| at_end(node) && below(node.id)).map(|node| node.id);
+        lower
+            .min_by(|a, b| (rect(*a).y, rect(*a).x).partial_cmp(&(rect(*b).y, rect(*b).x)).unwrap_or(std::cmp::Ordering::Equal))
+            .or_else(|| self.bar_nodes.first().copied())
+            .or(found.map(|_| from))
     }
 
     fn scrolled(&mut self, scene: &Scene) -> bool {
@@ -3581,6 +3593,9 @@ impl App for Client {
         match self.page() {
             Some(page) => page.reveal(scene, id),
             None => scene.reveal(id),
+        }
+        if matches!(self.screen, Screen::Page) {
+            uncover(scene, id, self.covered);
         }
     }
 
@@ -3941,7 +3956,10 @@ impl App for Client {
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
                 paging::stations(page, &mut scene);
+                // The page's own bar, where it has one, stands over the foot as well.
                 let foot = here.insets.bottom;
+                let dock = page.dock_height();
+                self.covered = foot + dock;
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);
                 }
@@ -4018,8 +4036,12 @@ impl App for Client {
                     self.disc_mini(&mut scene, viewport, lift);
                 }
                 self.live_on_page(&mut scene, viewport, lift);
-                self.page_foot(&mut scene, viewport, before, foot, text);
-                self.doing_button(&mut scene, viewport, foot);
+                self.page_foot(&mut scene, viewport, before, (foot, dock), text);
+                self.doing_button(&mut scene, viewport, foot + dock);
+                let added = self.bar_nodes.iter().copied().chain(["foot/legal", "foot/credits"].map(NodeId::of));
+                for id in added.collect::<Vec<_>>() {
+                    ringed(&mut scene, id, &self.theme);
+                }
                 self.modules_corner(corner_at);
                 // What is open over the page is over the frame, too.
                 if let Some(page) = self.trail.iter_mut().rev().find_map(|entry| entry.page.as_deref_mut()) {
@@ -4897,6 +4919,65 @@ fn logo_for(url: &str, on_light: bool) -> String {
     }
     let join = if url.contains('?') { '&' } else { '?' };
     format!("{url}{join}variant=dark")
+}
+
+/// From what stands at the end of a page. The legal words are ones the page knows nothing of: along them, and up to
+/// its own buttons. From those, up is to the nearest thing above.
+fn from_the_end(scene: &Scene, from: NodeId, direction: Direction) -> Option<NodeId> {
+    let legal = ["foot/legal", "foot/credits"].map(NodeId::of);
+    let group = |node: &witty_scene::Node| node.focus.as_ref().and_then(|focus| focus.group.clone());
+    let start = scene.node(from)?;
+    let at = legal.iter().position(|id| *id == from);
+    let mine = scene.on_screen(start).0;
+    match (at, direction) {
+        (Some(at), Direction::Left) => Some(legal[at.saturating_sub(1)]),
+        (Some(at), Direction::Right) => {
+            Some(legal.get(at + 1).copied().filter(|id| scene.node(*id).is_some()).unwrap_or(from))
+        }
+        (at, Direction::Up) if at.is_some() || group(start).as_deref() == Some("page/foot") => {
+            // From the legal words, the page's buttons; from those, the last of what the page itself shows.
+            let wanted = |node: &&witty_scene::Node| match at {
+                Some(_) => group(node).as_deref() == Some("page/foot"),
+                None => !matches!(group(node).as_deref(), Some("page/foot" | "foot")),
+            };
+            let above = scene.nodes.iter().filter(|node| node.focus.is_some() && node.scroller.is_some());
+            let above = above.filter(wanted).map(|node| (node.id, scene.on_screen(node).0));
+            let apart = |rect: Rect| (rect.x + rect.w / 2.0 - mine.x - mine.w / 2.0).abs();
+            above
+                .filter(|(_, rect)| rect.y < mine.y - 1.0)
+                .max_by(|(_, a), (_, b)| {
+                    a.y.total_cmp(&b.y).then_with(|| apart(*b).total_cmp(&apart(*a)))
+                })
+                .map(|(id, _)| id)
+        }
+        _ => None,
+    }
+}
+
+/// A ring round what the app adds over a page, which shows when it has focus: a page draws rings for its own only.
+fn ringed(scene: &mut Scene, id: NodeId, theme: &Theme) {
+    let Some(node) = scene.node(id) else { return };
+    let Paint::Box { radius, .. } = node.paint else { return };
+    let (rect, scroller) = (node.rect, node.scroller);
+    let around = Rect::new(rect.x - 4.0, rect.y - 4.0, rect.w + 8.0, rect.h + 8.0);
+    let clear = Fill::Solid(witty_scene::Rgba([0; 4]));
+    let paint = Paint::Box { fill: clear, radius: radius + 4.0, border: Some((3.0, theme.focus)) };
+    scene.push(&format!("ring/{}", id.0), around, scroller, paint).when = witty_scene::When::Focused(id);
+}
+
+/// Scrolls a page on, where what has focus would be under what covers the foot of the window.
+fn uncover(scene: &mut Scene, id: NodeId, covered: f32) {
+    let Some(node) = scene.node(id).filter(|node| node.scroller.is_some()) else { return };
+    let (at, height) = (scene.on_screen(node).0, scene.size.1);
+    // Room for the ring round it.
+    let under = at.bottom() + 12.0 - (height - covered);
+    let Some(page) = scene.scrollers.first_mut().filter(|page| page.axis == witty_scene::Axis::Vertical) else {
+        return;
+    };
+    if under > 0.0 {
+        let most = (page.content - page.viewport.h).max(0.0);
+        page.offset = (page.offset + under.min(at.y.max(0.0))).min(most);
+    }
 }
 
 #[cfg(test)]
