@@ -9,6 +9,7 @@ use super::{Format, Has, Heard, Inbox, Now, Range, Shelf, System};
 
 const CLASS: &str = "com.wittywilla.wittymediaclient.next.Playing";
 const CAPS: &str = "com.wittywilla.wittymediaclient.next.Caps";
+const FETCHING: &str = "com.wittywilla.wittymediaclient.next.Fetching";
 
 #[derive(Default)]
 pub struct Phone {
@@ -17,7 +18,7 @@ pub struct Phone {
     no_bars: bool,
     bars_over: Option<u32>,
     small: Option<(u32, u32)>,
-    fetching: bool,
+    fetching: Option<(String, Option<u8>)>,
 }
 
 /// Runs something in `Playing`, with the activity.
@@ -160,10 +161,20 @@ impl System for Phone {
         });
     }
 
-    fn fetching(&mut self, on: bool) {
-        if std::mem::replace(&mut self.fetching, on) != on {
-            flag("fetching", on);
+    fn fetching(&mut self, what: Option<(String, Option<u8>)>) {
+        if self.fetching == what {
+            return;
         }
+        let on = what.is_some();
+        let (title, far) = what.clone().unwrap_or_default();
+        self.fetching = what;
+        with_class(FETCHING, |env, activity, class| {
+            let title = env.new_string(&title)?;
+            let far = JValue::Int(far.map_or(-1, i32::from));
+            let args = [JValue::Object(activity), JValue::Bool(on), JValue::Object(&title), far];
+            let sig = jni_sig!("(Landroid/content/Context;ZLjava/lang/String;I)V");
+            env.call_static_method(class, jni_str!("set"), sig, &args).map(drop)
+        });
     }
 
     fn shelf(&mut self, rows: &[Shelf]) {
