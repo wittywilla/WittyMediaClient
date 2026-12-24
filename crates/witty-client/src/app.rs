@@ -87,6 +87,8 @@ mod remote;
 mod system;
 pub mod television;
 mod noting;
+#[path = "outside.rs"]
+pub(crate) mod outside;
 pub(crate) mod leaving;
 mod tabs;
 mod timing;
@@ -773,6 +775,8 @@ pub struct Client {
     routes: crate::modroutes::Routes,
     /// What plays, in the full player or in the bar over the pages.
     film: Option<Film>,
+    /// What a host that shows the app in its own way has asked of it.
+    host: outside::Host,
     /// The play queue of this sign-in, as the server last said, and the changes that wait for the one in flight.
     queue: Option<Queue>,
     edits: VecDeque<(Edit, Then)>,
@@ -947,6 +951,7 @@ impl Client {
             browser: None,
             discovery: (discover::GROUP, Rules::default()),
             film: None,
+            host: Default::default(),
             queue: None,
             edits: VecDeque::new(),
             editing: false,

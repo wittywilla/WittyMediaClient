@@ -78,6 +78,9 @@ mod visualizer;
 mod work;
 
 pub use app::Client;
+pub use app::outside::{
+    FilmNow, LyricNow, MemberNow, MusicNow, Now, PartyNow, Place, Run, Stereo3d, picture_nodes,
+};
 pub use connect::camera::{Camera, CameraEvent, CameraSink};
 pub use connect::scan::Frame;
 pub use corner::{CornerView, ViewHost};
