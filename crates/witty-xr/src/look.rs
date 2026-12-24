@@ -5,7 +5,7 @@
 //! spaces, to look at its pages: `wittymedia://route/%2F` is home, `wittymedia://item/<id>` a title's page and
 //! `wittymedia://play/<id>` the player, which is left again unless the link is written `stay:wittymedia://play/<id>`.
 //! Between links, `press:<name>` presses what a screen reader calls that (with `_` for a space) and `wait:<seconds>`
-//! lets time go by; each draws a picture. Every picture of the app's panel says how high its smallest words are.
+//! lets time go by and `trigger` pulls the right hand's trigger; each draws a picture. Every picture of the app's panel says how high its smallest words are.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -235,13 +235,17 @@ impl Looking {
         self.wait(0.1)
     }
 
-    /// Presses the first thing on the app's panel whose name starts with these words.
+    /// Presses what is called these words on the app's panel, or else the first thing whose name starts with them.
     fn press(&mut self, words: &str) -> bool {
         let found = self.stage.hosted.scene().and_then(|scene| {
-            let named = |node: &&witty_scene::Node| {
-                node.action.is_some() && node.access.as_ref().is_some_and(|access| access.label.starts_with(words))
+            let named = |node: &&witty_scene::Node, whole: bool| {
+                let label = node.access.as_ref().map(|access| access.label.as_str());
+                node.action.is_some()
+                    && label.is_some_and(|label| if whole { label == words } else { label.starts_with(words) })
             };
-            scene.nodes.iter().find(named).and_then(|node| node.action.clone())
+            // One called just that comes before one that only begins so.
+            let whole = scene.nodes.iter().find(|node| named(node, true));
+            whole.or_else(|| scene.nodes.iter().find(|node| named(node, false))).and_then(|node| node.action.clone())
         });
         let Some(action) = found else {
             println!("Nothing on the panel is called {words:?}.");
@@ -327,6 +331,11 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
                 continue;
             }
             4.0
+        } else if link == "trigger" {
+            // Over a film with nothing on it, this brings the controls.
+            look.trigger(1.0)?;
+            look.trigger(0.0)?;
+            0.5
         } else if let Some(seconds) = link.strip_prefix("wait:") {
             seconds.parse().map_err(|_| format!("{link} isn't a number of seconds."))?
         } else {

@@ -63,8 +63,10 @@ build_apk() {
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shared"|com.wittywilla.wittymediaclient.vr.shared"|' "$work/java/Shared.java"
 	sed -i.bak 's|com\.wittywilla\.wittymediaclient\.next\.shelf/|com.wittywilla.wittymediaclient.vr.shelf/|' "$work/java/ShelfPictures.java"
 	# A notice's press opens the phone app's window by its class: here it is this package's own.
-	sed -i.bak 's|Main\.class|com.wittywilla.wittymediaclient.vr.XrActivity.class|g' "$work/java/Notices.java"
+	# The downloads' own notice does the same.
+	sed -i.bak 's|Main\.class|com.wittywilla.wittymediaclient.vr.XrActivity.class|g' "$work/java/Notices.java" "$work/java/Fetching.java"
 	grep -q 'vr\.XrActivity\.class' "$work/java/Notices.java"
+	grep -q 'vr\.XrActivity\.class' "$work/java/Fetching.java"
 	# The check while the app is closed loads this package's library.
 	sed -i.bak 's|loadLibrary("witty_client")|loadLibrary("witty_xr")|' "$work/java/NotesJob.java" "$work/java/Notices.java"
 	grep -q 'loadLibrary("witty_xr")' "$work/java/NotesJob.java"
