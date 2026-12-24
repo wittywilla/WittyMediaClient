@@ -142,14 +142,32 @@ pub struct Painter {
 /// One thing to draw, in their order. `group` is the picture it is drawn with.
 #[derive(Clone, Copy)]
 enum Step {
-    Controller { group: usize },
-    Room { group: usize },
-    Sky { group: usize },
+    Controller {
+        group: usize,
+    },
+    Room {
+        group: usize,
+    },
+    Sky {
+        group: usize,
+    },
     /// `own`: the person's own, which nothing of the room covers.
-    Surface { hole: bool, sphere: bool, own: bool, group: usize },
-    Mark { own: bool, group: usize },
-    Hand { which: u64 },
-    Closing { group: usize },
+    Surface {
+        hole: bool,
+        sphere: bool,
+        own: bool,
+        group: usize,
+    },
+    Mark {
+        own: bool,
+        group: usize,
+    },
+    Hand {
+        which: u64,
+    },
+    Closing {
+        group: usize,
+    },
 }
 
 impl Step {

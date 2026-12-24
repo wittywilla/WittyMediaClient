@@ -278,7 +278,9 @@ mod tests {
                                     let on = shape.point((k % 11) as f32 / 10.0, (k / 11) as f32 / 6.0);
                                     let to = Vec3::new(0.0, plan.screen_high, -far) + on;
                                     if let Some(at) = tree.between(eye, to) {
-                                        covered.push(format!("row {row} {aspect:.2} {far:.1} m {radius:.1}: {at:.2}, {to:.2}"));
+                                        covered.push(format!(
+                                            "row {row} {aspect:.2} {far:.1} m {radius:.1}: {at:.2}, {to:.2}"
+                                        ));
                                     }
                                 }
                             }

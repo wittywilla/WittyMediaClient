@@ -371,7 +371,8 @@ fn window(mesh: &mut Mesh, still: &mut Vec<Light>) {
         let y = y0 + (y1 - y0) * (0.3 + 0.42 * (k / 3) as f32);
         still.push(Light {
             at: Vec3::new(x - 0.02, y, z),
-            colour: Vec3::new(0.115, 0.135, 0.235).lerp(Vec3::new(0.25, 0.15, 0.13), if k < 3 { 0.25 } else { 0.0 }) * 1.15,
+            colour: Vec3::new(0.115, 0.135, 0.235).lerp(Vec3::new(0.25, 0.15, 0.13), if k < 3 { 0.25 } else { 0.0 })
+                * 1.15,
             size: 0.5,
             beam: Beam::Side { along: Vec3::X },
         });
@@ -561,7 +562,15 @@ pub fn build() -> (Mesh, Lights, Vec<Star>) {
         at(0.4, STAGE + 0.18, BACK_WALL - 0.27),
         WALNUT,
     );
-    cushion(&mut mesh, Vec3::new(2.16, 0.09, 0.50), 0.035, 0.015, [14, 1, 3], at(0.4, STAGE + 0.405, BACK_WALL - 0.27), LINEN);
+    cushion(
+        &mut mesh,
+        Vec3::new(2.16, 0.09, 0.50),
+        0.035,
+        0.015,
+        [14, 1, 3],
+        at(0.4, STAGE + 0.405, BACK_WALL - 0.27),
+        LINEN,
+    );
     for x in [-0.1, 0.9] {
         let place = at(x, STAGE + 0.70, BACK_WALL - 0.13) * Affine3A::from_rotation_x(0.16);
         cushion(&mut mesh, Vec3::new(0.80, 0.42, 0.13), 0.055, 0.025, [5, 3, 1], place, TEAL.times(1.2));
