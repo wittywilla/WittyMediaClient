@@ -42,6 +42,12 @@ pub fn normalise(typed: &str) -> Result<String, Wrong> {
     if typed.is_empty() {
         return Err(Wrong::Empty);
     }
+    // The name the app itself gives a server it knows only from away (`away::address_of`), which never leaves the
+    // device.
+    let own = typed.strip_prefix("http://p2p-").and_then(|rest| rest.strip_suffix(".localhost"));
+    if own.is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_alphanumeric())) {
+        return Ok(typed.to_owned());
+    }
     let bare_v6 = typed.parse::<Ipv6Addr>().is_ok();
     let (rest, scheme) = match typed.split_once("://") {
         _ if bare_v6 => (format!("[{typed}]"), None),
@@ -51,7 +57,7 @@ pub fn normalise(typed: &str) -> Result<String, Wrong> {
         }
         // `name:port` is an address; `javascript:` and the like aren't.
         None => match typed.split_once(':') {
-            Some((_, port)) if !typed.starts_with('[') && !port.starts_with(|c: char| c.is_ascii_digit()) => {
+            Some((_, port)) if !typed.starts_with('[') && !port.starts_with(|c: char| c.is_ascii_digit()) && !port.contains('@') => {
                 return Err(Wrong::Scheme);
             }
             _ => (typed.to_owned(), None),

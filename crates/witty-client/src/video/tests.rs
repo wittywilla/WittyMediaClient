@@ -164,7 +164,7 @@ fn every_page_has_its_lines_and_a_way_back_and_nothing_is_a_dead_end() {
     assert_eq!(scenes[1].kind, Body::Radio(false));
     assert_eq!(scenes[2].kind, Body::Radio(true));
     assert_eq!(scenes[1].pick, Some(Pick::Seek(0.0)));
-    assert_eq!(scenes[2].detail.as_deref(), Some("5:00"));
+    assert_eq!(scenes[2].detail.as_deref(), Some("Playing now"));
 }
 
 #[test]

@@ -50,13 +50,13 @@ mod tests {
     use super::*;
 
     fn page(grid: Value, legend: Value) -> Node {
-        serde_json::from_value(json!({"id": "page", "component": "Page", "children": [
-            {"id": "guide", "component": "TimeGrid", "props": grid, "children": [
-                {"id": "row-1", "component": "TimeRow", "children": [
-                    {"id": "slot-1", "component": "TimeSlot", "props": {"start": 100}},
+        serde_json::from_value(json!({"id": "page", "type": "Page", "children": [
+            {"id": "guide", "type": "TimeGrid", "props": grid, "children": [
+                {"id": "row-1", "type": "TimeRow", "children": [
+                    {"id": "slot-1", "type": "TimeSlot", "props": {"start": 100}},
                 ]},
             ]},
-            {"id": "legend", "component": "KeyLegend", "props": legend},
+            {"id": "legend", "type": "KeyLegend", "props": legend},
         ]}))
         .expect("a page as the server draws it")
     }

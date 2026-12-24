@@ -148,10 +148,11 @@ mod tests {
         mock.downloads_off(true);
         assert!(grown.share_link(&one, 7, true).is_err());
         assert_eq!(posts(&mock), 0, "nothing was asked for");
-        // The server has links turned off, which only its answer says.
+        // The server has links turned off, which the limits say before anything is asked for.
         mock.sharing_off(true);
-        assert_eq!(grown.share_link(&one, 7, false).unwrap_err(), NOT_ALLOWED);
-        assert_eq!(grown.share_links().unwrap(), []);
+        assert_eq!(grown.share_link(&one, 7, false).unwrap_err(), "Sharing is off for this profile.");
+        assert!(grown.share_links().is_err());
+        assert_eq!(posts(&mock), 0, "nothing was asked for");
     }
 
     #[test]
