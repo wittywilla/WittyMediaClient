@@ -18,6 +18,7 @@ pub mod prefs;
 pub mod render;
 pub mod rooms;
 pub mod sampler;
+pub mod sets;
 pub mod sheet;
 pub mod space;
 pub mod stage;
