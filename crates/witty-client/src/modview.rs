@@ -156,6 +156,8 @@ pub struct Context {
     pub device: Device,
     pub theme: witty_webview::Theme,
     pub folder: Option<PathBuf>,
+    /// The server's name, coloured as its owner did.
+    pub server_name: Option<witty_webview::ServerName>,
 }
 
 /// What came of opening, and what a view asked of the app.
@@ -591,6 +593,7 @@ impl Views {
             params,
             theme: context.theme.clone(),
             server: witty_webview::serve::server_origin(context.api.server()).unwrap_or_default(),
+            server_name: context.server_name.clone(),
             reader: info.reader,
             gamepad: info.gamepad,
             display: if info.display == "dialog" { Display::Dialog } else { Display::Page },
@@ -981,6 +984,26 @@ pub fn handoff(
     scene.push("handoff/code", inner, None, Paint::Code { text: url.to_owned() }).access =
         Some(Access::new(Role::Image, format!("A code for {url}")));
     scene
+}
+
+/// The server's name as a view takes it: accent parts stay the view's own accent, the rest come with their colours
+/// worked out in `theme` (a gradient letter by letter).
+pub fn server_name(server: &witty_screens::ServerName, theme: &Theme) -> witty_webview::ServerName {
+    let mut parts = Vec::new();
+    for part in &server.parts {
+        let kind = part.color.as_ref().map_or("", |colour| colour.kind.as_str());
+        if matches!(kind, "" | "accent") {
+            parts.push(witty_webview::ServerPart { text: part.text.clone(), accent: kind == "accent", color: None });
+            continue;
+        }
+        let one = witty_screens::ServerName { parts: vec![part.clone()], ..server.clone() };
+        for run in crate::brand::runs(&one, theme) {
+            let [r, g, b, _] = run.colour;
+            let color = Some(format!("#{r:02x}{g:02x}{b:02x}"));
+            parts.push(witty_webview::ServerPart { text: run.text, accent: false, color });
+        }
+    }
+    witty_webview::ServerName { name: server.name.clone(), parts }
 }
 
 #[cfg(test)]
