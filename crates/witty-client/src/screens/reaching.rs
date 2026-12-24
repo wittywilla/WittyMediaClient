@@ -450,13 +450,14 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
 }
 
 /// The shape that goes with how a server is connected, on a grid of 24: a house, one straight arrow, three dots in a
-/// row, a lock, a ring with a line through it.
+/// row, a lock, a cloud, a line across.
 const fn reach_icon(reach: Reach) -> &'static str {
     match reach {
         Reach::AtHome => "outline:M12 3L2 12h3v9h5v-6h4v6h5v-9h3z",
         Reach::Direct => "outline:M3 11h12.5l-4-4L13 5.5L19.5 12L13 18.5L11.5 17l4-4H3z",
         Reach::Relayed => "outline:M4 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM20 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z",
         Reach::Private => "outline:M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zM9 10h6V7a3 3 0 0 0-6 0z",
+        Reach::Web => "outline:M7 19a5 5 0 0 1-.6-9.96A6 6 0 0 1 18 10.1A4.5 4.5 0 0 1 17.5 19z",
         Reach::Offline | Reach::Unknown => "outline:M4 5.5L5.5 4L20 18.5L18.5 20z",
     }
 }
@@ -572,8 +573,10 @@ pub struct Trust<'a> {
     pub brand: &'a Face,
     pub server: &'a str,
     pub fingerprint: &'a str,
-    /// The fingerprint it had before, when this is another one.
+    /// The fingerprint it had before, when this is another one. Empty when that isn't known.
     pub was: Option<&'a str>,
+    /// This device has a sign-in for the server at this address, which hasn't been sent.
+    pub resuming: bool,
     pub busy: bool,
 }
 
@@ -590,6 +593,10 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         format!(
             "Something at {host} answers with another identity than the server remembered there. It may be your server after a reinstall, or a look-alike. Nothing was sent to it."
         )
+    } else if view.resuming {
+        format!(
+            "This device signed in to {host} before, but has no fingerprint of it to check. Compare this one with the one your server shows (under Sign in a TV, or in its settings). Nothing was sent to it yet."
+        )
     } else {
         format!(
             "This is the first time this device connects to {host}. Compare the fingerprint with the one your server shows (under Sign in a TV, or in its settings). Nothing was sent to it yet."
@@ -604,7 +611,7 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         node.access = Some(Access::new(Role::Text, format!("Fingerprint: {spoken}")));
     }
     form.y += size * 0.9;
-    if let Some(was) = view.was {
+    if let Some(was) = view.was.filter(|was| !was.is_empty()) {
         let style = TextStyle::new(size * 0.9, theme.text_secondary).centered().lines(2);
         form.line("was", &format!("It was {was}"), style, Role::Text);
         form.y += size * 0.9;

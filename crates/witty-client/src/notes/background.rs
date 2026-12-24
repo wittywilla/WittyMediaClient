@@ -107,8 +107,8 @@ pub fn whose(note: &Note, server: &str, profile: &str) -> outbox::Whose {
 }
 
 fn one(folder: &Path, server_id: &str, kept: keep::Kept) -> Option<Found> {
-    let (api, outcome) = verify(kept.server.clone(), &Trusted::load(folder));
-    if !matches!(outcome, Outcome::Fine(None)) || api.server() != kept.server {
+    let (api, outcome) = verify(kept.server.clone(), server_id, &Trusted::load(folder));
+    if !matches!(outcome, Outcome::Fine) || api.server() != kept.server {
         return None;
     }
     let mut api = Api::resume(kept.server.clone(), kept.name, Secret::new(kept.token));

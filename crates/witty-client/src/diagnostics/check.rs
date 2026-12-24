@@ -16,6 +16,8 @@ use witty_client_api::Secret;
 
 use super::{clock, facts, now_ms};
 use crate::api::{Api, Stream};
+use crate::app::{Outcome, verify};
+use crate::connect::trust::Trusted;
 
 const REACH: Duration = Duration::from_secs(6);
 const LOOKUP: Duration = Duration::from_secs(8);
@@ -140,19 +142,27 @@ impl Report {
     }
 }
 
+/// The sign-in this device has with the server that is checked, and what shows that it is that server.
+pub struct SignIn {
+    pub name: String,
+    pub token: Secret,
+    /// The identity the server is kept with.
+    pub known: String,
+    pub trusted: Trusted,
+}
+
 /// Starts the check in the background, for a screen to show as it goes: the report is kept up to date in what is returned, and
 /// `ticks` goes up and the waker is woken at each change.
 pub fn spawn(
     server: String,
-    sign_in: Option<(String, Secret)>,
+    sign_in: Option<SignIn>,
     waker: witty_shell::Waker,
     ticks: Arc<std::sync::atomic::AtomicU32>,
 ) -> Arc<std::sync::Mutex<Report>> {
     let shared = Arc::new(std::sync::Mutex::new(Report::new(&server)));
     let held = shared.clone();
     std::thread::spawn(move || {
-        let sign_in = sign_in.as_ref().map(|(name, token)| (name.as_str(), token));
-        connection_check(&server, sign_in, |report| {
+        connection_check(&server, sign_in.as_ref(), |report| {
             *held.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = report.clone();
             ticks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             waker.wake();
@@ -168,9 +178,9 @@ enum Ended {
     Failed(String, String),
 }
 
-/// Runs the check against a server, calling `tick` with the report whenever a step starts or ends. `sign_in` is the account's
-/// name and token when this device has one kept. Blocks until it is done: run it away from the window's thread.
-pub fn connection_check(server: &str, sign_in: Option<(&str, &Secret)>, mut tick: impl FnMut(&Report)) -> Report {
+/// Runs the check against a server, calling `tick` with the report whenever a step starts or ends. `sign_in` is this
+/// device's, when it has one: it is only sent once the server has proved it is the one it is for. Blocks until it is done: run it away from the window's thread.
+pub fn connection_check(server: &str, sign_in: Option<&SignIn>, mut tick: impl FnMut(&Report)) -> Report {
     let mut report = Report::new(server);
     log::info!(target: "witty_client::connecting", "Connection check begins for {server}");
     let parsed =
@@ -178,6 +188,7 @@ pub fn connection_check(server: &str, sign_in: Option<(&str, &Secret)>, mut tick
     let mut addresses: Vec<SocketAddr> = Vec::new();
     let mut reached: Option<SocketAddr> = None;
     let mut api = Api::new(server.to_owned());
+    let mut proved = false;
     let mut stopped = false;
     for at in 0..report.steps.len() {
         let id = report.steps[at].id;
@@ -204,13 +215,22 @@ pub fn connection_check(server: &str, sign_in: Option<(&str, &Secret)>, mut tick
             Id::Server => about(&api),
             Id::SignIn => match sign_in {
                 None => Ended::Skipped("This device isn't signed in to this server.".into()),
-                Some((name, token)) => {
-                    api = Api::resume(server.to_owned(), name.to_owned(), token.clone());
-                    signed_in(&mut api)
+                Some(sign_in) => {
+                    let (at, outcome) = verify(server.to_owned(), &sign_in.known, &sign_in.trusted);
+                    proved = matches!(outcome, Outcome::Fine);
+                    if proved {
+                        api = Api::resume(at.server().to_owned(), sign_in.name.clone(), sign_in.token.clone());
+                        signed_in(&mut api)
+                    } else {
+                        Ended::Failed(
+                            "The server there didn't prove it is the one this device signed in to, so the sign-in wasn't sent.".into(),
+                            "Close the app and open it again at home: it shows the server's fingerprint to compare first.".into(),
+                        )
+                    }
                 }
             },
             Id::Live => {
-                if sign_in.is_none() {
+                if !proved {
                     Ended::Skipped("It needs a sign-in.".into())
                 } else {
                     live(&api)

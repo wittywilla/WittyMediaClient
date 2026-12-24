@@ -11,6 +11,8 @@ pub(crate) mod files;
 #[cfg(any(all(target_os = "linux", not(vega)), test))]
 pub(crate) mod lamps;
 pub(crate) mod links;
+#[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
+mod network;
 pub(crate) mod prefs;
 #[cfg(vega)]
 pub mod vega;
@@ -166,6 +168,8 @@ pub enum Heard {
     Servers,
     /// What is on the clipboard goes into the field.
     Paste,
+    /// The device is on another network than it was.
+    Network,
 }
 
 /// What this system can do.
@@ -333,7 +337,10 @@ pub fn open(waker: &Waker) -> Box<dyn System> {
     crate::notes::system::listen();
     witty_shell::on_open(|link| Inbox::shared().put(Heard::Open(link)));
     #[cfg(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd"), not(vega)))]
-    return Box::new(computer::Computer::new());
+    {
+        network::watch();
+        return Box::new(computer::Computer::new());
+    }
     #[cfg(target_os = "android")]
     return Box::new(android::Phone::default());
     #[cfg(any(target_os = "ios", target_os = "tvos"))]

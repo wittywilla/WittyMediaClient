@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use witty_player::way::Fault;
+
 /// The waits before each try. After the last the person is asked.
 const WAITS: [u64; 5] = [1, 3, 8, 20, 45];
 /// A title that has played this long since the last try is well again.
@@ -19,6 +21,8 @@ pub enum Cause {
     Busy,
     /// The person may not play it, or not now.
     Refused,
+    /// The private connection has no way to the server: nothing is wrong with the title.
+    Away(Fault),
     /// The server failed at it.
     Server,
     /// This device can't play what it was sent.
@@ -32,6 +36,10 @@ pub enum Cause {
 impl Cause {
     /// What a player's or a server's words mean.
     pub fn of(words: &str) -> Self {
+        // Before the numbers: a connection from away answers 502 and 403 of its own.
+        if let Some(fault) = Fault::in_words(words) {
+            return Self::Away(fault);
+        }
         let words = words.to_lowercase();
         let has = |some: &[&str]| some.iter().any(|one| words.contains(one));
         if has(&[&witty_player::UNPLAYABLE.to_lowercase()]) {
@@ -54,6 +62,7 @@ impl Cause {
             Self::Lost => "The server stopped answering.",
             Self::Busy => "The server is busy with other titles.",
             Self::Refused => "This title can't be played on this profile now.",
+            Self::Away(fault) => fault.words(),
             Self::Server => "The server couldn't send this title. Its log may say why.",
             Self::Device => "This device can't play this title as it was sent.",
             Self::Unplayable => witty_player::UNPLAYABLE,
@@ -61,9 +70,14 @@ impl Cause {
         }
     }
 
+    /// Whether what the player or the server said adds something for the person. What the connection said is for the log.
+    pub const fn tells(self) -> bool {
+        matches!(self, Self::Refused | Self::Device)
+    }
+
     /// Whether starting it again by itself may help.
     pub const fn mends(self) -> bool {
-        !matches!(self, Self::Refused | Self::Unplayable | Self::NoPicture)
+        !matches!(self, Self::Refused | Self::Unplayable | Self::NoPicture | Self::Away(Fault::NotListed))
     }
 }
 
@@ -183,6 +197,10 @@ mod tests {
         assert_eq!(Cause::of("No decoder for this"), Cause::Device);
         assert_eq!(Cause::of("connection reset"), Cause::Lost);
         assert_eq!(Cause::of("Screen time is over for today."), Cause::Refused);
+        let away = |fault: Fault| Cause::of(&format!("The film stopped coming: {fault}"));
+        assert_eq!(away(Fault::Away), Cause::Away(Fault::Away));
+        assert!(away(Fault::Starting).mends() && !away(Fault::NotListed).mends());
+        assert_eq!(Cause::of("The server answered 502 for the film."), Cause::Server);
         let broke = format!("The film stopped coming: {}", witty_player::UNPLAYABLE);
         assert_eq!(Mending::default().stopped(Cause::of(&broke), Instant::now()), None);
     }

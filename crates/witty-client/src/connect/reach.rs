@@ -4,6 +4,7 @@
 use rustls::CertificateError;
 use serde_json::Value;
 use url::Url;
+use witty_player::way::Fault;
 
 use super::guard::Abroad;
 use crate::address;
@@ -71,6 +72,8 @@ pub enum Trouble {
     Updating,
     /// The server updated, and an administrator has to finish what the update asks before anyone signs in.
     UpdateWaiting,
+    /// It is reached from away, and the private connection says why nothing came.
+    Away(Fault),
     /// Anything else, in the words the server gave.
     Said(String),
 }
@@ -138,6 +141,7 @@ impl Trouble {
                 "An administrator has to finish setting up the update before anyone can sign in. Ask them to open the server in a browser."
                     .to_owned(),
             ),
+            Self::Away(fault) => (fault.title(), fault.words().to_owned()),
             Self::Said(words) => ("The server isn't ready", words.clone()),
         }
     }
@@ -146,7 +150,12 @@ impl Trouble {
     pub fn is_temporary(&self) -> bool {
         matches!(
             self,
-            Self::Offline | Self::Unreachable | Self::Updating | Self::UpdateWaiting | Self::SetupNeeded { .. }
+            Self::Offline
+                | Self::Unreachable
+                | Self::Updating
+                | Self::UpdateWaiting
+                | Self::SetupNeeded { .. }
+                | Self::Away(Fault::Starting | Fault::Away)
         )
     }
 }
@@ -186,6 +195,9 @@ pub fn unanswered(error: &ureq::Error) -> Trouble {
     if matches!(error, ureq::Error::Other(why) if why.is::<Abroad>()) {
         return Trouble::PublicPlain;
     }
+    if let Some(fault) = Fault::in_error(error) {
+        return Trouble::Away(fault);
+    }
     if let Some(found) = secure_cause(error) {
         return match found {
             rustls::Error::InvalidCertificate(why) => Trouble::Certificate(certificate(why)),
@@ -205,7 +217,7 @@ pub fn unanswered(error: &ureq::Error) -> Trouble {
 /// Why a call to a server that was reached before got no answer, in words.
 pub fn silent(error: &ureq::Error, server: &str) -> String {
     match unanswered(error) {
-        trouble @ (Trouble::PublicPlain | Trouble::Certificate(_)) => trouble.words(server).1,
+        trouble @ (Trouble::PublicPlain | Trouble::Certificate(_) | Trouble::Away(_)) => trouble.words(server).1,
         _ => "The server didn't answer. Check that it's on and that you're on the same network.".to_owned(),
     }
 }

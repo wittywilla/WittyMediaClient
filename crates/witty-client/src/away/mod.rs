@@ -1,11 +1,13 @@
 //! Reaching the person's own server from away from home. The node that does it is `witty-away`; here is what the app and
 //! the server say to each other about it, what is kept for each server, and what the screen holds.
 
+pub mod learn;
 pub mod pages;
 pub mod wire;
 
 use serde::{Deserialize, Serialize};
 use witty_away::{Limits, Path};
+use witty_player::way::Fault;
 
 /// What is kept for a server that can be reached from away. The device's key is in the secret store.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +56,25 @@ pub const fn short(path: Path) -> &'static str {
         Path::Relayed => "Away, through a relay",
         Path::Offline => "Away · reconnecting",
         Path::Connecting => "Away · connecting",
+    }
+}
+
+/// The same while the connection has an answer of its own for what is asked.
+pub const fn short_fault(fault: Fault) -> Option<&'static str> {
+    match fault {
+        Fault::NotListed => Some("Away · needs a new invitation"),
+        Fault::Starting => Some("Away · the server is starting"),
+        // How the connection is says it already.
+        Fault::Away => None,
+    }
+}
+
+/// What is said when the way changes while the app is used.
+pub const fn changed(relayed: bool) -> &'static str {
+    if relayed {
+        "Now connected through a relay. Films may be smaller."
+    } else {
+        "Now connected directly to your server."
     }
 }
 

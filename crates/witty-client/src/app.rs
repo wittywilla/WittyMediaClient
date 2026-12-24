@@ -1306,6 +1306,12 @@ impl Client {
     /// The server accepted this sign-in: keep it, listen for changes, and ask for Home.
     fn signed_in(&mut self, api: Api, keeping: bool) {
         self.paired_from = None;
+        // Another server than the one known by this address: what was kept for that one isn't for this one.
+        if let (Some(folder), Some((id, _))) = (&self.folder, api.identity())
+            && self.known_as(api.server()).is_some_and(|known| known != *id)
+        {
+            keep::forget(folder, api.server());
+        }
         if let (Some(folder), Some(token), true) = (&self.folder, api.token(), keeping) {
             let name = api.name().map_or_else(|| self.name.clone(), str::to_owned);
             let (server, token) = (api.server().to_owned(), token.expose().to_owned());
@@ -2285,6 +2291,7 @@ impl Client {
             }
             None => Err(self.no_player.clone()),
         };
+        self.away_planned();
         let now = Instant::now();
         match opened {
             Ok(()) => {
