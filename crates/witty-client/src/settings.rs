@@ -130,6 +130,8 @@ pub enum Field {
     PartyCode,
     /// What a watch party is called.
     PartyName,
+    /// Words for the line in focus on the device a remote steers.
+    RemoteText,
     /// The password again, a code of two-step sign-in, and a television's code, on the private connection's screen.
     AwayPassword,
     AwaySecond,
@@ -168,6 +170,7 @@ impl Field {
             Self::Pin => 12,
             Self::PartyCode => crate::party::pages::LONGEST_LINK,
             Self::PartyName => crate::party::pages::LONGEST_NAME,
+            Self::RemoteText => crate::remote::pages::MOST_TYPED,
             Self::AwayPassword => MOST_PASSWORD,
             Self::AwaySecond => 32,
             Self::AwayCode => crate::away::pages::CODE + 1,
@@ -2145,7 +2148,12 @@ impl View {
             Field::Pin => self.press(Press::SetPin, cx),
             Field::CurrentPassword | Field::NewPassword | Field::ServerName | Field::MarkText => Effect::Next,
             // These lines are on the party's own screen, which hears of them itself.
-            Field::PartyCode | Field::PartyName | Field::AwayPassword | Field::AwaySecond | Field::AwayCode => {
+            Field::PartyCode
+            | Field::PartyName
+            | Field::RemoteText
+            | Field::AwayPassword
+            | Field::AwaySecond
+            | Field::AwayCode => {
                 Effect::Next
             }
             Field::People(line) => {
