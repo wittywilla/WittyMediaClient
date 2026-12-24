@@ -165,9 +165,11 @@ fn drawn(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &
     let kind = shape(show);
     let several = if kind == Shape::Plain { columns(viewport, size, most_columns) } else { pair(viewport, size) };
     let several = several.filter(|_| groups > 1);
+    // A grid of looks takes up to 1200 points; other pages of one column are as narrow as is comfortably read.
+    let grid = show.items.iter().any(|item| matches!(item, Item::Cards(_)));
     let (x, width) = match several {
         Some((count, left, each, across)) => (left, across * (count - 1) as f32 + each),
-        None => column(viewport, size * 34.0),
+        None => column(viewport, size * if grid { 75.0 } else { 34.0 }),
     };
     let mut scene = Scene::new(show.title, viewport.size, theme);
     let chip_h = size * 2.6;
@@ -564,8 +566,10 @@ impl Laying<'_> {
     }
 
     fn words(&mut self, key: &str, words: &str, style: TextStyle, role: Role, level: u8) -> f32 {
-        let height = self.text.measure(words, &style, self.width).height;
-        let rect = Rect::new(0.0, self.top, self.width, height);
+        // A centred sentence keeps to about 60 letters a line, however wide the page is.
+        let width = if style.align == witty_scene::Align::Center { self.width.min(self.size * 30.0) } else { self.width };
+        let height = self.text.measure(words, &style, width).height;
+        let rect = Rect::new((self.width - width) / 2.0, self.top, width, height);
         let node = self.scene.push(key, rect, self.scroller, Paint::Text { text: words.to_owned(), style });
         let mut access = Access::new(role, words);
         access.level = level;
@@ -1076,7 +1080,8 @@ impl Laying<'_> {
     fn cards(&mut self, at: usize, cards: &[Card]) {
         let size = self.size;
         let (gap, pad) = (size * 0.8, size * 0.6);
-        let per = if self.shape > 1.0 && self.width > size * 30.0 { 3 } else { 2 };
+        // As many as fit at 260 points each or more (16 sizes of text), and never fewer than two.
+        let per = (((self.width + gap) / (size * 16.0 + gap)).floor() as usize).max(2);
         let width = (self.width - gap * (per - 1) as f32) / per as f32;
         let picture = (width - pad * 2.0, (width - pad * 2.0) * self.shape);
         let bold = TextStyle::new(size, self.theme.text).bold();

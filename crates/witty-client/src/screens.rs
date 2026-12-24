@@ -197,14 +197,16 @@ impl Form<'_> {
 /// The size of the text of a television's pages, 1080 points high.
 const TV_TEXT: f32 = 29.0;
 
-/// The body text of the app's own screens: 16 points on a phone, a little more in a big window. It goes by the window's
+/// The body text of the app's own screens: 16 points, more only in a very big window. It goes by the window's
 /// shorter side, so a tall phone or a tablet held upright has no bigger text than the same one turned.
 pub(crate) fn base(viewport: &Viewport) -> f32 {
     // Across a room it is the body text every television page has, and nothing to press is under 66 points high.
     if viewport.tv {
         return TV_TEXT * viewport.comfort.text_scale;
     }
-    (viewport.size.0.min(viewport.size.1) / 52.0).clamp(16.0, 20.0) * viewport.comfort.text_scale
+    let short = viewport.size.0.min(viewport.size.1);
+    // As the web: 16 up to a window 1080 across its shorter side, 20 from 1440.
+    (16.0 + (short - 1080.0) / 90.0).clamp(16.0, 20.0) * viewport.comfort.text_scale
 }
 
 /// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the
