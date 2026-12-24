@@ -1,6 +1,8 @@
 package com.wittywilla.wittymediaclient.next;
 
 import android.Manifest;
+import android.app.SearchManager;
+import android.provider.MediaStore;
 import android.app.NativeActivity;
 import android.app.PictureInPictureParams;
 import android.content.ContentResolver;
@@ -55,6 +57,15 @@ public final class Main extends NativeActivity {
             if (shared != null && "content".equals(shared.getScheme())) {
                 hand(shared, intent.getType());
             }
+            return;
+        }
+        // "Play such a thing" or "search for it", said to the system's assistant or a remote: the app's search.
+        String asked = intent == null ? null : intent.getAction();
+        if (MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(asked) || Intent.ACTION_SEARCH.equals(asked)
+                || "android.media.action.MEDIA_SEARCH".equals(asked)) {
+            String words = intent.getStringExtra(SearchManager.QUERY);
+            String route = words == null || words.trim().isEmpty() ? "/search" : "/search?q=" + Uri.encode(words.trim());
+            Playing.opened("wittymedia://route/" + Uri.encode(route));
             return;
         }
         Uri link = intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ? null : intent.getData();
