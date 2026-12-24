@@ -51,6 +51,10 @@ pub enum Place {
 pub enum Panel {
     /// The channels, and what is on each now and next.
     Channels,
+    /// A few channels at the foot of the picture, with what is on now, next and later.
+    Mini,
+    /// The channels watched lately.
+    Recent,
     /// More about the programme.
     Info,
     Record,
@@ -110,6 +114,8 @@ pub struct Watch {
     pub wanted: Option<f64>,
     pub controls_until: Option<Instant>,
     pub banner_until: Option<Instant>,
+    /// The channel is asked for then: each press of channel up and down puts it off.
+    pub tune_at: Option<Instant>,
     pub panel: Option<Panel>,
     pub scrolled: Option<f32>,
     /// The panel was just opened, so what the last scene had is another's.
@@ -153,6 +159,7 @@ impl Watch {
             wanted: None,
             controls_until: Some(now + CONTROLS),
             banner_until: Some(now + BANNER),
+            tune_at: None,
             panel: None,
             scrolled: None,
             fresh: true,
@@ -307,6 +314,12 @@ impl Watch {
             && (self.controls_until.is_some() || self.status.state == State::Paused)
     }
 
+    /// Puts the banner up for this many seconds, or until it is dismissed (0).
+    pub fn banner(&mut self, seconds: i64) {
+        let stays = u64::try_from(seconds).ok().filter(|seconds| *seconds > 0).unwrap_or(86_400);
+        self.banner_until = Some(Instant::now() + Duration::from_secs(stays));
+    }
+
     pub fn show(&mut self) {
         self.controls_until = Some(Instant::now() + CONTROLS);
     }
@@ -361,6 +374,14 @@ pub struct Tv {
     pub picking: bool,
     /// The channel watched before this one.
     pub last: Option<String>,
+    /// Channel up and down were pressed, so the next one opened waits for the pressing to stop.
+    pub zapping: bool,
+    /// The guide is on its way with the channel going on for its box.
+    pub to_guide: Option<Instant>,
+    /// How far the wheel or a finger has gone towards the next channel, and whether this touch has already changed it.
+    pub rolled: f32,
+    pub swiped: bool,
+    pub rolled_at: Option<Instant>,
     /// The number being typed, and when the last of it was.
     pub typed: String,
     pub typed_at: Option<Instant>,
@@ -444,6 +465,11 @@ impl Tv {
             sets: Vec::new(),
             picking: false,
             last: None,
+            zapping: false,
+            to_guide: None,
+            rolled: 0.0,
+            swiped: false,
+            rolled_at: None,
             typed: String::new(),
             typed_at: None,
             recordings: Vec::new(),
