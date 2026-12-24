@@ -316,6 +316,8 @@ pub(super) struct State {
     /// When something was last typed in the boxes of a code, and whether the caret was there when they were drawn.
     typed_at: Option<Instant>,
     caret_shown: bool,
+    /// The boxes of a code were asked for from the list of servers.
+    boxes_from_list: bool,
 }
 
 impl State {
@@ -803,6 +805,12 @@ impl Client {
     }
 
     fn open_enter(&mut self, problem: Option<String>) {
+        // Back goes to where the boxes were asked from: the list of servers, or else the address form.
+        match self.screen {
+            Screen::Servers(_) => self.connect.boxes_from_list = true,
+            Screen::Connect { .. } => self.connect.boxes_from_list = false,
+            _ => {}
+        }
         self.stop_camera();
         self.show_boxes(self.code_target(), problem);
     }
@@ -1457,7 +1465,9 @@ impl Client {
         }
         if self.api.is_some() {
             self.settle();
-        } else if from_trust && !self.book.list().is_empty() {
+        } else if (from_trust && !self.book.list().is_empty())
+            || (matches!(self.screen, Screen::Enter(_)) && self.connect.boxes_from_list)
+        {
             self.choose_server();
         } else {
             self.screen = Screen::Connect { problem: None, busy: false };
