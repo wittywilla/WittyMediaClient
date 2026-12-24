@@ -6,7 +6,7 @@ use std::io;
 use std::path::Path;
 
 /// Lights every controller's lamp white at `level`, from 0, which is off, to 1.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code, reason = "tried everywhere, used on Linux"))]
+#[cfg_attr(not(all(target_os = "linux", not(vega))), allow(dead_code, reason = "tried everywhere, used on Linux"))]
 pub fn light(level: f32) {
     if let Err(error) = light_in(Path::new("/sys/class/leds"), level) {
         log::debug!("A controller's lamp can't be set: {error}");

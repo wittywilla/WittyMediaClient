@@ -47,7 +47,7 @@ impl Prefs {
             size: self.size.filter(|(w, h)| (100.0..=32_768.0).contains(w) && (100.0..=32_768.0).contains(h)),
             position: self.position,
             fullscreen: self.fullscreen,
-            own_frame: !self.system_bar && cfg!(any(windows, target_os = "macos", target_os = "linux")),
+            own_frame: !self.system_bar && cfg!(all(any(windows, target_os = "macos", target_os = "linux"), not(vega))),
             ..Options::default()
         }
     }
