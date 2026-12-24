@@ -1,6 +1,11 @@
 package com.wittywilla.wittymediaclient.next;
 
 import android.Manifest;
+import android.app.SearchManager;
+import android.content.ClipDescription;
+import android.view.DragEvent;
+import android.view.View;
+import android.provider.MediaStore;
 import android.app.NativeActivity;
 import android.app.PictureInPictureParams;
 import android.content.ContentResolver;
@@ -32,6 +37,7 @@ public final class Main extends NativeActivity {
         System.loadLibrary("witty_client");
         super.onCreate(saved);
         NotesJob.plan(getApplicationContext());
+        getWindow().getDecorView().setOnDragListener(this::dragged);
         // From Android 17 a server on the local network is reached only with the person's leave.
         String lan = "android.permission.ACCESS_LOCAL_NETWORK";
         if (Build.VERSION.SDK_INT >= 37 && checkSelfPermission(lan) != PackageManager.PERMISSION_GRANTED) {
@@ -48,7 +54,43 @@ public final class Main extends NativeActivity {
         opened(intent);
     }
 
+    /** A film or a song dragged onto the window from another app (split screen, a desktop's windows). */
+    private boolean dragged(View window, DragEvent drag) {
+        switch (drag.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                ClipDescription what = drag.getClipDescription();
+                return what != null && (what.hasMimeType("video/*") || what.hasMimeType("audio/*")
+                        || what.hasMimeType("application/*"));
+            case DragEvent.ACTION_DROP:
+                Uri file = drag.getClipData().getItemCount() == 0 ? null : drag.getClipData().getItemAt(0).getUri();
+                if (file == null || !"content".equals(file.getScheme()) || requestDragAndDropPermissions(drag) == null) {
+                    return false;
+                }
+                hand(file, getContentResolver().getType(file));
+                return true;
+            default:
+                return true;
+        }
+    }
+
     private void opened(Intent intent) {
+        // A film or a song another app shares: only one it lends out, never a path of its saying.
+        if (intent != null && Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri shared = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (shared != null && "content".equals(shared.getScheme())) {
+                hand(shared, intent.getType());
+            }
+            return;
+        }
+        // "Play such a thing" or "search for it", said to the system's assistant or a remote: the app's search.
+        String asked = intent == null ? null : intent.getAction();
+        if (MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(asked) || Intent.ACTION_SEARCH.equals(asked)
+                || "android.media.action.MEDIA_SEARCH".equals(asked)) {
+            String words = intent.getStringExtra(SearchManager.QUERY);
+            String route = words == null || words.trim().isEmpty() ? "/search" : "/search?q=" + Uri.encode(words.trim());
+            Playing.opened("wittymedia://route/" + Uri.encode(route));
+            return;
+        }
         Uri link = intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) ? null : intent.getData();
         if (link == null) {
             return;

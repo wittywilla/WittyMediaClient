@@ -264,6 +264,9 @@ pub trait System {
     /// The titles for the system's home screen: carry on watching, and what is new. Empty rows clear them.
     fn shelf(&mut self, _rows: &[Shelf]) {}
 
+    /// Whether downloads are being fetched: a system that stops apps left behind is asked to keep this one.
+    fn fetching(&mut self, _on: bool) {}
+
     /// Where the pictures named in the rows are, for a system that has to copy them.
     fn shelf_pictures(&mut self, _folder: &std::path::Path) {}
 }

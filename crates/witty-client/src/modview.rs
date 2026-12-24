@@ -720,6 +720,7 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
     };
     let [r, g, b, _] = theme.background.0;
     let luminance = 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    let radius = 6.0;
     witty_webview::Theme {
         dark: luminance < 128.0,
         tokens: Tokens {
@@ -733,9 +734,12 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
             field: css(theme.card),
             danger: css(theme.danger),
             focus: css(theme.focus),
-            radius: 6.0,
+            radius,
             font: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif".into(),
         },
+        // The app's own page buttons are at the foot of a page and in its menu: none lies over a view's first row.
+        heading_end: 0.0,
+        control_radius: (f64::from(theme.button) != radius).then_some(theme.button),
     }
 }
 

@@ -39,6 +39,26 @@ const AGAIN: [Duration; 3] = if cfg!(test) {
 /// An answer the server would give again however often it was asked.
 const FINAL: io::ErrorKind = io::ErrorKind::InvalidInput;
 
+/// What is said of a stream the server can't make (422, code `unplayable`): asking again brings nothing.
+pub const UNPLAYABLE: &str = "This couldn't be played. The file may be damaged.";
+
+/// Whether words say that it can't be played.
+pub fn unplayable(words: &str) -> bool {
+    words.contains(UNPLAYABLE)
+}
+
+/// Whether an answer is the server saying that it can't make the stream.
+fn cannot_be_made(answer: ureq::http::Response<ureq::Body>) -> bool {
+    const CODE: &[u8] = b"\"unplayable\"";
+    answer.status() == 422
+        && answer
+            .into_body()
+            .into_with_config()
+            .limit(64 << 10)
+            .read_to_vec()
+            .is_ok_and(|body| body.windows(CODE.len()).any(|at| at == CODE))
+}
+
 /// What the engine's HTTP is made with: the same TLS as the client's own calls.
 pub fn agent() -> Agent {
     #[expect(deprecated, reason = "the replacement needs CMake for every target")]
@@ -201,6 +221,10 @@ impl Ranged {
                 self.body = Some(body);
             }
             416 => self.past_end = true,
+            status if cannot_be_made(answer) => {
+                log::warn!("The server can't make this stream ({status}).");
+                return Err(io::Error::new(FINAL, UNPLAYABLE));
+            }
             status => return Err(refused(status, "the film")),
         }
         Ok(())
@@ -368,8 +392,12 @@ impl Playlist {
 
 pub(crate) fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
     let answer = agent.get(url.as_str()).call().map_err(|error| format!("The server can't be reached: {error}."))?;
-    if answer.status() != 200 {
-        return Err(format!("The server answered {} for the film's playlist.", answer.status().as_u16()));
+    let status = answer.status().as_u16();
+    if status != 200 {
+        if cannot_be_made(answer) {
+            return Err(UNPLAYABLE.into());
+        }
+        return Err(format!("The server answered {status} for the film's playlist."));
     }
     answer
         .into_body()
@@ -384,6 +412,9 @@ pub(crate) fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
     let answer = agent.get(url.as_str()).call().map_err(failed)?;
     let status = answer.status().as_u16();
     if status != 200 {
+        if cannot_be_made(answer) {
+            return Err(io::Error::new(FINAL, UNPLAYABLE));
+        }
         return Err(refused(status, "a part of the film"));
     }
     answer.into_body().into_with_config().limit(LARGEST_SEGMENT).read_to_vec().map_err(failed)

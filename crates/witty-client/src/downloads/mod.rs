@@ -193,6 +193,11 @@ impl Downloads {
         self.shared.watching.store(on, Ordering::Relaxed);
     }
 
+    /// Whether something is being fetched: the thread that does it only exists then.
+    pub fn busy(&self) -> bool {
+        lock(&self.shared.inner).worker
+    }
+
     /// Whether anything changed since the last time this was asked.
     pub fn take_changed(&self) -> bool {
         self.shared.changed.swap(false, Ordering::Relaxed)

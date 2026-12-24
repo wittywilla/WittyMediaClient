@@ -656,7 +656,7 @@ mod imp {
 mod imp {
     pub use super::plain::permission;
 
-    use jni::objects::{JValue};
+    use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
 
     use super::{Action, Notice};
@@ -691,7 +691,14 @@ mod imp {
             .map(|item| format!("{}://play/{item}", crate::system::links::SCHEME))
             .unwrap_or_default();
         let picture = notice.picture.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        let expires = notice.expires.as_deref().unwrap_or_default();
         with_class(CLASS, |env, activity, class| {
+            let expires = env.new_string(expires)?;
+            // No words at all is null to Java: a locked screen may show everything.
+            let lock = match notice.lock_title.as_deref() {
+                Some(words) => JObject::from(env.new_string(words)?),
+                None => JObject::null(),
+            };
             let category = env.new_string(&notice.category)?;
             let title = env.new_string(&notice.title)?;
             let body = env.new_string(&notice.body)?;
@@ -701,7 +708,7 @@ mod imp {
             env.call_static_method(
                 class,
                 jni_str!("post"),
-                jni_sig!("(Landroid/content/Context;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZZ)V"),
+                jni_sig!("(Landroid/content/Context;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ZLjava/lang/String;ILjava/lang/String;)V"),
                 &[
                     JValue::Object(activity),
                     JValue::Long(notice.id),
@@ -712,8 +719,10 @@ mod imp {
                     JValue::Object(&play),
                     JValue::Int(actions),
                     JValue::Object(&picture),
-                    JValue::Bool(notice.urgent),
-                    JValue::Bool(notice.lock_title.is_some()),
+                    JValue::Bool(notice.sound),
+                    JValue::Object(&lock),
+                    JValue::Int(i32::try_from(notice.count).unwrap_or(i32::MAX)),
+                    JValue::Object(&expires),
                 ],
             )
             .map(drop)

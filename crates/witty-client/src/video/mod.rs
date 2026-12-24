@@ -240,6 +240,8 @@ pub struct Request {
     pub streaming: viewing::Streaming,
     /// Whether to time the connection first.
     pub measure: bool,
+    /// Convert it whatever this device could play: it couldn't be played as it was.
+    pub transcode: bool,
 }
 
 /// What plays next is offered this long before the end, where the server names no place for it.
@@ -298,6 +300,7 @@ impl Session {
             subtitles: None,
             streaming: kept.streaming,
             measure: kept.measure,
+            transcode: false,
         }
     }
 
@@ -306,7 +309,7 @@ impl Session {
         let wanted =
             Request { audio: self.asked.audio, subtitles: self.asked.subtitles, ..Self::request(picture, kept) };
         // Timing the connection is for the next title.
-        let wanted = Request { measure: self.asked.measure, ..wanted };
+        let wanted = Request { measure: self.asked.measure, transcode: self.asked.transcode, ..wanted };
         (wanted != self.asked).then_some(wanted)
     }
 

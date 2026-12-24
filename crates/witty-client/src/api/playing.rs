@@ -17,6 +17,7 @@ impl Api {
     /// Puts what the viewer chose into the question.
     pub(super) fn wanting(&self, body: &mut PlaybackRequest, want: Request) {
         body.quality = want.quality.code().map(str::to_owned);
+        body.force_transcode = want.transcode.then_some(true);
         body.flatten3d = want.flatten.then_some(true);
         body.audio_track = want.audio;
         body.subtitle_track = want.subtitles;
