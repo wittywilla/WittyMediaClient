@@ -65,7 +65,8 @@ fn start() -> Result<(), String> {
         return Ok(());
     }
     witty_client::host::begin(folder.as_deref());
-    let language = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
+    let language =
+        ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
     let language = language.unwrap_or_default();
     let result = desk::beside(move |desk| {
         let start = xr::Start { folder: folder.clone(), language, desk };

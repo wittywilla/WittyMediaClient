@@ -27,8 +27,9 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn new(instance: &xr::Instance, system: xr::SystemId) -> Result<Self, String> {
-        let needs =
-            instance.graphics_requirements::<xr::Vulkan>(system).map_err(|error| words("The headset's graphics", error))?;
+        let needs = instance
+            .graphics_requirements::<xr::Vulkan>(system)
+            .map_err(|error| words("The headset's graphics", error))?;
         // As wgpu makes its own. It picks its functions by what the *card* can do, and a driver only gives those of the
         // version the instance asked for: with less than this the first frame ends the app.
         let version = vk::API_VERSION_1_3;
@@ -73,10 +74,12 @@ impl Gpu {
                 None,
             )
             .map_err(|error| error.to_string())?;
-            let exposed = hal_instance.expose_adapter(vk_physical).ok_or("The graphics card is too old to draw with.")?;
+            let exposed =
+                hal_instance.expose_adapter(vk_physical).ok_or("The graphics card is too old to draw with.")?;
             let info = exposed.info.clone();
             let features = wgpu::Features::empty();
-            let limits = wgpu::Limits::downlevel_webgl2_defaults().using_resolution(exposed.capabilities.limits.clone());
+            let limits =
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(exposed.capabilities.limits.clone());
             let device_extensions: Vec<&'static CStr> = exposed.adapter.required_device_extensions(features);
             let mut device_features = exposed.adapter.physical_device_features(&device_extensions, features);
             let family = vk_instance
@@ -92,8 +95,7 @@ impl Gpu {
                 .create_vulkan_device(system, load, physical, (&raw const create).cast())
                 .map_err(|error| words("The headset's graphics didn't start", error))?
                 .map_err(|code| format!("The graphics card didn't start: {:?}", vk::Result::from_raw(code)))?;
-            let vk_device =
-                ash::Device::load(vk_instance.fp_v1_0(), vk::Device::from_raw(raw_device as usize as u64));
+            let vk_device = ash::Device::load(vk_instance.fp_v1_0(), vk::Device::from_raw(raw_device as usize as u64));
             let memory = wgpu::MemoryHints::MemoryUsage;
             let open = exposed
                 .adapter
@@ -208,7 +210,8 @@ impl Chain {
                 // SAFETY: the image is the swapchain's, made as described on this same device. The callback keeps wgpu from
                 // destroying it, and the textures go before the swapchain does (`Drop`).
                 unsafe {
-                    let hal_device = device.as_hal::<wgpu_hal::api::Vulkan>().ok_or("The graphics device went away.")?;
+                    let hal_device =
+                        device.as_hal::<wgpu_hal::api::Vulkan>().ok_or("The graphics device went away.")?;
                     let texture = hal_device.texture_from_raw(
                         vk::Image::from_raw(image),
                         &hal_desc,

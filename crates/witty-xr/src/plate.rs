@@ -97,7 +97,14 @@ impl<'a> Ui<'a> {
     }
 
     /// Words from `y` down, as many lines as they need up to the style's. Returns how high they are.
-    pub(crate) fn flow(&mut self, text: &mut Text, key: &str, (x, y, w): (f32, f32, f32), words: &str, style: TextStyle) -> f32 {
+    pub(crate) fn flow(
+        &mut self,
+        text: &mut Text,
+        key: &str,
+        (x, y, w): (f32, f32, f32),
+        words: &str,
+        style: TextStyle,
+    ) -> f32 {
         let height = text.measure(words, &style, w).height;
         self.words(key, Rect::new(x, y, w, height), words, style, Role::Text);
         height
@@ -129,7 +136,15 @@ impl<'a> Ui<'a> {
     }
 
     /// Makes the node `key` something to press, found by the thumbstick in the row `group`.
-    pub(crate) fn target(&mut self, key: &str, rect: Rect, radius: f32, fill: Rgba, border: Option<(f32, Rgba)>, press: (Action, Access, Option<&str>)) {
+    pub(crate) fn target(
+        &mut self,
+        key: &str,
+        rect: Rect,
+        radius: f32,
+        fill: Rgba,
+        border: Option<(f32, Rgba)>,
+        press: (Action, Access, Option<&str>),
+    ) {
         let (action, access, group) = press;
         let works = !access.disabled;
         let focus = self.focus(group);
@@ -152,7 +167,8 @@ impl<'a> Ui<'a> {
             Look::Danger => (theme.card, theme.danger, Some((1.0, theme.danger.with_opacity(0.6)))),
         };
         if !button.works {
-            (fill, ink, border) = (theme.card.with_opacity(0.5), theme.text_secondary.with_opacity(0.7), Some((1.0, theme.border)));
+            (fill, ink, border) =
+                (theme.card.with_opacity(0.5), theme.text_secondary.with_opacity(0.7), Some((1.0, theme.border)));
         }
         let mut access = Access::new(button.role, button.spoken).disabled(!button.works);
         if let Some(on) = button.on {
@@ -319,11 +335,8 @@ pub fn first_steps(hands: bool, left_handed: bool, theme: &Theme) -> Scene {
     ui.words("hint/title", Rect::new(32.0, 32.0, HINT_WIDTH - 64.0, 42.0), title, style, Role::Heading);
     explain(&mut ui, top, &rows);
     let rect = Rect::new((HINT_WIDTH - 260.0) / 2.0, foot, 260.0, 64.0);
-    let button = Button {
-        look: Look::Main,
-        radius: 32.0,
-        ..Button::new("Got it", Action::command("hint", UNDERSTOOD))
-    };
+    let button =
+        Button { look: Look::Main, radius: 32.0, ..Button::new("Got it", Action::command("hint", UNDERSTOOD)) };
     ui.button(&mut Text::default(), "hint/done", rect, None, button);
     let id = NodeId::of("hint/done");
     ui.scene.default_focus = Some(id);

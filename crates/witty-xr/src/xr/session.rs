@@ -494,10 +494,8 @@ fn hand_in(
         .iter()
         .enumerate()
         .map(|(eye, view)| {
-            let image = xr::SwapchainSubImage::new()
-                .swapchain(&eyes.swapchain)
-                .image_array_index(eye as u32)
-                .image_rect(whole);
+            let image =
+                xr::SwapchainSubImage::new().swapchain(&eyes.swapchain).image_array_index(eye as u32).image_rect(whole);
             xr::CompositionLayerProjectionView::new().pose(view.pose).fov(view.fov).sub_image(image)
         })
         .collect();
@@ -518,9 +516,7 @@ fn hand_in(
         // SAFETY: every composition layer begins with the base header, which is all the base type is, and it is only read
         // through its own type's tag. The crate has no conversion for this extension's layer, as it isn't made for one
         // graphics API.
-        all.push(unsafe {
-            &*(&raw const *through).cast::<xr::CompositionLayerBase<'_, xr::Vulkan>>()
-        });
+        all.push(unsafe { &*(&raw const *through).cast::<xr::CompositionLayerBase<'_, xr::Vulkan>>() });
     }
     all.extend(layers.iter().map(|layer| -> &xr::CompositionLayerBase<'_, xr::Vulkan> {
         match layer {

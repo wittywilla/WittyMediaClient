@@ -100,7 +100,13 @@ fn keyboards(out: &mut Out<'_>, look: &str, theme: &Theme) {
         ("address", typing("en", Purpose::Address, "Server address", "https://media.example.org:8096/", &[])),
         (
             "address-long",
-            typing("en", Purpose::Address, "Server address", &"https://media.example.org/a/very/long/path".repeat(2), &[]),
+            typing(
+                "en",
+                Purpose::Address,
+                "Server address",
+                &"https://media.example.org/a/very/long/path".repeat(2),
+                &[],
+            ),
         ),
         ("password", typing("en", Purpose::Password, "Password", "made-up-words", &[])),
         ("password-shown", typing("en", Purpose::Password, "Password", "made-up-words", &["eye"])),
@@ -119,7 +125,8 @@ fn keyboards(out: &mut Out<'_>, look: &str, theme: &Theme) {
         out.shot(&format!("{look}-keyboard-{name}"), &scene);
     }
     let scene = typing("en", Purpose::Words, "Name", "Sam", &[]).scene(theme, &mut out.text);
-    let marks = Marks { hovered: Some(NodeId::of("key/r1/2")), pressed: Some(NodeId::of("key/r2/6")), ..Marks::default() };
+    let marks =
+        Marks { hovered: Some(NodeId::of("key/r1/2")), pressed: Some(NodeId::of("key/r2/6")), ..Marks::default() };
     out.draw(&format!("{look}-keyboard-touched"), &scene, marks);
 }
 

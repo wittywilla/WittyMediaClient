@@ -422,7 +422,12 @@ impl Keyboard {
         let value = if hidden { format!("{} characters", self.typed.chars().count()) } else { self.typed.clone() };
         node.access = Some(Access::new(Role::TextField, self.label.clone()).value(value));
         let caret = Rect::new(start + if shown.is_empty() { 0.0 } else { wide + 3.0 }, y + 16.0, 3.0, high - 32.0);
-        ui.scene.push("strip/caret", caret, None, Paint::Box { fill: Fill::Solid(theme.accent), radius: 1.5, border: None });
+        ui.scene.push(
+            "strip/caret",
+            caret,
+            None,
+            Paint::Box { fill: Fill::Solid(theme.accent), radius: 1.5, border: None },
+        );
         for (item, words, spoken, icon, rect) in drawn {
             let button = Button { spoken, icon, live, ..Button::new(words, press_of(item)) };
             ui.button(text, &format!("tool/{item}"), rect, Some("tools"), button);
@@ -467,7 +472,9 @@ impl Keyboard {
         keys.push(match (self.page, self.caps) {
             (Page::Letters, Caps::Off) => tool("r3/shift", left, "shift", "Shift", outline::SHIFT, Look::Plain),
             (Page::Letters, Caps::Once) => tool("r3/shift", left, "shift", "Shift, on", outline::SHIFT_ON, Look::Main),
-            (Page::Letters, Caps::Locked) => tool("r3/shift", left, "shift", "Caps lock, on", outline::CAPS, Look::Main),
+            (Page::Letters, Caps::Locked) => {
+                tool("r3/shift", left, "shift", "Caps lock, on", outline::CAPS, Look::Main)
+            }
             (Page::Signs, _) => word("r3/shift", left, "1 / 2", "More signs", "more"),
             (Page::More, _) => word("r3/shift", left, "2 / 2", "First signs", "signs"),
         });
@@ -498,7 +505,12 @@ impl Keyboard {
             before.push((sign("r4/colon".into(), none, ':'), 90.0));
             before.push((sign("r4/slash".into(), none, '/'), 90.0));
             after.push((sign("r4/stop".into(), none, '.'), 90.0));
-            let com = Key { item: "type:.com".into(), words: ".com".into(), spoken: "dot com".into(), ..sign("r4/com".into(), none, '.') };
+            let com = Key {
+                item: "type:.com".into(),
+                words: ".com".into(),
+                spoken: "dot com".into(),
+                ..sign("r4/com".into(), none, '.')
+            };
             after.push((Key { size: 26.0, ..com }, 130.0));
         } else {
             before.push((sign("r4/comma".into(), none, ','), 90.0));
@@ -595,11 +607,29 @@ fn sign(name: String, rect: Rect, letter: char) -> Key {
 }
 
 fn word(name: &str, rect: Rect, words: &str, spoken: &str, item: &str) -> Key {
-    Key { name: name.into(), rect, words: words.into(), spoken: spoken.into(), icon: None, size: SMALL, look: Look::Plain, item: item.into() }
+    Key {
+        name: name.into(),
+        rect,
+        words: words.into(),
+        spoken: spoken.into(),
+        icon: None,
+        size: SMALL,
+        look: Look::Plain,
+        item: item.into(),
+    }
 }
 
 fn tool(name: &str, rect: Rect, item: &str, spoken: &'static str, icon: &'static str, look: Look) -> Key {
-    Key { name: name.into(), rect, words: String::new(), spoken: spoken.into(), icon: Some(icon), size: SMALL, look, item: item.into() }
+    Key {
+        name: name.into(),
+        rect,
+        words: String::new(),
+        spoken: spoken.into(),
+        icon: Some(icon),
+        size: SMALL,
+        look,
+        item: item.into(),
+    }
 }
 
 /// As much of the end of the words as fits, and how wide that is.

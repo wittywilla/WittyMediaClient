@@ -212,7 +212,8 @@ impl Walls {
         if let (Some(cells), true) = (self.sampler.take(), film.is_some()) {
             for (at, light) in self.light.iter_mut().enumerate() {
                 let (col, row) = (at % 3 * 4, at / 3 * 4);
-                *light = (0..16).map(|cell| cells[(row + cell / 4) * FILM.0 as usize + col + cell % 4]).sum::<Vec3>() / 16.0;
+                *light =
+                    (0..16).map(|cell| cells[(row + cell / 4) * FILM.0 as usize + col + cell % 4]).sum::<Vec3>() / 16.0;
             }
         }
         self.held.step(&self.light, WALLS, dt);
