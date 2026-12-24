@@ -652,6 +652,7 @@ pub struct View {
     /// The kinds a profile is told about: asked for, and then what the server has, if anything.
     told_of: Option<Option<Vec<notes::Choice>>>,
     news: notes::News,
+    more: Option<serde_json::Value>,
     /// What happens once the parents' PIN let the profile go.
     leaving: Option<Then>,
     two: Two,
@@ -695,6 +696,7 @@ impl View {
             style: style::Room::new(admin),
             told_of: None,
             news: notes::News::default(),
+            more: None,
             leaving: None,
             two: Two::Loading,
             texts: BTreeMap::new(),
@@ -723,6 +725,51 @@ impl View {
     #[cfg(test)]
     pub(crate) fn sample(page: Page) -> Self {
         Self { page, busy: 0, ..Self::open(true).0 }
+    }
+
+    /// The notifications with made-up news and choices, for the pictures of the screens.
+    #[cfg(test)]
+    pub(crate) fn sample_notes() -> Self {
+        let note = |id, title: &str, body: &str, read| notes::Note {
+            id,
+            title: title.into(),
+            body: Some(body.into()),
+            read,
+            link: None,
+            created_at: String::new(),
+            kind: "episodes".into(),
+            urgent: false,
+            show: String::new(),
+            lock_title: None,
+            count: 0,
+            expires_at: None,
+            actions: Vec::new(),
+        };
+        let choice = |kind: &str, on| notes::Choice { kind: kind.into(), on };
+        let mut view = Self::sample(Page::Notes);
+        let notifications = vec![
+            note(3, "Harbour Lights", "A new episode is ready.", false),
+            note(2, "Recording finished", "The Evening Garden", false),
+            note(1, "Server update", "A new version is out.", true),
+        ];
+        view.news.list = Some(notes::List { notifications, unread: 2 });
+        view.told_of = Some(Some(vec![choice("episodes", true), choice("recordings", true), choice("server", false)]));
+        view.more = Some(serde_json::json!({
+            "person": {
+                "choices": [{"kind": "episodes", "on": true}, {"kind": "recordings", "on": true}],
+                "quietHours": {"on": true, "from": "22:00", "to": "07:00", "letUrgent": true},
+                "lockScreen": "kind"
+            },
+            "device": {"on": true, "muted": ["recordings"], "permission": "allowed"}
+        }));
+        view
+    }
+
+    /// Opens the notifications alone, from the bell: Back leaves them.
+    pub fn notes_page(&mut self) -> Effect {
+        let effect = self.go(Page::Notes);
+        self.trail.clear();
+        effect
     }
 
     /// The page that says a profile's screen time is over, over whatever was on the screen.
@@ -921,7 +968,7 @@ impl View {
             Page::Wipe => self.wipe_page(),
             Page::Notes => {
                 let choices = self.told_of.as_ref().map(Option::as_deref);
-                notes::items(cx.shows, &self.news, choices, self.busy == 0)
+                notes::items(self.more.as_ref(), cx.shows, &self.news, choices, self.busy == 0)
             }
             Page::Everywhere => self.everywhere_page(),
             Page::Activity => self.doing.items(),
@@ -1664,6 +1711,7 @@ impl View {
                 }
                 return self.run(Op::SetNoteChoices(choices));
             }
+            Press::Notes(notes::Do::Put(device, value)) => return self.run(Op::PutNotes(device, value)),
             Press::Notes(notes::Do::ReadAll) => return self.run(Op::Notes(notes::Ask::Read(None))),
             Press::Notes(notes::Do::Remove(id)) => return self.run(Op::Notes(notes::Ask::Remove(id))),
             Press::Notes(notes::Do::Removing(on)) => self.news.removing = on,
@@ -2181,9 +2229,13 @@ impl View {
                 self.told_of = Some(choices);
                 return self.run(Op::Notes(notes::Ask::List));
             }
+            (Op::NoteMore | Op::PutNotes(..), Answer::NoteMore(more)) => self.more = more,
             (Op::Notes(ask), Answer::Notes(list)) => {
                 self.news.removing &= !list.notifications.is_empty() && ask != notes::Ask::Clear;
                 (self.news.list, self.news.clears) = (Some(list), false);
+                if ask == notes::Ask::List && self.more.is_none() {
+                    return self.run(Op::NoteMore);
+                }
             }
             (Op::SetNoteChoices(choices), Answer::Done) => self.told_of = Some(Some(choices)),
             (Op::SignOutEverywhere, Answer::Done) => return Effect::SignedOutEverywhere,

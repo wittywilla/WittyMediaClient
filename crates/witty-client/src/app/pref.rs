@@ -493,6 +493,10 @@ impl Client {
 
     /// What the server answered to something the settings asked.
     pub(super) fn settled(&mut self, settled: Settled, ask: &mut Ask) {
+        // Read or removed there: the bell and the cards follow.
+        if matches!(&settled, Settled::Op(Op::Notes(_), Ok(_))) {
+            self.notes.look();
+        }
         // A name that was kept is on every screen at once: the frame is asked for again.
         if matches!(&settled, Settled::Op(Op::SaveSettings(_), Ok(_))) {
             self.frame_stale = true;

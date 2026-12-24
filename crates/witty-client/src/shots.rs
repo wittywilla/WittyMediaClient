@@ -358,6 +358,18 @@ fn entering(
         (name, own(text, &|t| settings_screens::page(v, theme, t, &show)))
     })
     .collect();
+    let items = Pages::sample_notes().items(&cx);
+    let news = Show { title: "Notifications", items: &items, ..show };
+    pages.push(("notices-list", own(text, &|t| settings_screens::page(v, theme, t, &news))));
+    pages.push((
+        "notices-card",
+        own(text, &|t| {
+            let mut scene = screens::servers(v, theme, t, &back);
+            let card = screens::notices::Card { title: "5 new episodes", body: "Harbour Lights, The Evening Garden", buttons: &["Open", "Later"] };
+            screens::notices::card(&mut scene, v, theme, t, &card, 0.0);
+            scene
+        }),
+    ));
     pages.extend([
         ("servers-back", own(text, &|t| screens::servers(v, theme, t, &back))),
         ("who-switching", own(text, &|t| screens::who(v, theme, t, people, &switching))),

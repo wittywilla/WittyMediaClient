@@ -106,7 +106,7 @@ fn beside(group: &str, home: &Home<'_>, cx: &Context<'_>) -> Vec<Item> {
             items
         }
         "yours" => vec![
-            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Route("/notifications".into())),
+            row(("Sparkles", "#c9302f"), "New for you", if cx.unread > 0 { format!("{} unread", cx.unread) } else { String::new() }, Press::Open(Page::Notes)),
         ],
         "device" => vec![
             row(("Devices", "#0a6fb8"), "This device", crate::settings::device_summary(cx), Press::Open(Page::Device)),
