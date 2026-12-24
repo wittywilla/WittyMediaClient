@@ -177,6 +177,14 @@ impl Client {
 
 }
 
+/// Down at the foot of a screen stays there. Reading order would go on to the bar's buttons, which come after everything,
+/// and the first of them closes the window.
+pub(super) fn stays_above(scene: &Scene, from: NodeId, direction: witty_scene::Direction) -> Option<NodeId> {
+    let bar = |id: NodeId| [CLOSE, MAXIMIZE, MINIMIZE, HELP, SERVER].iter().any(|key| id == NodeId::of(key));
+    let down = direction == witty_scene::Direction::Down && !bar(from);
+    (down && witty_scene::step(scene, Some(from), direction).is_some_and(bar)).then_some(from)
+}
+
 /// A button of the bar: flat, with its words in the middle.
 fn button(scene: &mut Scene, theme: &Theme, key: &'static str, at: Rect, words: &str, label: &str, order: u32) {
     let flat = Paint::Box { fill: Fill::Solid(theme.card), radius: 4.0, border: None };

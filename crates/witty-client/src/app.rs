@@ -3660,7 +3660,8 @@ impl App for Client {
         if let Some(to) = from_card(scene, from, direction) {
             return to;
         }
-        into_card(scene, direction, from, self.ordered_next(scene, from, direction))
+        let next = into_card(scene, direction, from, self.ordered_next(scene, from, direction));
+        next.or_else(|| titlebar::stays_above(scene, from, direction))
     }
 
     fn scrolled(&mut self, scene: &Scene) -> bool {
