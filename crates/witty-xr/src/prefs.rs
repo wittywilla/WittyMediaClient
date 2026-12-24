@@ -53,6 +53,8 @@ pub struct Prefs {
     pub buzz: bool,
     /// The card that explains the controls has been read.
     pub met: bool,
+    /// The pointer is where the person looks, and a pinch chooses it (`gaze.rs`).
+    pub look_to_point: bool,
     /// The display's rate, or as fast as it goes when `None`.
     pub rate: Option<u32>,
 }
@@ -78,6 +80,7 @@ impl Default for Prefs {
             text: 1.0,
             buzz: true,
             met: false,
+            look_to_point: false,
             rate: None,
         }
     }

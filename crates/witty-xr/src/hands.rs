@@ -8,6 +8,8 @@ use crate::space::Pose;
 pub struct Input {
     /// The left hand and the right.
     pub hands: [Option<Hand>; 2],
+    /// Where the eyes look, where the headset tells that and it was asked for. It is never kept.
+    pub eyes: Option<Pose>,
 }
 
 #[derive(Clone, Debug)]

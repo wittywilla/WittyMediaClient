@@ -39,6 +39,9 @@
     <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
     <uses-feature android:name="oculus.software.handtracking" android:required="false" />
     <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
+    <!-- "Look to point", off until turned on: the system asks the person then (XrActivity.askEyes). -->
+    <uses-permission android:name="com.oculus.permission.EYE_TRACKING" />
+    <uses-feature android:name="oculus.software.eye_tracking" android:required="false" />
 
     <!-- A server at home usually has no certificate, so plain addresses have to work. -->
     <application

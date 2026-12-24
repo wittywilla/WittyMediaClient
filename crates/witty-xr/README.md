@@ -32,6 +32,12 @@ side, top and bottom, 180°, 360°) from what the server and the file's name and
 picture is turned into colour once, straight into the screen's image. Controls and subtitles stay on the app's panel,
 which then has no picture and stands a little in front of the screen, at a depth the person chooses.
 
+**Look and pinch.** `gaze.rs`, "Look to point" under Comfort, off until chosen. The pointer is where the person looks, and
+a pinch of either hand (or A, or the trigger) chooses it; held, the pointer moves as the hand does, so keys, sliders,
+scrolling and carrying the panel work as with a hand's ray. The eyes where the headset follows them
+(`XR_EXT_eye_gaze_interaction`; Quest asks the person as it is turned on), else where the head faces, with a dot.
+Nothing is chosen by looking alone, and where someone looks is never kept or logged.
+
 **Flashing.** `around.rs`. The visualizer's guard works on 8 × 5 parts of a *panel*; blown up to the whole view one part
 would be larger than the area that counts (a quarter of any 10° of sight). So its guarded picture stays on a panel of at
 most 35°. What is around the person is made from it anew: averages of light over cells of under 3°, no saturated
@@ -76,6 +82,7 @@ both can be open at once; you sign in to a server in each.
 | `xr/` | OpenXR: the device, the loop with its layers, the hands |
 | `stage.rs` | Everything that happens in the room, with no headset known: the same for `--look` |
 | `desk.rs` | The computer's mouse and keyboard |
+| `gaze.rs` | Look and pinch |
 | `hands.rs`, `board.rs`, `sheet.rs` | What hands do, the headset's own screens, and what pictures are drawn on |
 | `render/`, `rooms/` | The room as meshes and shaders, and the rooms |
 | `bar.rs`, `keyboard.rs`, `menu.rs`, `plate.rs` | The buttons under the panel, the keyboard, the headset's menu, names and hints |

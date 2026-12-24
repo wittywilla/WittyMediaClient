@@ -202,7 +202,7 @@ pub fn run(folder: &Path, films: Vec<PathBuf>) -> Result<(), String> {
         }
     };
     let hosted = Hosted::new(Stage::viewport(), || {}, |waker| host::silent(&waker, Some(kept.clone())));
-    let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096 };
+    let can = Can { real: true, rates: vec![72, 90, 120], language: "en".into(), film: 4096, eyes: false };
     let stage = Stage::new(hosted, Some(kept), can);
     let head = Pose::new(EYE, Quat::IDENTITY);
     let painter = Painter::new(&device, &queue);

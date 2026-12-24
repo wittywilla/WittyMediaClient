@@ -3,6 +3,7 @@ package com.wittywilla.wittymediaclient.vr;
 import android.app.NativeActivity;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import java.lang.reflect.Method;
@@ -55,6 +56,16 @@ public final class XrActivity extends NativeActivity {
         } catch (ReflectiveOperationException | UnsatisfiedLinkError error) {
             android.util.Log.w("witty", "The link couldn't be passed on", error);
         }
+    }
+
+    /** Called when "Look to point" is turned on: the system asks the person, once, for what their eyes look at. */
+    public void askEyes() {
+        String eyes = "com.oculus.permission.EYE_TRACKING";
+        runOnUiThread(() -> {
+            if (checkSelfPermission(eyes) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] {eyes}, 1);
+            }
+        });
     }
 
     /** Asked by the shell before it offers searching by voice (speech/android.rs): there is none here. */

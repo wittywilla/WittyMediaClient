@@ -7,6 +7,7 @@ pub mod cinema;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod desk;
 pub mod film;
+pub mod gaze;
 pub mod hands;
 pub mod keyboard;
 #[cfg(not(target_os = "android"))]

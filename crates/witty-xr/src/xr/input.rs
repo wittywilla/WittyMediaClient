@@ -25,6 +25,37 @@ pub struct Hands {
     spaces: Vec<(xr::Space, xr::Space)>,
     trackers: Option<[xr::HandTracker; 2]>,
     pinched: [bool; 2],
+    /// What the eyes look at, in a set of its own that is only read while the person wants it.
+    eyes: Option<Eyes>,
+}
+
+struct Eyes {
+    set: xr::ActionSet,
+    gaze: xr::Action<xr::Posef>,
+    space: Option<xr::Space>,
+}
+
+impl Eyes {
+    fn new(instance: &xr::Instance) -> xr::Result<Self> {
+        let set = instance.create_action_set("eyes", "Look to point", 0)?;
+        let gaze = set.create_action::<xr::Posef>("look", "Where you look", &[])?;
+        let path = instance.string_to_path("/user/eyes_ext/input/gaze_ext/pose")?;
+        let profile = instance.string_to_path("/interaction_profiles/ext/eye_gaze_interaction")?;
+        instance.suggest_interaction_profile_bindings(profile, &[xr::Binding::new(&gaze, path)])?;
+        Ok(Self { set, gaze, space: None })
+    }
+
+    /// Where they look, while the headset can tell.
+    fn read(&self, session: &xr::Session<xr::Vulkan>, base: &xr::Space, time: xr::Time) -> Option<Pose> {
+        if !self.gaze.is_active(session, xr::Path::NULL).unwrap_or(false) {
+            return None;
+        }
+        let found = self.space.as_ref()?.locate(base, time).ok()?;
+        let all = xr::SpaceLocationFlags::POSITION_VALID
+            | xr::SpaceLocationFlags::ORIENTATION_VALID
+            | xr::SpaceLocationFlags::ORIENTATION_TRACKED;
+        found.location_flags.contains(all).then(|| pose(found.pose))
+    }
 }
 
 /// What a kind of controller has: the parts of its paths after each hand's, for the select, the squeeze, the stick, its
@@ -136,6 +167,7 @@ impl Hands {
         session: &xr::Session<xr::Vulkan>,
         exts: &xr::ExtensionSet,
         tracked: bool,
+        eyes: bool,
     ) -> Result<Self, String> {
         let make = || -> xr::Result<Self> {
             let paths = [instance.string_to_path(SIDES[0])?, instance.string_to_path(SIDES[1])?];
@@ -154,6 +186,7 @@ impl Hands {
                 spaces: Vec::new(),
                 trackers: None,
                 pinched: [false; 2],
+                eyes: None,
                 paths,
                 set,
             };
@@ -162,7 +195,16 @@ impl Hands {
                     log::warn!("{} can't be used: {error}", kind.profile);
                 }
             }
-            session.attach_action_sets(&[&hands.set])?;
+            let mut eyes = eyes
+                .then(|| Eyes::new(instance))
+                .and_then(|made| made.inspect_err(|error| log::warn!("The eyes can't be used: {error}")).ok());
+            match &eyes {
+                Some(eyes) => session.attach_action_sets(&[&hands.set, &eyes.set])?,
+                None => session.attach_action_sets(&[&hands.set])?,
+            }
+            if let Some(eyes) = &mut eyes {
+                eyes.space = eyes.gaze.create_space(session, xr::Path::NULL, xr::Posef::IDENTITY).ok();
+            }
             let spaces = paths
                 .iter()
                 .map(|path| {
@@ -179,7 +221,7 @@ impl Hands {
             } else {
                 None
             };
-            Ok(Self { spaces, trackers, ..hands })
+            Ok(Self { spaces, trackers, eyes, ..hands })
         };
         make().map_err(|error| words("The controllers", error))
     }
@@ -216,18 +258,22 @@ impl Hands {
         instance.suggest_interaction_profile_bindings(profile, &all)
     }
 
-    /// What the hands do at a time.
+    /// What the hands do at a time, and with `look` where the eyes are.
     pub fn read(
         &mut self,
         session: &xr::Session<xr::Vulkan>,
         base: &xr::Space,
         head: Option<Pose>,
         time: xr::Time,
+        look: bool,
     ) -> Input {
-        if session.sync_actions(&[xr::ActiveActionSet::new(&self.set)]).is_err() {
+        let eyes = self.eyes.as_ref().filter(|_| look);
+        let mut sets = vec![xr::ActiveActionSet::new(&self.set)];
+        sets.extend(eyes.map(|eyes| xr::ActiveActionSet::new(&eyes.set)));
+        if session.sync_actions(&sets).is_err() {
             return Input::default();
         }
-        let mut out = Input::default();
+        let mut out = Input { eyes: eyes.and_then(|eyes| eyes.read(session, base, time)), ..Input::default() };
         for at in 0..2 {
             let path = self.paths[at];
             let float = |action: &xr::Action<f32>| action.state(session, path).map_or(0.0, |s| s.current_state);

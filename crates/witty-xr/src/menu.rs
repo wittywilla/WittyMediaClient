@@ -264,6 +264,8 @@ pub struct Menu {
     pub found: Shape,
     /// The headset can show the real room.
     pub real: bool,
+    /// The headset can tell where the eyes look.
+    pub eyes: bool,
     /// The rates the display can run at.
     pub rates: Vec<u32>,
     pub people: Vec<Person>,
@@ -290,6 +292,7 @@ impl Menu {
             shape: None,
             found: Shape::default(),
             real: false,
+            eyes: false,
             rates: Vec::new(),
             people: Vec::new(),
             asking: false,
@@ -399,6 +402,7 @@ impl Menu {
             "calm-off" if was_asking => self.changed(|p| p.calm = false),
             "hand" => self.changed(|p| p.left_handed = which == "left"),
             "buzz" => self.changed(|p| p.buzz = !p.buzz),
+            "look" => self.changed(|p| p.look_to_point = !p.look_to_point),
             "rate" => {
                 let rate = which.parse().ok().filter(|rate| self.rates.contains(rate));
                 self.changed(|p| p.rate = rate)
@@ -707,6 +711,13 @@ impl Menu {
         chips(ui, text, "comfort/hands", (LEFT, TOP + 70.0), &hands, true);
         self.slider(ui, text, Slider::Vignette);
         self.slider(ui, text, Slider::Text);
+        let about = if self.eyes {
+            "Look at something, then pinch. Uses your eyes."
+        } else {
+            "Turn your head to something, then pinch."
+        };
+        let y = TOP + 160.0 + SLIDER * 2.0 + 40.0;
+        switch(ui, text, "look", (LEFT, y), "Look to point", about, self.prefs.look_to_point, true);
 
         heading(ui, "comfort/headset", RIGHT, TOP, "Headset");
         let about = "A small buzz when you point at something.";
@@ -953,6 +964,14 @@ mod tests {
             menu.pointed(bar.right() - 0.5, bar.y + 1.0);
             assert!((slider.get(&menu.prefs) - most).abs() < 1e-3, "{}", slider.name());
         }
+    }
+
+    #[test]
+    fn looking_to_point_is_off_until_it_is_chosen() {
+        let mut menu = Menu::new(Prefs::default());
+        assert!(!menu.prefs.look_to_point);
+        assert!(matches!(press(&mut menu, "look"), Some(Did::Prefs(prefs)) if prefs.look_to_point));
+        assert!(matches!(press(&mut menu, "look"), Some(Did::Prefs(prefs)) if !prefs.look_to_point));
     }
 
     #[test]
