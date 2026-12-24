@@ -36,7 +36,15 @@ pub(super) struct Own {
     /// The film goes on in a small window of the system's.
     pub small: bool,
     /// A call or an alarm paused what was playing.
-    interrupted: bool,
+    pub(super) interrupted: bool,
+    /// The title that plays and the few words about it.
+    about: (String, String),
+    /// More time was asked for after the app was left.
+    holding: bool,
+    /// What the film was last held on its side as.
+    held: bool,
+    /// The screen was asked for the game's rate; `Some` while its new rate is still to be told to the server.
+    game_screen: Option<Option<Instant>>,
     /// What was counted to find a frame rate: of what, its pictures and where it was.
     counted: Option<(String, i64, f64)>,
     /// What the screen was set to, and for what.
@@ -69,6 +77,10 @@ impl Own {
             last_art: None,
             small: false,
             interrupted: false,
+            about: Default::default(),
+            holding: false,
+            held: false,
+            game_screen: None,
             counted: None,
             matched: None,
             matched_for: None,
@@ -262,6 +274,9 @@ impl Client {
             ask.refresh();
         }
         self.notice_sleep();
+        if self.own.holding && !self.downloads.snapshot().busy {
+            self.hold_on(false);
+        }
         self.tell_system();
         self.own.system.fetching(self.downloads.busy());
         self.fill_shelf();
@@ -297,7 +312,7 @@ impl Client {
     }
 
     fn system_said(&mut self, heard: Heard, ask: &mut Ask) {
-        if self.live_heard(&heard) || self.disc_heard(&heard, ask) {
+        if self.game_heard(&heard, ask) || self.live_heard(&heard) || self.disc_heard(&heard, ask) {
             return ask.refresh();
         }
         // Of whichever plays: a call takes the sound from a channel or a disc as it does from a film.
@@ -314,6 +329,7 @@ impl Client {
             Heard::Step(by) => self.step(by),
             Heard::Back => self.step(-self.hear_steps().0),
             Heard::On => self.step(self.hear_steps().1),
+            Heard::Speed(speed) => self.set_speed(speed, ask),
             Heard::Front => ask.front(),
             Heard::Quit => ask.quit(),
             Heard::Small(on) => self.own.small = on,
@@ -450,12 +466,19 @@ impl Client {
     /// Tells the system what plays, when that is another thing than it was last told, and keeps the device awake for it.
     fn tell_system(&mut self) {
         self.fetch_art();
+        self.fetch_about();
         let now = Instant::now();
         let picture = self.own.art.as_ref().and_then(|(_, file)| file.clone());
         let next = self.film.as_ref().is_some_and(|film| {
             film.next.is_some()
                 || self.queue.as_ref().is_some_and(|queue| queue::is_playing(queue, &film.item) && queue::steps(queue).next)
         });
+        let queue = self.queue.as_ref().zip(self.film.as_ref()).filter(|(queue, film)| queue::is_playing(queue, &film.item));
+        let previous = queue.is_some_and(|(queue, _)| queue::steps(queue).previous);
+        let queue = queue.and_then(|(queue, _)| {
+            Some((u32::try_from(queue::current_index(queue)?).ok()?, u32::try_from(queue.items.len()).ok()?))
+        });
+        let (spoken, skips) = (self.listening.spoken(), self.hear_steps());
         let of_film = self.film.as_ref().filter(|film| film.view.over.is_none()).map(|film| Now {
             title: if film.title.is_empty() { "Playing".into() } else { film.title.clone() },
             line: film.subtitle.clone().unwrap_or_default(),
@@ -466,13 +489,25 @@ impl Client {
             playing: film.status.state == State::Playing,
             next,
             film: !film.audio_only,
-            spoken: film.audio_only && self.listening.spoken(),
+            description: if self.own.about.0 == film.item { self.own.about.1.clone() } else { String::new() },
+            album: self.listening.album(&film.item).unwrap_or_default().to_owned(),
+            queue,
+            previous,
+            spoken,
+            live: false,
+            game: false,
+            skips,
         });
-        // Each with whether it is on its own screen, and what names it for the screen's frame rate.
+        // Each with whether it is on its own screen, and what names it for the screen's frame rate. Games are told of
+        // only where the system keeps a card for them.
+        let has = self.own.system.has();
         let found = of_film
             .map(|now| (now, matches!(self.screen, Screen::Player), "film".to_owned()))
             .or_else(|| self.live_on_card())
-            .or_else(|| self.disc_on_card());
+            .or_else(|| self.disc_on_card())
+            .or_else(|| {
+                has.session.then(|| self.game_playing()).flatten().map(|now| (now, true, "game".to_owned()))
+            });
         let (playing, on_player, source) = match found {
             Some((now, on_player, source)) => (Some(now), on_player, Some(source)),
             None => (None, false, None),
@@ -489,10 +524,11 @@ impl Client {
         };
         if !same {
             self.own.system.now(playing.as_ref());
-            self.own.told = playing.clone().map(|playing| (playing, now));
+            self.own.told = playing.clone().map(|card| (card, now));
         }
         if let Some(film) = &mut self.film {
-            film.view.turns = self.own.system.has().turns;
+            film.view.turns = has.turns;
+            film.view.pip = has.pip_button && !film.audio_only;
         }
         let going = playing.as_ref().is_some_and(|now| now.playing);
         let film = playing.as_ref().is_some_and(|now| now.film);
@@ -514,12 +550,13 @@ impl Client {
         let tablet = self.playing.window.0.min(self.playing.window.1) >= 600.0;
         let turns = film && on_player && self.viewing.turn && !tablet;
         let shape = self.player.as_ref().filter(|_| leaves_small || turns).and_then(|player| player.stats());
-        // A tall picture has its place on a phone held upright.
-        let tall = shape.as_ref().is_some_and(|stats| stats.height > stats.width);
+        // A tall picture has its place on a phone held upright, so nothing turns before the picture's shape is known.
+        let wide = shape.as_ref().is_some_and(|stats| stats.height > 0 && stats.width >= stats.height);
         if !(film && on_player) {
             self.own.turned = None;
         }
-        self.own.system.sideways(self.own.turned.unwrap_or(turns && !tall));
+        self.own.held = film && on_player && self.own.turned.unwrap_or(turns && wide);
+        self.own.system.sideways(self.own.held);
         // A film with nothing over it, and karaoke, have the whole screen.
         let bare = self.only_picture() || on_player && (self.karaoke_on() || film && self.fullscreen);
         self.own.system.bars_hidden(bare);
@@ -529,14 +566,18 @@ impl Client {
         let shape = shape.map(|stats| (stats.width, stats.height)).filter(|(w, h)| *w > 0 && *h > 0);
         self.own.system.small_when_left(leaves_small.then(|| shape.unwrap_or((16, 9))));
         // A small window that the app feeds gets each picture, on screen or not.
-        if film && on_player && self.own.system.wants_pictures()
-            && let Some(frame) = self.player.as_mut().and_then(|player| player.frame())
-        {
-            self.own.system.picture(&frame);
+        if film && on_player && self.own.system.wants_pictures() {
+            if let Some(film) = &self.film {
+                self.own.system.picture_words(&film.captions);
+            }
+            if let Some(frame) = self.player.as_mut().and_then(|player| player.frame()) {
+                self.own.system.picture(&frame);
+            }
         }
         // A disc's menu loops and stands still, so its pictures say nothing of the disc's rate.
         let counts = film && on_player && going && source.as_deref() != Some("disc menu");
         self.match_screen(source, counts);
+        self.match_game();
         // The small window is only for a moving picture.
         if !(film && on_player) {
             self.own.floating = false;
@@ -584,6 +625,65 @@ impl Client {
         }
     }
 
+    /// On a television, sets the screen to the rate of the game on it, tells the server what the screen then draws
+    /// at, and sets it back when the game is left.
+    fn match_game(&mut self) {
+        if !system::matches_display() || !self.own.system.has().session {
+            return;
+        }
+        let Some(game) = &self.game else {
+            if self.own.game_screen.take().is_some() {
+                self.own.system.match_display(None);
+            }
+            return;
+        };
+        match self.own.game_screen {
+            None if matches!(self.screen, Screen::Game) && game.rate() > 1.0 => {
+                let rate = system::standard_rate(game.rate()).unwrap_or(game.rate() as f32);
+                let taken = self.own.system.match_display(Some(Format { rate, range: system::Range::Sdr }));
+                self.own.game_screen = Some(taken.then(Instant::now));
+            }
+            // The television takes a moment to change.
+            Some(Some(asked)) if asked.elapsed() >= Duration::from_secs(3) => {
+                if let Some(hz) = self.own.system.screen_rate() {
+                    game.report_rate(hz);
+                }
+                self.own.game_screen = Some(None);
+            }
+            _ => {}
+        }
+    }
+
+    /// The few words about what plays, for the system's card.
+    fn fetch_about(&mut self) {
+        if !self.own.system.has().session {
+            return;
+        }
+        let Some(item) = self.film.as_ref().filter(|film| film.local.is_none()).map(|film| film.item.clone()) else {
+            return;
+        };
+        if item.is_empty() || self.own.about.0 == item {
+            return;
+        }
+        let Some(api) = self.api.clone() else { return };
+        self.own.about = (item.clone(), String::new());
+        self.work.start(move || {
+            let words = api.overview(&item).unwrap_or_default();
+            Done::Playing(playing::Got::About(item, words))
+        });
+    }
+
+    pub(super) fn got_about(&mut self, item: &str, words: String) {
+        if self.own.about.0 == item {
+            self.own.about.1 = words;
+        }
+    }
+
+    fn hold_on(&mut self, on: bool) {
+        self.own.holding = on;
+        self.own.system.holds(on);
+    }
+
     /// The picture of what plays, put in a file for the system.
     fn fetch_art(&mut self) {
         let wanted = self.film.as_ref().and_then(|film| film.picture.clone());
@@ -610,6 +710,11 @@ impl Client {
     /// The app went out of sight, or came back. A film stops there, unless its sound is to go on or it went small, and
     /// goes on again only when the person asks. A computer's window that can't be seen plays on unless that was chosen.
     pub(super) fn out_of_sight(&mut self, away: bool) {
+        // A download that runs is given what time the system has left to give.
+        let busy = away && self.downloads.snapshot().busy;
+        if busy != self.own.holding {
+            self.hold_on(busy);
+        }
         let hides = self.own.system.has().hides;
         if !hides && !self.viewing.pause_hidden {
             return;
@@ -640,7 +745,7 @@ impl Client {
         if !self.own.system.has().turns {
             return ask.announce("This screen doesn't turn.");
         }
-        let on = !self.own.turned.unwrap_or(self.viewing.turn);
+        let on = !self.own.held;
         self.own.turned = Some(on);
         ask.announce(if on { "Held on its side" } else { "Turns as the phone is held" });
     }
@@ -648,6 +753,11 @@ impl Client {
     /// The film in a small window over the others, or back.
     pub(super) fn float(&mut self, ask: &mut Ask) {
         if self.own.system.has().hides {
+            let film = self.film.as_ref().is_some_and(|film| !film.audio_only);
+            if film && self.own.system.has().pip_button && self.own.system.start_small() {
+                ask.refresh();
+                return ask.announce("Picture in picture");
+            }
             return ask.announce("Leave the app while a film plays for picture in picture.");
         }
         self.own.floating = !self.own.floating;

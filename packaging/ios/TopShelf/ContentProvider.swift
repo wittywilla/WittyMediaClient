@@ -21,6 +21,9 @@ private struct Title: Decodable {
     let line: String
     let picture: String
     let link: String
+    let shape: String
+    let display: String
+    let play: String
     let positionMs: Int64
     let durationMs: Int64
 }
@@ -37,12 +40,16 @@ final class ContentProvider: TVTopShelfContentProvider {
         let pictures = folder.appendingPathComponent("shelf", isDirectory: true)
         let sections = rows.compactMap { row -> TVTopShelfItemCollection<TVTopShelfSectionedItem>? in
             let items = row.items.compactMap { title -> TVTopShelfSectionedItem? in
-                guard let link = URL(string: title.link) else { return nil }
+                guard let link = URL(string: title.display.isEmpty ? title.link : title.display) else { return nil }
                 let item = TVTopShelfSectionedItem(identifier: title.id)
                 item.title = title.line.isEmpty ? title.title : "\(title.title) · \(title.line)"
-                item.imageShape = .poster
+                switch title.shape {
+                case "wide": item.imageShape = .hdtv
+                case "square": item.imageShape = .square
+                default: item.imageShape = .poster
+                }
                 item.displayAction = TVTopShelfAction(url: link)
-                item.playAction = TVTopShelfAction(url: link)
+                if let play = URL(string: title.play), !title.play.isEmpty { item.playAction = TVTopShelfAction(url: play) }
                 if title.durationMs > 0 {
                     item.playbackProgress = Double(title.positionMs) / Double(title.durationMs)
                 }
