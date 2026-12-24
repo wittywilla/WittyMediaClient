@@ -1,0 +1,1501 @@
+//! Everything that happens in the room, with no headset known here: the app's panel, the keyboard, the menu, the cinema
+//! and the hands. `xr/session.rs` gives it a headset's hands and shows what it says; `look.rs` draws it to pictures.
+//!
+//! All places are as the person sits (`cinema.rs`): the base says where that is in the headset's own space.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use glam::{Mat4, Quat, Vec2, Vec3};
+use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
+use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
+use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
+use witty_shell::hosted::{Held as Keys, Hosted, Wish};
+use witty_shell::{Key, NamedKey, Pointer, Viewport};
+
+use crate::around::{Around, Walls};
+use crate::bar;
+use crate::board::{Board, Kit};
+use crate::cinema::{self, EYE};
+use crate::film::{self, Hints, Layout, Stereo, View};
+use crate::hands::{Closes, Edge, Input, Steady};
+use crate::keyboard::{self, Keyboard, Purpose};
+use crate::menu::{self, Menu, Person};
+use crate::plate::{self, UNDERSTOOD};
+use crate::prefs::{Place, Prefs};
+use crate::render::{Behind, Glow, Guest, Hand, Held, World};
+use crate::sheet::{PAINT, Plain, Sheet, Sheets};
+use crate::space::{Met, Pose, Shape, Surface, WHOLE, Which, meet};
+
+/// The app's panel in points, at the usual size of words.
+const PANEL: (f32, f32) = (1254.0, 784.0);
+/// Its shape.
+const PANEL_ASPECT: f32 = PANEL.0 / PANEL.1;
+/// Pixels to a point: about 30 to a degree, a little more than a headset's own display has.
+const SHARP: f32 = 1.6;
+/// Where the panel is at first: a little under the eyes, where a neck rests.
+const PANEL_RISE: f32 = -0.05;
+/// How wide the visualizer's own picture may be, in degrees: its guard counts on no more than 35 (see `around.rs`).
+const MUSIC: f32 = 34.0;
+/// How long a hand has to be still before it and its ray go away over a film.
+const STILL: Duration = Duration::from_secs(3);
+/// A key held this long offers its accents, or begins to repeat.
+const HOLD: Duration = Duration::from_millis(450);
+const REPEAT: Duration = Duration::from_millis(60);
+/// How fast a stick scrolls at its end, in points a second.
+const SCROLL: f32 = 1500.0;
+/// How often the walls look at the film again.
+const LOOK: Duration = Duration::from_millis(120);
+
+/// What the host has to do.
+#[derive(Clone, Debug, Default)]
+pub struct Out {
+    /// A short buzz in each hand, from 0 to 1.
+    pub buzz: [f32; 2],
+    pub quit: bool,
+    /// The display's rate was chosen.
+    pub rate: Option<Option<u32>>,
+}
+
+/// What the headset can do.
+#[derive(Clone, Debug, Default)]
+pub struct Can {
+    pub real: bool,
+    pub rates: Vec<u32>,
+    /// The system's language, such as `de-AT`.
+    pub language: String,
+    /// The widest picture worth making for a film, in pixels.
+    pub film: u32,
+}
+
+/// What a hand that presses has hold of.
+#[derive(Clone, Debug)]
+enum Hold {
+    App,
+    Key { action: Action, since: Instant, again: Option<Instant>, open: bool },
+    Slider,
+    /// The panel, this far along the ray, and where its middle is from there.
+    Carry { along: f32, from: Vec3 },
+    /// Something that was done as it was pressed.
+    Done,
+}
+
+#[derive(Default)]
+struct HandState {
+    ray: Option<Pose>,
+    steady: Steady,
+    select: Closes,
+    squeeze: Closes,
+    first: bool,
+    second: bool,
+    menu: bool,
+    stick_in: bool,
+    /// The stick went over to one side and hasn't come back.
+    flicked: bool,
+    on: Option<(Which, Met)>,
+    hold: Option<Hold>,
+    pressed: f32,
+    moved: Option<Instant>,
+    /// Where it pointed when it last counted as moving.
+    was: Vec3,
+    held: Option<Held>,
+}
+
+/// Where the app's panel is, as an angle to the side and up, and metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    turn: f32,
+    rise: f32,
+    far: f32,
+}
+
+/// A picture that something else than a board draws.
+#[derive(Default)]
+struct Canvas {
+    painter: Option<(Gpu, (u32, u32))>,
+    sheet: Option<Sheet>,
+}
+
+impl Canvas {
+    /// Whether it has to be drawn whole, because it is new.
+    fn fit(&mut self, kit: &mut Kit<'_>, which: Which, size: (u32, u32), shape: &Shape) -> Result<bool, String> {
+        let layered = kit.sheets.layers(shape);
+        if self.sheet.as_ref().is_some_and(|sheet| sheet.size == size && sheet.layered == layered) {
+            return Ok(false);
+        }
+        self.sheet = None;
+        self.sheet = Some(kit.sheets.make(kit.device, which, size, shape)?);
+        if self.painter.as_ref().is_none_or(|(_, made)| *made != size) {
+            self.painter = Some((Gpu::new(kit.device, kit.queue, PAINT, size.0, size.1), size));
+        }
+        Ok(true)
+    }
+
+    fn sheet(&self) -> Option<&Sheet> {
+        self.sheet.as_ref().filter(|sheet| sheet.drawn)
+    }
+
+    fn sent(&mut self) {
+        if let Some(sheet) = &mut self.sheet {
+            sheet.sent();
+        }
+    }
+}
+
+struct Film {
+    canvas: Canvas,
+    serial: Option<u64>,
+    /// The frame's size and which picture subtitles are on it.
+    frame: (u32, u32),
+    words: Vec<u64>,
+    layout: Layout,
+    aspect: f32,
+    looked: Option<Instant>,
+}
+
+/// Everything in one frame that the painter and the runtime are told.
+pub struct Seen {
+    pub surfaces: Vec<Surface>,
+    pub layered: Vec<Which>,
+    behind: Behind,
+    room: Mat4,
+    lamps: f32,
+    glow: Glow,
+    hands: Vec<Hand>,
+    guests: Vec<Guest>,
+    around: Option<wgpu::TextureView>,
+    vignette: f32,
+    seen: f32,
+}
+
+impl Seen {
+    pub fn world(&self) -> World<'_> {
+        World {
+            behind: self.behind,
+            room: self.room,
+            lamps: self.lamps,
+            glow: self.glow,
+            surfaces: &self.surfaces,
+            layered: &self.layered,
+            hands: &self.hands,
+            guests: &self.guests,
+            around: self.around.as_ref(),
+            ahead: 0.0,
+            vignette: self.vignette,
+            seen: self.seen,
+        }
+    }
+
+    pub fn is_real(&self) -> bool {
+        self.behind == Behind::Real
+    }
+}
+
+pub struct Stage {
+    pub hosted: Hosted<Client>,
+    pub prefs: Prefs,
+    folder: Option<PathBuf>,
+    can: Can,
+    text: Text,
+    base: Option<Pose>,
+    /// The head, as the person sits.
+    head: Pose,
+    spot: Spot,
+    hidden: bool,
+    app: Canvas,
+    /// Nothing of the app's panel shows, so it isn't there.
+    bare: bool,
+    cinema: bool,
+    keyboard: Keyboard,
+    typing: Option<NodeId>,
+    /// The person put the keyboard away while this field had focus.
+    put_away: Option<NodeId>,
+    keys: Board,
+    keys_new: bool,
+    menu: Menu,
+    menu_open: bool,
+    hint: bool,
+    cards: Board,
+    cards_new: bool,
+    bar: Board,
+    film: Film,
+    /// The layout somebody picked, for the film of this title.
+    picked: Option<(String, menu::Shape)>,
+    music: Canvas,
+    playing_music: bool,
+    around: Option<Around>,
+    walls: Option<Walls>,
+    guests: Vec<(Person, bool, Board)>,
+    hands: [HandState; 2],
+    leads: usize,
+    now: Option<(u64, Now)>,
+    behind: Behind,
+    seen: f32,
+    lamps: f32,
+    vignette: f32,
+    changed: bool,
+}
+
+fn colour(id: &str) -> [u8; 3] {
+    const ALL: [[u8; 3]; 8] = [
+        [240, 138, 93],
+        [106, 176, 240],
+        [142, 206, 120],
+        [226, 122, 178],
+        [240, 200, 96],
+        [152, 140, 236],
+        [92, 204, 196],
+        [222, 110, 110],
+    ];
+    let sum = id.bytes().fold(7_usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte)));
+    ALL[sum % ALL.len()]
+}
+
+fn linear([r, g, b]: [u8; 3]) -> Vec3 {
+    Vec3::new(f32::from(r), f32::from(g), f32::from(b)).map(|part| (part / 255.0).powf(2.2))
+}
+
+fn towards(now: f32, to: f32, by: f32) -> f32 {
+    if now < to { (now + by).min(to) } else { (now - by).max(to) }
+}
+
+fn from_menu(shape: &menu::Shape, found: &Layout) -> Layout {
+    let stereo = match shape.stereo {
+        menu::Stereo::Mono => Stereo::Mono,
+        menu::Stereo::SideBySide => Stereo::SideBySide,
+        menu::Stereo::OverUnder => Stereo::OverUnder,
+    };
+    let view = match shape.view {
+        menu::View::Flat => View::Flat,
+        menu::View::Half => View::Half,
+        menu::View::Full => View::Full,
+    };
+    Layout { stereo, view, swapped: shape.swapped, full: shape.full_width.unwrap_or(found.full) }
+}
+
+fn to_menu(layout: &Layout) -> menu::Shape {
+    menu::Shape {
+        stereo: match layout.stereo {
+            Stereo::Mono => menu::Stereo::Mono,
+            Stereo::SideBySide => menu::Stereo::SideBySide,
+            Stereo::OverUnder => menu::Stereo::OverUnder,
+        },
+        view: match layout.view {
+            View::Flat => menu::View::Flat,
+            View::Half => menu::View::Half,
+            View::Full => menu::View::Full,
+        },
+        swapped: layout.swapped,
+        full_width: None,
+    }
+}
+
+/// Subtitles that are pictures, where each eye sees them once and at a size that can be read.
+fn overlays(all: &[Overlay], layout: &Layout) -> Vec<Overlay> {
+    let share = match layout.view {
+        View::Flat => 1.0,
+        View::Half => 0.4,
+        View::Full => 0.2,
+    };
+    let eyes: &[[f32; 4]] = match layout.stereo {
+        Stereo::Mono => &[WHOLE],
+        Stereo::SideBySide => &[[0.0, 0.0, 0.5, 1.0], [0.5, 0.0, 0.5, 1.0]],
+        Stereo::OverUnder => &[[0.0, 0.0, 1.0, 0.5], [0.0, 0.5, 1.0, 0.5]],
+    };
+    let mut out = Vec::new();
+    for overlay in all {
+        let [x, y, w, h] = overlay.rect;
+        let (x, y, w, h) = (0.5 + (x - 0.5) * share, 0.5 + (y - 0.5) * share, w * share, h * share);
+        for (at, eye) in eyes.iter().enumerate() {
+            let mut one = overlay.clone();
+            one.rect = [eye[0] + x * eye[2], eye[1] + y * eye[3], w * eye[2], h * eye[3]];
+            one.key ^= (at as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            out.push(one);
+        }
+    }
+    out
+}
+
+/// Takes the visualizer's picture out of the app's screen, with what is only the ground behind it, wherever it would be
+/// wider to the eye than its guard allows for. Returns whether there was one.
+fn without_visualizer(scene: &mut Scene, panel: f32) -> bool {
+    let (w, h) = scene.size;
+    let wide = |rect: Rect| rect.w / w * panel > MUSIC;
+    let found = scene.nodes.iter().position(|node| {
+        matches!(&node.paint, Paint::View { slot } if slot == "visualizer") && wide(node.rect)
+    });
+    let Some(at) = found else { return false };
+    let mut index = 0;
+    scene.nodes.retain(|node| {
+        let whole = node.scroller.is_none() && node.rect.w >= w - 1.0 && node.rect.h >= h - 1.0;
+        let ground = index < at && whole && node.action.is_none() && matches!(node.paint, Paint::Box { .. });
+        index += 1;
+        !(ground || index == at + 1)
+    });
+    scene.background = Rgba::TRANSPARENT;
+    true
+}
+
+fn purpose(field: &witty_shell::hosted::Field) -> Purpose {
+    let label = field.label.to_lowercase();
+    let says = |words: &[&str]| words.iter().any(|word| label.contains(word));
+    if says(&["password", "passphrase"]) {
+        Purpose::Password
+    } else if says(&["pin", "code"]) && !says(&["typing", "encoder"]) {
+        Purpose::Code
+    } else if says(&["address", "server", "url", "link"]) {
+        Purpose::Address
+    } else if field.search {
+        Purpose::Search
+    } else {
+        Purpose::Words
+    }
+}
+
+impl Stage {
+    pub fn new(mut hosted: Hosted<Client>, folder: Option<PathBuf>, can: Can) -> Self {
+        let prefs = Prefs::load(folder.as_deref());
+        hosted.app_mut().set_calm(prefs.calm);
+        let mut menu = Menu::new(prefs.clone());
+        (menu.real, menu.rates) = (can.real, can.rates.clone());
+        let spot = Spot { turn: 0.0, rise: PANEL_RISE, far: prefs.panel_distance };
+        let hint = !prefs.met;
+        let lamps = prefs.lamps;
+        let mut stage = Self {
+            hosted,
+            folder,
+            text: Text::default(),
+            base: None,
+            head: Pose::new(EYE, Quat::IDENTITY),
+            spot,
+            hidden: false,
+            app: Canvas::default(),
+            bare: false,
+            cinema: false,
+            keyboard: Keyboard::new(&can.language, Purpose::Words, ""),
+            typing: None,
+            put_away: None,
+            keys: Board::new(Which::Keyboard, 1.4),
+            keys_new: false,
+            menu,
+            menu_open: false,
+            hint,
+            cards: Board::new(Which::Menu, 1.4),
+            cards_new: true,
+            bar: Board::new(Which::Bar, 1.4),
+            film: Film {
+                canvas: Canvas::default(),
+                serial: None,
+                frame: (0, 0),
+                words: Vec::new(),
+                layout: Layout::default(),
+                aspect: 16.0 / 9.0,
+                looked: None,
+            },
+            picked: None,
+            music: Canvas::default(),
+            playing_music: false,
+            around: None,
+            walls: None,
+            guests: Vec::new(),
+            hands: Default::default(),
+            leads: usize::from(!prefs.left_handed),
+            now: None,
+            behind: Behind::Dark,
+            seen: 0.0,
+            lamps,
+            vignette: 0.0,
+            changed: true,
+            prefs,
+            can,
+        };
+        stage.fit_app();
+        stage
+    }
+
+    /// The viewport an app begins with.
+    pub fn viewport() -> Viewport {
+        Viewport { size: PANEL, scale: SHARP, insets: Insets::default(), tv: false, comfort: Default::default() }
+    }
+
+    /// Where the person sits, in the headset's own space.
+    pub fn base(&self) -> Pose {
+        self.base.unwrap_or_default()
+    }
+
+    /// Puts everything in front of the person as they are now. `lying` turns it towards where they look, up or down too.
+    pub fn recentre(&mut self, head: Pose, lying: bool) {
+        let turn = Quat::from_rotation_y(head.heading());
+        let turn = if lying { turn * Quat::from_rotation_x(head.pitch()) } else { turn };
+        self.base = Some(Pose::new(head.at - turn * EYE, turn));
+        self.hands.iter_mut().for_each(|hand| hand.steady.lost());
+    }
+
+    /// The headset's own space moved under everything: what was in front has to be put there again.
+    pub fn moved(&mut self) {
+        self.base = None;
+    }
+
+    /// The runtime's own picture of a surface, for its layer.
+    #[cfg(any(windows, target_os = "linux", target_os = "android"))]
+    pub fn chain(&self, which: Which) -> Option<&crate::xr::Chain> {
+        let sheet = match which {
+            Which::Film => self.film.canvas.sheet(),
+            Which::Music => self.music.sheet(),
+            Which::App => self.app.sheet(),
+            Which::Bar => self.bar.sheet(),
+            Which::Menu => self.cards.sheet(),
+            Which::Keyboard => self.keys.sheet(),
+        }?;
+        match &sheet.kind {
+            crate::sheet::Kind::Chain(chain) => Some(chain),
+            crate::sheet::Kind::Own(_) => None,
+        }
+    }
+
+    /// The headset came on or off.
+    pub fn worn(&mut self, on: bool) {
+        self.hosted.shown(on);
+        if on {
+            self.hosted.app_mut().resume_for_host();
+        } else {
+            self.hosted.app_mut().pause_for_host();
+            for hand in &mut self.hands {
+                hand.hold = None;
+            }
+        }
+    }
+
+    pub fn close(&mut self) {
+        self.prefs.save(self.folder.as_deref());
+        self.hosted.close();
+    }
+
+    pub fn open_menu(&mut self, tab: menu::Tab) {
+        (self.menu.tab, self.menu_open, self.cards_new) = (tab, true, true);
+        self.hint = false;
+    }
+
+    // ---- Where things are ----
+
+    fn fit_app(&mut self) {
+        let mut size = (PANEL.0 / self.prefs.text, PANEL.1 / self.prefs.text);
+        if self.on_screen() {
+            size.1 = size.0 * 9.0 / 16.0;
+        }
+        let size = (size.0.round(), size.1.round());
+        self.hosted.set_viewport(Viewport { size, scale: SHARP * PANEL.0 / size.0, ..Self::viewport() });
+    }
+
+    /// A flat film is on the cinema's screen.
+    fn on_screen(&self) -> bool {
+        self.cinema && self.film.layout.view == View::Flat
+    }
+
+    fn app_place(&self) -> (Pose, Shape) {
+        if self.on_screen() {
+            let (film, shape) = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect);
+            let (pose, shape) = cinema::words(&film, &shape, self.prefs.words_depth);
+            return match shape {
+                Shape::Panel { size, radius } => {
+                    (pose, Shape::Panel { size: Vec2::new(size.x, size.x * 9.0 / 16.0), radius })
+                }
+                other => (pose, other),
+            };
+        }
+        let Spot { turn, rise, far } = self.spot;
+        (cinema::facing(turn, rise, far), cinema::bent(self.prefs.panel, PANEL_ASPECT, far))
+    }
+
+    /// What can be pointed at now, nearest things last.
+    fn places(&self) -> Vec<(Which, Pose, Shape)> {
+        let mut all = Vec::new();
+        if !self.hidden {
+            let (pose, shape) = self.app_place();
+            all.push((Which::App, pose, shape));
+            if self.bar.is_shown() {
+                let Spot { turn, rise, far } = self.spot;
+                let high = self.prefs.panel / PANEL_ASPECT;
+                let under = rise - (high / 2.0 + 4.0).to_radians();
+                let size = Vec2::new(bar::SIZE.0, bar::SIZE.1) * (far * self.prefs.panel.to_radians() / PANEL.0);
+                all.push((Which::Bar, cinema::facing(turn, under, far * 0.98), Shape::Panel { size, radius: far }));
+            }
+        }
+        let far = self.spot.far.min(1.9);
+        if self.cards.is_shown() {
+            let (w, h) = self.cards.size();
+            let (turn, rise) = if self.on_screen() { (0.0, 0.0) } else { (self.spot.turn, self.spot.rise) };
+            let wide = w * 0.048;
+            all.push((Which::Menu, cinema::facing(turn, rise, far * 0.78), cinema::bent(wide, w / h, far * 0.78)));
+        }
+        if self.keys.is_shown() {
+            let turn = if self.on_screen() { 0.0 } else { self.spot.turn };
+            // Low and near, tipped up to the eyes, as a keyboard on a lap is.
+            let pose = cinema::facing(turn, -0.56, 0.95);
+            let (w, h) = keyboard::SIZE;
+            all.push((Which::Keyboard, pose, Shape::Panel { size: Vec2::new(0.86, 0.86 * h / w), radius: 0.95 }));
+        }
+        all
+    }
+
+    // ---- What happens ----
+
+    /// One frame of the hands and the clock. `head` and the hands are in the headset's own space.
+    pub fn step(&mut self, input: &Input, head: Option<Pose>, dt: f32) -> Out {
+        let mut out = Out::default();
+        if let Some(head) = head {
+            if self.base.is_none() {
+                self.recentre(head, false);
+            }
+            self.head = self.base().inverse().then(&head);
+        }
+        self.hosted.tick();
+        self.look_around();
+        self.hear(input, dt, &mut out);
+        self.keep_keyboard();
+        for wish in self.hosted.take_wishes() {
+            match wish {
+                Wish::Quit => out.quit = true,
+                Wish::Keyboard => {
+                    self.put_away = None;
+                    self.open_keyboard();
+                }
+                Wish::Shake(rumble) => {
+                    let strong = rumble.strong.max(rumble.weak);
+                    out.buzz = out.buzz.map(|buzz| buzz.max(strong));
+                }
+                Wish::Say(_) => {}
+            }
+        }
+        self.fade(dt);
+        if !self.prefs.buzz {
+            out.buzz = [0.0; 2];
+        }
+        out
+    }
+
+    /// Learns what plays now.
+    fn look_around(&mut self) {
+        let changed = self.hosted.app().now_changed();
+        if self.now.as_ref().is_none_or(|(at, _)| *at != changed) {
+            let now = self.hosted.app().now();
+            self.film_changed(now.film.as_ref());
+            self.party_changed(&now);
+            self.now = Some((changed, now));
+            (self.cards_new, self.keys_new) = (true, true);
+        }
+        let shows = self.hosted.scene().is_some_and(|scene| !picture_nodes(scene).is_empty());
+        let there = self.film.serial.is_some();
+        let film = self.now.as_ref().and_then(|(_, now)| now.film.as_ref());
+        let cinema = shows && (there || film.is_some_and(|film| film.place == Where::Player));
+        if self.cinema != cinema {
+            self.cinema = cinema;
+            if !cinema {
+                (self.film.canvas, self.film.serial) = (Canvas::default(), None);
+            }
+            self.hosted.redraw();
+            self.changed = true;
+        }
+        if std::mem::take(&mut self.changed) {
+            self.fit_app();
+        }
+    }
+
+    fn film_changed(&mut self, film: Option<&FilmNow>) {
+        let Some(film) = film else { return };
+        let (width, height) = film.frame.unwrap_or_default();
+        let hints = Hints {
+            title: &film.title,
+            file_name: film.file_name.as_deref(),
+            path_folder: film.folder.as_deref(),
+            server_stereo: film.stereo3d.map(Into::into),
+            spherical: None,
+            width,
+            height,
+            sample: (1, 1),
+        };
+        let (found, _) = film::find(&hints);
+        self.menu.found = to_menu(&found);
+        let picked = self.picked.as_ref().filter(|(title, _)| *title == film.title).map(|(_, shape)| *shape);
+        self.menu.shape = picked;
+        let layout = picked.map_or(found, |shape| from_menu(&shape, &found));
+        let aspect = match (layout.stereo, film.aspect) {
+            (Stereo::Mono, Some(aspect)) if layout.view == View::Flat => aspect,
+            _ => film::shape_of(&layout, width, height, (1, 1)),
+        };
+        if (layout, aspect) != (self.film.layout, self.film.aspect) {
+            (self.film.layout, self.film.aspect) = (layout, aspect.clamp(0.4, 5.0));
+            // The picture subtitles are laid out for the eyes.
+            self.film.serial = None;
+            self.changed = true;
+        }
+    }
+
+    fn party_changed(&mut self, now: &Now) {
+        let members = now.party.iter().flat_map(|party| &party.members).filter(|member| !member.you);
+        let people: Vec<(Person, bool)> = members
+            .map(|member| {
+                let state = if member.behind {
+                    "Catching up"
+                } else if member.paused {
+                    "Paused"
+                } else {
+                    ""
+                };
+                let person = Person { name: member.name.clone(), colour: colour(&member.id), state: state.into() };
+                (person, member.behind || member.paused)
+            })
+            .collect();
+        self.menu.people = people.iter().map(|(person, _)| person.clone()).collect();
+        if self.guests.iter().map(|(person, away, _)| (person, away)).eq(people.iter().map(|(p, a)| (p, a))) {
+            return;
+        }
+        self.guests = people
+            .into_iter()
+            .take(12)
+            .map(|(person, away)| {
+                let mut plate = Board::new(Which::Menu, 1.5);
+                plate.show(plate::name_plate(&person.name, person.colour, &person.state, &mut self.text));
+                (person, away, plate)
+            })
+            .collect();
+    }
+
+    fn hear(&mut self, input: &Input, dt: f32, out: &mut Out) {
+        let now = Instant::now();
+        let back = self.base().inverse();
+        let places = self.places();
+        let mut edges = [(None, None); 2];
+        let mut taps = [[false; 4]; 2];
+        for at in 0..2 {
+            let state = &mut self.hands[at];
+            let Some(hand) = &input.hands[at] else {
+                state.steady.lost();
+                if state.hold.take().is_some_and(|hold| matches!(hold, Hold::App)) {
+                    self.hosted.cancel();
+                }
+                *state = HandState { moved: state.moved, ..HandState::default() };
+                continue;
+            };
+            let ray = hand.aim.map(|aim| back.then(&aim));
+            if ray.is_none() {
+                state.steady.lost();
+            }
+            state.ray = ray.map(|ray| state.steady.step(ray, dt));
+            state.held = match (&hand.joints, hand.grip) {
+                (Some(joints), _) => {
+                    let mut joints = joints.clone();
+                    joints.iter_mut().for_each(|(at, _)| *at = back.point(*at));
+                    Some(Held::Hand { joints })
+                }
+                (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
+                (None, None) => None,
+            };
+            state.pressed = hand.select.max(if hand.first { 1.0 } else { 0.0 });
+            edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
+            for (tap, (is, was)) in taps[at].iter_mut().zip([
+                (hand.second, &mut state.second),
+                (hand.menu, &mut state.menu),
+                (hand.stick_in, &mut state.stick_in),
+                (hand.first, &mut state.first),
+            ]) {
+                *tap = is && !std::mem::replace(was, is);
+            }
+            state.on = state.ray.and_then(|ray| {
+                let hits = places.iter().filter_map(|(which, pose, shape)| Some((*which, meet(&ray, pose, shape)?)));
+                hits.min_by(|a, b| a.1.far.total_cmp(&b.1.far))
+            });
+            let ahead = state.ray.map_or(state.was, |ray| ray.ahead());
+            let busy = state.pressed > 0.2 || hand.squeeze > 0.2 || hand.stick.length() > 0.3 || taps[at].contains(&true);
+            if busy || ahead.angle_between(state.was) > 0.12 {
+                (state.moved, state.was) = (Some(now), ahead);
+            }
+        }
+        for at in 0..2 {
+            let Some(hand) = &input.hands[at] else { continue };
+            let [second, menu, stick_in, _] = taps[at];
+            if menu {
+                self.toggle_menu();
+            }
+            if second {
+                self.back();
+            }
+            if stick_in {
+                self.recentre(self.base().then(&self.head), false);
+            }
+            let (select, squeeze) = edges[at];
+            if select == Some(Edge::Down) {
+                self.leads = at;
+            }
+            self.point(at, out);
+            match select {
+                Some(Edge::Down) => self.press(at, now, out),
+                Some(Edge::Up) => self.release(at, out),
+                None => self.held(at, now, out),
+            }
+            match squeeze {
+                Some(Edge::Down) if self.hands[at].hold.is_none() => self.grab(at),
+                Some(Edge::Up) if matches!(self.hands[at].hold, Some(Hold::Carry { .. })) => self.hands[at].hold = None,
+                _ => {}
+            }
+            self.stick(at, hand.stick, dt);
+        }
+        self.carry(dt, input);
+    }
+
+    /// Tells what is pointed at where each hand is.
+    fn point(&mut self, at: usize, out: &mut Out) {
+        let on = self.hands[at].on;
+        let uv = |which: Which| on.filter(|(is, _)| *is == which).map(|(_, met)| met.uv);
+        let mut new = self.keys.hover(at, uv(Which::Keyboard));
+        new |= self.cards.hover(at, uv(Which::Menu));
+        new |= self.bar.hover(at, uv(Which::Bar));
+        // The app has one pointer: the hand that pressed last.
+        if at == self.leads {
+            let (w, h) = self.hosted.viewport().size;
+            let spot = uv(Which::App).map(|uv| (uv.x * w, uv.y * h));
+            // Over a film with nothing on it, only a press brings the controls.
+            let asleep = self.cinema && self.controls_hidden() && self.hands[at].select.down == self.hands[at].hold.is_none();
+            if !asleep || spot.is_none() {
+                new |= self.hosted.point(spot).is_some();
+            }
+        }
+        if new {
+            out.buzz[at] = out.buzz[at].max(0.12);
+        }
+    }
+
+    fn controls_hidden(&self) -> bool {
+        self.now.as_ref().and_then(|(_, now)| now.film.as_ref()).is_some_and(|film| !film.controls_visible)
+    }
+
+    fn press(&mut self, at: usize, now: Instant, out: &mut Out) {
+        if self.hands[at].hold.is_some() {
+            return;
+        }
+        let Some((which, met)) = self.hands[at].on else {
+            // Pointing at nothing, the trigger presses what the stick is on.
+            let focused = self.cards.focused.and_then(|id| self.cards.action(id));
+            match focused {
+                Some(action) => self.card(&action, out),
+                None => self.hosted.confirm(),
+            }
+            self.hands[at].hold = Some(Hold::Done);
+            return;
+        };
+        out.buzz[at] = out.buzz[at].max(0.35);
+        let hold = match which {
+            Which::App => {
+                let (w, h) = self.hosted.viewport().size;
+                self.hosted.point(Some((met.uv.x * w, met.uv.y * h)));
+                self.hosted.press(Pointer::Touch);
+                Hold::App
+            }
+            Which::Keyboard => match self.keys.press(at) {
+                Some(action) => {
+                    let erases = action == Action::command("keyboard", "erase");
+                    if erases {
+                        self.key(&action);
+                    }
+                    Hold::Key { action, since: now, again: erases.then(|| now + HOLD), open: false }
+                }
+                None => Hold::Done,
+            },
+            Which::Menu => {
+                let (x, y) = self.cards.point(met.uv);
+                let slid = if self.menu_open { self.menu.pointed(x, y) } else { None };
+                if let Some(did) = slid {
+                    self.menu_did(did, out);
+                    Hold::Slider
+                } else {
+                    if let Some(action) = self.cards.press(at) {
+                        self.card(&action, out);
+                    }
+                    Hold::Done
+                }
+            }
+            Which::Bar => match self.bar.press(at).and_then(|action| bar::did(&action)) {
+                Some(bar::Did::Handle) => return self.grab(at),
+                Some(bar::Did::Back) => {
+                    self.back();
+                    Hold::Done
+                }
+                Some(bar::Did::Keyboard) => {
+                    if self.typing.is_some() {
+                        self.hide_keyboard();
+                    } else {
+                        self.put_away = None;
+                        self.open_keyboard();
+                    }
+                    Hold::Done
+                }
+                Some(bar::Did::Recentre) => {
+                    self.recentre(self.base().then(&self.head), false);
+                    Hold::Done
+                }
+                Some(bar::Did::Menu) => {
+                    self.toggle_menu();
+                    Hold::Done
+                }
+                None => Hold::Done,
+            },
+            Which::Film | Which::Music => Hold::Done,
+        };
+        self.hands[at].hold = Some(hold);
+    }
+
+    fn release(&mut self, at: usize, _: &mut Out) {
+        self.keys.release();
+        self.cards.release();
+        self.bar.release();
+        match self.hands[at].hold.take() {
+            Some(Hold::App) => self.hosted.release(),
+            Some(Hold::Key { action, again: None, open: false, .. }) => self.key(&action),
+            _ => {}
+        }
+    }
+
+    /// Still pressed, a frame later.
+    fn held(&mut self, at: usize, now: Instant, out: &mut Out) {
+        let on = self.hands[at].on;
+        match &mut self.hands[at].hold {
+            Some(Hold::Key { action, again: Some(again), .. }) if *again <= now => {
+                *again = now + REPEAT;
+                let action = action.clone();
+                self.key(&action);
+            }
+            Some(Hold::Key { action, since, again: None, open }) if !*open && now - *since > HOLD => {
+                *open = self.keyboard.held(action).is_some();
+                // Without accents it is an ordinary press, once it is let go.
+                *since = now + Duration::from_secs(3600);
+                self.keys_new = true;
+            }
+            Some(Hold::Slider) => {
+                let Some((Which::Menu, met)) = on else { return };
+                let (x, y) = self.cards.point(met.uv);
+                if let Some(did) = self.menu.pointed(x, y) {
+                    self.menu_did(did, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // ---- Carrying the panel ----
+
+    fn grab(&mut self, at: usize) {
+        let (Some(ray), Some((Which::App | Which::Bar, met))) = (self.hands[at].ray, self.hands[at].on) else { return };
+        if self.on_screen() {
+            return;
+        }
+        self.hosted.cancel();
+        let middle = cinema::facing(self.spot.turn, self.spot.rise, self.spot.far).at;
+        self.hands[at].hold = Some(Hold::Carry { along: met.far, from: middle - (ray.at + ray.ahead() * met.far) });
+    }
+
+    fn is_carrying(&self) -> bool {
+        self.hands.iter().any(|hand| matches!(hand.hold, Some(Hold::Carry { .. })))
+    }
+
+    fn carry(&mut self, dt: f32, input: &Input) {
+        let mut ends = [None; 2];
+        for (at, end) in ends.iter_mut().enumerate() {
+            let (Some(ray), Some(Hold::Carry { along, from })) = (self.hands[at].ray, &mut self.hands[at].hold) else {
+                continue;
+            };
+            let push = input.hands[at].as_ref().map_or(0.0, |hand| hand.stick.y);
+            if push.abs() > 0.2 {
+                let by = (push * 1.4 * dt).exp();
+                (*along, *from) = ((*along * by).clamp(0.4, 6.0), *from * by);
+            }
+            *end = Some(ray.at + ray.ahead() * *along + *from);
+        }
+        match ends {
+            [Some(left), Some(right)] => {
+                // Two hands pull it larger or smaller, and each takes hold anew as it goes.
+                let apart = |a: &Pose, b: &Pose| a.ahead().angle_between(b.ahead()).to_degrees();
+                if let (Some(a), Some(b)) = (self.hands[0].ray, self.hands[1].ray) {
+                    let wide = (apart(&a, &b) * 1.05).clamp(35.0, 100.0);
+                    self.prefs.panel += (wide - self.prefs.panel) * (1.0 - (-8.0 * dt).exp());
+                }
+                self.put((left + right) / 2.0, dt);
+            }
+            [Some(one), None] | [None, Some(one)] => self.put(one, dt),
+            [None, None] => {}
+        }
+        if ends.iter().all(Option::is_none) && self.prefs.panel_distance != self.spot.far {
+            self.prefs.panel_distance = self.spot.far;
+            self.prefs.save(self.folder.as_deref());
+            self.menu.prefs = self.prefs.clone();
+        }
+    }
+
+    fn put(&mut self, at: Vec3, dt: f32) {
+        let to = at - EYE;
+        let far = to.length().clamp(0.6, 5.0);
+        let flat = to.normalize_or(Vec3::NEG_Z);
+        let turn = (-flat.x).atan2(-flat.z);
+        let rise = flat.y.clamp(-1.0, 1.0).asin().clamp(-1.0, 1.2);
+        // A soft hand: it doesn't shake with the person's.
+        let share = 1.0 - (-18.0 * dt).exp();
+        let round = (turn - self.spot.turn + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        self.spot.turn += round * share;
+        self.spot.rise += (rise - self.spot.rise) * share;
+        self.spot.far += (far - self.spot.far) * share;
+    }
+
+    fn stick(&mut self, at: usize, stick: Vec2, dt: f32) {
+        if matches!(self.hands[at].hold, Some(Hold::Carry { .. })) {
+            return;
+        }
+        // A squeeze and the stick over a film make its screen larger or smaller.
+        if self.on_screen() && self.hands[at].squeeze.down {
+            if stick.y.abs() > 0.2 {
+                self.prefs.screen = (self.prefs.screen + stick.y * 30.0 * dt).clamp(30.0, 110.0);
+                (self.menu.prefs, self.cards_new) = (self.prefs.clone(), true);
+            }
+            return;
+        }
+        let on = self.hands[at].on.map(|(which, _)| which);
+        if on == Some(Which::App) && !self.cinema && at == self.leads {
+            let slow = |part: f32| part.signum() * ((part.abs() - 0.15) / 0.85).clamp(0.0, 1.0).powi(2);
+            let (x, y) = (slow(stick.x), slow(stick.y));
+            if x != 0.0 || y != 0.0 {
+                self.hosted.scroll(x * SCROLL * dt, -y * SCROLL * dt);
+            }
+            return;
+        }
+        let most = stick.abs().max_element();
+        if self.hands[at].flicked {
+            self.hands[at].flicked = most > 0.35;
+            return;
+        }
+        if most < 0.7 {
+            return;
+        }
+        self.hands[at].flicked = true;
+        let way = match (stick.x.abs() > stick.y.abs(), stick.x > 0.0, stick.y > 0.0) {
+            (true, true, _) => Direction::Right,
+            (true, false, _) => Direction::Left,
+            (false, _, true) => Direction::Up,
+            (false, _, false) => Direction::Down,
+        };
+        if self.menu_open || self.hint {
+            let side = match way {
+                Direction::Left => -1,
+                Direction::Right => 1,
+                _ => 0,
+            };
+            let focused = self.cards.focused.and_then(|id| self.cards.action(id));
+            let slid = focused.filter(|_| side != 0 && self.menu_open).and_then(|action| self.menu.nudge(&action, side));
+            match slid {
+                Some(did) => self.menu_did(did, &mut Out::default()),
+                None => drop(self.cards.step(way)),
+            }
+            return;
+        }
+        let key = match way {
+            Direction::Left => NamedKey::ArrowLeft,
+            Direction::Right => NamedKey::ArrowRight,
+            Direction::Up => NamedKey::ArrowUp,
+            _ => NamedKey::ArrowDown,
+        };
+        self.hosted.key(Key::Named(key), None, false, Keys::default());
+        self.hosted.let_go();
+    }
+
+    /// Back, on a controller: what is in front goes first.
+    pub fn back(&mut self) {
+        if self.typing.is_some() {
+            self.hide_keyboard();
+        } else if self.menu_open || self.hint {
+            self.close_cards();
+        } else if self.hidden {
+            self.hidden = false;
+        } else {
+            self.hosted.back();
+        }
+    }
+
+    // ---- The keyboard ----
+
+    fn open_keyboard(&mut self) {
+        let Some(field) = self.hosted.field() else { return };
+        self.keyboard.field(purpose(&field), field.label.clone(), field.value.clone());
+        (self.typing, self.keys_new) = (Some(field.id), true);
+    }
+
+    /// Goes to the first field of the screen and opens the keyboard for it, to look at.
+    pub fn type_first(&mut self) {
+        for _ in 0..40 {
+            if self.hosted.field().is_some() {
+                return self.open_keyboard();
+            }
+            self.hosted.key(Key::Named(NamedKey::Tab), None, false, Keys::default());
+        }
+    }
+
+    fn hide_keyboard(&mut self) {
+        self.put_away = self.typing.take();
+        self.keys.hide();
+    }
+
+    fn keep_keyboard(&mut self) {
+        let field = self.hosted.field();
+        match (self.typing, field.as_ref().map(|field| field.id)) {
+            (Some(was), Some(id)) if was != id => self.open_keyboard(),
+            (Some(_), None) => {
+                self.typing = None;
+                self.keys.hide();
+            }
+            _ => {}
+        }
+        if self.put_away.is_some() && self.put_away != field.map(|field| field.id) {
+            self.put_away = None;
+        }
+    }
+
+    fn key(&mut self, action: &Action) {
+        self.keys_new = true;
+        match self.keyboard.press(action) {
+            Some(keyboard::Did::Type(words)) => self.hosted.typed(&words),
+            Some(keyboard::Did::Erase) => self.hosted.erase(),
+            Some(keyboard::Did::Enter) => {
+                self.hosted.key(Key::Named(NamedKey::Enter), None, false, Keys::default());
+                self.hosted.let_go();
+            }
+            Some(keyboard::Did::Paste) => {
+                self.hosted.paste();
+                if let Some(field) = self.hosted.field() {
+                    self.keyboard.set_typed(field.value);
+                }
+            }
+            Some(keyboard::Did::Hide) => self.hide_keyboard(),
+            Some(keyboard::Did::Look) | None => {}
+        }
+    }
+
+    // ---- The headset's own menu ----
+
+    fn toggle_menu(&mut self) {
+        if self.menu_open {
+            self.close_cards();
+        } else {
+            self.open_menu(self.menu.tab);
+        }
+    }
+
+    fn close_cards(&mut self) {
+        if std::mem::take(&mut self.hint) {
+            self.prefs.met = true;
+            self.menu.prefs = self.prefs.clone();
+        }
+        self.menu_open = false;
+        self.cards.hide();
+        self.prefs.save(self.folder.as_deref());
+    }
+
+    fn card(&mut self, action: &Action, out: &mut Out) {
+        if matches!(action, Action::Command { op, item, .. } if op == "hint" && item == UNDERSTOOD) {
+            return self.close_cards();
+        }
+        if let Some(did) = self.menu.press(action) {
+            self.menu_did(did, out);
+        }
+    }
+
+    fn menu_did(&mut self, did: menu::Did, out: &mut Out) {
+        self.cards_new = true;
+        match did {
+            menu::Did::Prefs(prefs) => self.take_prefs(prefs, out),
+            menu::Did::Shape(shape) => self.pick(Some(shape)),
+            menu::Did::AutoShape => self.pick(None),
+            menu::Did::Recentre => self.recentre(self.base().then(&self.head), false),
+            menu::Did::Lie => self.recentre(self.base().then(&self.head), true),
+            menu::Did::ResetPlace => {
+                let usual = Prefs::default();
+                let prefs = Prefs {
+                    screen: usual.screen,
+                    distance: usual.distance,
+                    curve: usual.curve,
+                    seat: usual.seat,
+                    panel: usual.panel,
+                    panel_distance: usual.panel_distance,
+                    ..self.prefs.clone()
+                };
+                self.menu.prefs = prefs.clone();
+                self.take_prefs(prefs, out);
+                self.spot = Spot { turn: 0.0, rise: PANEL_RISE, far: self.prefs.panel_distance };
+                self.recentre(self.base().then(&self.head), false);
+            }
+            menu::Did::Close => self.close_cards(),
+            menu::Did::HidePanel => {
+                self.hidden = !self.hidden;
+                self.close_cards();
+            }
+            menu::Did::Leave => out.quit = true,
+            menu::Did::Look => {}
+        }
+    }
+
+    fn take_prefs(&mut self, prefs: Prefs, out: &mut Out) {
+        let before = std::mem::replace(&mut self.prefs, prefs);
+        if before.calm != self.prefs.calm {
+            self.hosted.app_mut().set_calm(self.prefs.calm);
+        }
+        if before.rate != self.prefs.rate {
+            out.rate = Some(self.prefs.rate);
+        }
+        if before.left_handed != self.prefs.left_handed {
+            self.leads = usize::from(!self.prefs.left_handed);
+        }
+        self.changed |= before.text != self.prefs.text;
+        self.prefs.save(self.folder.as_deref());
+    }
+
+    fn pick(&mut self, shape: Option<menu::Shape>) {
+        let film = self.now.as_ref().and_then(|(_, now)| now.film.clone());
+        self.picked = film.as_ref().zip(shape).map(|(film, shape)| (film.title.clone(), shape));
+        self.film_changed(film.as_ref());
+    }
+
+    // ---- Light ----
+
+    fn film_runs(&self) -> bool {
+        self.cinema
+            && self.now.as_ref().and_then(|(_, now)| now.film.as_ref()).is_none_or(|film| film.run != Run::Paused)
+    }
+
+    /// Soft changes only: one room goes before the next comes, and lamps take their time.
+    fn fade(&mut self, dt: f32) {
+        let wanted = if self.cinema && self.film.layout.view != View::Flat {
+            Behind::Dark
+        } else if self.prefs.place == Place::Real && self.can.real {
+            Behind::Real
+        } else {
+            Behind::Room(self.prefs.room)
+        };
+        if self.behind == wanted {
+            self.seen = towards(self.seen, 1.0, dt / 0.4);
+        } else {
+            self.seen = towards(self.seen, 0.0, dt / 0.4);
+            if self.seen <= 0.0 {
+                self.behind = wanted;
+            }
+        }
+        let lamps = if self.film_runs() {
+            0.0
+        } else if self.playing_music {
+            self.prefs.lamps * 0.25
+        } else {
+            self.prefs.lamps
+        };
+        self.lamps = towards(self.lamps, lamps, dt / 1.5);
+        let closed = if self.is_carrying() { self.prefs.vignette } else { 0.0 };
+        self.vignette = towards(self.vignette, closed, dt / 0.25);
+    }
+
+    // ---- Drawing ----
+
+    /// Draws every picture that changed. The host hands in the encoder, and then calls [`Stage::sent`].
+    pub fn draw(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
+        self.draw_cards(kit)?;
+        self.draw_app(kit)?;
+        self.draw_film(kit, dt)?;
+        self.draw_music(kit, dt)
+    }
+
+    fn draw_cards(&mut self, kit: &mut Kit<'_>) -> Result<(), String> {
+        let theme = match &self.now {
+            Some((_, now)) => now.theme.clone(),
+            None => return Ok(()),
+        };
+        if std::mem::take(&mut self.keys_new) && self.typing.is_some() {
+            self.keys.show(self.keyboard.scene(&theme, &mut self.text));
+        }
+        if std::mem::take(&mut self.cards_new) {
+            if self.menu_open {
+                self.menu.prefs = self.prefs.clone();
+                self.cards.show(self.menu.scene(&theme, &mut self.text));
+            } else if self.hint {
+                let bare = self.hands.iter().any(|hand| matches!(hand.held, Some(Held::Hand { .. })));
+                self.cards.show(plate::first_steps(bare, self.prefs.left_handed, &theme));
+            }
+            if self.on_screen() || self.hidden {
+                self.bar.hide();
+            } else {
+                self.bar.show(bar::scene(&theme, &mut self.text));
+            }
+        }
+        let shapes = self.places();
+        let shape = |which| shapes.iter().find(|(is, ..)| *is == which).map(|(.., shape)| *shape);
+        for (board, which) in
+            [(&mut self.keys, Which::Keyboard), (&mut self.cards, Which::Menu), (&mut self.bar, Which::Bar)]
+        {
+            if let Some(shape) = shape(which) {
+                board.draw(kit, &mut self.text, &shape)?;
+            }
+        }
+        for (.., plate) in &mut self.guests {
+            let mut own = Kit { device: kit.device, queue: kit.queue, encoder: &mut *kit.encoder, sheets: &mut Plain };
+            plate.draw(&mut own, &mut self.text, &Shape::Panel { size: Vec2::ONE, radius: f32::INFINITY })?;
+            plate.settle();
+        }
+        Ok(())
+    }
+
+    fn draw_app(&mut self, kit: &mut Kit<'_>) -> Result<(), String> {
+        if self.hidden {
+            return Ok(());
+        }
+        let viewport = *self.hosted.viewport();
+        let size = |points: f32| (points * viewport.scale).ceil() as u32;
+        let (_, shape) = self.app_place();
+        let new = self.app.fit(kit, Which::App, (size(viewport.size.0), size(viewport.size.1)), &shape)?;
+        if !new && !self.hosted.needs_drawing() {
+            return Ok(());
+        }
+        let (Some((painter, _)), Some(sheet)) = (&mut self.app.painter, &mut self.app.sheet) else { return Ok(()) };
+        let target = sheet.begin()?;
+        // On the cinema's screen the panel is as wide as that is.
+        let panel = if self.cinema { self.prefs.screen.max(self.prefs.panel) } else { self.prefs.panel };
+        let cinema = self.cinema;
+        let (mut bare, mut music) = (false, false);
+        self.hosted.draw(painter, kit.device, kit.queue, kit.encoder, &target, !cinema, |scene| {
+            if cinema {
+                let gone = picture_nodes(scene);
+                scene.nodes.retain(|node| !gone.contains(&node.id));
+                scene.background = Rgba::TRANSPARENT;
+                bare = scene.nodes.is_empty();
+            }
+            music = without_visualizer(scene, panel);
+        })?;
+        (self.bare, self.playing_music, sheet.drawn) = (bare, music, true);
+        Ok(())
+    }
+
+    /// The pixels worth making for a film: no more than it has, and no more than the headset can show.
+    fn film_size(&self, (width, height): (u32, u32)) -> (u32, u32) {
+        let layout = &self.film.layout;
+        let across = match layout.view {
+            View::Flat => self.prefs.screen * 36.0 * if layout.stereo == Stereo::SideBySide { 2.0 } else { 1.0 },
+            _ => f32::INFINITY,
+        };
+        let most = across.min(self.can.film.max(1024) as f32);
+        let share = (most / width.max(1) as f32).min(self.can.film.max(1024) as f32 / height.max(1) as f32).min(1.0);
+        let side = |length: u32| ((length as f32 * share).round() as u32).max(2).next_multiple_of(2);
+        (side(width), side(height))
+    }
+
+    fn draw_film(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
+        let shape = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect).1;
+        let mut fresh = None;
+        if self.cinema {
+            let layout = self.film.layout;
+            let known = self.hosted.app_mut().sources().1.map(|video| (video.width, video.height));
+            let size = known.map(|frame| self.film_size(frame));
+            let new = match size {
+                // While its width is pulled by hand the picture's own size stays, unless it is far off.
+                Some(size) if self.film.canvas.sheet.as_ref().is_none_or(|sheet| {
+                    self.film.frame != known.unwrap_or_default() || size.0.abs_diff(sheet.size.0) * 4 > sheet.size.0
+                }) =>
+                {
+                    self.film.canvas.fit(kit, Which::Film, size, &shape)?
+                }
+                _ => false,
+            };
+            let film = &mut self.film;
+            let (_, video) = self.hosted.app_mut().sources();
+            if let (Some(mut video), Some((painter, _)), Some(sheet)) =
+                (video, &mut film.canvas.painter, &mut film.canvas.sheet)
+            {
+                let words: Vec<u64> = video.subtitles.iter().map(|one| one.key).collect();
+                if new || film.serial != Some(video.serial) || film.words != words {
+                    (film.serial, film.frame) = (Some(video.serial), (video.width, video.height));
+                    film.words = words;
+                    let laid = overlays(video.subtitles, &layout);
+                    (video.placement, video.subtitles) = (Placement::default(), &laid);
+                    let size = (sheet.size.0 as f32, sheet.size.1 as f32);
+                    let mut scene = Scene::new("Film", size, &plate::over_the_room());
+                    scene.background = Rgba([0, 0, 0, 255]);
+                    scene.push("film", Rect::new(0.0, 0.0, size.0, size.1), None, Paint::Video);
+                    let target = sheet.begin()?;
+                    painter.render(
+                        &scene,
+                        1.0,
+                        Marks::default(),
+                        &mut self.text,
+                        &mut Pictures::default(),
+                        kit.device,
+                        kit.queue,
+                        kit.encoder,
+                        &target,
+                        Some(video),
+                        &Views::default(),
+                        1.0,
+                    )?;
+                    sheet.drawn = true;
+                    let now = Instant::now();
+                    if film.looked.is_none_or(|at| now - at > LOOK) {
+                        (film.looked, fresh) = (Some(now), Some((target, sheet.layered)));
+                    }
+                }
+            }
+        }
+        let on = self.on_screen() && self.film.canvas.sheet().is_some();
+        if !on && self.walls.is_none() {
+            return Ok(());
+        }
+        let walls = self.walls.get_or_insert_with(|| Walls::new(kit.device));
+        let part = film::parts(&self.film.layout)[0];
+        let picture = fresh.as_ref().map(|(view, _)| (view, part));
+        walls.step(kit.device, kit.queue, kit.encoder, on.then_some(picture), dt);
+        if let Some((view, true)) = &fresh {
+            // The runtime takes its picture back as one that was drawn on, not one that was read.
+            kit.encoder.transition_resources(
+                std::iter::empty::<wgpu::BufferTransition<&wgpu::Buffer>>(),
+                std::iter::once(wgpu::TextureTransition {
+                    texture: view.texture(),
+                    selector: None,
+                    state: wgpu::TextureUses::COLOR_TARGET,
+                }),
+            );
+        }
+        Ok(())
+    }
+
+    fn music_place(&self) -> (Pose, Shape) {
+        let Spot { turn, rise, far } = self.spot;
+        let far = far * 1.12;
+        (cinema::facing(turn, rise, far), cinema::bent(MUSIC, PANEL_ASPECT, far))
+    }
+
+    fn draw_music(&mut self, kit: &mut Kit<'_>, dt: f32) -> Result<(), String> {
+        let guarded = match self.hosted.views().get("visualizer") {
+            Some(Drawn::Texture { view, width, height }) if self.playing_music && !self.hidden => {
+                Some((view.clone(), *width, *height))
+            }
+            _ => None,
+        };
+        if let Some((view, width, height)) = &guarded {
+            let shape = self.music_place().1;
+            self.music.fit(kit, Which::Music, (1024, (1024.0 / PANEL_ASPECT) as u32), &shape)?;
+            if let (Some((painter, _)), Some(sheet)) = (&mut self.music.painter, &mut self.music.sheet) {
+                let size = (sheet.size.0 as f32, sheet.size.1 as f32);
+                let mut scene = Scene::new("Visualizer", size, &plate::over_the_room());
+                scene.background = Rgba([0, 0, 0, 255]);
+                let paint = Paint::View { slot: "visualizer".into() };
+                scene.push("visualizer", Rect::new(0.0, 0.0, size.0, size.1), None, paint);
+                let mut views = Views::default();
+                views.set("visualizer", Drawn::Texture { view: view.clone(), width: *width, height: *height });
+                let target = sheet.begin()?;
+                painter.render(
+                    &scene,
+                    1.0,
+                    Marks::default(),
+                    &mut self.text,
+                    &mut Pictures::default(),
+                    kit.device,
+                    kit.queue,
+                    kit.encoder,
+                    &target,
+                    None,
+                    &views,
+                    1.0,
+                )?;
+                sheet.drawn = true;
+            }
+        } else if self.music.sheet.is_some() {
+            self.music = Canvas::default();
+        }
+        let light = guarded.as_ref().map(|(view, ..)| view).filter(|_| self.prefs.around);
+        if light.is_some() || self.around.is_some() {
+            let around = self.around.get_or_insert_with(|| Around::new(kit.device));
+            around.step(kit.device, kit.queue, kit.encoder, light, dt);
+        }
+        Ok(())
+    }
+
+    /// The encoder of [`Stage::draw`] was handed in.
+    pub fn sent(&mut self) {
+        self.keys.sent();
+        self.cards.sent();
+        self.bar.sent();
+        self.app.sent();
+        self.film.canvas.sent();
+        self.music.sent();
+        if let Some(around) = &mut self.around {
+            around.sent();
+        }
+        if let Some(walls) = &mut self.walls {
+            walls.sent();
+        }
+    }
+
+    /// What there is to see now, as the person sits.
+    pub fn seen(&self) -> Seen {
+        let mut surfaces = Vec::new();
+        let mut layered = Vec::new();
+        let mut add = |which, sheet: Option<&Sheet>, (pose, shape): (Pose, Shape), parts, opaque, corner| {
+            let Some(sheet) = sheet else { return };
+            if sheet.layered {
+                layered.push(which);
+            }
+            let view = sheet.view().clone();
+            surfaces.push(Surface { which, pose, shape, view, size: sheet.size, parts, opaque, corner, seen: 1.0 });
+        };
+        if self.cinema {
+            let place = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect);
+            add(Which::Film, self.film.canvas.sheet(), place, film::parts(&self.film.layout), true, 0.0);
+        }
+        if self.playing_music && !self.hidden {
+            add(Which::Music, self.music.sheet(), self.music_place(), [WHOLE; 2], true, 0.0);
+        }
+        for (which, pose, shape) in self.places() {
+            let sheet = match which {
+                Which::App => self.app.sheet().filter(|_| !(self.cinema && self.bare)),
+                Which::Bar => self.bar.sheet(),
+                Which::Menu => self.cards.sheet(),
+                Which::Keyboard => self.keys.sheet(),
+                Which::Film | Which::Music => None,
+            };
+            let clear = which == Which::Bar || which == Which::App && (self.cinema || self.playing_music);
+            add(which, sheet, (pose, shape), [WHOLE; 2], !clear, if clear { 0.0 } else { 0.03 });
+        }
+        let room = cinema::room(&self.prefs);
+        let still = |hand: &HandState| hand.moved.is_none_or(|at| at.elapsed() > STILL);
+        let quiet = self.film_runs() && self.controls_hidden() && self.hands.iter().all(still);
+        let hands = self.hands.iter().enumerate().filter(|_| !quiet).filter_map(|(at, hand)| {
+            Some(Hand {
+                held: hand.held.clone()?,
+                ray: hand.ray,
+                far: hand.on.map(|(_, met)| met.far),
+                pressed: hand.pressed,
+                leads: at == self.leads,
+            })
+        });
+        let guests = if matches!(self.behind, Behind::Room(_)) { &self.guests[..] } else { &[] };
+        let guests = crate::rooms::plan(self.prefs.room).seats.iter().zip(guests).map(|(seat, (person, away, plate))| Guest {
+            seat: room.then(seat),
+            colour: linear(person.colour),
+            name: plate.sheet().map(|sheet| (sheet.view().clone(), sheet.size)),
+            away: *away,
+        });
+        Seen {
+            hands: hands.collect(),
+            guests: guests.collect(),
+            surfaces,
+            layered,
+            behind: self.behind,
+            room: room.matrix(),
+            lamps: self.lamps,
+            glow: match &self.walls {
+                Some(walls) if self.prefs.glow => walls.glow(1.0),
+                _ => Glow::default(),
+            },
+            around: self.around.as_ref().and_then(|around| around.view().cloned()),
+            vignette: self.vignette,
+            seen: self.seen,
+        }
+    }
+}

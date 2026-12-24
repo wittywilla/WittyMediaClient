@@ -30,6 +30,7 @@ mod frame;
 mod gallery;
 mod games;
 mod habits;
+pub mod host;
 mod here;
 mod keep;
 mod keys_page;

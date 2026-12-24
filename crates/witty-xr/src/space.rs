@@ -221,6 +221,8 @@ pub enum Which {
     /// The visualizer's guarded picture.
     Music,
     App,
+    /// The row of buttons under the app's panel.
+    Bar,
     Menu,
     Keyboard,
 }

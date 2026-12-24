@@ -51,6 +51,8 @@ pub struct Prefs {
     pub text: f32,
     /// A small buzz in the hand on what the ray comes to.
     pub buzz: bool,
+    /// The card that explains the controls has been read.
+    pub met: bool,
     /// The display's rate, or as fast as it goes when `None`.
     pub rate: Option<u32>,
 }
@@ -66,7 +68,7 @@ impl Default for Prefs {
             distance: 7.0,
             curve: 0.25,
             seat: 0,
-            panel: 58.0,
+            panel: 66.0,
             panel_distance: 1.9,
             words_depth: 0.12,
             left_handed: false,
@@ -75,6 +77,7 @@ impl Default for Prefs {
             around: true,
             text: 1.0,
             buzz: true,
+            met: false,
             rate: None,
         }
     }
