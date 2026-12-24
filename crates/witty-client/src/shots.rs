@@ -256,6 +256,7 @@ fn found_nothing(viewport: &Viewport, theme: &Theme, text: &mut Text) -> Scene {
         rtl: false,
         voice: Some(false),
         notice: None,
+        wishes: false,
     };
     screens::own(&viewport.comfort, theme, text, |theme, text| screens::search::scene(viewport, theme, text, &page))
 }
