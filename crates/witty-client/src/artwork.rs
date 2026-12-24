@@ -7,7 +7,7 @@ use image::{DynamicImage, ImageReader, Limits};
 use witty_paint::{Pictures, Pixmap};
 
 /// Decoded pictures kept, in bytes. The design's budget: half on phones and TV boxes.
-const KEEP: usize = if cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)) { 32 } else { 64 } << 20;
+const KEEP: usize = if cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) { 32 } else { 64 } << 20;
 /// The largest side a picture from the server may have.
 const LARGEST: u32 = 8192;
 

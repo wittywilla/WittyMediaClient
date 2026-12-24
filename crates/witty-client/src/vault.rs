@@ -128,9 +128,9 @@ fn uses_system(folder: &Path) -> bool {
 mod system {
     use super::{SERVICE, Why};
 
-    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
     use keyring::{Entry, Error, Result};
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
     use keyring_core::{Entry, Error, Result};
 
     /// `errSecMissingEntitlement`: what an app that isn't signed gets from Apple's store.
@@ -148,13 +148,13 @@ mod system {
         }
     }
 
-    #[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+    #[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
     fn open(server: &str) -> Result<Entry> {
         Entry::new(SERVICE, server)
     }
 
     /// The app's own part of the Keychain, on this device only.
-    #[cfg(any(target_os = "ios", target_os = "tvos"))]
+    #[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
     fn open(server: &str) -> Result<Entry> {
         let store = apple_native_keyring_store::protected::Store::new()?;
         Entry::new_in_store(&(store as _), SERVICE, server)

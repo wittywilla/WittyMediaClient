@@ -4,18 +4,18 @@
 /// Told each colour that is picked, as its red, green and blue. It may be called more than once: a Mac's stays open.
 pub type Told = Box<dyn Fn([u8; 3])>;
 
-pub const THERE: bool = cfg!(any(target_os = "ios", target_os = "macos"));
+pub const THERE: bool = cfg!(any(target_os = "ios", target_os = "visionos", target_os = "macos"));
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "macos")))]
 pub fn pick(_: [u8; 3], _: Told) {}
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 pub use ios::pick;
 #[cfg(target_os = "macos")]
 pub use mac::pick;
 
 /// A part of a colour, from the 0 to 1 the system has it in.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(any(target_os = "ios", target_os = "visionos", target_os = "macos"))]
 fn byte(part: f64) -> u8 {
     (part.clamp(0.0, 1.0) * 255.0).round() as u8
 }
@@ -84,7 +84,7 @@ mod mac {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod ios {
     use std::cell::RefCell;
 
