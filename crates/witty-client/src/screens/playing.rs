@@ -98,6 +98,10 @@ pub struct Stopped<'a> {
     pub detail: Option<&'a str>,
     /// It is being started again without anyone asking.
     pub trying: bool,
+    /// No picture ever came.
+    pub never: bool,
+    /// Another size of it can be asked for.
+    pub quality: bool,
 }
 
 /// The words in the middle while the picture waits for data.
@@ -115,10 +119,14 @@ pub(super) fn waiting(scene: &mut Scene, viewport: &Viewport, size: f32) {
 pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, stopped: &Stopped<'_>) {
     let (width, height) = viewport.size;
     let wide = (size * 30.0).min(width - size * 2.0);
-    let high = size * if stopped.trying { 7.6 } else { 12.4 };
+    let high = size * if stopped.trying { 7.6 } else if stopped.quality { 16.0 } else { 12.4 };
     let card = Rect::new((width - wide) / 2.0, (height - high) / 2.0, wide, high);
     let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
-    let head = if stopped.trying { "Starting it again…" } else { "This title stopped" };
+    let head = match (stopped.trying, stopped.never) {
+        (true, _) => "Starting it again…",
+        (false, true) => "This video can’t play",
+        (false, false) => "This title stopped",
+    };
     scene.push("video/stopped", card, None, paint).access =
         Some(Access::new(if stopped.trying { Role::Status } else { Role::Alert }, format!("{head} {}", stopped.why)));
     let (x, w) = (card.x + size, card.w - size * 2.0);
@@ -135,15 +143,24 @@ pub(super) fn stopped(scene: &mut Scene, viewport: &Viewport, theme: &Theme, siz
         line("video/stopped/detail", size * 5.9, size * 2.2, detail, style);
     }
     let each = (w - size) / 2.0;
-    let y = card.bottom() - size * 3.8;
-    let buttons = [
-        (TRY_AGAIN, "Try again", Action::App(TRY_AGAIN), theme.accent, theme.on_accent),
-        ("video/stopped/back", "Back", Action::Back, theme.background, theme.text),
-    ];
-    for (at, (key, words, action, fill, color)) in buttons.into_iter().enumerate() {
-        let rect = Rect::new(x + at as f32 * (each + size), y, each, size * 2.8);
+    let y = card.bottom() - size * if stopped.quality { 7.4 } else { 3.8 };
+    let half = |at: f32| Rect::new(x + at * (each + size), y, each, size * 2.8);
+    let under = Rect::new(x, y + size * 3.6, w, size * 2.8);
+    let other = (OPEN_QUALITY, "Other quality", "Try another quality", Action::App(OPEN_QUALITY));
+    let back = ("video/stopped/back", "Back", "Back", Action::Back);
+    let mut buttons = vec![(TRY_AGAIN, "Try again", "Try again", Action::App(TRY_AGAIN))];
+    let mut places = vec![half(0.0)];
+    if stopped.quality {
+        buttons.extend([other, back]);
+        places.extend([half(1.0), under]);
+    } else {
+        buttons.push(back);
+        places.push(half(1.0));
+    }
+    for (at, ((key, words, spoken, action), rect)) in buttons.into_iter().zip(places).enumerate() {
+        let (fill, color) = if at == 0 { (theme.accent, theme.on_accent) } else { (theme.background, theme.text) };
         let focus = Some(Focus { order: at as u32 + 1, group: Some("video/stopped".into()) });
-        pill(scene, size, Pill { off: false, key, words, spoken: words, rect, action, fill, color, focus });
+        pill(scene, size, Pill { off: false, key, words, spoken, rect, action, fill, color, focus });
     }
     scene.default_focus = Some(NodeId::of(TRY_AGAIN));
 }

@@ -4192,6 +4192,11 @@ impl App for Client {
                         why: trouble.cause.words(),
                         detail: trouble.detail.as_deref(),
                         trying: trouble.trying,
+                        never: !film.audio_only && !film.view.blank.seen,
+                        quality: film.local.is_none()
+                            && !film.item.is_empty()
+                            && !film.audio_only
+                            && trouble.cause != video::mend::Cause::Refused,
                     }),
                     over: film.view.over.as_ref(),
                     waiting: film.view.waiting.is_some(),
