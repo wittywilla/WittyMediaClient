@@ -2308,7 +2308,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=675214a18252d5b7cb43245a402845ecb0ae259d#675214a18252d5b7cb43245a402845ecb0ae259d"
 dependencies = [
  "bindgen",
  "cc",
@@ -11310,7 +11310,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=675214a18252d5b7cb43245a402845ecb0ae259d#675214a18252d5b7cb43245a402845ecb0ae259d"
 dependencies = [
  "chardetng",
  "dirs 6.0.0",
@@ -11326,7 +11326,7 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=675214a18252d5b7cb43245a402845ecb0ae259d#675214a18252d5b7cb43245a402845ecb0ae259d"
 dependencies = [
  "biquad",
  "cpal",
