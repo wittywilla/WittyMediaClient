@@ -138,6 +138,8 @@ impl Person {
         let (app, woken, player) = Self::open(&folder);
         let mut text = Text::default();
         let mut app = app;
+        // A new install opens the start page: the sign-in form is one press from it.
+        app.act(Action::App("enter-address"), &mut Ask::default());
         let scene = read(&mut app, &VIEW, None, &mut text);
         Self { app, mock: Some(mock), player, woken, text, scene, view: VIEW, folder }
     }

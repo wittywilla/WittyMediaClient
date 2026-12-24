@@ -70,14 +70,16 @@ fn all(
         face: screens::face::Face::new(name.to_owned(), None, None, names),
         own: None,
         help: None,
+        address: if found { String::new() } else { "media.example".into() },
+        who: (!found).then(|| "Signed in as Sam".into()),
         line: line.into(),
         tags: Vec::new(),
         found,
         asked: None,
         reach: screens::Reach::Unknown,
     };
-    let saved = [card("Den", "media.example · Sam", false), card("Cabin", "Not reached for 40 days", false)];
-    let found = [card("Attic", "On this network", true)];
+    let saved = [card("Den", "Reached today", false), card("Cabin", "Reached 40 days ago", false)];
+    let found = [card("Attic", "Found on your network · attic.local", true)];
     let servers = Servers {
         saved: &saved,
         found: &found,
@@ -88,6 +90,8 @@ fn all(
         undo: None,
         search: Search::Looked,
         chosen: None,
+        back: false,
+        logs: true,
     };
     let playing = Playing {
         skip: None,
@@ -114,7 +118,7 @@ fn all(
         screens::own(&viewport.comfort, theme, text, |theme, text| draw(theme, text))
     };
     let mut out = vec![
-        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, true, None, false))),
+        ("connect", own(text, &|theme, text| screens::connect(viewport, theme, text, &fields, None, false, None, false))),
         (
             "connect-problem",
             own(text, &|theme, text| {
@@ -125,7 +129,6 @@ fn all(
                     &fields,
                     Some("That name or password isn't right."),
                     false,
-                    true,
                     None,
                     false,
                 )
@@ -133,6 +136,13 @@ fn all(
         ),
         ("who", own(text, &|theme, text| screens::who(viewport, theme, text, &people, &who))),
         ("servers", own(text, &|theme, text| screens::servers(viewport, theme, text, &servers))),
+        (
+            "start",
+            own(text, &|theme, text| {
+                let new = Servers { saved: &[], found: &[], search: Search::Looking, ..servers };
+                screens::servers(viewport, theme, text, &new)
+            }),
+        ),
         ("loading", own(text, &|theme, text| screens::message(viewport, theme, text, "Loading…", false, false))),
         (
             "failed",

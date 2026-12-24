@@ -749,7 +749,6 @@ pub struct Client {
     /// switching, and no signing out.
     kept_on_device: bool,
     /// A server was used before, so the form offers the list of them.
-    used_before: bool,
     /// The servers used before.
     book: Book,
     /// Asking the network for servers: only while the list of them is open.
@@ -943,7 +942,6 @@ impl Client {
             show: None,
             unseen: false,
             last: folder_last,
-            used_before: false,
             kept_on_device: false,
             book,
             browser: None,
@@ -985,11 +983,11 @@ impl Client {
             // The server used last, signed in to again if it was kept; otherwise the list of servers to choose from.
             match client.folder.as_deref().and_then(|folder| keep::load(folder, &latest.url)) {
                 Some(kept) => client.resume(kept),
-                None => {
-                    client.used_before = true;
-                    client.screen = Screen::Servers(Choosing { fresh: true, ..Choosing::default() });
-                }
+                None => client.choose_server(),
             }
+        } else if client.address.is_empty() && client.name.is_empty() {
+            // A new install starts where servers are found and chosen.
+            client.choose_server();
         }
         client
     }
@@ -1051,7 +1049,6 @@ impl Client {
         self.name.clear();
         self.password.clear();
         self.last = self.folder.as_deref().and_then(|folder| keep::last(folder, &url));
-        self.used_before = true;
         match self.folder.as_deref().and_then(|folder| keep::load(folder, &url)) {
             Some(kept) => self.resume(kept),
             None => {
@@ -1088,7 +1085,6 @@ impl Client {
     fn resume(&mut self, kept: Kept) {
         self.address.clone_from(&kept.server);
         self.name.clone_from(&kept.name);
-        self.used_before = true;
         self.screen = Screen::Loading;
         // What is kept on this device is there to play before the server has answered, or if it never does.
         self.downloads.set_account(Some(Who { server: kept.server.clone(), name: kept.name.clone() }), None);
@@ -1251,7 +1247,6 @@ impl Client {
                 self.toast = Some((words.to_owned(), true, Instant::now() + TOAST));
             }
         }
-        self.used_before = true;
         self.notes.look();
         self.remember_server(&api);
         if let (Some(folder), Some(name), true) = (&self.folder, api.name(), keeping) {
@@ -2027,6 +2022,14 @@ impl Client {
             };
             self.password.clear();
             return true;
+        }
+        // The sign-in step goes back to the start page, and there is nothing before that until somebody is signed in.
+        if matches!(self.screen, Screen::Connect { .. }) {
+            self.choose_server();
+            return true;
+        }
+        if matches!(self.screen, Screen::Servers(_)) && self.api.is_none() {
+            return false;
         }
         match &self.screen {
             // Music goes on in the bar over the page; a film stops.
@@ -3588,7 +3591,7 @@ impl App for Client {
                     Field { key: PASSWORD, label: "Password", value: &self.password, secrecy: self.connect.secrecy() },
                 ];
                 let scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
-                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, self.used_before, at, logs)
+                    screens::connect(viewport, theme, text, &fields, problem.as_deref(), *busy, at, logs)
                 });
                 screens::reaching::fits(viewport, before, scene)
             }
@@ -3671,6 +3674,11 @@ impl App for Client {
                             Face::new(saved.name.trim().to_owned(), saved.look.as_ref(), None, &self.page_theme)
                         }),
                         help: self.connect.fault(&saved.url).map(|trouble| trouble.words(&saved.url).1),
+                        address: host_of(&saved.url),
+                        who: self.folder.as_deref().and_then(|folder| {
+                            let kept = keep::kept_name(folder, &saved.url).map(|name| format!("Signed in as {name}"));
+                            kept.or_else(|| keep::last(folder, &saved.url).map(|last| format!("Last: {}", last.name)))
+                        }),
                         line: self.connect.stays(&saved.url).unwrap_or_else(|| Book::reached(saved, now)),
                         tags: tags.into_iter().filter_map(|(there, tag)| there.then_some(tag)).collect(),
                         found: false,
@@ -3694,6 +3702,8 @@ impl App for Client {
                         face: Face::new(found.name.clone(), None, None, &self.page_theme),
                         own: None,
                         help: None,
+                        address: String::new(),
+                        who: None,
                         line: format!("Found on your network · {}", host_of(&found.url)),
                         tags: Vec::new(),
                         found: true,
@@ -3716,6 +3726,8 @@ impl App for Client {
                     undo: undo.as_deref(),
                     search: self.connect.search(),
                     chosen: self.book.list().iter().position(|saved| self.connect.chosen.as_ref() == Some(&saved.url)),
+                    back: self.api.is_some(),
+                    logs,
                 };
                 let mut scene = screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                     screens::servers(viewport, theme, text, &page)
@@ -4321,7 +4333,8 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) | Screen::Servers(_) => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Connect { .. } => true,
+            Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
             | Screen::Settings(_)
@@ -4345,7 +4358,6 @@ impl App for Client {
                     || self.page_asks()
             }
             Screen::Loading | Screen::Search => self.trail.len() > 1,
-            Screen::Connect { .. } => self.connect.is_over(),
         }
     }
 

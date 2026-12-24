@@ -362,7 +362,6 @@ impl Client {
         self.connect = super::connecting::State::new(Some(&folder));
         self.address.clear();
         self.name.clear();
-        self.used_before = false;
         if self.tv_mode() != tv {
             ask.fullscreen(self.tv_mode());
         }
