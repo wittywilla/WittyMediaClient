@@ -34,6 +34,8 @@ const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on y
 const TO_TRY: &str = "Check that your server is on and on the same network as this device; a guest Wi-Fi often keeps devices apart. A server elsewhere is reached by its address.";
 /// What to do about a server on the list that doesn't answer.
 const IS_OFFLINE: &str = "A server that is offline: check that it is switched on, then press it to try again.";
+/// For someone who has no server here yet.
+const NEW_HERE: &str = "This app shows what is on a WittyMediaServer, run by you or by someone you know. Whoever runs it can tell you its address, or make a code for you on a device that is signed in.";
 
 /// Where things go across the window.
 struct Across {
@@ -593,14 +595,22 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let words = ("Find your server", "Pick your WittyMediaServer, or enter its address.");
     let y = page.heading(&mut scene, text, words, (at.x, y, at.width));
     let mut left = y;
+    let lower = scene.nodes.len();
     for used in [list.saved_first, !list.saved_first] {
         let group = if used { used_before } else { found_here };
         left = group(&mut page, &mut scene, text, list, (at.x, left, at.column));
     }
 
+    let nothing = list.saved.is_empty() && list.found.is_empty();
+    // With no server to list there is room to say what one is.
+    if nothing {
+        left = page.section(&mut scene, text, "New here?", (at.x, left, at.column));
+        left = page.note(&mut scene, text, NEW_HERE, Role::Text, (at.x, left, at.column)) + size * 0.75;
+    }
+    let beside = scene.nodes.len();
+
     let mut right = if at.two { y } else { left };
     right = page.section(&mut scene, text, "Connect another way", (at.second, right, at.column));
-    let nothing = list.saved.is_empty() && list.found.is_empty();
     let enter = Press::new(ENTER_ADDRESS, "Enter an address", Some("Type where your server is."));
     let mut ways = vec![
         Press { kind: if nothing { Kind::Main } else { Kind::Other }, ..enter },
@@ -613,6 +623,14 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
     let away = "For a server away from here.";
     ways.push(Press::new(AWAY_CODE, "Show a code", Some(away)));
     right = page.stack(&mut scene, text, &ways, (at.second, right, at.column)) + size * 0.75;
+    // A short first column stands beside the middle of the buttons, so the two weigh the same.
+    if nothing && at.two {
+        let down = ((right - left) / 2.0).max(0.0);
+        for node in &mut scene.nodes[lower..beside] {
+            node.rect.y += down;
+        }
+        left += down;
+    }
 
     let end = page.foot(&mut scene, text, list.logs, (at.x, left.max(right), at.width));
 
@@ -754,4 +772,78 @@ fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, key: &
     let inside = Rect::new(arrow.right() + size * 0.2, rect.y + (rect.h - size * 1.3) / 2.0, size * 3.2, size * 1.3);
     let style = TextStyle::new(size, theme.text).bold();
     scene.push(&format!("{key}/label"), inside, None, Paint::Text { text: "Back".into(), style });
+}
+
+#[cfg(test)]
+mod tests {
+    use witty_scene::{Direction, TextSize, step};
+
+    use super::*;
+
+    struct Even;
+
+    impl TextMeasure for Even {
+        fn measure(&mut self, text: &str, style: &TextStyle, width: f32) -> TextSize {
+            let all = text.chars().count() as f32 * style.size * 0.5;
+            let lines = (all / width).ceil().max(1.0);
+            TextSize { width: all.min(width), height: lines * style.size * 1.25, lines: lines as _ }
+        }
+    }
+
+    #[test]
+    fn the_arrows_go_across_between_the_columns_and_back() {
+        let names = witty_screens::scene::Theme::default();
+        let card = Card {
+            face: face::Face::new("Den".into(), None, None, &names),
+            own: None,
+            help: None,
+            address: "media.example".into(),
+            who: None,
+            line: String::new(),
+            tags: Vec::new(),
+            found: false,
+            asked: None,
+            reach: Reach::Unknown,
+        };
+        let saved = [card];
+        let list = Servers {
+            saved: &saved,
+            found: &[],
+            manage: false,
+            old: &[],
+            saved_first: true,
+            scrolled: None,
+            undo: None,
+            search: Search::Looked,
+            chosen: None,
+            back: false,
+            logs: false,
+        };
+        let viewport = Viewport {
+            size: (1440.0, 900.0),
+            scale: 1.0,
+            insets: Default::default(),
+            tv: false,
+            comfort: Default::default(),
+        };
+        let scene = servers(&viewport, &Theme::default(), &mut Even, &list);
+        let at = |id| scene.node(id).expect("a node").rect;
+        let card = NodeId::of(saved_names()[0]);
+        let address = NodeId::of(ENTER_ADDRESS);
+        // Right goes by the card's own two buttons to the other column, and Left comes back to this one.
+        let mut here = card;
+        for _ in 0..4 {
+            if at(here).x >= at(address).x {
+                break;
+            }
+            here = step(&scene, Some(here), Direction::Right).expect("somewhere to the right");
+        }
+        assert!(at(here).x >= at(address).x, "the other column is reached from a server");
+        let back = step(&scene, Some(address), Direction::Left).expect("somewhere to the left");
+        assert!(at(back).right() <= at(address).x, "and left of it again from there");
+        // Up and Down stay in the column they are in.
+        let under = step(&scene, Some(address), Direction::Down).expect("the next way");
+        assert_eq!(at(under).x, at(address).x);
+        assert_eq!(step(&scene, Some(under), Direction::Up), Some(address));
+    }
 }

@@ -12,7 +12,7 @@ use witty_screens::ServerName;
 use witty_shell::Viewport;
 
 use crate::brand;
-use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, sample, typed};
+use crate::screens::{Chip as Button, Typed, base, chip, choices, colour_of, column, numbered, sample, split, typed};
 use crate::settings::{Card, Chip, Field, Item, Letter, Note, Tile, Tone};
 use crate::words::tr;
 
@@ -87,12 +87,18 @@ fn wide(text: &mut dyn TextMeasure, words: &str, style: &TextStyle) -> f32 {
 pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show: &Show<'_>) -> Scene {
     let title = tr(show.title);
     let size = base(viewport);
-    let (x, width) = column(viewport, size * 34.0);
+    // A page of several groups stands in two columns where the window has room for them.
+    let groups = show.items.iter().filter(|item| matches!(item, Item::Heading(_))).count();
+    let two = split(viewport, size).filter(|_| groups > 1);
+    let (x, width) = match two {
+        Some((left, second, each)) => (left, second + each - left),
+        None => column(viewport, size * 34.0),
+    };
     let mut scene = Scene::new(show.title, viewport.size, theme);
     let chip_h = size * 2.6;
     let mut y = viewport.insets.top + size;
 
-    let style = TextStyle::new(size * 1.4, theme.text).bold().lines(2);
+    let style = TextStyle::new(size * 1.4, theme.text).bold().centered().lines(2);
     let height = text.measure(&title, &style, width).height;
     let paint = Paint::Text { text: title.clone(), style };
     let node = scene.push("pref/title", Rect::new(x, y, width, height), None, paint);
@@ -130,7 +136,7 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         key: BACK,
         words: back,
         spoken: back.into(),
-        rect: Rect::new(x, bar_y, width, chip_h),
+        rect: Rect::new(x + (width - width.min(size * 34.0)) / 2.0, bar_y, width.min(size * 34.0), chip_h),
         works: true,
         chosen: None,
         group: None,
@@ -158,7 +164,8 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         theme,
         text,
         size,
-        width: list.w,
+        width: two.map_or(list.w, |(_, _, each)| each),
+        marks: Vec::new(),
         scroller,
         top: 0.0,
         act: 0,
@@ -187,7 +194,11 @@ pub fn page(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, show
         }
         laid.item(at, item);
     }
-    let (content, first) = (laid.top + size, laid.first);
+    let height = match two {
+        Some((left, second, _)) => laid.halve(second - left),
+        None => laid.top,
+    };
+    let (content, first) = (height + size, laid.first);
     let most = (content - list.h).max(0.0);
     scene.scrollers[0].content = content;
     scene.scrollers[0].offset = show.scrolled.filter(|_| !show.fresh).unwrap_or(0.0).clamp(0.0, most);
@@ -203,6 +214,8 @@ struct Laying<'a> {
     width: f32,
     scroller: Option<usize>,
     top: f32,
+    /// Where each group begins: its first node, and how far down it is.
+    marks: Vec<(usize, f32)>,
     /// How many buttons and lines the items had so far.
     act: usize,
     /// How many bars they had.
@@ -220,6 +233,20 @@ struct Laying<'a> {
 }
 
 impl Laying<'_> {
+    /// Takes the later groups to a second column, `across` to the right, split so that the two are as even as the
+    /// groups allow. Returns how tall the page is then.
+    fn halve(&mut self, across: f32) -> f32 {
+        let total = self.top;
+        let taller = |top: f32| top.max(total - top);
+        let best = self.marks.iter().skip(1).min_by(|a, b| taller(a.1).total_cmp(&taller(b.1)));
+        let Some(&(node, top)) = best else { return total };
+        for moved in &mut self.scene.nodes[node..] {
+            moved.rect.x += across;
+            moved.rect.y -= top;
+        }
+        taller(top)
+    }
+
     fn focus(&mut self, group: Option<String>) -> Focus {
         self.order += 1;
         Focus { order: 1_000 + self.order, group }
@@ -260,7 +287,8 @@ impl Laying<'_> {
                 if at > 0 {
                     self.top += size * 0.9;
                 }
-                let style = TextStyle::new(size * 0.9, self.theme.text_secondary).bold().lines(2);
+                self.marks.push((self.scene.nodes.len(), self.top));
+                let style = TextStyle::new(size * 0.9, self.theme.text_secondary).bold().centered().lines(2);
                 self.top += self.words(&format!("pref/item/{at}"), words, style, Role::Heading, 2) + size * 0.4;
             }
             Item::Text(words, tone) => {
@@ -272,6 +300,8 @@ impl Laying<'_> {
                     Tone::Good => self.theme.accent,
                 };
                 let style = TextStyle::new(size * 0.95, ink).lines(60);
+                // A short quiet line under a group's heading is centred with it.
+                let style = if *tone == Tone::Quiet { style.centered() } else { style };
                 let role = Role::Text;
                 self.top += self.words(&format!("pref/item/{at}"), words, style, role, 0) + size * 0.5;
             }

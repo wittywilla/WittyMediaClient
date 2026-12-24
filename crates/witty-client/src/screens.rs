@@ -212,6 +212,36 @@ pub(crate) fn column(viewport: &Viewport, widest: f32) -> (f32, f32) {
     (viewport.insets.left + (free - width) / 2.0, width)
 }
 
+/// Where two columns of an app screen go: their left edges and how wide each is. None where the window is too narrow
+/// for two, as on the start page.
+pub(crate) fn split(viewport: &Viewport, size: f32) -> Option<(f32, f32, f32)> {
+    let free = viewport.size.0 - viewport.insets.left - viewport.insets.right;
+    let gutter = size * 2.0;
+    let each = (free - size * 2.5 - gutter) / 2.0;
+    if each < size * 22.0 {
+        return None;
+    }
+    let each = each.min(size * 30.0);
+    let left = viewport.insets.left + (free - each * 2.0 - gutter) / 2.0;
+    Some((left, left + each + gutter, each))
+}
+
+/// Moves what a screen holds down to the middle of the window, where there is room over. `under` nodes at the start,
+/// the light behind it, stay where they are. For screens with nothing to type in, which an on-screen keyboard would
+/// cover.
+fn middle(scene: &mut Scene, viewport: &Viewport, under: usize) {
+    let nodes = &mut scene.nodes[under..];
+    let top = nodes.iter().map(|node| node.rect.y).fold(f32::MAX, f32::min);
+    let foot = nodes.iter().map(|node| node.rect.bottom()).fold(0.0, f32::max);
+    let room = viewport.size.1 - viewport.insets.bottom - viewport.insets.top;
+    let down = viewport.insets.top + (room - (foot - top)) / 2.0 - top;
+    if down > 0.0 {
+        for node in nodes {
+            node.rect.y += down;
+        }
+    }
+}
+
 /// A column of labelled fields, a problem if there is one, and buttons under them. Each button is its name, its words,
 /// whether it is the main one, and whether pressing it does anything.
 struct Entry<'a> {
@@ -318,16 +348,16 @@ fn entry_top<'a>(
     if let Some(server) = server {
         server.draw(&mut form, theme);
     }
-    form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().lines(3), Role::Heading);
+    form.line("title", page.title, TextStyle::new(size * 1.7, theme.text).bold().centered().lines(3), Role::Heading);
     form.y += size * 1.2;
     if let Some(intro) = page.intro {
-        form.line("intro", intro, TextStyle::new(size, theme.text_secondary).lines(4), Role::Text);
+        form.line("intro", intro, TextStyle::new(size, theme.text_secondary).centered().lines(4), Role::Text);
         form.y += size * 1.2;
     }
     field_rows(&mut form, theme, page.fields);
 
     if let Some(problem) = page.problem {
-        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).centered().lines(4), Role::Alert);
         form.y += size * 0.8;
     }
     form
@@ -383,10 +413,12 @@ pub fn who(
     if let Some(server) = server {
         server.draw(&mut form, theme);
     }
-    form.line("title", "Who's watching?", TextStyle::new(size * 1.7, theme.text).bold().lines(2), Role::Heading);
+    let style = TextStyle::new(size * 1.7, theme.text).bold().centered().lines(2);
+    form.line("title", "Who's watching?", style, Role::Heading);
     form.y += size * 0.8;
     if let Some(problem) = problem {
-        form.line("problem", problem, TextStyle::new(size * 0.95, theme.danger).lines(4), Role::Alert);
+        let style = TextStyle::new(size * 0.95, theme.danger).centered().lines(4);
+        form.line("problem", problem, style, Role::Alert);
         form.y += size * 0.6;
     }
     // The tiles: as many in a row as fit, centred, each a picture with its name and a mark under it. Smaller when
@@ -468,18 +500,30 @@ pub fn who(
         (CHANGE_SERVER, "Change server", false, !busy),
     ];
     let others: &[(&'static str, &str, bool, bool)] = if switching { &[] } else { &other };
-    for &(key, words, main, works) in others {
-        let colours = if main { (theme.accent, theme.on_accent) } else { (theme.card, theme.text) };
-        form.button(key, words, colours, works);
-    }
+    let mut ways: Vec<(&'static str, &str)> = others.iter().map(|(key, words, ..)| (*key, *words)).collect();
     if switching && sign_out {
-        form.button(SIGN_OUT, "Sign out", (theme.card, theme.text), !busy);
+        ways.push((SIGN_OUT, "Sign out"));
     }
     if switching {
-        form.button(CANCEL, "Cancel", (theme.card, theme.text), !busy);
+        ways.push((CANCEL, "Cancel"));
+    }
+    // Side by side where there is room for all of them, and one under the other where there isn't.
+    let (gap, count) = (size * 0.6, ways.len() as f32);
+    let each = ((grid_width - gap * (count - 1.0)) / count).min(size * 15.0);
+    let row = each >= size * 12.0;
+    let left = grid_x + (grid_width - each * count - gap * (count - 1.0)) / 2.0;
+    for (at, (key, words)) in ways.into_iter().enumerate() {
+        if row {
+            let focus = form.focus();
+            let place = (left + at as f32 * (each + gap), each);
+            form.button_in(key, words, (theme.card, theme.text), !busy, place, focus);
+        } else {
+            form.button(key, words, (theme.card, theme.text), !busy);
+        }
     }
     let first = profiles.iter().position(|profile| profile.last).unwrap_or(0);
     form.scene.default_focus = (!profiles.is_empty()).then(|| NodeId::of(&format!("{PROFILE}{first}")));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
@@ -551,6 +595,9 @@ pub fn message(
 ) -> Scene {
     let size = base(viewport);
     let mut scene = Scene::new("WittyMediaClient", viewport.size, theme);
+    if retry || back {
+        reaching::glow(&mut scene, theme);
+    }
     let (x, width) = column(viewport, size * 32.0);
     let style = TextStyle::new(size, theme.text).lines(6).centered();
     let height = text.measure(words, &style, width).height;
@@ -590,6 +637,10 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
     let style = TextStyle::new(size, theme.text).lines(6).centered();
     let height = text.measure(words, &style, width).height;
     let y = viewport.size.1 / 2.0 - height;
+    reaching::glow(&mut scene, theme);
+    let card = Rect::new(x - size, y - size * 1.5, width + size * 2.0, height + size * 6.6);
+    let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: size, border: Some((1.0, theme.border)) };
+    scene.push("message/card", card, None, paint);
     let paint = Paint::Text { text: words.into(), style };
     scene.push("message", Rect::new(x, y, width, height), None, paint).access = Some(Access::new(Role::Alert, words));
     let (button, gap) = (size * 8.0, size);
@@ -601,7 +652,7 @@ pub fn question(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, 
             Rect::new(x + width / 2.0 - all / 2.0 + at as f32 * (button + gap), y + height + size, button, size * 2.6);
         let fill = if at == 0 { theme.accent } else { theme.card };
         let node =
-            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(rect.h, viewport.tv), border: None });
+            scene.push(key, rect, None, Paint::Box { fill: Fill::Solid(fill), radius: theme.button_radius(rect.h, viewport.tv), border: Some((1.0, theme.border)) });
         node.focus = Some(Focus { order: at as u32 + 1, group: None });
         node.action = Some(action);
         node.access = Some(Access::new(Role::Button, label));
