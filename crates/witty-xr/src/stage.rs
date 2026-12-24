@@ -541,10 +541,16 @@ impl Stage {
         (cinema::facing(turn, rise, far), cinema::bent(self.prefs.panel, PANEL_ASPECT, far))
     }
 
+    /// The headset's menu or card is in front of where the panel stands. The panel is wider than they are, so it goes
+    /// while they are up instead of showing its cut edges beside them. On the cinema's screen it has no edges to show.
+    fn covered(&self) -> bool {
+        self.cards.is_shown() && !self.on_screen()
+    }
+
     /// What can be pointed at now, nearest things last.
     fn places(&self) -> Vec<(Which, Pose, Shape)> {
         let mut all = Vec::new();
-        if !self.hidden {
+        if !self.hidden && !self.covered() {
             let (pose, shape) = self.app_place();
             all.push((Which::App, pose, shape));
             if self.bar.is_shown() {
@@ -1605,7 +1611,7 @@ impl Stage {
             let place = cinema::screen(&self.film.layout, &self.prefs, self.film.aspect);
             add(Which::Film, self.film.canvas.sheet(), place, film::parts(&self.film.layout), true, 0.0);
         }
-        if self.playing_music && !self.hidden {
+        if self.playing_music && !self.hidden && !self.covered() {
             add(Which::Music, self.music.sheet(), self.music_place(), [WHOLE; 2], true, 0.0);
         }
         for (which, pose, shape) in self.places() {
