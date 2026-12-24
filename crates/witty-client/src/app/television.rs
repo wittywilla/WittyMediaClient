@@ -746,7 +746,10 @@ impl Client {
                     scene.claim = scene.claim.or(Some(id));
                 }
                 let plays = matches!(self.screen, Screen::Player | Screen::Disc | Screen::Photo(_) | Screen::Module(_));
-                if self.television.legend.is_some() && !plays && self.bar_nodes.is_empty() {
+                // A page with a line of its own for the keys needs no second one.
+                let told = matches!(self.screen, Screen::Page)
+                    && self.page().is_some_and(|page| crate::livetv::keys::hints(&page.document().root));
+                if self.television.legend.is_some() && !plays && !told && self.bar_nodes.is_empty() {
                     television::legend(&mut scene, viewport, &theme, text, self.television.hand);
                 }
                 return scene;

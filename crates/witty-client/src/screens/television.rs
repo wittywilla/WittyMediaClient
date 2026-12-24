@@ -111,6 +111,8 @@ fn press(scene: &mut Scene, theme: &Theme, size: f32, order: &mut u32, button: &
 pub fn list(scene: &mut Scene, viewport: &Viewport, theme: &Theme, title: &str, lines: &[String], before: Option<&Scene>) {
     let size = base(viewport);
     beneath(scene, viewport);
+    // A page draws its own focus, and what lies over it has the app's.
+    scene.ring = Some(theme.focus);
     let (row, gap) = (size * 2.7, size * 0.5);
     let width = (size * 24.0).min(viewport.size.0 - size * 2.0);
     let lines = &lines[..lines.len().min(MOST_LINES)];
@@ -168,6 +170,7 @@ pub struct Keys<'a> {
 /// One keyboard for every field of the app, reached with four arrows and OK.
 pub fn keyboard(scene: &mut Scene, viewport: &Viewport, theme: &Theme, keys: &Keys<'_>) {
     beneath(scene, viewport);
+    scene.ring = Some(theme.focus);
     let size = base(viewport);
     let side = viewport.insets.left.max(viewport.insets.right).max(size);
     let width = (viewport.size.0 - side * 2.0).min(size * 46.0);
