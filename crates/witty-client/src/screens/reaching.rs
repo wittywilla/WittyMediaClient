@@ -10,7 +10,7 @@ use witty_shell::Viewport;
 use super::codes::{Boxes, boxes};
 use super::face::Face;
 use super::{
-    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, numbered,
+    CANCEL, CHANGE_SERVER, Entry, Field, Form, MOST_ROWS, RETRY, Secrecy, base, column, entry, entry_top, middle, numbered, split,
 };
 use crate::connect::Stage;
 use crate::connect::pad::{self, LENGTH};
@@ -128,6 +128,20 @@ pub(super) fn problem(form: &mut Form<'_>, theme: &Theme, words: Option<&str>) {
         form.line("problem", words, TextStyle::new(size * 0.95, theme.danger).centered().lines(5), Role::Alert);
         form.y += size * 0.8;
     }
+}
+
+/// Widens a screen's column to two side by side, for what is over both of them. Says where they are, where there is
+/// room for two; [`column_at`] then puts what follows in one of them.
+pub(super) fn open(form: &mut Form<'_>, viewport: &Viewport) -> Option<(f32, f32, f32)> {
+    let two = split(viewport, form.size);
+    if let Some((left, second, each)) = two {
+        (form.x, form.width) = (left, second + each - left);
+    }
+    two
+}
+
+pub(super) fn column_at(form: &mut Form<'_>, x: f32, width: f32, y: f32) {
+    (form.x, form.width, form.y) = (x, width, y);
 }
 
 pub(super) fn buttons(form: &mut Form<'_>, theme: &Theme, list: &[(&'static str, &str, bool, bool)]) {
@@ -289,8 +303,13 @@ pub const SLOW: &str = "This is taking longer than usual. The server may be waki
 /// Draws the steps, each with a mark and a word for how it stands: never the colour alone.
 fn steps(form: &mut Form<'_>, theme: &Theme, view: &Steps<'_>) {
     let size = form.size;
-    for (at, (words, stands)) in view.list().into_iter().enumerate() {
-        let row = Rect::new(form.x, form.y, form.width, size * 2.0);
+    let list = view.list();
+    // The list stands in the middle of its column, its marks in one line.
+    let style = TextStyle::new(size, theme.text);
+    let widest = list.iter().map(|(words, _)| form.text.measure(words, &style, 10_000.0).width).fold(0.0, f32::max);
+    let inset = ((form.width - size * 2.0 - widest) / 2.0).max(0.0);
+    for (at, (words, stands)) in list.into_iter().enumerate() {
+        let row = Rect::new(form.x + inset, form.y, form.width - inset, size * 2.0);
         let key = format!("step/{at}");
         let mark = Rect::new(row.x + size * 0.2, row.y + size * 0.45, size * 1.1, size * 1.1);
         let (fill, sign) = match stands {
@@ -364,9 +383,18 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
             form.scene.default_focus = Some(NodeId::of(CANCEL));
         }
         What::Trouble(trouble) => {
+            let two = open(&mut form, viewport);
             heading(&mut form, theme, trouble.title);
+            let top = form.y;
+            if let Some((left, _, each)) = two {
+                column_at(&mut form, left, each, top);
+            }
             paragraph(&mut form, theme, "body", trouble.body);
             steps(&mut form, theme, &view.steps);
+            let low = form.y;
+            if let Some((_, second, each)) = two {
+                column_at(&mut form, second, each, top);
+            }
             if let Some(code) = trouble.code {
                 let side = (size * 11.0).min(form.width);
                 let rect = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
@@ -402,7 +430,10 @@ pub fn status(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vi
                 list.push((COPY, words, false, true));
             }
             buttons(&mut form, theme, &list);
+            form.y = form.y.max(low);
             form.scene.default_focus = list.first().map(|(key, ..)| NodeId::of(key));
+            // The light was drawn first, with the server's mark.
+            middle(&mut form.scene, viewport, 1);
         }
     }
     form.scene
@@ -425,7 +456,12 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     mark(&mut form, theme, view.brand);
     let changed = view.was.is_some();
     let title = if changed { "This isn't the server you used before" } else { "Is this your server?" };
+    let two = open(&mut form, viewport);
     heading(&mut form, theme, title);
+    let top = form.y;
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, top);
+    }
     let host = view.server.split_once("://").map_or(view.server, |(_, rest)| rest);
     let intro = if changed {
         format!(
@@ -437,6 +473,10 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         )
     };
     paragraph(&mut form, theme, "intro", &intro);
+    let low = form.y;
+    if let Some((_, second, each)) = two {
+        column_at(&mut form, second, each, top);
+    }
     let style = TextStyle::new(size * 1.7, theme.text).bold().centered();
     let spoken: String =
         view.fingerprint.chars().map(|c| if c == '-' { ", ".to_owned() } else { format!("{c} ") }).collect();
@@ -458,7 +498,9 @@ pub fn trust(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         list.push((FORGET, "Remove this server from this device", false, !view.busy));
     }
     buttons(&mut form, theme, &list);
+    form.y = form.y.max(low);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
@@ -490,7 +532,12 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.line("print", &format!("Fingerprint {print}"), style, Role::Text);
         form.y += size * 0.8;
     }
+    let two = open(&mut form, viewport);
     heading(&mut form, theme, "Enter the code");
+    let top = form.y;
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, top);
+    }
     let intro = "On a device that's signed in, open Settings, Sign in another device, and make a code. Every server this device knows or finds on the network is asked whether it made it.";
     paragraph(&mut form, theme, "intro", intro);
     let row = Boxes {
@@ -509,6 +556,15 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.y += size * 0.8;
     }
     problem(&mut form, theme, view.problem);
+    // Side by side, the other ways stay under the boxes and the pad stands beside them.
+    let mut low = 0.0;
+    let mut first = top;
+    if two.is_some() {
+        first = form.y;
+    }
+    if let Some((_, second, each)) = two {
+        column_at(&mut form, second, each, top);
+    }
     // The pad: as many keys across as leave each one wide enough to touch, then Erase and Clear.
     let across = if form.width / 8.0 < size * 2.6 { 6 } else { 8 };
     let key = (form.width / across as f32).min(size * 4.0);
@@ -544,6 +600,10 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
         form.scene.push(&format!("{name}/label"), words, None, Paint::Text { text: label, style });
     }
     form.y = last + key_h + size;
+    if let Some((left, _, each)) = two {
+        low = form.y;
+        column_at(&mut form, left, each, first);
+    }
     let mut list = vec![(SCAN, "Scan a QR code instead", false, !view.busy)];
     if witty_shell::system::can_copy() {
         list.push((PASTE, "Paste a code or link", false, !view.busy));
@@ -551,7 +611,9 @@ pub fn enter(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, vie
     list.push((super::pairing::PASSWORD, "Use a password instead", false, true));
     list.push((CANCEL, "Cancel", false, true));
     buttons(&mut form, theme, &list);
+    form.y = form.y.max(low);
     form.scene.default_focus = Some(NodeId::of(pad_names()[0]));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 
@@ -720,22 +782,39 @@ pub fn remove_all(
 /// What to do about a password nobody remembers. The server has no way to set a new one without someone who may.
 pub fn forgotten(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure) -> Scene {
     let mut form = form(viewport, theme, text, "Forgotten password", 30.0);
-    heading(&mut form, theme, "Forgotten your password?");
-    let steps = [
-        ("ask", "Ask whoever runs the server. An administrator can give you a new password: they open the server in a browser, then Settings, then Profiles, and choose your profile."),
-        ("kids", "For a kids' or guest profile, the adult who looks after it can do the same."),
-        ("only", "If you are the only administrator, go to the computer the server runs on and run:"),
-    ];
-    for (key, words) in steps {
-        paragraph(&mut form, theme, key, words);
-    }
+    glow(&mut form.scene, theme);
     let size = form.size;
+    let two = open(&mut form, viewport);
+    let (x, width) = (form.x, form.width);
+    heading(&mut form, theme, "Forgotten your password?");
+    let top = form.y;
+    let section = |form: &mut Form<'_>, key: &str, words: &str| {
+        let style = TextStyle::new(form.size * 1.1, theme.text).bold().centered().lines(2);
+        form.line(key, words, style, Role::Heading);
+        form.y += form.size * 0.6;
+    };
+    if let Some((left, _, each)) = two {
+        column_at(&mut form, left, each, top);
+    }
+    section(&mut form, "asking", "Ask for a new one");
+    paragraph(&mut form, theme, "ask", "Ask whoever runs the server. An administrator can give you a new password: they open the server in a browser, then Settings, then Profiles, and choose your profile.");
+    paragraph(&mut form, theme, "kids", "For a kids' or guest profile, the adult who looks after it can do the same.");
+    let low = form.y;
+    if let Some((_, second, each)) = two {
+        column_at(&mut form, second, each, top);
+    }
+    section(&mut form, "running", "If you run the server");
+    paragraph(&mut form, theme, "only", "If you are the only administrator, go to the computer the server runs on and run:");
     let command = "wittymediaserver reset-password <your name>";
     form.line("command", command, TextStyle::new(size, theme.text).bold().centered().lines(3), Role::Text);
     form.y += size * 0.9;
+    let y = form.y.max(low) + size * 0.6;
+    let each = width.min(size * 30.0);
+    column_at(&mut form, x + (width - each) / 2.0, each, y);
     paragraph(&mut form, theme, "code", "Still signed in on another device? There you can sign this one in with a code, with no password.");
     buttons(&mut form, theme, &[(CANCEL, "Back", true, true)]);
     form.scene.default_focus = Some(NodeId::of(CANCEL));
+    middle(&mut form.scene, viewport, 1);
     form.scene
 }
 

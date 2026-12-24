@@ -199,26 +199,25 @@ pub struct At<'a> {
 }
 
 impl At<'_> {
-    /// Its mark beside its name, with the fingerprint under them.
+    /// Its mark over its name, in the middle, with the fingerprint under them.
     pub(super) fn draw(&self, form: &mut Form<'_>, theme: &Theme) {
         let size = form.size;
-        let side = size * 2.4;
-        let badge = Rect::new(form.x, form.y, side, side);
+        let side = size * 2.8;
+        let badge = Rect::new(form.x + (form.width - side) / 2.0, form.y, side, side);
         self.face.badge(&mut form.scene, theme, "server/mark", badge, None);
-        let x = badge.right() + size * 0.8;
-        let high = if self.fingerprint.is_some() { size * 1.5 } else { side };
-        let name = Rect::new(x, form.y, form.x + form.width - x, high);
-        form.scene.push("server", name, None, Paint::None).access = Some(Access::new(Role::Text, &*self.face.name));
-        let line = Rect::new(name.x, name.y + (high - size * 1.5) / 2.0, name.w, size * 1.5);
-        self.face.draw_name(&mut form.scene, form.text, "server/name", line, None, (size * 1.1, theme.text, false));
+        let line = Rect::new(form.x, badge.bottom() + size * 0.25, form.width, size * 1.6);
+        form.scene.push("server", line, None, Paint::None).access = Some(Access::new(Role::Text, &*self.face.name));
+        self.face.draw_name(&mut form.scene, form.text, "server/name", line, None, (size * 1.1, theme.text, true));
+        form.y = line.bottom();
         if let Some(print) = self.fingerprint {
             let words = format!("Fingerprint {print}");
-            let rect = Rect::new(name.x, name.bottom(), name.w, size * 1.1);
-            let style = TextStyle::new(size * 0.8, theme.text_secondary);
-            form.scene.push("server/print", rect, None, Paint::Text { text: words, style }).access =
+            let rect = Rect::new(form.x, form.y, form.width, size * 1.1);
+            let style = TextStyle::new(size * 0.8, theme.text_secondary).centered();
+            form.scene.push("server/print", rect, None, Paint::Text { text: words.clone(), style }).access =
                 Some(Access::new(Role::Text, words.clone()));
+            form.y += rect.h;
         }
-        form.y += side + size * 1.2;
+        form.y += size;
     }
 }
 
