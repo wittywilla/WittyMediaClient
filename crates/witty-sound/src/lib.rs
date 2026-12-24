@@ -114,9 +114,26 @@ struct Held {
 
 struct Inner {
     heard: bool,
+    /// Counts the short sounds: a new one ends the one before it.
+    short: AtomicU64,
     held: Mutex<Held>,
     wake: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync>>>>,
     measures: mix::Measures,
+}
+
+/// One channel at one rate as pairs of samples at another.
+fn at_rate(samples: &[f32], from: u32, to: u32) -> Vec<i16> {
+    let step = f64::from(from) / f64::from(to.max(1));
+    let count = (samples.len() as f64 / step) as usize;
+    (0..count)
+        .flat_map(|k| {
+            let at = k as f64 * step;
+            let (low, share) = (at as usize, at.fract() as f32);
+            let one = |k: usize| samples.get(k).copied().unwrap_or(0.0);
+            let value = one(low) + (one(low + 1) - one(low)) * share;
+            [(value.clamp(-1.0, 1.0) * 32_767.0) as i16; 2]
+        })
+        .collect()
 }
 
 #[derive(Clone)]
@@ -148,12 +165,41 @@ impl Sound {
             listener: None,
             turn: 0,
         };
-        Self(Arc::new(Inner { heard, held: Mutex::new(held), wake: Arc::default(), measures: Arc::default() }))
+        Self(Arc::new(Inner { heard, short: AtomicU64::new(0), held: Mutex::new(held), wake: Arc::default(), measures: Arc::default() }))
     }
 
     /// What wakes the window, from any thread, when there is something new to read.
     pub fn wake_with(&self, wake: Box<dyn Fn() + Send + Sync>) {
         *lock(&self.0.wake) = Some(Arc::from(wake));
+    }
+
+    /// Plays a short sound (one channel, `rate` samples a second) beside whatever plays, on a thread of its own, where it is
+    /// made too. `volume` is from 0 to 1. Nothing is even opened when nothing would be heard.
+    pub fn short(&self, rate: u32, volume: f64, samples: impl FnOnce() -> Vec<f32> + Send + 'static) {
+        let turn = self.0.short.fetch_add(1, Ordering::AcqRel) + 1;
+        if !self.0.heard || volume <= 0.0 || rate == 0 || lock(&self.0.held).muted {
+            return;
+        }
+        let inner = self.0.clone();
+        std::thread::spawn(move || {
+            let samples = samples();
+            if samples.is_empty() {
+                return;
+            }
+            let out = match wmp_media::AudioOutput::device() {
+                Ok(out) => out,
+                Err(error) => return log::warn!("A short sound couldn't be played: {error}"),
+            };
+            out.set_volume(volume.min(1.0));
+            out.chime(&at_rate(&samples, rate, out.sample_rate()));
+            let long = Duration::from_secs_f64(samples.len() as f64 / f64::from(rate) + 0.25);
+            let start = Instant::now();
+            let step = Duration::from_millis(40);
+            while start.elapsed() < long && inner.short.load(Ordering::Acquire) == turn && !lock(&inner.held).muted {
+                std::thread::sleep(step);
+            }
+            out.stop();
+        });
     }
 
     /// Plays this instead of whatever plays. Gives back its turn, which [`Sound::turn`] says while it is heard.

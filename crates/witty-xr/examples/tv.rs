@@ -84,6 +84,7 @@ fn living(folder: &Path, only: &str) {
             reach: 1.05,
             around: 1.0,
             whole: 1.0,
+            time: 0.0,
         };
         let standing = Standing {
             set,
@@ -94,10 +95,15 @@ fn living(folder: &Path, only: &str) {
             picture: Some(picture.clone()),
             shine: if view.era.tube_is_grey() { Vec3::splat(shine.element_sum() / 3.0) } else { shine } * 0.5,
             on: 0.5,
+            film: 1.0,
+            snow: 0.0,
+            open: 1.0,
+            dot: 0.0,
+            grey: 0.0,
             channel: None,
             shade: 1.0,
         };
-        painter.stand(light, vec![standing]);
+        painter.stand(Some((light, vec![standing])));
         let way = (view.to - view.eye).normalize();
         let turn = Quat::from_euler(EulerRot::YXZ, (-way.x).atan2(-way.z), way.y.asin(), 0.0);
         let eyes = eyes_at(
