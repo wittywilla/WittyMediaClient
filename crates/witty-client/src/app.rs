@@ -3841,6 +3841,7 @@ impl App for Client {
                 }
                 page.set_foot(Self::foot_of(page.document()));
                 let mut scene = page.scene(&here, before, text);
+                paging::stations(page, &mut scene);
                 let foot = here.insets.bottom;
                 if let Some(words) = away {
                     away::status_strip(&mut scene, viewport, &self.theme, words, strip);

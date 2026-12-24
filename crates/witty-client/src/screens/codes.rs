@@ -169,7 +169,10 @@ pub fn backdrop(scene: &mut Scene, viewport: &Viewport, theme: &Theme, url: &str
     let paint = Paint::Image { url: url.to_owned(), fill: true, radius: 0.0, placeholder: theme.background };
     scene.push("backdrop", all, None, paint);
     let Rgba([r, g, b, _]) = theme.background;
-    let veil = Fill::Horizontal(Rgba([r, g, b, 214]), Rgba([r, g, b, 150]));
+    // The picture is a dark scene: under a light theme it is all but covered, or the page would read as grey.
+    let light = u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) >= 1280;
+    let (left, right) = if light { (244, 224) } else { (214, 150) };
+    let veil = Fill::Horizontal(Rgba([r, g, b, left]), Rgba([r, g, b, right]));
     scene.push("backdrop/veil", all, None, Paint::Box { fill: veil, radius: 0.0, border: None });
 }
 

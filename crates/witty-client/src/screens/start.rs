@@ -445,6 +445,10 @@ fn server_row(
             Tag::Private => (theme.border, theme.text),
             Tag::Stale => (theme.border, theme.danger),
         };
+        // In a narrow card the first one starts under the mark instead.
+        if number == 0 && !after_name && tag_x + wide > end + 1.0 {
+            tag_x = x + size * 0.6;
+        }
         if tag_x + wide > end + 1.0 {
             break;
         }
