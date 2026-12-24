@@ -23,7 +23,8 @@ const NARROWEST: f32 = 22.0;
 const PLAY: &str = "outline:M10.125 8.625L15.375 12L10.125 15.375z";
 const CHEVRON: &str = "outline:M8.5 4L7 5.5L13.5 12L7 18.5L8.5 20l8-8z";
 /// The pencil of the button that renames a server, on the catalogue's grid.
-const PENCIL: &str = "outline:M4 16.5V20h3.5L18 9.5L14.5 6zM16 4.5L19.500 8l1-1a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z";
+const PENCIL: &str =
+    "outline:M4 16.5V20h3.5L18 9.5L14.5 6zM16 4.5L19.500 8l1-1a1.4 1.4 0 0 0 0-2l-1.5-1.5a1.4 1.4 0 0 0-2 0z";
 const LOOKING: &str = "Servers on your network show up here as they answer.";
 /// What to do when the system doesn't let the app look for servers.
 const NOT_ALLOWED: &str = "This device doesn't let the app look for servers on your network. Open the device's Settings, find Local Network under Privacy, and turn it on for WittyMediaClient. A server can also be entered by its address.";
@@ -236,8 +237,7 @@ impl Page<'_> {
         let side = size * 2.0;
         let words = [("Witty", theme.text), ("Media", accent_text(theme)), ("Client", theme.text)];
         let style = |ink| TextStyle::new(size * 1.3, ink).bold();
-        let wide: Vec<f32> =
-            words.iter().map(|(word, ink)| text.measure(word, &style(*ink), 10_000.0).width).collect();
+        let wide: Vec<f32> = words.iter().map(|(word, ink)| text.measure(word, &style(*ink), 10_000.0).width).collect();
         let gap = size * 0.625;
         let left = x + (width - side - gap - wide.iter().sum::<f32>()) / 2.0;
         // The mark is drawn on a grid of 64: a rounded tile, a ring, and the triangle that says play.
@@ -345,7 +345,8 @@ fn state_line(card: &Card, mut fits: impl FnMut(&str) -> bool) -> String {
     let joined = |words: [&str; 2]| words.into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join(" · ");
     let mut first = joined([card.address.as_str(), who]);
     if !fits(&first) {
-        first = [card.address.as_str(), who].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n");
+        first =
+            [card.address.as_str(), who].into_iter().filter(|words| !words.is_empty()).collect::<Vec<_>>().join("\n");
     }
     let lines = [first, told];
     lines.into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
@@ -417,7 +418,8 @@ fn server_row(
     }
     let state = card.reach.words().unwrap_or("");
     let more = card.tags.iter().map(|tag| tag.words());
-    for words in [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(more)
+    for words in
+        [line_words.replace('\n', ", ").as_str(), state].into_iter().filter(|words| !words.is_empty()).chain(more)
     {
         spoken.push_str(", ");
         spoken.push_str(words);
@@ -654,9 +656,9 @@ pub fn servers(viewport: &Viewport, theme: &Theme, text: &mut dyn TextMeasure, l
         reversed: false,
         covers: EVERYTHING,
     });
-    let chosen = list.chosen.filter(|at| *at < list.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
-    scene.default_focus =
-        chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
+    let chosen =
+        list.chosen.filter(|at| *at < list.saved.len().min(MOST_SERVERS)).map(|at| NodeId::of(saved_names()[at]));
+    scene.default_focus = chosen.or_else(|| scene.nodes.iter().find(|node| node.focus.is_some()).map(|node| node.id));
 
     if let Some(words) = list.undo {
         let width = at.column;
@@ -709,9 +711,18 @@ pub fn sign_in(
         Some(server) => page.server(&mut scene, text, server, (x, 0.0, at.width)),
         None => page.lockup(&mut scene, text, (x, 0.0, at.width)),
     };
+    // In a headset typing is the slowest way in, so signing in with a phone comes first there, and nothing asks for a
+    // link to be pasted.
+    let headset = crate::host::in_headset();
     let paste = "Type its address, or paste an invite link.";
-    let words = ("Connect to your server", if witty_shell::system::can_copy() { paste } else { "Type its address." });
-    let y = page.heading(&mut scene, text, words, (x, y, at.width));
+    let paste = if witty_shell::system::can_copy() && !headset { paste } else { "Type its address." };
+    let mut y = page.heading(&mut scene, text, ("Connect to your server", paste), (x, y, at.width));
+    let code = (PAIR, "Use a code instead", "Approve it on a signed-in device.", !busy);
+    if headset {
+        let (key, title, note, works) = code;
+        let first = [Press { works, ..Press::new(key, title, Some(note)) }];
+        y = page.stack(&mut scene, text, &first, (x, y, at.width)) + size * 0.75;
+    }
 
     let left = page.section(&mut scene, text, "With a name and password", (x, y, at.column));
     let corner = theme.button_radius(size * 2.8, viewport.tv);
@@ -732,19 +743,15 @@ pub fn sign_in(
     let right = if at.two { y } else { left };
     let right = page.section(&mut scene, text, "Other ways to sign in", (second, right, at.column));
     let ways = [
-        (PAIR, "Use a code instead", "Approve it on a signed-in device.", !busy),
+        code,
         (reaching::ENTER_CODE, "Enter a code", "Type a signed-in device's code.", !busy),
         (reaching::SCAN, "Scan a QR code", "Point the camera at a device's code.", !busy),
         // For a server that is somewhere else: a television has no way to type an invite.
-        (
-            AWAY_CODE,
-            "Show a code",
-            "For a server away from here.",
-            !busy,
-        ),
+        (AWAY_CODE, "Show a code", "For a server away from here.", !busy),
         (reaching::FORGOTTEN, "Forgotten password?", "What to do if it is lost.", true),
     ]
     .into_iter()
+    .filter(|(key, ..)| !(headset && *key == PAIR))
     .filter(|(key, ..)| *key != reaching::SCAN || crate::connect::camera::worth_offering(viewport.tv))
     .map(|(key, title, note, works)| Press { works, ..Press::new(key, title, Some(note)) })
     .collect::<Vec<_>>();
@@ -759,13 +766,15 @@ pub fn sign_in(
     }
     // Back to the start page, where servers are found and chosen.
     back(&mut scene, viewport, theme, size, CHANGE_SERVER, !busy);
-    scene.default_focus = fields.first().map(|field| NodeId::of(field.key));
+    scene.default_focus =
+        if headset { Some(NodeId::of(PAIR)) } else { fields.first().map(|field| NodeId::of(field.key)) };
     scene
 }
 
 /// The way back, at the top left of the window.
 fn back(scene: &mut Scene, viewport: &Viewport, theme: &Theme, size: f32, key: &'static str, works: bool) {
-    let rect = Rect::new(viewport.insets.left + size * 0.75, viewport.insets.top + size * 0.75, size * 5.5, size * 2.75);
+    let rect =
+        Rect::new(viewport.insets.left + size * 0.75, viewport.insets.top + size * 0.75, size * 5.5, size * 2.75);
     let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: rect.h / 2.0, border: None };
     let node = scene.push(key, rect, None, paint);
     node.focus = Some(Focus { order: 0, group: None });

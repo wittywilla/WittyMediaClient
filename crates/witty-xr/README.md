@@ -51,8 +51,9 @@ are there at once. After changing anything in `src/rooms/`, write them again:
 device.
 
 **Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
-cuts between rooms; the view narrows a little while something is carried; the smallest words are about 0.8° of sight
-high as a line, and can be made larger. A lying person has the whole room turned towards where they look. A hand that is
+cuts between rooms; the view narrows a little while something is carried; a line of the smallest words is at least
+1.2° of sight high and a button 64 mm at a metre (one point of the panel is 64/44 mm, so a finger's least target on a
+phone is that; `MM` in `stage.rs`), and words can be made larger. A lying person has the whole room turned towards where they look. A hand that is
 still for three seconds goes away over a film, with its ray.
 
 **Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
