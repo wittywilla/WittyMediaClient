@@ -63,7 +63,7 @@ pub(super) struct Watch {
     pub flipped: bool,
     /// Where the last tap on the picture was.
     tapped: Option<(Instant, f32)>,
-    /// A mouse has moved over the window and no finger has been felt since, so a press is a click.
+    /// The last press was a mouse's, or one has moved over the window since, so a press is a click.
     mouse: bool,
     /// When to draw the mark of a skip again.
     mark_due: Option<Instant>,
@@ -820,16 +820,14 @@ impl Client {
         true
     }
 
-    /// A mouse never says how hard it presses.
-    pub(super) fn force_felt(&mut self, force: Option<f32>) {
-        if force.is_some() {
-            self.playing.mouse = false;
-        }
+    /// What the press that is beginning is made with: only a mouse's is a click, a finger or a pen taps.
+    pub(super) fn pointed(&mut self, pointer: witty_shell::Pointer) {
+        self.playing.mouse = pointer == witty_shell::Pointer::Mouse;
     }
 
     /// The mouse moved: the controls come, and stay while it does.
     pub(super) fn mouse_moved(&mut self, ask: &mut Ask) {
-        // A finger never stirs the pointer.
+        // A finger never stirs the pointer; a press says for itself ([`Self::pointed`]).
         self.playing.mouse = true;
         if !matches!(self.screen, Screen::Player) {
             return;

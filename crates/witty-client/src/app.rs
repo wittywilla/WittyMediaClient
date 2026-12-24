@@ -3274,8 +3274,8 @@ impl App for Client {
         }
     }
 
-    fn pressed_by(&mut self, force: Option<f32>) {
-        self.force_felt(force);
+    fn pressed_with(&mut self, pointer: witty_shell::Pointer) {
+        self.pointed(pointer);
     }
 
     fn stirred(&mut self, ask: &mut Ask) {
