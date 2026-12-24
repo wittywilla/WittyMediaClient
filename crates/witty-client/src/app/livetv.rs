@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use witty_page::timegrid::{self, DAY, STEP};
 use witty_scene::{Direction, NodeId, Rect, Scene, TextMeasure};
-use witty_shell::{App as _, Ask, Button, Event, Key, NamedKey, Viewport};
+use witty_shell::{Ask, Button, Event, Key, NamedKey, Viewport};
 
 use super::{Client, Done, HERE, Screen, TOAST};
 use crate::engine::{Cue, Kind, LiveStart, State};
