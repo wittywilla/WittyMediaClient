@@ -25,9 +25,9 @@ pub struct Phone {
     awake: bool,
     /// The app's view: what turns, and under which the small window's picture lies.
     view: Option<std::ptr::NonNull<std::ffi::c_void>>,
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     pip: Option<super::pip::Pip>,
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     sideways: bool,
     #[cfg(target_os = "tvos")]
     pictures: Option<std::path::PathBuf>,
@@ -137,7 +137,7 @@ fn end_task() {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod turn {
     //! Holding the screen on its side. The view controller is winit's, which answers what it supports from a setting
     //! only its own window reaches; its answer is put in front of with one of this module's.
@@ -228,9 +228,9 @@ mod turn {
 
 impl System for Phone {
     fn has(&self) -> Has {
-        #[cfg(target_os = "ios")]
+        #[cfg(any(target_os = "ios", target_os = "visionos"))]
         let (small, turns) = (super::pip::supported(), turn::phone());
-        #[cfg(not(target_os = "ios"))]
+        #[cfg(not(any(target_os = "ios", target_os = "visionos")))]
         let (small, turns) = (false, false);
         Has {
             hides: true,
@@ -262,7 +262,7 @@ impl System for Phone {
         }
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn sideways(&mut self, on: bool) {
         if self.sideways == on {
             return;
@@ -275,7 +275,7 @@ impl System for Phone {
         }
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn small_when_left(&mut self, shape: Option<(u32, u32)>) {
         match (shape, &self.pip) {
             (Some(_), None) => {
@@ -287,7 +287,7 @@ impl System for Phone {
         }
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn start_small(&mut self) -> bool {
         if self.pip.is_none() {
             self.new_pip();
@@ -297,24 +297,24 @@ impl System for Phone {
         true
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn goes_small(&self) -> bool {
         self.pip.is_some()
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn wants_pictures(&self) -> bool {
         self.pip.is_some()
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn picture(&mut self, picture: &witty_paint::Video<'_>) {
         if let Some(pip) = &mut self.pip {
             pip.show(picture);
         }
     }
 
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     fn picture_words(&mut self, words: &[String]) {
         if let Some(pip) = &mut self.pip {
             pip.words(words);
@@ -354,12 +354,12 @@ impl System for Phone {
                 self.sounding = Some(kind);
             }
         } else {
-            #[cfg(target_os = "ios")]
+            #[cfg(any(target_os = "ios", target_os = "visionos"))]
             if !super::pip::Pip::active() {
                 self.pip = None;
             }
         }
-        #[cfg(target_os = "ios")]
+        #[cfg(any(target_os = "ios", target_os = "visionos"))]
         if let (Some(pip), Some(now)) = (&self.pip, now) {
             tell_pip(pip, now);
         }
@@ -396,14 +396,14 @@ impl System for Phone {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 fn tell_pip(pip: &super::pip::Pip, now: &Now) {
     pip.playing(now.playing);
     let rate = if now.playing { now.speed.max(0.0) } else { 0.0 };
     pip.clock(now.position, rate, now.duration.filter(|_| !now.live));
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 impl Phone {
     fn new_pip(&mut self) {
         self.pip = self.view.and_then(|view| super::pip::Pip::new(view.as_ptr()));

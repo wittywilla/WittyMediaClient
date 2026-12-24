@@ -243,7 +243,7 @@ impl Client {
         let small = self.viewport.as_ref().is_some_and(|view| view.size.0.min(view.size.1) < 600.0);
         match () {
             () if self.tv || cfg!(any(target_os = "tvos", vega)) => "tv",
-            () if !cfg!(any(target_os = "android", target_os = "ios")) => "desktop",
+            () if !cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"))) => "desktop",
             () if small => "phone",
             () => "tablet",
         }
@@ -856,7 +856,7 @@ impl Client {
             low: self.prefs.play_on_bar == Some(true),
             hides: self.hides(),
         };
-        let touch = !viewport.tv && cfg!(any(target_os = "android", target_os = "ios"));
+        let touch = !viewport.tv && cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos")));
         let Screen::Remote(over) = &mut self.screen else { unreachable!("only asked for while it is open") };
         let view = &mut over.view;
         view.touch = touch;

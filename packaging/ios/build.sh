@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds WittyMediaClient, FFmpeg linked in: build.sh <output folder> [target ...], where a target is
-# aarch64-apple-ios, aarch64-apple-tvos or either with -sim (default: all four). A simulator's app is zipped; a device's
+# aarch64-apple-ios, aarch64-apple-tvos, aarch64-apple-visionos or one of them with -sim (default: iPhone's and
+# Apple TV's; a Vision Pro's is asked for by name, because not every Mac has that system's tools). A simulator's app is zipped; a device's
 # goes in an unsigned .ipa for AltStore, SideStore or Sideloadly to sign. See docs/RUST-REBUILD.md. FFmpeg is made by
 # scripts/ffmpeg.sh in $WITTY_FFMPEG (default ~/.witty-ffmpeg).
 set -euo pipefail
@@ -13,11 +14,16 @@ for target in "$@"; do
 	case $target in
 	aarch64-apple-ios | aarch64-apple-ios-sim) system=ios ;;
 	aarch64-apple-tvos | aarch64-apple-tvos-sim) system=tvos ;;
-	*) echo "Not an iPhone's or Apple TV's target: $target" >&2 && exit 1 ;;
+	aarch64-apple-visionos | aarch64-apple-visionos-sim) system=visionos ;;
+	*) echo "Not an iPhone's, Apple TV's or Vision Pro's target: $target" >&2 && exit 1 ;;
 	esac
 	(
 		# Only this system's: the C compiler refuses two at once.
-		if [ $system = ios ]; then export IPHONEOS_DEPLOYMENT_TARGET=16.0; else export TVOS_DEPLOYMENT_TARGET=16.0; fi
+		case $system in
+		ios) export IPHONEOS_DEPLOYMENT_TARGET=16.0 sdk=iphoneos ;;
+		tvos) export TVOS_DEPLOYMENT_TARGET=16.0 sdk=appletvos ;;
+		visionos) export XROS_DEPLOYMENT_TARGET=2.0 sdk=xros ;;
+		esac
 		made=$(bash scripts/ffmpeg.sh "${WITTY_FFMPEG:-$HOME/.witty-ffmpeg}" "$target")
 		eval "$(echo "$made" | grep '^export ' || true)"
 		FFMPEG_DIR=$(echo "$made" | tail -n 1)
@@ -27,8 +33,6 @@ for target in "$@"; do
 		stub=$(dirname "$FFMPEG_DIR")/cxx-stub
 		if [ ! -f "$stub/libstdc++.a" ]; then
 			mkdir -p "$stub"
-			sdk=iphoneos
-			[ $system = ios ] || sdk=appletvos
 			case $target in *-sim) sdk=${sdk%os}simulator ;; esac
 			arch=arm64
 			xcrun --sdk $sdk clang -arch $arch -c -x c /dev/null -o "$stub/empty.o"

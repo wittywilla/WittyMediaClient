@@ -95,7 +95,7 @@ pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
 }
 
 /// A phone hands the file to its share sheet, from where it can be saved or sent. The copy it takes carries the title.
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 pub fn give(from: std::path::PathBuf, name: &str) -> Result<(), String> {
     let folder = std::env::temp_dir().join("shared");
     let to = folder.join(name);
@@ -131,7 +131,7 @@ const LARGEST_THEME: u64 = 25 * 1024 * 1024;
 
 #[cfg(not(any(target_os = "tvos", vega)))]
 const TOO_LARGE: &str = "A theme's file may be up to 25 MB.";
-#[cfg(any(target_os = "android", target_os = "ios"))]
+#[cfg(any(target_os = "android", any(target_os = "ios", target_os = "visionos")))]
 const UNREAD: &str = "That file couldn't be read.";
 
 /// A theme's file: its name, its type, and what is in it.
@@ -266,10 +266,10 @@ mod android {
     }
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 pub use ios::{front, pick, theme};
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 mod ios {
     use std::cell::RefCell;
     use std::sync::Mutex;
