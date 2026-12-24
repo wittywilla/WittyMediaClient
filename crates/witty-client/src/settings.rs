@@ -544,7 +544,8 @@ pub enum Effect {
     /// Put words on the clipboard.
     Copy(String),
     /// Hand an address to whatever on this device takes it.
-    OpenLink(String),
+    /// The setup of two-step sign-in, for an authenticator app on this device.
+    Authenticator(String),
     /// Settings are done with: back to the page under them.
     Leave,
     /// Open the open-source credits, over the settings.
@@ -1754,7 +1755,7 @@ impl View {
             Press::TwoLink(open) => {
                 if let Two::Setup(setup) = &self.two {
                     let uri = setup.uri.clone();
-                    return if open { Effect::OpenLink(uri) } else { Effect::Copy(uri) };
+                    return if open { Effect::Authenticator(uri) } else { Effect::Copy(uri) };
                 }
             }
             Press::TwoCopy => {

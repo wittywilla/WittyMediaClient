@@ -84,6 +84,7 @@ mod searching;
 mod sharing;
 mod reach;
 mod remote;
+pub(crate) mod sure;
 mod system;
 pub mod television;
 mod noting;
@@ -136,6 +137,8 @@ enum Done {
     Television(Box<television::Arrived>),
     /// A command was sent: what it asked for, and what the server answered.
     Command(Box<Pending>, Result<Box<Answer>, Refused>),
+    /// One that was sent with the password, by the dialog that asked for it.
+    Sure(u64, Box<Pending>, Box<sure::Came>),
     SignedIn(Result<(Api, SignIn), String>),
     /// The profiles to pick from, and whether the server lists them here; for signing in, or for moving to another.
     /// Moving to another one also says whether leaving the account takes the parents' PIN.
@@ -314,6 +317,8 @@ enum Screen {
     },
     /// The password a profile asks for, or the parents' PIN to leave the one that is being left.
     Secret(Box<Asking>),
+    /// The password asked for again, over the page or view that needs it.
+    Sure(Box<sure::Sure>),
     /// A question a button asks before its command is sent.
     Ask(Box<Pending>),
     Loading,
@@ -1736,7 +1741,7 @@ impl Client {
         let answer = match result {
             Ok(answer) => answer,
             // A field that is wrong is said with the control it belongs to.
-            Err(Refused { words, status: 422, control: Some(control) }) => {
+            Err(Refused { words, status: 422, control: Some(control), .. }) => {
                 for (control, words) in self.wrong(vec![(control, words)], ask) {
                     self.screen = Screen::Message(format!("{control}: {words}"));
                 }
@@ -1947,6 +1952,9 @@ impl Client {
     }
 
     fn back(&mut self) -> bool {
+        if self.sure_back() {
+            return true;
+        }
         if matches!(self.screen, Screen::Module(_)) {
             return self.module_back();
         }
@@ -3180,7 +3188,8 @@ impl Client {
             Done::Remote(turn, arrived) => return self.remote_arrived(turn, *arrived, ask),
             Done::Party(turn, arrived) => return self.party_arrived(turn, *arrived, ask),
             Done::Away(turn, arrived) => return self.away_arrived(turn, *arrived, ask),
-            Done::Command(pending, result) => self.commanded(*pending, result, ask),
+            Done::Command(pending, result) => self.command_came(*pending, result, ask),
+            Done::Sure(turn, pending, came) => self.sure_came(turn, *pending, *came, ask),
             Done::Playback(item, Ok((playback, named))) => self.start(item, playback, named, true),
             Done::Replayed(item, result) => self.replayed(item, result, ask),
             Done::Playing(got) => self.got_playing(got, ask),
@@ -3815,6 +3824,7 @@ impl App for Client {
             Screen::Message(words) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::message(viewport, theme, text, words, true, false)
             }),
+            Screen::Sure(_) => self.sure_scene(viewport, text),
             Screen::Ask(pending) => screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 screens::question(viewport, theme, text, &pending.confirm)
             }),
@@ -4203,6 +4213,9 @@ impl App for Client {
         if self.party_banner_key(&event, ask) {
             return true;
         }
+        if self.sure_typed(&event, ask) {
+            return true;
+        }
         let over = self.tv_over();
         // A programme of a guide has its own page of everything that can be done; the page's menu would come first.
         if !over && !self.page_asks() && matches!(event, Event::Context(_)) && self.live_event(&event, ask) {
@@ -4352,7 +4365,7 @@ impl App for Client {
             | Screen::Pair(_)
             | Screen::Failed
             | Screen::Code { .. } => true,
-            Screen::Who { .. } | Screen::Secret(_) | Screen::Connect { .. } => true,
+            Screen::Who { .. } | Screen::Secret(_) | Screen::Sure(_) | Screen::Connect { .. } => true,
             Screen::Servers(_) => self.api.is_some() || self.connect.is_over(),
             Screen::Status(_) | Screen::Trust(_) | Screen::Enter(_) | Screen::Approve(_) | Screen::Scan(_) => true,
             Screen::Customise(_)
@@ -4618,6 +4631,7 @@ impl Client {
                 self.live_commanded(&op, &item);
                 self.command((&op, &item, &section), (&params, &confirm));
             }
+            Action::App(name) if self.sure_act(name, ask) => {}
             Action::App(name) if self.disc_act(name, ask) => {}
             Action::App(name) if self.game_act(name, ask) => {}
             Action::App(name) if self.live_act(name, ask) => {}
