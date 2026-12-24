@@ -22,6 +22,8 @@ use ureq::Agent;
 use ureq::BodyReader;
 use url::Url;
 
+use crate::way::Fault;
+
 /// How long the server may say nothing on an open response.
 const SILENCE: Duration = Duration::from_secs(30);
 /// A gap forward this short is read through and dropped rather than asked for again.
@@ -101,6 +103,16 @@ pub fn agent_as(token: &str) -> Agent {
 
 fn failed(what: impl std::fmt::Display) -> io::Error {
     io::Error::other(what.to_string())
+}
+
+/// The error of a request with no answer. A server that has taken this device off its list says so however often it is
+/// asked.
+fn unanswered(error: ureq::Error) -> io::Error {
+    match Fault::in_error(&error) {
+        Some(fault @ Fault::NotListed) => io::Error::new(FINAL, fault),
+        Some(fault) => io::Error::other(fault),
+        None => failed(error),
+    }
 }
 
 /// The error of an answer that isn't the film. A server that is busy or starting (a 5xx, or 429) may do better when it
@@ -192,7 +204,7 @@ impl Ranged {
     fn connect(&mut self) -> io::Result<()> {
         self.body = None;
         self.past_end = false;
-        let answer = self.agent.get(&self.url).header("Range", format!("bytes={}-", self.at)).call().map_err(failed)?;
+        let answer = self.agent.get(&self.url).header("Range", format!("bytes={}-", self.at)).call().map_err(unanswered)?;
         let header = |name: &str| answer.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_owned);
         if self.kind.is_none() {
             self.kind = header("content-type");
@@ -409,7 +421,7 @@ pub(crate) fn text(agent: &Agent, url: &Url) -> Result<Vec<u8>, String> {
 
 /// One part of the server's HLS, whole.
 pub(crate) fn part(agent: &Agent, url: &Url) -> io::Result<Vec<u8>> {
-    let answer = agent.get(url.as_str()).call().map_err(failed)?;
+    let answer = agent.get(url.as_str()).call().map_err(unanswered)?;
     let status = answer.status().as_u16();
     if status != 200 {
         if cannot_be_made(answer) {

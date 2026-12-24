@@ -70,6 +70,44 @@ pub const RETRY: &str = "retry";
 pub const COMMAND_YES: &str = "command/yes";
 /// A profile in "Who's watching?": the name and its number, as with a sheet's rows.
 pub const PROFILE: &str = "profile/";
+/// How "Who's watching?" shows the profiles. The person's own choice, kept on the device.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WhoView {
+    /// Small pictures, as many on the screen as there is room for.
+    #[default]
+    Grid,
+    /// Large pictures, a few to a row.
+    Large,
+    /// One under the other, each with its whole name.
+    List,
+}
+
+impl WhoView {
+    pub const ALL: [Self; 3] = [Self::Grid, Self::Large, Self::List];
+
+    /// The name of the button that chooses it.
+    pub const fn button(self) -> &'static str {
+        match self {
+            Self::Grid => "who-view/grid",
+            Self::Large => "who-view/large",
+            Self::List => "who-view/list",
+        }
+    }
+
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Grid => "Grid",
+            Self::Large => "Large",
+            Self::List => "List",
+        }
+    }
+
+    /// The view a button chooses, or a kept word names.
+    pub fn of(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|view| view.button() == name || view.word() == name)
+    }
+}
+
 /// Signs in as someone who isn't listed, by name and password.
 pub const OTHER: &str = "other";
 /// Signs this device out, from the list of profiles.
@@ -207,6 +245,13 @@ pub(crate) fn base(viewport: &Viewport) -> f32 {
     let short = viewport.size.0.min(viewport.size.1);
     // As the web: 16 up to a window 1080 across its shorter side, 20 from 1440.
     (16.0 + (short - 1080.0) / 90.0).clamp(16.0, 20.0) * viewport.comfort.text_scale
+}
+
+/// The size of the text of the signing-in screens. It goes on growing with a window taller than [`base`]'s sizes allow
+/// for, so that a large screen doesn't show a small page in the middle of it, and every one of them the same.
+pub(crate) fn signing_size(viewport: &Viewport) -> f32 {
+    let tall = if viewport.tv { 1080.0 } else { 1350.0 };
+    base(viewport) * (viewport.size.1 / tall).max(1.0)
 }
 
 /// The window as a page is laid out in it. A television may cut off its edges, so 5% stays free on each side, unless the
@@ -396,7 +441,7 @@ fn entry_top<'a>(
     page: &Entry<'_>,
     server: Option<face::At<'_>>,
 ) -> Form<'a> {
-    let size = base(viewport);
+    let size = signing_size(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let corner = theme.button_radius(size * 2.8, viewport.tv);
     let mut form =
@@ -453,6 +498,7 @@ pub struct WhoPage<'a> {
     pub switching: bool,
     /// Signing out is offered, which a profile kept on its device doesn't.
     pub sign_out: bool,
+    pub view: WhoView,
 }
 
 /// "Who's watching?": the profiles as tiles in rows, the same on every device, and ways to sign in as someone else.
@@ -463,8 +509,8 @@ pub fn who(
     profiles: &[Who<'_>],
     page: &WhoPage<'_>,
 ) -> Scene {
-    let WhoPage { problem, busy, server, switching, sign_out } = *page;
-    let size = base(viewport);
+    let WhoPage { problem, busy, server, switching, sign_out, view } = *page;
+    let size = signing_size(viewport);
     let (x, width) = column(viewport, size * 26.0);
     let corner = theme.button_radius(size * 2.8, viewport.tv);
     let mut form =
@@ -482,6 +528,30 @@ pub fn who(
         form.line("problem", problem, style, Role::Alert);
         form.y += size * 0.6;
     }
+    // The choice between the views.
+    {
+        let (wide, tall, gap) = (size * 6.0, size * 2.3, size * 0.4);
+        let all = WhoView::ALL.len() as f32;
+        let mut at = form.x + (form.width - wide * all - gap * (all - 1.0)) / 2.0;
+        for one in WhoView::ALL {
+            let focus = form.focus().unwrap_or(Focus { order: 0, group: None });
+            let button = Chip {
+                key: one.button(),
+                words: one.word(),
+                spoken: format!("Show as {}", one.word()),
+                rect: Rect::new(at, form.y, wide, tall),
+                works: !busy,
+                chosen: Some(one == view),
+                group: None,
+                focus,
+                scroller: None,
+                plain: (theme.card, theme.text),
+            };
+            chip(&mut form.scene, theme, size, button);
+            at += wide + gap;
+        }
+        form.y += tall + size * 0.8;
+    }
     // The tiles: even columns, as many in a row as fit, centred, each a picture with its name (two lines at most) and a
     // mark under it. Smaller when there are so many that they wouldn't fit the window.
     let widest = if viewport.tv { 1680.0 * viewport.size.0 / 1920.0 } else { size * 44.0 };
@@ -495,8 +565,11 @@ pub fn who(
     let mut across = if phone { grid_width / 3.0 } else { (grid_width * 0.17).clamp(size * 5.5, size * 8.75) };
     // Under the picture: the name in two lines, a mark, and the name to sign in with where one has another.
     let under = size * if profiles.iter().any(|profile| profile.signs_in_as.is_some()) { 5.7 } else { 4.6 };
-    // No narrower than a name needs, or it is broken in the middle of a word.
-    let least = if phone { 0.0 } else { size * 6.2 };
+    if view == WhoView::Large {
+        across = if phone { grid_width / 2.0 } else { (size * 9.5).min(grid_width / 2.0) };
+    }
+    // No narrower than a name needs, or it is broken or cut. A list too long for that scrolls.
+    let least = if phone || view == WhoView::Large { across } else { size * 7.0 };
     let (mut avatar, mut columns, mut rows);
     loop {
         avatar = (across - size).max(56.0);
@@ -509,33 +582,60 @@ pub fn who(
     }
     // Smaller pictures only where that brings every row onto the screen; a list that scrolls anyway keeps them.
     let high = room / rows.max(1) as f32 - under;
-    avatar = if high >= 56.0 { avatar.min(high) } else { (across - size).max(56.0) };
+    avatar = if high >= 56.0 && view == WhoView::Grid { avatar.min(high) } else { (across - size).max(56.0) };
+    // Large ones leave two rows on the screen, so that it shows there are more, and whole.
+    if view == WhoView::Large && !phone && rows > 1 {
+        let two_rows = (viewport.size.1 - form.y - viewport.insets.bottom) / 2.0 - under;
+        avatar = avatar.min(two_rows.max(size * 6.0));
+    }
     let cell = Rect::new(0.0, 0.0, across, avatar + under);
-    let left = grid_x + (grid_width - columns.min(profiles.len().max(1)) as f32 * cell.w) / 2.0;
-    for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS) {
+    let listed = view == WhoView::List;
+    for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS).filter(|_| listed) {
+        let key = format!("{PROFILE}{at}");
+        let (high, gap) = (size * 3.6, size * 0.4);
+        let row = Rect::new(form.x, form.y + at as f32 * (high + gap), form.width, high);
+        let focus = form.focus();
+        let paint = Paint::Box { fill: Fill::Solid(theme.card), radius: 14.0, border: None };
+        let node = form.scene.push(&key, row, None, paint);
+        node.focus = focus;
+        node.action = (!busy).then(|| Action::App(profile_names()[at]));
+        node.access = Some(Access::new(Role::Button, who_said(profile)));
+        let avatar = high - size * 0.8;
+        let disc = Rect::new(row.x + size * 0.6, row.y + size * 0.4, avatar, avatar);
+        let ring = profile.current.then_some((3.0, theme.accent));
+        profile.avatar.draw(&mut form.scene, &format!("{key}/picture"), disc, None, ring);
+        let mut marks: Vec<String> = Vec::new();
+        marks.extend(profile.current.then(|| "Watching now".to_owned()));
+        marks.extend(profile.kind.map(|kind| format!("{kind} profile")));
+        marks.extend(profile.signs_in_as.map(|name| format!("@{name}")));
+        let (left, wide) = (disc.right() + size * 0.8, row.right() - disc.right() - size * 3.4);
+        let style = TextStyle::new(size, theme.text).bold().lines(1);
+        let top = if marks.is_empty() { (high - size * 1.3) / 2.0 } else { size * 0.5 };
+        let name = Rect::new(left, row.y + top, wide, size * 1.3);
+        form.scene.push(&format!("{key}/name"), name, None, Paint::Text { text: profile.name.to_owned(), style });
+        if !marks.is_empty() {
+            let style = TextStyle::new(size * 0.8, theme.text_secondary).lines(1);
+            let line = Rect::new(left, name.bottom() + size * 0.2, wide, size * 1.1);
+            form.scene.push(&format!("{key}/mark"), line, None, Paint::Text { text: marks.join(" · "), style });
+        }
+        if profile.password && !profile.current {
+            let lock = Rect::new(row.right() - size * 2.4, row.y + (high - size * 1.2) / 2.0, size * 1.6, size * 1.2);
+            padlock(&mut form.scene, &format!("{key}/lock"), lock, theme.text_secondary, size);
+        }
+    }
+    for (at, profile) in profiles.iter().enumerate().take(MOST_ROWS).filter(|_| !listed) {
         let key = format!("{PROFILE}{at}");
         let (row, column) = (at / columns, at % columns);
+        // Every row in the middle, the last and shorter one too.
+        let in_row = columns.min(profiles.len() - row * columns);
+        let left = grid_x + (grid_width - in_row as f32 * cell.w) / 2.0;
         let tile = Rect::new(left + column as f32 * cell.w, form.y + row as f32 * cell.h, cell.w, cell.h);
         let focus = form.focus();
         let paint = Paint::Box { fill: Fill::Solid(Rgba([0; 4])), radius: 14.0, border: None };
         let node = form.scene.push(&key, tile, None, paint);
         node.focus = focus;
         node.action = (!busy).then(|| Action::App(profile_names()[at]));
-        let label = match (profile.current, profile.password) {
-            (true, _) => format!("{}, watching now", profile.name),
-            (false, true) => format!("{}, asks for a password", profile.name),
-            (false, false) => format!("{}, no password", profile.name),
-        };
-        let label = if profile.last && !profile.current { format!("{label}, last used") } else { label };
-        let label = match (profile.kind, profile.signs_in_as) {
-            (None, None) => label,
-            (kind, handle) => {
-                let more = kind.into_iter().map(|kind| format!("{kind} profile"));
-                let more = more.chain(handle.map(|handle| format!("signs in as {handle}")));
-                format!("{label}, {}", more.collect::<Vec<_>>().join(", "))
-            }
-        };
-        node.access = Some(Access::new(Role::Button, label));
+        node.access = Some(Access::new(Role::Button, who_said(profile)));
         let disc = Rect::new(tile.x + (tile.w - avatar) / 2.0, tile.y + size * 0.3, avatar, avatar);
         // The one who is signed in now has a ring round the picture.
         let ring = profile.current.then_some((3.0, theme.accent));
@@ -567,7 +667,8 @@ pub fn who(
             form.scene.push(&format!("{key}/handle"), line, None, Paint::Text { text: format!("@{name}"), style });
         }
     }
-    form.y += rows as f32 * cell.h + size * 0.6;
+    let listed_high = profiles.len().min(MOST_ROWS) as f32 * size * 4.0;
+    form.y += if listed { listed_high } else { rows as f32 * cell.h } + size * 0.6;
     // Someone signed in moves between the profiles listed, and leaves by Cancel.
     let other = [
         (OTHER, "Use another account", false, !busy),
@@ -600,6 +701,24 @@ pub fn who(
     form.scene.default_focus = (!profiles.is_empty()).then(|| NodeId::of(&format!("{PROFILE}{first}")));
     middle(&mut form.scene, viewport, 1);
     form.scene
+}
+
+/// What a screen reader is told of a profile.
+fn who_said(profile: &Who<'_>) -> String {
+    let label = match (profile.current, profile.password) {
+        (true, _) => format!("{}, watching now", profile.name),
+        (false, true) => format!("{}, asks for a password", profile.name),
+        (false, false) => format!("{}, no password", profile.name),
+    };
+    let label = if profile.last && !profile.current { format!("{label}, last used") } else { label };
+    match (profile.kind, profile.signs_in_as) {
+        (None, None) => label,
+        (kind, handle) => {
+            let more = kind.into_iter().map(|kind| format!("{kind} profile"));
+            let more = more.chain(handle.map(|handle| format!("signs in as {handle}")));
+            format!("{label}, {}", more.collect::<Vec<_>>().join(", "))
+        }
+    }
 }
 
 /// A padlock, drawn in shapes so it looks the same everywhere: a shackle over a body, in the middle of `at`.

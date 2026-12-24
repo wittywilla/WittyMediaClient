@@ -124,14 +124,14 @@ impl Conditions for Here {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "macos", any(target_os = "ios", target_os = "visionos"), target_os = "tvos"))]
 impl Conditions for Here {
     fn read(&self) -> State {
         State { saving_power: apple::saving_power(), metered: apple::metered(), short_of_memory: apple::short() }
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "macos", any(target_os = "ios", target_os = "visionos"), target_os = "tvos"))]
 mod apple {
     use std::ffi::c_void;
     use std::sync::OnceLock;
@@ -245,7 +245,7 @@ impl Conditions for Here {
     target_os = "linux",
     target_os = "freebsd",
     target_os = "macos",
-    target_os = "ios",
+    any(target_os = "ios", target_os = "visionos"),
     target_os = "tvos",
     target_os = "android"
 )))]

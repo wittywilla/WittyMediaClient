@@ -763,7 +763,7 @@ fn allowed_of(inner: &Inner) -> bool {
 
 /// Whether a kept file can be given to other apps here.
 fn can_save() -> bool {
-    cfg!(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", target_os = "ios"), not(vega)))
+    cfg!(all(any(windows, target_os = "macos", target_os = "linux", target_os = "freebsd", any(target_os = "ios", target_os = "visionos")), not(vega)))
 }
 
 /// The file's name for someone else: the title, without what no system takes in a name, and the kind of file it is.

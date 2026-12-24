@@ -28,9 +28,9 @@ pub const PAGE: &str = "page";
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 use witty_webview::Library as SystemHost;
-#[cfg(any(target_os = "android", target_os = "tvos"))]
+#[cfg(any(target_os = "android", target_os = "tvos", target_os = "visionos"))]
 use witty_webview::WebHost as SystemHost;
-#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android", target_os = "tvos")))]
+#[cfg(not(any(target_os = "linux", target_os = "freebsd", target_os = "android", target_os = "tvos", target_os = "visionos")))]
 use witty_webview_system::WebHost as SystemHost;
 
 /// How tall the bar over a view is, in points: Back, and what the view is called.
@@ -339,9 +339,9 @@ impl Views {
         let wake = waker.clone();
         let wake: witty_webview::Waker = Arc::new(move || wake.wake());
         // Android's and Apple TV's windows have no title to name.
-        #[cfg(any(target_os = "android", target_os = "tvos"))]
+        #[cfg(any(target_os = "android", target_os = "tvos", target_os = "visionos"))]
         let host = SystemHost::new(wake);
-        #[cfg(not(any(target_os = "android", target_os = "tvos")))]
+        #[cfg(not(any(target_os = "android", target_os = "tvos", target_os = "visionos")))]
         let host = SystemHost::new(crate::TITLE, wake);
         Self {
             host: Box::new(host),
@@ -747,7 +747,7 @@ pub fn look(theme: &Theme) -> witty_webview::Theme {
 /// iPhone or iPad it is the app's Documents, which the Files app shows.
 pub fn save_folder(app_folder: Option<&Path>) -> Option<PathBuf> {
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-    if cfg!(target_os = "ios") {
+    if cfg!(any(target_os = "ios", target_os = "visionos")) {
         return home.map(|home| home.join("Documents"));
     }
     let downloads = home.map(|home| home.join("Downloads")).filter(|folder| folder.is_dir());

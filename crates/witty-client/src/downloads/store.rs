@@ -129,7 +129,7 @@ pub fn move_server(index: &mut Index, from: &str, to: &str, running: Option<&str
 /// The place the downloaded files live in. On an iPhone or iPad the app's own keeps them in Documents, where the Files
 /// app shows them; the list of them stays in the app's data.
 pub fn folder(data: &Path) -> PathBuf {
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     if crate::keep::folder().as_deref() == Some(data)
         && let Some(home) = std::env::var_os("HOME")
     {
@@ -142,12 +142,12 @@ pub fn folder(data: &Path) -> PathBuf {
 pub fn make(data: &Path) -> std::io::Result<PathBuf> {
     let folder = folder(data);
     std::fs::create_dir_all(&folder)?;
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     leave_out_of_backup(&folder);
     Ok(folder)
 }
 
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 fn leave_out_of_backup(folder: &Path) {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};

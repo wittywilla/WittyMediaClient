@@ -3,7 +3,7 @@
 //! all the time: `witty_player::way` sends that to the node while there is one.
 
 use witty_away::{Heard as Told, Key, Limits, Node, Path, Route};
-use witty_player::way;
+use witty_player::way::{self, Carries, Fault};
 use witty_scene::{Access, Focus, Role, TextStyle};
 
 use super::connecting::Next;
@@ -12,7 +12,9 @@ use super::*;
 use crate::api::away::Proof;
 use crate::away::pages::{self, Cx, For, Person, View};
 use crate::away::wire::{Device, Info, Invite};
+use crate::away::learn::{self, Learned};
 use crate::away::{self, Known};
+use crate::connect::trust::Trusted;
 use crate::device;
 use crate::diagnostics::outside;
 use crate::screens::reaching::{self, Way};
@@ -20,6 +22,7 @@ use crate::servers::Reach;
 use crate::settings::{Act, Field as Typed, Note, Press};
 use crate::settings_screens::{self, Show as Shown};
 use crate::vault::Vault;
+use crate::video::quality::Quality;
 
 pub(super) use crate::away::pages::Do as Asked;
 
@@ -30,6 +33,12 @@ const PATIENCE: Duration = Duration::from_secs(60);
 const HOME: Duration = Duration::from_secs(60);
 /// How long a connection is kept for what is still being said when somebody signs out.
 const FAREWELL: Duration = Duration::from_secs(8);
+/// How long a new way has to hold before it is said, and before a film is asked for again because of it.
+const SETTLE: Duration = Duration::from_secs(4);
+/// When a film that is paused is looked at again for that.
+const PAUSED: Duration = Duration::from_secs(60);
+/// The least time between two questions to the node why a server isn't reached.
+const ASK_WHY: Duration = Duration::from_secs(3);
 /// The press on the words at the top of a page that say how an away server is reached.
 const STATUS: &str = "app/away/status";
 
@@ -62,10 +71,11 @@ pub(super) struct Over {
 
 /// What came back from the server.
 pub(super) enum Arrived {
-    Info(Result<Info, String>),
+    /// The server's word, and whether it came from the server at its own address after it proved who it is.
+    Info(Result<Info, String>, bool),
     Devices(Vec<Device>),
     People(Vec<Person>),
-    /// This device is on the list, with this key.
+    /// This device is on the list, with this key. The server had proved who it is.
     Listed(Key, Result<Info, String>),
     /// This device was taken off it.
     Stopped(Result<(), String>),
@@ -75,6 +85,8 @@ pub(super) enum Arrived {
     Joined(Result<(), String>),
     /// Whether the server of this address answers where it lives.
     Home(String, bool),
+    /// Why the node on this port has no way to the server of this address.
+    Why(String, u16, Option<Fault>),
 }
 
 /// What waits for the connection.
@@ -89,12 +101,34 @@ pub(super) enum Why {
 }
 
 /// What a film is asked for at first over such a connection, held under what a relay says it allows.
-fn carries(path: Path, limits: Option<Limits>) -> i32 {
+fn carries(path: Path, limits: Option<Limits>) -> Carries {
     if path != Path::Relayed {
-        return DIRECT_KBPS;
+        return Carries { kbps: DIRECT_KBPS, height: None };
     }
     let allowed = limits.and_then(|limits| limits.kbps).and_then(|kbps| i32::try_from(kbps).ok());
-    allowed.map_or(RELAYED_KBPS, |kbps| RELAYED_KBPS.min(kbps))
+    // The server takes no smaller picture than this for a choice of size.
+    let height = limits.and_then(|limits| limits.height).filter(|lines| *lines >= 144);
+    Carries { kbps: allowed.map_or(RELAYED_KBPS, |kbps| RELAYED_KBPS.min(kbps)), height }
+}
+
+/// Whether the server of this address, asked there and not through a connection from away, proves that it is the one
+/// kept as `known`.
+fn proves_home(server: &str, known: &str, trusted: &Trusted) -> bool {
+    way::straight(|| {
+        let (api, seen) = Api::reach(server.to_owned());
+        let Ok(seen) = seen else { return false };
+        // It moved: what is asked of this address would lead nowhere.
+        api.server() == server
+            && api.challenge(&seen.id).is_ok_and(|offered| learn::is_the_one(known, &seen.id, trusted, &offered))
+    })
+}
+
+/// A new key for this device.
+fn new_key() -> Result<Key, String> {
+    Key::new().map_err(|error| {
+        log::warn!("No key for this device: {error}");
+        "This device couldn't make a key for the connection. Restart it, then try again.".to_owned()
+    })
 }
 
 /// The connection to one server.
@@ -108,7 +142,12 @@ struct Road {
     failed: bool,
     path: Path,
     limits: Option<Limits>,
+    /// Why it isn't there or is slow, in words for the person.
     error: String,
+    /// Whether it was last said to go by a relay.
+    said: Option<bool>,
+    /// When a way that changed has held long enough to be said.
+    settles: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -130,6 +169,12 @@ pub(super) struct Away {
     devices: Vec<Device>,
     people: Vec<Person>,
     turn: u32,
+    /// The server that has taken this device off its list, as far as was heard.
+    removed: Option<String>,
+    /// The server whose private connection was set up anew, once that was said.
+    renewed: Option<String>,
+    /// Whether what plays was asked for with a relay in between.
+    planned: bool,
 }
 
 /// The name a server's key goes by in the secret store.
@@ -232,6 +277,8 @@ impl Client {
             path: Path::Connecting,
             limits: None,
             error: String::new(),
+            said: None,
+            settles: None,
         });
     }
 
@@ -255,6 +302,10 @@ impl Client {
         if self.away.road.as_ref().is_some_and(|road| road.why.is_some() && !road.failed && road.until <= now) {
             self.away_fail(ask);
         }
+        self.away_faulted(ask);
+        if self.away.road.as_ref().is_some_and(|road| road.settles.is_some_and(|at| at <= now)) {
+            self.away_settled(ask);
+        }
         // Somebody opened another page: maybe this device is home again.
         let due = |(at, page): (Instant, u64)| page != self.next_id && now.duration_since(at) >= HOME;
         if self.away.looked.is_none_or(due) {
@@ -267,6 +318,13 @@ impl Client {
         let server = road.server.clone();
         match told {
             Told::Ready { port, secret } => {
+                if !matches!(road.why, Some(Why::Invite(_) | Why::Probe(Next::Redeem(_)))) {
+                    let (server, secret) = (server.clone(), secret.clone());
+                    let turn = self.away.turn;
+                    self.work.start(move || {
+                        Done::Away(turn, Box::new(Arrived::Why(server, port, way::ask_why(port, &secret))))
+                    });
+                }
                 road.ready = Some((port, secret));
                 if let Some(Why::Invite(secret)) = &road.why {
                     road.node.enrol(secret, device::name(), device::platform(self.tv));
@@ -278,18 +336,24 @@ impl Client {
                 self.away_through(ask);
             }
             Told::State { path, error, reason, limits } => {
-                road.limits = limits;
+                if std::mem::replace(&mut road.limits, limits) != limits {
+                    way::carries(&server, carries(path, limits));
+                }
                 let changed = std::mem::replace(&mut road.path, path) != path;
                 // The plain reason is what is shown, when the node gives one for a way that is slow or gone.
+                if !error.is_empty() {
+                    log::info!("{server} from away: {error}");
+                }
                 road.error = match path {
-                    Path::Relayed | Path::Offline if !reason.is_empty() => reason,
-                    _ => error,
+                    Path::Relayed | Path::Offline => reason,
+                    _ => String::new(),
                 };
                 if changed {
                     log::info!("{server} from away: {}", away::words(path));
                     way::carries(&server, carries(path, limits));
                     // A session that goes on is told, once it does.
                     if road.why.is_none() && path.through() {
+                        road.settles = Some(Instant::now() + SETTLE);
                         self.away_look_home();
                     }
                 }
@@ -319,8 +383,8 @@ impl Client {
             }
             Told::Error { message, fatal } => {
                 log::warn!("Reaching {server} from away: {message}");
-                road.error = message;
                 if fatal {
+                    road.error = "This device couldn't start the connection. Close the app, then open it again.".into();
                     self.away_fail(ask);
                 }
             }
@@ -338,6 +402,10 @@ impl Client {
         way::open(&road.server, *port, secret);
         way::carries(&road.server, carries(road.path, road.limits));
         let (server, path) = (road.server.clone(), road.path);
+        // What plays may have been asked for at home.
+        road.said = Some(path == Path::Relayed);
+        road.settles = Some(Instant::now() + SETTLE);
+        self.away.removed = None;
         self.away.looked = Some((Instant::now(), self.next_id));
         match road.why.take() {
             Some(Why::Probe(next)) => {
@@ -375,7 +443,7 @@ impl Client {
         match &mut self.away.road {
             Some(road) if shows && road.why.is_some() => {
                 road.failed = true;
-                ask.announce(failure(&road.error));
+                ask.announce(failure(&road.error, &road.server));
                 ask.refresh();
             }
             _ => self.away_give_up(ask),
@@ -392,6 +460,9 @@ impl Client {
 
     /// How a server is connected: the one place that decides what is shown of it everywhere.
     pub(super) fn reach_now(&self, url: &str) -> Reach {
+        if self.away.removed.as_deref() == Some(url) && self.away.road.as_ref().is_some_and(|road| road.server == url) {
+            return Reach::Offline;
+        }
         let live = self.away.road.as_ref().filter(|road| road.server == url);
         if let Some(reach) = live.and_then(|road| Reach::live(road.path)) {
             return reach;
@@ -422,7 +493,7 @@ impl Client {
         self.away_put_away();
         match road.why.take() {
             Some(Why::Probe(next)) => self.reach_failed(road.server.clone(), next),
-            Some(Why::Verify(_, words)) => self.go_offline(words),
+            Some(Why::Verify(_, words)) => self.go_offline(if error.is_empty() { words } else { error }),
             Some(Why::Invite(_)) => {
                 let words = if error.is_empty() {
                     "The server wasn't reached. Ask for a new invite, or try again later.".to_owned()
@@ -455,16 +526,18 @@ impl Client {
 
     /// The live updates broke more than once: the device may have left home, or changed its network.
     pub(super) fn away_lost(&mut self) {
-        let Some(server) = self.api.as_ref().map(|api| api.server().to_owned()) else { return };
         if let Some(road) = &self.away.road {
             road.node.network_changed();
-        } else if self.away_known(&server).is_some_and(|known| known.on) {
+            return;
+        }
+        let Some(server) = self.api.as_ref().map(|api| api.server().to_owned()) else { return };
+        if self.away_known(&server).is_some_and(|known| known.on) {
             self.away_look(server);
         }
     }
 
     /// Finds out whether the server answers at home, when it is reached from away and has a home this device knows.
-    fn away_look_home(&mut self) {
+    pub(super) fn away_look_home(&mut self) {
         let Some(road) = self.away.road.as_ref().filter(|road| road.why.is_none()) else { return };
         let server = road.server.clone();
         if self.api.is_some() && !away::only_away(&server) {
@@ -477,15 +550,10 @@ impl Client {
         if std::mem::replace(&mut self.away.looking, true) {
             return;
         }
-        let trusted = self.connect_trusted();
+        let (trusted, known) = (self.connect_trusted(), self.known_as(&server).unwrap_or_default());
         self.away_work(move |_| {
             // It must be this server, and not whatever has the same address on the network this device is on.
-            let home = way::straight(|| {
-                let (api, seen) = Api::reach(server.clone());
-                let Ok(seen) = seen else { return false };
-                let offered = api.challenge(&seen.id);
-                offered.is_ok_and(|offered| matches!(trusted.check(&seen.id, &offered), crate::connect::trust::Verdict::Same))
-            });
+            let home = proves_home(&server, &known, &trusted);
             Arrived::Home(server, home)
         });
     }
@@ -496,7 +564,7 @@ impl Client {
         if !shown {
             let plays = self.film.is_some() || self.disc.is_some();
             let idle = self.away.road.as_ref().is_some_and(|road| road.why.is_none()) && !plays;
-            if idle && cfg!(any(target_os = "android", target_os = "ios", target_os = "tvos", vega)) {
+            if idle && cfg!(any(target_os = "android", any(target_os = "ios", target_os = "visionos"), target_os = "tvos", vega)) {
                 self.away.resting = self.away_end().map(|road| road.server);
             }
             return;
@@ -539,7 +607,8 @@ impl Client {
     }
 
     pub(super) fn away_alarm(&self) -> Option<Instant> {
-        self.away.road.as_ref().filter(|road| road.why.is_some() && !road.failed).map(|road| road.until)
+        let road = self.away.road.as_ref()?;
+        if road.why.is_some() { Some(road.until).filter(|_| !road.failed) } else { road.settles }
     }
 
     /// The camera read a television's code, or anything while it was open for one: back to the screen, with the code
@@ -572,7 +641,105 @@ impl Client {
 
     /// The words that stand at the top of every page while the server is reached from away. `None` at home.
     pub(super) fn away_status(&self) -> Option<&'static str> {
-        self.away.road.as_ref().filter(|road| road.why.is_none()).map(|road| away::short(road.path))
+        let road = self.away.road.as_ref().filter(|road| road.why.is_none())?;
+        Some(way::fault(&road.server).and_then(away::short_fault).unwrap_or(away::short(road.path)))
+    }
+
+    /// The way has held for a moment. A change between a relay and a straight connection is said wherever the person is,
+    /// and what plays is asked for again to fit it.
+    fn away_settled(&mut self, ask: &mut Ask) {
+        let Some(road) = self.away.road.as_mut() else { return };
+        road.settles = None;
+        if road.why.is_some() || !road.path.through() {
+            return;
+        }
+        let relayed = road.path == Path::Relayed;
+        if road.said.replace(relayed) != Some(relayed) {
+            self.away_say(away::changed(relayed), false, ask);
+        }
+        self.away_replan();
+        ask.refresh();
+    }
+
+    fn away_relayed(&self) -> bool {
+        self.away.road.as_ref().is_some_and(|road| road.path == Path::Relayed)
+    }
+
+    /// A title was asked for just now, for the way there is.
+    pub(super) fn away_planned(&mut self) {
+        self.away.planned = self.away_relayed();
+    }
+
+    /// Asks for the film again when it was asked for by another kind of way: smaller for a relay, and as large as the
+    /// connection carries without one. A size the person chose stays.
+    fn away_replan(&mut self) {
+        let relayed = self.away_relayed();
+        if self.away.planned == relayed || self.stream_now().is_some() {
+            return;
+        }
+        let Some(film) = &self.film else { return };
+        let served = film.local.is_none() && !film.audio_only && !film.playback.is_empty() && film.view.over.is_none();
+        if !served || film.view.guard.chosen() != Quality::Auto {
+            return;
+        }
+        // One that is being asked for again is looked at once it is here, and one that is paused stays so.
+        let paused = film.status.state == State::Paused;
+        if paused || self.replaying.is_some() || film.view.trouble.is_some() {
+            if let Some(road) = &mut self.away.road {
+                road.settles = Some(Instant::now() + if paused { PAUSED } else { SETTLE });
+            }
+            return;
+        }
+        self.away.planned = relayed;
+        let want = crate::video::Request { quality: Quality::Auto, ..film.view.asked };
+        let words = if relayed { "Smaller now, for the relay." } else { "Back to full quality." };
+        self.replay_saying(want, words.into());
+    }
+
+    /// Notices that the server doesn't take this device any more, from what the connection answers.
+    fn away_faulted(&mut self, ask: &mut Ask) {
+        let Some(road) = self.away.road.as_ref().filter(|road| road.why.is_none()) else { return };
+        match way::fault(&road.server) {
+            Some(Fault::NotListed) => self.away_removed(ask),
+            None if self.away.removed.as_ref() == Some(&road.server) => self.away.removed = None,
+            _ => {}
+        }
+    }
+
+    /// Says once that this device was taken off the server's list.
+    fn away_removed(&mut self, ask: &mut Ask) {
+        let Some(road) = &mut self.away.road else { return };
+        road.error = Fault::NotListed.words().to_owned();
+        if self.away.removed.as_ref() != Some(&road.server) {
+            self.away.removed = Some(road.server.clone());
+            self.away_say(Fault::NotListed.words(), true, ask);
+            ask.refresh();
+        }
+    }
+
+    /// What the node said of why the server isn't there yet. It is asked again until there is a way or no more waiting.
+    fn away_why(&mut self, server: String, port: u16, why: Option<Fault>, ask: &mut Ask) {
+        let Some(road) = &mut self.away.road else { return };
+        let Some((at, secret)) = road.ready.clone() else { return };
+        if road.server != server || at != port || road.why.is_none() || road.failed || road.path.through() {
+            return;
+        }
+        match why {
+            Some(Fault::NotListed) => {
+                let shows = matches!(&self.screen, Screen::Away(over) if over.view.what == For::Reaching);
+                road.error = Fault::NotListed.words().to_owned();
+                if !shows {
+                    self.away_removed(ask);
+                }
+                return self.away_fail(ask);
+            }
+            Some(Fault::Starting) => road.error = Fault::Starting.words().to_owned(),
+            Some(Fault::Away) | None => {}
+        }
+        self.away_work(move |_| {
+            std::thread::sleep(ASK_WHY);
+            Arrived::Why(server, port, way::ask_why(port, &secret))
+        });
     }
 
     // ---- Joining a server from away ---------------------------------------------------------------------------------
@@ -583,11 +750,16 @@ impl Client {
             return false;
         }
         let made = witty_away::invite(words).ok_or("That invite can't be read. Ask for a new one.".to_owned());
-        match made.and_then(|invite| Key::new().map(|key| (invite, key))) {
+        match made.and_then(|invite| new_key().map(|key| (invite, key))) {
             Ok((invite, key)) => {
                 // With an address at home, the server goes by that, and is asked there once this device is home.
                 let home = invite.home.as_ref().and_then(|(url, _)| address::normalise(url).ok());
-                let server = home.unwrap_or_else(|| away::address_of(&invite.server));
+                // Anyone can write an address into an invite: it never takes the place of the server this device
+                // already dials for that address.
+                let free = |url: &String| {
+                    self.away_known(url).is_none_or(|known| known.server_id.is_empty() || known.server_id == invite.server)
+                };
+                let server = home.filter(free).unwrap_or_else(|| away::address_of(&invite.server));
                 let known = Known { server_id: invite.server, addrs: invite.addrs, ..Known::default() };
                 self.away_keep_key(&server, &key);
                 self.away_remember(&server, &known);
@@ -619,7 +791,7 @@ impl Client {
 
     fn away_show_code(&mut self) {
         (self.away.code, self.away.problem) = (None, String::new());
-        match Key::new() {
+        match new_key() {
             Ok(key) => {
                 let waker = self.waker.clone();
                 let node =
@@ -651,7 +823,10 @@ impl Client {
             Told::Error { message, .. } if message == "expired" => {
                 self.away_code_over("The code ran out. Make a new one.".into());
             }
-            Told::Error { message, .. } => self.away_code_over(message),
+            Told::Error { message, .. } => {
+                log::warn!("Showing a code: {message}");
+                self.away_code_over("No code could be made. Check this device's network, then try again.".into());
+            }
             _ => {}
         }
     }
@@ -671,7 +846,7 @@ impl Client {
         if self.api.is_some() {
             self.away_work(move |api| match api {
                 Some(api) => ask(api),
-                None => Arrived::Info(Err("Sign in again.".into())),
+                None => Arrived::Info(Err("Sign in again.".into()), false),
             });
         }
     }
@@ -684,7 +859,22 @@ impl Client {
             self.away_end();
         }
         let me = self.away_key(&server).map(|key| key.id).unwrap_or_default();
-        self.away_ask(move |api| Arrived::Info(api.away_info(&me).map_err(|failed| failed.words)));
+        let dialled = self.away_known(&server).filter(|known| known.on).map(|known| known.server_id);
+        let (trusted, known) = (self.connect_trusted(), self.known_as(&server).unwrap_or_default());
+        self.away_ask(move |api| {
+            let said = api.away_info(&me).map_err(|failed| failed.words);
+            // Another id than the one this device dials is only believed from the server itself, at home. So it is asked
+            // once more there, after it has proved who it is, and only that answer counts.
+            let other = |info: &Info| dialled.is_some() && info.server_id.is_some() && info.server_id != dialled;
+            if said.as_ref().is_ok_and(other)
+                && !away::only_away(api.server())
+                && proves_home(api.server(), &known, &trusted)
+                && let Ok(info) = way::straight(|| api.away_info(&me))
+            {
+                return Arrived::Info(Ok(info), true);
+            }
+            Arrived::Info(said, false)
+        });
     }
 
     fn away_lists(&self) {
@@ -705,13 +895,16 @@ impl Client {
         }
         if let (Screen::Away(over), false) = (
             &mut self.screen,
-            matches!(arrived, Arrived::Info(_) | Arrived::Devices(_) | Arrived::People(_) | Arrived::Home(..)),
+            matches!(
+                arrived,
+                Arrived::Info(..) | Arrived::Devices(_) | Arrived::People(_) | Arrived::Home(..) | Arrived::Why(..)
+            ),
         ) {
             over.view.busy = false;
         }
         match arrived {
-            Arrived::Info(Ok(info)) => self.away_informed(info),
-            Arrived::Info(Err(problem)) => {
+            Arrived::Info(Ok(info), proved) => self.away_informed(info, proved, ask),
+            Arrived::Info(Err(problem), _) => {
                 log::info!("No word on private connections: {problem}");
                 self.away.failed = Some(problem);
             }
@@ -722,7 +915,7 @@ impl Client {
                 self.away_keep_key(&server, &key);
                 let port = self.away_known(&server).map_or(0, |known| known.port);
                 self.away_remember(&server, &Known { on: true, port, ..Known::default() });
-                self.away_informed(info);
+                self.away_informed(info, true, ask);
                 self.away_lists();
                 self.away_say("This device can now reach its server from away.", false, ask);
             }
@@ -768,31 +961,44 @@ impl Client {
                 if away && home {
                     self.away_end();
                     self.away_say("Back on the server's own address", false, ask);
+                    self.away_replan();
                 } else if ours && !away && !home {
                     let _ = self.away_rescue(&server, Why::Keep);
                 }
             }
+            Arrived::Why(server, port, why) => self.away_why(server, port, why, ask),
         }
         ask.refresh();
     }
 
-    /// Where the server is now is kept for when this device is away.
-    fn away_informed(&mut self, info: Info) {
+    /// Where the server is now is kept for when this device is away. `proved`: it is the word of the server at its own
+    /// address, which had just proved who it is. Only that may change which server is dialled: see [`learn`].
+    fn away_informed(&mut self, info: Info, proved: bool, ask: &mut Ask) {
         let server = self.api.as_ref().map(|api| api.server().to_owned());
-        if let Some((server, mut known)) = server.and_then(|server| Some((server.clone(), self.away_known(&server)?)))
-            && info.enabled
-            && known.on
-            && let Some(id) = &info.server_id
-            && (known.server_id.is_empty() || known.server_id == *id)
-        {
-            let before = known.clone();
-            known.server_id.clone_from(id);
-            if let Some(addrs) = info.addrs.as_ref().filter(|addrs| !addrs.is_empty()) {
-                known.addrs.clone_from(addrs);
-            }
-            known.relays = info.static_relays.clone().unwrap_or_default();
-            if known != before {
-                self.away_remember(&server, &known);
+        if let Some((server, known)) = server.and_then(|server| Some((server.clone(), self.away_known(&server)?))) {
+            match learn::learn(&known, &info, proved, away::only_away(&server)) {
+                Learned::Nothing => {}
+                Learned::Keep(next) if next == known => {}
+                Learned::Keep(next) => self.away_remember(&server, &next),
+                Learned::Renewed(next) => {
+                    log::info!("{server} has a new key for private connections, and proved at home that it is its own");
+                    self.away_remember(&server, &next);
+                    // It answers at home, and the connection there may be goes to the one before.
+                    if self.away.road.as_ref().is_some_and(|road| road.server == server) {
+                        self.away_end();
+                    }
+                }
+                again @ (Learned::InviteAgain | Learned::ComeHome) => {
+                    if self.away.renewed.as_ref() != Some(&server) {
+                        self.away.renewed = Some(server);
+                        let words = if again == Learned::InviteAgain {
+                            "The server's private connection was set up anew. Ask to be invited again."
+                        } else {
+                            "The server's private connection was set up anew. Open the app at home once to keep reaching it from away."
+                        };
+                        self.away_say(words, true, ask);
+                    }
+                }
             }
         }
         (self.away.info, self.away.failed) = (Some(info), None);
@@ -855,7 +1061,7 @@ impl Client {
             && let Some(road) = &self.away.road
         {
             let brand = self.face_of(&road.server);
-            let failed = road.failed.then(|| failure(&road.error));
+            let failed = road.failed.then(|| failure(&road.error, &road.server));
             let view = reaching::FromAway { brand: &brand, way: self.way(), failed: failed.as_deref() };
             return screens::own(&viewport.comfort, &self.theme, text, |theme, text| {
                 reaching::from_away(viewport, theme, text, &view)
@@ -867,6 +1073,8 @@ impl Client {
             (None, None) => None,
         };
         let on = server.as_deref().and_then(|server| self.away_known(server)).is_some_and(|known| known.on);
+        // Taken off the list, it can be put on it again at home.
+        let listed = self.away.road.is_some() || self.away.info.as_ref().is_none_or(|info| info.enrolled != Some(false));
         let me = self.away.devices.iter().find(|_| on).and_then(|_| self.away_key(server.as_deref()?));
         let outside = outside::get();
         let road = self.away.road.as_ref();
@@ -875,7 +1083,7 @@ impl Client {
             admin: self.api.as_ref().is_some_and(Api::admin),
             info: self.away.info.as_ref(),
             failed: self.away.failed.as_deref(),
-            on,
+            on: on && listed,
             path: road.map(|road| road.path),
             limits: road.and_then(|road| road.limits),
             can_scan: self.can_scan(),
@@ -1016,16 +1224,22 @@ impl Client {
                 let platform = device::platform(self.tv);
                 // The key that was made before is used again: the server knows this device by it.
                 let kept = self.api.as_ref().and_then(|api| self.away_key(api.server()));
+                let known = self.api.as_ref().and_then(|api| self.known_as(api.server())).unwrap_or_default();
+                let trusted = self.connect_trusted();
                 self.away_ask(move |api| {
-                    let key = match kept.map_or_else(Key::new, Ok) {
+                    let key = match kept.map_or_else(new_key, Ok) {
                         Ok(key) => key,
-                        Err(problem) => return Arrived::Info(Err(problem)),
+                        Err(problem) => return Arrived::Stopped(Err(problem)),
                     };
-                    let listed = api
-                        .add_away_device(&key.id, device::name(), platform)
-                        .and_then(|_| api.away_info(&key.id))
-                        .map_err(words);
-                    Arrived::Listed(key, listed)
+                    // From here on this device dials the id that comes back, so it has to be the server's own word.
+                    if away::only_away(api.server()) || !proves_home(api.server(), &known, &trusted) {
+                        let words = "This can only be done at home, where the server answers at its own address.";
+                        return Arrived::Listed(key, Err(words.into()));
+                    }
+                    let listed = way::straight(|| {
+                        api.add_away_device(&key.id, device::name(), platform).and_then(|_| api.away_info(&key.id))
+                    });
+                    Arrived::Listed(key, listed.map_err(words))
                 });
             }
             Asked::Stop => {
@@ -1058,7 +1272,10 @@ impl Client {
                 };
                 over.view.note = Some(match done {
                     Ok(()) => Note { words: said.into(), bad: false },
-                    Err(why) => Note { words: format!("That didn't work: {why}"), bad: true },
+                    Err(why) => {
+                        log::warn!("The invite wasn't passed on: {why}");
+                        Note { words: "That didn't work. Try again, or type the invite.".into(), bad: true }
+                    }
                 });
             }
             Asked::Stopping(_) | Asked::Removing(_) | Asked::Whose(_) => {
@@ -1075,8 +1292,11 @@ impl Client {
 }
 
 /// The plain reason a server wasn't reached from away. What the node itself says of a fault is for the log.
-fn failure(error: &str) -> String {
-    if error.is_empty() {
+fn failure(error: &str, server: &str) -> String {
+    if error.is_empty() && away::only_away(server) {
+        "The server didn't answer in time. Check that it is switched on and that this device is online. If its connection was set up anew, this device needs a new invitation."
+            .to_owned()
+    } else if error.is_empty() {
         "The server didn't answer in time. Check that it is switched on and that this device is online.".to_owned()
     } else {
         error.to_owned()
@@ -1091,7 +1311,10 @@ fn refusal(reason: &str, said: &str) -> String {
         "expired" => "That invite ran out. Ask for a new one.".into(),
         "too-many-tries" => "There were too many tries. Wait a few minutes, then try again.".into(),
         "off" => "Private connections are turned off on that server.".into(),
-        _ if !said.is_empty() => said.to_owned(),
-        _ => "The server refused.".into(),
+        "unreachable" => "The server wasn't reached. Check that it is switched on, then try again.".into(),
+        _ => {
+            log::warn!("The server refused: {reason} {said}");
+            "The server didn't take it. Ask for a new one.".into()
+        }
     }
 }

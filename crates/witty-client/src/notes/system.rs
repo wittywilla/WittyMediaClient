@@ -11,7 +11,7 @@ pub fn ask() {
 }
 
 /// Has the system wake the app now and then to look for news. To be called before the app has finished starting.
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "visionos"))]
 pub fn look_while_asleep(folder: std::path::PathBuf) {
     if !cfg!(test) {
         imp::background::register(folder);
@@ -20,7 +20,7 @@ pub fn look_while_asleep(folder: std::path::PathBuf) {
 
 /// Hears which are pressed, from when the app starts.
 pub fn listen() {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(any(target_os = "macos", any(target_os = "ios", target_os = "visionos")))]
     if !cfg!(test) {
         imp::listen();
     }
@@ -265,7 +265,7 @@ mod imp {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(any(target_os = "macos", any(target_os = "ios", target_os = "visionos")))]
 mod imp {
     use std::path::Path;
     use std::sync::atomic::{AtomicU8, Ordering};
@@ -473,7 +473,7 @@ mod imp {
 
     /// Looking for news while the app sleeps (iPhone and iPad): the system wakes the app now and then, when it sees
     /// fit, and the app asks its server what is new. Until Apple's push is set up, this is how a closed app hears.
-    #[cfg(target_os = "ios")]
+    #[cfg(any(target_os = "ios", target_os = "visionos"))]
     pub mod background {
         use std::path::PathBuf;
         use std::ptr::NonNull;
@@ -754,7 +754,7 @@ mod imp {
         target_os = "linux",
         target_os = "freebsd",
         target_os = "macos",
-        target_os = "ios",
+        any(target_os = "ios", target_os = "visionos"),
         target_os = "android"
     ))
 ))]

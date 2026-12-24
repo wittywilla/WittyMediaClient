@@ -13,7 +13,7 @@ const PLATFORM: &str = if cfg!(vega) {
     "firetv"
 } else if cfg!(target_os = "tvos") {
     "tvos"
-} else if cfg!(target_os = "ios") {
+} else if cfg!(any(target_os = "ios", target_os = "visionos")) {
     "ios"
 } else if cfg!(target_os = "android") {
     "android"
@@ -177,7 +177,7 @@ fn engine() -> PlaybackDevice {
 }
 
 /// What only an iPhone, iPad or Apple TV is asked: everything else plays what is listed above.
-#[cfg(not(any(target_os = "ios", target_os = "tvos")))]
+#[cfg(not(any(target_os = "ios", target_os = "visionos", target_os = "tvos")))]
 mod apple {
     pub fn decodes(_codec: &str) -> bool {
         true
@@ -188,7 +188,7 @@ mod apple {
     }
 }
 
-#[cfg(any(target_os = "ios", target_os = "tvos"))]
+#[cfg(any(target_os = "ios", target_os = "visionos", target_os = "tvos"))]
 mod apple {
     use objc2_avf_audio::AVAudioSession;
 
