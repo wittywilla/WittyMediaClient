@@ -23,6 +23,9 @@ pub struct Start {
     pub android: witty_shell::AndroidApp,
     pub folder: Option<PathBuf>,
     pub language: String,
+    /// The computer's mouse and keyboard.
+    #[cfg(not(target_os = "android"))]
+    pub desk: crate::desk::Desk,
 }
 
 /// What this runtime shows by itself.
@@ -258,6 +261,10 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
             }
         }
         if !running {
+            #[cfg(not(target_os = "android"))]
+            if start.desk.take().quit {
+                break Ok(());
+            }
             // Still ticks, so that a paused film is kept and a party hears of it.
             stage.step(&Default::default(), None, 0.0);
             std::thread::sleep(Duration::from_millis(100));
@@ -275,6 +282,15 @@ pub fn run(start: Start, make: impl FnOnce(witty_shell::Waker) -> Client) -> Res
         let time = frame.predicted_display_time;
         let dt = before.elapsed().as_secs_f32().min(0.1);
         before = Instant::now();
+        #[cfg(not(target_os = "android"))]
+        let input = {
+            let mut input = hands.read(&session, &base, head, time);
+            let came = start.desk.take();
+            leaving |= came.quit && session.request_exit().is_ok();
+            stage.desk(came, &mut input);
+            input
+        };
+        #[cfg(target_os = "android")]
         let input = hands.read(&session, &base, head, time);
         if let Ok(found) = view.locate(&base, time) {
             let both = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;

@@ -9,6 +9,10 @@ impl Painter {
         Self {}
     }
 
+    pub fn is_ready(&self) -> bool {
+        true
+    }
+
     pub fn draw(
         &mut self,
         _device: &wgpu::Device,

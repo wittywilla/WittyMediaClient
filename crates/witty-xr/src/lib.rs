@@ -4,6 +4,8 @@ pub mod around;
 pub mod bar;
 pub mod board;
 pub mod cinema;
+#[cfg(any(windows, target_os = "linux"))]
+pub mod desk;
 pub mod film;
 pub mod hands;
 pub mod keyboard;
@@ -55,8 +57,11 @@ fn start() -> Result<(), String> {
     let folder = witty_client::host::folder().map(|folder| folder.join("headset"));
     witty_client::host::begin(folder.as_deref());
     let language = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
-    let start = xr::Start { folder: folder.clone(), language: language.unwrap_or_default() };
-    let result = xr::run(start, move |waker| witty_client::host::make(&waker, folder));
+    let language = language.unwrap_or_default();
+    let result = desk::beside(move |desk| {
+        let start = xr::Start { folder: folder.clone(), language, desk };
+        xr::run(start, move |waker| witty_client::host::make(&waker, folder))
+    });
     witty_client::host::end();
     result
 }

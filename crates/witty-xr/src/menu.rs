@@ -1,0 +1,933 @@
+//! The headset's own menu: where one sits, how large the screen is, how a film is shown, the visualizer, who else is
+//! there, and what makes it comfortable. Sections are tabs along the top, each in two columns, and a row at the bottom
+//! leads back.
+//!
+//! It holds the [`Prefs`] it is given and says what changed; the app keeps them.
+
+use witty_paint::Text;
+use witty_scene::{
+    Access, Action, Fill, NodeId, Paint, Range, Rect, Rgba, Role, Scene, TextMeasure, TextStyle, Theme,
+};
+
+use crate::plate::{Button, Look, SMALL, TARGET, Ui, outline};
+use crate::prefs::{Place, Prefs};
+use crate::rooms::Kind;
+
+/// The picture's size in points.
+pub const SIZE: (f32, f32) = (1000.0, 760.0);
+
+const EDGE: f32 = 24.0;
+const GUTTER: f32 = 32.0;
+const COLUMN: f32 = (SIZE.0 - EDGE * 2.0 - GUTTER) / 2.0;
+const LEFT: f32 = EDGE;
+const RIGHT: f32 = EDGE + COLUMN + GUTTER;
+/// Where what a tab holds starts and ends.
+const TOP: f32 = 112.0;
+const FOOT: f32 = SIZE.1 - EDGE - 64.0;
+/// A slider with its name over it.
+const SLIDER: f32 = 100.0;
+/// The buttons at a slider's ends.
+const STEPPER: f32 = 60.0;
+
+/// How a picture that isn't flat or single is laid out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stereo {
+    #[default]
+    Mono,
+    SideBySide,
+    OverUnder,
+}
+
+/// What a picture is wrapped on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    #[default]
+    Flat,
+    /// Half of all around.
+    Half,
+    Full,
+}
+
+/// How a film is shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shape {
+    pub stereo: Stereo,
+    pub view: View,
+    /// The right eye's picture comes first.
+    pub swapped: bool,
+    /// Each eye's picture is whole width, not squeezed into half. `None`: as the film's size suggests.
+    pub full_width: Option<bool>,
+}
+
+impl Shape {
+    /// In a few words.
+    pub fn words(&self) -> String {
+        let stereo = match self.stereo {
+            Stereo::Mono => "Flat",
+            Stereo::SideBySide => "Side by side",
+            Stereo::OverUnder => "Top and bottom",
+        };
+        match self.view {
+            View::Flat => stereo.to_owned(),
+            View::Half => format!("{stereo}, 180°"),
+            View::Full => format!("{stereo}, 360°"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Place,
+    Screen,
+    Picture,
+    Music,
+    Together,
+    Comfort,
+}
+
+impl Tab {
+    pub const ALL: [Self; 6] = [Self::Place, Self::Screen, Self::Picture, Self::Music, Self::Together, Self::Comfort];
+
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Place => "Place",
+            Self::Screen => "Screen",
+            Self::Picture => "Picture",
+            Self::Music => "Music",
+            Self::Together => "Together",
+            Self::Comfort => "Comfort",
+        }
+    }
+}
+
+/// Somebody in the watch party.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Person {
+    pub name: String,
+    pub colour: [u8; 3],
+    pub state: String,
+}
+
+/// The sliders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slider {
+    Lamps,
+    Screen,
+    Distance,
+    Curve,
+    Seat,
+    Depth,
+    Vignette,
+    Text,
+}
+
+impl Slider {
+    const ALL: [Self; 8] = [
+        Self::Lamps,
+        Self::Screen,
+        Self::Distance,
+        Self::Curve,
+        Self::Seat,
+        Self::Depth,
+        Self::Vignette,
+        Self::Text,
+    ];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Lamps => "lamps",
+            Self::Screen => "screen",
+            Self::Distance => "distance",
+            Self::Curve => "curve",
+            Self::Seat => "seat",
+            Self::Depth => "depth",
+            Self::Vignette => "vignette",
+            Self::Text => "text",
+        }
+    }
+
+    const fn words(self) -> &'static str {
+        match self {
+            Self::Lamps => "Lamps",
+            Self::Screen => "Screen size",
+            Self::Distance => "Distance",
+            Self::Curve => "Curve",
+            Self::Seat => "Seat",
+            Self::Depth => "Subtitles stand out",
+            Self::Vignette => "Narrow view when moving",
+            Self::Text => "Size of words and buttons",
+        }
+    }
+
+    /// Least, most, and how far one step goes: what [`Prefs::within`] holds them to.
+    const fn range(self) -> (f32, f32, f32) {
+        match self {
+            Self::Lamps | Self::Vignette => (0.0, 1.0, 0.1),
+            Self::Screen => (30.0, 110.0, 5.0),
+            Self::Distance => (2.0, 20.0, 0.5),
+            Self::Curve => (0.0, 1.0, 0.25),
+            Self::Seat => (-2.0, 2.0, 1.0),
+            Self::Depth => (0.0, 0.5, 0.05),
+            Self::Text => (0.8, 1.8, 0.1),
+        }
+    }
+
+    fn get(self, prefs: &Prefs) -> f32 {
+        match self {
+            Self::Lamps => prefs.lamps,
+            Self::Screen => prefs.screen,
+            Self::Distance => prefs.distance,
+            Self::Curve => prefs.curve,
+            Self::Seat => prefs.seat as f32,
+            Self::Depth => prefs.words_depth,
+            Self::Vignette => prefs.vignette,
+            Self::Text => prefs.text,
+        }
+    }
+
+    fn set(self, prefs: &mut Prefs, value: f32) {
+        let (least, most, step) = self.range();
+        // To a whole number of steps, so that they add up to the same numbers again.
+        let value = (((value - least) / step).round() * step + least).clamp(least, most);
+        let value = (value * 1000.0).round() / 1000.0;
+        match self {
+            Self::Lamps => prefs.lamps = value,
+            Self::Screen => prefs.screen = value,
+            Self::Distance => prefs.distance = value,
+            Self::Curve => prefs.curve = value,
+            Self::Seat => prefs.seat = value as i32,
+            Self::Depth => prefs.words_depth = value,
+            Self::Vignette => prefs.vignette = value,
+            Self::Text => prefs.text = value,
+        }
+    }
+
+    fn said(self, prefs: &Prefs) -> String {
+        let value = self.get(prefs);
+        let percent = |share: f32| format!("{}%", (share * 100.0).round());
+        match self {
+            Self::Screen => format!("{}°", value.round()),
+            Self::Distance => format!("{} m", (value * 10.0).round() / 10.0),
+            Self::Curve if value <= 0.0 => "Flat".into(),
+            Self::Seat => match prefs.seat {
+                0 => "Middle row".into(),
+                -1 => "1 row nearer".into(),
+                1 => "1 row farther".into(),
+                n if n < 0 => format!("{} rows nearer", -n),
+                n => format!("{n} rows farther"),
+            },
+            _ => percent(value),
+        }
+    }
+
+    /// Where it stands: its tab and its top left corner.
+    fn place(self) -> (Tab, f32, f32) {
+        match self {
+            Self::Lamps => (Tab::Place, RIGHT, TOP + 44.0),
+            Self::Screen => (Tab::Screen, LEFT, TOP),
+            Self::Distance => (Tab::Screen, LEFT, TOP + SLIDER),
+            Self::Curve => (Tab::Screen, LEFT, TOP + SLIDER * 2.0),
+            Self::Seat => (Tab::Screen, LEFT, TOP + SLIDER * 3.0),
+            Self::Depth => (Tab::Screen, LEFT, TOP + SLIDER * 4.0),
+            Self::Vignette => (Tab::Comfort, LEFT, TOP + 128.0),
+            Self::Text => (Tab::Comfort, LEFT, TOP + 128.0 + SLIDER + 40.0),
+        }
+    }
+
+    /// The part of the bar that can be pressed.
+    fn bar(self) -> Rect {
+        let (_, x, y) = self.place();
+        Rect::new(x + STEPPER + 12.0, y + 32.0, COLUMN - STEPPER * 2.0 - 24.0, STEPPER)
+    }
+}
+
+/// The knob's width: the bar's ends are half of it in from the ends of what is pressed.
+const KNOB: f32 = 28.0;
+
+/// What a press came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Did {
+    Prefs(Prefs),
+    /// The person picked how the film is shown.
+    Shape(Shape),
+    /// The person gave that back to what is found in the film.
+    AutoShape,
+    Recentre,
+    /// Turn everything towards where the person looks, for lying down.
+    Lie,
+    ResetPlace,
+    Close,
+    HidePanel,
+    Leave,
+    /// Only the menu itself looks different.
+    Look,
+}
+
+#[derive(Clone, Debug)]
+pub struct Menu {
+    pub tab: Tab,
+    pub prefs: Prefs,
+    /// What the person picked for this film; `None` is Automatic.
+    pub shape: Option<Shape>,
+    /// What was found in the film.
+    pub found: Shape,
+    /// The headset can show the real room.
+    pub real: bool,
+    /// The rates the display can run at.
+    pub rates: Vec<u32>,
+    pub people: Vec<Person>,
+    /// The row that asks before calm mode is turned off.
+    asking: bool,
+}
+
+fn press_of(item: impl Into<String>) -> Action {
+    Action::command("menu", item)
+}
+
+fn item_of(action: &Action) -> Option<&str> {
+    match action {
+        Action::Command { op, item, .. } if op == "menu" => Some(item),
+        _ => None,
+    }
+}
+
+impl Menu {
+    pub fn new(prefs: Prefs) -> Self {
+        Self {
+            tab: Tab::Place,
+            prefs: prefs.within(),
+            shape: None,
+            found: Shape::default(),
+            real: false,
+            rates: Vec::new(),
+            people: Vec::new(),
+            asking: false,
+        }
+    }
+
+    /// Whether the row that asks about calm mode is open.
+    pub fn asking(&self) -> bool {
+        self.asking
+    }
+
+    fn changed(&mut self, change: impl FnOnce(&mut Prefs)) -> Option<Did> {
+        let before = self.prefs.clone();
+        change(&mut self.prefs);
+        self.prefs = self.prefs.clone().within();
+        Some(if self.prefs == before { Did::Look } else { Did::Prefs(self.prefs.clone()) })
+    }
+
+    fn shaped(&mut self, change: impl FnOnce(&mut Shape)) -> Option<Did> {
+        // A first pick starts from what was found.
+        let mut shape = self.shape.unwrap_or(self.found);
+        change(&mut shape);
+        self.shape = Some(shape);
+        Some(Did::Shape(shape))
+    }
+
+    /// A ray was pressed at a point of the menu: on a slider's bar, the value there.
+    pub fn pointed(&mut self, x: f32, y: f32) -> Option<Did> {
+        let slider = Slider::ALL.into_iter().find(|s| s.place().0 == self.tab && s.bar().contains(x, y))?;
+        let bar = slider.bar();
+        let share = ((x - bar.x - KNOB / 2.0) / (bar.w - KNOB)).clamp(0.0, 1.0);
+        let (least, most, _) = slider.range();
+        self.changed(|prefs| slider.set(prefs, least + (most - least) * share))
+    }
+
+    /// Left (-1) or right (1) on the thumbstick while a slider's bar has focus.
+    pub fn nudge(&mut self, action: &Action, way: i32) -> Option<Did> {
+        let name = item_of(action)?.strip_prefix("bar:")?;
+        let slider = Slider::ALL.into_iter().find(|s| s.name() == name)?;
+        self.step(slider, way as f32)
+    }
+
+    fn step(&mut self, slider: Slider, ways: f32) -> Option<Did> {
+        let to = slider.get(&self.prefs) + slider.range().2 * ways;
+        self.changed(|prefs| slider.set(prefs, to))
+    }
+
+    pub fn press(&mut self, action: &Action) -> Option<Did> {
+        let item = item_of(action)?;
+        let was_asking = std::mem::take(&mut self.asking);
+        let (what, which) = item.split_once(':').unwrap_or((item, ""));
+        match what {
+            "tab" => {
+                self.tab = Tab::ALL.into_iter().find(|tab| tab.words() == which)?;
+                Some(Did::Look)
+            }
+            "less" | "more" => {
+                let slider = Slider::ALL.into_iter().find(|s| s.name() == which)?;
+                self.step(slider, if what == "less" { -1.0 } else { 1.0 })
+            }
+            "room" => {
+                let kind = Kind::ALL.into_iter().find(|kind| kind.words() == which)?;
+                self.changed(|p| (p.place, p.room) = (Place::Room, kind))
+            }
+            "real" if self.real => self.changed(|p| p.place = Place::Real),
+            "glow" => self.changed(|p| p.glow = !p.glow),
+            "recentre" => Some(Did::Recentre),
+            "lie" => Some(Did::Lie),
+            "reset" => Some(Did::ResetPlace),
+            "auto" => {
+                self.shape = None;
+                Some(Did::AutoShape)
+            }
+            "stereo" => {
+                let stereo = match which {
+                    "mono" => Stereo::Mono,
+                    "sbs" => Stereo::SideBySide,
+                    _ => Stereo::OverUnder,
+                };
+                self.shaped(|shape| shape.stereo = stereo)
+            }
+            "view" => {
+                let view = match which {
+                    "flat" => View::Flat,
+                    "half" => View::Half,
+                    _ => View::Full,
+                };
+                self.shaped(|shape| shape.view = view)
+            }
+            "swap" => self.shaped(|shape| shape.swapped = !shape.swapped),
+            "width" => {
+                let full = match which {
+                    "half" => Some(false),
+                    "full" => Some(true),
+                    _ => None,
+                };
+                self.shaped(|shape| shape.full_width = full)
+            }
+            "around" => self.changed(|p| p.around = !p.around),
+            "calm" if !self.prefs.calm => self.changed(|p| p.calm = true),
+            // Turning it off takes a second press, on the row that says why.
+            "calm" => {
+                self.asking = !was_asking;
+                Some(Did::Look)
+            }
+            "calm-keep" => Some(Did::Look),
+            "calm-off" if was_asking => self.changed(|p| p.calm = false),
+            "hand" => self.changed(|p| p.left_handed = which == "left"),
+            "buzz" => self.changed(|p| p.buzz = !p.buzz),
+            "rate" => {
+                let rate = which.parse().ok().filter(|rate| self.rates.contains(rate));
+                self.changed(|p| p.rate = rate)
+            }
+            "close" => Some(Did::Close),
+            "hide" => Some(Did::HidePanel),
+            "leave" => Some(Did::Leave),
+            // A slider's bar is pressed with [`Self::pointed`].
+            _ => None,
+        }
+    }
+
+    pub fn scene(&self, theme: &Theme, text: &mut Text) -> Scene {
+        let mut ui = Ui::new("Headset menu", SIZE, theme);
+        self.tabs(&mut ui, text);
+        match self.tab {
+            Tab::Place => self.place(&mut ui, text),
+            Tab::Screen => self.screen(&mut ui, text),
+            Tab::Picture => self.picture(&mut ui, text),
+            Tab::Music => self.music(&mut ui, text),
+            Tab::Together => self.together(&mut ui, text),
+            Tab::Comfort => self.comfort(&mut ui, text),
+        }
+        self.leaving(&mut ui, text);
+        let tab = format!("tab/{}", self.tab.words());
+        ui.scene.default_focus = Some(NodeId::of(&tab));
+        if self.asking {
+            // The safe answer has the focus.
+            ui.scene.claim = Some(NodeId::of("calm/keep"));
+        }
+        ui.scene
+    }
+
+    fn tabs(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        let strip = Rect::new(EDGE, 20.0, SIZE.0 - EDGE * 2.0, 68.0);
+        ui.boxed("tabs", strip, theme.card.with_opacity(0.6), 34.0, Some((1.0, theme.border)));
+        let each = (strip.w - 12.0) / Tab::ALL.len() as f32;
+        for (at, tab) in Tab::ALL.into_iter().enumerate() {
+            let rect = Rect::new(strip.x + 6.0 + at as f32 * each, strip.y + 6.0, each, TARGET);
+            let key = format!("tab/{}", tab.words());
+            let chosen = tab == self.tab;
+            let action = press_of(format!("tab:{}", tab.words()));
+            if chosen {
+                let button = Button {
+                    look: Look::Main,
+                    radius: 28.0,
+                    role: Role::Tab,
+                    on: Some(true),
+                    ..Button::new(tab.words(), action)
+                };
+                ui.button(text, &key, rect, Some("tabs"), button);
+            } else {
+                let access = Access::new(Role::Tab, tab.words()).selected(false);
+                ui.target(&key, rect, 28.0, Rgba::TRANSPARENT, None, (action, access, Some("tabs")));
+                let style = TextStyle::new(SMALL, theme.text_secondary).bold().centered();
+                let paint = Paint::Text { text: tab.words().into(), style };
+                ui.scene.push(&format!("{key}/words"), crate::plate::middle(rect, SMALL * 1.3), None, paint);
+            }
+        }
+    }
+
+    /// The row that is always there.
+    fn leaving(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        ui.boxed("foot/rule", Rect::new(EDGE, FOOT - 18.0, SIZE.0 - EDGE * 2.0, 1.0), theme.border, 0.0, None);
+        let (wide, gap) = (270.0, 16.0);
+        let x = (SIZE.0 - wide * 3.0 - gap * 2.0) / 2.0;
+        let buttons = [
+            ("close", "Back to the app", Look::Main),
+            ("hide", "Hide panel", Look::Plain),
+            ("leave", "Leave the app", Look::Danger),
+        ];
+        for (at, (item, words, look)) in buttons.into_iter().enumerate() {
+            let rect = Rect::new(x + at as f32 * (wide + gap), FOOT, wide, 64.0);
+            let button = Button { look, radius: 32.0, ..Button::new(words, press_of(item)) };
+            ui.button(text, &format!("foot/{item}"), rect, Some("foot"), button);
+        }
+    }
+
+    fn place(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        heading(ui, "place/where", LEFT, TOP, "Where you are");
+        let in_room = self.prefs.place == Place::Room;
+        let mut cards: Vec<(String, &str, &str, bool, bool, Scenery)> = Kind::ALL
+            .into_iter()
+            .map(|kind| {
+                let (about, scenery) = match kind {
+                    Kind::Theatre => ("Rows of seats in the dark", Scenery::Theatre),
+                    Kind::Living => ("A sofa and a lamp, evening", Scenery::Living),
+                    Kind::Night => ("A quiet hill under the stars", Scenery::Night),
+                };
+                let chosen = in_room && self.prefs.room == kind;
+                (format!("room:{}", kind.words()), kind.words(), about, chosen, true, scenery)
+            })
+            .collect();
+        let about = if self.real { "See the room around you" } else { "This headset can't show it" };
+        cards.push(("real".into(), "The real room", about, !in_room, self.real, Scenery::Real));
+
+        let group = NodeId::of("place/rooms");
+        for (at, (item, words, about, chosen, works, scenery)) in cards.into_iter().enumerate() {
+            let key = format!("place/{at}");
+            let rect = Rect::new(LEFT, TOP + 44.0 + at as f32 * 112.0, COLUMN, 100.0);
+            let fill = if chosen { theme.accent.with_opacity(0.2) } else { theme.card };
+            let border = if chosen { (3.0, theme.accent) } else { (1.0, theme.border) };
+            let access = Access::new(Role::Radio, format!("{words}. {about}"))
+                .checked(chosen)
+                .disabled(!works)
+                .inside(group);
+            ui.target(&key, rect, 20.0, fill, Some(border), (press_of(item), access, None));
+            picture_of(ui, &key, Rect::new(rect.x + 12.0, rect.y + 12.0, 76.0, 76.0), scenery, works);
+            let ink = if works { theme.text } else { theme.text_secondary };
+            let x = rect.x + 104.0;
+            let room = rect.right() - x - 48.0;
+            label(ui, &format!("{key}/name"), (x, rect.y + 20.0, room), words, TextStyle::new(24.0, ink).bold());
+            let quiet = TextStyle::new(SMALL, theme.text_secondary);
+            label(ui, &format!("{key}/about"), (x, rect.y + 54.0, room + 36.0), about, quiet);
+            if chosen {
+                let tick = Rect::new(rect.right() - 40.0, rect.y + 20.0, 26.0, 26.0);
+                ui.icon(&format!("{key}/tick"), tick, "check", theme.text);
+            }
+        }
+
+        heading(ui, "place/light", RIGHT, TOP, "Light");
+        self.slider(ui, text, Slider::Lamps);
+        let y = TOP + 44.0 + SLIDER + 12.0;
+        let about = "The film lights the walls, as in a real cinema.";
+        switch(ui, text, "glow", (RIGHT, y), "Light from the picture", about, self.prefs.glow, true);
+    }
+
+    fn screen(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        for slider in [Slider::Screen, Slider::Distance, Slider::Curve, Slider::Seat, Slider::Depth] {
+            self.slider(ui, text, slider);
+        }
+        let theme = ui.theme;
+        let mut y = TOP;
+        let buttons = [
+            ("recentre", "Recentre", "Puts the screen straight ahead of you."),
+            ("lie", "Lying down", "Turns everything towards where you look."),
+            ("reset", "Reset", "Puts the screen and panel back as they started."),
+        ];
+        for (item, words, about) in buttons {
+            let rect = Rect::new(RIGHT, y, COLUMN, 64.0);
+            let button = Button { radius: 32.0, ..Button::new(words, press_of(item)) };
+            ui.button(text, &format!("screen/{item}"), rect, None, button);
+            y += 72.0;
+            let style = TextStyle::new(SMALL, theme.text_secondary).centered().lines(2);
+            y += ui.flow(text, &format!("screen/{item}/about"), (RIGHT + 8.0, y, COLUMN - 16.0), about, style) + 32.0;
+        }
+    }
+
+    fn picture(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        let auto = self.shape.is_none();
+        let shape = self.shape.unwrap_or(self.found);
+
+        heading(ui, "picture/how", LEFT, TOP, "How the film is shown");
+        let rect = Rect::new(LEFT, TOP + 44.0, COLUMN, 92.0);
+        let fill = if auto { theme.accent.with_opacity(0.2) } else { theme.card };
+        let border = if auto { (3.0, theme.accent) } else { (1.0, theme.border) };
+        let found = format!("Found: {}", self.found.words());
+        let access = Access::new(Role::Radio, format!("Automatic. {found}")).checked(auto);
+        ui.target("picture/auto", rect, 20.0, fill, Some(border), (press_of("auto"), access, None));
+        let strong = TextStyle::new(24.0, theme.text).bold();
+        label(ui, "picture/auto/name", (LEFT + 24.0, rect.y + 14.0, COLUMN - 80.0), "Automatic", strong);
+        let quiet = TextStyle::new(SMALL, theme.text_secondary);
+        label(ui, "picture/auto/found", (LEFT + 24.0, rect.y + 50.0, COLUMN - 48.0), &found, quiet);
+        if auto {
+            ui.icon("picture/auto/tick", Rect::new(rect.right() - 44.0, rect.y + 18.0, 26.0, 26.0), "check", theme.text);
+        }
+
+        let mut y = rect.bottom() + 12.0;
+        let stereos = [
+            ("mono", "Flat (one picture)", Stereo::Mono),
+            ("sbs", "3D: side by side", Stereo::SideBySide),
+            ("ou", "3D: top and bottom", Stereo::OverUnder),
+        ];
+        for (item, words, stereo) in stereos {
+            let on = !auto && shape.stereo == stereo;
+            let button = Button {
+                look: if on { Look::Main } else { Look::Plain },
+                radius: 30.0,
+                role: Role::Radio,
+                on: Some(on),
+                ..Button::new(words, press_of(format!("stereo:{item}")))
+            };
+            ui.button(text, &format!("picture/{item}"), Rect::new(LEFT, y, COLUMN, 60.0), None, button);
+            y += 68.0;
+        }
+        label(ui, "picture/wrap", (LEFT, y + 12.0, COLUMN), "Wrapped around you", quiet);
+        let views = [("flat", "No", View::Flat), ("half", "180°", View::Half), ("full", "360°", View::Full)];
+        let choices = views.map(|(item, words, view)| (format!("view:{item}"), words, !auto && shape.view == view));
+        chips(ui, text, "picture/view", (LEFT, y + 46.0), &choices, true);
+
+        heading(ui, "picture/eyes", RIGHT, TOP, "3D pictures");
+        let three = shape.stereo != Stereo::Mono;
+        let about = if three { "Try this if depth looks inside out." } else { "Only for 3D pictures." };
+        switch(ui, text, "swap", (RIGHT, TOP + 44.0), "Swap eyes", about, shape.swapped && three, three);
+        let y = TOP + 44.0 + 128.0;
+        label(ui, "picture/width", (RIGHT, y, COLUMN), "Width of each eye's picture", quiet);
+        let widths = [("auto", "Automatic", None), ("half", "Half", Some(false)), ("full", "Full", Some(true))];
+        let choices = widths.map(|(item, words, full)| (format!("width:{item}"), words, three && shape.full_width == full));
+        chips(ui, text, "picture/widths", (RIGHT, y + 34.0), &choices, three);
+        let about = "Change it if people look too thin or too wide.";
+        let style = TextStyle::new(SMALL, theme.text_secondary).lines(2);
+        ui.flow(text, "picture/width/about", (RIGHT, y + 106.0, COLUMN), about, style);
+    }
+
+    fn music(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        heading(ui, "music/light", LEFT, TOP, "Visualizer");
+        let about = "Soft light moves with the music, all around you.";
+        switch(ui, text, "around", (LEFT, TOP + 44.0), "Visualizer around me", about, self.prefs.around, true);
+
+        heading(ui, "music/calm", RIGHT, TOP, "Flashing and movement");
+        let about = "Gentler light and movement. Recommended.";
+        let calm = self.prefs.calm;
+        let high = switch(ui, text, "calm", (RIGHT, TOP + 44.0), "Calm mode", about, calm, true);
+        if !self.asking {
+            return;
+        }
+        let y = TOP + 44.0 + high + 16.0;
+        let card = Rect::new(RIGHT, y, COLUMN, 270.0);
+        ui.boxed("calm/ask", card, theme.card, 20.0, Some((2.0, theme.danger)));
+        ui.icon("calm/ask/sign", Rect::new(card.x + 20.0, y + 22.0, 32.0, 32.0), "warning", theme.danger);
+        let words = "Flashing pictures can harm people with photosensitive epilepsy.";
+        let style = TextStyle::new(SMALL, theme.text).bold().lines(3);
+        let height = text.measure(words, &style, COLUMN - 88.0).height;
+        ui.words("calm/ask/words", Rect::new(card.x + 68.0, y + 20.0, COLUMN - 88.0, height), words, style, Role::Alert);
+        let rect = Rect::new(card.x + 20.0, y + 118.0, COLUMN - 40.0, 60.0);
+        let button = Button { look: Look::Main, radius: 30.0, ..Button::new("Keep calm mode", press_of("calm-keep")) };
+        ui.button(text, "calm/keep", rect, None, button);
+        let rect = Rect::new(rect.x, rect.bottom() + 12.0, rect.w, rect.h);
+        let button = Button { look: Look::Danger, radius: 30.0, ..Button::new("Turn calm mode off", press_of("calm-off")) };
+        ui.button(text, "calm/off", rect, None, button);
+    }
+
+    fn together(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        if self.people.is_empty() {
+            let badge = Rect::new(SIZE.0 / 2.0 - 56.0, TOP + 96.0, 112.0, 112.0);
+            ui.boxed("together/badge", badge, theme.card, 56.0, Some((1.0, theme.border)));
+            let sign = Rect::new(badge.x + 28.0, badge.y + 28.0, 56.0, 56.0);
+            ui.icon("together/sign", sign, "users", theme.text_secondary);
+            let style = TextStyle::new(30.0, theme.text).bold().centered();
+            let y = badge.bottom() + 28.0;
+            ui.words("together/none", Rect::new(EDGE, y, SIZE.0 - EDGE * 2.0, 40.0), "Nobody else is here", style, Role::Heading);
+            let style = TextStyle::new(SMALL, theme.text_secondary).centered().lines(3);
+            let words = "Start or join a watch party in the app, and the others take a seat here.";
+            ui.flow(text, "together/how", (SIZE.0 / 2.0 - 250.0, y + 54.0, 500.0), words, style);
+            return;
+        }
+        heading(ui, "together/title", LEFT, TOP, "Watching with you");
+        // Five to a column; who doesn't fit is counted.
+        let most = 10;
+        let shown = if self.people.len() > most { most - 1 } else { self.people.len() };
+        for (at, person) in self.people.iter().take(shown).enumerate() {
+            let x = if at % 2 == 0 { LEFT } else { RIGHT };
+            let rect = Rect::new(x, TOP + 44.0 + (at / 2) as f32 * 96.0, COLUMN, 84.0);
+            let key = format!("together/{at}");
+            ui.boxed(&key, rect, theme.card, 20.0, Some((1.0, theme.border)));
+            let [r, g, b] = person.colour;
+            ui.boxed(&format!("{key}/colour"), Rect::new(x + 18.0, rect.y + 18.0, 48.0, 48.0), Rgba([r, g, b, 255]), 24.0, None);
+            let strong = TextStyle::new(24.0, theme.text).bold();
+            label(ui, &format!("{key}/name"), (x + 84.0, rect.y + 12.0, COLUMN - 100.0), &person.name, strong);
+            let quiet = TextStyle::new(SMALL, theme.text_secondary);
+            label(ui, &format!("{key}/state"), (x + 84.0, rect.y + 45.0, COLUMN - 100.0), &person.state, quiet);
+        }
+        if shown < self.people.len() {
+            let more = format!("and {} more", self.people.len() - shown);
+            let quiet = TextStyle::new(SMALL, theme.text_secondary).centered();
+            label(ui, "together/more", (RIGHT, TOP + 44.0 + 4.0 * 96.0 + 28.0, COLUMN), &more, quiet);
+        }
+    }
+
+    fn comfort(&self, ui: &mut Ui<'_>, text: &mut Text) {
+        let theme = ui.theme;
+        let quiet = TextStyle::new(SMALL, theme.text_secondary);
+        heading(ui, "comfort/you", LEFT, TOP, "You");
+        label(ui, "comfort/hand", (LEFT, TOP + 40.0, COLUMN), "Main hand", quiet);
+        let left = self.prefs.left_handed;
+        let hands = [("hand:left".to_owned(), "Left", left), ("hand:right".to_owned(), "Right", !left)];
+        chips(ui, text, "comfort/hands", (LEFT, TOP + 70.0), &hands, true);
+        self.slider(ui, text, Slider::Vignette);
+        self.slider(ui, text, Slider::Text);
+
+        heading(ui, "comfort/headset", RIGHT, TOP, "Headset");
+        let about = "A small buzz when you point at something.";
+        let high = switch(ui, text, "buzz", (RIGHT, TOP + 44.0), "Buzz in the hand", about, self.prefs.buzz, true);
+        let y = TOP + 44.0 + high + 24.0;
+        label(ui, "comfort/rate", (RIGHT, y, COLUMN), "Pictures a second", quiet);
+        let mut rates: Vec<(String, String, bool)> =
+            vec![("rate:fastest".into(), "Fastest".into(), self.prefs.rate.is_none())];
+        rates.extend(self.rates.iter().map(|r| (format!("rate:{r}"), r.to_string(), self.prefs.rate == Some(*r))));
+        // Three to a row.
+        for (row, some) in rates.chunks(3).take(3).enumerate() {
+            let some: Vec<(String, &str, bool)> =
+                some.iter().map(|(item, words, on)| (item.clone(), words.as_str(), *on)).collect();
+            chips(ui, text, &format!("comfort/rates/{row}"), (RIGHT, y + 34.0 + row as f32 * 68.0), &some, true);
+        }
+    }
+
+    /// A slider: its name and value, a button at each end, and the bar between them.
+    fn slider(&self, ui: &mut Ui<'_>, text: &mut Text, slider: Slider) {
+        let theme = ui.theme;
+        let (_, x, y) = slider.place();
+        let name = slider.name();
+        let said = slider.said(&self.prefs);
+        let strong = TextStyle::new(SMALL, theme.text).bold();
+        let value = TextStyle { align: witty_scene::Align::Right, ..TextStyle::new(SMALL, theme.text_secondary) };
+        let wide = text.measure(&said, &value, 10_000.0).width.ceil() + 4.0;
+        label(ui, &format!("{name}/name"), (x, y, COLUMN - wide - 12.0), slider.words(), strong);
+        label(ui, &format!("{name}/value"), (x + COLUMN - wide, y, wide), &said, value);
+
+        let (least, most, step) = slider.range();
+        let now = slider.get(&self.prefs);
+        let ends = [("less", "outline:M5 10.5H19V13.5H5Z", "Less", x, now > least + 1e-4),
+            ("more", "plus", "More", x + COLUMN - STEPPER, now < most - 1e-4)];
+        let group = format!("slider/{name}");
+        let bar = slider.bar();
+        for (way, icon, spoken, at, works) in ends {
+            let spoken = format!("{spoken}: {}", slider.words());
+            let button = Button {
+                spoken: &spoken,
+                icon: Some(icon),
+                radius: STEPPER / 2.0,
+                works,
+                ..Button::new("", press_of(format!("{way}:{name}")))
+            };
+            ui.button(text, &format!("{name}/{way}"), Rect::new(at, bar.y, STEPPER, STEPPER), Some(&group), button);
+        }
+        let access = Access::new(Role::Slider, slider.words()).value(said).range(Range {
+            min: f64::from(least),
+            max: f64::from(most),
+            now: f64::from(now),
+            step: Some(f64::from(step)),
+        });
+        let press = (press_of(format!("bar:{name}")), access, Some(group.as_str()));
+        ui.target(&format!("{name}/bar"), bar, 16.0, Rgba::TRANSPARENT, None, press);
+        let along = ((now - least) / (most - least)).clamp(0.0, 1.0);
+        let track = Rect::new(bar.x + KNOB / 2.0, bar.y + bar.h / 2.0 - 5.0, bar.w - KNOB, 10.0);
+        let line = |color| Paint::Box { fill: Fill::Solid(color), radius: 5.0, border: None };
+        ui.scene.push(&format!("{name}/track"), track, None, line(theme.text_secondary.with_opacity(0.28)));
+        let done = Rect { w: track.w * along, ..track };
+        ui.scene.push(&format!("{name}/done"), done, None, line(theme.accent));
+        let knob = Rect::new(track.x + track.w * along - KNOB / 2.0, bar.y + (bar.h - KNOB) / 2.0, KNOB, KNOB);
+        ui.boxed(&format!("{name}/knob"), knob, Rgba([255; 4]), KNOB / 2.0, Some((2.0, theme.accent)));
+    }
+}
+
+/// One line of words.
+fn label(ui: &mut Ui<'_>, key: &str, (x, y, w): (f32, f32, f32), words: &str, style: TextStyle) {
+    ui.words(key, Rect::new(x, y, w, style.size * 1.3), words, style, Role::Text);
+}
+
+fn heading(ui: &mut Ui<'_>, key: &str, x: f32, y: f32, words: &str) {
+    let style = TextStyle::new(24.0, ui.theme.text).bold();
+    ui.words(key, Rect::new(x, y, COLUMN, 31.2), words, style, Role::Heading);
+}
+
+/// Several choices side by side across a column, of which one is chosen.
+fn chips(ui: &mut Ui<'_>, text: &mut Text, key: &str, (x, y): (f32, f32), choices: &[(String, &str, bool)], works: bool) {
+    let gap = 8.0;
+    // A row that isn't full keeps the width of one that is.
+    let count = choices.len().max(2) as f32;
+    let wide = (COLUMN - gap * (count - 1.0)) / count;
+    for (at, (item, words, on)) in choices.iter().enumerate() {
+        let rect = Rect::new(x + at as f32 * (wide + gap), y, wide, 60.0);
+        let button = Button {
+            look: if *on { Look::Main } else { Look::Plain },
+            radius: 30.0,
+            role: Role::Radio,
+            on: Some(*on),
+            works,
+            ..Button::new(words, press_of(item.clone()))
+        };
+        ui.button(text, &format!("{key}/{item}"), rect, Some(key), button);
+    }
+}
+
+/// A card with a name, a sentence and a switch, pressed as a whole. Returns how high it is.
+#[expect(clippy::too_many_arguments, reason = "what a switch says and is")]
+fn switch(ui: &mut Ui<'_>, text: &mut Text, item: &str, (x, y): (f32, f32), name: &str, about: &str, on: bool, works: bool) -> f32 {
+    let theme = ui.theme;
+    let key = format!("switch/{item}");
+    let strong = TextStyle::new(SMALL, if works { theme.text } else { theme.text_secondary }).bold().lines(2);
+    let quiet = TextStyle::new(SMALL, theme.text_secondary).lines(3);
+    let (top, room) = (COLUMN - 40.0 - 80.0, COLUMN - 40.0);
+    let named = text.measure(name, &strong, top).height;
+    let told = text.measure(about, &quiet, room).height;
+    let high = 18.0 + named + 8.0 + told + 18.0;
+    let rect = Rect::new(x, y, COLUMN, high);
+    let access = Access::new(Role::Switch, format!("{name}. {about}")).checked(on).disabled(!works);
+    ui.target(&key, rect, 20.0, theme.card, Some((1.0, theme.border)), (press_of(item), access, None));
+    ui.words(&format!("{key}/name"), Rect::new(x + 20.0, y + 18.0, top, named), name, strong, Role::Text);
+    ui.words(&format!("{key}/about"), Rect::new(x + 20.0, y + 26.0 + named, room, told), about, quiet, Role::Text);
+    ui.pill(&key, x + COLUMN - 84.0, y + 18.0 + named / 2.0, on, works);
+    high
+}
+
+#[derive(Clone, Copy)]
+enum Scenery {
+    Theatre,
+    Living,
+    Night,
+    Real,
+}
+
+/// A small picture of a place, made of boxes.
+fn picture_of(ui: &mut Ui<'_>, key: &str, at: Rect, scenery: Scenery, works: bool) {
+    type Piece = (f32, f32, f32, f32, f32, [u8; 3]);
+    // On a grid of 76: left, top, width, height, how round, colour.
+    let (ground, pieces): ([u8; 3], Vec<Piece>) = match scenery {
+        Scenery::Theatre => {
+            let mut pieces = vec![(10.0, 12.0, 56.0, 26.0, 3.0, [214, 222, 244])];
+            for (row, (y, count)) in [(46.0, 4), (58.0, 5)].into_iter().enumerate() {
+                let (wide, gap) = (10.0, 3.0);
+                let left = (76.0 - count as f32 * (wide + gap) + gap) / 2.0;
+                let colour = if row == 0 { [112, 40, 54] } else { [150, 52, 68] };
+                pieces.extend((0..count).map(|at| (left + at as f32 * (wide + gap), y, wide, 9.0, 4.0, colour)));
+            }
+            ([18, 16, 24], pieces)
+        }
+        Scenery::Living => (
+            [52, 40, 46],
+            vec![
+                (0.0, 60.0, 76.0, 3.0, 0.0, [112, 82, 62]),
+                (10.0, 34.0, 40.0, 18.0, 7.0, [88, 112, 150]),
+                (8.0, 46.0, 44.0, 13.0, 4.0, [110, 138, 180]),
+                (5.0, 40.0, 8.0, 20.0, 4.0, [88, 112, 150]),
+                (47.0, 40.0, 8.0, 20.0, 4.0, [88, 112, 150]),
+                (63.0, 30.0, 3.0, 30.0, 1.0, [200, 178, 150]),
+                (55.0, 16.0, 19.0, 17.0, 6.0, [255, 206, 128]),
+            ],
+        ),
+        Scenery::Night => (
+            [16, 24, 52],
+            vec![
+                (50.0, 11.0, 15.0, 15.0, 8.0, [238, 240, 220]),
+                (14.0, 14.0, 3.0, 3.0, 2.0, [255, 255, 255]),
+                (30.0, 24.0, 3.0, 3.0, 2.0, [255, 255, 255]),
+                (38.0, 10.0, 2.0, 2.0, 1.0, [220, 226, 255]),
+                (21.0, 36.0, 2.0, 2.0, 1.0, [220, 226, 255]),
+                (60.0, 38.0, 2.0, 2.0, 1.0, [220, 226, 255]),
+                (6.0, 50.0, 64.0, 30.0, 15.0, [32, 62, 62]),
+                (0.0, 62.0, 76.0, 14.0, 0.0, [32, 62, 62]),
+            ],
+        ),
+        Scenery::Real => (
+            [70, 78, 92],
+            vec![
+                (14.0, 12.0, 48.0, 38.0, 3.0, [235, 238, 244]),
+                (18.0, 16.0, 18.0, 30.0, 1.0, [142, 190, 232]),
+                (40.0, 16.0, 18.0, 30.0, 1.0, [142, 190, 232]),
+                (0.0, 60.0, 76.0, 16.0, 0.0, [150, 122, 96]),
+                (22.0, 52.0, 32.0, 6.0, 2.0, [206, 184, 156]),
+            ],
+        ),
+    };
+    let seen = if works { 1.0 } else { 0.35 };
+    let colour = |[r, g, b]: [u8; 3]| Rgba([r, g, b, 255]).with_opacity(seen);
+    ui.boxed(&format!("{key}/picture"), at, colour(ground), 12.0, None);
+    let k = at.w / 76.0;
+    for (number, (x, y, w, h, round, rgb)) in pieces.into_iter().enumerate() {
+        let rect = Rect::new(at.x + x * k, at.y + y * k, w * k, h * k);
+        ui.boxed(&format!("{key}/picture/{number}"), rect, colour(rgb), round * k, None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(menu: &mut Menu, item: &str) -> Option<Did> {
+        menu.press(&press_of(item))
+    }
+
+    #[test]
+    fn calm_mode_goes_off_only_on_the_second_press() {
+        let mut menu = Menu::new(Prefs::default());
+        assert_eq!(press(&mut menu, "calm-off"), None, "nothing was asked");
+        assert_eq!(press(&mut menu, "calm"), Some(Did::Look));
+        assert!(menu.prefs.calm && menu.asking());
+        assert_eq!(press(&mut menu, "calm"), Some(Did::Look), "the switch again takes it back");
+        assert!(!menu.asking());
+        press(&mut menu, "calm");
+        press(&mut menu, "tab:Comfort");
+        assert!(!menu.asking(), "going elsewhere takes it back");
+        press(&mut menu, "calm");
+        assert!(matches!(press(&mut menu, "calm-off"), Some(Did::Prefs(prefs)) if !prefs.calm));
+        assert!(matches!(press(&mut menu, "calm"), Some(Did::Prefs(prefs)) if prefs.calm), "on takes one");
+    }
+
+    #[test]
+    fn prefs_stay_inside_their_range() {
+        let mut menu = Menu::new(Prefs { screen: 9000.0, lamps: f32::NAN, seat: 40, ..Prefs::default() });
+        assert_eq!(menu.prefs, menu.prefs.clone().within());
+        for slider in Slider::ALL {
+            menu.tab = slider.place().0;
+            let bar = slider.bar();
+            for way in ["less", "more"] {
+                for _ in 0..50 {
+                    press(&mut menu, &format!("{way}:{}", slider.name()));
+                    assert_eq!(menu.prefs, menu.prefs.clone().within(), "{}", slider.name());
+                }
+            }
+            let (least, most, _) = slider.range();
+            menu.pointed(bar.x, bar.y + 1.0);
+            assert!((slider.get(&menu.prefs) - least).abs() < 1e-3, "{}", slider.name());
+            menu.pointed(bar.right() - 0.5, bar.y + 1.0);
+            assert!((slider.get(&menu.prefs) - most).abs() < 1e-3, "{}", slider.name());
+        }
+    }
+
+    #[test]
+    fn a_slider_of_another_tab_is_not_pointed_at() {
+        let mut menu = Menu::new(Prefs::default());
+        menu.tab = Tab::Music;
+        let bar = Slider::Screen.bar();
+        assert_eq!(menu.pointed(bar.x + 5.0, bar.y + 5.0), None);
+    }
+}

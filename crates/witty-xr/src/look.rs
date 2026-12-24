@@ -50,6 +50,7 @@ fn hand(left: bool, at: Vec3, to: Vec3) -> Hand {
         second: false,
         menu: false,
         joints: None,
+        mouse: false,
     }
 }
 

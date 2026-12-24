@@ -7,7 +7,7 @@ Linux computer (SteamVR, Monado, or whichever runtime the computer has). The scr
 ## Design
 
 **Drawing.** The app draws with wgpu 30, and `witty_paint::Gpu` draws a scene onto any texture. On a headset OpenXR has
-to make the graphics device, so `gpu.rs` lets it (`XR_KHR_vulkan_enable2`) and hands that Vulkan device to wgpu
+to make the graphics device, so `xr/gpu.rs` lets it (`XR_KHR_vulkan_enable2`) and hands that Vulkan device to wgpu
 (`wgpu-hal`'s `from_raw`). The images of an OpenXR swapchain become wgpu textures the same way, so nothing is copied.
 Vulkan is the one graphics API on all three systems: Quest has only it, SteamVR and Monado take it.
 
@@ -22,7 +22,7 @@ cylinder, or of a sphere) and for 3D the part of the texture each eye sees.
 | The room, hands, controllers, rays | The projection layer, on top, with a hole where a surface shows (so a hand in front covers the panel). |
 | The real room | Under everything: passthrough (`XR_FB_passthrough`, or the alpha blend mode). |
 
-**One loop, one thread.** `session.rs` waits for the runtime's frame, reads the hands, tells the app, draws what changed
+**One loop, one thread.** `xr/session.rs` waits for the runtime's frame, reads the hands, tells the app, draws what changed
 and hands in the layers. The app is a `witty_shell::App` in a `witty_shell::Hosted`, the shell without a window: a ray
 is its pointer, and a panel that didn't change isn't drawn again. When the headset comes off, the session stops being
 visible: film and music pause, and nothing is drawn.
@@ -40,21 +40,41 @@ The light the film throws on the walls goes through the same. If the guard can't
 nothing around either. Calm mode is on until the person turns it off.
 
 **Comfort.** The person is never moved: the room stays where it is, only the panel can be. 72 Hz or more; fades, no
-cuts between rooms; a vignette while something is carried; words at least 1° of sight tall per 3 letters' height… see
-`comfort.rs` for the numbers.
+cuts between rooms; the view narrows a little while something is carried; the smallest words are about 0.8° of sight
+high as a line, and can be made larger. A lying person has the whole room turned towards where they look. A hand that is
+still for three seconds goes away over a film, with its ray.
 
 **Looking at it without a headset.** `witty-media-vr --look <folder>` draws what the eyes would see to pictures with
-no OpenXR at all, on any computer (a Mac too). With [Monado](https://monado.freedesktop.org/)'s simulated headset the whole loop runs.
+no OpenXR at all, on any computer (a Mac too). [Monado](https://monado.freedesktop.org/) has a simulated
+headset (`SIMULATED_ENABLE=1 XRT_COMPOSITOR_NULL=1`), for the OpenXR loop itself.
+
+## On a computer
+
+A small window takes the mouse and keyboard (`desk.rs`): a click gives the mouse to the headset, F12 gives it back, and
+what is typed goes to the app. The headset app keeps its things in the folder `headset` inside the desktop app's, so
+both can be open at once; you sign in to a server in each.
+
+## Limits
+
+- Live TV plays on the app's panel, not on the cinema's screen.
+- The server doesn't say that a film is 180° or 360°. It is found from the title, the file's name and the picture's
+  size; where that fails the shape is picked in the headset's menu.
+- 3D films stored as two separate videos in one file (MVC) are shown to both eyes as one flat picture.
+- Others in a watch party are a name and a colour on a seat, with no faces or movement: a room doesn't tell where a
+  person looks.
 
 ## Where things are
 
 | File | What |
 |---|---|
 | `space.rs` | Places, shapes, surfaces, and where a ray meets them |
-| `gpu.rs`, `session.rs`, `layers.rs`, `input.rs` | OpenXR: the device, the loop, the layers, the hands |
+| `xr/` | OpenXR: the device, the loop with its layers, the hands |
+| `stage.rs` | Everything that happens in the room, with no headset known: the same for `--look` |
+| `desk.rs` | The computer's mouse and keyboard |
+| `hands.rs`, `board.rs`, `sheet.rs` | What hands do, the headset's own screens, and what pictures are drawn on |
 | `render/`, `rooms/` | The room as meshes and shaders, and the rooms |
-| `panel.rs`, `keyboard.rs`, `menu.rs` | The app's panel, the keyboard, what belongs to the headset only |
+| `bar.rs`, `keyboard.rs`, `menu.rs`, `plate.rs` | The buttons under the panel, the keyboard, the headset's menu, names and hints |
 | `film.rs`, `cinema.rs` | A film's shape, and the screen it is on |
 | `around.rs` | Music's light around the person, behind the flash guard |
-| `seats.rs` | Watching together |
+| `look.rs` | What the eyes would see, as pictures |
 | `prefs.rs` | What is kept, in `headset.json` in the app's folder |

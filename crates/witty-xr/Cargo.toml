@@ -42,6 +42,9 @@ wgpu-hal = { version = "30", default-features = false, features = ["vulkan"] }
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 # Khronos' own loader, built from its source into the program: nothing to install and nothing to find beside it.
 openxr = { version = "0.23", default-features = false, features = ["static"] }
+# The small window that takes the mouse and keyboard.
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+winit.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 # Khronos' loader for Android is in the package (packaging/quest/build.sh).

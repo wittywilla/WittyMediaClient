@@ -245,6 +245,7 @@ impl Hands {
                 second: click(&self.second),
                 menu: click(&self.menu),
                 joints: None,
+                mouse: false,
             };
             // Joints also come from some controllers, as a guess of the fingers around them: those are drawn as controllers.
             let bare = !there(&self.grip) || self.is_bare(session, path);
@@ -366,6 +367,7 @@ mod tests {
             second: false,
             menu: false,
             joints: None,
+            mouse: false,
         };
         let (mut hand, mut was) = (open.clone(), false);
         by_joints(&mut hand, &joints, Some(head), true, &mut was);

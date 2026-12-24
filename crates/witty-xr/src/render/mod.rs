@@ -49,6 +49,8 @@ pub enum Held {
     Controller { grip: Pose, left: bool },
     /// The 26 joints of `XR_EXT_hand_tracking` in its order, and the radius of each.
     Hand { joints: Box<[(Vec3, f32); 26]> },
+    /// A computer's mouse: only the dot where it points is drawn.
+    Nothing,
 }
 
 /// Somebody else in a watch party: a seat with their name over it. Never a face.

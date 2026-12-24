@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use glam::{Mat4, Quat, Vec2, Vec3};
+use witty_client::engine::ThreeD;
 use witty_client::{Client, FilmNow, Now, Place as Where, Run, picture_nodes};
 use witty_paint::{Gpu, Marks, Overlay, Pictures, Placement, Text, View as Drawn, Views};
 use witty_scene::{Action, Direction, Insets, NodeId, Paint, Rect, Rgba, Scene};
@@ -234,6 +235,9 @@ pub struct Stage {
     lamps: f32,
     vignette: f32,
     changed: bool,
+    /// Where the computer's mouse points, to the side and up, while it is in the headset.
+    #[cfg(any(windows, target_os = "linux"))]
+    mouse: Option<Vec2>,
 }
 
 fn colour(id: &str) -> [u8; 3] {
@@ -406,6 +410,8 @@ impl Stage {
             lamps,
             vignette: 0.0,
             changed: true,
+            #[cfg(any(windows, target_os = "linux"))]
+            mouse: None,
             prefs,
             can,
         };
@@ -618,11 +624,15 @@ impl Stage {
         self.menu.found = to_menu(&found);
         let picked = self.picked.as_ref().filter(|(title, _)| *title == film.title).map(|(_, shape)| *shape);
         self.menu.shape = picked;
-        let layout = picked.map_or(found, |shape| from_menu(&shape, &found));
+        let mut layout = picked.map_or(found, |shape| from_menu(&shape, &found));
         let aspect = match (layout.stereo, film.aspect) {
             (Stereo::Mono, Some(aspect)) if layout.view == View::Flat => aspect,
             _ => film::shape_of(&layout, width, height, (1, 1)),
         };
+        // The app's own 3D setting has made one picture of the two already.
+        if film.three_d != ThreeD::Stored {
+            layout.stereo = Stereo::Mono;
+        }
         if (layout, aspect) != (self.film.layout, self.film.aspect) {
             (self.film.layout, self.film.aspect) = (layout, aspect.clamp(0.4, 5.0));
             // The picture subtitles are laid out for the eyes.
@@ -681,7 +691,7 @@ impl Stage {
             if ray.is_none() {
                 state.steady.lost();
             }
-            state.ray = ray.map(|ray| state.steady.step(ray, dt));
+            state.ray = ray.map(|ray| if hand.mouse { ray } else { state.steady.step(ray, dt) });
             state.held = match (&hand.joints, hand.grip) {
                 (Some(joints), _) => {
                     let mut joints = joints.clone();
@@ -689,7 +699,7 @@ impl Stage {
                     Some(Held::Hand { joints })
                 }
                 (None, Some(grip)) => Some(Held::Controller { grip: back.then(&grip), left: at == 0 }),
-                (None, None) => None,
+                (None, None) => hand.mouse.then_some(Held::Nothing),
             };
             state.pressed = hand.select.max(if hand.first { 1.0 } else { 0.0 });
             edges[at] = (state.select.step(state.pressed), state.squeeze.step(hand.squeeze));
@@ -741,6 +751,55 @@ impl Stage {
             self.stick(at, hand.stick, dt);
         }
         self.carry(dt, input);
+    }
+
+    /// What the computer's mouse and keyboard did. While the mouse is in the headset it stands in for the main hand.
+    #[cfg(any(windows, target_os = "linux"))]
+    pub fn desk(&mut self, came: crate::desk::Came, input: &mut Input) {
+        for typed in came.keys {
+            self.hosted.key(typed.key, typed.words.as_deref(), typed.again, typed.held);
+        }
+        if came.let_go {
+            self.hosted.let_go();
+        }
+        if self.typing.is_some()
+            && let Some(field) = self.hosted.field()
+            && self.keyboard.typed() != field.value
+        {
+            self.keyboard.set_typed(field.value);
+            self.keys_new = true;
+        }
+        if !came.on {
+            self.mouse = None;
+            return;
+        }
+        let ahead = || Vec2::new(self.head.heading(), self.head.pitch());
+        let mut at = self.mouse.unwrap_or_else(ahead);
+        at = Vec2::new(at.x - came.by.x, (at.y + came.by.y).clamp(-1.4, 1.4));
+        self.mouse = Some(at);
+        let main = usize::from(!self.prefs.left_handed);
+        let look = Quat::from_rotation_y(at.x) * Quat::from_rotation_x(at.y);
+        let click = came.clicks > 0 && !came.down && !self.hands[main].select.down;
+        let press = if came.down || click { 1.0 } else { 0.0 };
+        input.hands[main] = Some(crate::hands::Hand {
+            aim: Some(self.base().then(&Pose::new(self.head.at, look))),
+            grip: None,
+            select: press,
+            squeeze: 0.0,
+            stick: Vec2::ZERO,
+            stick_in: false,
+            first: false,
+            second: false,
+            menu: false,
+            joints: None,
+            mouse: true,
+        });
+        if came.wheel != Vec2::ZERO {
+            self.hosted.scroll(-came.wheel.x, -came.wheel.y);
+        }
+        if came.context {
+            self.hosted.context_here();
+        }
     }
 
     /// Tells what is pointed at where each hand is.

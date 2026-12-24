@@ -30,6 +30,8 @@ pub struct Hand {
     pub menu: bool,
     /// The joints of a bare hand, in OpenXR's order. `None`: a controller.
     pub joints: Option<Box<[(Vec3, f32); 26]>>,
+    /// A computer's mouse, which points from the eyes: nothing of it is drawn but where it points.
+    pub mouse: bool,
 }
 
 impl Hand {
