@@ -74,7 +74,7 @@ DESKTOP
 cp packaging/icons/256x256.png "$dist/$id.png"
 
 # Everything it loads is every desktop's own, or beside it.
-base='^(linux-vdso|ld-linux.*|libc|libm|libdl|librt|libpthread|libgcc_s|libstdc\+\+|libasound|libudev|libX.*|libxcb.*|libxkbcommon.*|libwayland-.*|libEGL|libGL.*|libvulkan|libcap)\.so'
+base='^(linux-vdso|ld-linux.*|libc|libm|libdl|librt|libpthread|libmvec|libgcc_s|libstdc\+\+|libasound|libudev|libX.*|libxcb.*|libxkbcommon.*|libwayland-.*|libEGL|libGL.*|libvulkan|libcap)\.so'
 bad=0
 for file in "$dist/witty-media-vr" "$dist"/lib*.so*; do
 	while read -r lib _ path _; do

@@ -1,7 +1,9 @@
 # Builds the headset app for Windows x86-64 as a portable folder and its zip, unsigned:
 #   build-vr.ps1 [-Out <folder>] [-Msys <MSYS2 folder>] [-FFmpeg <built ffmpeg-min folder>]
-# Needs what build.ps1 needs, and CMake (the one in Visual Studio's build tools will do): Khronos' OpenXR loader is
-# built from its source into the program. FFmpeg's DLLs go beside it. Without -FFmpeg (or FFMPEG_DIR) it is built here.
+# Needs what build.ps1 needs, and CMake (the one in Visual Studio's build tools will do) while the crate asks for
+# openxr's `static` feature. FFmpeg's DLLs go beside the program, and Khronos' own OpenXR loader DLL: its static library
+# is built against the dynamic C runtime and can't be linked into an app that has the runtime inside it, so the crate
+# has to use openxr's `loaded` feature on Windows. Without -FFmpeg (or FFMPEG_DIR) FFmpeg is built here.
 # No installer: installer.nsi is written for the desktop app's name, file types and links.
 param(
   [string]$Out = 'dist',
@@ -48,6 +50,21 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force $dist | Out-Null
 Copy-Item (Join-Path $built 'witty-media-vr.exe'), LICENSE, NOTICE $dist
 Copy-Item "$FFmpeg\bin\av*.dll", "$FFmpeg\bin\sw*.dll" $dist
+# Khronos' loader (Apache-2.0 OR MIT), one version, checked. It has the C runtime inside it.
+$loader = '1.1.65'
+$sha256 = '859d7de35b7a968112db770b09ed8bddeed3cb16fd8ae070643a857676bea6fd'
+$cache = Join-Path $HOME '.witty-packaging'
+New-Item -ItemType Directory -Force $cache | Out-Null
+$archive = Join-Path $cache "openxr_loader_windows-$loader.zip"
+if (-not (Test-Path $archive) -or (Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha256) {
+  Invoke-WebRequest -UseBasicParsing -OutFile $archive "https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/release-$loader/openxr_loader_windows-$loader.zip"
+  if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $sha256) { throw 'The OpenXR loader is not the pinned file.' }
+}
+$unpacked = Join-Path $cache "openxr-loader-$loader"
+if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
+Expand-Archive $archive $unpacked
+Copy-Item (Join-Path $unpacked 'x64\bin\openxr_loader.dll') $dist
+Copy-Item (Join-Path $unpacked 'share\doc\openxr\LICENSE') (Join-Path $dist 'openxr-loader-LICENSE.txt')
 # The MinGW runtime libraries FFmpeg's DLLs need, when its build has any (scripts/ffmpeg.sh).
 if (Test-Path "$FFmpeg\runtime\*.dll") { Copy-Item "$FFmpeg\runtime\*.dll" $dist }
 # Everything it loads is Windows' own or beside it.
