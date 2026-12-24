@@ -256,6 +256,39 @@ fn middle(scene: &mut Scene, viewport: &Viewport, under: usize) {
     }
 }
 
+/// Where a signing-in screen is taller than the window, it scrolls. What is painted across the whole width from the very
+/// top (the glow behind it) stays where it is. A screen with something that scrolls already is left alone.
+pub fn scrolls(scene: &mut Scene, viewport: &Viewport, scrolled: Option<f32>) {
+    if !scene.scrollers.is_empty() {
+        return;
+    }
+    let (width, height) = viewport.size;
+    let page = Rect::new(0.0, viewport.insets.top, width, height - viewport.insets.top - viewport.insets.bottom);
+    let stays = |rect: &Rect| rect.y <= 0.0 && rect.w >= width;
+    // Room for the ring round the last one, and air under it.
+    let foot =
+        scene.nodes.iter().filter(|node| !stays(&node.rect)).map(|node| node.rect.bottom()).fold(0.0, f32::max) + 16.0;
+    let content = foot - page.y;
+    if foot <= page.bottom() + 1.0 {
+        return;
+    }
+    scene.scrollers.push(Scroller {
+        id: NodeId::of("page"),
+        parent: None,
+        viewport: page,
+        axis: Axis::Vertical,
+        content,
+        offset: scrolled.unwrap_or(0.0).clamp(0.0, content - page.h),
+        margin: 16.0,
+        reversed: false,
+        covers: EVERYTHING,
+    });
+    for node in scene.nodes.iter_mut().filter(|node| !stays(&node.rect)) {
+        node.rect.y -= page.y;
+        node.scroller = Some(0);
+    }
+}
+
 /// A column of labelled fields, a problem if there is one, and buttons under them. Each button is its name, its words,
 /// whether it is the main one, and whether pressing it does anything.
 struct Entry<'a> {
