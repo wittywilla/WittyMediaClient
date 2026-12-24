@@ -259,6 +259,9 @@ pub trait Engine {
 
     fn set_speed(&mut self, _speed: f64) {}
 
+    /// The equaliser on a film's sound, or `None` for the sound as it is.
+    fn set_equalizer(&mut self, _equalizer: Option<witty_player::Equalizer>) {}
+
     /// From 0 to 1, apart from [`Engine::mute`].
     fn volume(&self) -> f64 {
         1.0

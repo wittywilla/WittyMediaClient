@@ -31,7 +31,7 @@ use crate::settings_home;
 use crate::{notes, style, watching};
 
 /// How fast a film may play, and how far the buttons step.
-pub const SPEEDS: [f64; 11] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0];
+pub const SPEEDS: [f64; 15] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0];
 const STEPS_BACK: [f64; 5] = [5.0, 10.0, 15.0, 30.0, 60.0];
 const STEPS_ON: [f64; 5] = [10.0, 15.0, 30.0, 60.0, 120.0];
 /// Languages offered for sound and subtitles, by their two letters. A language someone chose before is offered too.
@@ -1456,7 +1456,7 @@ impl View {
                     })
                     .collect(),
             ),
-            Item::Text("Above 2×, sound may be muted. A title never goes faster than the server allows.".into(), Tone::Quiet),
+            Item::Text("Above 4×, sound may be muted. A title never goes faster than the server allows.".into(), Tone::Quiet),
             Item::Heading("Skip back".into()),
             Item::Chips(
                 STEPS_BACK

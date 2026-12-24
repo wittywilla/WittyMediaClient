@@ -2308,7 +2308,7 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.1.1"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
 dependencies = [
  "bindgen",
  "cc",
@@ -10426,15 +10426,6 @@ dependencies = [
 
 [[package]]
 name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
-dependencies = [
- "windows-targets 0.52.6",
-]
-
-[[package]]
-name = "windows-sys"
 version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
@@ -10828,16 +10819,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "winreg"
-version = "0.55.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb5a765337c50e9ec252c2069be9bf91c7df47afb103b642ba3a53bf8101be97"
-dependencies = [
- "cfg-if",
- "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -11259,7 +11240,7 @@ dependencies = [
 [[package]]
 name = "wmp-core"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
 dependencies = [
  "chardetng",
  "dirs 6.0.0",
@@ -11275,15 +11256,15 @@ dependencies = [
 [[package]]
 name = "wmp-media"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=59a1254c1f875e57999c408610dee14fc8720de0#59a1254c1f875e57999c408610dee14fc8720de0"
+source = "git+https://github.com/wittywilla/WittyMediaPlayer?rev=cdd89e12528b8a5650bb062afd2e3fabe58f5202#cdd89e12528b8a5650bb062afd2e3fabe58f5202"
 dependencies = [
+ "biquad",
  "cpal",
  "ffmpeg-next",
  "log",
  "serde",
  "serde_json",
  "sysinfo",
- "winreg",
  "wmp-core",
 ]
 
