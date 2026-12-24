@@ -11,6 +11,7 @@ use witty_client_api::types::{
 };
 
 use super::{Api, Failed};
+use crate::notes::outbox::{self, Did};
 use crate::notes::{Ask, Changes, Choice, List, Note};
 
 const LIMIT: Duration = Duration::from_secs(20);
@@ -101,11 +102,24 @@ impl Api {
         had(self.note_call("DELETE", &format!("/{id}"), None)).is_ok()
     }
 
-    /// Put off: the server brings it again.
-    pub fn note_later(&self, id: i64) {
+    /// Put off: the server brings it again. Says whether the server heard.
+    pub fn note_later(&self, id: i64) -> bool {
         let body = serde_json::json!({ "minutes": 60 });
-        if let Err(failed) = self.note_call("POST", &format!("/{id}/later"), Some(&body)) {
-            log::info!("It couldn't be put off: {}", failed.words);
+        had(self.note_call("POST", &format!("/{id}/later"), Some(&body))).is_ok()
+    }
+
+    /// Tells the server what was done with notices while it couldn't be told.
+    pub fn note_waiting(&self, folder: &std::path::Path) {
+        let (server, profile) = (self.server(), self.account().unwrap_or_default());
+        for (id, did) in outbox::waiting(folder, server, profile) {
+            let heard = match did {
+                Did::Dismiss => self.note_dismissed(id),
+                Did::Later => self.note_later(id),
+                Did::Read => self.change_notes(&Ask::Read(Some(id))).is_ok(),
+            };
+            if heard {
+                outbox::told(folder, server, profile, id);
+            }
         }
     }
 

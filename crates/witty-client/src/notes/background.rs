@@ -1,12 +1,13 @@
 //! What there is to tell, asked for without a window: a device's part calls this from its background task.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use witty_client_api::Secret;
 
-use super::system::{Action, Button, Notice};
+use super::system::{self, Action, Button, Notice};
 use super::{Note, Shows, over, outbox};
 use crate::api::Api;
 use crate::app::{Outcome, verify};
@@ -22,15 +23,53 @@ const LIMIT: Duration = Duration::from_secs(20);
 /// sent nothing until it has proved to be the one that was trusted; one that changed, moved or is new is left for the
 /// app. What a profile may not see, the server leaves out.
 pub fn fetch(app_data_dir: &Path) -> Vec<Notice> {
-    outbox::set_folder(app_data_dir);
-    if !Shows::load(&Here::load(app_data_dir)).server {
+    ask(app_data_dir).into_iter().flat_map(|found| found.notices.into_iter().map(|(_, notice)| notice)).collect()
+}
+
+/// Asks, then shows what is new, takes away what is gone and counts. It blocks, and needs no window.
+pub fn check(folder: &Path) {
+    let found = ask(folder);
+    if found.is_empty() {
+        return;
+    }
+    let mut unread = 0;
+    for one in found {
+        unread += one.unread;
+        let shown = outbox::shown(folder, &one.server, &one.profile);
+        for old in &shown {
+            if !one.notices.iter().any(|(_, notice)| notice.id == old.id) {
+                system::withdraw(old.id);
+                outbox::gone(folder, &one.server, &one.profile, old.id);
+            }
+        }
+        for (whose, notice) in one.notices {
+            if !shown.iter().any(|old| old.id == whose.id && old.said == whose.said) {
+                outbox::posted(folder, whose);
+                system::post(&notice);
+            }
+        }
+    }
+    system::badge(unread);
+}
+
+/// What one server said.
+struct Found {
+    server: String,
+    profile: String,
+    unread: i64,
+    notices: Vec<(outbox::Whose, Notice)>,
+}
+
+fn ask(folder: &Path) -> Vec<Found> {
+    outbox::set_folder(folder);
+    if !Shows::load(&Here::load(folder)).server {
         return Vec::new();
     }
     let (tell, heard) = mpsc::channel();
     let mut asked = 0;
-    for saved in Book::load(app_data_dir).list() {
-        let Some(kept) = keep::load(app_data_dir, &saved.url) else { continue };
-        let (folder, id, tell) = (app_data_dir.to_owned(), saved.id.clone(), tell.clone());
+    for saved in Book::load(folder).list() {
+        let Some(kept) = keep::load(folder, &saved.url) else { continue };
+        let (folder, id, tell) = (folder.to_owned(), saved.id.clone(), tell.clone());
         let started = std::thread::Builder::new().name("witty-notes".into()).spawn(move || {
             let _ = tell.send(one(&folder, &id, kept));
         });
@@ -44,32 +83,37 @@ pub fn fetch(app_data_dir: &Path) -> Vec<Notice> {
     out
 }
 
-fn one(folder: &Path, server_id: &str, kept: keep::Kept) -> Vec<Notice> {
+/// What is kept of one that was shown.
+pub fn whose(note: &Note, server: &str, profile: &str) -> outbox::Whose {
+    let mut said = DefaultHasher::new();
+    (&note.title, &note.body, note.count).hash(&mut said);
+    outbox::Whose {
+        id: note.id,
+        server: server.to_owned(),
+        profile: profile.to_owned(),
+        said: said.finish(),
+        did: outbox::Did::default(),
+    }
+}
+
+fn one(folder: &Path, server_id: &str, kept: keep::Kept) -> Option<Found> {
     let (api, outcome) = verify(kept.server.clone(), &Trusted::load(folder));
     if !matches!(outcome, Outcome::Fine(None)) || api.server() != kept.server {
-        return Vec::new();
+        return None;
     }
     let mut api = Api::resume(kept.server.clone(), kept.name, Secret::new(kept.token));
-    if api.me().is_err() {
-        return Vec::new();
-    }
+    api.me().ok()?;
     let profile = api.account().unwrap_or_default().to_owned();
-    for id in outbox::waiting(folder, &kept.server, &profile) {
-        if api.note_dismissed(id) {
-            outbox::told(folder, &kept.server, &profile, id);
-        }
-    }
+    api.note_waiting(folder);
     // All the unread ones: what the app saw last isn't moved on from here.
-    let Ok(Some(changes)) = api.note_changes(None) else { return Vec::new() };
-    changes
+    let changes = api.note_changes(None).ok()??;
+    let notices = changes
         .notifications
         .into_iter()
         .filter(|note| !note.read && note.show != "list" && !over(note.expires_at.as_deref()))
-        .map(|note| {
-            outbox::posted(folder, outbox::Whose { id: note.id, server: kept.server.clone(), profile: profile.clone() });
-            notice(&note, server_id, &profile)
-        })
-        .collect()
+        .map(|note| (whose(&note, &kept.server, &profile), notice(&note, server_id, &profile)))
+        .collect();
+    Some(Found { server: kept.server, profile, unread: changes.unread, notices })
 }
 
 /// One of the server's as every device shows it.

@@ -44,27 +44,6 @@ pub struct Button {
     pub item: Option<String>,
 }
 
-/// What the system said when this device was asked for leave.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Permission {
-    #[default]
-    NotAsked,
-    Allowed,
-    Denied,
-}
-
-static PERMISSION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
-/// A device's part says what the system has it as: at each start, and when it changes. The app tells the server.
-pub fn permission_is(now: Permission) {
-    PERMISSION.store(now as u8 + 1, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// `None` until a device's part has said.
-pub fn permission() -> Option<&'static str> {
-    ["notAsked", "allowed", "denied"].get(usize::from(PERMISSION.load(std::sync::atomic::Ordering::Relaxed)).checked_sub(1)?).copied()
-}
-
 /// One notice, the same on every device. A device's part shows as much of it as its system has room for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Notice {
@@ -115,7 +94,37 @@ impl Notice {
 /// part may call this from any thread.
 pub fn dismissed(id: i64) {
     if !cfg!(test) {
-        super::outbox::dismissed(id);
+        super::outbox::did(id, super::outbox::Did::Dismiss);
+    }
+}
+
+/// What the system has this app's notices as: `notAsked`, `allowed` or `denied`; `None` where it doesn't say.
+pub fn permission() -> Option<&'static str> {
+    if cfg!(test) { None } else { imp::permission() }
+}
+
+/// What a person did with a notice, in the system's own list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Acted {
+    Open,
+    Play,
+    Accept,
+    Later,
+    Dismiss,
+}
+
+/// A device's part says so, from any thread. The server hears of it now or at the next connection.
+pub fn acted(id: i64, what: Acted, link: String) {
+    if cfg!(test) {
+        return;
+    }
+    match what {
+        Acted::Open | Acted::Play | Acted::Accept => {
+            super::outbox::did(id, super::outbox::Did::Read);
+            pressed(link);
+        }
+        Acted::Later => super::outbox::did(id, super::outbox::Did::Later),
+        Acted::Dismiss => dismissed(id),
     }
 }
 
@@ -157,6 +166,10 @@ mod plain {
     pub fn withdraw(_id: i64) {}
 
     pub fn badge(_unread: i64) {}
+
+    pub fn permission() -> Option<&'static str> {
+        None
+    }
 }
 
 /// A route as a link the app may be opened with: it is looked at as any other link is, and no more is done with it.
@@ -192,7 +205,7 @@ mod tests {
 
 #[cfg(windows)]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     use tauri_winrt_notification::Toast;
 
@@ -213,7 +226,7 @@ mod imp {
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     pub fn ask() {}
 
@@ -246,7 +259,7 @@ mod imp {
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     use block2::RcBlock;
     use objc2::rc::Retained;
@@ -339,7 +352,7 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     pub fn ask() {
         witty_webview::android::ask_to_notify();
@@ -359,7 +372,7 @@ mod imp {
     target_os = "android"
 )))]
 mod imp {
-    pub use super::plain::{badge, post, withdraw};
+    pub use super::plain::{badge, permission, post, withdraw};
 
     pub fn ask() {}
     pub fn show(_: &str, _: &str, _: &str) {}

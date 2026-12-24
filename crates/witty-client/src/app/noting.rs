@@ -72,18 +72,18 @@ impl Client {
             let folder = self.folder.clone();
             // A server without versions is told nothing.
             let since = self.here.get(SEEN, &format!("version {whose}")).and_then(serde_json::Value::as_i64);
+            // The server is told when what the system allows is new to it.
+            let permission = system::permission().filter(|now| self.told_permission != Some(now));
+            self.told_permission = permission.or(self.told_permission);
             self.work.start(move || {
+                if let Some(permission) = permission
+                    && api.put_notes(true, &serde_json::json!({ "permission": permission })).is_err()
+                {
+                    log::info!("The server didn't hear whether notices are allowed");
+                }
                 // What was swiped away while there was no connection.
                 if let Some(folder) = folder {
-                    let (server, profile) = (api.server().to_owned(), api.account().unwrap_or_default().to_owned());
-                    if let Some(permission) = system::permission() {
-                        let _ = api.put_notes(true, &serde_json::json!({ "permission": permission }));
-                    }
-                    for id in outbox::waiting(&folder, &server, &profile) {
-                        if api.note_dismissed(id) {
-                            outbox::told(&folder, &server, &profile, id);
-                        }
-                    }
+                    api.note_waiting(&folder);
                 }
                 Done::Notes(whose, api.note_changes(since))
             });
@@ -132,7 +132,7 @@ impl Client {
         let loud = fresh.iter().filter(|note| note.show != "list").collect::<Vec<_>>();
         for note in loud.iter().skip(loud.len().saturating_sub(MOST)) {
             if let Some(folder) = &self.folder {
-                let whose = outbox::Whose { id: note.id, server: api.server().to_owned(), profile: profile.clone() };
+                let whose = background::whose(note, api.server(), &profile);
                 outbox::posted(folder, whose);
             }
             system::post(&background::notice(note, &server_id, &profile));
@@ -213,7 +213,7 @@ impl Client {
             self.work.start(move || {
                 for id in ids {
                     match action {
-                        Action::Later => api.note_later(id),
+                        Action::Later => drop(api.note_later(id)),
                         Action::Dismiss => drop(api.note_dismissed(id)),
                         _ => api.note_read(id),
                     }

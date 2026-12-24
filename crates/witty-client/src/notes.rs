@@ -17,6 +17,11 @@ use crate::downloads::{Button, Row};
 use crate::here::Here;
 use crate::settings::{Chip, Item, Press, Tile, Tone};
 
+/// What a device's background task calls: see [`background::check`]. It blocks, and needs no window.
+pub fn check_in_background(folder: &std::path::Path) {
+    background::check(folder);
+}
+
 /// Where the choices of this device are in [`Here`].
 const APP: &str = "app";
 const SERVER: &str = "tellServer";

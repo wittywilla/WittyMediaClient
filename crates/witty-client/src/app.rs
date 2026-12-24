@@ -831,6 +831,8 @@ pub struct Client {
     cards: crate::notes::cards::Cards,
     /// The page a notice asked for, on a server that is being switched to.
     notice_link: Option<String>,
+    /// What the server was last told the system allows.
+    told_permission: Option<&'static str>,
     shows: crate::notes::Shows,
 }
 
@@ -941,6 +943,7 @@ impl Client {
             notes: Default::default(),
             cards: Default::default(),
             notice_link: None,
+            told_permission: None,
             shows,
             under: None,
             corner: None,
@@ -1227,6 +1230,7 @@ impl Client {
         self.under = None;
         self.notes = Default::default();
         self.cards = Default::default();
+        self.told_permission = None;
         self.downloads.set_account(None, None);
         self.diag_signed_in(None);
         self.remote_signed_out();
