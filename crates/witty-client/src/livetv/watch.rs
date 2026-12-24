@@ -1,6 +1,7 @@
 //! One channel being watched: what was asked for, where the picture is on the schedule's clock, and what the controls
 //! are to show. The stream has a clock of its own; a programme started over runs that much later than it was on.
 
+use crate::video::mend::Blank;
 use std::time::{Duration, Instant};
 
 use super::guard::{Auto, Still};
@@ -99,6 +100,8 @@ pub struct Watch {
     pub window: Option<LiveWindow>,
     /// The picture has moved since the channel was opened.
     pub started: bool,
+    /// Whether the opened stream has shown a picture yet.
+    pub blank: Blank,
     /// How much later the stream's clock is than the schedule's. Known once the stream is open.
     pub lag: Option<f64>,
     /// How far the server's clock is ahead of this device's.
@@ -144,6 +147,7 @@ impl Watch {
             status: Status::default(),
             window: None,
             started: false,
+            blank: Blank::default(),
             lag: None,
             skew: 0.0,
             wanted: None,
@@ -169,6 +173,7 @@ impl Watch {
     pub fn take(&mut self, tuned: Tuned) {
         self.skew = if tuned.server_time > 0 { tuned.server_time as f64 - seconds() } else { 0.0 };
         (self.asked, self.refusal, self.started, self.window) = (None, None, false, None);
+        self.blank = Blank::default();
         // What is live is on the schedule's clock already.
         self.lag = (!self.when.past()).then_some(0.0);
         self.tuned = Some(Box::new(tuned));

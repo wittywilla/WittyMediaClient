@@ -113,8 +113,14 @@ impl Client {
         self.search.open.iter_mut().find(|(at, _)| *at == place).map(|(_, search)| search)
     }
 
+    /// The same, to read.
+    pub(super) fn search_at_top(&self) -> Option<&Search> {
+        let place = self.trail.iter().rev().find(|entry| entry.is_search())?.id;
+        self.search.open.iter().find(|(at, _)| *at == place).map(|(_, search)| search)
+    }
+
     /// The same, only while it is on the screen.
-    fn search_shown(&mut self) -> Option<&mut Search> {
+    pub(super) fn search_shown(&mut self) -> Option<&mut Search> {
         if matches!(self.screen, Screen::Search) { self.searching() } else { None }
     }
 

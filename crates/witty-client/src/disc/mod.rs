@@ -40,6 +40,7 @@ pub use sounds::Maker;
 use subs::{Subs, Window};
 use wire::{Act, Answer, Kind, Open, Poll, Start, Stream, SubEvent};
 
+use crate::video::mend::Blank;
 use crate::api::Api;
 use crate::artwork::{Artwork, decode};
 use crate::engine::{Engine, Fit, ThreeD};
@@ -169,6 +170,8 @@ pub struct Deck {
     polling: Option<Arc<AtomicBool>>,
     sounds: sounds::Sounds,
     loading: Option<Instant>,
+    /// Whether the clip that was opened has shown a picture yet.
+    blank: Blank,
     note: Option<(String, Instant)>,
     say: Option<String>,
     focus: Option<NodeId>,
@@ -256,6 +259,7 @@ impl Deck {
             polling: None,
             sounds: sounds::Sounds::default(),
             loading: Some(now),
+            blank: Blank::default(),
             note: None,
             say: None,
             focus: None,
@@ -435,6 +439,7 @@ impl Deck {
 
     fn open_stream(&mut self, stream: &Stream, at: f64, hands: &mut Hands<'_>, now: Instant) {
         self.loading = Some(now);
+        self.blank = Blank::default();
         let url = self.link.stream(&stream.url);
         let three_d = hands.discs.three_d(&self.key);
         let Some(player) = &mut hands.player else { return };
@@ -601,6 +606,24 @@ impl Deck {
                 self.stage = Stage::Failed(words.into());
             }
         }
+        // No first picture after as long as a film is given: said, with the same ways on.
+        if matches!(self.stage, Stage::On)
+            && self.show.has_clip()
+            && let Some(player) = &mut hands.player
+        {
+            let grew = self.blank.filling(player.snapshot().buffered);
+            if !self.blank.seen {
+                self.blank.look(player.stats().map(|stats| stats.shown), player.waiting());
+            }
+            let going = self.held.is_none() && matches!(self.status.state, State::Playing | State::Loading);
+            if self.blank.too_long(going, grew, now) {
+                player.pause();
+                let words = "No picture came from this disc.";
+                self.stage = Stage::Failed(words.into());
+                self.say = Some(words.into());
+                changed = true;
+            }
+        }
         if self.status.state != State::Loading {
             self.loading = None;
         } else if self.show.has_clip() {
@@ -690,6 +713,7 @@ impl Deck {
             return dues.into_iter().min();
         }
         dues.extend(self.show.due(&self.status, now));
+        dues.extend(self.blank.due());
         if let Some(title) = self.show.title()
             && self.status.state == State::Playing
         {
